@@ -128,22 +128,27 @@
       <form id="create-trip-form" novalidate>
         <div class="form-group">
           <label for="trip-name">Trip name *</label>
-          <input type="text" id="trip-name" name="name" required placeholder="e.g. Japan 2027" autocomplete="off">
+          <input type="text" id="trip-name" name="name" required maxlength="255" placeholder="e.g. Japan 2027" autocomplete="off" aria-describedby="trip-name-error">
+          <p class="field-error" id="trip-name-error" role="alert" hidden></p>
         </div>
         <div class="form-group">
           <label for="trip-description">Description</label>
-          <textarea id="trip-description" name="description" rows="2" placeholder="Optional description"></textarea>
+          <textarea id="trip-description" name="description" rows="2" placeholder="Optional description" aria-describedby="trip-description-error"></textarea>
+          <p class="field-error" id="trip-description-error" role="alert" hidden></p>
         </div>
         <div class="form-row">
           <div class="form-group">
             <label for="trip-start">Start date</label>
-            <input type="date" id="trip-start" name="start_date">
+            <input type="date" id="trip-start" name="start_date" aria-describedby="trip-start-error">
+            <p class="field-error" id="trip-start-error" role="alert" hidden></p>
           </div>
           <div class="form-group">
             <label for="trip-end">End date</label>
-            <input type="date" id="trip-end" name="end_date">
+            <input type="date" id="trip-end" name="end_date" aria-describedby="trip-end-error">
+            <p class="field-error" id="trip-end-error" role="alert" hidden></p>
           </div>
         </div>
+        <p class="field-error" id="create-trip-error" role="alert" hidden></p>
         <div class="form-actions">
           <button type="button" id="create-trip-cancel" class="btn btn-secondary">Cancel</button>
           <button type="submit" class="btn btn-primary">Create trip</button>

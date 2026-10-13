@@ -155,6 +155,34 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'dashboard-create-trip',
+    area: 'account',
+    async open(page) {
+      await blockExternal(page);
+      await mockKeycloakLoggedIn(page);
+      await mockApi(page, { trips: [] });
+      await page.goto('dashboard.html');
+      await page.locator('#new-trip-btn').click();
+      await expect(page.locator('#create-trip-overlay')).toBeVisible();
+    },
+  },
+  {
+    // Every inline error shown at once: the new error UI must keep 44px targets and 16px fields.
+    name: 'dashboard-create-trip-errors',
+    area: 'account',
+    async open(page) {
+      await blockExternal(page);
+      await mockKeycloakLoggedIn(page);
+      await mockApi(page, { trips: [] });
+      await page.goto('dashboard.html');
+      await page.locator('#new-trip-btn').click();
+      await page.locator('#trip-start').fill('20260-10-13');
+      await page.locator('#create-trip-form [type="submit"]').click();
+      await expect(page.locator('#trip-name-error')).toBeVisible();
+      await expect(page.locator('#trip-start-error')).toBeVisible();
+    },
+  },
+  {
     name: 'trip-overview',
     area: 'account',
     async open(page) {

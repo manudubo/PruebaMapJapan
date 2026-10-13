@@ -572,6 +572,26 @@ body {
   font-weight: 600;
 }
 
+/* Inline form validation (create-trip modal; the guided editor adds the same in trip-edit.css). */
+.field-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--jp-danger);
+}
+
+.field-error[hidden] {
+  display: none;
+}
+
+.modal form > .field-error {
+  margin-bottom: 12px;
+}
+
+.form-group input[aria-invalid="true"],
+.form-group textarea[aria-invalid="true"] {
+  border-color: var(--jp-danger);
+}
+
 .error-msg,
 .status-msg {
   font-size: 13px;
