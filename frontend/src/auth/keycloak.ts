@@ -1,4 +1,5 @@
 import Keycloak from 'keycloak-js';
+import { createAuthSignals, type AuthSignal, type AuthSignals } from './crossTab';
 
 // ---------------------------------------------------------------------------
 // Configuration — injected via Vite env vars at build time
@@ -74,6 +75,7 @@ function setStatus(next: AuthStatus, reason: AuthUnavailableReason | null = null
   if (status === next && unavailableReason === reason) return;
   status = next;
   unavailableReason = reason;
+  if (next === 'authenticated') setSessionHint(true);
   for (const listener of [...listeners]) {
     try {
       listener(next);
@@ -122,6 +124,86 @@ export const HOME_HREF = `index.html?${HOME_PARAM}`;
 /** True when the current URL asks to stay on the landing page. */
 export function isHomeIntent(search: string = window.location.search): boolean {
   return new URLSearchParams(search).has(HOME_PARAM);
+}
+
+// ---------------------------------------------------------------------------
+// Session hint and one-shot markers
+//
+// SESSION_HINT_KEY (localStorage) records "this browser had a signed-in session lately". It
+// holds a timestamp only, never a token or an identity, and is NOT proof of anything: it lets
+// the app ask Keycloak first (top-level, where its cookie is always visible) before sending a
+// possibly signed-in visitor to a page Keycloak will not show while a session is alive (the
+// registration form: "You are already logged in"). Cleared on logout, when the session is seen
+// to have ended, and when Keycloak answers that there is no session.
+// ---------------------------------------------------------------------------
+
+export const SESSION_HINT_KEY = 'travelmap.auth.hint';
+/** The realm's SSO max lifespan (terraform sso_session_max_lifespan, 10h): older hints are stale. */
+export const SESSION_HINT_TTL_MS = 10 * 60 * 60 * 1000;
+export const SIGNUP_PREFLIGHT_KEY = 'travelmap.auth.signupPreflight';
+export const LOGOUT_PENDING_KEY = 'travelmap.auth.logoutPending';
+const PREFLIGHT_TTL_MS = 5 * 60 * 1000;
+const LOGOUT_PENDING_TTL_MS = 2 * 60 * 1000;
+
+function store(kind: 'local' | 'session'): Storage | null {
+  try {
+    return kind === 'local' ? window.localStorage : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function setSessionHint(on: boolean): void {
+  try {
+    const ls = store('local');
+    if (!ls) return;
+    if (on) ls.setItem(SESSION_HINT_KEY, String(Date.now()));
+    else ls.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // Storage blocked: the hint only makes Sign up smarter, nothing depends on it.
+  }
+}
+
+/** True when this browser's app had a signed-in session within the SSO lifetime. */
+export function hasSessionHint(now: number = Date.now()): boolean {
+  try {
+    const raw = store('local')?.getItem(SESSION_HINT_KEY) ?? null;
+    const at = raw === null ? NaN : Number(raw);
+    return Number.isFinite(at) && now - at <= SESSION_HINT_TTL_MS && at <= now + 60_000;
+  } catch {
+    return false;
+  }
+}
+
+/** Remember `value` under `key` in sessionStorage, with the time. */
+function putMarker(key: string, value: string): void {
+  try {
+    store('session')?.setItem(key, JSON.stringify({ value, at: Date.now() }));
+  } catch {
+    // Blocked: the feature that wanted the marker degrades; the login itself does not.
+  }
+}
+
+/** Read and remove a marker; null when absent, stale or malformed. */
+function takeMarker(key: string, ttlMs: number): string | null {
+  const ss = store('session');
+  if (!ss) return null;
+  let raw: string | null = null;
+  try {
+    raw = ss.getItem(key);
+    ss.removeItem(key);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const entry = JSON.parse(raw) as { value?: unknown; at?: unknown };
+    if (typeof entry.value !== 'string' || typeof entry.at !== 'number') return null;
+    if (Date.now() - entry.at > ttlMs || entry.at > Date.now() + 60_000) return null;
+    return entry.value;
+  } catch {
+    return null;
+  }
 }
 
 function silentCheckSsoRedirectUri(): string {
@@ -258,21 +340,149 @@ function finishLoginRedirect(authenticated: boolean): void {
   navigateTo(window.location.origin + target);
 }
 
-function startAttempt(): Promise<boolean> {
-  const kc = keycloak;
-  // Read before init(): keycloak-js consumes the callback fragment.
-  const callback = typeof window !== 'undefined' && isLoginCallback(window.location.hash);
-  const oauthError = callback ? callbackError(window.location.hash) : null;
-  if (callback) lastCallbackError = oauthError;
+// ---------------------------------------------------------------------------
+// Session lifecycle: what ends a session in this tab, and how tabs agree
+//
+// Rules (docs/design/SESSION-MANAGEMENT.md):
+// - The Keycloak SSO session is the source of truth; tokens in memory are a lease on it.
+// - A refresh answered 400 invalid_grant (keycloak-js clears the token and calls onAuthLogout)
+//   means the session is gone: this tab moves to 'anonymous' once. A refresh that fails for any
+//   other reason (offline, 5xx, blocked) keeps the session: it is retried when the tab comes
+//   back to the foreground, the browser comes online, or an API call needs a token.
+// - Nothing here ever redirects on its own: the page shows a notice and the user chooses to
+//   sign in (so a broken session can never become a redirect loop).
+// - Tabs tell each other 'login' / 'logout' (no tokens); a signal only triggers a check.
+// ---------------------------------------------------------------------------
 
+let ending = false;
+let rechecking = false;
+let signals: AuthSignals | null = null;
+let disarmWatchers: (() => void) | null = null;
+
+function getSignals(): AuthSignals {
+  signals ??= createAuthSignals();
+  return signals;
+}
+
+/** This tab's session is over: forget the tokens, leave 'authenticated' (listeners show the notice). */
+function endSession(kc: Keycloak): void {
+  if (kc !== keycloak || status !== 'authenticated' || ending) return;
+  ending = true;
+  try {
+    setSessionHint(false);
+    try {
+      kc.clearToken();
+    } catch {
+      // Test doubles and half-initialised instances may lack it.
+    }
+  } finally {
+    ending = false;
+  }
+  setStatus('anonymous');
+}
+
+/**
+ * Ask Keycloak whether the session this tab holds is still alive, by refreshing now. A dead
+ * session ends here (via onAuthLogout); an unreachable Keycloak leaves everything as is.
+ * Returns true when the session is known to be alive, false when it ended or is unknown.
+ */
+export async function revalidateSession(force = true): Promise<boolean> {
+  const kc = keycloak;
+  if (status !== 'authenticated' || !kc.refreshToken) return false;
+  try {
+    await kc.updateToken(force ? -1 : 30);
+    return status === 'authenticated';
+  } catch {
+    return false;
+  }
+}
+
+/** A fresh silent check after another tab signed in: adopt the session if there is one. */
+async function recheckSession(): Promise<void> {
+  if (rechecking || status !== 'anonymous') return;
+  rechecking = true;
+  const kc = createKeycloak();
+  wireInstance(kc);
+  try {
+    const authenticated = await kc.init(initOptions());
+    if (authenticated && status === 'anonymous') {
+      keycloak = kc;
+      bounded = Promise.resolve(true);
+      setStatus('authenticated');
+    }
+  } catch {
+    // Still signed out (or Keycloak unreachable): stay anonymous.
+  } finally {
+    rechecking = false;
+  }
+}
+
+function onSignal(signal: AuthSignal): void {
+  if (signal === 'logout' && status === 'authenticated') {
+    // Another tab logged out. Verify with a refresh; without a refresh token there is nothing
+    // to verify with, and the signal is the only evidence there is.
+    if (!keycloak.refreshToken) endSession(keycloak);
+    else void revalidateSession(true);
+  } else if (signal === 'login' && status === 'anonymous') {
+    void recheckSession();
+  }
+}
+
+/** Page-lifecycle triggers for re-checking; installed once, removable for tests. */
+function armSessionWatchers(): void {
+  if (disarmWatchers || typeof window === 'undefined') return;
+  const onPageShow = (e: PageTransitionEvent): void => {
+    // Back/forward cache: the page (and its in-memory token) comes back as it was, possibly
+    // after a logout elsewhere or in this tab.
+    if (e.persisted) void revalidateSession(true);
+  };
+  const onVisible = (): void => {
+    if (document.visibilityState === 'visible') void revalidateSession(false);
+  };
+  const onOnline = (): void => {
+    void revalidateSession(false);
+  };
+  window.addEventListener('pageshow', onPageShow);
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('online', onOnline);
+  const unsubscribe = getSignals().subscribe(onSignal);
+  disarmWatchers = () => {
+    window.removeEventListener('pageshow', onPageShow);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('online', onOnline);
+    unsubscribe();
+    disarmWatchers = null;
+  };
+}
+
+/** Token handlers every instance gets (inert once the instance is no longer the live one). */
+function wireInstance(kc: Keycloak): void {
   kc.onTokenExpired = () => {
+    if (kc !== keycloak) return;
     if (import.meta.env.DEV) console.debug('[auth] token expired, refreshing');
+    if (!kc.refreshToken) {
+      // Nothing to renew the lease with: the access token has run out.
+      endSession(kc);
+      return;
+    }
     refreshToken().then((ok) => {
-      if (!ok) console.warn('[auth] token refresh failed — session may have expired');
+      if (!ok && status === 'authenticated') {
+        console.warn('[auth] token refresh failed, will retry when the tab is active or back online');
+      }
     });
   };
+  // keycloak-js calls this after a refresh answered 400 (invalid_grant: the SSO session ended
+  // by idle/max timeout, logout elsewhere, admin action, password change with revocation...).
+  kc.onAuthLogout = () => {
+    if (kc === keycloak && !ending) endSession(kc);
+  };
+  kc.onAuthRefreshSuccess = () => {
+    if (kc === keycloak) setSessionHint(true);
+  };
+}
 
-  const p = kc.init({
+function initOptions(): Keycloak.KeycloakInitOptions {
+  return {
     onLoad: 'check-sso',
     silentCheckSsoRedirectUri: silentCheckSsoRedirectUri(),
     // When the hidden iframe cannot answer (iOS and other browsers that block third-party
@@ -283,12 +493,53 @@ function startAttempt(): Promise<boolean> {
     silentCheckSsoFallback: false,
     pkceMethod: 'S256',
     responseMode: 'fragment',
+    // No login-status iframe: it polls a third-party cookie and goes silent exactly where the
+    // silent check fails. Cross-tab changes arrive as signals (crossTab.ts) and every refresh
+    // re-validates the session instead.
     checkLoginIframe: false,
-  }).then(
+  };
+}
+
+/**
+ * The sign-up that was routed through a prompt=none probe (see register()): the page it
+ * returned to continues to the registration form when Keycloak found no session.
+ */
+function takeSignUpPreflight(): string | null {
+  return takeMarker(SIGNUP_PREFLIGHT_KEY, PREFLIGHT_TTL_MS);
+}
+
+/** After a completed logout redirect: tell the other tabs, now that Keycloak ended the session. */
+function announceLogoutIfPending(authenticated: boolean): void {
+  const pending = takeMarker(LOGOUT_PENDING_KEY, LOGOUT_PENDING_TTL_MS) !== null;
+  if (pending && !authenticated) getSignals().post('logout');
+}
+
+function startAttempt(): Promise<boolean> {
+  const kc = keycloak;
+  // Read before init(): keycloak-js consumes the callback fragment.
+  const callback = typeof window !== 'undefined' && isLoginCallback(window.location.hash);
+  const oauthError = callback ? callbackError(window.location.hash) : null;
+  const signUpPreflight = callback ? takeSignUpPreflight() : null;
+  // The login_required of a sign-up probe is an answer, not a refusal to show the user.
+  if (callback) lastCallbackError = signUpPreflight === null ? oauthError : null;
+
+  wireInstance(kc);
+
+  const p = kc.init(initOptions()).then(
     (authenticated) => {
       // Another attempt already answered: keep that one.
       if (status === 'authenticated' || status === 'anonymous') return authenticated;
       keycloak = kc; // adopt (may be an older, slow attempt that finished after a Retry)
+      if (signUpPreflight !== null && !authenticated) {
+        // Keycloak has no session for this browser: carry on to the registration form the
+        // user asked for. The marker is gone, so this can never come back around.
+        setSessionHint(false);
+        register(signUpPreflight, { probe: false }).catch(() => {
+          bounded = Promise.resolve(false);
+          setStatus('anonymous');
+        });
+        return false;
+      }
       if (import.meta.env.DEV) {
         const tokenState = !authenticated
           ? 'unauthenticated'
@@ -301,6 +552,9 @@ function startAttempt(): Promise<boolean> {
       // A late answer replaces an earlier timeout for every later caller.
       bounded = Promise.resolve(authenticated);
       setStatus(authenticated ? 'authenticated' : 'anonymous');
+      // Other tabs: an interactive sign-in just completed here; a logout just completed.
+      if (authenticated && callback) getSignals().post('login');
+      announceLogoutIfPending(authenticated);
       return authenticated;
     },
     (err: unknown) => {
@@ -357,6 +611,7 @@ function armOnlineRetry(): void {
 }
 
 function begin(): Promise<boolean> {
+  armSessionWatchers();
   setStatus('pending');
   if (isOffline()) {
     setStatus('unavailable', 'offline');
@@ -398,6 +653,10 @@ export function retryAuth(): Promise<boolean> {
 
 /** Test-only: forget all state and start with a fresh instance. */
 export function __resetAuthForTests(): void {
+  disarmWatchers?.();
+  signals = null;
+  ending = false;
+  rechecking = false;
   keycloak = createKeycloak();
   status = 'pending';
   unavailableReason = null;
@@ -433,8 +692,23 @@ export async function login(target?: string): Promise<void> {
  * as login(): a registered page without a query string; the real target waits
  * in sessionStorage. The realm decides whether sign-up is allowed.
  */
-export async function register(target?: string): Promise<void> {
+export async function register(target?: string, options: { probe?: boolean } = {}): Promise<void> {
   if (!attempt) bounded = withTimeout(startAttempt());
+  // Keycloak shows its registration form even to someone with a live SSO session, and then
+  // refuses the submit ("You are already authenticated" / "You are already logged in", a page
+  // with no way forward). The app can look signed out while the session is alive (hidden
+  // iframe blocked), so when this browser recently had a session ask Keycloak first with a
+  // top-level prompt=none request (OIDC Core 3.1.2.1): a live session comes back signed in,
+  // no session comes back login_required and startAttempt continues to the form.
+  if ((options.probe ?? true) && status !== 'authenticated' && hasSessionHint()) {
+    putMarker(SIGNUP_PREFLIGHT_KEY, target ?? window.location.href);
+    await keycloak.login({
+      redirectUri: loginRedirectUri(target),
+      scope: 'openid profile email',
+      prompt: 'none',
+    });
+    return;
+  }
   await keycloak.register({
     redirectUri: loginRedirectUri(target),
     scope: 'openid profile email',
@@ -454,10 +728,21 @@ export async function forceRefreshToken(): Promise<boolean> {
 }
 
 /**
- * Redirect to Keycloak logout endpoint and clear the local session. The
- * default target is a registered post-logout URI (the bare origin is not).
+ * RP-Initiated Logout (OIDC): keycloak-js sends the browser to the end_session endpoint with
+ * id_token_hint (when it holds one), client_id and post_logout_redirect_uri. Keycloak then ends
+ * the SSO session for every client and redirects straight back, with no confirmation page
+ * because the redirect URI is registered (terraform post_logout_uris) and the client is
+ * identified. The default target is a registered post-logout URI (the bare origin is not).
+ *
+ * Local state: tokens live only in this page's memory and vanish with the navigation; the
+ * session hint is dropped now. Other tabs are told once the redirect lands (the marker below),
+ * i.e. after Keycloak really ended the session, so their check cannot race the logout.
+ * Nothing else is revoked: keycloak-js does not call the revocation endpoint, and ending the
+ * SSO session invalidates the session's refresh tokens at Keycloak.
  */
 export async function logout(redirectUri?: string): Promise<void> {
+  setSessionHint(false);
+  putMarker(LOGOUT_PENDING_KEY, '1');
   await keycloak.logout({
     redirectUri: redirectUri ?? appPageUrl('index.html'),
   });
