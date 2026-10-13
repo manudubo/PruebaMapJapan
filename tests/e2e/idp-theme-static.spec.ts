@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 // The label generator is a plain ES module shipped as a theme resource (also loaded by the
 // browser on the passkey page); Playwright's loader transpiles it for these tests.
 import {
@@ -26,6 +28,7 @@ import {
 
 const ROOT = path.resolve(__dirname, '../..');
 const LOGIN = path.join(ROOT, 'keycloak/themes/japan-trip/login');
+const APP_URL_TOOL = path.join(ROOT, 'tests/e2e/fixtures/idp-theme/app-url.mjs');
 const read = (file: string) => fs.readFileSync(path.join(LOGIN, file), 'utf-8');
 
 // ---------------------------------------------------------------------------
@@ -399,15 +402,78 @@ test.describe('theme files', () => {
     }
   });
 
-  test('the way back to the app is the client Base URL only: no localhost fallback anywhere in the theme', () => {
-    for (const file of walk(path.join(ROOT, 'keycloak/themes/japan-trip/login'), ['.ftl', '.properties', '.js', '.css'])) {
-      expect(fs.readFileSync(file, 'utf-8'), path.relative(ROOT, file)).not.toMatch(/localhost|127\.0\.0\.1|appUrl\s*=\s*http/);
+  test('the way back to the app: the client Base URL, else jpAppUrl generated from deploy-defaults.json; no localhost, no other address', () => {
+    const defaults = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/deploy-defaults.json'), 'utf-8')) as { pagesOrigin: string; appBasePath: string };
+    const expected = `${defaults.pagesOrigin.replace(/\/+$/, '')}/${defaults.appBasePath.replace(/^\/+/, '')}`;
+    // 1. single source of truth: theme.properties carries exactly what deploy-defaults.json says
+    //    (a fork that edits deploy-defaults.json re-runs `node tests/e2e/fixtures/idp-theme/app-url.mjs --write`)
+    expect(props['jpAppUrl'], 'jpAppUrl drifted from config/deploy-defaults.json: run node tests/e2e/fixtures/idp-theme/app-url.mjs --write').toBe(expected);
+    expect(execFileSync('node', [APP_URL_TOOL], { encoding: 'utf8' }).trim(), 'check mode passes').toBe(expected);
+    // 2. a safe address: https, a real host, not loopback / private / localhost
+    const url = new URL(props['jpAppUrl']!);
+    expect(url.protocol).toBe('https:');
+    expect(url.hostname).not.toMatch(/^(localhost|127\.|0\.0\.0\.0|\[?::1\]?$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/);
+    expect(url.hostname).toContain('.');
+    expect(props['jpAppUrl']!.endsWith('/')).toBe(true);
+    // 3. no development address and no other hard-coded http(s) URL anywhere in the theme
+    //    (fonts and the dummy base of a relative-URL parse are the only literals)
+    const allowed = [/^https:\/\/fonts\.(googleapis|gstatic)\.com/, /^http:\/\/invalid\.example/];
+    for (const file of walk(LOGIN, ['.ftl', '.properties', '.js', '.css'])) {
+      const src = fs.readFileSync(file, 'utf-8');
+      const name = path.relative(ROOT, file);
+      expect(src, name).not.toMatch(/localhost|127\.0\.0\.1|appUrl\s*=\s*http/);
+      for (const m of src.matchAll(/https?:\/\/[^\s"'`)<>]+/g)) {
+        if (name.endsWith('login/theme.properties') && m[0] === expected) continue;
+        expect(allowed.some((re) => re.test(m[0])), `${name}: hard-coded URL ${m[0]}`).toBe(true);
+      }
     }
-    const footer = read('footer.ftl');
-    expect(footer).toMatch(/\(client\.baseUrl\)!''/);
-    expect(footer).toMatch(/<#if appUrl\?has_content>/);
-    // the error page links only to addresses Keycloak or the client provide, never a literal one
+    // 4. templates read it through app-url.ftl (client Base URL first, never the account console), and every
+    //    client-less page renders a link: footer (always), error button, already-logged-in Continue
+    const appUrlFtl = read('app-url.ftl');
+    expect(appUrlFtl).toMatch(/\(client\.baseUrl\)!''/);
+    expect(appUrlFtl).toMatch(/\(properties\.jpAppUrl\)!''/);
+    expect(appUrlFtl).toMatch(/contains\('\/realms\/'\)/);
+    for (const f of ['footer.ftl', 'error.ftl', 'info.ftl']) {
+      expect(read(f), f).toMatch(/jpApp\.appUrl\(\)/);
+      expect(read(f), `${f} must not read client.baseUrl itself`).not.toMatch(/client\.baseUrl/);
+    }
+    expect(read('footer.ftl')).toMatch(/<#if appUrl\?has_content>/);
+    // the error page links only to addresses Keycloak, the client or the theme provide, never a literal one
     expect(read('error.ftl')).not.toMatch(/href="(?!\$\{)/);
+    expect(read('info.ftl')).not.toMatch(/href="(?!\$\{)/);
+  });
+
+  test('"You are already logged in." page: friendly copy in both languages, continue + sign out, 44px targets come from .jp-btn', () => {
+    const info = read('info.ftl');
+    expect(info).toMatch(/msg\("alreadyLoggedIn"\)/);
+    expect(info).toMatch(/id="jp-already-continue"/);
+    expect(info).toMatch(/id="jp-already-signout"/);
+    // the logout address is derived from Keycloak's own restart URL: no hard-coded path prefix or realm name
+    expect(info).toMatch(/url\.loginRestartFlowUrl/);
+    expect(info).not.toMatch(/\/auth\/realms/);
+    for (const key of ['jpAlreadyTitle', 'jpAlreadyBody', 'jpContinueToApp', 'jpSignOut']) {
+      for (const lang of ['en', 'es']) expect(read(`messages/messages_${lang}.properties`), `${key} in ${lang}`).toMatch(new RegExp(`^${key}=.+`, 'm'));
+    }
+    // every Keycloak string printed unescaped is sanitised (SEC-11)
+    for (const m of info.matchAll(/\$\{([^}]*)\?no_esc\}/g)) expect(m[1], 'unescaped output must go through kcSanitize').toMatch(/^kcSanitize\(/);
+    expect(css).toMatch(/\.jp-actions/);
+  });
+
+  test('app-url.mjs: a fork that edits deploy-defaults.json fails the check until --write repairs theme.properties', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-appurl-'));
+    const fork = path.join(tmp, 'deploy-defaults.json');
+    const propsCopy = path.join(tmp, 'theme.properties');
+    fs.writeFileSync(fork, JSON.stringify({ pagesOrigin: 'https://fork.example.org/', appBasePath: 'trip/' })); // sloppy slashes on purpose
+    fs.copyFileSync(path.join(LOGIN, 'theme.properties'), propsCopy);
+    const run = (...args: string[]) => spawnSync('node', [APP_URL_TOOL, '--defaults', fork, '--props', propsCopy, ...args], { encoding: 'utf8' });
+    const drift = run();
+    expect(drift.status).toBe(1);
+    expect(drift.stdout).toContain('DRIFT');
+    expect(run('--write').stdout.trim()).toBe('https://fork.example.org/trip/'); // exactly one slash between origin and path
+    expect(run().status).toBe(0);
+    expect(fs.readFileSync(propsCopy, 'utf8')).toMatch(/^jpAppUrl=https:\/\/fork\.example\.org\/trip\/$/m);
+    // the repository's own theme.properties was not touched
+    expect(props['jpAppUrl']).not.toContain('fork.example.org');
   });
 
   test('login pages carry the autocomplete tokens password managers and conditional UI need', () => {
@@ -589,6 +655,7 @@ test.describe('theme CSS', () => {
     const notClasses = new Set([
       'jp-passkey-recovery-link', 'jp-error-action', 'jp-error-details', 'jp-error-original', // element ids
       'jp-passkey-error', 'jp-passkey-error-text', // element ids of webauthn-error.ftl
+      'jp-already-continue', 'jp-already-signout', // element ids of info.ftl
       'jp-passkey', 'jp-passkey-button', 'jp-passkey-continue', 'jp-passkey-other', 'jp-passkey-alt-status',
     ]);
     const unstyled = [...used].filter((c) => !notClasses.has(c) && !styled.has(c));
