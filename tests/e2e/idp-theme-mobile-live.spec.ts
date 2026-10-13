@@ -14,6 +14,8 @@ import { contrastOf, layoutProblems, TEXT_SELECTORS } from './fixtures/idp-theme
  */
 const KEYCLOAK_URL = process.env['KEYCLOAK_URL'] ?? 'http://localhost:8080';
 const USER = process.env['E2E_TEST_USERNAME'] ?? '';
+const PASSWORD = process.env['E2E_TEST_PASSWORD'] ?? '';
+const RESTART = `${KEYCLOAK_URL}/realms/japan-trip/login-actions/restart?skip_logout=false`;
 const SHOTS = process.env['QA_SCREENSHOTS_DIR'];
 const AUTH =
   `${KEYCLOAK_URL}/realms/japan-trip/protocol/openid-connect/auth?client_id=japan-trip-frontend` +
@@ -66,6 +68,24 @@ const PAGES: Record<string, (page: Page) => Promise<void>> = {
     await page.locator('#username').fill('traveler@example.test');
     await page.locator('#kc-login').click();
     await expect(page.locator('#kc-error-message')).toBeVisible();
+  },
+  // login-actions/restart is served without a client: with no session the expired page, with a live one the
+  // "already signed in" page (the owner's two dead ends); both lead back to the app.
+  'error-expired-no-client': async (page) => {
+    await page.goto(RESTART);
+    await expect(page.locator('#jp-error-action')).toBeVisible();
+  },
+  'info-already-logged-in': async (page) => {
+    test.fixme(!USER || !PASSWORD, 'needs a seeded user (E2E_TEST_USERNAME / E2E_TEST_PASSWORD)');
+    await page.context().route('http://localhost:5173/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>app</p>' }));
+    await page.goto(AUTH);
+    await page.locator('#username').fill(USER);
+    await page.locator('#kc-login').click();
+    await page.locator('#password').fill(PASSWORD);
+    await Promise.all([page.waitForRequest(/localhost:5173/), page.locator('#kc-login').click()]);
+    await page.waitForLoadState('load');
+    await page.goto(RESTART);
+    await expect(page.locator('#jp-already-continue')).toBeVisible();
   },
   info: async (page) => {
     await page.goto(`${KEYCLOAK_URL}/realms/japan-trip/protocol/openid-connect/logout`);

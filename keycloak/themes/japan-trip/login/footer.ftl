@@ -1,8 +1,12 @@
+<#import "app-url.ftl" as jpApp>
 <#macro content>
-  <#-- The client's Base URL (set by Terraform per profile) is the ONLY address this page links
-       back to. There is no theme-level fallback: a development address once
-       leaked into production. Without a Base URL the links below are simply not rendered. -->
-  <#assign appUrl = (client.baseUrl)!''>
+  <#-- The way back to the app: the client's Base URL (set by Terraform per profile) when Keycloak
+       knows the client, else theme.properties jpAppUrl, which is generated from
+       config/deploy-defaults.json (tests/e2e/fixtures/idp-theme/app-url.mjs). Pages without a
+       client (already logged in, logout, login-actions/restart) are otherwise dead ends. There is
+       no other address in the theme: a development one once leaked into production, and
+       idp-theme-static.spec.ts forbids it. -->
+  <#assign appUrl = jpApp.appUrl()>
   <#if appUrl?has_content>
   <footer class="jp-foot">
     <#--
