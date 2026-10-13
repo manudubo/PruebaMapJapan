@@ -210,6 +210,7 @@ From STATE.md deferred items and v3.1 closing notes — not in v3.2 roadmap.
 
 - **E2E-01**: OTP brute-force lockout: add `attackDetection.del` to `beforeEach` in OTP specs to reset KC lockout state between tests
 - **E2E-02**: Per-recipient Mailpit isolation (`search?query=to:...`) to support parallel OTP tests
+- **E2E-03**: Playwright `webkit` project in CI (Safari/iOS engine; the sandbox has no WebKit, so this is the main mobile coverage gap). Scope: login, create trip, mobile layout. The virtual WebAuthn authenticator is Chromium-only, so passkey steps stay on Chromium. Added 2026-10-13 after evaluating `tester-army/e2e` (LLM agent steps, not adopted: tests here must be deterministic and spend no tokens). Not started
 
 ## Out of Scope
 

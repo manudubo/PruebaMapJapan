@@ -76,6 +76,8 @@ Owner-reported on 2026-10-08, after the registration batch (PR #25) merged. Requ
 - [x] **Phase 33: Mobile-real Fixes and Parity Validation** — login theme served fresh with `?v=` cache-busting and friendly error pages (UX-KC-04, PR #31 `7b22618`), no `redirect_uri` error on iOS via `silentCheckSsoFallback: false` (UX-NAV-02, PR #30), demo-parity acceptance test (TEST-PARITY-01, PR #30; found and fixed 3 gaps, 1 documented)
 - [x] **Phase 34: Residual Items** — single-step `keycloak-apply` with a destroy guard (INFRA-APPLY-01, Unverified on the real realm until `--dry-run` is read), `deploy-defaults.json` read by `common.sh` (INFRA-CFG-01), opt-in "Remember me" and session lengths (UX-SESS-01), versioned theme module imports (UX-KC-05), landscape editor / profile inset / pointer-aware pin hint / `<nav>` semantics (UX-MOB-02), search deep links to day and activity (UX-SEARCH-02), weather on the trip city view (UX-TRIP-03) — PR #32. Not taken (product decisions): external cover images (CSP), Takayama option labels (`activities.option_label`), news widget, per-IP sign-up throttle
 
+**Backlog (not scheduled):** E2E-03, Playwright `webkit` project in CI for login, create trip and mobile layout (`REQUIREMENTS.md`, section "E2E Quality").
+
 Dependencies: UX-TRIP-01 and UX-TRIP-02 share the trip data adapters (API shape to editor/view model); UX-SEARCH-01 depends on the API client; UX-KC-01..03 touch the Keycloak theme and Terraform/deploy config only; UX-NAV-01 is independent.
 
 ## Phase Details
