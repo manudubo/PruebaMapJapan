@@ -287,17 +287,109 @@ export const LIMITS = { tripName: 255, city: 255, country: 100, activityName: 25
 
 export type FieldErrors<K extends string> = Partial<Record<K, string>>;
 
+/**
+ * A date the API stores: a real calendar day in YYYY-MM-DD, year 0001 or later
+ * (isoDate() in backend/src/validation/schemas.ts rejects year 0000, which
+ * Postgres cannot hold; zod's date() also needs exactly four year digits).
+ */
+export function isStorableDate(value: string | null | undefined): boolean {
+  return typeof value === 'string' && isIsoDate(value) && !value.startsWith('0000-');
+}
+
+const YEAR_MESSAGE = 'The year must have four digits, from 0001 to 9999.';
+
+/** Plain-language problem with a date value, or null when it can be stored. */
+function dateProblem(value: string, which: 'start' | 'end'): string | null {
+  if (isStorableDate(value)) return null;
+  // A mobile date picker lets the year run past four digits ("20260-10-13").
+  if (/^[+-]?\d{5,}-/.test(value) || value.startsWith('0000-')) return YEAR_MESSAGE;
+  return `Enter a valid ${which} date.`;
+}
+
 export function validateTripFields(f: { name: string; start_date: string | null; end_date: string | null }): FieldErrors<'name' | 'start_date' | 'end_date'> {
   const errors: FieldErrors<'name' | 'start_date' | 'end_date'> = {};
   const name = f.name.trim();
   if (!name) errors.name = 'Give your trip a name.';
+  else if (name.includes('\u0000')) errors.name = 'The name has a character that cannot be saved.';
   else if (name.length > LIMITS.tripName) errors.name = `Keep the name under ${LIMITS.tripName} characters.`;
-  if (f.start_date && !isIsoDate(f.start_date)) errors.start_date = 'Enter a valid start date.';
-  if (f.end_date && !isIsoDate(f.end_date)) errors.end_date = 'Enter a valid end date.';
+  if (f.start_date) { const m = dateProblem(f.start_date, 'start'); if (m) errors.start_date = m; }
+  if (f.end_date) { const m = dateProblem(f.end_date, 'end'); if (m) errors.end_date = m; }
   if (!errors.start_date && !errors.end_date && f.start_date && f.end_date && f.start_date > f.end_date) {
     errors.end_date = 'The trip cannot end before it starts.';
   }
   return errors;
+}
+
+export type TripFormField = 'name' | 'description' | 'start_date' | 'end_date' | 'cover';
+
+/** The create form as typed: every value is a raw string from an input. */
+export interface TripFormInput { name: string; description: string; start_date: string; end_date: string; cover: string }
+
+/** The body POST /api/trips gets for a valid form. */
+export interface TripPayload {
+  name: string;
+  description: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  cover_image_url: string | null;
+}
+
+/**
+ * The one client-side check for creating a trip (dashboard modal and guided editor), the mirror of
+ * CreateTripSchema. NUL is stripped and text trimmed first, exactly as the payload is built, so
+ * what is validated is what is sent. contracts/trip-field-corpus.json holds both sides to it.
+ */
+export function validateTripForm(i: TripFormInput): { errors: FieldErrors<TripFormField>; payload: TripPayload } {
+  const payload: TripPayload = {
+    name: cleanText(i.name).trim(),
+    description: cleanText(i.description).trim() || null,
+    start_date: i.start_date || null,
+    end_date: i.end_date || null,
+    cover_image_url: cleanText(i.cover).trim() || null,
+  };
+  const errors: FieldErrors<TripFormField> = validateTripFields(payload);
+  if (payload.cover_image_url) {
+    const m = validateHttpUrl(payload.cover_image_url);
+    if (m) errors.cover = m;
+  }
+  return { errors, payload };
+}
+
+const SERVER_FIELD: Record<string, TripFormField> = {
+  name: 'name',
+  description: 'description',
+  start_date: 'start_date',
+  end_date: 'end_date',
+  cover_image_url: 'cover',
+};
+
+/**
+ * Plain-language field messages for the `issues` of a 422 from POST/PATCH /trips. Issues whose
+ * path is not a field of this form are dropped, so an empty result means "nothing to point at".
+ */
+export function mapServerIssues(issues: ReadonlyArray<{ path: string; message: string }> | undefined): FieldErrors<TripFormField> {
+  const out: FieldErrors<TripFormField> = {};
+  for (const issue of issues ?? []) {
+    const field = SERVER_FIELD[issue.path];
+    if (!field || out[field]) continue;
+    const m = String(issue.message).toLowerCase();
+    if (field === 'name') {
+      out.name = m.includes('at least 1') ? 'Give your trip a name.'
+        : m.includes('at most') ? `Keep the name under ${LIMITS.tripName} characters.`
+          : m.includes('nul') ? 'The name has a character that cannot be saved.'
+            : 'Check the trip name.';
+    } else if (field === 'start_date' || field === 'end_date') {
+      const which = field === 'start_date' ? 'start' : 'end';
+      out[field] = m.includes('on or after') ? 'The trip cannot end before it starts.'
+        : m.includes('year') ? YEAR_MESSAGE
+          : `Enter a valid ${which} date.`;
+    } else if (field === 'cover') {
+      out.cover = 'The link must start with http:// or https://';
+    } else {
+      out.description = 'The description has a character that cannot be saved.';
+    }
+  }
+  return out;
 }
 
 export function validateDestinationFields(f: {
@@ -308,8 +400,8 @@ export function validateDestinationFields(f: {
   else if (f.city_name.trim().length > LIMITS.city) errors.city_name = `Keep it under ${LIMITS.city} characters.`;
   if (!f.country.trim()) errors.country = 'Add the country.';
   else if (f.country.trim().length > LIMITS.country) errors.country = `Keep it under ${LIMITS.country} characters.`;
-  if (f.start_date && !isIsoDate(f.start_date)) errors.start_date = 'Enter a valid date.';
-  if (f.end_date && !isIsoDate(f.end_date)) errors.end_date = 'Enter a valid date.';
+  if (f.start_date && !isStorableDate(f.start_date)) errors.start_date = 'Enter a valid date.';
+  if (f.end_date && !isStorableDate(f.end_date)) errors.end_date = 'Enter a valid date.';
   if (!errors.start_date && !errors.end_date && f.start_date && f.end_date && f.start_date > f.end_date) {
     errors.end_date = 'Departure must be on or after arrival.';
   }
