@@ -11,6 +11,13 @@ const MESSAGES = {
     unavailableBody:
       "This page needs you to be signed in, and the sign-in service isn't responding right now. Check your connection and try again.",
     offlineBody: "You appear to be offline. We'll try again automatically when you're back online.",
+    // Shown under the body when the request looks blocked or unreachable (not when offline):
+    // Chrome asks permission before a public page may reach an address on the user's own
+    // network (Local Network Access), which includes a VPN/tailnet address.
+    unavailableLocalNetwork:
+      'If your browser asked to access devices on your local network, choose Allow: it is how this browser reaches the sign-in service from here.',
+    // Session ended mid-use (refresh failed, signed out in another tab)
+    sessionEnded: 'Your session ended. Sign in to continue.',
     stillUnavailable: 'Still no response from the sign-in service.',
     retry: 'Retry',
     retrying: 'Retrying…',
@@ -103,6 +110,9 @@ const MESSAGES = {
     unavailableBody:
       'Esta página requiere iniciar sesión y el servicio de inicio de sesión no responde en este momento. Revisa tu conexión e inténtalo de nuevo.',
     offlineBody: 'Parece que no tienes conexión. Volveremos a intentarlo automáticamente cuando vuelvas a estar en línea.',
+    unavailableLocalNetwork:
+      'Si tu navegador te pidió acceder a dispositivos de tu red local, elige Permitir: es la forma en que este navegador llega al servicio de inicio de sesión desde aquí.',
+    sessionEnded: 'Tu sesión terminó. Inicia sesión para continuar.',
     stillUnavailable: 'El servicio de inicio de sesión sigue sin responder.',
     retry: 'Reintentar',
     retrying: 'Reintentando…',

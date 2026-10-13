@@ -20,15 +20,25 @@ function showDashboardShortcut(
   loginBtn: HTMLElement | null,
   signupBtn: HTMLElement | null,
   dashboardUrl: string,
-): void {
+): () => void {
   signupBtn?.setAttribute('hidden', '');
-  if (!loginBtn) return;
-  loginBtn.textContent = 'Go to dashboard';
-  loginBtn.setAttribute('data-signed-in', '');
-  loginBtn.addEventListener('click', (e) => {
+  if (!loginBtn) return () => {};
+  const original = loginBtn.textContent;
+  const shortcut = (e: Event): void => {
     e.stopImmediatePropagation();
     window.location.assign(dashboardUrl);
-  }, true);
+  };
+  loginBtn.textContent = 'Go to dashboard';
+  loginBtn.setAttribute('data-signed-in', '');
+  loginBtn.addEventListener('click', shortcut, true);
+  // The session can end while the landing stays open (refresh refused, signed out in another
+  // tab): the buttons go back to Sign in / Sign up.
+  return () => {
+    loginBtn.removeEventListener('click', shortcut, true);
+    loginBtn.removeAttribute('data-signed-in');
+    loginBtn.textContent = original;
+    if (registrationEnabled()) signupBtn?.removeAttribute('hidden');
+  };
 }
 
 export function initLanding(
@@ -54,18 +64,21 @@ export function initLanding(
   }
 
   const stay = isHomeIntent();
+  let restoreButtons: (() => void) | null = null;
   watchAuth({
     authenticated: () => {
       hideAuthNotice();
       // A Home link (?home) means the visitor chose this page: stay, offer the dashboard.
       if (stay) {
-        showDashboardShortcut(loginBtn, signupBtn, dashboardUrl);
+        restoreButtons = showDashboardShortcut(loginBtn, signupBtn, dashboardUrl);
         return;
       }
       navigate(dashboardUrl);
     },
     anonymous: () => {
       hideAuthNotice();
+      restoreButtons?.();
+      restoreButtons = null;
       showSignUpNotice(takeSignUpOutcome(false));
     },
     unavailable: showAuthNotice,
