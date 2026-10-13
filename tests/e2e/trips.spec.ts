@@ -247,14 +247,15 @@ test.describe('Create trip form', () => {
     ['empty', ''],
     ['whitespace-only', '   '],
   ] as const) {
-    test(`a ${label} name is rejected: error toast, form stays open, no navigation`, async ({ page }) => {
+    test(`a ${label} name is rejected: inline error on the name, form stays open, no request`, async ({ page }) => {
       await signedInDashboard(page);
       await page.locator('#new-trip-btn').click();
 
       await page.locator('#trip-name').fill(name);
       await page.locator('#create-trip-form button[type="submit"]').click();
 
-      await expect(page.locator('.toast--error')).toBeVisible();
+      await expect(page.locator('#trip-name-error')).toContainText('Give your trip a name');
+      await expect(page.locator('#trip-name')).toHaveAttribute('aria-invalid', 'true');
       await expect(page.locator('#create-trip-overlay')).toBeVisible();
       expect(new URL(page.url()).pathname).toMatch(/dashboard\.html$/);
       // Submit button must be usable again after the failure.
@@ -316,10 +317,8 @@ test.describe('Create trip form', () => {
     expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ name: nasty });
   });
 
-  // BIZ-06 (Phase 25) adds start_date <= end_date validation. Until then the form
-  // happily submits an end date before the start date. Kept as a documented
-  // known-gap so the expectation is written down and flips on when BIZ-06 lands.
-  test.fixme('an end date before the start date is rejected client-side (BIZ-06, Phase 25)', async ({ page }) => {
+  // BIZ-06: the form refuses an end date before the start date (shared rules with the API).
+  test('an end date before the start date is rejected client-side (BIZ-06)', async ({ page }) => {
     const calls = await signedInDashboard(page);
     await page.locator('#new-trip-btn').click();
 
