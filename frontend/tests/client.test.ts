@@ -109,6 +109,45 @@ describe('request() non-401 error handling', () => {
   });
 });
 
+describe('request() 422 validation errors', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const answer = (status: number, body: unknown): void => {
+    vi.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }),
+    );
+  };
+
+  it('carries the server issues on the ApiError', async () => {
+    answer(422, {
+      success: false, error: 'Validation failed', code: 'validation_error',
+      issues: [{ path: 'start_date', message: 'Invalid date' }],
+    });
+    vi.resetModules();
+    const client = await import('@/api/client');
+    await expect(client.createTrip({ name: 'x' })).rejects.toMatchObject({
+      name: 'ApiError', status: 422, code: 'validation_error',
+      issues: [{ path: 'start_date', message: 'Invalid date' }],
+    });
+  });
+
+  it('issues is an empty list when the body has none or is not JSON', async () => {
+    answer(422, { success: false, error: 'Validation failed' });
+    vi.resetModules();
+    const client = await import('@/api/client');
+    await expect(client.createTrip({ name: 'x' })).rejects.toMatchObject({ status: 422, issues: [] });
+    vi.spyOn(global, 'fetch').mockResolvedValue(new Response('oops', { status: 422 }));
+    await expect(client.createTrip({ name: 'x' })).rejects.toMatchObject({ status: 422, issues: [] });
+  });
+
+  it('ignores an issues value that is not a list', async () => {
+    answer(422, { success: false, issues: 'nope' });
+    vi.resetModules();
+    const client = await import('@/api/client');
+    await expect(client.createTrip({ name: 'x' })).rejects.toMatchObject({ issues: [] });
+  });
+});
+
 describe('getHotel() (BUG-04)', () => {
   afterEach(() => {
     vi.restoreAllMocks();

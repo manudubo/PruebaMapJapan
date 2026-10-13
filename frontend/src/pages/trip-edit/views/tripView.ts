@@ -5,7 +5,8 @@
  */
 
 import { daysBetween } from '@/modules/dates';
-import { cleanText, validateHttpUrl, validateTripFields, isValid, LIMITS } from '../model';
+import { mapServerIssues, validateTripForm, isValid, LIMITS } from '../model';
+import type { TripPayload } from '../model';
 import { h } from '../ui/h';
 import { field } from '../ui/fields';
 import type { MountedView, ViewCtx } from './types';
@@ -44,27 +45,41 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     h('div', { class: 'te-actions' }, submit),
   );
 
-  function read(): { name: string; start_date: string | null; end_date: string | null; description: string | null; cover: string } {
-    return {
-      name: cleanText(name.value).trim(),
-      start_date: start.value || null,
-      end_date: end.value || null,
-      description: cleanText(desc.value).trim() || null,
-      cover: cover.value.trim(),
-    };
+  /** The form as the API will see it, and the problems with it (one rule set shared with the dashboard modal). */
+  function check(): ReturnType<typeof validateTripForm> {
+    return validateTripForm({ name: name.value, description: desc.value, start_date: start.value, end_date: end.value, cover: cover.value });
+  }
+
+  function read(): TripPayload {
+    return check().payload;
+  }
+
+  /** Server 422 issues onto the same inline fields; true when at least one field was marked. */
+  function showServerIssues(issues: Array<{ path: string; message: string }> | undefined): boolean {
+    const mapped = mapServerIssues(issues);
+    fName.setError(mapped.name ?? null);
+    fStart.setError(mapped.start_date ?? null);
+    fEnd.setError(mapped.end_date ?? null);
+    fCover.setError(mapped.cover ?? null);
+    fDesc.setError(mapped.description ?? null);
+    const first = [fName, fStart, fEnd, fDesc, fCover].find((f) => f.control.getAttribute('aria-invalid') === 'true');
+    if (first) {
+      if (first === fDesc || first === fCover) form.querySelector('details')?.setAttribute('open', '');
+      first.control.focus();
+    }
+    return first !== undefined;
   }
 
   function validate(showEmptyName = false): boolean {
-    const v = read();
-    const errors = validateTripFields({ name: v.name, start_date: v.start_date, end_date: v.end_date });
-    const coverError = validateHttpUrl(v.cover);
+    const { errors, payload: v } = check();
     fName.setError(!v.name && !showEmptyName ? null : errors.name ?? null);
     fStart.setError(errors.start_date ?? null);
     fEnd.setError(errors.end_date ?? null);
-    fCover.setError(coverError);
+    fCover.setError(errors.cover ?? null);
+    fDesc.setError(null);
     const span = v.start_date && v.end_date ? daysBetween(v.start_date, v.end_date) : null;
     length.textContent = span !== null && span >= 0 ? `${span + 1} day${span === 0 ? '' : 's'}` : 'Dates are optional. They let you plan day by day.';
-    return isValid(errors) && !coverError;
+    return isValid(errors);
   }
 
   // Keep the pickers consistent: the end can't precede the start.
@@ -80,7 +95,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
       start_date: v.start_date,
       end_date: v.end_date,
       description: v.description,
-      cover_image_url: v.cover || null,
+      cover_image_url: v.cover_image_url,
     });
   };
   for (const el of [name, start, end, desc, cover]) el.addEventListener('input', autosave);
@@ -99,11 +114,12 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     const v = read();
     submit.disabled = true;
     submit.textContent = 'Creating…';
-    ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover || null })
+    ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover_image_url })
       .catch((err: unknown) => {
-        const e2 = err as { status?: number } | null;
+        const e2 = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
+        if (e2?.status === 422 && showServerIssues(e2.issues)) return;
         formError.textContent = e2?.status === 422
-          ? 'Some fields are not valid. Check the name and dates.'
+          ? 'Check the name and the dates.'
           : e2?.status === 429
             ? 'You are creating trips too quickly. Wait a moment and try again.'
             : 'Could not create the trip. Check your connection and try again.';
