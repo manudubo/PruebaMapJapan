@@ -8,6 +8,48 @@ export function requestIdOf(c: Context): string | undefined {
   return (c.get as (k: string) => unknown)('requestId') as string | undefined;
 }
 
+/** One failing field of a 422, as it is logged: where and why, never the value. */
+export interface LoggedIssue {
+  path: string;
+  message: string;
+}
+
+const MAX_LOGGED_ISSUES = 10;
+const MAX_ISSUE_CHARS = 200;
+
+/** zod issue codes whose default message quotes what the client sent. */
+const ECHOING_CODES = new Set([
+  'invalid_enum_value',
+  'invalid_literal',
+  'unrecognized_keys',
+  'invalid_union_discriminator',
+]);
+
+/**
+ * Issues in log form: `{path, message}` only, at most 10, each string at most
+ * 200 chars. zod's default message for a few codes quotes the offending input
+ * ("received 'x'", "Unrecognized key(s): 'x'"), so those are logged as the code
+ * name instead. Request values never reach the log line.
+ */
+export function toLoggedIssues(
+  issues: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string; code?: string }>,
+): LoggedIssue[] {
+  const clip = (s: string): string => (s.length > MAX_ISSUE_CHARS ? s.slice(0, MAX_ISSUE_CHARS) : s);
+  return issues.slice(0, MAX_LOGGED_ISSUES).map((i) => ({
+    path: clip(i.path.join('.')),
+    message: clip(i.code && ECHOING_CODES.has(i.code) ? i.code : i.message),
+  }));
+}
+
+/** Called by the validator on a 422 so the access log can say WHY (the body is never logged). */
+export function setValidationIssues(c: Context, issues: LoggedIssue[]): void {
+  (c.set as (k: string, v: unknown) => void)('validationIssues', issues);
+}
+
+function validationIssuesOf(c: Context): LoggedIssue[] | undefined {
+  return (c.get as (k: string) => unknown)('validationIssues') as LoggedIssue[] | undefined;
+}
+
 /**
  * Route pattern for logs: `/api/public/trips/:slug` instead of the concrete
  * URL. Never logs the query string (it can carry search terms) or ids such as
@@ -43,6 +85,8 @@ export const requestContext: MiddlewareHandler = async (c, next) => {
       duration_ms: Date.now() - started,
     };
     if (upstream && UPSTREAM_ID_RE.test(upstream)) fields['upstream_request_id'] = upstream;
+    const issues = status === 422 ? validationIssuesOf(c) : undefined;
+    if (issues && issues.length > 0) fields['validation_issues'] = issues;
     if (status >= 500) log.warn('http.request', fields);
     else log.info('http.request', fields);
   }

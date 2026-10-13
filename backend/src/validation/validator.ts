@@ -1,6 +1,7 @@
 import { zValidator as baseZValidator } from '@hono/zod-validator';
 import type { ValidationTargets } from 'hono';
 import type { ZodSchema } from 'zod';
+import { setValidationIssues, toLoggedIssues } from '../middleware/request-context';
 
 /** Body returned when a request fails schema validation. */
 export interface ValidationErrorResponse {
@@ -32,6 +33,7 @@ export function zValidator<T extends ZodSchema, Target extends keyof ValidationT
           message: issue.message,
         })),
       };
+      setValidationIssues(c, toLoggedIssues(result.error.issues));
       return c.json(body, 422);
     }
   });
