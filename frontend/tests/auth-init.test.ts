@@ -20,6 +20,7 @@ vi.mock('keycloak-js', () => ({
     authenticated = false;
     token: string | undefined;
     tokenParsed: Record<string, unknown> | undefined;
+    refreshToken = 'refresh-token'; // a real session always has one; Keycloak being down is what fails here
     onTokenExpired?: () => void;
     didInitialize = false;
     init = vi.fn(() => {

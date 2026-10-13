@@ -12,6 +12,7 @@
 import {
   initKeycloak,
   retryAuth,
+  login,
   getUserInfo,
   getAuthStatus,
   getAuthUnavailableReason,
@@ -49,8 +50,15 @@ export function watchAuth(handlers: AuthHandlers): () => void {
   let last: AuthStatus | null = null;
   const dispatch = (next: AuthStatus): void => {
     if (next === last) return;
+    const wasAuthenticated = last === 'authenticated';
     last = next;
-    if (next === 'authenticated') ensureVerificationGate();
+    if (next === 'authenticated') {
+      ensureVerificationGate();
+      hideSessionEndedNotice();
+    }
+    // Signed in, then anonymous without the user asking: the session ended mid-use (refresh
+    // refused, or signed out in another tab). Say so and offer Sign in; never redirect.
+    if (next === 'anonymous' && wasAuthenticated) showSessionEndedNotice();
     handlers[next]?.();
   };
   const off = onAuthStatusChange(dispatch);
@@ -80,6 +88,31 @@ function t(key: AuthMessageKey): string {
 
 function unavailableBody(): string {
   return getAuthUnavailableReason() === 'offline' ? t('offlineBody') : t('unavailableBody');
+}
+
+/**
+ * Extra line for a request that looks blocked or unreachable (timeout / network error), not
+ * for "you are offline". Browsers that gate a public page's access to a private address (a
+ * VPN or tailnet one) behind a permission prompt leave the page exactly in this state until
+ * the prompt is answered.
+ */
+function localNetworkHint(): string | null {
+  const reason = getAuthUnavailableReason();
+  return reason === 'timeout' || reason === 'error' ? t('unavailableLocalNetwork') : null;
+}
+
+function syncLocalNetworkHint(container: Element): void {
+  let node = container.querySelector('.auth-unavailable-hint');
+  const text = localNetworkHint();
+  if (text === null) {
+    node?.remove();
+    return;
+  }
+  if (!node) {
+    node = el('p', { className: 'auth-unavailable-hint' });
+    container.querySelector('.auth-unavailable-body')?.after(node);
+  }
+  node.textContent = text;
 }
 
 function homeHref(): string {
@@ -129,6 +162,7 @@ export function showAuthUnavailableState(): HTMLElement {
   if (existing) {
     const body = existing.querySelector('.auth-unavailable-body');
     if (body) body.textContent = unavailableBody();
+    syncLocalNetworkHint(existing);
     return existing;
   }
 
@@ -149,6 +183,7 @@ export function showAuthUnavailableState(): HTMLElement {
   const heading = el('h1', { id: `${STATE_ID}-title`, text: t('unavailableTitle') });
   heading.tabIndex = -1;
   alert.append(heading, el('p', { className: 'auth-unavailable-body', text: unavailableBody() }));
+  syncLocalNetworkHint(alert);
 
   const actions = el('div', { className: 'auth-unavailable-actions' });
   const retry = el('button', { className: 'btn btn-primary', text: t('retry') });
@@ -224,6 +259,49 @@ export function showAuthNotice(): void {
 
 export function hideAuthNotice(): void {
   document.getElementById(NOTICE_ID)?.remove();
+}
+
+// ---------------------------------------------------------------------------
+// Session-ended notice (any page, non-blocking)
+// ---------------------------------------------------------------------------
+
+const SESSION_ENDED_ID = 'session-ended-notice';
+
+/**
+ * "Your session ended. Sign in to continue." with a Sign in button. It does not touch the page
+ * (unsaved work stays where it is) and does not redirect. Sign in returns to this very page:
+ * login() remembers the current path and query (return-to).
+ */
+export function showSessionEndedNotice(): HTMLElement {
+  const existing = document.getElementById(SESSION_ENDED_ID);
+  if (existing) return existing;
+
+  const notice = el('div', { className: 'auth-notice', id: SESSION_ENDED_ID });
+  notice.setAttribute('role', 'status');
+  notice.lang = authLocale();
+  const text = el('p', { className: 'auth-notice-text', text: t('sessionEnded') });
+  const signIn = el('button', { className: 'btn btn-primary btn-small auth-notice-retry', text: t('signIn') });
+  signIn.type = 'button';
+  signIn.id = `${SESSION_ENDED_ID}-signin`;
+  signIn.addEventListener('click', () => {
+    if (signIn.disabled) return;
+    signIn.disabled = true;
+    login(window.location.href).catch((err: unknown) => {
+      console.warn('[auth] could not start sign-in', err);
+      signIn.disabled = false;
+    });
+  });
+  const dismiss = el('button', { className: 'auth-notice-dismiss', text: '×' });
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', t('dismiss'));
+  dismiss.addEventListener('click', () => notice.remove());
+  notice.append(text, signIn, dismiss);
+  mainEl().prepend(notice);
+  return notice;
+}
+
+export function hideSessionEndedNotice(): void {
+  document.getElementById(SESSION_ENDED_ID)?.remove();
 }
 
 // ---------------------------------------------------------------------------

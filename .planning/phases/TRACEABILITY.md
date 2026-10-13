@@ -319,3 +319,14 @@ Merge hash: `<merge hash>`. Commits are on the integration branch; the agents' w
 | UX-TRIP-03 | Complete | 34 | d686c95 (`frontend/src/modules/tripWeather.ts`, `weatherIcons.ts` shared with `widgets.ts`) | fe/trip-weather.test.ts (66), e2e/trip-weather.spec.ts (21), `e2e/fixtures/mockOpenMeteo.ts`, `mobileScreens` additions | Open-Meteo, keyless, only for destinations with their own coordinates; window clipped to today..+14 days, max 5 days, else current plus next days with a reason; 8 s timeout; offline hides and retries on `online`; HTTP error or malformed shows "Weather unavailable right now." with `#trip-weather-retry`; 15-minute cache per ~1 km cell; CSP `connect-src` already allows `api.open-meteo.com`. News widget NOT added (third-party CORS proxies). Known: demo `WEATHER_CONDITIONS` lacks codes such as 80 and 96 ("Variable"); demo pages could reuse the date-window logic |
 
 Decisions not taken (residual / product decisions): external cover images stay blocked by the CSP `img-src`; Takayama option labels "1,2,3" need `activities.option_label`; news widget; per-IP sign-up throttle (REG-06 stays Partial).
+
+### PR #34, Phase 35 (sessions, dead ends, trip validation)
+
+Merge hash: `<merge hash>`. Sandbox-validated; nothing deployed.
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| SESS-01 | Complete (iOS Safari, Tailscale/LNA unverified) | 35 | fe/auth-session*.test.ts, fe/auth-cross-tab.test.ts, e2e/session-lifecycle.spec.ts (14), live check on local Keycloak | See `docs/design/SESSION-MANAGEMENT.md`. Open gaps G3 residual, G5, G6 |
+| UX-KC-06 | Complete | 35 | e2e/idp-theme-static, idp-theme-clientless, idp-theme-mobile-live, render snapshots | `docs/design/THEME-ERROR-PAGES.md`. Deploy: Keycloak image only |
+| TRIP-VAL-01 | Complete (cause of the owner's 422 not found) | 35 | contracts/trip-field-corpus.json (57 cases), backend trip-field-corpus + validation-log tests, fe/dashboard-create-trip-validation, e2e/trip-create-validation (16) | Modal validation, year 0000, cover NUL; PATCH autosave 422s do not use the new mapping |
+| E2E-03 | Not started (backlog) | - | - | Playwright `webkit` project in CI |

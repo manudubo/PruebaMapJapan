@@ -20,8 +20,11 @@ const ROOT = path.resolve(__dirname, '../..');
 const THEME = path.join(ROOT, 'keycloak/themes/japan-trip/login/resources');
 const SNAPSHOTS = path.join(__dirname, 'fixtures/idp-theme');
 const ORIGIN = 'http://idp.test';
-const SCREENS = ['username', 'register', 'password-error', 'webauthn-register', 'webauthn-register-aia', 'webauthn-error-enrol', 'webauthn-error-aia', 'webauthn-authenticate', 'webauthn-error-login', 'update-password-error', 'error', 'error-expired', 'info'] as const;
+const SCREENS = ['username', 'register', 'password-error', 'webauthn-register', 'webauthn-register-aia', 'webauthn-error-enrol', 'webauthn-error-aia', 'webauthn-authenticate', 'webauthn-error-login', 'update-password-error', 'error', 'error-client', 'error-expired', 'error-expired-no-client', 'info', 'info-already-logged-in'] as const;
 const SHOTS = process.env['QA_SCREENSHOTS_DIR'];
+/** The app address the theme falls back to: config/deploy-defaults.json, the single source of truth. */
+const DEFAULTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/deploy-defaults.json'), 'utf8')) as { pagesOrigin: string; appBasePath: string };
+const APP_URL = `${DEFAULTS.pagesOrigin.replace(/\/+$/, '')}/${DEFAULTS.appBasePath.replace(/^\/+/, '')}`;
 
 function loadAxe(): string | null {
   const candidates = [process.env['AXE_CORE_PATH'] ?? ''];
@@ -330,12 +333,14 @@ test.describe('theme render: screen specifics', () => {
     await expect(page.locator('#jp-error-original')).toBeHidden();
   });
 
-  test('error page (client not found): same friendly copy; the client page is not trusted, so no back button here', async ({ page }) => {
+  test('error page (client not found): same friendly copy; no client, so the way back is the theme\'s own app address, never a client page', async ({ page }) => {
     await open(page, 'error-client');
     await expect(page.locator('h1')).toHaveText("We couldn't start the sign-in");
     await expect(page.locator('#jp-error-original')).toHaveText('Client not found.');
-    // Keycloak has no client to link back to here: no button rather than a made-up address
-    await expect(page.locator('#jp-error-action, a.jp-idp-exit')).toHaveCount(0);
+    // Keycloak has no client here (its Base URL is not trusted and is absent): jpAppUrl from deploy-defaults.json
+    await expect(page.locator('#jp-error-action')).toHaveText('Back to Japan Trip');
+    await expect(page.locator('#jp-error-action')).toHaveAttribute('href', APP_URL);
+    await expect(page.locator('a.jp-idp-exit')).toHaveCount(0);
   });
 
   test('error page (sign-in session lost): "This link has expired" and back to the app, which starts a new sign-in (restarting here would loop)', async ({ page }) => {
@@ -348,10 +353,49 @@ test.describe('theme render: screen specifics', () => {
     await expect(page.locator('#jp-error-original')).toContainText('Your sign-in session expired');
   });
 
+  test('login-actions/restart without a sign-in session (no client): "This link has expired" with a button back to the app, never a dead end', async ({ page }) => {
+    await open(page, 'error-expired-no-client');
+    await expect(page.locator('h1')).toHaveText('This link has expired');
+    await expect(page.locator('#jp-error-action')).toHaveText('Back to Japan Trip');
+    await expect(page.locator('#jp-error-action')).toHaveAttribute('href', APP_URL);
+    await expect(page.locator('#jp-error-action')).not.toHaveAttribute('href', /localhost|127\.0\.0\.1/);
+    await expect(page.locator('a.jp-idp-exit')).toHaveCount(0);
+    // "Start again" would restart into this same error: it must not be offered without a sign-in session
+    await expect(page.locator('main a[href*="login-actions/restart"]')).toHaveCount(0);
+    await expect(page.locator('#jp-error-original')).toContainText('cookies are disabled');
+  });
+
+  test('"You are already logged in." (restart with a live session): friendly title, Continue to the app, Sign out; the footer link is not a third way', async ({ page }) => {
+    await open(page, 'info-already-logged-in');
+    await expect(page.locator('h1')).toHaveText("You're already signed in");
+    await expect(page.locator('#kc-page-subtitle')).toContainText("You're signed in to Japan Trip");
+    await expect(page.locator('#jp-already-continue')).toHaveText('Continue to Japan Trip');
+    await expect(page.locator('#jp-already-continue')).toHaveAttribute('href', APP_URL);
+    await expect(page.locator('#jp-already-continue')).toHaveClass(/jp-btn--primary/);
+    await expect(page.locator('#jp-already-signout')).toHaveText('Sign out');
+    await expect(page.locator('#jp-already-signout')).toHaveClass(/jp-btn--secondary/);
+    await expect(page.locator('#jp-already-signout')).toHaveAttribute('href', /^\/auth\/realms\/japan-trip\/protocol\/openid-connect\/logout$/);
+    await expect(page.locator('a.jp-idp-exit')).toHaveCount(0);
+    // Keycloak's own "You are already logged in." is not printed on top of the friendly copy
+    expect((await page.locator('main').innerText()).toLowerCase()).not.toContain('you are already logged in');
+    expect(await page.locator('main a').evaluateAll((as) => as.map((a) => a.id))).toEqual(['jp-already-continue', 'jp-already-signout']);
+  });
+
+  test('every page Keycloak serves without a client leads back to the app (matrix)', async ({ page }) => {
+    for (const screen of ['error-client', 'error-expired-no-client', 'info-already-logged-in', 'info']) {
+      await open(page, screen);
+      const hrefs = await page.locator('main a[href], footer a[href]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+      expect(hrefs, `${screen}: a link to the app`).toContain(APP_URL);
+      expect(hrefs.join(' '), `${screen}: no development address`).not.toMatch(/localhost|127\.0\.0\.1/);
+    }
+  });
+
   test('info page: the notice is the title, printed once', async ({ page }) => {
     await open(page, 'info');
     await expect(page.locator('h1')).toHaveText('You are logged out');
     expect((await page.locator('main').innerText()).match(/You are logged out/g)).toHaveLength(1);
+    // the logout page falls back to the account console as its client, whose Base URL is not the app
+    await expect(page.locator('a.jp-idp-exit')).toHaveAttribute('href', APP_URL);
   });
 
   test('password toggle keeps its 44px target and swaps its icon on click without scripts being needed for layout', async ({ page }) => {

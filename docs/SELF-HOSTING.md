@@ -411,6 +411,13 @@ editing anything under `login/resources`, run
 result (a test fails otherwise). A new ES module imported by a theme script
 must also be added to `jpModules` in the same file.
 
+Forking with another site address: after editing `pagesOrigin`/`appBasePath` in
+`config/deploy-defaults.json`, run `node tests/e2e/fixtures/idp-theme/app-url.mjs --write`
+and rebuild the Keycloak image. That writes `jpAppUrl` into the same
+`theme.properties`: the "Back to Japan Trip" / "Continue" link on pages Keycloak
+shows without a client (already signed in, logout, expired link). A test fails
+if the two drift apart.
+
 ---
 
 ## Open sign-up

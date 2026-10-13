@@ -1,3 +1,4 @@
+<#import "app-url.ftl" as jpApp>
 <#import "template.ftl" as layout>
 <#--
   Error page. Keycloak hands over a message in its own words ("Invalid parameter: redirect_uri",
@@ -11,7 +12,7 @@
   message and the support trace id is shown, never a stack, URL or parameter value.
 
     start    the request that began the sign-in was not valid (bad redirect_uri, unknown client...)
-             -> "go back to the app" (the client's Base URL; no button when the client has none)
+             -> "go back to the app" (the client's Base URL, else jpAppUrl: a client-less page is never a dead end)
     expired  the sign-in session, page or link is too old                  -> "Start again" while the
              sign-in session still exists (Keycloak can restart it); once the session is gone
              (cookie lost or expired) restarting would show this same page, so -> back to the app,
@@ -31,7 +32,7 @@
     <#if jpSummary == msg('registrationNotAllowedMessage')><#assign jpKind = 'closed'></#if>
     <#if jpSummary == msg('accountDisabledMessage')><#assign jpKind = 'disabled'></#if>
 </#if>
-<#assign jpBackUrl = (client.baseUrl)!''>
+<#assign jpBackUrl = jpApp.appUrl()>
 <#assign jpRestartUrl = (url.loginRestartFlowUrl)!''>
 <#-- Restarting needs a live sign-in session; without one the way out is the app. -->
 <#assign jpCanRestart = authenticationSession?? && jpRestartUrl?has_content>

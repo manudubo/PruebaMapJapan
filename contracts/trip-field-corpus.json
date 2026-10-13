@@ -1,0 +1,659 @@
+{
+ "_comment": "Trip create-form corpus shared by the backend (backend/src/validation/trip-field-corpus.test.ts: CreateTripSchema on the payload the client builds) and the frontend (frontend/tests/trip-field-corpus.test.ts: validateTripForm). Both must give the verdicts below; 'client ok => server ok' is asserted for every case. Strings may be {\"repeat\":[unit,times]} or {\"concat\":[parts]} to keep the file readable. Raw form values are given; the client cleans them (NUL removed, trimmed) before checking and sending.",
+ "cases": [
+  {
+   "id": "basic",
+   "note": "plain name only",
+   "name": "Japan 2026",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "dates-ok",
+   "note": "both dates",
+   "name": "Japan 2026",
+   "start_date": "2026-02-22",
+   "end_date": "2026-03-23",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "cover": ""
+  },
+  {
+   "id": "dates-equal",
+   "note": "single-day trip",
+   "name": "Day trip",
+   "start_date": "2026-05-01",
+   "end_date": "2026-05-01",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "cover": ""
+  },
+  {
+   "id": "start-only",
+   "name": "T",
+   "start_date": "2026-05-01",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "end-only",
+   "name": "T",
+   "end_date": "2026-05-01",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-empty",
+   "name": "",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-spaces",
+   "note": "whitespace only: the raw string would pass the server, the client sends it trimmed",
+   "name": "   ",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-nbsp",
+   "note": "no-break space only",
+   "name": "\u00a0\u00a0",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-tab-newline",
+   "name": "\t\n ",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-only-nul",
+   "note": "NUL is stripped by the client, leaving nothing",
+   "name": "\u0000",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-255",
+   "note": "at the limit",
+   "name": {
+    "repeat": [
+     "x",
+     255
+    ]
+   },
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-256",
+   "note": "one over",
+   "name": {
+    "repeat": [
+     "x",
+     256
+    ]
+   },
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-255-padded",
+   "note": "255 chars plus surrounding spaces: the client trims before sending",
+   "name": {
+    "concat": [
+     " ",
+     {
+      "repeat": [
+       "x",
+       255
+      ]
+     },
+     " "
+    ]
+   },
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-emoji-127",
+   "note": "127 emoji = 254 UTF-16 units",
+   "name": {
+    "repeat": [
+     "\ud83d\ude00",
+     127
+    ]
+   },
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-emoji-128",
+   "note": "128 emoji = 256 UTF-16 units: over the 255 limit on both sides",
+   "name": {
+    "repeat": [
+     "\ud83d\ude00",
+     128
+    ]
+   },
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-zwj-23",
+   "note": "23 family ZWJ sequences = 253 units",
+   "name": {
+    "repeat": [
+     "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66",
+     23
+    ]
+   },
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-zwj-24",
+   "note": "24 family ZWJ sequences = 264 units",
+   "name": {
+    "repeat": [
+     "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\u200d\ud83d\udc66",
+     24
+    ]
+   },
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-nul-inside",
+   "note": "NUL pasted in the middle: the client strips it",
+   "name": "Jap\u0000an",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-control",
+   "note": "other C0 controls are allowed by the server",
+   "name": "Jap\u0001\u0007an\u001f",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-lone-surrogate",
+   "note": "unpaired surrogate",
+   "name": "bad\ud800end",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-bidi-zwsp",
+   "note": "RTL override and zero-width space",
+   "name": "\u202eabc\u200bdef",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-xss",
+   "note": "markup is stored as text and escaped on render",
+   "name": "<img src=x onerror=alert(1)>",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "name-japanese",
+   "name": "\u65e5\u672c\u65c5\u884c 2026 \ud83d\uddfe",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "desc-nul",
+   "note": "NUL in the description is stripped by the client",
+   "name": "T",
+   "description": "a\u0000b",
+   "client": "ok",
+   "server": "ok",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "desc-long",
+   "note": "the server has no description limit",
+   "name": "T",
+   "description": {
+    "repeat": [
+     "d",
+     100000
+    ]
+   },
+   "client": "ok",
+   "server": "ok",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "desc-spaces",
+   "note": "blank description becomes null",
+   "name": "T",
+   "description": "   ",
+   "client": "ok",
+   "server": "ok",
+   "start_date": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "year-5-digits",
+   "note": "mobile date input typed past 4 digits",
+   "name": "T",
+   "start_date": "20260-10-13",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "year-6-digits",
+   "name": "T",
+   "end_date": "202610-10-13",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "cover": ""
+  },
+  {
+   "id": "year-plus-sign",
+   "name": "T",
+   "start_date": "+020261-01-01",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "year-0000",
+   "note": "Postgres cannot store year 0",
+   "name": "T",
+   "start_date": "0000-01-01",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "year-0000-leap",
+   "note": "zod accepts 0000-02-29, the refine rejects it",
+   "name": "T",
+   "end_date": "0000-02-29",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "cover": ""
+  },
+  {
+   "id": "year-0001",
+   "note": "earliest storable year",
+   "name": "T",
+   "start_date": "0001-01-01",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "year-9999",
+   "name": "T",
+   "end_date": "9999-12-31",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "cover": ""
+  },
+  {
+   "id": "leap-valid",
+   "name": "T",
+   "start_date": "2024-02-29",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "leap-invalid",
+   "name": "T",
+   "start_date": "2026-02-29",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "month-13",
+   "name": "T",
+   "start_date": "2026-13-01",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "unpadded",
+   "name": "T",
+   "start_date": "2026-1-1",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "garbage-date",
+   "name": "T",
+   "end_date": "garbage",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "cover": ""
+  },
+  {
+   "id": "date-leading-space",
+   "name": "T",
+   "start_date": " 2026-01-01",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "date-with-time",
+   "name": "T",
+   "start_date": "2026-01-01T00:00:00Z",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "date-fullwidth-digits",
+   "name": "T",
+   "start_date": "\uff12\uff10\uff12\uff16-01-01",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "end_date": "",
+   "cover": ""
+  },
+  {
+   "id": "start-after-end",
+   "name": "T",
+   "start_date": "2026-03-02",
+   "end_date": "2026-03-01",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "cover": ""
+  },
+  {
+   "id": "start-after-end-year",
+   "name": "T",
+   "start_date": "2027-01-01",
+   "end_date": "2026-12-31",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "cover": ""
+  },
+  {
+   "id": "start-ok-end-5-digits",
+   "name": "T",
+   "start_date": "2026-01-01",
+   "end_date": "20260-01-01",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "cover": ""
+  },
+  {
+   "id": "cover-https",
+   "name": "T",
+   "cover": "https://example.com/a.jpg",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-http-upper",
+   "name": "T",
+   "cover": "HTTP://EXAMPLE.COM/A.JPG",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-ipv6",
+   "name": "T",
+   "cover": "http://[::1]/x.png",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-padded",
+   "note": "trimmed by the client",
+   "name": "T",
+   "cover": "  https://example.com/a.jpg  ",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-nul",
+   "note": "NUL in the link is stripped by the client",
+   "name": "T",
+   "cover": "https://example.com/a\u0000.jpg",
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-long",
+   "note": "no length limit on the server",
+   "name": "T",
+   "cover": {
+    "concat": [
+     "https://example.com/",
+     {
+      "repeat": [
+       "a",
+       5000
+      ]
+     }
+    ]
+   },
+   "client": "ok",
+   "server": "ok",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-javascript",
+   "name": "T",
+   "cover": "javascript:alert(1)",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-data",
+   "name": "T",
+   "cover": "data:text/html,<script>1</script>",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-ftp",
+   "name": "T",
+   "cover": "ftp://example.com/a.jpg",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-space-inside",
+   "name": "T",
+   "cover": "https://exa mple.com/a.jpg",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-no-scheme",
+   "name": "T",
+   "cover": "example.com/a.jpg",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-protocol-relative",
+   "name": "T",
+   "cover": "//example.com/a.jpg",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  },
+  {
+   "id": "cover-bare-scheme",
+   "name": "T",
+   "cover": "https://",
+   "client": "reject",
+   "server": "reject",
+   "description": "",
+   "start_date": "",
+   "end_date": ""
+  }
+ ]
+}

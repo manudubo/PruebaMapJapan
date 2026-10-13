@@ -32,7 +32,9 @@ export const SCREENS = [
   'error',
   'error-client',
   'error-expired',
+  'error-expired-no-client',
   'info',
+  'info-already-logged-in',
 ] as const;
 
 const TYPES: Record<string, string> = { '.css': 'text/css', '.svg': 'image/svg+xml', '.html': 'text/html', '.js': 'text/javascript' };

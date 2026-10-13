@@ -509,7 +509,7 @@ test.describe('@qa-noauth signed-in dashboard (fake IdP + API)', () => {
     expect(api.tripPosts).toBe(1);
   });
 
-  test('token expiry mid-session with Keycloak refresh failing: no crash, user is sent to sign in', async ({ page }) => {
+  test('token expiry mid-session with Keycloak refusing the refresh: no crash, a notice offers sign-in (no automatic redirect)', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await blockExternal(page);
@@ -520,14 +520,16 @@ test.describe('@qa-noauth signed-in dashboard (fake IdP + API)', () => {
     await expect(page.locator('#new-trip-btn')).toBeVisible();
     expect(idp.interactiveLogins).toBe(0);
 
-    // Keycloak goes down, then the access token expires: onTokenExpired's refresh fails quietly.
+    // The SSO session is gone (the refresh answers 400 invalid_grant) and the access token expires:
+    // the session ends locally (docs/design/SESSION-MANAGEMENT.md), with a notice and no redirect.
     idp.refreshFails = true;
     await page.clock.fastForward('03:00');
-    await page.locator('#new-trip-btn').click();
-    await page.locator('#trip-name').fill('After expiry');
-    await page.locator('#create-trip-form [type="submit"]').click();
+    await expect(page.locator('#session-ended-notice')).toBeVisible();
+    expect(idp.interactiveLogins).toBe(0);
+    expect(api.tripPosts).toBe(0);
 
-    // The API rejects the unauthenticated call and the app starts an interactive login.
+    // Sign in only starts on the user's click.
+    await page.locator('#session-ended-notice-signin').click();
     await expect.poll(() => idp.interactiveLogins, { timeout: 8000 }).toBeGreaterThanOrEqual(1);
     expect(api.tripPosts).toBe(0);
     expect(errors).toEqual([]);

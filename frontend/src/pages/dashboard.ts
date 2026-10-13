@@ -27,6 +27,8 @@ import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
 import { extendSearchIndexWithApiTrip } from '@/modules/search';
 import type { ApiTrip, ApiUser } from '@/types';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
+import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
+import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
   renderEmptyState,
   renderLoadError,
@@ -132,6 +134,66 @@ function closeCreateForm(): void {
 /** True from the first submit until it fails (on success we stay locked while navigating). */
 let creatingTrip = false;
 
+/** Form control id and error element id for each field of the create-trip form, in page order. */
+const CREATE_FIELDS: ReadonlyArray<{ field: Exclude<TripFormField, 'cover'>; input: string; error: string }> = [
+  { field: 'name', input: 'trip-name', error: 'trip-name-error' },
+  { field: 'description', input: 'trip-description', error: 'trip-description-error' },
+  { field: 'start_date', input: 'trip-start', error: 'trip-start-error' },
+  { field: 'end_date', input: 'trip-end', error: 'trip-end-error' },
+];
+
+/** Show (or clear with null) one field's inline error and its aria-invalid state. */
+function setFieldError(input: string, error: string, message: string | null | undefined): void {
+  const control = document.getElementById(input);
+  const el = document.getElementById(error);
+  if (el) { el.textContent = message ?? ''; if (message) el.removeAttribute('hidden'); else el.setAttribute('hidden', ''); }
+  if (control) { if (message) control.setAttribute('aria-invalid', 'true'); else control.removeAttribute('aria-invalid'); }
+}
+
+function setFormError(message: string | null): void {
+  const el = document.getElementById('create-trip-error');
+  if (!el) return;
+  el.textContent = message ?? '';
+  if (message) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
+}
+
+/** Show `errors` on their fields, clear the rest, focus the first invalid control. Returns true if any. */
+function showFieldErrors(errors: FieldErrors<TripFormField>): boolean {
+  let first: HTMLElement | null = null;
+  for (const f of CREATE_FIELDS) {
+    const message = errors[f.field];
+    setFieldError(f.input, f.error, message);
+    if (message && !first) first = document.getElementById(f.input);
+  }
+  first?.focus();
+  return first !== null;
+}
+
+function readCreateForm(form: HTMLFormElement): TripFormInput {
+  const data = Object.fromEntries(new FormData(form));
+  const str = (k: string): string => (typeof data[k] === 'string' ? (data[k] as string) : '');
+  return { name: str('name'), description: str('description'), start_date: str('start_date'), end_date: str('end_date'), cover: '' };
+}
+
+/** What the person sees for a failed create (validation 422 maps onto the fields it names). */
+function showCreateFailure(err: unknown): void {
+  const e = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
+  if (e?.status === 422) {
+    const mapped = mapServerIssues(e.issues);
+    if (!showFieldErrors(mapped)) setFormError('Check the name and the dates.');
+    return;
+  }
+  if (e?.status === 429) {
+    setFormError('You are creating trips too quickly. Wait a moment and try again.');
+    return;
+  }
+  if (err instanceof TypeError) {
+    setFormError('Could not reach the server. Check your connection and try again.');
+    return;
+  }
+  showToast('Something went wrong. Please try again.', 'error');
+}
+
 // Exported for dashboard-create-trip.test.ts.
 export async function handleCreateTrip(e: Event): Promise<void> {
   e.preventDefault();
@@ -139,10 +201,15 @@ export async function handleCreateTrip(e: Event): Promise<void> {
   // events in the same tick, and the old code awaited a dynamic import before disabling the
   // button, so both submits reached the API and created two trips.
   if (creatingTrip) return;
-  creatingTrip = true;
 
   const form = e.target as HTMLFormElement;
-  const data = Object.fromEntries(new FormData(form));
+  // The same rules the API applies (validateTripForm mirrors CreateTripSchema), so a form that
+  // passes here is never answered with a 422. Typed values stay in the fields on failure.
+  setFormError(null);
+  const { errors, payload } = validateTripForm(readCreateForm(form));
+  if (showFieldErrors(errors)) return;
+
+  creatingTrip = true;
   const submitBtn = form.querySelector<HTMLButtonElement>('[type="submit"]');
   if (submitBtn) submitBtn.disabled = true;
   form.setAttribute('aria-busy', 'true');
@@ -150,19 +217,34 @@ export async function handleCreateTrip(e: Event): Promise<void> {
   try {
     const { createTrip } = await import('@/api/client');
     const newTrip = await createTrip({
-      name: data['name'] as string,
-      description: (data['description'] as string) || null,
-      start_date: (data['start_date'] as string) || null,
-      end_date: (data['end_date'] as string) || null,
+      name: payload.name,
+      description: payload.description,
+      start_date: payload.start_date,
+      end_date: payload.end_date,
       is_public: false,
     });
     window.location.href = `trip-edit.html?tripId=${newTrip.id}`;
-  } catch {
-    showToast('Something went wrong. Please try again.', 'error');
+  } catch (err) {
+    showCreateFailure(err);
     creatingTrip = false;
     if (submitBtn) submitBtn.disabled = false;
     form.removeAttribute('aria-busy');
   }
+}
+
+/** Typing in a field clears its own error; the end date cannot be picked before the start. */
+function wireCreateFormFeedback(form: HTMLElement): void {
+  form.addEventListener('input', (ev) => {
+    const target = ev.target as HTMLElement | null;
+    const f = CREATE_FIELDS.find((x) => x.input === target?.id);
+    if (f) setFieldError(f.input, f.error, null);
+    if (target?.id === 'trip-start' || target?.id === 'trip-end') {
+      const start = document.getElementById('trip-start') as HTMLInputElement | null;
+      const end = document.getElementById('trip-end') as HTMLInputElement | null;
+      if (start && end) { end.min = start.value; start.max = end.value; }
+    }
+    setFormError(null);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -434,6 +516,7 @@ function init(): void {
   // Create-trip form listeners
   const createForm = document.getElementById('create-trip-form');
   createForm?.addEventListener('submit', handleCreateTrip);
+  if (createForm) wireCreateFormFeedback(createForm);
   document.getElementById('create-trip-cancel')?.addEventListener('click', closeCreateForm);
   document.getElementById('create-trip-overlay')?.addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeCreateForm();

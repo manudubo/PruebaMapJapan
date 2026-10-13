@@ -219,6 +219,30 @@ try {
   await snap(p, 'error-expired');
   await c.close();
 
+  // Pages Keycloak serves WITHOUT a client (no client.baseUrl): the theme links back through
+  // theme.properties jpAppUrl. login-actions/restart is what the app's "Sign up" ended on in
+  // production (GET /registrations -> 400 -> restart):
+  //   no sign-in session   -> RESTART_AUTHENTICATION_ERROR cookie_not_found   -> "This link has expired"
+  //   a live SSO session   -> RESTART_AUTHENTICATION_ERROR already_logged_in -> "You are already logged in."
+  const RESTART = `${KC}/realms/${REALM}/login-actions/restart?skip_logout=false`;
+  ({ c, p } = await ctx());
+  await p.goto(RESTART);
+  await p.waitForSelector('#kc-error-message');
+  await snap(p, 'error-expired-no-client');
+  await c.close();
+
+  const live = await mkUser('live');
+  ({ c, p } = await ctx());
+  await c.route('http://localhost:5173/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>app</p>' }));
+  await toPasswordStep(p, live);
+  await p.fill('#password', PW);
+  await Promise.all([p.waitForRequest(/localhost:5173/), p.click('#kc-login')]);
+  await p.waitForLoadState('load');
+  await p.goto(RESTART);
+  await p.waitForSelector('#jp-already-continue');
+  await snap(p, 'info-already-logged-in');
+  await c.close();
+
   // "You are logged out": the generic info page.
   ({ c, p } = await ctx());
   await p.goto(`${KC}/realms/${REALM}/protocol/openid-connect/logout`);
