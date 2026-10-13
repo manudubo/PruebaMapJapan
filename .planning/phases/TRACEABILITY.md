@@ -322,7 +322,7 @@ Decisions not taken (residual / product decisions): external cover images stay b
 
 ### PR #34, Phase 35 (sessions, dead ends, trip validation)
 
-Merge hash: `<merge hash>`. Sandbox-validated; nothing deployed.
+Merge hash: `abdbfe5`. Sandbox-validated; nothing deployed.
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
