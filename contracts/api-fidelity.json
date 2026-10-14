@@ -1,0 +1,135 @@
+{
+  "_doc": "What the REAL backend (Hono + Postgres, Keycloak-issued tokens) answers, recorded from a running stack. Single source of truth for two sides: tests/e2e/contract-api.spec.ts asserts the real backend still answers exactly this (needs the stack: keycloak-flow.yml), and tests/e2e/fixtures/mockApi.ts + mockTrip.ts + fake-fidelity.spec.ts make the Playwright fakes answer exactly this. If the backend changes, the contract spec fails; fix this file; the fake-fidelity spec then fails until the fake follows. See docs/design/TEST-FIDELITY.md.",
+  "errors": {
+    "unauthorizedMissing": {
+      "status": 401,
+      "body": { "success": false, "error": "Missing or invalid Authorization header" }
+    },
+    "unauthorizedInvalid": {
+      "status": 401,
+      "headers": { "www-authenticate": "Bearer error=\"invalid_token\"" },
+      "body": { "success": false, "error": "invalid_token" }
+    },
+    "emailNotVerified": {
+      "status": 403,
+      "body": { "success": false, "error": "email_not_verified", "code": "email_not_verified" }
+    },
+    "validation": {
+      "status": 422,
+      "body": { "success": false, "error": "Validation failed", "code": "validation_error" },
+      "issueKeys": ["path", "message"]
+    },
+    "tripNotFound": {
+      "status": 404,
+      "body": { "success": false, "error": "Trip not found" }
+    },
+    "invalidTripId": {
+      "status": 400,
+      "body": { "success": false, "error": "Invalid trip id" }
+    },
+    "invalidSlug": {
+      "status": 400,
+      "body": { "success": false, "error": "Invalid slug" }
+    },
+    "hotelNotFound": {
+      "status": 404,
+      "body": { "success": false, "error": "Hotel not found", "code": "hotel_not_found" }
+    },
+    "internal": {
+      "_note": "Not reproducible against a healthy stack; pinned by backend/src/middleware/errors.test.ts only. Used by the fakes for failWith 500 / failWrites.",
+      "status": 500,
+      "body": { "success": false, "error": "Internal server error", "code": "internal_error" }
+    },
+    "rateLimited": {
+      "status": 429,
+      "body": { "success": false, "error": "rate_limited" },
+      "extraBodyKeys": ["retryAfter"],
+      "headers": ["retry-after"]
+    }
+  },
+  "deleteMessages": {
+    "trip": "Trip deleted",
+    "destination": "Destination deleted",
+    "day": "Day deleted",
+    "activity": "Activity deleted",
+    "hotel": "Hotel deleted"
+  },
+  "statuses": {
+    "createTrip": 201,
+    "createDestination": 201,
+    "upsertHotel": 200,
+    "createDay": 201,
+    "createActivity": 201,
+    "patch": 200,
+    "delete": 200,
+    "reorderActivities": 200,
+    "list": 200,
+    "detail": 200,
+    "meFirstCall": 201,
+    "me": 200
+  },
+  "_skeletonTokens": "int, string, bool, date (YYYY-MM-DD), datetime (ISO 8601), uuid, numeric (a decimal STRING: Postgres numeric(10,7) comes back as text), json (any object); `|null` allows null; a key ending in ? is optional; [x] is an array whose items all match x; {\"$nullable\": x} is x or null.",
+  "shapes": {
+    "trip": {
+      "id": "int", "user_id": "int", "name": "string", "description": "string|null",
+      "start_date": "date|null", "end_date": "date|null", "cover_image_url": "string|null",
+      "is_public": "bool", "public_slug": "uuid", "created_at": "datetime", "updated_at": "datetime"
+    },
+    "tripListItem": {
+      "id": "int", "user_id": "int", "name": "string", "description": "string|null",
+      "start_date": "date|null", "end_date": "date|null", "cover_image_url": "string|null",
+      "is_public": "bool", "public_slug": "uuid", "created_at": "datetime", "updated_at": "datetime",
+      "destination_count": "int", "day_count": "int", "activity_count": "int",
+      "route": [{
+        "city_name": "string", "lat": "numeric|null", "lng": "numeric|null", "order_index": "int",
+        "start_date": "date|null", "end_date": "date|null"
+      }]
+    },
+    "destination": {
+      "id": "int", "trip_id": "int", "city_name": "string", "country": "string",
+      "start_date": "date|null", "end_date": "date|null", "lat": "numeric|null", "lng": "numeric|null",
+      "zoom_level": "int|null", "order_index": "int", "created_at": "datetime"
+    },
+    "hotel": {
+      "id": "int", "destination_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
+      "check_in_date": "date|null", "check_out_date": "date|null", "url": "string|null"
+    },
+    "day": {
+      "id": "int", "destination_id": "int", "date": "date", "label": "string|null",
+      "color_hex": "string|null", "order_index": "int"
+    },
+    "activity": {
+      "id": "int", "day_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
+      "notes": "string|null", "is_optional": "bool", "is_generic": "bool", "maps_url": "string|null",
+      "order_index": "int", "time": "string|null"
+    },
+    "tripDetail": {
+      "id": "int", "user_id": "int", "name": "string", "description": "string|null",
+      "start_date": "date|null", "end_date": "date|null", "cover_image_url": "string|null",
+      "is_public": "bool", "public_slug": "uuid", "created_at": "datetime", "updated_at": "datetime",
+      "destinations": [{
+        "id": "int", "trip_id": "int", "city_name": "string", "country": "string",
+        "start_date": "date|null", "end_date": "date|null", "lat": "numeric|null", "lng": "numeric|null",
+        "zoom_level": "int|null", "order_index": "int", "created_at": "datetime",
+        "hotel": { "$nullable": {
+          "id": "int", "destination_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
+          "check_in_date": "date|null", "check_out_date": "date|null", "url": "string|null"
+        } },
+        "days": [{
+          "id": "int", "destination_id": "int", "date": "date", "label": "string|null",
+          "color_hex": "string|null", "order_index": "int",
+          "activities": [{
+            "id": "int", "day_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
+            "notes": "string|null", "is_optional": "bool", "is_generic": "bool", "maps_url": "string|null",
+            "order_index": "int", "time": "string|null"
+          }]
+        }]
+      }]
+    },
+    "me": {
+      "id": "int", "keycloak_id": "string", "email": "string", "name": "string", "avatar_url": "string|null",
+      "preferences": "json", "email_verified_at": "datetime|null", "created_at": "datetime",
+      "updated_at": "datetime", "email_verified": "bool", "onboarding?": "json"
+    }
+  }
+}

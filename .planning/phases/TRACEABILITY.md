@@ -342,7 +342,7 @@ Merge hash: `<merge hash>`. Sandbox-validated; nothing deployed.
 
 ### PR #36, Phase 37 (real-stack validation and findings)
 
-Merge hash: `<merge hash>`. Sandbox-validated; the real-stack spec ran against hand-built local stack, not Actions.
+Merge hash: `b3b4c72`. Sandbox-validated; the real-stack spec ran against hand-built local stack, not Actions.
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
@@ -350,3 +350,11 @@ Merge hash: `<merge hash>`. Sandbox-validated; the real-stack spec ran against h
 | SESS-03 | Complete | 37 | fe/dashboard-account-failure.test.ts, e2e/session-401-new-device.spec.ts | `startCampaigns` only when `getMe` succeeded |
 | TRIP-LIST-01 | Complete | 37 | backend db/queries/trips.test.ts (8), routes/trips.test.ts, fe/trip-list-summary.test.ts (9), e2e/dashboard-trip-summary.spec.ts (6) | New fields `destination_count`, `day_count`, `activity_count`, `route`; field named `route` not `destinations` (search index treats `destinations` as full detail). README API table updated |
 | UX-MOB-03 | Complete (editor overflow not reproduced) | 37 | e2e/long-identity.spec.ts (matrix 3x3x2x2), e2e/editor-no-overflow.spec.ts (guard only) | Navbar `max-width:18ch` ellipsis + `title`; verify-email address wraps |
+
+### PR #37, Phase 37 (fake-vs-real contract tests)
+
+Merge hash: `<merge hash>`. Contract specs ran green against a hand-built real stack; the new `keycloak-flow.yml` step has not run on Actions at the time of writing.
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| TEST-FIDELITY-01 | Complete locally; Unverified on Actions | 37 | e2e/contract-idp (10), contract-api (6), contract-theme-snapshots (3), contract-openmeteo (3), fake-fidelity (15), `contracts/{idp,api}-fidelity.json`, `contracts/auth-flows.json` | Audit in `docs/design/TEST-FIDELITY.md` (17 findings). Fakes now built from the contracts: logout without `id_token_hint` shows a confirmation page and keeps the session on real Keycloak; wrong-code message; lat/lng numeric strings; integer ids and UUID slugs; list returns bare rows plus summary; DELETE/reorder 200; `GET /users/me` open and 201 on first call; error envelopes. Step appended last in `keycloak-flow.yml` (429 test uses ~35 of 60 per-IP trip creations) |

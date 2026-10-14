@@ -1,4 +1,6 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { REFRESH_SESSION_ENDED_BODY, apiError, authorizeFragment, fakeTokenResponse } from './fixtures/contracts';
+import { meRow, tripDetail, tripRow } from './fixtures/apiRows';
 import { fulfillRedirect } from './fixtures/redirect';
 
 /**
@@ -172,14 +174,11 @@ interface FakeIdp {
   interactiveLogins: number;
 }
 
-function jwt(payload: Record<string, unknown>): string {
-  const b64 = (o: unknown): string => Buffer.from(JSON.stringify(o)).toString('base64url');
-  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64(payload)}.sig`;
-}
-
 /**
  * Minimal fake of the Keycloak endpoints keycloak-js touches for silent check-sso:
  * 3p-cookie iframe, authorize (prompt=none -> redirect to silent-check-sso.html), token.
+ * Answers are built from contracts/idp-fidelity.json (fixtures/contracts.ts), which
+ * contract-idp.spec.ts proves against the real Keycloak (docs/design/TEST-FIDELITY.md).
  * The mode can be switched mid-test to simulate flapping.
  */
 async function fakeIdp(target: Page | BrowserContext, init: Partial<FakeIdp> = {}): Promise<FakeIdp> {
@@ -211,30 +210,26 @@ async function fakeIdp(target: Page | BrowserContext, init: Partial<FakeIdp> = {
         idp.interactiveLogins++;
         return route.fulfill({ contentType: 'text/html', body: '<h1>Fake Keycloak login</h1>' });
       }
-      const state = url.searchParams.get('state') ?? '';
       const nonce = url.searchParams.get('nonce') ?? '';
-      const fragment = idp.mode === 'authenticated'
-        ? `state=${state}&session_state=s1&code=${encodeURIComponent(nonce)}`
-        : `error=login_required&state=${state}`;
+      const fragment = authorizeFragment(
+        url,
+        idp.mode === 'authenticated' ? { kind: 'code', sid: 's1', code: nonce } : { kind: 'login_required' },
+        `${url.origin}/realms/japan-trip`,
+      );
       return fulfillRedirect(route, `${url.searchParams.get('redirect_uri')}#${fragment}`);
     }
     if (url.pathname.endsWith('/openid-connect/token')) {
       const body = new URLSearchParams(req.postData() ?? '');
       if (body.get('grant_type') === 'refresh_token' && idp.refreshFails) {
-        return route.fulfill({ status: 400, headers: cors, contentType: 'application/json', body: '{"error":"invalid_grant"}' });
+        return route.fulfill({ status: 400, headers: cors, contentType: 'application/json', body: REFRESH_SESSION_ENDED_BODY });
       }
-      const now = Math.floor(Date.now() / 1000);
-      const claims = { iat: now, exp: now + idp.tokenLifetimeS, sub: 'qa-user-1', sid: 's1', name: 'QA User', preferred_username: 'qa', email: 'qa@example.test' };
       return route.fulfill({
         headers: cors,
         contentType: 'application/json',
-        body: JSON.stringify({
-          access_token: jwt(claims),
-          refresh_token: jwt({ ...claims, exp: now + 1800 }),
-          id_token: jwt({ ...claims, nonce: body.get('code') ?? '' }),
-          token_type: 'Bearer',
-          expires_in: idp.tokenLifetimeS,
-        }),
+        body: JSON.stringify(fakeTokenResponse({
+          iss: `${url.origin}/realms/japan-trip`, sub: 'qa-user-1', sid: 's1', name: 'QA User', preferred_username: 'qa',
+          email: 'qa@example.test', lifetimeS: idp.tokenLifetimeS, nonce: body.get('code') ?? '',
+        })),
       });
     }
     return route.fulfill({ status: 404, body: '' });
@@ -258,18 +253,18 @@ async function fakeApi(page: Page, opts: { postDelayMs?: number } = {}): Promise
     const auth = req.headers()['authorization'] ?? '';
     if (!auth.startsWith('Bearer ')) {
       api.unauthorized++;
-      return route.fulfill({ status: 401, headers: cors, contentType: 'application/json', body: '{"success":false,"code":"unauthorized"}' });
+      return route.fulfill({ ...apiError('unauthorizedMissing'), headers: cors });
     }
     const path = new URL(req.url()).pathname.replace(/^.*\/api/, '');
     const json = (data: unknown) => route.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
-    if (path === '/users/me') return json({ id: 1, name: 'QA User', email: 'qa@example.test' });
+    if (path === '/users/me') return json(meRow({ keycloak_id: 'qa-user-1', name: 'QA User', email: 'qa@example.test' }));
     if (path === '/trips' && req.method() === 'GET') return json([]);
     if (path === '/trips' && req.method() === 'POST') {
       api.tripPosts++;
       await new Promise((r) => setTimeout(r, opts.postDelayMs ?? 1500));
-      return json({ id: 100 + api.tripPosts, name: 'x', destinations: [] });
+      return route.fulfill({ status: 201, headers: cors, contentType: 'application/json', body: JSON.stringify({ success: true, data: tripRow({ id: 100 + api.tripPosts, name: 'x' }) }) });
     }
-    if (/^\/trips\/\d+$/.test(path)) return json({ id: Number(path.split('/')[2]), name: 'Created', destinations: [] });
+    if (/^\/trips\/\d+$/.test(path)) return json(tripDetail({ id: Number(path.split('/')[2]), name: 'Created' }));
     return route.fulfill({ status: 404, headers: cors, body: '' });
   });
   return api;

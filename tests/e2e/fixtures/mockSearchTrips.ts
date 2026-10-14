@@ -1,17 +1,20 @@
 import type { Page, Route } from '@playwright/test';
 import { mockApi } from './mockApi';
+import { activityRow, dayRow, destinationRow, hotelRow, tripDetail } from './apiRows';
 
 /**
- * A user's trips for the search specs: ids are strings, like the real API's UUIDs, and the
- * list endpoint returns bare rows (no destinations) while GET /trips/:id returns the full tree.
+ * A user's trips for the search specs: ids are integers, like the real API's serial keys (a
+ * non-numeric id would be a 400 "Invalid trip id" from the backend), and the list endpoint returns
+ * bare rows (no destinations) while GET /trips/:id returns the full tree. Child ids derive from the
+ * trip id: destination `id*100+i`, day `id*10000+i*100+j`, activity `id*1000000+i*10000+j*100+k`.
  */
 export interface SearchAct { name: string; notes?: string }
 export interface SearchDay { date: string; label: string; acts: Array<string | SearchAct> }
 export interface SearchDest { city: string; hotel?: string; days: SearchDay[] }
-export interface SearchTrip { id: string; name: string; dests: SearchDest[] }
+export interface SearchTrip { id: number; name: string; dests: SearchDest[] }
 
 export const SPRING: SearchTrip = {
-  id: 'trip-spring',
+  id: 101,
   name: 'Spring in Kansai',
   dests: [
     {
@@ -24,60 +27,32 @@ export const SPRING: SearchTrip = {
 };
 
 export const WINTER: SearchTrip = {
-  id: 'trip-winter',
+  id: 102,
   name: 'Winter in Hokkaido',
   dests: [{ city: 'Sapporo', days: [{ date: '2026-12-10', label: 'Snow', acts: ['Snow festival', 'Ramen Yokocho'] }] }],
 };
 
 function toApiTrip(t: SearchTrip): Record<string, unknown> {
-  return {
-    id: t.id,
-    user_id: 'u1',
-    name: t.name,
-    description: null,
-    start_date: null,
-    end_date: null,
-    cover_image_url: null,
-    is_public: false,
-    public_slug: null,
-    destinations: t.dests.map((d, i) => ({
-      id: `${t.id}-d${i}`,
-      trip_id: t.id,
-      city_name: d.city,
-      country: 'Japan',
-      lat: 35.0,
-      lng: 135.7,
-      zoom_level: 12,
-      start_date: null,
-      end_date: null,
-      order_index: i,
-      hotel: d.hotel
-        ? { id: `${t.id}-h${i}`, name: d.hotel, lat: 35.0, lng: 135.7, check_in_date: null, check_out_date: null, url: null }
-        : undefined,
-      days: d.days.map((day, j) => ({
-        id: `${t.id}-d${i}-day${j}`,
-        date: day.date,
-        label: day.label,
-        color_hex: '#FF6B6B',
-        order_index: j,
-        activities: day.acts.map((a, k) => {
-          const act = typeof a === 'string' ? { name: a } : a;
+  return tripDetail(
+    { id: t.id, name: t.name },
+    t.dests.map((d, i) => {
+      const destId = t.id * 100 + i;
+      return {
+        ...destinationRow({ id: destId, trip_id: t.id, city_name: d.city, country: 'Japan', lat: 35.0, lng: 135.7, zoom_level: 12, order_index: i }),
+        hotel: d.hotel ? hotelRow({ id: destId, destination_id: destId, name: d.hotel, lat: 35.0, lng: 135.7 }) : null,
+        days: d.days.map((day, j) => {
+          const dayId = t.id * 10000 + i * 100 + j;
           return {
-            id: `${t.id}-d${i}-day${j}-a${k}`,
-            name: act.name,
-            lat: 35.0,
-            lng: 135.7,
-            notes: act.notes ?? null,
-            is_optional: false,
-            is_generic: false,
-            maps_url: '',
-            order_index: k,
-            time: null,
+            ...dayRow({ id: dayId, destination_id: destId, date: day.date, label: day.label, color_hex: '#FF6B6B', order_index: j }),
+            activities: day.acts.map((a, k) => {
+              const act = typeof a === 'string' ? { name: a } : a;
+              return activityRow({ id: t.id * 1000000 + i * 10000 + j * 100 + k, day_id: dayId, name: act.name, lat: 35.0, lng: 135.7, notes: act.notes ?? null, order_index: k });
+            }),
           };
         }),
-      })),
-    })),
-  };
+      };
+    }),
+  );
 }
 
 export interface TripsBackendOptions {
@@ -129,7 +104,7 @@ export async function mockTripsBackend(page: Page, options: TripsBackendOptions 
     }
 
     const match = /^\/trips\/([^/]+)$/.exec(path);
-    const found = match ? trips.find((t) => t.id === decodeURIComponent(match[1]!)) : undefined;
+    const found = match ? trips.find((t) => String(t.id) === decodeURIComponent(match[1]!)) : undefined;
     if (!found) return route.fallback();
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: toApiTrip(found) }) });
   });

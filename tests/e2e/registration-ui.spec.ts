@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Request } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
+import { flowAnswer } from './fixtures/contracts';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import {
   mockAccountCredentials,
@@ -155,13 +156,14 @@ test.describe('@qa-noauth email verification screen', () => {
     expect(flows.find((c) => c.path === '/auth/email-verify/confirm')!.body).toEqual({ code: CODE });
   });
 
-  test('wrong code: announced error with attempts left, boxes cleared, then the right code works', async ({ page }) => {
+  test('wrong code: announced error, boxes cleared, then the right code works', async ({ page }) => {
     await signedInDashboard(page, { verified: false });
     await page.goto('dashboard.html');
     const v = verify(page);
     await expect(v.digits.first()).toBeFocused();
     await page.keyboard.type('000000');
-    await expect(v.error).toHaveText("That code isn't right. Attempts left: 4.");
+    // The backend does not report attempts left (contracts/auth-flows.json), so the plain message shows.
+    await expect(v.error).toHaveText("That code isn't right. Check it and try again.");
     await expect(v.error).toHaveAttribute('role', 'alert');
     await expect(v.digits.first()).toBeFocused();
     await expect(v.digits.first()).toHaveValue('');
@@ -173,7 +175,7 @@ test.describe('@qa-noauth email verification screen', () => {
   test('expired code: says so and Resend is offered', async ({ page }) => {
     await signedInDashboard(page, {
       verified: false,
-      flows: { verifyConfirm: () => ({ status: 410, body: { success: false, code: 'code_expired' } }) },
+      flows: { verifyConfirm: () => flowAnswer('verify.confirm.expired') },
     });
     await page.goto('dashboard.html');
     await expect(verify(page).digits.first()).toBeFocused();
@@ -184,7 +186,7 @@ test.describe('@qa-noauth email verification screen', () => {
   test('429 on confirm shows the wait', async ({ page }) => {
     await signedInDashboard(page, {
       verified: false,
-      flows: { verifyConfirm: () => ({ status: 429, body: { code: 'rate_limited', retryAfter: 40 } }) },
+      flows: { verifyConfirm: () => flowAnswer('recovery.request.rate_limited', 40) },
     });
     await page.goto('dashboard.html');
     await expect(verify(page).digits.first()).toBeFocused();
@@ -195,8 +197,9 @@ test.describe('@qa-noauth email verification screen', () => {
   test('resend cooldown is visible, survives a reload, and ends', async ({ page }) => {
     const { flows } = await signedInDashboard(page, {
       verified: false,
-      // The server asks for a 3 s wait: long enough to observe, short enough to wait for.
-      flows: { verifyRequest: () => ({ status: 200, body: { success: true, retryAfter: 3 } }) },
+      // A code is still pending, so the server asks for a 3 s wait (429 otp_pending): long enough to
+      // observe, short enough to wait for. The resend after it gets the normal 201.
+      flows: { verifyRequest: (n) => (n === 1 ? flowAnswer('verify.request.pending', 3) : undefined) },
     });
     await page.goto('dashboard.html');
     const v = verify(page);
@@ -220,7 +223,7 @@ test.describe('@qa-noauth email verification screen', () => {
   test('a 429 on the automatic first request is silent but starts the countdown', async ({ page }) => {
     await signedInDashboard(page, {
       verified: false,
-      flows: { verifyRequest: () => ({ status: 429, body: { code: 'rate_limited', retryAfter: 30 } }) },
+      flows: { verifyRequest: () => flowAnswer('recovery.request.rate_limited', 30) },
     });
     await page.goto('dashboard.html');
     const v = verify(page);
@@ -521,7 +524,7 @@ test.describe('@qa-noauth recover.html', () => {
 
   test('429 on the code request shows a countdown that survives a reload', async ({ page }) => {
     const calls = await openRecover(page, '?email=ana%40example.com', {
-      recoveryRequest: () => ({ status: 429, body: { code: 'rate_limited', retryAfter: 90 } }),
+      recoveryRequest: () => flowAnswer('recovery.request.rate_limited', 90),
     });
     await page.getByRole('button', { name: 'Send code' }).click();
     await expect(page.locator('#recover-send')).toHaveText(/Send code in (89|90)s/);

@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 import { mockTrip, mockUserApiResponse, toTripListItem } from './mockTrip';
+import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
+import { apiContract, apiError, validationFailure } from './contracts';
 
 export interface ApiCall {
   method: string;
@@ -11,7 +13,7 @@ export interface ApiCall {
 export interface MockApiOptions {
   /** Trips with their full tree; GET /trips serves them in the list shape (summary, no `destinations`). */
   trips?: unknown[];
-  /** Trip returned for GET /trips/:id and /public/trips/:id. */
+  /** Trip returned for GET /trips/:id and /public/trips/:slug. */
   trip?: unknown;
   /** When set, every request answers with this status and an error envelope. */
   failWith?: number;
@@ -47,15 +49,39 @@ const json = (status: number, body: unknown) => ({
   body: JSON.stringify(body),
 });
 
+type Tree = Record<string, unknown>;
+const asArray = (v: unknown): Tree[] => (Array.isArray(v) ? (v as Tree[]) : []);
+
+/** The stored row `kind` with `id` in a trip tree, if the spec's trip has one (what a PATCH merges into). */
+function findInTree(trip: unknown, ids: { dest?: number; day?: number; act?: number }): Tree | undefined {
+  const dest = asArray((trip as Tree | undefined)?.['destinations']).find((d) => d['id'] === ids.dest);
+  if (ids.day === undefined && ids.act === undefined) return dest;
+  const day = asArray(dest?.['days']).find((d) => d['id'] === ids.day);
+  if (ids.act === undefined) return day;
+  return asArray(day?.['activities']).find((a) => a['id'] === ids.act);
+}
+
+const withoutChildren = (row: Tree | undefined, ...children: string[]): Tree => {
+  const copy: Tree = { ...(row ?? {}) };
+  for (const key of children) delete copy[key];
+  return copy;
+};
+
 /**
  * Backend mock for specs that run without the Worker. Returns the recorded
  * calls so specs can assert on what the UI actually sent (method, path, body).
+ *
+ * Every answer follows contracts/api-fidelity.json (statuses, error envelopes, row shapes with
+ * numeric-string coordinates): contract-api.spec.ts proves the real backend still answers that and
+ * fake-fidelity.spec.ts proves this fake does. Change both together (docs/design/TEST-FIDELITY.md).
  */
 export async function mockApi(page: Page, options: MockApiOptions = {}): Promise<ApiCall[]> {
   const calls: ApiCall[] = [];
   const trips = options.trips ?? [mockTrip];
   const trip = options.trip ?? mockTrip;
   let me: Record<string, unknown> = { ...(mockUserApiResponse.data as Record<string, unknown>), ...(options.me ?? {}) };
+  let meServed = false;
+  const S = apiContract.statuses;
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();
@@ -70,56 +96,104 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       }
     }
     calls.push({ method: request.method(), path, body });
+    const payload = (body && typeof body === 'object' ? body : {}) as Tree;
 
     if (options.unauthorized && !path.startsWith('/public/') && !path.startsWith('/auth/')
       && options.unauthorized.rejected < options.unauthorized.first) {
       options.unauthorized.rejected++;
-      return route.fulfill(json(401, { success: false, code: 'unauthorized' }));
+      // No Authorization header at all is a different answer from a header the backend refuses.
+      return route.fulfill(apiError(request.headers()['authorization'] ? 'unauthorizedInvalid' : 'unauthorizedMissing'));
     }
     if (options.failWith) {
+      if (options.failWith === 429) return route.fulfill({ ...apiError('rateLimited', { retryAfter: 30 }), headers: { 'retry-after': '30' } });
+      if (options.failWith === 500) return route.fulfill(apiError('internal'));
       return route.fulfill(json(options.failWith, { success: false, error: 'mock_failure' }));
     }
     if (options.failWrites && request.method() !== 'GET') {
-      return route.fulfill(json(500, { success: false, error: 'mock_write_failure' }));
+      return route.fulfill(apiError('internal'));
     }
-    if (options.verification && !options.verification.verified && !path.startsWith('/public/') && !path.startsWith('/auth/')) {
-      return route.fulfill(json(403, { success: false, code: 'email_not_verified', error: 'Email not verified' }));
+    if (options.verification && !options.verification.verified && !path.startsWith('/public/') && !path.startsWith('/auth/')
+      && path !== '/users/me') {
+      return route.fulfill(apiError('emailNotVerified'));
     }
     if (path === '/users/me') {
       if (request.method() === 'PATCH' && body && typeof body === 'object') me = { ...me, ...(body as object) };
       const emailVerified = options.me?.['email_verified'] ?? options.verification?.verified;
-      return route.fulfill(json(200, { success: true, data: emailVerified === undefined ? me : { ...me, email_verified: emailVerified } }));
+      // The first call of an account provisions its row: 201; later ones are plain reads.
+      const status = request.method() === 'GET' && !meServed ? S['meFirstCall']! : S['me']!;
+      if (request.method() === 'GET') meServed = true;
+      return route.fulfill(json(status, { success: true, data: emailVerified === undefined ? me : { ...me, email_verified: emailVerified } }));
     }
     if (path === '/trips' && request.method() === 'POST') {
       if (options.createDelayMs) await new Promise((r) => setTimeout(r, options.createDelayMs));
       // Mirror the Worker's Zod schema: a blank name is a 422, never a created trip.
-      const name = (body as { name?: unknown } | null)?.name;
+      const name = payload['name'];
       if (typeof name !== 'string' || name.trim() === '') {
-        return route.fulfill(json(422, { success: false, error: 'validation_error' }));
+        return route.fulfill(validationFailure([{ path: 'name', message: 'String must contain at least 1 character(s)' }]));
       }
-      const created = { ...(mockTrip as object), ...(body as object), id: 99 };
-      return route.fulfill(json(201, { success: true, data: created }));
+      return route.fulfill(json(S['createTrip']!, { success: true, data: tripRow({ ...payload, id: 99 }) }));
     }
-    if (path === '/trips') return route.fulfill(json(200, { success: true, data: trips.map(toTripListItem) }));
-    if (request.method() === 'GET' && /^\/(public\/)?trips\/\d+$/.test(path)) {
+    if (path === '/trips') return route.fulfill(json(S['list']!, { success: true, data: trips.map(toTripListItem) }));
+    const publicSlug = /^\/public\/trips\/([^/]+)$/.exec(path)?.[1];
+    if (request.method() === 'GET' && publicSlug !== undefined) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(publicSlug)) return route.fulfill(apiError('invalidSlug'));
+      if (options.tripStatus && options.tripStatus !== 200) return route.fulfill(apiError('tripNotFound'));
+      const { user_id: _owner, ...visible } = trip as Tree;
+      return route.fulfill(json(S['detail']!, { success: true, data: visible }));
+    }
+    if (request.method() === 'GET' && /^\/trips\/\d+$/.test(path)) {
       if (options.tripStatus && options.tripStatus !== 200) {
-        return route.fulfill(json(options.tripStatus, { success: false, error: 'not_found' }));
+        return route.fulfill(options.tripStatus === 404 ? apiError('tripNotFound') : json(options.tripStatus, { success: false, error: 'mock_failure' }));
       }
-      return route.fulfill(json(200, { success: true, data: trip }));
+      return route.fulfill(json(S['detail']!, { success: true, data: trip }));
     }
-    // Nested writes (destinations/hotel/days/activities): echo the payload back like the Worker does.
-    if (path.startsWith('/trips/') && request.method() !== 'GET') {
-      if (request.method() === 'DELETE' || path.endsWith('/reorder')) return route.fulfill({ status: 204 });
-      if (request.method() === 'PATCH' && /^\/trips\/\d+$/.test(path)) {
-        return route.fulfill(json(200, { success: true, data: { ...(trip as object), ...(body as object) } }));
+    const nested = /^\/trips\/(\d+)\/destinations(?:\/(\d+))?(?:\/(hotel|days)(?:\/(\d+))?(?:\/(activities)(?:\/(\d+|reorder))?)?)?$/.exec(path);
+    if (request.method() === 'GET' && nested?.[3] === 'hotel') {
+      const hotel = findInTree(trip, { dest: Number(nested[2]) })?.['hotel'];
+      return route.fulfill(hotel ? json(200, { success: true, data: hotel }) : apiError('hotelNotFound'));
+    }
+    // Nested writes (destinations/hotel/days/activities): answer like the Worker, a row per call.
+    if (path.startsWith('/trips/') && request.method() !== 'GET' && nested) {
+      const [, tripIdText, destIdText, segment, dayIdText, , actText] = nested;
+      const tripId = Number(tripIdText);
+      const destId = destIdText === undefined ? undefined : Number(destIdText);
+      const dayId = dayIdText === undefined ? undefined : Number(dayIdText);
+      const created = request.method() === 'POST';
+      const fresh = 50 + calls.length;
+      const kind = nested[5] === 'activities' && actText !== 'reorder' ? 'activity' : segment === 'days' ? 'day' : segment === 'hotel' ? 'hotel' : 'destination';
+
+      if (request.method() === 'DELETE') {
+        return route.fulfill(json(S['delete']!, { success: true, message: apiContract.deleteMessages[kind] }));
       }
-      const lastId = Number(path.split('/').filter((seg) => /^\d+$/.test(seg)).pop() ?? 0);
-      const status = request.method() === 'POST' ? 201 : 200;
-      const id = request.method() === 'POST' ? 50 + calls.length : lastId;
-      return route.fulfill(json(status, { success: true, data: { days: [], hotel: null, ...(body as object), id } }));
+      if (actText === 'reorder') {
+        const day = findInTree(trip, { dest: destId, day: dayId });
+        const stored = asArray(day?.['activities']);
+        const ids = (payload['ordered_ids'] as number[] | undefined) ?? [];
+        const data = ids.map((id, i) => activityRow({ ...(stored.find((a) => a['id'] === id) ?? { id, day_id: dayId }), order_index: i }));
+        return route.fulfill(json(S['reorderActivities']!, { success: true, data }));
+      }
+      const status = created ? S[kind === 'activity' ? 'createActivity' : kind === 'day' ? 'createDay' : 'createDestination']! : (kind === 'hotel' ? S['upsertHotel']! : S['patch']!);
+      const id = created ? fresh : Number((kind === 'activity' ? actText : kind === 'day' ? dayIdText : destIdText) ?? 0);
+      const stored = created ? undefined : findInTree(trip, kind === 'activity' ? { dest: destId, day: dayId, act: id } : kind === 'day' ? { dest: destId, day: id } : { dest: destId });
+      let row: Tree;
+      if (kind === 'activity') row = activityRow({ ...withoutChildren(stored), ...payload, id, day_id: dayId });
+      else if (kind === 'day') row = dayRow({ ...withoutChildren(stored, 'activities'), ...payload, id, destination_id: destId });
+      else if (kind === 'hotel') row = hotelRow({ ...asObject(stored?.['hotel']), ...payload, id: Number(asObject(stored?.['hotel'])['id'] ?? 1), destination_id: destId });
+      else row = destinationRow({ ...withoutChildren(stored, 'hotel', 'days'), ...payload, id, trip_id: tripId });
+      return route.fulfill(json(status, { success: true, data: row }));
+    }
+    if (request.method() === 'PATCH' && /^\/trips\/\d+$/.test(path)) {
+      return route.fulfill(json(S['patch']!, { success: true, data: { ...asListRow(trip), ...payload } }));
+    }
+    if (request.method() === 'DELETE' && /^\/trips\/\d+$/.test(path)) {
+      return route.fulfill(json(S['delete']!, { success: true, message: apiContract.deleteMessages.trip }));
     }
     return route.fulfill(json(200, { success: true, data: [] }));
   });
 
   return calls;
+}
+
+function asObject(v: unknown): Tree {
+  return v && typeof v === 'object' ? (v as Tree) : {};
 }

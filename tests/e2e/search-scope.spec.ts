@@ -70,8 +70,8 @@ test.describe("Search scope: account pages search the user's trips", () => {
     await expect(chip(page)).toHaveText('Your trips');
     expect((await titles(page).allTextContents()).sort()).toEqual(['Dotonbori ramen', 'Ramen Yokocho', 'Ramen alley']);
     await expect(page.locator('search-bar .result-context').first()).toContainText('·');
-    expect(backend.calls).toContain('GET /trips/trip-spring');
-    expect(backend.calls).toContain('GET /trips/trip-winter');
+    expect(backend.calls).toContain('GET /trips/101');
+    expect(backend.calls).toContain('GET /trips/102');
 
     // A demo-only place is not in this account.
     await input(page).fill('teamlab');
@@ -97,12 +97,12 @@ test.describe("Search scope: account pages search the user's trips", () => {
     await expect(page).toHaveURL(/trip\.html\?/);
     const url = new URL(page.url());
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      tripId: 'trip-spring',
+      tripId: '101',
       destIndex: '1',
       day: '2026-04-03',
       activity: 'Dotonbori ramen',
       // the stable key: names repeat and can be renamed
-      activityId: 'trip-spring-d1-day0-a0',
+      activityId: '101010000',
     });
     // The trip page opens in the city view of the matched destination...
     await expect(page.locator('#trip-title')).toHaveText('Osaka');
@@ -115,7 +115,7 @@ test.describe("Search scope: account pages search the user's trips", () => {
     await expect(row).toBeFocused();
     // The deep link is not stripped: it is still shareable and survives a reload.
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({
-      tripId: 'trip-spring',
+      tripId: '101',
       destIndex: '1',
       day: '2026-04-03',
       activity: 'Dotonbori ramen',
@@ -132,12 +132,12 @@ test.describe("Search scope: account pages search the user's trips", () => {
     await page.keyboard.press('ArrowDown');
     await expect(options(page).first()).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/tripId=trip-winter/);
+    await expect(page).toHaveURL(/tripId=102/);
   });
 
   test('on a trip page the current trip comes first, then the others', async ({ page }) => {
     await mockTripsBackend(page);
-    await page.goto('trip.html?tripId=trip-winter');
+    await page.goto('trip.html?tripId=102');
     await expect(page.locator('#trip-title')).toHaveText('Winter in Hokkaido');
 
     await input(page).fill('ramen');
@@ -149,7 +149,7 @@ test.describe("Search scope: account pages search the user's trips", () => {
 
   test('the profile and trip pages use the same user scope', async ({ page }) => {
     await mockTripsBackend(page);
-    for (const path of ['profile.html', 'trip.html?tripId=trip-spring']) {
+    for (const path of ['profile.html', 'trip.html?tripId=101']) {
       await page.goto(path);
       await expect(input(page)).toHaveAttribute('placeholder', 'Search your trips');
     }
@@ -198,7 +198,7 @@ test.describe("Search scope: account pages search the user's trips", () => {
 
     // The trip now exists on the backend and a write through the app's API client succeeded
     // (it announces that with this window event), so the cached index must be dropped.
-    backend.setTrips([SPRING, WINTER, { id: 'trip-new', name: 'Hakodate weekend', dests: [] }]);
+    backend.setTrips([SPRING, WINTER, { id: 103, name: 'Hakodate weekend', dests: [] }]);
     await page.evaluate(() => window.dispatchEvent(new Event('travelmap:trips-changed')));
 
     await input(page).fill('hakodate');
@@ -209,7 +209,7 @@ test.describe("Search scope: account pages search the user's trips", () => {
     await mockTripsBackend(page, {
       trips: [
         {
-          id: 'x',
+          id: 104,
           name: 'Zzq <img src=x onerror="window.__pwned=1">',
           dests: [
             {

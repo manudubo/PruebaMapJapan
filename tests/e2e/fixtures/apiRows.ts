@@ -1,0 +1,93 @@
+import { coordinate } from './contracts';
+
+/**
+ * Row builders for fake API bodies, shaped exactly like the real backend's rows
+ * (contracts/api-fidelity.json `shapes`, proven against the real backend by contract-api.spec.ts and
+ * against these builders by fake-fidelity.spec.ts): every column present, nullable ones null, and
+ * Postgres `numeric` coordinates as STRINGS. Pass numbers for coordinates; they are converted the
+ * way the wire carries them. Fakes should build trips with these instead of literals.
+ */
+
+type Row = Record<string, unknown>;
+type Coord = number | string | null | undefined;
+
+export interface ActivityRow extends Row { id: number; day_id: number; name: string; lat: string | null; lng: string | null; notes: string | null; is_optional: boolean; is_generic: boolean; maps_url: string | null; order_index: number; time: string | null }
+export interface DayRow extends Row { id: number; destination_id: number; date: string; label: string | null; color_hex: string | null; order_index: number }
+export interface HotelRow extends Row { id: number; destination_id: number; name: string; lat: string | null; lng: string | null; check_in_date: string | null; check_out_date: string | null; url: string | null }
+export interface DestinationRow extends Row { id: number; trip_id: number; city_name: string; country: string; start_date: string | null; end_date: string | null; lat: string | null; lng: string | null; zoom_level: number | null; order_index: number; created_at: string }
+export interface TripRow extends Row { id: number; user_id: number; name: string; description: string | null; start_date: string | null; end_date: string | null; cover_image_url: string | null; is_public: boolean; public_slug: string; created_at: string; updated_at: string }
+export interface TripDetail extends TripRow {
+  destinations: Array<DestinationRow & { hotel: HotelRow | null; days: Array<DayRow & { activities: ActivityRow[] }> }>;
+}
+
+export const FIXED_TIMESTAMP = '2026-01-01T00:00:00.000Z';
+/** A stable public_slug (a UUID, never null: the column has a default). */
+export const slugFor = (tripId: number): string => `00000000-0000-4000-8000-${String(tripId).padStart(12, '0')}`;
+
+const wireCoord = (v: Coord): string | null => (v === null || v === undefined ? null : typeof v === 'number' ? coordinate(v) : v);
+
+/** Coordinates in `over` (number | string | null) become wire strings; every other key passes through. */
+function withCoords(base: Row, over: Row): Row {
+  const merged: Row = { ...base, ...over };
+  if ('lat' in merged) merged['lat'] = wireCoord(merged['lat'] as Coord);
+  if ('lng' in merged) merged['lng'] = wireCoord(merged['lng'] as Coord);
+  return merged;
+}
+
+export function activityRow(over: Row = {}): ActivityRow {
+  return withCoords(
+    { id: 1, day_id: 1, name: 'Activity', lat: null, lng: null, notes: null, is_optional: false, is_generic: false, maps_url: null, order_index: 0, time: null },
+    over,
+  ) as ActivityRow;
+}
+
+export function dayRow(over: Row = {}): DayRow {
+  return { id: 1, destination_id: 1, date: '2026-01-01', label: null, color_hex: null, order_index: 0, ...over } as DayRow;
+}
+
+export function hotelRow(over: Row = {}): HotelRow {
+  return withCoords(
+    { id: 1, destination_id: 1, name: 'Hotel', lat: null, lng: null, check_in_date: null, check_out_date: null, url: null },
+    over,
+  ) as HotelRow;
+}
+
+export function destinationRow(over: Row = {}): DestinationRow {
+  return withCoords(
+    {
+      id: 1, trip_id: 1, city_name: 'Tokyo', country: 'Japan', start_date: null, end_date: null,
+      lat: null, lng: null, zoom_level: 12, order_index: 0, created_at: FIXED_TIMESTAMP,
+    },
+    over,
+  ) as DestinationRow;
+}
+
+export function tripRow(over: Row = {}): TripRow {
+  const id = typeof over['id'] === 'number' ? over['id'] : 1;
+  return {
+    id, user_id: 1, name: 'Test Trip', description: null, start_date: null, end_date: null, cover_image_url: null,
+    is_public: false, public_slug: slugFor(id), created_at: FIXED_TIMESTAMP, updated_at: FIXED_TIMESTAMP, ...over,
+  } as TripRow;
+}
+
+/**
+ * Rows of GET /trips/:id: the trip row plus the whole tree (each destination has `hotel` (or null)
+ * and `days`). The tree is the second argument, or `over.destinations`.
+ */
+export function tripDetail(over: Row = {}, destinations?: TripDetail['destinations']): TripDetail {
+  const { destinations: given, ...rest } = over;
+  return { ...tripRow(rest), destinations: destinations ?? (given as TripDetail['destinations'] | undefined) ?? [] };
+}
+
+/** A trip row as GET /trips lists it (no children), whatever a builder attached. */
+export function asListRow(trip: unknown): Row {
+  const { destinations: _children, ...row } = trip as Row;
+  return row;
+}
+
+export function meRow(over: Row = {}): Row {
+  return {
+    id: 1, keycloak_id: 'test-user-id', email: 'test@example.com', name: 'Test User', avatar_url: null, preferences: {},
+    email_verified_at: null, created_at: FIXED_TIMESTAMP, updated_at: FIXED_TIMESTAMP, email_verified: true, ...over,
+  };
+}

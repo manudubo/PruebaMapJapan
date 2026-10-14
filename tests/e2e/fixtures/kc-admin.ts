@@ -20,12 +20,13 @@ export async function createUser(
   username: string,
   password: string | null,
   email?: string,
+  emailVerified = true,
 ): Promise<void> {
   const client = await buildAdminClient();
   await client.users.create({
     username,
     email: email ?? username,
-    emailVerified: true,
+    emailVerified,
     enabled: true,
     // KC 26 user profile requires first/last name; without them login stops at VERIFY_PROFILE.
     firstName: 'E2E',

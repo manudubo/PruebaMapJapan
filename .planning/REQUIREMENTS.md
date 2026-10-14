@@ -208,6 +208,8 @@ Decisions NOT taken (residual / product decisions, not requirements): external c
 - **TRIP-LIST-01** (Complete): list endpoint summary, 3 queries regardless of trip count; frontend reads counts and route from it
 - **UX-MOB-03** (Complete; editor overflow Unverified): long identity truncated in the navbar and greeting, wrapped on the verify-email screen
 
+- **TEST-FIDELITY-01** (Complete locally; Unverified on Actions, PR #37): contract tests pin the e2e fakes (Keycloak, backend, Open-Meteo, theme snapshots) to the real services so a drifting fake fails CI
+
 ## Future Requirements (Deferred)
 
 From STATE.md deferred items and v3.1 closing notes — not in v3.2 roadmap.

@@ -1,0 +1,50 @@
+{
+  "_doc": "What the REAL Keycloak 26.6.1 (realm japan-trip applied from terraform/keycloak) answers to the requests keycloak-js sends, recorded from a running stack. Single source of truth for two sides: tests/e2e/contract-idp.spec.ts asserts the real Keycloak still answers this (needs the stack: keycloak-flow.yml), and tests/e2e/fixtures/mockSessionIdp.ts, mockKeycloak.ts and the fakeIdp in qa-followup.spec.ts build their answers from it (fixtures/contracts.ts), with fake-fidelity.spec.ts checking the behaviour. See docs/design/TEST-FIDELITY.md.",
+  "client": "japan-trip-frontend",
+  "refresh": {
+    "sessionEnded": {
+      "status": 400,
+      "body": { "error": "invalid_grant", "error_description": "Session not active" }
+    },
+    "unknownToken": {
+      "status": 400,
+      "body": { "error": "invalid_grant", "error_description": "Invalid refresh token" }
+    }
+  },
+  "tokenResponse": {
+    "requiredKeys": ["access_token", "refresh_token", "id_token", "token_type", "expires_in"],
+    "tokenType": "Bearer"
+  },
+  "accessTokenClaims": ["exp", "iat", "sub", "sid", "typ", "azp", "name", "preferred_username", "email", "email_verified"],
+  "idTokenClaims": ["exp", "iat", "sub", "sid", "typ", "azp", "nonce", "name", "preferred_username", "email", "email_verified"],
+  "authorize": {
+    "codeFragmentKeys": ["code", "state", "session_state", "iss"],
+    "loginRequiredFragmentKeys": ["error", "state", "iss"],
+    "loginRequiredError": "login_required",
+    "missingPkceError": "invalid_request",
+    "pkceMethod": "S256",
+    "badClientOrRedirectStatus": 400
+  },
+  "logout": {
+    "redirectStatus": 302,
+    "unregisteredRedirectStatus": 400,
+    "noParamsStatus": 200,
+    "hintlessLiveSessionStatus": 200,
+    "clearedCookies": ["KEYCLOAK_IDENTITY", "KEYCLOAK_SESSION"],
+    "sessionCookies": ["KEYCLOAK_IDENTITY", "KEYCLOAK_SESSION"]
+  },
+  "tokenEndpointCors": {
+    "allowCredentials": "true",
+    "optionsStatus": 200
+  },
+  "accountCredentials": {
+    "types": ["password", "webauthn-passwordless"],
+    "entryKeys": ["type", "userCredentialMetadatas"],
+    "credentialKeys": ["id", "type", "createdDate"]
+  },
+  "thirdPartyCookieStep1": {
+    "status": 200,
+    "contentTypePrefix": "text/html",
+    "mentions": ["postMessage", "supported"]
+  }
+}

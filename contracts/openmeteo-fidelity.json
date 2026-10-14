@@ -1,0 +1,13 @@
+{
+  "_doc": "What Open-Meteo (https://api.open-meteo.com/v1/forecast, free, no key) answers to the requests of frontend/src/modules/tripWeather.ts. A third-party service, so tests/e2e/contract-openmeteo.spec.ts asserts it only when the host is reachable (fixme otherwise) and a red run means the API changed or the fake drifted; tests/e2e/fixtures/mockOpenMeteo.ts builds its answers from this file and fake-fidelity.spec.ts checks it. See docs/design/TEST-FIDELITY.md.",
+  "request": {
+    "current": "temperature_2m,weather_code",
+    "daily": "weather_code,temperature_2m_max,temperature_2m_min",
+    "timezone": "auto"
+  },
+  "requiredTopLevelKeys": ["latitude", "longitude", "current", "daily"],
+  "currentKeys": ["time", "temperature_2m", "weather_code"],
+  "dailyKeys": ["time", "weather_code", "temperature_2m_max", "temperature_2m_min"],
+  "error": { "status": 400, "keys": ["error", "reason"] },
+  "corsAllowOrigin": "*"
+}
