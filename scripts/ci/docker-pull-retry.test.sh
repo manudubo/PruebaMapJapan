@@ -25,8 +25,11 @@ case "$1 $2" in
   "image inspect") [ -e "$STUB_DIR/present-$(key "$3")" ] ;;
   "pull "*)
     n=$(( $(cat "$STUB_DIR/pulls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STUB_DIR/pulls"
-    if [ "$n" -le "${STUB_FAILS:-0}" ]; then echo "${STUB_MSG:-boom}" >&2; exit 125; fi
+    # STUB_FAIL_PREFIX limits the failures to references starting with it (a rate-limited registry).
+    if [ -n "${STUB_FAIL_PREFIX:-}" ] && [ "${2#"$STUB_FAIL_PREFIX"}" = "$2" ]; then :
+    elif [ "$n" -le "${STUB_FAILS:-0}" ] || [ -n "${STUB_FAIL_PREFIX:-}" ]; then echo "${STUB_MSG:-boom}" >&2; exit 125; fi
     touch "$STUB_DIR/present-$(key "$2")"; echo "Status: Downloaded newer image for $2" ;;
+  "tag "*) touch "$STUB_DIR/present-$(key "$3")" ;;
   "save -o") echo "$4" > "$3" ;;
   "load -i") [ -s "$3" ] || exit 1; touch "$STUB_DIR/present-$(key "$(cat "$3")")" ;;
   *) echo "unexpected docker $*" >&2; exit 99 ;;
@@ -118,6 +121,29 @@ expect_has "  and says why" "cached tarball unusable" "$out"
 
 run 0 "" "$SCRIPT"
 expect_eq "no image given is a usage error" 2 "$rc"
+
+# --- mirror fallback when the primary registry keeps rate-limiting ---------------------------
+ECR="public.ecr.aws/docker/library/postgres:16-alpine"
+DL="Error response from daemon: toomanyrequests: Data limit exceeded"
+run 0 "$DL" env STUB_FAIL_PREFIX="public.ecr.aws/" DOCKER_PULL_ATTEMPTS=3 "$SCRIPT" "$ECR"
+expect_eq "primary rate-limited on every attempt: falls back to a mirror and succeeds" "0" "$rc"
+expect_has "  says which mirror it used" "through the mirror mirror.gcr.io/library/postgres:16-alpine" "$out"
+expect_has "  retags the mirror image to the requested name" "tag mirror.gcr.io/library/postgres:16-alpine $ECR" "$(cat "$WORK/stub/docker.log")"
+expect_eq "  three primary attempts, then one mirror pull" "4" "$pulls"
+
+run 0 "$DL" env STUB_FAIL_PREFIX="public.ecr.aws/" DOCKER_PULL_ATTEMPTS=1 DOCKER_IMAGE_CACHE_DIR="$WORK/cache" "$SCRIPT" "$ECR"
+expect_eq "mirror success is cached under the requested name" "0 1" "$rc $(find "$WORK/cache" -name "*postgres*" 2>/dev/null | wc -l)"
+
+run 0 "manifest unknown: manifest unknown" env STUB_FAIL_PREFIX="public.ecr.aws/" "$SCRIPT" "$ECR"
+expect_eq "a fatal error on the primary never tries a mirror" "1 1" "$rc $pulls"
+
+run 0 "$DL" env STUB_FAIL_PREFIX="" DOCKER_PULL_ATTEMPTS=2 "$SCRIPT" "quay.io/keycloak/keycloak:26.6.1"
+expect_eq "images without a mirror (quay.io) keep failing after the primary attempts" "0" "$rc"
+run 3 "$DL" env DOCKER_PULL_ATTEMPTS=2 "$SCRIPT" "quay.io/keycloak/keycloak:26.6.1"
+expect_eq "  a non-mirrorable image that stays rate-limited exits 1 after its attempts only" "1 2" "$rc $pulls"
+
+run 99 "$DL" env DOCKER_PULL_ATTEMPTS=1 DOCKER_MIRROR_ATTEMPTS=1 "$SCRIPT" "$ECR"
+expect_eq "every registry rate-limited: exit 1 after primary + both mirrors" "1 3" "$rc $pulls"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

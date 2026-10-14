@@ -18,12 +18,17 @@
 #   DOCKER_PULL_ATTEMPTS      total attempts per image (default 5)
 #   DOCKER_PULL_DELAYS        seconds to wait after attempt 1, 2, ... (default "5 15 45 90";
 #                             the last value repeats if there are more attempts than values)
+#   DOCKER_MIRROR_ATTEMPTS    attempts per mirror once the primary registry kept rate-limiting (default 2)
 #   DOCKER_IMAGE_CACHE_DIR    optional directory of `docker save` tarballs, one per image
+#
+# After the primary registry exhausts its attempts on a rate limit, Docker Official Images
+# are also tried through mirror.gcr.io and Docker Hub (then retagged to the requested name).
 set -uo pipefail
 
 ATTEMPTS="${DOCKER_PULL_ATTEMPTS:-5}"
 read -r -a DELAYS <<< "${DOCKER_PULL_DELAYS:-5 15 45 90}"
 CACHE_DIR="${DOCKER_IMAGE_CACHE_DIR:-}"
+MIRROR_ATTEMPTS="${DOCKER_MIRROR_ATTEMPTS:-2}"
 
 # Transient: worth another try. Checked before the fatal list because registries mix
 # the words ("denied: ... rate limit").
@@ -36,8 +41,60 @@ cache_file() { # <image> -> tarball path
   printf '%s/%s.tar' "$CACHE_DIR" "$(printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_')"
 }
 
+# Same image on registries with their own rate limits, tried only after the primary
+# registry kept rate-limiting us (a shared runner IP can exhaust public.ecr.aws's data
+# quota: "toomanyrequests: Data limit exceeded"). Docker Official Images only; others none.
+mirrors_for() { # <image> -> one mirror reference per line
+  local name=""
+  case "$1" in
+    public.ecr.aws/docker/library/*) name="${1#public.ecr.aws/docker/library/}" ;;
+    docker.io/library/*) name="${1#docker.io/library/}" ;;
+    */*) return 0 ;;
+    *) name="$1" ;;
+  esac
+  [ -n "$name" ] || return 0
+  printf 'mirror.gcr.io/library/%s\n' "$name"
+  [ "${1#docker.io/}" != "$1" ] || printf 'docker.io/library/%s\n' "$name"
+}
+
+# Pull one reference with retries. Returns 0 on success, 1 when a rate-limit or network
+# error survived every attempt (a mirror may still work), 2 for an error retrying cannot fix.
+try_pull() { # <reference> <attempts>
+  local ref="$1" max="$2" attempt=1 out delay lower
+  while :; do
+    if out="$(docker pull "$ref" 2>&1)"; then
+      log "$ref pulled (attempt $attempt)"
+      return 0
+    fi
+    log "$ref: attempt $attempt/$max failed: $(printf '%s' "$out" | tail -n 3 | tr '\n' ' ')"
+    lower="$(printf '%s' "$out" | tr '[:upper:]' '[:lower:]')"
+    if ! printf '%s' "$lower" | grep -Eq "$RETRYABLE"; then
+      if printf '%s' "$lower" | grep -Eq "$FATAL"; then
+        log "$ref: not retryable (manifest, auth or not found), giving up"
+      else
+        log "$ref: not a rate-limit or network error, giving up"
+      fi
+      return 2
+    fi
+    if [ "$attempt" -ge "$max" ]; then
+      log "$ref: still failing after $max attempts, giving up"
+      return 1
+    fi
+    delay="${DELAYS[$((attempt - 1))]:-${DELAYS[${#DELAYS[@]} - 1]}}"
+    log "$ref: retrying in ${delay}s"
+    sleep "$delay"
+    attempt=$((attempt + 1))
+  done
+}
+
+save_cache() { # <image> <file>
+  [ -n "$CACHE_DIR" ] || return 0
+  { mkdir -p "$CACHE_DIR" && docker save -o "$2" "$1" >/dev/null 2>&1; } \
+    || { log "$1: could not write the cache tarball (ignored)"; rm -f "$2"; }
+}
+
 pull_one() { # <image>
-  local image="$1" attempt=1 out file="" delay lower
+  local image="$1" file="" rc mirror
   if docker image inspect "$image" >/dev/null 2>&1; then
     log "$image already present"
     return 0
@@ -53,34 +110,22 @@ pull_one() { # <image>
       rm -f "$file"
     fi
   fi
-  while :; do
-    if out="$(docker pull "$image" 2>&1)"; then
-      log "$image pulled (attempt $attempt)"
-      if [ -n "$CACHE_DIR" ]; then
-        { mkdir -p "$CACHE_DIR" && docker save -o "$file" "$image" >/dev/null 2>&1; } \
-          || { log "$image: could not write the cache tarball (ignored)"; rm -f "$file"; }
-      fi
+  try_pull "$image" "$ATTEMPTS"; rc=$?
+  if [ "$rc" -eq 0 ]; then
+    save_cache "$image" "$file"
+    return 0
+  fi
+  [ "$rc" -eq 1 ] || return 1
+  while IFS= read -r mirror; do
+    [ -n "$mirror" ] || continue
+    log "$image: trying the mirror $mirror"
+    if try_pull "$mirror" "$MIRROR_ATTEMPTS" && docker tag "$mirror" "$image" >/dev/null 2>&1; then
+      log "$image pulled through the mirror $mirror"
+      save_cache "$image" "$file"
       return 0
     fi
-    log "$image: attempt $attempt/$ATTEMPTS failed: $(printf '%s' "$out" | tail -n 3 | tr '\n' ' ')"
-    lower="$(printf '%s' "$out" | tr '[:upper:]' '[:lower:]')"
-    if ! printf '%s' "$lower" | grep -Eq "$RETRYABLE"; then
-      if printf '%s' "$lower" | grep -Eq "$FATAL"; then
-        log "$image: not retryable (manifest, auth or not found), giving up"
-      else
-        log "$image: not a rate-limit or network error, giving up"
-      fi
-      return 1
-    fi
-    if [ "$attempt" -ge "$ATTEMPTS" ]; then
-      log "$image: still failing after $ATTEMPTS attempts, giving up"
-      return 1
-    fi
-    delay="${DELAYS[$((attempt - 1))]:-${DELAYS[${#DELAYS[@]} - 1]}}"
-    log "$image: retrying in ${delay}s"
-    sleep "$delay"
-    attempt=$((attempt + 1))
-  done
+  done < <(mirrors_for "$image")
+  return 1
 }
 
 [ "$#" -gt 0 ] || { echo "usage: $0 IMAGE..." >&2; exit 2; }
