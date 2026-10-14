@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { toTripListItem } from './mockTrip';
 
 /**
  * Trip builders and API overrides for the "view a saved trip" specs (trip.html, dashboard cards).
@@ -294,7 +295,7 @@ export async function routeTripList(page: Page, body: unknown, options: TripRout
   await page.route(/\/api\/trips(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     hits += 1;
-    return answer(route, body, current);
+    return answer(route, Array.isArray(body) ? body.map(toTripListItem) : body, current);
   });
   return { hits: () => hits, setOptions: (o) => { current = o; } };
 }

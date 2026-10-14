@@ -4,7 +4,7 @@ import {
   getUserByKeycloakId,
   updateUser,
   upsertUser,
-  getTripsByUser,
+  getTripListByUser,
 } from '../db';
 import { authMiddleware } from '../middleware/auth';
 import { dbMiddleware } from '../middleware/db';
@@ -93,7 +93,7 @@ usersRoute.get('/me/trips', async (c) => {
   // Auto-provision if needed (idempotent, race-safe on every call).
   const { user } = await upsertUser(db, userClaimsFromJwt(c.get('user')));
 
-  const userTrips = await getTripsByUser(db, user.id);
+  const userTrips = await getTripListByUser(db, user.id);
   const response: ApiResponse = { success: true, data: userTrips };
   return c.json(response);
 });

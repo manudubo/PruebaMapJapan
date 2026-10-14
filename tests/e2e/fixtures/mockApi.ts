@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { mockTrip, mockUserApiResponse } from './mockTrip';
+import { mockTrip, mockUserApiResponse, toTripListItem } from './mockTrip';
 
 export interface ApiCall {
   method: string;
@@ -9,6 +9,7 @@ export interface ApiCall {
 }
 
 export interface MockApiOptions {
+  /** Trips with their full tree; GET /trips serves them in the list shape (summary, no `destinations`). */
   trips?: unknown[];
   /** Trip returned for GET /trips/:id and /public/trips/:id. */
   trip?: unknown;
@@ -99,7 +100,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       const created = { ...(mockTrip as object), ...(body as object), id: 99 };
       return route.fulfill(json(201, { success: true, data: created }));
     }
-    if (path === '/trips') return route.fulfill(json(200, { success: true, data: trips }));
+    if (path === '/trips') return route.fulfill(json(200, { success: true, data: trips.map(toTripListItem) }));
     if (request.method() === 'GET' && /^\/(public\/)?trips\/\d+$/.test(path)) {
       if (options.tripStatus && options.tripStatus !== 200) {
         return route.fulfill(json(options.tripStatus, { success: false, error: 'not_found' }));

@@ -201,6 +201,13 @@ Decisions NOT taken (residual / product decisions, not requirements): external c
 - **SESS-02** (Complete, fakes only): an API 401 revalidates once and retries once, then shows the session-ended notice; it never starts a login (G5)
 - **INFRA-RT-01** (Complete in the repo; Unverified on the real realm): opt-in `revoke_refresh_token` / `refresh_token_max_reuse` (default off); `webauthn_discoverable_credential` flag (default off, needs Keycloak >= 26.7.0), provider constraint `>= 5.9.0`
 
+### Real-stack validation and findings — Phase 37 (PR #36)
+
+- **TEST-REAL-01** (Complete locally 11/11 twice; Unverified on Actions until the first `idp-flow` run): `tests/e2e/real-stack-journeys.spec.ts` on real Keycloak 26.6.1, backend and Postgres; mutation checks proved the session, 401 and cross-tab journeys fail when the behaviour is broken
+- **SESS-03** (Complete): no automatic Keycloak navigation (passkey/OTP campaigns) after a failed account load
+- **TRIP-LIST-01** (Complete): list endpoint summary, 3 queries regardless of trip count; frontend reads counts and route from it
+- **UX-MOB-03** (Complete; editor overflow Unverified): long identity truncated in the navbar and greeting, wrapped on the verify-email screen
+
 ## Future Requirements (Deferred)
 
 From STATE.md deferred items and v3.1 closing notes — not in v3.2 roadmap.

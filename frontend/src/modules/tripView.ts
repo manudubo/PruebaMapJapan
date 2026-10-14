@@ -6,7 +6,7 @@
  * tested: summary numbers, trip phase/countdown, the overview stops and the page URLs.
  */
 
-import type { ApiDestination, ApiTrip } from '@/types';
+import type { ApiDestination, ApiRouteStop, ApiTrip } from '@/types';
 import { toCoords } from './tripAdapter';
 import { cleanParam } from './focusTarget';
 import { daysBetween, formatIsoDate, isIsoDate, toIsoDate } from './dates';
@@ -53,7 +53,7 @@ export function formatShortRange(start: string | null | undefined, end: string |
  * counts as a one-day trip for phase purposes.
  */
 export function tripDateSpan(trip: ApiTrip): { start: string | null; end: string | null } {
-  const dests = trip.destinations ?? [];
+  const dests = trip.destinations ?? trip.route ?? [];
   const starts = dests.map((d) => d.start_date).filter(isIsoDate).sort();
   const ends = dests.map((d) => d.end_date).filter(isIsoDate).sort();
   const start = isIsoDate(trip.start_date) ? trip.start_date : (starts[0] ?? ends[0] ?? null);
@@ -87,19 +87,37 @@ export interface TripSummary {
 
 const plural = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
+/** A count the list endpoint sent, or 0 (old backend, or a trip that was never summarised). */
+const listCount = (n: number | undefined): number => (typeof n === 'number' && n > 0 ? n : 0);
+
+/** Cities, saved days and places: from the nested tree when present, else from the list summary. */
+function tripTotals(trip: ApiTrip): { cityCount: number; savedDays: number; placeCount: number } {
+  const dests = trip.destinations;
+  if (!Array.isArray(dests)) {
+    return {
+      cityCount: listCount(trip.destination_count) || (trip.route?.length ?? 0),
+      savedDays: listCount(trip.day_count),
+      placeCount: listCount(trip.activity_count),
+    };
+  }
+  return {
+    cityCount: dests.length,
+    savedDays: dests.reduce((sum, d) => sum + (d.days?.length ?? 0), 0),
+    placeCount: dests.reduce(
+      (sum, d) => sum + (d.days ?? []).reduce((s, day) => s + (day.activities?.length ?? 0), 0),
+      0,
+    ),
+  };
+}
+
 export function summarizeTrip(trip: ApiTrip, now: Date = new Date()): TripSummary {
-  const dests = trip.destinations ?? [];
-  const placeCount = dests.reduce(
-    (sum, d) => sum + (d.days ?? []).reduce((s, day) => s + (day.activities?.length ?? 0), 0),
-    0,
-  );
-  const savedDays = dests.reduce((sum, d) => sum + (d.days?.length ?? 0), 0);
+  const { cityCount, savedDays, placeCount } = tripTotals(trip);
   const { start, end } = tripDateSpan(trip);
   const effectiveEnd = end && start && end >= start ? end : start;
   const length = start && effectiveEnd ? (daysBetween(start, effectiveEnd) ?? 0) + 1 : 0;
 
   const base = {
-    cityCount: dests.length,
+    cityCount,
     dayCount: length > 0 ? length : savedDays,
     placeCount,
     dateRange: formatRange(trip.start_date ?? start, trip.end_date ?? end),
@@ -225,9 +243,35 @@ function ordinalVisit(visit: number): string {
   return visit === 2 ? 'return' : `visit ${visit}`;
 }
 
-export function buildTripStops(trip: ApiTrip): TripStop[] {
+/** Stops of a list row, which carries the route summary but no days or activities. */
+function buildRouteStops(route: ApiRouteStop[]): TripStop[] {
   const seen = new Map<string, number>();
-  return (trip.destinations ?? [])
+  return route
+    .slice()
+    .sort((a, b) => a.order_index - b.order_index)
+    .map((stop, index) => {
+      const name = stop.city_name?.trim() || `Stop ${index + 1}`;
+      const visits = (seen.get(name) ?? 0) + 1;
+      seen.set(name, visits);
+      return {
+        key: String(index),
+        index,
+        number: index + 1,
+        name,
+        label: visits > 1 ? `${name} (${ordinalVisit(visits)})` : name,
+        dates: formatShortRange(stop.start_date, stop.end_date),
+        coords: toCoords(stop.lat, stop.lng) ?? null,
+        color: STOP_PALETTE[index % STOP_PALETTE.length]!,
+        dayCount: 0,
+        placeCount: 0,
+      };
+    });
+}
+
+export function buildTripStops(trip: ApiTrip): TripStop[] {
+  if (!Array.isArray(trip.destinations)) return buildRouteStops(trip.route ?? []);
+  const seen = new Map<string, number>();
+  return trip.destinations
     .slice()
     .sort((a, b) => a.order_index - b.order_index)
     .map((dest, index) => {

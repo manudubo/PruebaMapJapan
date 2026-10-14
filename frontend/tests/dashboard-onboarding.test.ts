@@ -117,11 +117,11 @@ describe('dashboard after sign-in', () => {
     expect(h.nudge).not.toHaveBeenCalled();
   });
 
-  it('other /users/me failures are not an unverified account', async () => {
+  it('other /users/me failures are not an unverified account, and start no campaign', async () => {
     api.getMe.mockRejectedValue(new api.ApiError(500, 'boom'));
     await loadDashboard();
     expect(h.show).not.toHaveBeenCalled();
-    expect(h.nudge).toHaveBeenCalledWith('kc-user-1'); // unknown -> existing behavior
+    expect(h.nudge).not.toHaveBeenCalled(); // an account that did not load is not a healthy session
   });
 
   it('a just-registered user gets the onboarding dialog instead of the redirect nudge', async () => {

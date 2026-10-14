@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../index';
 import { activities, days, destinations, trips } from '../schema';
 
@@ -32,6 +32,79 @@ export async function getTripsByUser(db: Db, userId: number): Promise<Trip[]> {
     .from(trips)
     .where(eq(trips.user_id, userId))
     .orderBy(desc(trips.created_at));
+}
+
+/** One stop of a trip's route in the list summary (no days, hotels or activities). */
+export type TripRouteStop = Pick<
+  typeof destinations.$inferSelect,
+  'city_name' | 'lat' | 'lng' | 'order_index' | 'start_date' | 'end_date'
+>;
+
+/** A trip row plus what a dashboard card needs, so the list never has to load every trip's tree. */
+export type TripListItem = Trip & {
+  destination_count: number;
+  day_count: number;
+  activity_count: number;
+  /** Destinations in visiting order. */
+  route: TripRouteStop[];
+};
+
+/**
+ * `getTripsByUser` plus a per-trip summary (counts and ordered route), newest first.
+ * Constant number of queries whatever the number of trips: the trips, their destinations
+ * (one JOIN scoped to `userId`) and one grouped count of days/activities.
+ */
+export async function getTripListByUser(db: Db, userId: number): Promise<TripListItem[]> {
+  const rows = await getTripsByUser(db, userId);
+  if (rows.length === 0) return [];
+
+  const stops = await db
+    .select({
+      trip_id: destinations.trip_id,
+      city_name: destinations.city_name,
+      lat: destinations.lat,
+      lng: destinations.lng,
+      order_index: destinations.order_index,
+      start_date: destinations.start_date,
+      end_date: destinations.end_date,
+    })
+    .from(destinations)
+    .innerJoin(trips, eq(destinations.trip_id, trips.id))
+    .where(eq(trips.user_id, userId))
+    .orderBy(asc(destinations.trip_id), asc(destinations.order_index), asc(destinations.id));
+
+  const totals = await db
+    .select({
+      trip_id: destinations.trip_id,
+      day_count: sql<number>`count(distinct ${days.id})::int`,
+      activity_count: sql<number>`count(${activities.id})::int`,
+    })
+    .from(destinations)
+    .innerJoin(trips, eq(destinations.trip_id, trips.id))
+    .leftJoin(days, eq(days.destination_id, destinations.id))
+    .leftJoin(activities, eq(activities.day_id, days.id))
+    .where(eq(trips.user_id, userId))
+    .groupBy(destinations.trip_id);
+
+  const routeByTrip = new Map<number, TripRouteStop[]>();
+  for (const { trip_id, ...stop } of stops) {
+    const route = routeByTrip.get(trip_id);
+    if (route) route.push(stop);
+    else routeByTrip.set(trip_id, [stop]);
+  }
+  const totalsByTrip = new Map(totals.map((t) => [t.trip_id, t]));
+
+  return rows.map((trip) => {
+    const route = routeByTrip.get(trip.id) ?? [];
+    const total = totalsByTrip.get(trip.id);
+    return {
+      ...trip,
+      destination_count: route.length,
+      day_count: total?.day_count ?? 0,
+      activity_count: total?.activity_count ?? 0,
+      route,
+    };
+  });
 }
 
 /**
