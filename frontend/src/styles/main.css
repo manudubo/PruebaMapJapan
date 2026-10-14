@@ -2483,7 +2483,8 @@ travel-nav:not(:defined) {
   }
 }
 
-/* One-finger drags scroll the page on touch screens; this tells the user why the map did not move. */
+/* Cooperative gestures (mapGestures.ts): the page scrolls first, so a plain wheel or a one-finger
+   drag over a map shows why the map did not react. Absolute overlay: no layout shift. */
 .map-gesture-hint {
   position: absolute;
   inset: 0;
@@ -2500,6 +2501,41 @@ travel-nav:not(:defined) {
   text-align: center;
   pointer-events: none;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-gesture-hint {
+    animation: map-gesture-hint-in 0.15s ease-out;
+  }
+
+  @keyframes map-gesture-hint-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+/* Zoom +/- buttons follow the theme (leaflet.css paints them white). */
+.leaflet-container .leaflet-bar a {
+  background-color: var(--jp-surface);
+  color: var(--jp-text);
+  border-bottom-color: var(--jp-border-strong);
+}
+
+.leaflet-container .leaflet-bar a:hover,
+.leaflet-container .leaflet-bar a:focus-visible {
+  background-color: var(--jp-bg);
+}
+
+.leaflet-container .leaflet-bar a.leaflet-disabled {
+  color: var(--jp-text-secondary);
+  opacity: 0.6;
+}
+
+.leaflet-container .leaflet-bar a:focus-visible {
+  outline: 2px solid var(--jp-accent);
+  outline-offset: -2px;
+}
+
+/* On touch screens the buttons grow to 44px in the "Touch ergonomics" block at the end of this file. */
 
 /* Mobile browsers' collapsing URL bar makes 100vh taller than what is visible: prefer dvh. */
 @supports (min-height: 100dvh) {
