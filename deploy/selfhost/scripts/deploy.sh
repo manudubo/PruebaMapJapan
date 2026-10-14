@@ -29,8 +29,8 @@ step "Checking configuration"
 load_config
 require_secrets
 missing=()
-for name in EMAIL_FROM NOMINATIM_CONTACT; do
-  [ -n "${!name:-}" ] || missing+=("$name")
+for name in MAIL_FROM_ADDRESS NOMINATIM_CONTACT; do
+  [ -n "${!name:-}" ] || missing+=("${name/MAIL_FROM_ADDRESS/MAIL_FROM}")
 done
 case "${EMAIL_PROVIDER:-}" in
   resend) [ -n "${RESEND_API_KEY:-}" ] || missing+=(RESEND_API_KEY) ;;

@@ -61,5 +61,5 @@ fi
 redirect="$FRONTEND_ORIGIN${FRONTEND_BASE_PATH%/}/dashboard.html"
 q="client_id=japan-trip-frontend&lifespan=$LIFESPAN_S&redirect_uri=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$redirect")"
 api -X PUT "$base/users/$id/execute-actions-email?$q" -d '["UPDATE_PASSWORD"]' >/dev/null \
-  || die "Keycloak could not send the email. Check SMTP_* in .env, then ./scripts/keycloak-apply.sh, and: ./scripts/compose.sh logs keycloak | grep -i mail"
-ok "Email sent to $EMAIL from ${EMAIL_FROM:-the configured sender}: open it within 12 hours, choose a password, and you land on $redirect signed in."
+  || die "Keycloak could not send the email. Check SMTP_* and MAIL_FROM in .env (./scripts/mail-test.sh you@example.com), then ./scripts/keycloak-apply.sh, and: ./scripts/compose.sh logs keycloak | grep -i mail"
+ok "Email sent to $EMAIL from ${MAIL_FROM_ADDRESS:-the configured sender}: open it within 12 hours, choose a password, and you land on $redirect signed in."
