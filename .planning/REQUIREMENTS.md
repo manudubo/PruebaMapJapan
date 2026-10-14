@@ -226,6 +226,10 @@ From STATE.md deferred items and v3.1 closing notes — not in v3.2 roadmap.
 - **FEAT-02**: Passkey rename (`PUT credentials/{id}/label`)
 - **FEAT-03**: `webAuthnPolicyPasswordlessRpId` set to Railway prod hostname before any prod passkey registration
 
+### Platform
+
+- **INFRA-KC-UPGRADE-01**: Upgrade the Keycloak image from 26.6.1 to the latest stable (>= 26.7.0). Why: the `discoverable_credential` passkey setting (flag `WEBAUTHN_DISCOVERABLE_CREDENTIAL`) needs 26.7.0, and newer releases may bring features and fixes worth having (read the release notes first: security fixes, WebAuthn/passkey changes, the login/theme API, session handling). Scope: bump the pinned image in `keycloak/Dockerfile`, `deploy/selfhost/keycloak/Dockerfile` and `scripts/ci/keycloak-flow.sh` (and the tests that assert the version: `frontend/tests/workflows.test.ts`, `tests/e2e/idp-config.spec.ts`), re-run `idp-flow`, the real-stack journeys and contract specs, check the theme against the new base theme, take a backup before deploying, then optionally set `WEBAUTHN_DISCOVERABLE_CREDENTIAL=true`. Not started
+
 ### E2E Quality (deferred from v3.1)
 
 - **E2E-01**: OTP brute-force lockout: add `attackDetection.del` to `beforeEach` in OTP specs to reset KC lockout state between tests

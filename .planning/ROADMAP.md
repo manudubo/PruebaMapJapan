@@ -82,6 +82,8 @@ Owner-reported on 2026-10-08, after the registration batch (PR #25) merged. Requ
 
 - [x] **Phase 37: Real-stack Validation and Findings** — owner request "tests must run on a real Keycloak and backend": 11 real-stack journeys (sign-up with passkey, trips, session end, logout, passkey-first, rotation) run in `idp-flow` (TEST-REAL-01). The real stack exposed three bugs, fixed here: no automatic Keycloak navigation after a failed account load (SESS-03), dashboard cards `0 cities, 0 places` because `GET /api/trips` returned bare rows (TRIP-LIST-01, new `destination_count`/`day_count`/`activity_count`/`route`), long identity pushing Sign out off-screen at 390 px (UX-MOB-03); editor overflow of 23 px not reproduced (defensive CSS only) — PR #36 (`b3b4c72`). Fake-vs-real contract tests (TEST-FIDELITY-01) landed in PR #37 (`fba8140`)
 
+**Backlog (not scheduled):** INFRA-KC-UPGRADE-01, upgrade Keycloak 26.6.1 to the latest stable (needed for `discoverable_credential`; review release notes for new features) (`REQUIREMENTS.md`, section "Platform").
+
 Dependencies: UX-TRIP-01 and UX-TRIP-02 share the trip data adapters (API shape to editor/view model); UX-SEARCH-01 depends on the API client; UX-KC-01..03 touch the Keycloak theme and Terraform/deploy config only; UX-NAV-01 is independent.
 
 ## Phase Details
