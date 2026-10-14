@@ -15,6 +15,7 @@ const WEBKIT_SPECS = [
   '**/session-lifecycle.spec.ts',
   '**/trip-create-validation.spec.ts',
   '**/trips.spec.ts',
+  '**/password-change.spec.ts',
   ...PHONE_AND_DESKTOP_SPECS,
 ];
 

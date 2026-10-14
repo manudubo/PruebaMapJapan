@@ -160,7 +160,7 @@ describe('auth-flows contract: recovery', () => {
 });
 
 describe('auth-flows contract: signed-in password change', () => {
-  const SUB = '00000000-0000-4000-8000-0000000000aa';
+  const SUB = 'a0000000-0000-4000-8000-0000000000aa'; // masks to a***@example.com
   const pcEnv = (): Env => ({ ...testEnv(), KEYCLOAK_RECOVERY_CLIENT_SECRET: 'contract-test-secret', KEYCLOAK_ADMIN_URL: 'http://kc.test/auth' });
   const pc = (path: 'request' | 'confirm', body?: unknown, env: Env = pcEnv()) =>
     call('POST', `/api/auth/password-change/${path}`, { sub: SUB, ...(body === undefined ? {} : { body }), env });

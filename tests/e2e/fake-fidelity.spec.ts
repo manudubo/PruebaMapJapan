@@ -331,6 +331,10 @@ test.describe('Other fakes follow their contracts', () => {
     await same('POST', '/auth/recovery/confirm', { email: 'a@example.test', code: '000000', new_password: 'a-long-enough-password' }, 'recovery.confirm.invalid');
     await same('POST', '/auth/recovery/confirm', { email: 'a@example.test', code: '123456', new_password: 'short' }, 'recovery.confirm.weak_password');
     expect((await call(page, 'POST', '/auth/recovery/confirm', { email: 'a@example.test', code: '123456', new_password: 'a-long-enough-password' })).status).toBe(200);
+    await same('POST', '/auth/password-change/request', {}, 'pwchange.request.sent');
+    await same('POST', '/auth/password-change/confirm', { code: '123456', new_password: 'a-long-enough-password' }, 'pwchange.confirm.ok');
+    await same('POST', '/auth/password-change/confirm', { code: '000000', new_password: 'a-long-enough-password' }, 'pwchange.confirm.wrong');
+    await same('POST', '/auth/password-change/confirm', { code: '123456', new_password: 'short' }, 'pwchange.confirm.weak_password');
   });
 
   test('mockAccountCredentials lists credentials like the Keycloak account API', async ({ page }) => {

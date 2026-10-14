@@ -11,6 +11,8 @@ import { flowAnswer } from './contracts';
  *   POST /api/auth/email-verify/confirm   {code}   (authenticated)
  *   POST /api/auth/recovery/request       {email}  (anonymous, always generic)
  *   POST /api/auth/recovery/confirm {email, code, new_password}
+ *   POST /api/auth/password-change/request        (authenticated, PWD-OTP-01)
+ *   POST /api/auth/password-change/confirm {code, new_password}
  *
  * and for Keycloak's account REST API (`/account/credentials?type=...`), which the passkey
  * onboarding uses to learn whether the user already has a passkey or a password.
@@ -35,6 +37,8 @@ export interface AuthFlowMockOptions {
   verifyConfirm?: (code: string, n: number) => FakeResponse | undefined;
   recoveryRequest?: (email: string, n: number) => FakeResponse | undefined;
   recoveryConfirm?: (body: { email: string; code: string; new_password: string }, n: number) => FakeResponse | undefined;
+  passwordChangeRequest?: (n: number) => FakeResponse | undefined;
+  passwordChangeConfirm?: (body: { code: string; new_password: string }, n: number) => FakeResponse | undefined;
   /** Delay (ms) before answering confirm calls, to probe double submits. */
   confirmDelayMs?: number;
 }
@@ -89,6 +93,18 @@ export async function mockAuthFlows(page: Page, options: AuthFlowMockOptions = {
       if ((body['new_password'] ?? '').length < 12) return route.fulfill(json(flowAnswer('recovery.confirm.weak_password')));
       if (body['code'] === validCode) return route.fulfill(json({ status: 200, body: { success: true } }));
       return route.fulfill(json(flowAnswer('recovery.confirm.invalid')));
+    }
+    if (path === '/auth/password-change/request') {
+      return route.fulfill(json(options.passwordChangeRequest?.(n) ?? flowAnswer('pwchange.request.sent')));
+    }
+    if (path === '/auth/password-change/confirm') {
+      if (options.confirmDelayMs) await new Promise((r) => setTimeout(r, options.confirmDelayMs));
+      const override = options.passwordChangeConfirm?.(body as { code: string; new_password: string }, n);
+      if (override) return route.fulfill(json(override));
+      // Like the backend: the password policy is checked before the code.
+      if ((body['new_password'] ?? '').length < 12) return route.fulfill(json(flowAnswer('pwchange.confirm.weak_password')));
+      if (body['code'] === validCode) return route.fulfill(json(flowAnswer('pwchange.confirm.ok')));
+      return route.fulfill(json(flowAnswer('pwchange.confirm.wrong')));
     }
     return route.fulfill(json({ status: 404, body: { success: false, code: 'not_found' } }));
   });
