@@ -28,6 +28,24 @@
     { "id": "recovery.confirm.unavailable", "endpoint": "recovery/confirm", "status": 503, "body": { "success": false, "error": "try_again_later", "code": "service_unavailable" },
       "frontend": { "ok": false, "error": "service_unavailable", "retryAfter": null, "problem": "unavailable" } },
     { "id": "recovery.confirm.account_unusable", "endpoint": "recovery/confirm", "status": 422, "body": { "success": false, "error": "recovery_unavailable", "code": "recovery_unavailable" },
-      "frontend": { "ok": false, "error": "recovery_unavailable", "retryAfter": null, "problem": "other" } }
+      "frontend": { "ok": false, "error": "recovery_unavailable", "retryAfter": null, "problem": "other" } },
+    { "id": "pwchange.request.sent", "endpoint": "password-change/request", "status": 201, "body": { "success": true, "data": { "sent_to": "0***@example.com" } },
+      "frontend": { "ok": true, "error": null, "retryAfter": null, "problem": null } },
+    { "id": "pwchange.request.pending", "endpoint": "password-change/request", "status": 429, "body": { "success": false, "error": "otp_pending", "retryAfter": "<number>", "sent_to": "0***@example.com" },
+      "frontend": { "ok": false, "error": "otp_pending", "retryAfter": 42, "problem": "rateLimited" } },
+    { "id": "pwchange.confirm.ok", "endpoint": "password-change/confirm", "status": 200, "body": { "success": true },
+      "frontend": { "ok": true, "error": null, "retryAfter": null, "problem": null } },
+    { "id": "pwchange.confirm.wrong", "endpoint": "password-change/confirm", "status": 400, "body": { "success": false, "error": "invalid_code" },
+      "frontend": { "ok": false, "error": "invalid_code", "retryAfter": null, "problem": "wrong" } },
+    { "id": "pwchange.confirm.expired", "endpoint": "password-change/confirm", "status": 400, "body": { "success": false, "error": "otp_not_found" },
+      "frontend": { "ok": false, "error": "otp_not_found", "retryAfter": null, "problem": "expired" } },
+    { "id": "pwchange.confirm.locked", "endpoint": "password-change/confirm", "status": 429, "body": { "success": false, "error": "max_attempts" },
+      "frontend": { "ok": false, "error": "max_attempts", "retryAfter": null, "problem": "locked" } },
+    { "id": "pwchange.confirm.weak_password", "endpoint": "password-change/confirm", "status": 422, "body": { "success": false, "error": "weak_password", "code": "weak_password", "reason": "too_short" },
+      "frontend": { "ok": false, "error": "weak_password", "retryAfter": null, "problem": "password" } },
+    { "id": "pwchange.confirm.unavailable", "endpoint": "password-change/confirm", "status": 503, "body": { "success": false, "error": "try_again_later", "code": "service_unavailable" },
+      "frontend": { "ok": false, "error": "service_unavailable", "retryAfter": null, "problem": "unavailable" } },
+    { "id": "pwchange.confirm.account_unusable", "endpoint": "password-change/confirm", "status": 422, "body": { "success": false, "error": "password_change_unavailable", "code": "password_change_unavailable" },
+      "frontend": { "ok": false, "error": "password_change_unavailable", "retryAfter": null, "problem": "other" } }
   ]
 }

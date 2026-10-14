@@ -2387,7 +2387,8 @@ travel-nav:not(:defined) {
   color: var(--jp-text-secondary);
 }
 
-#recover-rules {
+#recover-rules,
+.pw-rules-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2413,6 +2414,29 @@ travel-nav:not(:defined) {
 .pw-rule--met .pw-rule-icon {
   color: var(--jp-text);
   font-weight: 700;
+}
+
+/* Password-change dialog (src/modules/passwordChangeDialog.ts): the code box is one wide field. */
+.pwchange-modal {
+  /* Taller than most modals: scroll inside it, never the page, and clear the home indicator. */
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+}
+
+.pwchange-code {
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pwchange-code::placeholder {
+  letter-spacing: normal;
+}
+
+@media (max-width: 600px) {
+  .pwchange-modal {
+    padding: 20px 16px max(20px, env(safe-area-inset-bottom));
+  }
 }
 
 /* Profile: "Add a password as a backup" (src/modules/passwordBackup.ts) */
