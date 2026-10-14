@@ -553,6 +553,17 @@ rotation. Recommended:
 REVOKE_REFRESH_TOKEN=true
 ```
 
+### Passkey setting after a Keycloak upgrade
+
+Passkeys are registered as discoverable ones. The Terraform provider now names
+that setting `discoverable_credential` and marks the old `require_resident_key`
+deprecated, but a Keycloak older than **26.7.0** (the pinned image is 26.6.1)
+rejects the new name. So the kit keeps the old name for now
+(`WEBAUTHN_DISCOVERABLE_CREDENTIAL=false`, the default; the meaning is identical
+and no passkey is affected). After you upgrade the image in `keycloak/Dockerfile`
+to 26.7.0 or later, set `WEBAUTHN_DISCOVERABLE_CREDENTIAL=true` in `.env` and run
+`./scripts/keycloak-apply.sh`; it is an in-place realm update.
+
 ---
 
 ## Rotating secrets

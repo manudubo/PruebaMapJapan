@@ -172,11 +172,16 @@ resource "keycloak_realm" "japan_trip" {
   }
 
   web_authn_passwordless_policy {
-    relying_party_entity_name     = "japan-trip"
-    relying_party_id              = var.webauthn_rp_id
-    signature_algorithms          = ["ES256"]
-    authenticator_attachment      = "platform"
-    require_resident_key          = "Yes"
+    relying_party_entity_name = "japan-trip"
+    relying_party_id          = var.webauthn_rp_id
+    signature_algorithms      = ["ES256"]
+    authenticator_attachment  = "platform"
+    # Passkeys stay discoverable (resident). The provider replaced require_resident_key
+    # ("Yes") by discoverable_credential ("required") for Keycloak >= 26.7, and refuses the
+    # new one on older servers (verified against 26.6.1: "requires >= 26.7.0"), so the
+    # switch is a variable (variables.tf) until the deployed Keycloak is upgraded.
+    require_resident_key          = var.webauthn_discoverable_credential ? null : "Yes"
+    discoverable_credential       = var.webauthn_discoverable_credential ? "required" : null
     user_verification_requirement = "required"
     # Passkeys on the username form: the browser may offer a discoverable passkey
     # before any username is typed (autofill, or the prompt the theme starts on a

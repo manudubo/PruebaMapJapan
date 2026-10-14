@@ -19,6 +19,7 @@
 #   - opt-in "Remember me" and session lengths: REMEMBER_ME, SSO_SESSION_IDLE_TIMEOUT,
 #     SSO_SESSION_MAX_LIFESPAN, SSO_SESSION_IDLE_REMEMBER_ME, SSO_SESSION_MAX_REMEMBER_ME
 #     (empty = unchanged defaults; see .env.example)
+#   - WEBAUTHN_DISCOVERABLE_CREDENTIAL=true only after upgrading Keycloak to >= 26.7.0
 #   - opt-in refresh-token rotation: REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
 #   - writes the travelmap-recovery client secret to .env
 #     (KEYCLOAK_RECOVERY_CLIENT_SECRET, never printed) for the backend
@@ -119,6 +120,13 @@ if [ "$revoke_refresh_token" = false ] && [ -n "${REFRESH_TOKEN_MAX_REUSE:-}" ] 
   die "REFRESH_TOKEN_MAX_REUSE has no effect unless REVOKE_REFRESH_TOKEN=true."
 fi
 
+# Passkey attribute: discoverable_credential needs Keycloak >= 26.7.0 (the image is pinned in keycloak/Dockerfile).
+discoverable_credential="${WEBAUTHN_DISCOVERABLE_CREDENTIAL:-false}"
+case "$discoverable_credential" in
+  true|false) ;;
+  *) die "WEBAUTHN_DISCOVERABLE_CREDENTIAL must be true or false (got '$discoverable_credential')." ;;
+esac
+
 # --- Client URLs: the production realm must never point at localhost -----------------
 # The client's base URL feeds Keycloak's "Back to application" link (e.g. on the
 # "Registration not allowed" page) and the login footer.
@@ -204,6 +212,7 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   [ -z "${SSO_SESSION_MAX_LIFESPAN:-}" ] || printf '  "sso_session_max_lifespan": %s,\n' "$(json_str "$SSO_SESSION_MAX_LIFESPAN")"
   [ -z "${SSO_SESSION_IDLE_REMEMBER_ME:-}" ] || printf '  "sso_session_idle_timeout_remember_me": %s,\n' "$(json_str "$SSO_SESSION_IDLE_REMEMBER_ME")"
   [ -z "${SSO_SESSION_MAX_REMEMBER_ME:-}" ] || printf '  "sso_session_max_lifespan_remember_me": %s,\n' "$(json_str "$SSO_SESSION_MAX_REMEMBER_ME")"
+  printf '  "webauthn_discoverable_credential": %s,\n' "$discoverable_credential"
   printf '  "revoke_refresh_token": %s,\n' "$revoke_refresh_token"
   [ -z "${REFRESH_TOKEN_MAX_REUSE:-}" ] || printf '  "refresh_token_max_reuse": %s,\n' "$REFRESH_TOKEN_MAX_REUSE"
   printf '  "recaptcha_site_key": %s\n' "$(json_str "$recaptcha_site_key")"

@@ -223,6 +223,10 @@ out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@g
   "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
 expect_eq "keycloak-apply.sh: REFRESH_TOKEN_MAX_REUSE without rotation refused" 1 "$rc"
 expect_has "  and says why" "REFRESH_TOKEN_MAX_REUSE has no effect unless REVOKE_REFRESH_TOKEN=true" "$out"
+out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com WEBAUTHN_DISCOVERABLE_CREDENTIAL=yes \
+  "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
+expect_eq "keycloak-apply.sh: WEBAUTHN_DISCOVERABLE_CREDENTIAL=yes refused" 1 "$rc"
+expect_has "  and says why" "WEBAUTHN_DISCOVERABLE_CREDENTIAL must be true or false" "$out"
 
 # --- keycloak-apply.sh against stub curl/terraform: tfvars content and the destroy guard ----
 cat > "$WORK/bin/terraform" <<'EOF'
@@ -272,6 +276,13 @@ expect_eq "tfvars: opt-in values reach Terraform" \
 
 expect_eq "tfvars: refresh-token rotation defaults to off, reuse not set" "False 0" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], "refresh_token_max_reuse" in d and 1 or 0)' "$tfvars")"
+expect_eq "tfvars: discoverable_credential stays off (Keycloak 26.6.1)" false \
+  "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["webauthn_discoverable_credential"]).lower())' "$tfvars")"
+apply_stubbed WEBAUTHN_DISCOVERABLE_CREDENTIAL=true
+expect_eq "WEBAUTHN_DISCOVERABLE_CREDENTIAL=true plans" 0 "$rc"
+expect_eq "tfvars: discoverable_credential opt-in reaches Terraform" True \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["webauthn_discoverable_credential"])' "$tfvars")"
+
 apply_stubbed REVOKE_REFRESH_TOKEN=true
 expect_eq "REVOKE_REFRESH_TOKEN=true plans" 0 "$rc"
 expect_eq "tfvars: rotation on, reuse left to the Terraform default" "True 0" \

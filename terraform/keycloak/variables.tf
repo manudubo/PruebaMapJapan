@@ -371,3 +371,16 @@ variable "refresh_token_max_reuse" {
     error_message = "refresh_token_max_reuse must be a whole number from 0 to 3 (1 covers one retry after a lost response; more weakens rotation)."
   }
 }
+
+# ---------------------------------------------------------------------------
+# Discoverable passkeys. Provider >= 5.10 deprecates require_resident_key in favour of
+# discoverable_credential, which only a Keycloak >= 26.7.0 accepts (the apply fails with
+# "not supported by your Keycloak version" on older servers). The deployed image is 26.6.1
+# (keycloak/Dockerfile, deploy/selfhost/keycloak/Dockerfile): keep this false until it
+# is upgraded, then set true. Same meaning either way: passkeys are discoverable.
+# ---------------------------------------------------------------------------
+variable "webauthn_discoverable_credential" {
+  description = "Use discoverable_credential = required instead of the deprecated require_resident_key = Yes (needs Keycloak >= 26.7.0)"
+  type        = bool
+  default     = false
+}

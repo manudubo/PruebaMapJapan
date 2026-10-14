@@ -54,6 +54,11 @@ webauthn_rp_id = "REPLACE.tailnet.ts.net"
 # revoke_refresh_token    = true
 # refresh_token_max_reuse = 1
 
+# Passkeys: keep false while Keycloak is older than 26.7.0 (the pinned image is 26.6.1; the
+# provider's newer discoverable_credential setting is rejected by older servers). Set true
+# after upgrading Keycloak; passkeys stay discoverable either way.
+# webauthn_discoverable_credential = false
+
 # Realm SMTP for verification / reset-password emails. Gmail with an app password
 # (needs 2-Step Verification on the Google account; ~500 messages/day):
 smtp_host              = "smtp.gmail.com"
