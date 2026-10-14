@@ -45,7 +45,7 @@ run() { # <fails> <message> [extra env KEY=VAL...] -- images... ; sets out, rc, 
   rm -rf "$WORK/stub"; mkdir -p "$WORK/stub"
   out="$(env PATH="$WORK/bin:$PATH" STUB_DIR="$WORK/stub" STUB_FAILS="$fails" STUB_MSG="$msg" "$@" 2>&1)"; rc=$?
   pulls="$(cat "$WORK/stub/pulls" 2>/dev/null || echo 0)"
-  sleeps="$(cat "$WORK/stub/sleeps" 2>/dev/null | tr '\n' ' ')"
+  sleeps="$(tr '\n' ' ' 2>/dev/null < "$WORK/stub/sleeps")"
 }
 
 RATE="Error response from daemon: toomanyrequests: Rate exceeded"
