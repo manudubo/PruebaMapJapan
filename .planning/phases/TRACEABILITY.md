@@ -306,11 +306,11 @@ Other commit of the piece: 5ffc6e8 (design doc, operator notes, screenshots).
 
 ### PR #32, Phase 34 (residual items)
 
-Merge hash: `<merge hash>`. Commits are on the integration branch; the agents' worktree merge commits are not listed. `tf/` = `terraform/keycloak/tests/`, `ss/` = `deploy/selfhost/tests/`, `fe/` = `frontend/tests/`. Sandbox-validated only; nothing is deployed.
+Merge hash: `6004ef6`. Commits are on the integration branch; the agents' worktree merge commits are not listed. `tf/` = `terraform/keycloak/tests/`, `ss/` = `deploy/selfhost/tests/`, `fe/` = `frontend/tests/`. Sandbox-validated only; nothing is deployed.
 
 | ID | Status | Phase | Key commits | Tests | Summary |
 |----|--------|-------|-------------|-------|---------|
-| INFRA-APPLY-01 | Unverified (Complete in the repo; real realm not checked) | 34 | 5fd4367 (data sources in `mappers.tf` / `main.tf` use `local.realm_name = "japan-trip"`), f39e060 (`keycloak-apply.sh` reads `terraform show -json` and stops on destroy/replace; `ALLOW_DESTROY=1`; fails closed) | tf/single-step.tftest.hcl (mocked provider; the old `keycloak_realm.japan_trip.id` references fail with "Unknown condition value"; static assertion that no `data` block references `keycloak_realm.`), ss/scripts.test.sh (113 passed) | Fixes the operator finding of an unexpected plan (6 protocol mappers and the recovery role mapping destroyed/recreated) at its probable cause: a realm update made the data sources "known after apply". Bare `terraform apply` on an EMPTY Keycloak no longer works (realm first; `keycloak-apply.sh` and `scripts/ci/keycloak-flow.sh` already `-target` it). Owner: `./scripts/keycloak-apply.sh --dry-run`, expect only the 5 `passkey_done*` creates plus in-place updates, 0 destroy/replace; if the script stops, send `deploy/selfhost/state/terraform/keycloak/plan.txt`, never `ALLOW_DESTROY` |
+| INFRA-APPLY-01 | Complete (verified on the real realm 2026-10-14: `keycloak-apply.sh --dry-run` showed `1 to change, 0 to destroy`; apply succeeded; earlier `--dry-run` showed `No changes`) | 34 | 5fd4367 (data sources in `mappers.tf` / `main.tf` use `local.realm_name = "japan-trip"`), f39e060 (`keycloak-apply.sh` reads `terraform show -json` and stops on destroy/replace; `ALLOW_DESTROY=1`; fails closed) | tf/single-step.tftest.hcl (mocked provider; the old `keycloak_realm.japan_trip.id` references fail with "Unknown condition value"; static assertion that no `data` block references `keycloak_realm.`), ss/scripts.test.sh (113 passed) | Fixes the operator finding of an unexpected plan (6 protocol mappers and the recovery role mapping destroyed/recreated) at its probable cause: a realm update made the data sources "known after apply". Bare `terraform apply` on an EMPTY Keycloak no longer works (realm first; `keycloak-apply.sh` and `scripts/ci/keycloak-flow.sh` already `-target` it). Owner: `./scripts/keycloak-apply.sh --dry-run`, expect only the 5 `passkey_done*` creates plus in-place updates, 0 destroy/replace; if the script stops, send `deploy/selfhost/state/terraform/keycloak/plan.txt`, never `ALLOW_DESTROY` |
 | INFRA-CFG-01 | Complete | 34 | f39e060 (`deploy_default` in `deploy/selfhost/scripts/lib/common.sh`) | ss/scripts.test.sh | Reads `pagesOrigin` / `appBasePath` from `config/deploy-defaults.json` with `python3 -I`; env overrides; missing file, invalid JSON or missing key dies with a clear message |
 | UX-SESS-01 | Complete | 34 | babb1d2 (variables `remember_me`, `sso_session_idle_timeout`, `sso_session_max_lifespan`, `sso_session_idle_timeout_remember_me`, `sso_session_max_lifespan_remember_me`; `main.tf`; `production.tfvars.example`), f39e060 (env vars `REMEMBER_ME`, `SSO_SESSION_IDLE_TIMEOUT`, `SSO_SESSION_MAX_LIFESPAN`, `SSO_SESSION_IDLE_REMEMBER_ME`, `SSO_SESSION_MAX_REMEMBER_ME`; `.env.example`; `docs/SELF-HOSTING.md` "Keeping people signed in") | tf/sessions.tftest.hcl (13 runs; `terraform test` 45 passed), ss/scripts.test.sh | Opt-in; defaults unchanged (`remember_me=false`, 30m idle, 10h max). Format `<n>s|m|h` (30 days = `720h`, 90 days = `2160h`), production cap `2160h`, plan-time validations. Recommendation `REMEMBER_ME=true`, `720h` idle, `2160h` max. The login theme already renders the checkbox when `realm.rememberMe`. Not tried on a real Keycloak |
 | UX-KC-05 | Complete | 34 | d2efb61 (`jpModules` in `theme.properties`, import map in `template.ftl`, `asset-version.mjs --root`) | e2e/idp-theme-cache.spec.ts (static: imported set equals `jpModules`; render: editing an imported file changes the requested URL; fails without the fix) | `passkey-device.js` and `passkey-webauthn.js` versioned through the existing inline import map; keys are absolute URLs. Browsers without import map support (Safari/iOS < 16.4, Chrome < 89, Firefox < 108; Chrome on iPhone follows iOS) use unversioned URLs: no breakage, residual stale-cache risk only for a future edit. Not verified: real older WebKit; the FreeMarker block is evaluated by hand in the render test (real rendering covered by `idp-flow` in CI). Optional deploy-time layer, name unverified: `KC_SPI_THEME_STATIC_MAX_AGE` |
@@ -332,7 +332,7 @@ Merge hash: `abdbfe5`. Sandbox-validated; nothing deployed.
 
 ### PR #35, Phase 36 (Phase 35 follow-ups)
 
-Merge hash: `<merge hash>`. Sandbox-validated; nothing deployed.
+Merge hash: `51604a4`. Sandbox-validated; nothing deployed.
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
@@ -353,7 +353,7 @@ Merge hash: `b3b4c72`. Sandbox-validated; the real-stack spec ran against hand-b
 
 ### PR #37, Phase 37 (fake-vs-real contract tests)
 
-Merge hash: `<merge hash>`. Contract specs ran green against a hand-built real stack; the new `keycloak-flow.yml` step has not run on Actions at the time of writing.
+Merge hash: `fba8140`. Contract specs ran green against a hand-built real stack; the new `keycloak-flow.yml` step has not run on Actions at the time of writing.
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|

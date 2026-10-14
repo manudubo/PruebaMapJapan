@@ -199,14 +199,30 @@ variable "smtp_port" {
   default = 1025
 }
 
+# One sender for every e-mail (MAIL-01). Self-host: do not set these by hand; set
+# MAIL_FROM / MAIL_FROM_NAME in deploy/selfhost/.env and run keycloak-apply.sh, which
+# passes the same pair to the backend. Gmail rewrites From to the account address, so
+# with Gmail smtp_from must equal smtp_user.
 variable "smtp_from" {
-  type    = string
-  default = "noreply@japan-trip.local"
+  description = "Sender address of every Keycloak e-mail (a plain address, not \"Name <addr>\")"
+  type        = string
+  default     = "noreply@japan-trip.local"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\\.)+[A-Za-z]{2,}$", var.smtp_from))
+    error_message = "smtp_from must be a plain e-mail address such as you@example.com (put the display name in smtp_from_display_name)."
+  }
 }
 
 variable "smtp_from_display_name" {
-  type    = string
-  default = "Japan Trip"
+  description = "Display name shown next to the sender address"
+  type        = string
+  default     = "Japan Trip"
+
+  validation {
+    condition     = !can(regex("[\"\\\\<>[:cntrl:]]", var.smtp_from_display_name))
+    error_message = "smtp_from_display_name must not contain quotes, backslashes, angle brackets or control characters."
+  }
 }
 
 variable "smtp_starttls" {

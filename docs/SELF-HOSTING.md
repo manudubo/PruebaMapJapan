@@ -118,19 +118,114 @@ stops working** (see [Passkeys](#passkeys-and-the-host-name)).
   - **Gmail (no domain needed)**: turn on 2-step verification, then create an
     *App password* (Google Account → Security → App passwords; Google shows 16
     letters, paste them as shown, spaces or not). Limit ~500 emails/day; Gmail
-    sends as your address whatever `EMAIL_FROM` says. Settings:
+    sends as your address whatever `MAIL_FROM` says. Settings:
     `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURE=starttls`,
     `SMTP_USER=you@gmail.com`, `SMTP_PASS=<app password>`,
-    `EMAIL_FROM=TravelMap <you@gmail.com>`, `EMAIL_PROVIDER=smtp`. The same
+    `MAIL_FROM=you@gmail.com`, `MAIL_FROM_NAME=TravelMap`, `EMAIL_PROVIDER=smtp`
+    (exact steps and the alternatives: [Which sender address](#which-sender-address)). The same
     account sends both the app's sign-in codes and Keycloak's emails (invites,
     password resets). Plain SMTP (`SMTP_SECURE=none`) is refused: both the
     backend and the production realm require TLS.
   - **Resend** (needs your own domain verified in Resend; without one it only
     delivers to your own address): `EMAIL_PROVIDER=resend`,
-    `RESEND_API_KEY=re_...`, `EMAIL_FROM=TravelMap <login@yourdomain>`; Keycloak
+    `RESEND_API_KEY=re_...`, `MAIL_FROM=login@yourdomain`; Keycloak
     then uses Resend's SMTP relay automatically.
 - Access to the GitHub repository settings (to set 4 secrets).
 - Subdomains mode only: a domain on Cloudflare DNS and a free Cloudflare account.
+
+---
+
+## Which sender address
+
+Every e-mail the system sends (Keycloak's verification, invite and reset mails,
+and the backend's sign-in and recovery codes) comes from **one** sender that you
+set **once** in `.env`:
+
+| Setting | Meaning |
+|---|---|
+| `MAIL_FROM` | The address, e.g. `you@gmail.com`. (`Name <you@gmail.com>` also works.) |
+| `MAIL_FROM_NAME` | The display name people see; default `TravelMap`. |
+| `EMAIL_FROM`, `SMTP_FROM` | Old names, still accepted as aliases of `MAIL_FROM`. |
+
+Precedence: there is none to remember, because the values must **agree**. If
+`MAIL_FROM`, `EMAIL_FROM` and `SMTP_FROM` give different addresses, or two of
+them give different display names, every script (`deploy.sh`, `keycloak-apply.sh`,
+`status.sh`, `mail-test.sh`) and the backend stop with a message naming the two
+settings. Keep only `MAIL_FROM`/`MAIL_FROM_NAME` and delete the old lines.
+`scripts/lib/common.sh` turns the pair into the values docker compose passes to
+the backend and `keycloak-apply.sh` passes to Terraform (`smtp_from`,
+`smtp_from_display_name`, the realm's `smtp_server` block).
+
+Which address to send from is a real choice:
+
+| Option | Cost | Setup | Fits when |
+|---|---|---|---|
+| **A. A dedicated Gmail account + app password (start here)** | free | minutes, no domain | a few users; works with the current SMTP settings |
+| **B. Your own domain (later)** with Resend or Brevo | domain about US$10/year (varies by registrar and ending); the sending services have free tiers (limits change: check their pages) | DNS records: SPF, DKIM, DMARC | you want a branded From such as `login@yourdomain` and the best chance of reaching the inbox |
+
+**Free domains and subdomains are a poor fit for this.** Sending mail that
+lands in the inbox needs DNS control (SPF, DKIM, DMARC records) and a reputation
+that is yours. Free domain endings and free subdomains of shared services are
+often blocked or distrusted by mailbox providers and are frequently revoked, so
+mail from them tends to go to spam or to be rejected. A `*.ts.net` name from
+Tailscale cannot carry these records. If you want your own sender, buy a domain.
+
+### Option A: dedicated Gmail account (the steps)
+
+Use a **new** account used only for this (not your personal one): the app
+password gives full mail access to whoever holds it.
+
+1. Create the account at <https://accounts.google.com/signup> (for example
+   `yourname.travelmap@gmail.com`).
+2. Turn on 2-Step Verification: Google Account → Security → 2-Step Verification.
+   Google requires it before app passwords exist.
+3. Create an app password: Google Account → Security → App passwords (search
+   "app passwords" in the account search if the entry is hidden), name it
+   `travelmap`, and copy the 16 letters Google shows once.
+4. On the server edit `.env` (`nano .env`) and set these lines. **You type the
+   password yourself, nobody else needs it; never paste it into chat, a commit
+   or an issue.**
+   ```
+   MAIL_FROM=yourname.travelmap@gmail.com
+   MAIL_FROM_NAME=TravelMap
+   EMAIL_PROVIDER=smtp
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_SECURE=starttls
+   SMTP_USER=yourname.travelmap@gmail.com
+   SMTP_PASS=<the 16 letters>
+   ```
+   Delete any old `EMAIL_FROM=` / `SMTP_FROM=` lines (or make them equal).
+5. Test the backend path: `./scripts/mail-test.sh you@example.com` (add
+   `--dry-run` first to only see the settings). It sends one message titled
+   *[TravelMap mail test]*.
+6. Push the same sender to Keycloak: `./scripts/keycloak-apply.sh`, then
+   `./scripts/deploy.sh --no-build` so the backend container picks up the new
+   `.env`. Check `./scripts/status.sh` (section *E-mail*) and, for Keycloak's
+   side, `./scripts/add-user.sh you@example.com` (the invite mail).
+
+What to expect from Gmail (from Google's published behaviour as last known;
+**to be verified** on your account): the From shown is always the account address
+(`MAIL_FROM` should therefore equal `SMTP_USER`, and `status.sh` warns if not);
+an app password exists only with 2-Step Verification on; personal accounts have a
+daily sending limit of approximately 500 messages. Mail from a brand-new account
+may land in spam at first; mark it "not spam" once.
+
+### Option B: own domain later (outline)
+
+1. Buy a domain (about US$10/year) at any registrar; put its DNS on a provider
+   that lets you add TXT/CNAME records (Cloudflare is free).
+2. Create a free account at Resend or Brevo, add the domain, and add the
+   records they show: **SPF** (a TXT record naming the sender), **DKIM** (the
+   signing key, usually CNAME/TXT records) and then a **DMARC** TXT record at
+   `_dmarc.yourdomain` (start with `v=DMARC1; p=none; rua=mailto:you@yourdomain`
+   and tighten after a few weeks of clean reports).
+3. Wait until the service shows the domain as verified, then set in `.env`:
+   `MAIL_FROM=login@yourdomain`, `MAIL_FROM_NAME=TravelMap`, and either
+   `EMAIL_PROVIDER=resend` + `RESEND_API_KEY` (Keycloak then uses Resend's SMTP
+   relay automatically) or the provider's SMTP host/user/password in the
+   `SMTP_*` lines with `EMAIL_PROVIDER=smtp`.
+4. Run steps 5 and 6 above.
 
 ---
 
@@ -169,7 +264,7 @@ Fill in (everything else has working defaults):
 | Setting | Value |
 |---|---|
 | `PUBLIC_HOST` | `legion-server.tailad4a36.ts.net` (already the default) |
-| `EMAIL_FROM`, `EMAIL_PROVIDER`, `SMTP_*` / `RESEND_API_KEY` | from [Prerequisites](#prerequisites) |
+| `MAIL_FROM`, `MAIL_FROM_NAME`, `EMAIL_PROVIDER`, `SMTP_*` / `RESEND_API_KEY` | the one sender and its SMTP login: [Which sender address](#which-sender-address) |
 | `NOMINATIM_CONTACT` | your email (OpenStreetMap asks apps to give a contact) |
 
 Save with `Ctrl+O`, `Enter`, `Ctrl+X`.
@@ -340,7 +435,8 @@ migrated. (`/api/health` only proves the backend process answers.)
 
 | Task | Command |
 |---|---|
-| Health report | `./scripts/status.sh` |
+| Health report (includes which From is in effect and whether SMTP is set) | `./scripts/status.sh` |
+| Send one test e-mail (`--dry-run` = show settings only) | `./scripts/mail-test.sh you@example.com` |
 | Logs (one JSON object per line) | `./scripts/compose.sh logs -f --tail=100 backend` (or `keycloak`, `proxy`, `postgres`) |
 | Restart one service | `./scripts/compose.sh restart backend` |
 | Stop everything (data kept) | `./scripts/compose.sh down` (start again: `./scripts/deploy.sh --no-build`) |
@@ -684,7 +780,7 @@ Caddy → backend = 1.
 | API answers 401 right after a good login | Issuer mismatch: `KEYCLOAK_URL` must equal the public `.../auth` URL (the scripts derive it from `PUBLIC_HOST`). Also check the server clock: `timedatectl` must say *System clock synchronized: yes* (tokens live 5 minutes). |
 | Passkey: *operation not allowed* / not offered | The page host differs from the passkey rpId (`PUBLIC_HOST`). Renamed machine? See [Passkeys](#passkeys-and-the-host-name). |
 | Signed out on every page load / cookies dropped | Use the HTTPS URL (Keycloak cookies are `Secure`). Safari with *Prevent cross-site tracking* blocks Keycloak's third-party check; login still works with redirects. |
-| No verification email | `./scripts/compose.sh logs keycloak \| grep -i mail`. Gmail needs an *App password*, not your normal one. Resend without a verified domain only sends to your own address. |
+| No verification email | `./scripts/mail-test.sh you@example.com` (backend side), `./scripts/status.sh` (E-mail section), `./scripts/compose.sh logs keycloak \| grep -i mail`. Gmail needs an *App password*, not your normal one. Resend without a verified domain only sends to your own address. |
 | `funnel.sh`: *Port 443 ... already configured* | Something else uses Funnel 443. Check `tailscale funnel status`; free it yourself or ask for help. |
 | `https://...ts.net` does not open from outside | `tailscale funnel status` must show *Funnel on* for 443; HTTPS certificates and the `funnel` attribute must be enabled (step 4). New names can take minutes to resolve. |
 | `keycloak-apply.sh`: *exists in Keycloak but not in Terraform state* | `state/` was lost. Restore it from a backup (`terraform.tar.gz`), or ask for help importing (`terraform/keycloak/import.sh`). |
@@ -734,8 +830,8 @@ problem; the list is `SERVER_ENV_CONTRACT` in `backend/src/node/config.ts`, and
 a test checks that compose forwards it): `ENVIRONMENT`, `DATABASE_URL`,
 `DB_DRIVER=pg`, `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `VALID_AUDIENCES`,
 `KEYCLOAK_JWKS_URL` (internal, set by compose), optional `KEYCLOAK_ISSUER` and
-`ALLOWED_AZP`, `OTP_SECRET` (≥32 chars), `EMAIL_PROVIDER`, `EMAIL_FROM` (alias
-`SMTP_FROM`) + `RESEND_API_KEY` or `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`
+`ALLOWED_AZP`, `OTP_SECRET` (≥32 chars), `EMAIL_PROVIDER`, `MAIL_FROM` + `MAIL_FROM_NAME`
+(aliases `EMAIL_FROM`, `SMTP_FROM`; must agree) + `RESEND_API_KEY` or `SMTP_HOST`/`SMTP_PORT`/`SMTP_SECURE`
 (`starttls`/`tls`)/`SMTP_USER`/`SMTP_PASS`, `ALLOWED_ORIGINS` (exact https
 origins), `NOMINATIM_CONTACT`, optional `NOMINATIM_USER_AGENT` and
 `NOMINATIM_URL`, `TRUSTED_PROXY_HOPS`, `CLIENT_IP_HEADER`, `LOG_LEVEL`

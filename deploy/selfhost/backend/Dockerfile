@@ -46,6 +46,8 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0
 WORKDIR /app
 COPY --from=build --chown=root:root /app/backend/dist/server.mjs /app/server.mjs
+# Operator mail test (scripts/mail-test.sh): the same mail code as the server, run on demand.
+COPY --from=build --chown=root:root /app/backend/dist/mail-test.mjs /app/mail-test.mjs
 USER node
 EXPOSE 8787
 # Liveness only (no DB): readiness is /api/health/ready, checked by deploy.sh.
