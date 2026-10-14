@@ -5,8 +5,8 @@
  * Unauthenticated users can still access public trips via getPublicTrip().
  */
 
-import { getToken, isAuthenticated, login } from '@/auth/keycloak';
-import { showToast } from '@/modules/toast';
+import { getToken, isAuthenticated, revalidateSession } from '@/auth/keycloak';
+import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
 
@@ -95,29 +95,45 @@ export class ApiError extends Error {
 }
 
 /**
- * True once a 401 has triggered the session-expired toast + login redirect,
- * so concurrent 401s on the same page don't toast/redirect more than once.
+ * The revalidation shared by every 401 of one burst: concurrent 401s await the same refresh
+ * instead of each starting their own. Cleared once it settles.
  */
-let sessionExpiredHandled = false;
+let revalidating: Promise<boolean> | null = null;
 
 /**
- * Centralised 401 handling: toast once and start the Keycloak login redirect
- * right away (not behind a timer that navigation could cancel). Callers still
- * receive an ApiError(401) so their spinners/buttons can reset.
+ * True once a request was rejected with 401 even after the session was revalidated and the
+ * token renewed: the server refuses a token Keycloak says is good (audience/issuer
+ * misconfiguration). From then on a 401 goes straight to the notice, with no further
+ * revalidate-and-retry, until an authenticated request succeeds again.
  */
-function handleSessionExpired(): void {
-  if (sessionExpiredHandled) return;
-  sessionExpiredHandled = true;
+let rejectionPersists = false;
 
-  const redirectTarget = new URL('dashboard.html', window.location.href).href;
-  showToast('Session expired — redirecting to login', 'info');
-  login(redirectTarget).catch(() => {
-    // Redirect failed to start — allow a later 401 to retry.
-    sessionExpiredHandled = false;
-  });
+async function revalidate(): Promise<boolean> {
+  try {
+    return await revalidateSession(true);
+  } catch {
+    return false; // Keycloak unreachable: the session cannot be vouched for
+  } finally {
+    revalidating = null;
+  }
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+function revalidateOnce(): Promise<boolean> {
+  revalidating ??= revalidate();
+  return revalidating;
+}
+
+/**
+ * A 401 the retry could not fix: tell the user, offer Sign in, and stay on the page. Never
+ * redirect on its own: a login that comes back to a 401 would loop. Sign in is the user's
+ * click and returns to this page (return-to).
+ */
+function endSession(): never {
+  showSessionEndedNotice();
+  throw new ApiError(401, 'unauthorized', 'Session expired');
+}
+
+async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, auth = true } = options;
 
   const headers = await buildHeaders(auth);
@@ -132,8 +148,15 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (import.meta.env.DEV) {
       console.warn(`[auth] 401 on ${method} ${path} — isAuthenticated=${isAuthenticated()}`);
     }
-    handleSessionExpired();
-    throw new ApiError(401, 'unauthorized', 'Session expired');
+    // A request that sent no credentials says nothing about the session.
+    if (!auth) throw new ApiError(401, 'unauthorized', 'Unauthorized');
+    // Ask Keycloak once whether the session lives (a refresh also renews the token), then
+    // retry once with the new token. Still 401, or the session is gone: notice, no redirect.
+    if (!retried && !rejectionPersists && (await revalidateOnce())) {
+      return request<T>(path, options, true);
+    }
+    if (retried) rejectionPersists = true;
+    return endSession();
   }
 
   if (!response.ok) {
@@ -150,6 +173,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       Array.isArray(envelope?.issues) ? envelope.issues : [],
     );
   }
+
+  if (auth) rejectionPersists = false;
 
   // A successful write changes what the search index may hold.
   if (method !== 'GET') notifyTripsChanged();
