@@ -66,6 +66,20 @@ describe('enhanceOtpInput attributes', () => {
   });
 });
 
+describe('enhanceOtpInput with an input built before it is attached', () => {
+  it('attaches the live region on focus and announces', () => {
+    const input = document.createElement('input');
+    enhanceOtpInput(input, { onComplete: () => {} });
+    document.body.innerHTML = '';
+    document.body.appendChild(input);
+    input.dispatchEvent(new Event('focus'));
+    const region = document.querySelector('[role="status"]') as HTMLElement;
+    expect(region).not.toBeNull();
+    type(input, '123456');
+    expect(region.textContent).toBe('Code complete');
+  });
+});
+
 describe('enhanceOtpInput behaviour', () => {
   let ctx: ReturnType<typeof setup>;
   beforeEach(() => { ctx = setup(); });

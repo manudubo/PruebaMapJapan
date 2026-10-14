@@ -79,12 +79,20 @@ export function enhanceOtpInput(input: HTMLInputElement, options: OtpInputOption
     region = document.createElement('span');
     region.className = 'sr-only';
     region.setAttribute('role', 'status');
-    input.insertAdjacentElement('afterend', region);
     ownRegion = true;
   }
+  // The input may not be in the document yet (built, then appended): attach the generated region
+  // as soon as it can be, i.e. now or on focus, which comes before any announcement.
+  const ensureRegion = (): void => {
+    if (ownRegion && region && !region.isConnected && input.parentElement) {
+      input.insertAdjacentElement('afterend', region);
+    }
+  };
+  ensureRegion();
   let lastCompleted: string | null = null;
 
   const settle = (): void => {
+    ensureRegion();
     const digits = normalizeOtp(input.value, length);
     if (input.value !== digits) input.value = digits;
     if (digits.length !== length) {
@@ -108,6 +116,7 @@ export function enhanceOtpInput(input: HTMLInputElement, options: OtpInputOption
     settle();
   };
 
+  input.addEventListener('focus', ensureRegion);
   input.addEventListener('input', settle);
   input.addEventListener('change', settle);
   input.addEventListener('paste', onPaste);
@@ -118,6 +127,7 @@ export function enhanceOtpInput(input: HTMLInputElement, options: OtpInputOption
       lastCompleted = null;
     },
     destroy() {
+      input.removeEventListener('focus', ensureRegion);
       input.removeEventListener('input', settle);
       input.removeEventListener('change', settle);
       input.removeEventListener('paste', onPaste);
