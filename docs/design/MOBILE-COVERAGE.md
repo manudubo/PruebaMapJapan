@@ -8,7 +8,7 @@ This file says what is covered, by which spec, and what can only be checked on a
 | Piece | Where |
 |---|---|
 | Projects `mobile` (iPhone 13 descriptor) and `mobile-android` (Pixel 7) | `tests/playwright.config.ts` |
-| Engine | **Chromium** for both (only Chromium is installed in CI and in the dev sandbox). `MOBILE_ENGINE=webkit npx playwright test --project=mobile` runs the iPhone project on real WebKit where `npx playwright install webkit` was done. WebKit has **not** been run for this batch. |
+| Engine | **Chromium** for both (only Chromium is installed in CI and in the dev sandbox). `MOBILE_ENGINE=webkit npx playwright test --project=mobile` runs the iPhone project on real WebKit where `npx playwright install webkit` was done. WebKit has **not** been run for this batch. CI job `e2e-webkit` (E2E-03) runs `mobile-layout` and `mobile-touch` on real WebKit with the iPhone 13 descriptor (project `mobile-webkit`), next to the scoped desktop `webkit` project (auth, auth-return-to, session-lifecycle, trip-create-validation, trips). Its first CI run is the validation. |
 | Layout sweep, every screen x 320/360/375/390/414/430, 667x375 landscape, 768 and 1024 | `tests/e2e/mobile-layout.spec.ts` (+ `fixtures/mobile.ts` audit, `fixtures/mobileScreens.ts` screen list) |
 | Touch journeys, gestures, keyboard overlap | `tests/e2e/mobile-touch.spec.ts` |
 | Document contracts, dialogs, OTP, motion, dark, enlarged text, offline | `tests/e2e/mobile-platform.spec.ts` |
@@ -95,4 +95,4 @@ Cross-cutting rows:
 - Real one-finger swipe over a map scrolling the page; two-finger pan; pinch on a trackpad-less device.
 - Long-press (context menu / link preview) on markers and city cards; tap highlight colour; 300ms tap delay.
 - Passkey creation prompt (WebAuthn) and SMS/e-mail OTP autofill from the keyboard suggestion bar.
-- Real WebKit run of this suite: `MOBILE_ENGINE=webkit` (CDP-based gesture tests are `test.fixme` outside Chromium).
+- Real WebKit run of this suite: `MOBILE_ENGINE=webkit` (CDP-based gesture tests are `test.fixme` outside Chromium). Layout and touch specs run on WebKit in CI (`mobile-webkit`); `mobile-platform` stays Chromium-only.
