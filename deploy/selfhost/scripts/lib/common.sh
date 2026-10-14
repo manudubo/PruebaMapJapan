@@ -110,9 +110,9 @@ print(v)' "$file" "$key")" \
 # compose passes to the backend (shell env beats .env) and keycloak-apply.sh
 # passes to Terraform. Does nothing when no sender is set (callers check).
 resolve_mail_sender() {
-  local label raw addr name="" name_from="" addr_from="" a n found=0
-  for label in MAIL_FROM EMAIL_FROM SMTP_FROM; do
-    raw="${!label:-}"
+  local setting raw addr name="" name_from="" addr_from="" a n found=0
+  for setting in MAIL_FROM EMAIL_FROM SMTP_FROM; do
+    raw="${!setting:-}"
     raw="${raw#"${raw%%[![:space:]]*}"}"; raw="${raw%"${raw##*[![:space:]]}"}"
     [ -n "$raw" ] || continue
     if [[ "$raw" =~ ^(.*)\<([^\<\>]+)\>$ ]]; then
@@ -123,14 +123,14 @@ resolve_mail_sender() {
       n=""; a="$raw"
     fi
     [[ "$a" =~ ^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$ ]] \
-      || die "$label is not a valid address (use you@example.com or \"Name <you@example.com>\")."
+      || die "$setting is not a valid address (use you@example.com or \"Name <you@example.com>\")."
     if [ "$found" = 1 ] && [ "${a,,}" != "${addr,,}" ]; then
-      die "$addr_from and $label name different sender addresses. Set MAIL_FROM only (EMAIL_FROM and SMTP_FROM are old aliases), or make them equal."
+      die "$addr_from and $setting name different sender addresses. Set MAIL_FROM only (EMAIL_FROM and SMTP_FROM are old aliases), or make them equal."
     fi
-    if [ "$found" = 0 ]; then addr="$a"; addr_from="$label"; found=1; fi
+    if [ "$found" = 0 ]; then addr="$a"; addr_from="$setting"; found=1; fi
     if [ -n "$n" ]; then
-      [ -z "$name" ] || [ "$name" = "$n" ] || die "$name_from and $label disagree on the sender display name. Set MAIL_FROM_NAME only, or make them equal."
-      name="$n"; name_from="$label"
+      [ -z "$name" ] || [ "$name" = "$n" ] || die "$name_from and $setting disagree on the sender display name. Set MAIL_FROM_NAME only, or make them equal."
+      name="$n"; name_from="$setting"
     fi
   done
   n="${MAIL_FROM_NAME:-}"
