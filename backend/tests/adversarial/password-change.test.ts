@@ -158,14 +158,23 @@ const request = (a: Pick<Account, 'token'>) => api('POST', '/api/auth/password-c
 const confirm = (a: Pick<Account, 'token'>, code: string, new_password = NEW_PASSWORD) =>
   api('POST', '/api/auth/password-change/confirm', { token: a.token, body: { code, new_password } });
 
-/** Plain-text body of an SMTP message (the mailer sends it base64-encoded). */
+/** Decoded text of an SMTP message: the mailer sends multipart/alternative, parts base64 or plain. */
 function textOf(data: string): string {
-  const body = data.split('\r\n\r\n').slice(1).join('').replace(/\r\n/g, '');
-  const decoded = Buffer.from(body, 'base64').toString('utf8');
-  return decoded.includes('code is') ? decoded : data;
+  const decoded = data.replace(/\r\n/g, '\n');
+  const out: string[] = [decoded];
+  for (const m of decoded.matchAll(/Content-Transfer-Encoding: base64\n(?:[^\n]+\n)*?\n([A-Za-z0-9+/=\n]+)/gi)) {
+    out.push(Buffer.from(m[1]!.replace(/\n/g, ''), 'base64').toString('utf8'));
+  }
+  return out.join('\n----\n');
 }
+/** Decoded Subject header (the mailer RFC 2047-encodes it). */
+function subjectOf(data: string): string {
+  const raw = /^Subject: (.*(?:\r\n[ \t].*)*)/m.exec(data)?.[1]?.replace(/\r\n[ \t]/g, '') ?? '';
+  return raw.replace(/=\?UTF-8\?B\?([^?]*)\?=\s*/gi, (_m, b: string) => Buffer.from(b, 'base64').toString('utf8'));
+}
+/** MAIL-02 convention: the code is alone on its own line. */
 const codeOf = (message: SmtpSink['messages'][number] | undefined): string | undefined =>
-  message ? /code is: (\d{6})/.exec(textOf(message.data))?.[1] : undefined;
+  message ? /^(\d{6})$/m.exec(textOf(message.data))?.[1] : undefined;
 
 async function issue(a: Account): Promise<string> {
   const before = sink.messages.length;
@@ -247,8 +256,10 @@ describe('POST /api/auth/password-change/request', () => {
 
     expect(sink.messages).toHaveLength(1);
     expect(sink.messages[0]!.rcpt).toEqual(['<alice.example@example.test>']);
-    expect(sink.messages[0]!.data).toContain('Subject: Your TravelMap password change code');
-    expect(textOf(sink.messages[0]!.data)).toMatch(/confirmation code is: \d{6}/);
+    const subject = subjectOf(sink.messages[0]!.data);
+    expect(subject).toMatch(/password change code|cambiar la contraseña/);
+    expect(subject).not.toMatch(/\d/); // no code in the subject (lock-screen exposure)
+    expect(codeOf(sink.messages[0])).toMatch(/^\d{6}$/);
 
     const rows = await otpRows(a.userId);
     expect(rows.map((r) => r.purpose)).toEqual(['password_change']);

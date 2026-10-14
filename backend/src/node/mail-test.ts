@@ -11,6 +11,7 @@
  * --dry-run resolves and prints the settings without connecting or sending.
  */
 import { deliverEmail, OtpEmailConfigError, resolveEmailConfig, type EmailConfig } from '../auth/otp-email';
+import { renderHtml, renderText, type EmailParts } from '../email/layout';
 import { isSafeAddress, SmtpError } from '../email/smtp';
 
 export interface MailTestIo {
@@ -59,12 +60,24 @@ export async function runMailTest(argv: string[], env: Record<string, string | u
 
   const stamp = (io.now ?? (() => new Date()))().toISOString();
   const subject = '[TravelMap mail test] It works - you can ignore this message';
-  const text =
-    'This is a TEST message from the TravelMap server (deploy/selfhost/scripts/mail-test.sh).\n' +
-    'It carries no code and needs no action. If you can read it, the sender configuration works.\n\n' +
-    `Sent: ${stamp}\n`;
+  // Same branded layout as the real e-mails (MAIL-02), so the test also shows what recipients get.
+  const parts: EmailParts = {
+    lang: 'en',
+    title: 'Mail test: it works',
+    preheader: 'Test message from your server. It carries no code and needs no action.',
+    blocks: [
+      { t: 'heading', text: 'Mail test: it works' },
+      { t: 'p', text: 'This is a TEST message from the TravelMap server (deploy/selfhost/scripts/mail-test.sh).' },
+      { t: 'p', text: 'It carries no code and needs no action. If you can read it, the sender configuration works.' },
+      { t: 'note', text: `Sent: ${stamp}` },
+    ],
+    ignore: 'You can ignore this message.',
+    auto: 'Automated message, please do not reply.',
+  };
+  const text = renderText(parts);
+  const html = renderHtml(parts);
   try {
-    await deliverEmail(config, to, subject, text);
+    await deliverEmail(config, to, subject, text, html);
   } catch (err) {
     // SmtpError messages never contain the password; any other error is shown by name and message only.
     const detail = err instanceof SmtpError ? `${err.stage}: ${err.message}` : err instanceof Error ? err.message : 'unknown error';

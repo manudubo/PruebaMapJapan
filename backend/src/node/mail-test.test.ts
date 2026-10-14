@@ -36,7 +36,9 @@ describe('mail test (MAIL-01)', () => {
     const data = sink.messages[0]!.data;
     expect(data).toContain('From: "Japan Trip" <owner@gmail.com>');
     expect(sink.messages[0]!.rcpt).toEqual(['<traveller@example.org>']);
-    expect(Buffer.from(data.split('\r\n\r\n')[1]!.replace(/\s/g, ''), 'base64').toString()).toContain('TEST message');
+    const plain = /Content-Type: text\/plain[^\r]*\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/.exec(data)![1]!;
+    expect(Buffer.from(plain.replace(/\s/g, ''), 'base64').toString()).toContain('TEST message');
+    expect(data).toContain('Content-Type: text/html');
     const printed = [...t.out, ...t.err].join('\n');
     expect(printed).toContain('from: Japan Trip <owner@gmail.com>');
     expect(printed).toContain('accepted by the mail server');

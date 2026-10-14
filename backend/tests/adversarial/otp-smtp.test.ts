@@ -37,9 +37,10 @@ function smtpEnv(extra: Record<string, string> = {}) {
   });
 }
 
+/** The code from the text/plain alternative of the (multipart) message the sink received. */
 function codeFrom(data: string): string | undefined {
-  const body = data.split('\r\n\r\n').slice(1).join('').replace(/\r\n/g, '');
-  return Buffer.from(body, 'base64').toString('utf8').match(/code is: (\d{6})/)?.[1];
+  const plain = /Content-Type: text\/plain[^\r]*\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/.exec(data)?.[1] ?? '';
+  return Buffer.from(plain.replace(/\r\n/g, ''), 'base64').toString('utf8').match(/^(\d{6})$/m)?.[1];
 }
 
 beforeAll(async () => {
