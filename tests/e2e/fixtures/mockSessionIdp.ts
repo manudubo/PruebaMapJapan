@@ -1,10 +1,12 @@
 import type { BrowserContext, Page, Request } from '@playwright/test';
+import { REFRESH_SESSION_ENDED_BODY, authorizeFragment, fakeTokenResponse, idpContract } from './contracts';
 
 /**
  * A small STATEFUL fake of the Keycloak endpoints keycloak-js uses, for session-lifecycle specs
  * (tests/e2e/session-lifecycle.spec.ts). Unlike mockKeycloakLoggedIn/Out (a fixed answer per
  * page), the SSO session here is one flag shared by every tab of the context, like the real
- * Keycloak cookie:
+ * Keycloak cookie. Every answer is built from contracts/idp-fidelity.json (fixtures/contracts.ts),
+ * which contract-idp.spec.ts proves against a real Keycloak and fake-fidelity.spec.ts against this fake:
  *
  *   alive = true   authorize (silent or top-level) answers with a code, refresh works,
  *                  the logout endpoint ends the session and redirects back
@@ -30,11 +32,6 @@ export interface SessionIdp {
   completeLogin(page: Page, authorizeUrl: URL): Promise<void>;
 }
 
-function jwt(payload: Record<string, unknown>): string {
-  const b64 = (o: unknown): string => Buffer.from(JSON.stringify(o)).toString('base64url');
-  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64(payload)}.sig`;
-}
-
 const KC = /:8080\//;
 
 const isTopLevel = (r: Request): boolean => r.isNavigationRequest() && r.frame() === r.frame().page().mainFrame();
@@ -53,10 +50,9 @@ export async function mockSessionIdp(
     async completeLogin(page, authorizeUrl) {
       idp.alive = true;
       const redirectUri = authorizeUrl.searchParams.get('redirect_uri');
-      const state = authorizeUrl.searchParams.get('state');
+      if (!redirectUri || !authorizeUrl.searchParams.get('state')) throw new Error(`not an authorize request: ${authorizeUrl.href}`);
       const nonce = authorizeUrl.searchParams.get('nonce') ?? '';
-      if (!redirectUri || !state) throw new Error(`not an authorize request: ${authorizeUrl.href}`);
-      await page.goto(`${redirectUri}#state=${encodeURIComponent(state)}&session_state=s1&code=${encodeURIComponent(nonce)}`);
+      await page.goto(`${redirectUri}#${authorizeFragment(authorizeUrl, { kind: 'code', sid: 's1', code: nonce }, `${authorizeUrl.origin}/realms/japan-trip`)}`);
     },
   };
 
@@ -85,17 +81,14 @@ export async function mockSessionIdp(
 
     if (endpoint === 'auth') {
       const redirectUri = url.searchParams.get('redirect_uri') ?? '';
-      const state = url.searchParams.get('state') ?? '';
       const nonce = url.searchParams.get('nonce') ?? '';
-      if (idp.alive) {
-        return route.fulfill({
-          status: 302,
-          headers: { location: `${redirectUri}#state=${state}&session_state=s1&code=${encodeURIComponent(nonce)}` },
-        });
-      }
-      if (url.searchParams.get('prompt') === 'none') {
-        return route.fulfill({ status: 302, headers: { location: `${redirectUri}#error=login_required&state=${state}` } });
-      }
+      const issuer = `${url.origin}/realms/japan-trip`;
+      const back = (outcome: Parameters<typeof authorizeFragment>[1]) =>
+        route.fulfill({ status: 302, headers: { location: `${redirectUri}#${authorizeFragment(url, outcome, issuer)}` } });
+      // The real Keycloak refuses a request without the S256 challenge before anything else.
+      if (url.searchParams.get('code_challenge_method') !== idpContract.authorize.pkceMethod) return back({ kind: 'login_required' });
+      if (idp.alive) return back({ kind: 'code', sid: 's1', code: nonce });
+      if (url.searchParams.get('prompt') === 'none') return back({ kind: 'login_required' });
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Fake Keycloak</title><h1 id="mock-kc">Fake Keycloak login</h1>' });
     }
 
@@ -105,11 +98,20 @@ export async function mockSessionIdp(
 
     if (endpoint === 'logout') {
       idp.logoutParams = url.searchParams;
-      idp.alive = false;
       const back = url.searchParams.get('post_logout_redirect_uri');
-      return back
-        ? route.fulfill({ status: 302, headers: { location: back } })
-        : route.fulfill({ contentType: 'text/html', body: '<h1>Do you want to log out?</h1>' });
+      const confirmation = () => route.fulfill({ status: idpContract.logout.noParamsStatus, contentType: 'text/html', body: '<h1>Do you want to log out?</h1>' });
+      if (!back) return confirmation();
+      // Only URIs registered on the client are honoured (terraform post_logout_uris: <origin><base>index.html and <origin>/).
+      if (!/^http:\/\/localhost:\d+(\/PruebaMapJapan\/index\.html|\/)$/.test(back)) {
+        return route.fulfill({ status: idpContract.logout.unregisteredRedirectStatus, contentType: 'text/html', body: '<h1>Invalid redirect uri</h1>' });
+      }
+      // Without id_token_hint a live session is NOT ended silently: Keycloak asks the user first.
+      if (idp.alive && !url.searchParams.get('id_token_hint')) return confirmation();
+      idp.alive = false;
+      const target = new URL(back);
+      const state = url.searchParams.get('state');
+      if (state) target.searchParams.set('state', state);
+      return route.fulfill({ status: idpContract.logout.redirectStatus, headers: { location: target.href } });
     }
 
     if (endpoint === 'token') {
@@ -117,24 +119,18 @@ export async function mockSessionIdp(
       const refresh = body.get('grant_type') === 'refresh_token';
       if (refresh) idp.refreshRequests++;
       if (refresh && !idp.alive) {
-        return route.fulfill({ status: 400, headers: cors, contentType: 'application/json', body: '{"error":"invalid_grant","error_description":"Session not active"}' });
+        return route.fulfill({ status: idpContract.refresh.sessionEnded.status, headers: cors, contentType: 'application/json', body: REFRESH_SESSION_ENDED_BODY });
       }
-      const now = Math.floor(Date.now() / 1000);
-      const claims = {
-        iat: now, exp: now + idp.tokenLifetimeS, sub: 'session-user-1', sid: 's1',
-        name: 'Session User', preferred_username: 'session', email: 'session@example.test',
-      };
       return route.fulfill({
         headers: cors,
         contentType: 'application/json',
-        body: JSON.stringify({
-          access_token: jwt(claims),
-          refresh_token: jwt({ ...claims, exp: now + 1800 }),
+        body: JSON.stringify(fakeTokenResponse({
+          iss: `${url.origin}/realms/japan-trip`, sub: 'session-user-1', sid: 's1',
+          name: 'Session User', preferred_username: 'session', email: 'session@example.test',
+          lifetimeS: idp.tokenLifetimeS,
           // The authorization code is the nonce (see 'auth'); a refresh keeps the original one.
-          id_token: jwt({ ...claims, nonce: refresh ? undefined : body.get('code') ?? '' }),
-          token_type: 'Bearer',
-          expires_in: idp.tokenLifetimeS,
-        }),
+          ...(refresh ? {} : { nonce: body.get('code') ?? '' }),
+        })),
       });
     }
 

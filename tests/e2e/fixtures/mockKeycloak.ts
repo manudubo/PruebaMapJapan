@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { authorizeFragment, fakeTokenResponse } from './contracts';
 
 /**
  * Keycloak network mocks for specs that must run without a Keycloak server
@@ -22,15 +23,6 @@ function cors(origin: string | undefined): Record<string, string> {
     'access-control-allow-credentials': 'true',
     'access-control-allow-headers': 'content-type, authorization',
   };
-}
-
-function b64url(value: object): string {
-  return Buffer.from(JSON.stringify(value)).toString('base64url');
-}
-
-function fakeJwt(claims: Record<string, unknown>): string {
-  // keycloak-js decodes but does not verify signatures; the backend is mocked.
-  return `${b64url({ alg: 'none', typ: 'JWT' })}.${b64url(claims)}.sig`;
 }
 
 export interface MockKeycloakUser {
@@ -81,37 +73,22 @@ async function installKeycloakMock(page: Page, user: MockKeycloakUser | null, in
     // Step 2: silent check-sso iframe navigation to the auth endpoint.
     if (url.pathname.endsWith('/protocol/openid-connect/auth')) {
       const redirectUri = url.searchParams.get('redirect_uri') ?? '';
-      const state = url.searchParams.get('state') ?? '';
       nonce = url.searchParams.get('nonce') ?? '';
-      const fragment = user
-        ? `code=mock-code&state=${state}&session_state=mock-session`
-        : `error=login_required&state=${state}`;
+      // Same fragments as the real Keycloak (contracts/idp-fidelity.json): code + state + session_state + iss, or login_required.
+      const fragment = authorizeFragment(url, user ? { kind: 'code', sid: 'mock-session', code: 'mock-code' } : { kind: 'login_required' }, `${url.origin}/realms/japan-trip`);
       return route.fulfill({ status: 302, headers: { location: `${redirectUri}#${fragment}` } });
     }
 
     // Step 3 (authenticated only): code -> token exchange.
     if (user && url.pathname.endsWith('/protocol/openid-connect/token')) {
-      const now = Math.floor(Date.now() / 1000);
-      const claims = {
-        ...user,
-        nonce,
-        iat: now,
-        exp: now + 3600,
-        iss: `${url.origin}/realms/japan-trip`,
-        aud: 'japan-trip-frontend',
-        typ: 'Bearer',
-      };
       return route.fulfill({
         status: 200,
         headers: CORS,
         contentType: 'application/json',
-        body: JSON.stringify({
-          access_token: fakeJwt(claims),
-          refresh_token: fakeJwt({ ...claims, typ: 'Refresh' }),
-          token_type: 'Bearer',
-          expires_in: 3600,
-          session_state: 'mock-session',
-        }),
+        body: JSON.stringify(fakeTokenResponse({
+          iss: `${url.origin}/realms/japan-trip`, sub: user.sub, sid: 'mock-session', name: user.name,
+          preferred_username: user.preferred_username, email: user.email, lifetimeS: 3600, nonce,
+        })),
       });
     }
 
@@ -155,9 +132,8 @@ export async function mockKeycloakLoggedIn(page: Page, options: LoggedInOptions 
  */
 export async function completeMockLogin(page: Page, authorizeUrl: URL, options: LoggedInOptions = {}): Promise<void> {
   const redirectUri = authorizeUrl.searchParams.get('redirect_uri');
-  const state = authorizeUrl.searchParams.get('state');
-  if (!redirectUri || !state) throw new Error(`not an authorize request: ${authorizeUrl.href}`);
+  if (!redirectUri || !authorizeUrl.searchParams.get('state')) throw new Error(`not an authorize request: ${authorizeUrl.href}`);
   await page.unroute('**/realms/**');
   await mockKeycloakLoggedIn(page, { ...options, nonce: authorizeUrl.searchParams.get('nonce') ?? '' });
-  await page.goto(`${redirectUri}#state=${encodeURIComponent(state)}&session_state=mock-session&code=mock-code`);
+  await page.goto(`${redirectUri}#${authorizeFragment(authorizeUrl, { kind: 'code', sid: 'mock-session', code: 'mock-code' }, `${authorizeUrl.origin}/realms/japan-trip`)}`);
 }

@@ -37,6 +37,11 @@
     "allowCredentials": "true",
     "optionsStatus": 200
   },
+  "accountCredentials": {
+    "types": ["password", "webauthn-passwordless"],
+    "entryKeys": ["type", "userCredentialMetadatas"],
+    "credentialKeys": ["id", "type", "createdDate"]
+  },
   "thirdPartyCookieStep1": {
     "status": 200,
     "contentTypePrefix": "text/html",

@@ -217,6 +217,26 @@ test.describe('Keycloak contract (what the IdP fakes encode)', () => {
     expect(badRedirect.headers()['location']).toBeUndefined();
   });
 
+  test('the account REST API lists credentials per type with the keys the passkey onboarding reads (fake: mockAccountCredentials)', async ({ browser, kcAdmin }) => {
+    await withSession({ browser, kcAdmin }, async ({ context, tokens }) => {
+      for (const type of C.accountCredentials.types) {
+        const res = await context.request.get(`${KEYCLOAK_URL}/realms/${REALM}/account/credentials?type=${type}`, {
+          headers: { Authorization: `Bearer ${tokens.access_token}`, origin: APP_ORIGIN, accept: 'application/json' },
+        });
+        expect(res.status(), type).toBe(200);
+        expect(res.headers()['access-control-allow-origin']).toBe(APP_ORIGIN);
+        const entries = (await res.json()) as Array<Record<string, unknown>>;
+        expect(entries).toHaveLength(1);
+        for (const key of C.accountCredentials.entryKeys) expect(entries[0], `${type}: ${key}`).toHaveProperty(key);
+        expect(entries[0]!['type']).toBe(type);
+        const metas = entries[0]!['userCredentialMetadatas'] as Array<{ credential: Record<string, unknown> }>;
+        // A password-only user: one password credential, no passkey (an empty list, not a missing entry).
+        expect(metas).toHaveLength(type === 'password' ? 1 : 0);
+        for (const meta of metas) for (const key of C.accountCredentials.credentialKeys) expect(meta.credential).toHaveProperty(key);
+      }
+    });
+  });
+
   test('the third-party-cookie check page keycloak-js loads first answers 200 html and posts a support message', async ({ request }) => {
     const res = await request.get(`${OIDC}/3p-cookies/step1.html`);
     expect(res.status()).toBe(C.thirdPartyCookieStep1.status);
