@@ -14,6 +14,11 @@ import { fulfillRedirect } from './redirect';
  *   alive = false  prompt=none answers login_required, refresh answers 400 invalid_grant,
  *                  a normal authorize request shows a "login page" and stays there
  *
+ * `iframeBlocked = true` emulates a browser that blocks third-party cookies/iframes (Safari ITP,
+ * Brave, Firefox strict): authorize requests that are not top-level navigations (the hidden
+ * check-sso iframe) answer login_required although the session is alive; top-level requests
+ * still see the cookie.
+ *
  * `down = true` makes every request fail like an unreachable host. Behaviour verified against a
  * real Keycloak 26.6.1 in docs/design/SESSION-MANAGEMENT.md. The app is built with
  * VITE_KEYCLOAK_URL=http://localhost:8080 (the CI build).
@@ -22,6 +27,8 @@ import { fulfillRedirect } from './redirect';
 export interface SessionIdp {
   alive: boolean;
   down: boolean;
+  /** The silent (iframe) check answers login_required even while `alive`; top-level requests do not. */
+  iframeBlocked: boolean;
   /** Access token lifetime in seconds (short values make keycloak-js refresh soon). */
   tokenLifetimeS: number;
   /** Top-level Keycloak navigations seen, e.g. "auth?prompt=none", "registrations", "logout". */
@@ -39,11 +46,12 @@ const isTopLevel = (r: Request): boolean => r.isNavigationRequest() && r.frame()
 
 export async function mockSessionIdp(
   target: Page | BrowserContext,
-  init: Partial<Pick<SessionIdp, 'alive' | 'tokenLifetimeS'>> = {},
+  init: Partial<Pick<SessionIdp, 'alive' | 'tokenLifetimeS' | 'iframeBlocked'>> = {},
 ): Promise<SessionIdp> {
   const idp: SessionIdp = {
     alive: init.alive ?? false,
     down: false,
+    iframeBlocked: init.iframeBlocked ?? false,
     tokenLifetimeS: init.tokenLifetimeS ?? 300,
     navigations: [],
     refreshRequests: 0,
@@ -88,6 +96,7 @@ export async function mockSessionIdp(
         fulfillRedirect(route, `${redirectUri}#${authorizeFragment(url, outcome, issuer)}`);
       // The real Keycloak refuses a request without the S256 challenge before anything else.
       if (url.searchParams.get('code_challenge_method') !== idpContract.authorize.pkceMethod) return back({ kind: 'login_required' });
+      if (idp.iframeBlocked && !isTopLevel(req)) return back({ kind: 'login_required' });
       if (idp.alive) return back({ kind: 'code', sid: 's1', code: nonce });
       if (url.searchParams.get('prompt') === 'none') return back({ kind: 'login_required' });
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Fake Keycloak</title><h1 id="mock-kc">Fake Keycloak login</h1>' });
