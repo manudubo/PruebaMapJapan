@@ -63,6 +63,41 @@ describe('SMTP: happy paths against a local sink', () => {
   });
 });
 
+describe('buildMessage: multipart/alternative (MAIL-02)', () => {
+  const from = { name: 'Japan Trip', address: 'noreply@example.com' };
+  const decode = (part: string) => Buffer.from(part.split('\r\n\r\n')[1]!.replace(/\s+/g, ''), 'base64').toString('utf8');
+
+  it('text first, HTML last, both base64 UTF-8 and decodable', () => {
+    const raw = buildMessage(from, { to: 'a@b.co', subject: 'S', text: 'Hola José\n123456', html: '<p>東京 123456</p>' });
+    const boundary = /boundary="([^"]+)"/.exec(raw)![1]!;
+    expect(raw).toContain('Content-Type: multipart/alternative');
+    const parts = raw.split(`--${boundary}`).slice(1, -1);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toContain('text/plain');
+    expect(decode(parts[0]!)).toBe('Hola José\r\n123456');
+    expect(parts[1]).toContain('text/html');
+    expect(decode(parts[1]!)).toBe('<p>東京 123456</p>');
+    expect(raw.trimEnd().endsWith(`--${boundary}--`)).toBe(true);
+  });
+
+  it('without html it stays a single text/plain part', () => {
+    const raw = buildMessage(from, { to: 'a@b.co', subject: 'S', text: 'x' });
+    expect(raw).toContain('Content-Type: text/plain; charset=UTF-8');
+    expect(raw).not.toContain('multipart');
+  });
+
+  it('a long non-ASCII subject is split in encoded words of at most 75 characters', () => {
+    const subject = '123456 es tu código de Japan Trip para confirmar tu e-mail — ¡bienvenido a Tokio!';
+    const raw = buildMessage(from, { to: 'a@b.co', subject, text: 'x' });
+    const header = /Subject: ([\s\S]*?)\r\nDate:/.exec(raw)![1]!;
+    const words = header.split('\r\n ');
+    expect(words.length).toBeGreaterThan(1);
+    for (const w of words) expect(w.length).toBeLessThanOrEqual(75);
+    const decoded = words.map((w) => Buffer.from(/=\?UTF-8\?B\?(.+)\?=/.exec(w)![1]!, 'base64').toString('utf8')).join('');
+    expect(decoded).toBe(subject);
+  });
+});
+
 describe('SMTP: failures are loud and specific', () => {
   it('wrong app password → SmtpError at auth with 535, password not in the message', async () => {
     sink = await startSmtpSink({ mode: 'starttls', auth: { user: 'owner@gmail.com', pass: 'right' } });

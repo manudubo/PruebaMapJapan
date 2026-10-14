@@ -108,6 +108,17 @@ describe('sendOtpEmail', () => {
     const body = JSON.parse(String(init.body));
     expect(body.To).toEqual([{ Name: '', Email: 'a@b.co' }]);
     expect(body.Text).toContain('123456');
+    // MAIL-02 / OTP-UX-01: code first in the subject, alone on a line, HTML alternative present
+    expect(body.Subject).toBe('123456 es tu código de Japan Trip');
+    expect(body.Text.split('\n')).toContain('123456');
+    expect(body.HTML).toContain('>123456</td>');
+  });
+
+  it('language and purpose are honoured', async () => {
+    await sendOtpEmail({ ...base, ENVIRONMENT: 'development' }, 'a@b.co', '123456', 'recovery', 'en');
+    const body = JSON.parse(String((fetchSpy.mock.calls[0] as [string, RequestInit])[1].body));
+    expect(body.Subject).toBe('123456 is your Japan Trip recovery code');
+    expect(body.HTML).toContain('<html lang="en"');
   });
 
   it('development: a Mailpit HTTP error is surfaced, not swallowed', async () => {
@@ -118,7 +129,9 @@ describe('sendOtpEmail', () => {
   it('with a key, uses Resend and never Mailpit', async () => {
     await sendOtpEmail({ ...base, ENVIRONMENT: 'production', RESEND_API_KEY: 're_x' }, 'a@b.co', '654321');
     expect(resendSend).toHaveBeenCalledTimes(1);
-    expect(resendSend.mock.calls[0]?.[0]).toMatchObject({ to: ['a@b.co'] });
+    expect(resendSend.mock.calls[0]?.[0]).toMatchObject({ to: ['a@b.co'], subject: '654321 es tu código de Japan Trip' });
+    expect(resendSend.mock.calls[0]?.[0].html).toContain('>654321</td>');
+    expect(resendSend.mock.calls[0]?.[0].text.split('\n')).toContain('654321');
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,9 @@
 import { Resend } from 'resend';
 import type { Env } from '../types';
 import { isDevelopment } from '../config/environment';
+import { OTP_TTL_MS } from '../db/queries/otp';
+import type { EmailLang } from '../email/layout';
+import { buildOtpMessage, type OtpMessagePurpose } from '../email/otp-message';
 import { isSafeAddress, parseMailbox, sendSmtpMail, type SmtpConfig, type SmtpSecurity } from '../email/smtp';
 
 /** Local Mailpit HTTP API (Workers cannot speak raw SMTP). Development only. */
@@ -137,44 +140,31 @@ export function __setSmtpTlsCaForTests(ca: string | undefined): void {
   smtpTlsCaForTests = ca;
 }
 
-/** Subject and lead-in per flow; the body always contains "code is: <6 digits>". */
-const OTP_MESSAGES: Record<'login' | 'email_verify' | 'recovery', { subject: string; lead: string }> = {
-  login: { subject: 'Your TravelMap verification code', lead: 'Your verification code is' },
-  email_verify: {
-    subject: 'Confirm your TravelMap email address',
-    lead: 'To finish creating your TravelMap account, your verification code is',
-  },
-  recovery: {
-    subject: 'Your TravelMap account recovery code',
-    lead: 'To recover your TravelMap account, your recovery code is',
-  },
-};
-
 export async function sendOtpEmail(
   env: Env,
   toEmail: string,
   code: string,
-  purpose: keyof typeof OTP_MESSAGES = 'login',
+  purpose: OtpMessagePurpose = 'login',
+  lang: EmailLang = 'es',
 ): Promise<void> {
   // The recipient comes from the token; refuse anything that is not a plain
   // address (no CR/LF, commas or display names) whatever the transport.
   if (!isSafeAddress(toEmail)) throw new Error('refusing to send OTP: recipient is not a plain email address');
-  const { subject, lead } = OTP_MESSAGES[purpose];
-  const text =
-    `${lead}: ${code}\n\nThis code expires in 10 minutes. Do not share it with anyone.` +
-    (purpose === 'login' ? '' : '\nIf you did not ask for it, you can ignore this message.');
+  // MAIL-02 / OTP-UX-01: subject, text and HTML come from one builder (code first in the
+  // subject, alone on its own line in both parts).
+  const { subject, text, html } = buildOtpMessage(purpose, code, lang, OTP_TTL_MS / 60_000);
   const config = resolveEmailConfig(env);
 
   if (config.provider === 'resend') {
     const resend = new Resend(config.apiKey);
     // The SDK reports API failures in `error` instead of throwing.
-    const { error } = await resend.emails.send({ from: config.from, to: [toEmail], subject, text });
+    const { error } = await resend.emails.send({ from: config.from, to: [toEmail], subject, text, html });
     if (error) throw new Error(`Resend rejected OTP email: ${error.name} ${error.message}`);
     return;
   }
 
   if (config.provider === 'smtp') {
-    await sendSmtpMail({ ...config.smtp, ...(smtpTlsCaForTests ? { tls: { ca: smtpTlsCaForTests } } : {}) }, { to: toEmail, subject, text });
+    await sendSmtpMail({ ...config.smtp, ...(smtpTlsCaForTests ? { tls: { ca: smtpTlsCaForTests } } : {}) }, { to: toEmail, subject, text, html });
     return;
   }
 
@@ -182,10 +172,11 @@ export async function sendOtpEmail(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      From: { Name: 'TravelMap', Email: 'noreply@example.com' },
+      From: { Name: 'Japan Trip', Email: 'noreply@example.com' },
       To: [{ Name: '', Email: toEmail }],
       Subject: subject,
       Text: text,
+      HTML: html,
     }),
   });
   if (!res.ok) throw new Error(`Mailpit rejected OTP email: HTTP ${res.status}`);

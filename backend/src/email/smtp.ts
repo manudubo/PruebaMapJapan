@@ -46,6 +46,8 @@ export interface SmtpMessage {
   to: string;
   subject: string;
   text: string;
+  /** Optional HTML alternative (MAIL-02): sent as multipart/alternative after the text part. */
+  html?: string;
 }
 
 export class SmtpError extends Error {
@@ -94,8 +96,25 @@ function b64(value: string): string {
 }
 
 function encodeHeaderWord(value: string): string {
-  // RFC 2047 only when needed; ASCII printable stays readable.
-  return /^[\x20-\x7e]*$/.test(value) ? value : `=?UTF-8?B?${b64(value)}?=`;
+  // RFC 2047 only when needed; ASCII printable stays readable. An encoded word is at most 75
+  // characters, so a long value is split on character boundaries (<= 45 UTF-8 bytes per word)
+  // and folded with CRLF + space.
+  if (/^[\x20-\x7e]*$/.test(value)) return value;
+  const words: string[] = [];
+  let chunk = '';
+  let bytes = 0;
+  for (const ch of value) {
+    const n = new TextEncoder().encode(ch).length;
+    if (bytes + n > 45) {
+      words.push(chunk);
+      chunk = '';
+      bytes = 0;
+    }
+    chunk += ch;
+    bytes += n;
+  }
+  if (chunk) words.push(chunk);
+  return words.map((w) => `=?UTF-8?B?${b64(w)}?=`).join('\r\n ');
 }
 
 function formatMailbox(m: { name?: string; address: string }): string {
@@ -108,20 +127,43 @@ export function buildMessage(from: { name?: string; address: string }, msg: Smtp
   if (CONTROL_RE.test(msg.subject) || msg.subject.length > 200) throw new SmtpError('invalid subject', 'compose');
   const domain = from.address.split('@')[1]!;
   const id = `${crypto.randomUUID()}@${domain}`;
-  const body = b64(msg.text.replace(/\r?\n/g, '\r\n'))
-    .replace(/.{1,76}/g, '$&\r\n');
-  return [
+  const wrap = (value: string): string => b64(value.replace(/\r?\n/g, '\r\n')).replace(/.{1,76}/g, '$&\r\n');
+  const headers = [
     `From: ${formatMailbox(from)}`,
     `To: <${msg.to}>`,
     `Subject: ${encodeHeaderWord(msg.subject)}`,
     `Date: ${now.toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${id}>`,
     'MIME-Version: 1.0',
+    'Auto-Submitted: auto-generated',
+  ];
+  if (msg.html === undefined) {
+    return [
+      ...headers,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      wrap(msg.text),
+    ].join('\r\n');
+  }
+  // The boundary is random base64-free hex: it cannot occur inside a base64 body.
+  const boundary = `=_jp_${crypto.randomUUID().replace(/-/g, '')}`;
+  return [
+    ...headers,
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',
-    'Auto-Submitted: auto-generated',
     '',
-    body,
+    wrap(msg.text),
+    `--${boundary}`,
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrap(msg.html),
+    `--${boundary}--`,
+    '',
   ].join('\r\n');
 }
 

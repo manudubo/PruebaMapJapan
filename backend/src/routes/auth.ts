@@ -9,6 +9,7 @@ import { requireVerifiedEmail } from '../middleware/verified-email';
 import { isEmailVerified } from '../middleware/verified-email';
 import { markEmailVerified } from '../db';
 import { checkOtp, issueAndSendOtp } from '../auth/otp-core';
+import { pickEmailLang } from '../email/layout';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 
 // ---------------------------------------------------------------------------
@@ -55,6 +56,7 @@ authRoute.post('/otp-request', rateLimit(POLICIES.otpRequestPerUser), async (c) 
     email,
     purpose: 'login',
     requestId: c.get('requestId'),
+    lang: pickEmailLang(c.req.header('accept-language')),
   });
   if (issued.status !== 'sent') {
     return c.json(
@@ -112,6 +114,7 @@ authRoute.post(
       email,
       purpose: 'email_verify',
       requestId: c.get('requestId'),
+      lang: pickEmailLang(c.req.header('accept-language')),
     });
     if (issued.status !== 'sent') {
       return c.json({ success: false as const, error: issued.status, retryAfter: issued.retryAfter }, 429);
