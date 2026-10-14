@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { zValidator } from '../validation/validator';
 import { eq } from 'drizzle-orm';
 import {
-  getTripsByUser,
+  getTripListByUser,
   getTripById,
   createTrip,
   updateTrip,
@@ -64,13 +64,14 @@ tripsRoute.use('*', authMiddleware, dbMiddleware, ensureUserProvisioned, require
 
 /**
  * GET /api/trips
- * Returns all trips belonging to the authenticated user.
+ * Returns all trips belonging to the authenticated user, each with a card summary
+ * (destination_count, day_count, activity_count and the ordered `route`) instead of the nested tree.
  */
 tripsRoute.get('/', async (c) => {
   const db = c.get('db');
   const userId = c.get('dbUserId');
 
-  const userTrips = await getTripsByUser(db, userId);
+  const userTrips = await getTripListByUser(db, userId);
   const response: ApiResponse<typeof userTrips> = { success: true, data: userTrips };
   return c.json(response);
 });

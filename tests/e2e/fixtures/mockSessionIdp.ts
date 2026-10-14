@@ -1,5 +1,6 @@
 import type { BrowserContext, Page, Request } from '@playwright/test';
 import { REFRESH_SESSION_ENDED_BODY, authorizeFragment, fakeTokenResponse, idpContract } from './contracts';
+import { fulfillRedirect } from './redirect';
 
 /**
  * A small STATEFUL fake of the Keycloak endpoints keycloak-js uses, for session-lifecycle specs
@@ -84,7 +85,7 @@ export async function mockSessionIdp(
       const nonce = url.searchParams.get('nonce') ?? '';
       const issuer = `${url.origin}/realms/japan-trip`;
       const back = (outcome: Parameters<typeof authorizeFragment>[1]) =>
-        route.fulfill({ status: 302, headers: { location: `${redirectUri}#${authorizeFragment(url, outcome, issuer)}` } });
+        fulfillRedirect(route, `${redirectUri}#${authorizeFragment(url, outcome, issuer)}`);
       // The real Keycloak refuses a request without the S256 challenge before anything else.
       if (url.searchParams.get('code_challenge_method') !== idpContract.authorize.pkceMethod) return back({ kind: 'login_required' });
       if (idp.alive) return back({ kind: 'code', sid: 's1', code: nonce });
@@ -111,7 +112,7 @@ export async function mockSessionIdp(
       const target = new URL(back);
       const state = url.searchParams.get('state');
       if (state) target.searchParams.set('state', state);
-      return route.fulfill({ status: idpContract.logout.redirectStatus, headers: { location: target.href } });
+      return fulfillRedirect(route, target.href);
     }
 
     if (endpoint === 'token') {

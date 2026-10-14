@@ -129,8 +129,16 @@
   background: var(--jp-surface);
   border: 1px solid var(--jp-border);
 }
-.te-map-wrap { position: relative; }
-.te-preview #map { height: min(60vh, 460px); min-height: 280px; }
+.te-map-wrap {
+  position: relative;
+  min-width: 0;
+  /* Leaflet's panes are translated far outside the visible map while it pans and zooms; keep
+     that (and anything the map positions absolutely) from ever widening the page. `clip` does
+     not create a scroll container, so focus or scrollIntoView cannot shift the map either. */
+  overflow: hidden;
+  overflow: clip;
+}
+.te-preview #map { max-width: 100%; height: min(60vh, 460px); min-height: 280px; }
 .te-map-empty {
   position: absolute;
   left: 50%;

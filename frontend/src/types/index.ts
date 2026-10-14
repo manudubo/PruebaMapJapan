@@ -136,6 +136,21 @@ export interface ApiDestination {
   days: ApiDay[];
 }
 
+/** One stop of the route summary that GET /trips returns instead of the nested destinations. */
+export interface ApiRouteStop {
+  city_name: string;
+  lat: ApiCoordinate;
+  lng: ApiCoordinate;
+  order_index: number;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+/**
+ * A trip as the API returns it. GET /trips/:id carries the full `destinations` tree; the list
+ * (GET /trips) omits it and sends the summary fields instead. Older backends send neither:
+ * every summary field is optional and a missing one reads as "nothing known".
+ */
 export interface ApiTrip {
   id: string;
   user_id: string;
@@ -147,6 +162,12 @@ export interface ApiTrip {
   is_public: boolean;
   public_slug: string | null;
   destinations: ApiDestination[];
+  /** List only. */
+  destination_count?: number;
+  day_count?: number;
+  activity_count?: number;
+  /** List only: destinations in visiting order. */
+  route?: ApiRouteStop[];
 }
 
 export interface ApiUser {

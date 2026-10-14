@@ -118,6 +118,14 @@ export async function setUserEnabled(username: string, enabled: boolean): Promis
   await client.users.update({ id: user.id }, { enabled });
 }
 
+/** Mark the address verified (or not) in Keycloak: the next token carries the matching email_verified claim. */
+export async function setEmailVerified(username: string, emailVerified: boolean): Promise<void> {
+  const client = await buildAdminClient();
+  const [user] = await client.users.find({ username, exact: true });
+  if (!user?.id) throw new Error(`User not found: ${username}`);
+  await client.users.update({ id: user.id }, { emailVerified });
+}
+
 export async function clearRequiredActions(username: string): Promise<void> {
   const client = await buildAdminClient();
   const [user] = await client.users.find({ username, exact: true });
@@ -188,12 +196,13 @@ export const test = base.extend<{
     logoutUser: typeof logoutUser;
     removeCredentials: typeof removeCredentials;
     setUserEnabled: typeof setUserEnabled;
+    setEmailVerified: typeof setEmailVerified;
     moveCredentialFirst: typeof moveCredentialFirst;
     credentialTypes: typeof credentialTypes;
   };
 }>({
   kcAdmin: async ({}, use) => {
-    await use({ resetCredentials, clearOtpCodes, expireOtpCodes, clearRequiredActions, createUser, deleteUser, getUserSessions, logoutUser, removeCredentials, setUserEnabled, moveCredentialFirst, credentialTypes });
+    await use({ resetCredentials, clearOtpCodes, expireOtpCodes, clearRequiredActions, createUser, deleteUser, getUserSessions, logoutUser, removeCredentials, setUserEnabled, setEmailVerified, moveCredentialFirst, credentialTypes });
   },
 });
 

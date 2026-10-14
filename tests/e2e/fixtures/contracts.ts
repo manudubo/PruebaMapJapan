@@ -34,7 +34,7 @@ export interface ApiContract {
   >;
   deleteMessages: Record<'trip' | 'destination' | 'day' | 'activity' | 'hotel', string>;
   statuses: Record<string, number>;
-  shapes: Record<'trip' | 'destination' | 'hotel' | 'day' | 'activity' | 'tripDetail' | 'me', Skeleton>;
+  shapes: Record<'trip' | 'tripListItem' | 'destination' | 'hotel' | 'day' | 'activity' | 'tripDetail' | 'me', Skeleton>;
 }
 
 export const apiContract = readJson<ApiContract>('api-fidelity.json');

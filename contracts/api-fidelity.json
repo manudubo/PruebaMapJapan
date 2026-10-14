@@ -75,6 +75,16 @@
       "start_date": "date|null", "end_date": "date|null", "cover_image_url": "string|null",
       "is_public": "bool", "public_slug": "uuid", "created_at": "datetime", "updated_at": "datetime"
     },
+    "tripListItem": {
+      "id": "int", "user_id": "int", "name": "string", "description": "string|null",
+      "start_date": "date|null", "end_date": "date|null", "cover_image_url": "string|null",
+      "is_public": "bool", "public_slug": "uuid", "created_at": "datetime", "updated_at": "datetime",
+      "destination_count": "int", "day_count": "int", "activity_count": "int",
+      "route": [{
+        "city_name": "string", "lat": "numeric|null", "lng": "numeric|null", "order_index": "int",
+        "start_date": "date|null", "end_date": "date|null"
+      }]
+    },
     "destination": {
       "id": "int", "trip_id": "int", "city_name": "string", "country": "string",
       "start_date": "date|null", "end_date": "date|null", "lat": "numeric|null", "lng": "numeric|null",

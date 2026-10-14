@@ -169,7 +169,7 @@ test.describe('Backend contract (what the API fakes encode)', () => {
       const me = await expectShape(await request.get(api('/users/me'), as(owner)), C.statuses['me']!, C.shapes.me) as { email_verified: boolean };
       expect(me.email_verified).toBe(true);
 
-      expect(await expectShape(await request.get(api('/trips'), as(owner)), C.statuses['list']!, [C.shapes.trip])).toEqual([]);
+      expect(await expectShape(await request.get(api('/trips'), as(owner)), C.statuses['list']!, [C.shapes.tripListItem])).toEqual([]);
 
       const trip = await expectShape(await request.post(api('/trips'), { ...as(owner), data: { name: 'Contract trip', start_date: '2026-02-01', end_date: '2026-02-10' } }), C.statuses['createTrip']!, C.shapes.trip) as { id: number; public_slug: string; is_public: boolean };
       expect(trip.is_public).toBe(false);
@@ -208,8 +208,11 @@ test.describe('Backend contract (what the API fakes encode)', () => {
       const detail = await expectShape(await request.get(api(base), as(owner)), C.statuses['detail']!, C.shapes.tripDetail) as { destinations: Array<{ hotel: unknown; days: Array<{ activities: unknown[] }> }> };
       expect(detail.destinations[0]!.hotel).not.toBeNull();
       expect(detail.destinations[0]!.days[0]!.activities).toHaveLength(2);
-      const list = await expectShape(await request.get(api('/trips'), as(owner)), C.statuses['list']!, [C.shapes.trip]) as unknown[];
+      const list = await expectShape(await request.get(api('/trips'), as(owner)), C.statuses['list']!, [C.shapes.tripListItem]) as Array<Record<string, unknown>>;
       expect(list).toHaveLength(1);
+      // The card summary: counts and the ordered route (no destinations key).
+      expect(list[0]).toMatchObject({ destination_count: 1, day_count: 1, activity_count: 2 });
+      expect(list[0]!['route']).toEqual([{ city_name: 'Tokyo', lat: dest.lat, lng: dest.lng, order_index: 0, start_date: '2026-02-01', end_date: '2026-02-05' }]);
 
       await expectShape(await request.patch(api(base), { ...as(owner), data: { name: 'Renamed' } }), C.statuses['patch']!, C.shapes.trip);
       await expectShape(await request.patch(api(destPath), { ...as(owner), data: { city_name: 'Tokyo 2' } }), C.statuses['patch']!, C.shapes.destination);
@@ -225,7 +228,7 @@ test.describe('Backend contract (what the API fakes encode)', () => {
       await expectError(await request.patch(api(base), { ...as(other), data: { name: 'mine now' } }), 'tripNotFound');
       await expectError(await request.get(api('/trips/999999'), as(owner)), 'tripNotFound');
       await expectError(await request.get(api('/trips/abc'), as(owner)), 'invalidTripId');
-      expect(await expectShape(await request.get(api('/trips'), as(other)), C.statuses['list']!, [C.shapes.trip])).toEqual([]);
+      expect(await expectShape(await request.get(api('/trips'), as(other)), C.statuses['list']!, [C.shapes.tripListItem])).toEqual([]);
 
       // Public sharing: by slug (a UUID, not the numeric id), no token, no user_id.
       await expectError(await request.get(api(`/public/trips/${trip.public_slug}`)), 'tripNotFound'); // still private

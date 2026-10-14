@@ -55,7 +55,7 @@ E2E_API_URL=http://localhost:8787 CI_KEYCLOAK=1 CI_BACKEND=1 SKIP_REAL_AUTH=true
 | 3 | `mockApi`, `qa-followup` `fakeApi` | 401 body `{success:false,code:'unauthorized'}` | `{success:false,error:'Missing or invalid Authorization header'}`, or `{error:'invalid_token'}` + `WWW-Authenticate` for a refused token | `apiError('unauthorizedMissing' / 'unauthorizedInvalid')` |
 | 4 | `mockApi` | 404 body `{error:'not_found'}` | `{success:false,error:'Trip not found'}` (and `Hotel not found` + `code:'hotel_not_found'`) | contract errors |
 | 5 | `mockApi`, `mockTripStore` | DELETE and reorder answered **204** | **200** `{success:true,message:'Trip deleted'}` / reorder 200 with the activity rows | statuses and messages from the contract |
-| 6 | `mockApi` | list (`GET /trips`) returned trips **with** `destinations`; create/PATCH returned the full tree | list, create and PATCH return the bare trip row; only `GET /trips/:id` carries the tree | `asListRow()`; nested writes answer one real-shaped row per call, PATCH merges into the stored row |
+| 6 | `mockApi` | list (`GET /trips`) returned trips **with** `destinations`; create/PATCH returned the full tree | the list returns trip rows plus the card summary (finding 17); create and PATCH return the bare trip row; only `GET /trips/:id` carries the tree | `toTripListItem()`, `asListRow()`; nested writes answer one real-shaped row per call, PATCH merges into the stored row |
 | 7 | `mockApi` | `GET /users/me` answered 403 `email_not_verified` for an unverified account | `/users/me` (and the e-mail verification endpoints) stay open so sign-up can finish | `/users/me` exempt; first GET is **201** (account provisioned), later 200, as the backend does |
 | 8 | `mockApi` | `/public/trips/<digits>` served the trip; a UUID slug fell through to `data: []` | public trips are fetched by **UUID slug**; a non-UUID is `400 Invalid slug`, unknown/private `404 Trip not found`, no `user_id` in the body | slug route, UUID check, `publicTripShape` |
 | 9 | trip builders (`mockTripView`, `mockTripStore`, `mobileScreens`, `demoTrip`, `mockSearchTrips`) | rows missing `created_at`, `*_id` parents, `time`, `url`; `hotel` absent; `public_slug: null` or `'a1b2c3d4-japan'`; ids like `trip-spring` | every column present, `hotel: null` when none, `public_slug` a UUID, integer ids (a non-numeric id is a `400 Invalid trip id` on the real backend) | rebuilt on `apiRows.ts`; specs that hard-coded the old slugs/ids updated |
@@ -67,19 +67,17 @@ E2E_API_URL=http://localhost:8787 CI_KEYCLOAK=1 CI_BACKEND=1 SKIP_REAL_AUTH=true
 | 15 | all three IdP fakes | tokens without `email_verified`, `azp`, `typ`; `mockKeycloak` had no `id_token` | every contract claim present; ID token carries the nonce | `fakeTokenResponse()` |
 | 16 | `mockApi` `failWith: 500/429`, `failWrites` | `{error:'mock_failure'}` | `{error:'Internal server error',code:'internal_error'}`; 429 `{error:'rate_limited',retryAfter}` + `Retry-After` | contract errors |
 
-### 17. A product bug the old fake was hiding: the dashboard cards on real data
+### 17. A product bug the old fake was hiding: the dashboard cards on real data (fixed in #36)
 
 `mockApi` (and `routeTripList`) answered `GET /api/trips` with full trips, destinations included.
-The real backend lists **bare trip rows** (`getTripsByUser` selects from `trips` only;
-`contract-api.spec.ts` asserts the exact key set). The dashboard builds its cards from that list
-(`summarizeTrip` reads `trip.destinations ?? []`), so against the real stack a trip with two cities,
-a day and an activity shows **"0 cities · 10 days · 0 places"** and an **empty route** (checked on
-the real stack with a browser sign-in: dates and day count come from the trip's own dates, cities,
-places and route letters from the missing destinations). The list fakes now send bare rows, and the
-test that asserted the counts (`dashboard-trips.spec.ts` "a card shows the number of cities, days
-and places and the route") is `test.fixme(true, ...)` with this explanation instead of passing
-against data the backend never sends. Fixing it needs either a summary in the list response
-(destination/activity counts and city names) or a per-trip fetch; that is a product decision.
+The real backend listed **bare trip rows**, so against the real stack a trip with two cities, a day
+and an activity showed **"0 cities · 10 days · 0 places"** and an **empty route** (checked on the
+real stack with a browser sign-in). #36 fixed the product: the list now carries a per-trip summary
+(`destination_count`, `day_count`, `activity_count`, `route[{city_name,lat,lng,order_index,start_date,end_date}]`,
+still no `destinations`). That shape is `shapes.tripListItem` in `contracts/api-fidelity.json`;
+`contract-api.spec.ts` asserts it (including the counts and the route of a real trip) against the
+real backend, and the fakes build it with `toTripListItem` (`fake-fidelity.spec.ts`). The dashboard
+card test asserts the counts again.
 
 ## Audit table: every fake, what it encodes, who pins it
 

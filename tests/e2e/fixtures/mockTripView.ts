@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
-import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripDetail, type ActivityRow } from './apiRows';
+import { activityRow, dayRow, destinationRow, hotelRow, tripDetail, type ActivityRow } from './apiRows';
 import { apiError } from './contracts';
+import { toTripListItem } from './mockTrip';
 
 /**
  * Trip builders and API overrides for the "view a saved trip" specs (trip.html, dashboard cards).
@@ -292,7 +293,7 @@ export async function routeTripList(page: Page, body: unknown, options: TripRout
   await page.route(/\/api\/trips(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     hits += 1;
-    return answer(route, Array.isArray(body) ? body.map(asListRow) : body, current);
+    return answer(route, Array.isArray(body) ? body.map(toTripListItem) : body, current);
   });
   return { hits: () => hits, setOptions: (o) => { current = o; } };
 }

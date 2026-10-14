@@ -291,6 +291,16 @@ body {
   color: var(--jp-text);
 }
 
+/* The greeting can carry a long name or an e-mail address: one line with an ellipsis (the full
+   text is its title), never wider than the header. */
+#dashboard-greeting {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .app-actions,
 .dashboard-actions,
 .section-actions,
@@ -2133,6 +2143,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
   margin: 0 auto 20px;
   color: var(--jp-text-secondary);
   line-height: 1.5;
+  /* "We sent a code to <address>": an address with no spaces must wrap, not widen the page
+     (it is the one thing the person needs to read in full). */
+  overflow-wrap: anywhere;
 }
 
 .auth-unavailable-actions {

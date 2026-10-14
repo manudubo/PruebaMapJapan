@@ -136,6 +136,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     renderChrome();
     schedulePreview();
     requestAnimationFrame(() => {
+      // Announce the new view by moving focus to its heading, unless the person already started
+      // typing in it: stealing focus from a field closes its suggestion list mid-paste.
+      const active = document.activeElement;
+      if (active && active !== document.body && planHost.contains(active)) return;
       const h2 = planHost.querySelector<HTMLElement>('h2');
       h2?.setAttribute('tabindex', '-1');
       h2?.focus({ preventScroll: true });

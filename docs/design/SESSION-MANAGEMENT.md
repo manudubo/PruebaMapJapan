@@ -22,6 +22,13 @@ Code: `frontend/src/auth/keycloak.ts` (lifecycle), `crossTab.ts` (tab signals),
   responses while the page is open, and signals from other tabs.
 * **Nothing redirects by itself.** When the app finds the session gone it says so and offers
   "Sign in"; only a user click starts a login. That is what makes a redirect loop impossible.
+* **No automatic Keycloak navigation after a failed account load.** Passkey-enrolment redirects
+  (`checkPasskeyCampaign`, a `keycloak.login({action})` for devices without a `pnk_<sub>` cookie)
+  run only after `GET /users/me` succeeded. If it failed (401, 5xx, network) the dashboard starts
+  no campaign, so a persistent 401 on a new device ends in the notice, not in Keycloak. Audited:
+  `profile.ts` and `tripDetail.ts` only call `login()` from a click; `trip-edit.ts` calls it for an
+  anonymous visitor, never after an API failure. Tests: `frontend/tests/dashboard-account-failure.test.ts`,
+  `tests/e2e/session-401-new-device.spec.ts`.
 
 Standards followed: OpenID Connect Core 1.0 (§3.1.2.1 `prompt=none` → `login_required`; §3.1.2.6
 error responses); OpenID Connect RP-Initiated Logout 1.0 (§2 `id_token_hint`, `client_id`,

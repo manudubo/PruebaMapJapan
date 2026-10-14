@@ -41,3 +41,38 @@ export const mockUserApiResponse = {
   success: true,
   data: meRow({ id: 1, keycloak_id: 'test-user-id', email: 'test@example.com', name: 'Test User' }),
 };
+
+type MockDestination = {
+  city_name?: string;
+  lat?: unknown;
+  lng?: unknown;
+  order_index?: number;
+  start_date?: string | null;
+  end_date?: string | null;
+  days?: Array<{ activities?: unknown[] }>;
+};
+
+/**
+ * A trip as GET /api/trips returns it: the row without `destinations`, plus the summary the
+ * dashboard cards read (counts and the ordered route). Mirrors backend getTripListByUser; the
+ * nested tree only exists on GET /api/trips/:id.
+ */
+export function toTripListItem(trip: unknown): Record<string, unknown> {
+  const { destinations, ...row } = trip as { destinations?: MockDestination[] } & Record<string, unknown>;
+  const dests = (destinations ?? []).slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+  const days = dests.flatMap((d) => d.days ?? []);
+  return {
+    ...row,
+    destination_count: dests.length,
+    day_count: days.length,
+    activity_count: days.reduce((n, d) => n + (d.activities?.length ?? 0), 0),
+    route: dests.map((d, i) => ({
+      city_name: d.city_name,
+      lat: d.lat ?? null,
+      lng: d.lng ?? null,
+      order_index: d.order_index ?? i,
+      start_date: d.start_date ?? null,
+      end_date: d.end_date ?? null,
+    })),
+  };
+}

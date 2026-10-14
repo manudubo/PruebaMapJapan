@@ -88,7 +88,7 @@ Base URL (local): `http://localhost:8787`
 |--------|----------|------|-------------|
 | GET | `/api/health` | No | Health check |
 | GET | `/api/public/trips/:id` | No | Public trip with full details |
-| GET | `/api/trips` | Yes | List user's trips |
+| GET | `/api/trips` | Yes | List user's trips, each with a card summary (`destination_count`, `day_count`, `activity_count`, ordered `route` of `{city_name, lat, lng, order_index, start_date, end_date}`) and no nested `destinations` |
 | POST | `/api/trips` | Yes | Create a trip |
 | GET/PATCH/DELETE | `/api/trips/:id` | Yes | Get / update / delete trip |
 | POST | `/api/trips/:id/destinations` | Yes | Add destination |

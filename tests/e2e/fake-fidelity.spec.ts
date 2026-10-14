@@ -153,8 +153,10 @@ test.describe('API fakes follow contracts/api-fidelity.json', () => {
     expectShape(await call(page, 'GET', '/users/me'), C.statuses['me']!, C.shapes.me);
 
     // List rows carry no children, detail carries the whole tree, even though the fake stores one tree.
-    expectShape(await call(page, 'GET', '/trips'), C.statuses['list']!, [C.shapes.trip]);
-    expect(((await call(page, 'GET', '/trips')).body as { data: Array<Record<string, unknown>> }).data[0]).not.toHaveProperty('destinations');
+    expectShape(await call(page, 'GET', '/trips'), C.statuses['list']!, [C.shapes.tripListItem]);
+    const first = ((await call(page, 'GET', '/trips')).body as { data: Array<Record<string, unknown>> }).data[0]!;
+    expect(first).not.toHaveProperty('destinations');
+    expect(first).toMatchObject({ destination_count: 1, day_count: 1, activity_count: 1 });
     expectShape(await call(page, 'GET', '/trips/1'), C.statuses['detail']!, C.shapes.tripDetail);
     expectShape(await call(page, 'GET', `/public/trips/${tripRow()['public_slug'] as string}`), 200, publicTripShape);
 
@@ -269,23 +271,30 @@ test.describe('IdP fakes follow contracts/idp-fidelity.json', () => {
   test('mockSessionIdp: logout follows Keycloak (hint ends the session, no hint asks, unregistered URI refused)', async ({ page }) => {
     await host(page);
     const back = 'http://localhost:5173/PruebaMapJapan/index.html';
-    await page.route(back, (r) => r.fulfill({ contentType: 'text/html', body: '<title>home</title>' }));
     const idp = await mockSessionIdp(page.context(), { alive: true });
     const logout = (params: Record<string, string>): string => `${OIDC}/logout?${new URLSearchParams(params).toString()}`;
+    /** The IdP's answer to a top-level logout navigation (the redirect target itself is never served). */
+    const answerTo = async (params: Record<string, string>): Promise<{ status: number; location: string | undefined }> => {
+      const [res] = await Promise.all([
+        page.waitForResponse((r) => r.url().startsWith(`${OIDC}/logout`)),
+        page.goto(logout(params)).catch(() => undefined),
+      ]);
+      return { status: res.status(), location: res.headers()['location'] };
+    };
 
-    await page.goto(logout({ client_id: C2.client, post_logout_redirect_uri: back }));
-    expect(page.url()).toContain('/logout'); // live session, no id_token_hint: confirmation page, nothing ended
+    // Live session, no id_token_hint: the confirmation page, nothing ended.
+    expect(await answerTo({ client_id: C2.client, post_logout_redirect_uri: back })).toEqual({ status: C2.logout.hintlessLiveSessionStatus, location: undefined });
     expect(idp.alive).toBe(true);
-    await page.goto(logout({ client_id: C2.client, post_logout_redirect_uri: 'http://evil.example/' }));
+    expect(await answerTo({ client_id: C2.client, post_logout_redirect_uri: 'http://evil.example/' })).toEqual({ status: C2.logout.unregisteredRedirectStatus, location: undefined });
     expect(idp.alive).toBe(true);
-    await expect(page.locator('body')).not.toContainText('Do you want to log out');
-    await page.goto(logout({ id_token_hint: 'h', client_id: C2.client, post_logout_redirect_uri: back, state: 'bye' }));
-    expect(page.url()).toBe(`${back}?state=bye`);
+    expect(await answerTo({ id_token_hint: 'h', client_id: C2.client, post_logout_redirect_uri: back, state: 'bye' })).toEqual({ status: C2.logout.redirectStatus, location: `${back}?state=bye` });
     expect(idp.alive).toBe(false);
-    await page.goto(logout({ client_id: C2.client, post_logout_redirect_uri: back }));
-    expect(page.url()).toBe(back); // no session left: a plain redirect
-    await page.goto(`${OIDC}/logout`);
-    await expect(page.locator('h1')).toContainText('log out'); // no parameters: confirmation page
+    // No session left: a plain redirect.
+    expect(await answerTo({ client_id: C2.client, post_logout_redirect_uri: back })).toEqual({ status: C2.logout.redirectStatus, location: back });
+    // No parameters: the confirmation page.
+    const fresh = await page.context().newPage();
+    await fresh.goto(`${OIDC}/logout`);
+    await expect(fresh.locator('h1')).toContainText('log out');
   });
 
   test('mockKeycloakLoggedIn / LoggedOut: same fragments and token claims as the real Keycloak', async ({ page }) => {

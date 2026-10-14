@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { mockTrip, mockUserApiResponse } from './mockTrip';
+import { mockTrip, mockUserApiResponse, toTripListItem } from './mockTrip';
 import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
 import { apiContract, apiError, validationFailure } from './contracts';
 
@@ -11,6 +11,7 @@ export interface ApiCall {
 }
 
 export interface MockApiOptions {
+  /** Trips with their full tree; GET /trips serves them in the list shape (summary, no `destinations`). */
   trips?: unknown[];
   /** Trip returned for GET /trips/:id and /public/trips/:slug. */
   trip?: unknown;
@@ -132,7 +133,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       }
       return route.fulfill(json(S['createTrip']!, { success: true, data: tripRow({ ...payload, id: 99 }) }));
     }
-    if (path === '/trips') return route.fulfill(json(S['list']!, { success: true, data: trips.map(asListRow) }));
+    if (path === '/trips') return route.fulfill(json(S['list']!, { success: true, data: trips.map(toTripListItem) }));
     const publicSlug = /^\/public\/trips\/([^/]+)$/.exec(path)?.[1];
     if (request.method() === 'GET' && publicSlug !== undefined) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(publicSlug)) return route.fulfill(apiError('invalidSlug'));

@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { authorizeFragment, fakeTokenResponse } from './contracts';
+import { fulfillRedirect } from './redirect';
 
 /**
  * Keycloak network mocks for specs that must run without a Keycloak server
@@ -76,7 +77,7 @@ async function installKeycloakMock(page: Page, user: MockKeycloakUser | null, in
       nonce = url.searchParams.get('nonce') ?? '';
       // Same fragments as the real Keycloak (contracts/idp-fidelity.json): code + state + session_state + iss, or login_required.
       const fragment = authorizeFragment(url, user ? { kind: 'code', sid: 'mock-session', code: 'mock-code' } : { kind: 'login_required' }, `${url.origin}/realms/japan-trip`);
-      return route.fulfill({ status: 302, headers: { location: `${redirectUri}#${fragment}` } });
+      return fulfillRedirect(route, `${redirectUri}#${fragment}`);
     }
 
     // Step 3 (authenticated only): code -> token exchange.

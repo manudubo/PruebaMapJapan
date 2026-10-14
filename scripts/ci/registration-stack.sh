@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Backend + Postgres + built frontend for the registration e2e specs
-# (tests/e2e/idp-registration.spec.ts "with the backend", tests/e2e/registration-integration.spec.ts).
+# (tests/e2e/idp-registration.spec.ts "with the backend", tests/e2e/registration-integration.spec.ts,
+# tests/e2e/real-stack-journeys.spec.ts).
 # Runs on top of scripts/ci/keycloak-flow.sh (Keycloak, Mailpit, realm, travelmap-recovery secret).
 #
 # Usage: scripts/ci/registration-stack.sh start|stop     (run keycloak-flow.sh start + apply first)
@@ -9,7 +10,7 @@
 #          (REQUIRE_VERIFIED_EMAIL=true, SMTP sink = the Mailpit of keycloak-flow.sh,
 #          KEYCLOAK_RECOVERY_* from the Terraform output), a frontend build with the local API and
 #          Keycloak URLs, and `vite preview` on :5173 (the redirect URI registered in the realm).
-#          Appends E2E_API_URL to $KC_WORK/e2e.env.
+#          Appends E2E_API_URL and E2E_BACKEND_LOG to $KC_WORK/e2e.env.
 #   stop   Kill the backend and the preview server, remove the Postgres container.
 #
 # Environment (all optional; the ones of keycloak-flow.sh apply too):
@@ -100,6 +101,8 @@ cmd_start() {
   wait_http_200 "http://localhost:5173/PruebaMapJapan/dashboard.html" 30 || { tail -n 20 "$KC_WORK/preview.log" >&2; die "frontend preview did not start"; }
 
   printf 'E2E_API_URL=http://localhost:%s\n' "$API_PORT" >> "$KC_WORK/e2e.env"
+  # Request ids and validation issues only (log-hygiene tests): real-stack-journeys.spec.ts reads it.
+  printf 'E2E_BACKEND_LOG=%s\n' "$KC_WORK/backend.log" >> "$KC_WORK/e2e.env"
   echo "Backend on :${API_PORT} (REQUIRE_VERIFIED_EMAIL=true), frontend preview on :5173"
 }
 
