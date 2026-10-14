@@ -459,8 +459,8 @@ function buildOtpBanner(): void {
  * onboarding dialog; everyone else keeps the old behavior (passkey nudge on capable devices,
  * OTP banner on the rest).
  */
-function startCampaigns(userKey: string, user: ApiUser | null): void {
-  if (user?.onboarding?.is_new) {
+function startCampaigns(userKey: string, user: ApiUser): void {
+  if (user.onboarding?.is_new) {
     const store = createPrefsStore(userKey, user.preferences, (preferences) => updateMe({ preferences }));
     void runNewUserOnboarding({ isNew: true, userKey, store });
   } else if (webauthnCapable) {
@@ -493,7 +493,9 @@ async function loadAuthenticated(): Promise<void> {
       // (src/auth/verifyEmail.ts) and reloads the page once the address is verified.
       return;
     }
-    // Other failures are non-critical — greeting will fall back to token data
+    // Other failures (401 included: client.ts already showed the session-ended notice) are
+    // non-critical for the greeting, which falls back to token data. They do block the
+    // campaigns below: an account that did not load is not a healthy session to prompt.
   }
   if (user && user.email_verified === false && info) {
     await showEmailVerification({ email: user.email || info.email || null, userKey: info.id });
@@ -503,7 +505,9 @@ async function loadAuthenticated(): Promise<void> {
 
   // The first call is handled explicitly above; any later 403 email_not_verified is handled by
   // the gate that watchAuth installs (src/auth/authStatusUI.ts).
-  if (info) startCampaigns(info.id, user);
+  // Only for a loaded account: the passkey campaign navigates to Keycloak, and nothing may
+  // navigate there after a failed account load (docs/design/SESSION-MANAGEMENT.md, G5).
+  if (info && user) startCampaigns(info.id, user);
   renderUserGreeting(user);
 
   await loadTrips();
