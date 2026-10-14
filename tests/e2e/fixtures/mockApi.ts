@@ -14,6 +14,12 @@ export interface MockApiOptions {
   trip?: unknown;
   /** When set, every request answers with this status and an error envelope. */
   failWith?: number;
+  /**
+   * The first N authenticated calls (everything but /public/ and /auth/) answer 401, then the
+   * mock behaves normally; `Infinity` is a backend that refuses every token (audience/issuer
+   * mismatch). Counted in `unauthorized.rejected`.
+   */
+  unauthorized?: { first: number; rejected: number };
   /** Delay (ms) before answering POST /trips — lets specs probe double-submit. */
   createDelayMs?: number;
   /** Status for GET /trips/:id (default 200), e.g. 404 for a trip the user does not own. */
@@ -64,6 +70,11 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
     }
     calls.push({ method: request.method(), path, body });
 
+    if (options.unauthorized && !path.startsWith('/public/') && !path.startsWith('/auth/')
+      && options.unauthorized.rejected < options.unauthorized.first) {
+      options.unauthorized.rejected++;
+      return route.fulfill(json(401, { success: false, code: 'unauthorized' }));
+    }
     if (options.failWith) {
       return route.fulfill(json(options.failWith, { success: false, error: 'mock_failure' }));
     }
