@@ -41,6 +41,8 @@ export class KeycloakAdminError extends Error {
 export const DEFAULT_RECOVERY_CLIENT_ID = 'travelmap-recovery';
 export const KEYCLOAK_ADMIN_TIMEOUT_MS = 4000;
 const MAX_RESPONSE_CHARS = 1_000_000;
+/** Keycloak session ids are 24 random URL-safe characters, NOT UUIDs (found against the real server). */
+const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 let timeoutMs = KEYCLOAK_ADMIN_TIMEOUT_MS;
@@ -266,8 +268,8 @@ async function endOtherSessions(
     let ended = 0;
     for (const s of Array.isArray(sessions) ? sessions : []) {
       const id = (s as { id?: unknown }).id;
-      if (typeof id !== 'string' || !UUID_RE.test(id) || id === keep) continue;
-      const del = await send('end_session', `${admin}/sessions/${id}`, { method: 'DELETE', headers: auth });
+      if (typeof id !== 'string' || !SESSION_ID_RE.test(id) || id === keep) continue;
+      const del = await send('end_session', `${admin}/sessions/${encodeURIComponent(id)}`, { method: 'DELETE', headers: auth });
       if (del.status === 204 || del.status === 200 || del.status === 404) ended++;
       else log.error('password_change.sessions_failed', { stage: 'delete', status: del.status });
     }

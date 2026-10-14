@@ -63,6 +63,8 @@ interface FakeKeycloak {
 
 let idSeq = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++idSeq).padStart(12, '0')}`;
+/** Keycloak session ids look like this (24 URL-safe characters), not like UUIDs. */
+const sessionId = () => `sess${String(++idSeq).padStart(6, '0')}-aB_${'x'.repeat(11)}`;
 
 function installKeycloak(): FakeKeycloak {
   const state: FakeKeycloak = {
@@ -138,11 +140,11 @@ async function account(
   opts: { claims?: Record<string, unknown>; withSid?: boolean; inKeycloak?: boolean } = {},
 ): Promise<Account> {
   const sub = uuid();
-  const sid = uuid();
+  const sid = sessionId();
   const claims = { sub, ...(opts.withSid === false ? {} : { sid }), ...opts.claims };
   const u = await makeUser(signer, claims);
   const email = (claims['email'] as string | undefined) ?? u.email;
-  const otherSessions = [uuid(), uuid()];
+  const otherSessions = [sessionId(), sessionId()];
   if (opts.inKeycloak !== false) {
     kc.users.set(sub, { enabled: true, sessions: [{ id: sid }, ...otherSessions.map((id) => ({ id }))] });
   }
