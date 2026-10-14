@@ -329,4 +329,13 @@ Merge hash: `abdbfe5`. Sandbox-validated; nothing deployed.
 | SESS-01 | Complete (iOS Safari, Tailscale/LNA unverified) | 35 | fe/auth-session*.test.ts, fe/auth-cross-tab.test.ts, e2e/session-lifecycle.spec.ts (14), live check on local Keycloak | See `docs/design/SESSION-MANAGEMENT.md`. Open gaps G3 residual, G5, G6 |
 | UX-KC-06 | Complete | 35 | e2e/idp-theme-static, idp-theme-clientless, idp-theme-mobile-live, render snapshots | `docs/design/THEME-ERROR-PAGES.md`. Deploy: Keycloak image only |
 | TRIP-VAL-01 | Complete (cause of the owner's 422 not found) | 35 | contracts/trip-field-corpus.json (57 cases), backend trip-field-corpus + validation-log tests, fe/dashboard-create-trip-validation, e2e/trip-create-validation (16) | Modal validation, year 0000, cover NUL; PATCH autosave 422s do not use the new mapping |
-| E2E-03 | Not started (backlog) | - | - | Playwright `webkit` project in CI |
+
+### PR #35, Phase 36 (Phase 35 follow-ups)
+
+Merge hash: `<merge hash>`. Sandbox-validated; nothing deployed.
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| SESS-02 | Complete (fakes only; no real Keycloak/backend) | 36 | fe/client.test.ts (401 block), e2e/session-401.spec.ts (5, fail on old code) | G5: revalidate once + retry once, latch on persistent 401, notice, never a redirect. A Keycloak outage during revalidation also shows the notice |
+| INFRA-RT-01 | Complete in the repo; Unverified on the real realm | 36 | tf/refresh-tokens.tftest.hcl (8), tf/webauthn.tftest.hcl (2) (`terraform test` 55), ss/scripts.test.sh (141), live on Keycloak 26.6.1 (rotation, in-place update) | `REVOKE_REFRESH_TOKEN` (default false; max reuse 1 when rotating), `WEBAUTHN_DISCOVERABLE_CREDENTIAL` (default false; `discoverable_credential` fails on 26.6.1, requires >= 26.7.0). Provider `>= 5.9.0`. Owner steps in `docs/SELF-HOSTING.md` |
+| E2E-03 | Implemented; Unverified until first CI run | 36 | fe/workflows.test.ts (2 guards); CI job `e2e-webkit` | `webkit` (65) + `mobile-webkit` (57); passkeys stay Chromium; 3 CDP gesture tests `fixme` on WebKit |

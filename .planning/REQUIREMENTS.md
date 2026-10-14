@@ -196,6 +196,11 @@ Decisions NOT taken (residual / product decisions, not requirements): external c
 - **UX-KC-06** (Complete): "You are already logged in" has Continue and Sign out; every client-less page links back to the app via generated `jpAppUrl`
 - **TRIP-VAL-01** (Complete): the 422 on `POST /api/trips` was not reproduced; three client paths that produced it are fixed; `validation_issues` (path and message only) logged at info level
 
+### Follow-ups from Phase 35 — Phase 36 (PR #35)
+
+- **SESS-02** (Complete, fakes only): an API 401 revalidates once and retries once, then shows the session-ended notice; it never starts a login (G5)
+- **INFRA-RT-01** (Complete in the repo; Unverified on the real realm): opt-in `revoke_refresh_token` / `refresh_token_max_reuse` (default off); `webauthn_discoverable_credential` flag (default off, needs Keycloak >= 26.7.0), provider constraint `>= 5.9.0`
+
 ## Future Requirements (Deferred)
 
 From STATE.md deferred items and v3.1 closing notes — not in v3.2 roadmap.
@@ -216,7 +221,7 @@ From STATE.md deferred items and v3.1 closing notes — not in v3.2 roadmap.
 
 - **E2E-01**: OTP brute-force lockout: add `attackDetection.del` to `beforeEach` in OTP specs to reset KC lockout state between tests
 - **E2E-02**: Per-recipient Mailpit isolation (`search?query=to:...`) to support parallel OTP tests
-- **E2E-03**: Playwright `webkit` project in CI (Safari/iOS engine; the sandbox has no WebKit, so this is the main mobile coverage gap). Scope: login, create trip, mobile layout. The virtual WebAuthn authenticator is Chromium-only, so passkey steps stay on Chromium. Added 2026-10-13 after evaluating `tester-army/e2e` (LLM agent steps, not adopted: tests here must be deterministic and spend no tokens). Not started
+- **E2E-03**: Playwright `webkit` project in CI (Safari/iOS engine; the sandbox has no WebKit, so this is the main mobile coverage gap). Scope: login, create trip, mobile layout. The virtual WebAuthn authenticator is Chromium-only, so passkey steps stay on Chromium. Added 2026-10-13 after evaluating `tester-army/e2e` (LLM agent steps, not adopted: tests here must be deterministic and spend no tokens). Implemented in PR #35 as projects `webkit` (65 tests) and `mobile-webkit` (57 tests) in job `e2e-webkit`; Unverified until the first CI run (the sandbox has no WebKit)
 
 ## Out of Scope
 

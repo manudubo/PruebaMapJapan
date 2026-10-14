@@ -78,7 +78,7 @@ Owner-reported on 2026-10-08, after the registration batch (PR #25) merged. Requ
 
 - [x] **Phase 35: Sessions, Dead Ends and Trip-create Validation** — session management standard and fixes (SESS-01: refresh failure ends the tab's session with a "Your session ended" notice, cross-tab login/logout, Sign up probes a live SSO session, local-network prompt hint; `docs/design/SESSION-MANAGEMENT.md`), Keycloak "already logged in" / "link expired" pages with a way back to the app (UX-KC-06; `docs/design/THEME-ERROR-PAGES.md`), client/server trip validation aligned with a shared corpus, inline errors in the dashboard modal and `validation_issues` in the request log (TRIP-VAL-01) — PR #34 (`abdbfe5`). Open: G5 (`handleSessionExpired` redirect loop on persistent 401), G3 residual, G6 (`revoke_refresh_token`)
 
-**Backlog (not scheduled):** E2E-03, Playwright `webkit` project in CI for login, create trip and mobile layout (`REQUIREMENTS.md`, section "E2E Quality").
+- [x] **Phase 36: Phase 35 Follow-ups** — API 401 no longer redirects (SESS-02, G5), opt-in refresh-token rotation and discoverable-credential flag (INFRA-RT-01, G6), Playwright `webkit` / `mobile-webkit` projects in job `e2e-webkit` (E2E-03; first CI run is its validation) — PR #35 (merge hash pending). Not taken: G7/G3 load-time `prompt=none` recovery (owner decision)
 
 Dependencies: UX-TRIP-01 and UX-TRIP-02 share the trip data adapters (API shape to editor/view model); UX-SEARCH-01 depends on the API client; UX-KC-01..03 touch the Keycloak theme and Terraform/deploy config only; UX-NAV-01 is independent.
 

@@ -23,7 +23,16 @@ test.beforeEach(async ({ context }) => {
 });
 
 const NOTICE = '#session-ended-notice';
-const SETTLE_MS = 2500; // longer than any retry/redirect the old code started at once
+
+/**
+ * Lets everything already in flight finish: the network goes idle and two animation frames pass.
+ * The old code called login() synchronously while handling the 401, so by the time the notice is
+ * visible a redirect would already have started; no fixed sleep is needed to see its absence.
+ */
+async function settle(page: Page): Promise<void> {
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
 
 const isAuthorizeNavigation = (r: Request) =>
   r.isNavigationRequest() && r.frame() === r.frame().page().mainFrame() && r.url().includes('/protocol/openid-connect/auth');
@@ -51,7 +60,7 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
     await expect(notice).toContainText('Your session ended. Sign in to continue.');
 
     // The old code called login() at once; wait long enough for it to have happened.
-    await page.waitForTimeout(SETTLE_MS);
+    await settle(page);
     expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
     expect(idp.navigations).toEqual([]);
     expect(visited).toEqual(['/PruebaMapJapan/dashboard.html']);
@@ -60,7 +69,7 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
     expect(idp.refreshRequests).toBeGreaterThanOrEqual(1);
     const settled = calls.length;
     expect(unauthorized.rejected).toBe(settled);
-    await page.waitForTimeout(SETTLE_MS);
+    await settle(page);
     expect(calls.length).toBe(settled);
     expect(settled).toBeLessThanOrEqual(8);
 
@@ -82,7 +91,7 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
       await expect(page.locator(NOTICE)).toBeVisible({ timeout: 15_000 });
       expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
     }
-    await page.waitForTimeout(SETTLE_MS);
+    await settle(page);
     expect(idp.navigations).toEqual([]);
   });
 
@@ -109,7 +118,7 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
     await page.goto('dashboard.html');
     await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
     await expect.poll(() => calls.length).toBeGreaterThanOrEqual(2);
-    await page.waitForTimeout(SETTLE_MS);
+    await settle(page);
     expect(calls[1]!.path).toBe(calls[0]!.path); // the rejected request was retried, once
     expect(calls.filter((c) => c.path === calls[0]!.path)).toHaveLength(2);
 
