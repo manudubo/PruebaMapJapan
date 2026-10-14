@@ -19,6 +19,8 @@
 #   - opt-in "Remember me" and session lengths: REMEMBER_ME, SSO_SESSION_IDLE_TIMEOUT,
 #     SSO_SESSION_MAX_LIFESPAN, SSO_SESSION_IDLE_REMEMBER_ME, SSO_SESSION_MAX_REMEMBER_ME
 #     (empty = unchanged defaults; see .env.example)
+#   - WEBAUTHN_DISCOVERABLE_CREDENTIAL=true only after upgrading Keycloak to >= 26.7.0
+#   - opt-in refresh-token rotation: REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
 #   - writes the travelmap-recovery client secret to .env
 #     (KEYCLOAK_RECOVERY_CLIENT_SECRET, never printed) for the backend
 #
@@ -106,6 +108,25 @@ if [ "$remember_me" = true ] && { [ -z "${SSO_SESSION_IDLE_REMEMBER_ME:-}" ] || 
   die "REMEMBER_ME=true needs SSO_SESSION_IDLE_REMEMBER_ME and SSO_SESSION_MAX_REMEMBER_ME in .env (recommended: 720h and 2160h)."
 fi
 
+# --- Refresh-token rotation (opt-in; docs/SELF-HOSTING.md "Keeping people signed in") ----
+revoke_refresh_token="${REVOKE_REFRESH_TOKEN:-false}"
+case "$revoke_refresh_token" in
+  true|false) ;;
+  *) die "REVOKE_REFRESH_TOKEN must be true or false (got '$revoke_refresh_token')." ;;
+esac
+[[ -z "${REFRESH_TOKEN_MAX_REUSE:-}" || "$REFRESH_TOKEN_MAX_REUSE" =~ ^[0-3]$ ]] \
+  || die "REFRESH_TOKEN_MAX_REUSE must be a whole number from 0 to 3 (empty = 1 while rotating). Got '$REFRESH_TOKEN_MAX_REUSE'."
+if [ "$revoke_refresh_token" = false ] && [ -n "${REFRESH_TOKEN_MAX_REUSE:-}" ] && [ "$REFRESH_TOKEN_MAX_REUSE" != 0 ]; then
+  die "REFRESH_TOKEN_MAX_REUSE has no effect unless REVOKE_REFRESH_TOKEN=true."
+fi
+
+# Passkey attribute: discoverable_credential needs Keycloak >= 26.7.0 (the image is pinned in keycloak/Dockerfile).
+discoverable_credential="${WEBAUTHN_DISCOVERABLE_CREDENTIAL:-false}"
+case "$discoverable_credential" in
+  true|false) ;;
+  *) die "WEBAUTHN_DISCOVERABLE_CREDENTIAL must be true or false (got '$discoverable_credential')." ;;
+esac
+
 # --- Client URLs: the production realm must never point at localhost -----------------
 # The client's base URL feeds Keycloak's "Back to application" link (e.g. on the
 # "Registration not allowed" page) and the login footer.
@@ -191,6 +212,9 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   [ -z "${SSO_SESSION_MAX_LIFESPAN:-}" ] || printf '  "sso_session_max_lifespan": %s,\n' "$(json_str "$SSO_SESSION_MAX_LIFESPAN")"
   [ -z "${SSO_SESSION_IDLE_REMEMBER_ME:-}" ] || printf '  "sso_session_idle_timeout_remember_me": %s,\n' "$(json_str "$SSO_SESSION_IDLE_REMEMBER_ME")"
   [ -z "${SSO_SESSION_MAX_REMEMBER_ME:-}" ] || printf '  "sso_session_max_lifespan_remember_me": %s,\n' "$(json_str "$SSO_SESSION_MAX_REMEMBER_ME")"
+  printf '  "webauthn_discoverable_credential": %s,\n' "$discoverable_credential"
+  printf '  "revoke_refresh_token": %s,\n' "$revoke_refresh_token"
+  [ -z "${REFRESH_TOKEN_MAX_REUSE:-}" ] || printf '  "refresh_token_max_reuse": %s,\n' "$REFRESH_TOKEN_MAX_REUSE"
   printf '  "recaptcha_site_key": %s\n' "$(json_str "$recaptcha_site_key")"
   printf '}\n'
 } > "$WORK/production.auto.tfvars.json"

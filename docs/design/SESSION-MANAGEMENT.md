@@ -83,7 +83,15 @@ link; going offline; the user cancelling a login/registration at Keycloak.
   clients for sender-constrained tokens or rotation. With rotation on (`revoke_refresh_token = true`
   in Terraform) reuse of an old refresh token answers 400 and kills the chain **(verified)**. Tabs
   never share refresh tokens (each did its own code exchange, in memory), so rotation is safe for
-  this app. Not changed here (Terraform is outside this change): recommended hardening, see §5.
+  this app. Now available as an opt-in (default still off): Terraform `revoke_refresh_token`
+  (self-host: `REVOKE_REFRESH_TOKEN=true`). Re-checked against the code: keycloak-js 26 queues
+  concurrent `updateToken` calls into one request per instance (`#refreshQueue`), and `keycloak.ts`
+  has one live instance per tab, so `onTokenExpired`, visibility, `online`, `pageshow` and
+  `getToken()` never present the same token twice at once. Verified live on 26.6.1: with
+  `refreshTokenMaxReuse=0` a second use of an old token answers 400 and kills the chain; with `1`
+  the first reuse works and the second kills it. The residual hazard is a refresh whose response is
+  lost on the network (the retry presents the replaced token), hence `refresh_token_max_reuse`
+  defaults to 1 while rotating.
 
 ## 4. How the app implements it
 
@@ -126,8 +134,9 @@ link; going offline; the user cancelling a login/registration at Keycloak.
 
 **Open, outside the files this change owns**
 
-* **G6** Terraform: consider `revoke_refresh_token = true` (§3). Realm access-token lifespan (5 min)
-  is also the window in which the API accepts a token after logout.
+* **G6** Terraform: `revoke_refresh_token` is implemented as an opt-in variable (default off, owner
+  decision to switch it on; §3). Realm access-token lifespan (5 min) is also the window in which the
+  API accepts a token after logout.
 * **G7** Load-time recovery: with a hint and an anonymous silent check (iframe blocked) the app could
   run one top-level `prompt=none` per tab session to restore the session. Not done: it adds a visible
   redirect on every load for exactly the users whose browser blocks the iframe, and needs an owner

@@ -45,6 +45,8 @@ locals {
   rm_max_s = var.sso_session_max_lifespan_remember_me == null ? 0 : (
     tonumber(trimsuffix(trimsuffix(trimsuffix(var.sso_session_max_lifespan_remember_me, "s"), "m"), "h")) * local.unit_seconds[substr(var.sso_session_max_lifespan_remember_me, -1, 1)]
   )
+  # Rotation off: reuse stays 0 (Keycloak's default). On: 1 unless set (one retry after a lost response).
+  refresh_token_max_reuse = var.revoke_refresh_token ? coalesce(var.refresh_token_max_reuse, 1) : 0
   # A stolen unlocked phone stays signed in this long: production never exceeds 90 days.
   max_session_production_s = 90 * 24 * 3600
 
@@ -114,6 +116,10 @@ resource "keycloak_realm" "japan_trip" {
   access_code_lifespan_user_action     = "20m"
   access_code_lifespan_login           = "30m"
 
+  # Refresh-token rotation (variables.tf). Reuse is only meaningful while rotating.
+  revoke_refresh_token    = var.revoke_refresh_token
+  refresh_token_max_reuse = local.refresh_token_max_reuse
+
   # The SPA never asks for offline_access; cap offline sessions anyway.
   offline_session_max_lifespan_enabled = true
   offline_session_max_lifespan         = "720h"
@@ -166,16 +172,21 @@ resource "keycloak_realm" "japan_trip" {
   }
 
   web_authn_passwordless_policy {
-    relying_party_entity_name     = "japan-trip"
-    relying_party_id              = var.webauthn_rp_id
-    signature_algorithms          = ["ES256"]
-    authenticator_attachment      = "platform"
-    require_resident_key          = "Yes"
+    relying_party_entity_name = "japan-trip"
+    relying_party_id          = var.webauthn_rp_id
+    signature_algorithms      = ["ES256"]
+    authenticator_attachment  = "platform"
+    # Passkeys stay discoverable (resident). The provider replaced require_resident_key
+    # ("Yes") by discoverable_credential ("required") for Keycloak >= 26.7, and refuses the
+    # new one on older servers (verified against 26.6.1: "requires >= 26.7.0"), so the
+    # switch is a variable (variables.tf) until the deployed Keycloak is upgraded.
+    require_resident_key          = var.webauthn_discoverable_credential ? null : "Yes"
+    discoverable_credential       = var.webauthn_discoverable_credential ? "required" : null
     user_verification_requirement = "required"
     # Passkeys on the username form: the browser may offer a discoverable passkey
     # before any username is typed (autofill, or the prompt the theme starts on a
     # device that has used a passkey here; docs/design/PASSKEY-FIRST-LOGIN.md).
-    # Needs provider >= 5.8.0 and Keycloak >= 26.4.
+    # Needs provider >= 5.8.0 (>= 5.9.0 is required anyway, see versions.tf) and Keycloak >= 26.4.
     passwordless_passkeys_enabled = true
   }
 
@@ -222,6 +233,10 @@ resource "keycloak_realm" "japan_trip" {
     precondition {
       condition     = !var.remember_me || (local.rm_idle_s <= local.rm_max_s && local.rm_idle_s >= local.sso_idle_s && local.rm_max_s >= local.sso_max_s)
       error_message = "Remember-me lifetimes must satisfy: regular idle <= remember-me idle <= remember-me max, and regular max <= remember-me max (remembering must not shorten the session)."
+    }
+    precondition {
+      condition     = var.revoke_refresh_token || coalesce(var.refresh_token_max_reuse, 0) == 0
+      error_message = "refresh_token_max_reuse has no effect unless revoke_refresh_token = true."
     }
     precondition {
       condition     = !local.production || (local.sso_max_s <= local.max_session_production_s && local.rm_max_s <= local.max_session_production_s)

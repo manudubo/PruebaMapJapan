@@ -342,3 +342,45 @@ variable "sso_session_max_lifespan_remember_me" {
     error_message = "sso_session_max_lifespan_remember_me must look like 2160h (no days: 90 days is 2160h)."
   }
 }
+
+# ---------------------------------------------------------------------------
+# Refresh-token rotation (docs/design/SESSION-MANAGEMENT.md gap G6, RFC 9700 4.14).
+# Off by default = the previous behaviour (an old refresh token stays usable until
+# the session ends). On: every refresh issues a new refresh token and the old one
+# is revoked; presenting a revoked one kills the whole session chain.
+# The app is safe with it (each tab does its own code exchange and keeps its tokens
+# in memory; keycloak-js queues concurrent updateToken calls into ONE request). The
+# one real risk is a refresh whose response is lost on a flaky network: the retry
+# would present the old token. refresh_token_max_reuse = 1 (the default when
+# rotating) tolerates exactly that one retry. Takes effect for new refreshes only;
+# existing sessions keep working.
+# ---------------------------------------------------------------------------
+variable "revoke_refresh_token" {
+  description = "Rotate refresh tokens: each refresh revokes the previous refresh token (RFC 9700 4.14)"
+  type        = bool
+  default     = false
+}
+
+variable "refresh_token_max_reuse" {
+  description = "How many times an already-used refresh token is still accepted when revoke_refresh_token = true (null = 1; 0 = strict single use). Must stay null/0 when rotation is off"
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.refresh_token_max_reuse == null ? true : (var.refresh_token_max_reuse == floor(var.refresh_token_max_reuse) && var.refresh_token_max_reuse >= 0 && var.refresh_token_max_reuse <= 3)
+    error_message = "refresh_token_max_reuse must be a whole number from 0 to 3 (1 covers one retry after a lost response; more weakens rotation)."
+  }
+}
+
+# ---------------------------------------------------------------------------
+# Discoverable passkeys. Provider >= 5.10 deprecates require_resident_key in favour of
+# discoverable_credential, which only a Keycloak >= 26.7.0 accepts (the apply fails with
+# "not supported by your Keycloak version" on older servers). The deployed image is 26.6.1
+# (keycloak/Dockerfile, deploy/selfhost/keycloak/Dockerfile): keep this false until it
+# is upgraded, then set true. Same meaning either way: passkeys are discoverable.
+# ---------------------------------------------------------------------------
+variable "webauthn_discoverable_credential" {
+  description = "Use discoverable_credential = required instead of the deprecated require_resident_key = Yes (needs Keycloak >= 26.7.0)"
+  type        = bool
+  default     = false
+}
