@@ -147,7 +147,7 @@ for (const transport of ['BroadcastChannel', 'localStorage'] as const) {
     });
 
     test('signing out in tab A takes tab B out of the signed-in state', async ({ context }) => {
-      const idp = await mockSessionIdp(context, { alive: true });
+      const idp = await mockSessionIdp(context, { alive: true, webkitNeedsServer: true });
       const [a, b] = await twoTabs(context);
       await a.goto('dashboard.html');
       await b.goto('dashboard.html');

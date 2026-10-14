@@ -44,7 +44,7 @@ export interface SessionIdp {
 const KC = /:8080\//;
 const IDP_PORT = 8080;
 /** How long a test waits for another test to release the port before failing. */
-const PORT_WAIT_MS = 20_000;
+const PORT_WAIT_MS = 90_000;
 
 const isTopLevel = (r: Request): boolean => r.isNavigationRequest() && r.frame() === r.frame().page().mainFrame();
 
