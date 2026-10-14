@@ -326,7 +326,7 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     const kcStop = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh stop');
     const specs = steps.filter((s) => (s.run ?? '').includes('npx playwright test'));
     expect(stack).toBeGreaterThan(apply);
-    expect(specs).toHaveLength(2);
+    expect(specs).toHaveLength(3);
     for (const s of specs) {
       expect(idx((x) => x === s)).toBeGreaterThan(stack);
       // Missing backend/frontend must fail the job, not mark the tests fixme.
@@ -336,7 +336,10 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     // The spec that burns the per-IP recovery limit runs after the ones that need it.
     const integration = specs.find((s) => s.run!.includes('registration-integration.spec.ts'))!;
     expect(integration.env?.['E2E_RATE_LIMIT']).toBe('1');
-    expect(specs.indexOf(integration)).toBe(specs.length - 1);
+    // The real-stack journeys come last and need no recovery limit of their own.
+    const journeys = specs.find((s) => s.run!.includes('real-stack-journeys.spec.ts'))!;
+    expect(specs.indexOf(journeys)).toBe(specs.length - 1);
+    expect(specs.indexOf(integration)).toBe(specs.length - 2);
     // The stack reads the Keycloak work dir, so it must stop first.
     expect(steps[stop]!.if).toBe('always()');
     expect(stop).toBeGreaterThan(-1);
