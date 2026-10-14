@@ -1,4 +1,5 @@
 import type { Page, Route } from '@playwright/test';
+import { fulfillRedirect } from './redirect';
 
 /**
  * Keycloak network mocks for specs that must run without a Keycloak server
@@ -86,7 +87,7 @@ async function installKeycloakMock(page: Page, user: MockKeycloakUser | null, in
       const fragment = user
         ? `code=mock-code&state=${state}&session_state=mock-session`
         : `error=login_required&state=${state}`;
-      return route.fulfill({ status: 302, headers: { location: `${redirectUri}#${fragment}` } });
+      return fulfillRedirect(route, `${redirectUri}#${fragment}`);
     }
 
     // Step 3 (authenticated only): code -> token exchange.

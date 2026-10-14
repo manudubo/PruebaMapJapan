@@ -1,4 +1,5 @@
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import { fulfillRedirect } from './fixtures/redirect';
 
 /**
  * @qa-noauth — follow-up to .planning/qa/QA-FRONTEND-REPORT.md visual findings 1-4.
@@ -215,7 +216,7 @@ async function fakeIdp(target: Page | BrowserContext, init: Partial<FakeIdp> = {
       const fragment = idp.mode === 'authenticated'
         ? `state=${state}&session_state=s1&code=${encodeURIComponent(nonce)}`
         : `error=login_required&state=${state}`;
-      return route.fulfill({ status: 302, headers: { location: `${url.searchParams.get('redirect_uri')}#${fragment}` } });
+      return fulfillRedirect(route, `${url.searchParams.get('redirect_uri')}#${fragment}`);
     }
     if (url.pathname.endsWith('/openid-connect/token')) {
       const body = new URLSearchParams(req.postData() ?? '');

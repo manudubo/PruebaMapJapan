@@ -2,6 +2,7 @@ import { test, expect, type BrowserContext, type Page, type Request } from '@pla
 import { mockApi } from './fixtures/mockApi';
 import { mockTrip } from './fixtures/mockTrip';
 import { mockSessionIdp, type SessionIdp } from './fixtures/mockSessionIdp';
+import { fulfillRedirect } from './fixtures/redirect';
 
 /**
  * @qa-noauth: session lifecycle (docs/design/SESSION-MANAGEMENT.md) against a stateful fake
@@ -204,7 +205,7 @@ test.describe('@qa-noauth Sign up when the browser may already hold an SSO sessi
       const req = route.request();
       if (isAuthorizeNavigation(req)) return route.fallback();
       const u = new URL(req.url());
-      return route.fulfill({ status: 302, headers: { location: `${u.searchParams.get('redirect_uri')}#error=login_required&state=${u.searchParams.get('state')}` } });
+      return fulfillRedirect(route, `${u.searchParams.get('redirect_uri')}#error=login_required&state=${u.searchParams.get('state')}`);
     });
     await prepare(page);
     await withHint(page);
@@ -242,7 +243,7 @@ test.describe('@qa-noauth Sign up when the browser may already hold an SSO sessi
       const req = route.request();
       if (isAuthorizeNavigation(req)) return route.fallback();
       const u = new URL(req.url());
-      return route.fulfill({ status: 302, headers: { location: `${u.searchParams.get('redirect_uri')}#error=login_required&state=${u.searchParams.get('state')}` } });
+      return fulfillRedirect(route, `${u.searchParams.get('redirect_uri')}#error=login_required&state=${u.searchParams.get('state')}`);
     });
     await prepare(page);
     await page.goto('index.html?home');
