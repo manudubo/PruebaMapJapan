@@ -525,6 +525,34 @@ The login theme (`keycloak/themes/japan-trip/login/login.ftl` and
 `login-username.ftl`) already renders the checkbox whenever the realm has
 `rememberMe` enabled, so no frontend or theme change is needed.
 
+### Refresh-token rotation (optional hardening)
+
+By default an old refresh token keeps working until the session ends, so a copy
+that leaked from a device would too. With rotation on, every refresh hands out a
+new refresh token and revokes the previous one; presenting a revoked token ends
+the whole session (RFC 9700 section 4.14). Nothing changes until you set this in
+`.env` and run `./scripts/keycloak-apply.sh`:
+
+| `.env` | Meaning | Default |
+|---|---|---|
+| `REVOKE_REFRESH_TOKEN` | `true` rotates refresh tokens | `false` |
+| `REFRESH_TOKEN_MAX_REUSE` | `0` to `3`: how often a used token is still accepted (empty = `1` while rotating) | empty |
+
+The app is safe with it: each browser tab does its own sign-in and keeps its
+tokens in memory (tabs never share one), and the sign-in library sends one
+refresh request at a time per tab. The one real hazard is a refresh whose answer
+is lost on a bad mobile connection: the app would retry with the token Keycloak
+already replaced, and with strict single use (`0`) that ends the session. The
+default of `1` tolerates exactly one such retry; use `0` only if you accept
+occasional sign-ins for the stricter setting. It is an in-place change to the
+realm (the apply script still refuses to destroy anything); people who are
+signed in stay signed in, and the first refresh after the change starts the
+rotation. Recommended:
+
+```bash
+REVOKE_REFRESH_TOKEN=true
+```
+
 ---
 
 ## Rotating secrets

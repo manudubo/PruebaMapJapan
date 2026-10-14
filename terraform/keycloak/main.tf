@@ -45,6 +45,8 @@ locals {
   rm_max_s = var.sso_session_max_lifespan_remember_me == null ? 0 : (
     tonumber(trimsuffix(trimsuffix(trimsuffix(var.sso_session_max_lifespan_remember_me, "s"), "m"), "h")) * local.unit_seconds[substr(var.sso_session_max_lifespan_remember_me, -1, 1)]
   )
+  # Rotation off: reuse stays 0 (Keycloak's default). On: 1 unless set (one retry after a lost response).
+  refresh_token_max_reuse = var.revoke_refresh_token ? coalesce(var.refresh_token_max_reuse, 1) : 0
   # A stolen unlocked phone stays signed in this long: production never exceeds 90 days.
   max_session_production_s = 90 * 24 * 3600
 
@@ -113,6 +115,10 @@ resource "keycloak_realm" "japan_trip" {
   access_code_lifespan                 = "1m"
   access_code_lifespan_user_action     = "20m"
   access_code_lifespan_login           = "30m"
+
+  # Refresh-token rotation (variables.tf). Reuse is only meaningful while rotating.
+  revoke_refresh_token    = var.revoke_refresh_token
+  refresh_token_max_reuse = local.refresh_token_max_reuse
 
   # The SPA never asks for offline_access; cap offline sessions anyway.
   offline_session_max_lifespan_enabled = true
@@ -222,6 +228,10 @@ resource "keycloak_realm" "japan_trip" {
     precondition {
       condition     = !var.remember_me || (local.rm_idle_s <= local.rm_max_s && local.rm_idle_s >= local.sso_idle_s && local.rm_max_s >= local.sso_max_s)
       error_message = "Remember-me lifetimes must satisfy: regular idle <= remember-me idle <= remember-me max, and regular max <= remember-me max (remembering must not shorten the session)."
+    }
+    precondition {
+      condition     = var.revoke_refresh_token || coalesce(var.refresh_token_max_reuse, 0) == 0
+      error_message = "refresh_token_max_reuse has no effect unless revoke_refresh_token = true."
     }
     precondition {
       condition     = !local.production || (local.sso_max_s <= local.max_session_production_s && local.rm_max_s <= local.max_session_production_s)
