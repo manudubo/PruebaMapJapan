@@ -68,7 +68,7 @@ const STATES: State[] = [
       await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
       // an error state is part of the audit: red text on the card
       await page.keyboard.type('000000');
-      await expect(page.locator('#verify-email-error')).toContainText('Attempts left');
+      await expect(page.locator('#verify-email-error')).toContainText("That code isn't right");
     },
   },
   {

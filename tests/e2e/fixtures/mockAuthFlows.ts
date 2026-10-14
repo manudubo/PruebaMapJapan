@@ -1,8 +1,11 @@
 import type { Page } from '@playwright/test';
 import type { ApiCall } from './mockApi';
+import { flowAnswer } from './contracts';
 
 /**
- * Fakes for the sign-up / recovery code flows, so specs run without Keycloak or a backend:
+ * Fakes for the sign-up / recovery code flows, so specs run without Keycloak or a backend. Default
+ * answers are the cases of contracts/auth-flows.json (flowAnswer), which the backend's own contract
+ * test proves the real routes give; overrides in specs should use flowAnswer() too:
  *
  *   POST /api/auth/email-verify/request            (authenticated)
  *   POST /api/auth/email-verify/confirm   {code}   (authenticated)
@@ -62,7 +65,7 @@ export async function mockAuthFlows(page: Page, options: AuthFlowMockOptions = {
     const n = (counts[path] = (counts[path] ?? 0) + 1);
 
     if (path === '/auth/email-verify/request') {
-      return route.fulfill(json(options.verifyRequest?.(n) ?? { status: 204 }));
+      return route.fulfill(json(options.verifyRequest?.(n) ?? flowAnswer('verify.request.sent')));
     }
     if (path === '/auth/email-verify/confirm') {
       if (options.confirmDelayMs) await new Promise((r) => setTimeout(r, options.confirmDelayMs));
@@ -70,21 +73,22 @@ export async function mockAuthFlows(page: Page, options: AuthFlowMockOptions = {
       if (override) return route.fulfill(json(override));
       if (body['code'] === validCode) {
         if (options.verification) options.verification.verified = true;
-        return route.fulfill(json({ status: 200, body: { success: true } }));
+        return route.fulfill(json(flowAnswer('verify.confirm.ok')));
       }
-      return route.fulfill(json({ status: 400, body: { success: false, code: 'invalid_code', attemptsLeft: Math.max(0, 5 - n) } }));
+      // The real backend names the failure in `error` and never says how many attempts are left.
+      return route.fulfill(json(flowAnswer('verify.confirm.wrong')));
     }
     if (path === '/auth/recovery/request') {
       // Same answer for every address: the real endpoint must not reveal whether one exists.
-      return route.fulfill(json(options.recoveryRequest?.(body['email'] ?? '', n) ?? { status: 202, body: { success: true } }));
+      return route.fulfill(json(options.recoveryRequest?.(body['email'] ?? '', n) ?? flowAnswer('recovery.request.generic')));
     }
     if (path === '/auth/recovery/confirm') {
       const override = options.recoveryConfirm?.(body as { email: string; code: string; new_password: string }, n);
       if (override) return route.fulfill(json(override));
-      if (body['code'] === validCode && (body['new_password'] ?? '').length >= 12) {
-        return route.fulfill(json({ status: 200, body: { success: true } }));
-      }
-      return route.fulfill(json({ status: 400, body: { success: false, code: 'invalid_code' } }));
+      // The password policy is checked before the code, like the backend does.
+      if ((body['new_password'] ?? '').length < 12) return route.fulfill(json(flowAnswer('recovery.confirm.weak_password')));
+      if (body['code'] === validCode) return route.fulfill(json({ status: 200, body: { success: true } }));
+      return route.fulfill(json(flowAnswer('recovery.confirm.invalid')));
     }
     return route.fulfill(json({ status: 404, body: { success: false, code: 'not_found' } }));
   });
