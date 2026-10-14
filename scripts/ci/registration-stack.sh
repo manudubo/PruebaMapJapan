@@ -58,7 +58,8 @@ cmd_start() {
     pg_pass="$(openssl rand -hex 24)"
     mask "$pg_pass"
     printf 'POSTGRES_PASSWORD=%s\n' "$pg_pass" > "$KC_WORK/pg.env"
-    docker run -d --name "$PG_CONTAINER" --network host --env-file "$KC_WORK/pg.env" \
+    "$REPO/scripts/ci/docker-pull-retry.sh" "$PG_IMAGE" || die "could not pull $PG_IMAGE"
+    docker run -d --pull never --name "$PG_CONTAINER" --network host --env-file "$KC_WORK/pg.env" \
       "$PG_IMAGE" -c "port=${PG_PORT}" -c listen_addresses=127.0.0.1 -c max_connections=100 >/dev/null
     for _ in $(seq 1 40); do
       docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -p "$PG_PORT" -U postgres >/dev/null 2>&1 && break

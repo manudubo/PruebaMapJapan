@@ -2,7 +2,6 @@ import { test, expect, type BrowserContext, type Page, type Request } from '@pla
 import { mockApi } from './fixtures/mockApi';
 import { mockTrip } from './fixtures/mockTrip';
 import { mockSessionIdp, type SessionIdp } from './fixtures/mockSessionIdp';
-import { fulfillRedirect } from './fixtures/redirect';
 
 /**
  * @qa-noauth: session lifecycle (docs/design/SESSION-MANAGEMENT.md) against a stateful fake
@@ -16,15 +15,17 @@ import { fulfillRedirect } from './fixtures/redirect';
  *
  * The same flows run against a real Keycloak 26.6.1 in the manual live check recorded in the
  * design doc (this spec cannot: it fakes the identity provider).
+ *
+ * WebKit: Playwright's WebKit (2287) stops routing requests to a fulfilled origin once the page
+ * has made a TOP-LEVEL round trip through it (authorize page -> redirect back to the app): the
+ * app's token POST is sent but no route handler runs and the connection is refused (page- and
+ * context-level routes alike; Chromium is fine). The tests with such a round trip (sign in/up
+ * with a live session, sign-in in another tab) pass `webkitNeedsServer`, which on WebKit serves
+ * the same fake (same answers, fixtures/mockSessionIdp.ts) from a real HTTP server on
+ * localhost:8080, the origin the build bakes in. Tests that hold it queue for the port; a port
+ * taken by something else (a local Keycloak) fails with a message saying so. Chromium keeps routes.
+ * docs/design/TEST-FIDELITY.md.
  */
-
-/**
- * Playwright's WebKit (2287, reproduced locally) stops routing the token POST once the page has made a
- * top-level round trip through a fulfilled Keycloak page: the request is sent (event "request") but no
- * route handler runs and the connection is refused. The same flows run on Chromium here and against
- * a real Keycloak in the real-stack journeys; remove this when Playwright routes it.
- */
-const WEBKIT_TOKEN_ROUTING = 'Playwright WebKit does not route the token POST after a top-level round trip through a fulfilled page';
 
 const REGISTERED = ['dashboard.html', 'profile.html', 'index.html'].map((p) => `/PruebaMapJapan/${p}`);
 const HINT_KEY = 'travelmap.auth.hint';
@@ -168,9 +169,8 @@ for (const transport of ['BroadcastChannel', 'localStorage'] as const) {
       await expect(a.locator('#session-ended-notice')).toHaveCount(0);
     });
 
-    test('signing in in tab A signs tab B in', async ({ context, browserName }) => {
-      test.fixme(browserName === 'webkit', WEBKIT_TOKEN_ROUTING);
-      const idp = await mockSessionIdp(context, { alive: false });
+    test('signing in in tab A signs tab B in', async ({ context }) => {
+      const idp = await mockSessionIdp(context, { alive: false, webkitNeedsServer: true });
       const [a, b] = await twoTabs(context);
       await b.goto('index.html?home');
       await expect(b.locator('#landing-login-btn')).toBeVisible();
@@ -191,11 +191,14 @@ test.describe('@qa-noauth Sign up when the browser may already hold an SSO sessi
   test.use({ storageState: { cookies: [], origins: [] } });
 
   // "This browser had a signed-in session lately", seeded once (not on every navigation: the app
-  // must be the one to clear it).
+  // must be the one to clear it). The load-time recovery (session-recovery.spec.ts) would restore
+  // such a session before the user could click Sign up, so it is recorded as already spent for
+  // this tab session: these tests are about the Sign up probe that remains after it.
   const withHint = (page: Page) =>
     page.addInitScript((k) => {
       if (sessionStorage.getItem('e2e.hintSeeded')) return;
       sessionStorage.setItem('e2e.hintSeeded', '1');
+      sessionStorage.setItem('travelmap.auth.recoveryAttempt', String(Date.now()));
       localStorage.setItem(k, String(Date.now()));
     }, HINT_KEY);
 
@@ -205,18 +208,11 @@ test.describe('@qa-noauth Sign up when the browser may already hold an SSO sessi
     await page.locator('#landing-signup-btn').click();
   }
 
-  test('a session is alive but the app looks signed out: Sign up ends signed in, not on a dead-end page', async ({ page, context, browserName }) => {
-    test.fixme(browserName === 'webkit', WEBKIT_TOKEN_ROUTING);
+  test('a session is alive but the app looks signed out: Sign up ends signed in, not on a dead-end page', async ({ page, context }) => {
     // A browser where the hidden iframe cannot answer: silent check says "no session" although
     // the SSO cookie is alive. Emulated by answering iframe authorize requests with login_required
-    // while the top-level request still sees the session.
-    const idp = await mockSessionIdp(context, { alive: true });
-    await context.route(/:8080\/.*\/openid-connect\/auth\?/, async (route) => {
-      const req = route.request();
-      if (isAuthorizeNavigation(req)) return route.fallback();
-      const u = new URL(req.url());
-      return fulfillRedirect(route, `${u.searchParams.get('redirect_uri')}#error=login_required&state=${u.searchParams.get('state')}`);
-    });
+    // while the top-level request still sees the session (silentCheckBlind).
+    const idp = await mockSessionIdp(context, { alive: true, silentCheckBlind: true, webkitNeedsServer: true });
     await prepare(page);
     await withHint(page);
     await clickSignUp(page);
@@ -247,15 +243,8 @@ test.describe('@qa-noauth Sign up when the browser may already hold an SSO sessi
     expect(idp.navigations).toEqual(['registrations']);
   });
 
-  test('Sign in with a live session completes silently', async ({ page, context, browserName }) => {
-    test.fixme(browserName === 'webkit', WEBKIT_TOKEN_ROUTING);
-    const idp = await mockSessionIdp(context, { alive: true });
-    await context.route(/:8080\/.*\/openid-connect\/auth\?/, async (route) => {
-      const req = route.request();
-      if (isAuthorizeNavigation(req)) return route.fallback();
-      const u = new URL(req.url());
-      return fulfillRedirect(route, `${u.searchParams.get('redirect_uri')}#error=login_required&state=${u.searchParams.get('state')}`);
-    });
+  test('Sign in with a live session completes silently', async ({ page, context }) => {
+    const idp = await mockSessionIdp(context, { alive: true, silentCheckBlind: true, webkitNeedsServer: true });
     await prepare(page);
     await page.goto('index.html?home');
     await page.locator('#landing-login-btn').click();

@@ -190,8 +190,10 @@ the browser is offline. Unverified: real Tailscale, real Chrome LNA prompt.
   consecutive loads navigate once, storage blocked, Sign out marker, offline, demo pages, Sign up
   probe, quiet `login_required`, in-place return-to; 12 fail on the previous code, the rest guard
   "no recovery" cases) and `tests/e2e/session-recovery.spec.ts` against the fake IdP with
-  `iframeBlocked` (6 tests at desktop and 390 px, Chromium; 8 of 12 fail on the previous build, the 4
-  that pass guard no-hint and demo pages; WebKit `test.fixme` for the token-routing limitation).
+  `silentCheckBlind` (6 tests at desktop and 390 px, on Chromium and WebKit, WebKit through the
+  fake's real HTTP server; 8 of 12 fail on the previous build on Chromium, the 4 that pass guard
+  no-hint and demo pages). `session-lifecycle.spec.ts` records the recovery as already spent for its
+  Sign up tests, which are about the probe that remains after it.
   Not run on real Safari/ITP or a real Keycloak.
 * G5 (API 401): `tests/client.test.ts` (concurrent 401s, 401 then success, persistent 401 with
   `login()` never called, public vs authenticated requests, revalidation false or throwing,

@@ -6,15 +6,12 @@ import { mockSessionIdp } from './fixtures/mockSessionIdp';
  * @qa-noauth: load-time session recovery (docs/design/SESSION-MANAGEMENT.md, G7). A browser that
  * blocks third-party cookies/iframes answers "anonymous" to the hidden check-sso iframe although
  * the Keycloak session is alive; with the recent-session hint the app asks once, top-level, with
- * prompt=none. Against the stateful fake IdP (fixtures/mockSessionIdp.ts, `iframeBlocked`).
+ * prompt=none. Against the stateful fake IdP (fixtures/mockSessionIdp.ts, `silentCheckBlind`).
  *
  *   VITE_API_URL=http://localhost:8787/api VITE_KEYCLOAK_URL=http://localhost:8080 \
  *   VITE_KEYCLOAK_REALM=japan-trip VITE_KEYCLOAK_CLIENT_ID=japan-trip-frontend npm run build
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test session-recovery --project=chromium
  */
-
-/** Same limitation as session-lifecycle.spec.ts: WebKit does not route the token POST after a top-level round trip. */
-const WEBKIT_TOKEN_ROUTING = 'Playwright WebKit does not route the token POST after a top-level round trip through a fulfilled page';
 
 const HINT_KEY = 'travelmap.auth.hint';
 const VIEWPORTS = [
@@ -45,9 +42,8 @@ for (const viewport of VIEWPORTS) {
   test.describe(`@qa-noauth load-time recovery, ${viewport.name}`, () => {
     test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: viewport.width, height: viewport.height } });
 
-    test('iframe blocked, session alive: one prompt=none and the user ends signed in on the page they opened', async ({ page, context, browserName }) => {
-      test.fixme(browserName === 'webkit', WEBKIT_TOKEN_ROUTING);
-      const idp = await mockSessionIdp(context, { alive: true, iframeBlocked: true });
+    test('iframe blocked, session alive: one prompt=none and the user ends signed in on the page they opened', async ({ page, context }) => {
+      const idp = await mockSessionIdp(context, { alive: true, silentCheckBlind: true, webkitNeedsServer: true });
       await mockApi(page, { trips: [] });
       await withHint(page);
 
@@ -105,7 +101,7 @@ for (const viewport of VIEWPORTS) {
     });
 
     test('no hint: no recovery, the anonymous visitor is not redirected', async ({ page, context }) => {
-      const idp = await mockSessionIdp(context, { alive: true, iframeBlocked: true });
+      const idp = await mockSessionIdp(context, { alive: true, silentCheckBlind: true, webkitNeedsServer: true });
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
       await expect(page.locator('#dashboard-login-prompt')).toBeVisible({ timeout: 15_000 });
@@ -113,7 +109,7 @@ for (const viewport of VIEWPORTS) {
     });
 
     test('a public demo page never recovers, even with the hint', async ({ page, context }) => {
-      const idp = await mockSessionIdp(context, { alive: true, iframeBlocked: true });
+      const idp = await mockSessionIdp(context, { alive: true, silentCheckBlind: true, webkitNeedsServer: true });
       await withHint(page);
       await page.goto('tokyo.html');
       await expect(page.locator('#map')).toBeVisible();
@@ -122,9 +118,8 @@ for (const viewport of VIEWPORTS) {
       expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/tokyo.html');
     });
 
-    test('Sign out then reload: no recovery, the user stays signed out', async ({ page, context, browserName }) => {
-      test.fixme(browserName === 'webkit', WEBKIT_TOKEN_ROUTING);
-      const idp = await mockSessionIdp(context, { alive: true, iframeBlocked: true });
+    test('Sign out then reload: no recovery, the user stays signed out', async ({ page, context }) => {
+      const idp = await mockSessionIdp(context, { alive: true, silentCheckBlind: true, webkitNeedsServer: true });
       await mockApi(page, { trips: [] });
       await withHint(page);
       await page.goto('dashboard.html');

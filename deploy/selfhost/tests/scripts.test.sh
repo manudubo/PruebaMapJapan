@@ -530,9 +530,12 @@ fi
 
 # --- Caddyfiles parse (needs a Docker daemon; opt-in: CADDY_VALIDATE=1) -----------------------
 if [ "${CADDY_VALIDATE:-0}" = 1 ]; then
+  caddy_image="${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.10-alpine}"
+  # Pull with retries first (registry rate limits fail CI at random); docker run then never pulls.
+  "$HERE/../../../scripts/ci/docker-pull-retry.sh" "$caddy_image" || t_fail "pull $caddy_image"
   for c in single-host subdomains-tunnel subdomains-https; do
-    out="$(docker run --rm -e PUBLIC_HOST=x.ts.net -e DOMAIN=example.com -e ACME_EMAIL=a@example.com \
-      -v "$HERE/../caddy:/etc/caddy:ro" "${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.10-alpine}" \
+    out="$(docker run --rm --pull never -e PUBLIC_HOST=x.ts.net -e DOMAIN=example.com -e ACME_EMAIL=a@example.com \
+      -v "$HERE/../caddy:/etc/caddy:ro" "$caddy_image" \
       caddy validate --config "/etc/caddy/$c.Caddyfile" --adapter caddyfile 2>&1)"
     expect_has "Caddyfile $c is valid" "Valid configuration" "$out"
   done
