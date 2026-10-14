@@ -1,4 +1,5 @@
 import type { BrowserContext, Page, Request } from '@playwright/test';
+import { fulfillRedirect } from './redirect';
 
 /**
  * A small STATEFUL fake of the Keycloak endpoints keycloak-js uses, for session-lifecycle specs
@@ -88,13 +89,10 @@ export async function mockSessionIdp(
       const state = url.searchParams.get('state') ?? '';
       const nonce = url.searchParams.get('nonce') ?? '';
       if (idp.alive) {
-        return route.fulfill({
-          status: 302,
-          headers: { location: `${redirectUri}#state=${state}&session_state=s1&code=${encodeURIComponent(nonce)}` },
-        });
+        return fulfillRedirect(route, `${redirectUri}#state=${state}&session_state=s1&code=${encodeURIComponent(nonce)}`);
       }
       if (url.searchParams.get('prompt') === 'none') {
-        return route.fulfill({ status: 302, headers: { location: `${redirectUri}#error=login_required&state=${state}` } });
+        return fulfillRedirect(route, `${redirectUri}#error=login_required&state=${state}`);
       }
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Fake Keycloak</title><h1 id="mock-kc">Fake Keycloak login</h1>' });
     }
@@ -108,7 +106,7 @@ export async function mockSessionIdp(
       idp.alive = false;
       const back = url.searchParams.get('post_logout_redirect_uri');
       return back
-        ? route.fulfill({ status: 302, headers: { location: back } })
+        ? fulfillRedirect(route, back)
         : route.fulfill({ contentType: 'text/html', body: '<h1>Do you want to log out?</h1>' });
     }
 

@@ -207,6 +207,26 @@ out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@g
   SSO_SESSION_IDLE_REMEMBER_ME=720h "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
 expect_eq "keycloak-apply.sh: REMEMBER_ME=true without both lifetimes refused" 1 "$rc"
 expect_has "  and says why" "REMEMBER_ME=true needs SSO_SESSION_IDLE_REMEMBER_ME and SSO_SESSION_MAX_REMEMBER_ME" "$out"
+for bad in yes 1 TRUE; do
+  out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com REVOKE_REFRESH_TOKEN=$bad \
+    "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
+  expect_eq "keycloak-apply.sh: REVOKE_REFRESH_TOKEN=$bad refused" 1 "$rc"
+  expect_has "  and says why" "REVOKE_REFRESH_TOKEN must be true or false" "$out"
+done
+for bad in 4 -1 1.5 x 10; do
+  out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com REVOKE_REFRESH_TOKEN=true REFRESH_TOKEN_MAX_REUSE=$bad \
+    "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
+  expect_eq "keycloak-apply.sh: REFRESH_TOKEN_MAX_REUSE=$bad refused" 1 "$rc"
+  expect_has "  and says why" "REFRESH_TOKEN_MAX_REUSE must be a whole number from 0 to 3" "$out"
+done
+out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com REFRESH_TOKEN_MAX_REUSE=2 \
+  "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
+expect_eq "keycloak-apply.sh: REFRESH_TOKEN_MAX_REUSE without rotation refused" 1 "$rc"
+expect_has "  and says why" "REFRESH_TOKEN_MAX_REUSE has no effect unless REVOKE_REFRESH_TOKEN=true" "$out"
+out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com WEBAUTHN_DISCOVERABLE_CREDENTIAL=yes \
+  "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
+expect_eq "keycloak-apply.sh: WEBAUTHN_DISCOVERABLE_CREDENTIAL=yes refused" 1 "$rc"
+expect_has "  and says why" "WEBAUTHN_DISCOVERABLE_CREDENTIAL must be true or false" "$out"
 
 # --- keycloak-apply.sh against stub curl/terraform: tfvars content and the destroy guard ----
 cat > "$WORK/bin/terraform" <<'EOF'
@@ -253,6 +273,24 @@ expect_eq "REMEMBER_ME opt-in plans" 0 "$rc"
 expect_eq "tfvars: opt-in values reach Terraform" \
   "True 720h 2160h 1h" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["remember_me"], d["sso_session_idle_timeout_remember_me"], d["sso_session_max_lifespan_remember_me"], d["sso_session_idle_timeout"])' "$tfvars")"
+
+expect_eq "tfvars: refresh-token rotation defaults to off, reuse not set" "False 0" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], "refresh_token_max_reuse" in d and 1 or 0)' "$tfvars")"
+expect_eq "tfvars: discoverable_credential stays off (Keycloak 26.6.1)" false \
+  "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["webauthn_discoverable_credential"]).lower())' "$tfvars")"
+apply_stubbed WEBAUTHN_DISCOVERABLE_CREDENTIAL=true
+expect_eq "WEBAUTHN_DISCOVERABLE_CREDENTIAL=true plans" 0 "$rc"
+expect_eq "tfvars: discoverable_credential opt-in reaches Terraform" True \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["webauthn_discoverable_credential"])' "$tfvars")"
+
+apply_stubbed REVOKE_REFRESH_TOKEN=true
+expect_eq "REVOKE_REFRESH_TOKEN=true plans" 0 "$rc"
+expect_eq "tfvars: rotation on, reuse left to the Terraform default" "True 0" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], "refresh_token_max_reuse" in d and 1 or 0)' "$tfvars")"
+apply_stubbed REVOKE_REFRESH_TOKEN=true REFRESH_TOKEN_MAX_REUSE=0
+expect_eq "REFRESH_TOKEN_MAX_REUSE=0 plans" 0 "$rc"
+expect_eq "tfvars: strict single use reaches Terraform" "True 0" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], d["refresh_token_max_reuse"])' "$tfvars")"
 
 plan_json keycloak_realm.japan_trip=update keycloak_openid_user_property_protocol_mapper.profile_username=delete,create keycloak_generic_role_mapper.recovery_scope_manage_users[0]=delete
 apply_stubbed
