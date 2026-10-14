@@ -278,7 +278,11 @@ test.describe('Keycloak config invariants (static)', () => {
     expect(attr(policy, 'passwordless_passkeys_enabled')).toBe('true');
     // A passkey signs the user in with no username and no second factor: both must hold on the
     // device (the passkey is a discoverable credential, the user is verified by biometrics or PIN).
-    expect(attr(policy, 'require_resident_key')).toBe('Yes');
+    // One attribute is sent, never both: require_resident_key = "Yes" by default, and
+    // discoverable_credential = "required" behind webauthn_discoverable_credential (Keycloak >= 26.7).
+    expect(policy).toMatch(/^\s*require_resident_key\s*=\s*var\.webauthn_discoverable_credential \? null : "Yes"\s*$/m);
+    expect(policy).toMatch(/^\s*discoverable_credential\s*=\s*var\.webauthn_discoverable_credential \? "required" : null\s*$/m);
+    expect(read('terraform/keycloak/variables.tf')).toMatch(/variable "webauthn_discoverable_credential" \{[^}]*default\s*=\s*false/);
     expect(attr(policy, 'user_verification_requirement')).toBe('required');
     // The switch needs provider 5.8.0 or later (versions.tf and the lock file agree).
     expect(read('terraform/keycloak/versions.tf')).toMatch(/version = ">= 5\.(8|9|1\d)\.\d+"/);
