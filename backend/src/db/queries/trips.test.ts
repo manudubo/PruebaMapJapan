@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '../schema';
-import { deleteTrip, getTripById, getTripBySlug, getTripsByUser, updateTrip } from './trips';
+import { deleteTrip, getTripById, getTripBySlug, getTripListByUser, getTripsByUser, updateTrip } from './trips';
 import {
   closeTestPool,
   insertActivity,
@@ -93,6 +93,118 @@ describe('getTripsByUser', () => {
   it('returns [] for a user with no trips', async () => {
     const me = await insertUser();
     expect(await getTripsByUser(testDb(), me.id)).toEqual([]);
+  });
+});
+
+describe('getTripListByUser (dashboard summary)', () => {
+  it('a trip without destinations has zero counts and an empty route', async () => {
+    const me = await insertUser();
+    const trip = await insertTrip(me.id);
+    const [item] = await getTripListByUser(testDb(), me.id);
+    expect(item).toMatchObject({ id: trip.id, destination_count: 0, day_count: 0, activity_count: 0, route: [] });
+  });
+
+  it('one destination with no days still counts as a city', async () => {
+    const me = await insertUser();
+    const trip = await insertTrip(me.id);
+    await insertDestination(trip.id, { city_name: 'Tokyo', lat: '35.6762000', lng: '139.6503000' });
+    const [item] = await getTripListByUser(testDb(), me.id);
+    expect(item).toMatchObject({
+      destination_count: 1,
+      day_count: 0,
+      activity_count: 0,
+      route: [{ city_name: 'Tokyo', lat: '35.6762000', lng: '139.6503000', order_index: 0 }],
+    });
+  });
+
+  it('counts cities, days and activities across destinations, and orders the route by order_index', async () => {
+    const me = await insertUser();
+    const trip = await insertTrip(me.id);
+    const kyoto = await insertDestination(trip.id, { city_name: 'Kyoto', order_index: 2, start_date: '2026-02-20', end_date: '2026-03-05' });
+    const tokyo = await insertDestination(trip.id, { city_name: 'Tokyo', order_index: 1 });
+    await insertDestination(trip.id, { city_name: 'Osaka', order_index: 3 });
+    const tokyoDay = await insertDay(tokyo.id);
+    const kyotoDay1 = await insertDay(kyoto.id);
+    const kyotoDay2 = await insertDay(kyoto.id);
+    await insertActivity(tokyoDay.id);
+    await insertActivity(kyotoDay1.id);
+    await insertActivity(kyotoDay1.id);
+    await insertActivity(kyotoDay2.id);
+    await insertActivity(kyotoDay2.id);
+
+    const [item] = await getTripListByUser(testDb(), me.id);
+    expect(item).toMatchObject({ destination_count: 3, day_count: 3, activity_count: 5 });
+    expect(item!.route.map((s) => s.city_name)).toEqual(['Tokyo', 'Kyoto', 'Osaka']);
+    expect(item!.route[1]).toMatchObject({ start_date: '2026-02-20', end_date: '2026-03-05' });
+  });
+
+  it('keeps the same city twice (a return visit) and null coordinates', async () => {
+    const me = await insertUser();
+    const trip = await insertTrip(me.id);
+    await insertDestination(trip.id, { city_name: 'Tokyo', order_index: 0 });
+    await insertDestination(trip.id, { city_name: 'Tokyo', order_index: 1, lat: null, lng: null });
+    const [item] = await getTripListByUser(testDb(), me.id);
+    expect(item!.destination_count).toBe(2);
+    expect(item!.route.map((s) => [s.city_name, s.lat])).toEqual([['Tokyo', null], ['Tokyo', null]]);
+  });
+
+  it("never mixes in another user's trips, destinations or activities", async () => {
+    const me = await insertUser();
+    const other = await insertUser();
+    const mine = await insertTrip(me.id);
+    await insertDestination(mine.id, { city_name: 'Mine' });
+    const theirs = await insertTrip(other.id);
+    const theirDest = await insertDestination(theirs.id, { city_name: 'Secret' });
+    await insertActivity((await insertDay(theirDest.id)).id);
+
+    const list = await getTripListByUser(testDb(), me.id);
+    expect(list.map((t) => t.id)).toEqual([mine.id]);
+    expect(JSON.stringify(list)).not.toContain('Secret');
+    expect(list[0]).toMatchObject({ destination_count: 1, activity_count: 0 });
+    expect((await getTripListByUser(testDb(), other.id))[0]).toMatchObject({ destination_count: 1, activity_count: 1 });
+  });
+
+  it('keeps getTripsByUser order (newest first)', async () => {
+    const me = await insertUser();
+    const old = await insertTrip(me.id, { created_at: new Date('2026-01-01T00:00:00Z') });
+    const recent = await insertTrip(me.id, { created_at: new Date('2026-06-01T00:00:00Z') });
+    expect((await getTripListByUser(testDb(), me.id)).map((t) => t.id)).toEqual([recent.id, old.id]);
+  });
+
+  it('runs a constant number of statements whatever the number of trips (no N+1)', async () => {
+    const me = await insertUser();
+    const runWith = async (tripCount: number) => {
+      for (let i = 0; i < tripCount; i++) {
+        const dest = await insertDestination((await insertTrip(me.id)).id);
+        await insertActivity((await insertDay(dest.id)).id);
+      }
+      const { db, queries } = countingDb();
+      await getTripListByUser(db, me.id);
+      return queries.length;
+    };
+    const few = await runWith(2);
+    const many = await runWith(30);
+    expect(few).toBe(3);
+    expect(many).toBe(few);
+  });
+
+  it('summarises 100 trips with a multi-destination tree each in well under a second', async () => {
+    const me = await insertUser();
+    const pool = testPool();
+    await pool.query('INSERT INTO trips (user_id, name) SELECT $1, \'T\' || g FROM generate_series(1, 100) g', [me.id]);
+    await pool.query(`INSERT INTO destinations (trip_id, city_name, country, order_index)
+      SELECT t.id, 'C' || o, 'Japan', o FROM trips t, generate_series(0, 3) o`);
+    await pool.query('INSERT INTO days (destination_id, date) SELECT id, \'2026-03-01\' FROM destinations');
+    await pool.query(`INSERT INTO activities (day_id, name) SELECT d.id, 'A' || g FROM days d, generate_series(1, 3) g`);
+
+    const started = performance.now();
+    const list = await getTripListByUser(testDb(), me.id);
+    const elapsed = performance.now() - started;
+
+    expect(list).toHaveLength(100);
+    expect(list.every((t) => t.destination_count === 4 && t.day_count === 4 && t.activity_count === 12)).toBe(true);
+    expect(list.every((t) => t.route.length === 4)).toBe(true);
+    expect(elapsed).toBeLessThan(1000);
   });
 });
 
