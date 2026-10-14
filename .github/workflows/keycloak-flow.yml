@@ -117,6 +117,27 @@ jobs:
           set +a
           npx playwright test e2e/registration-integration.spec.ts --project=chromium --retries=0 --workers=1
 
+      # Pins the e2e fakes to reality: the real Keycloak and backend must still answer what
+      # contracts/*.json record, the same files the fakes build their answers from
+      # (tests/e2e/fake-fidelity.spec.ts runs in the e2e job). docs/design/TEST-FIDELITY.md.
+      # Last on purpose: the 429 test burns the trip-creation limit of a throwaway account (and
+      # 30-odd of the backend's per-IP trip creations). Open-Meteo is third-party: that spec is
+      # fixme when the host is unreachable and never fails the job by being down.
+      - name: Run contract specs against the real stack (chromium)
+        working-directory: tests
+        env:
+          CI_KEYCLOAK: '1'
+          CI_BACKEND: '1'
+          SKIP_REAL_AUTH: 'true'
+          PW_NO_WEBSERVER: '1'
+        run: |
+          set -a
+          . "$RUNNER_TEMP/keycloak-flow/e2e.env"
+          set +a
+          npx playwright test e2e/contract-idp.spec.ts e2e/contract-api.spec.ts \
+            e2e/contract-theme-snapshots.spec.ts e2e/contract-openmeteo.spec.ts \
+            --project=chromium --retries=0 --workers=1
+
       - name: Keycloak and backend logs (on failure)
         if: failure()
         run: |
