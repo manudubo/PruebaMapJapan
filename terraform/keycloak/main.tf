@@ -186,7 +186,7 @@ resource "keycloak_realm" "japan_trip" {
     # Passkeys on the username form: the browser may offer a discoverable passkey
     # before any username is typed (autofill, or the prompt the theme starts on a
     # device that has used a passkey here; docs/design/PASSKEY-FIRST-LOGIN.md).
-    # Needs provider >= 5.8.0 and Keycloak >= 26.4.
+    # Needs provider >= 5.8.0 (>= 5.9.0 is required anyway, see versions.tf) and Keycloak >= 26.4.
     passwordless_passkeys_enabled = true
   }
 

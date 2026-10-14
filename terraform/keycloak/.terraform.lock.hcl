@@ -3,7 +3,7 @@
 
 provider "registry.terraform.io/keycloak/keycloak" {
   version     = "5.10.0"
-  constraints = ">= 5.8.0"
+  constraints = ">= 5.9.0"
   hashes = [
     "h1:8dtDY0hT90GBRvRklICNDnigAIlhWrgSguzpICTGkvc=",
     "h1:e5WzrnDEfIH/JbHXMeV9KeK2Q+loFtfL3GTyERrOX5A=",
