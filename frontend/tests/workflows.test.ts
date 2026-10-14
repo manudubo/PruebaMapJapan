@@ -437,3 +437,19 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     });
   });
 });
+
+describe('ci: WebKit e2e job (E2E-03)', () => {
+  const job = load('ci.yml').jobs['e2e-webkit'];
+
+  it('installs only WebKit and runs the scoped webkit projects', () => {
+    expect(job).toBeDefined();
+    const runs = job!.steps.map((s) => s.run ?? '');
+    expect(runs).toContain('npx playwright install --with-deps webkit');
+    expect(runs.some((r) => r.includes('--project=webkit') && r.includes('--project=mobile-webkit'))).toBe(true);
+  });
+
+  it('keeps passkey specs out of the WebKit projects (CDP-only authenticator)', () => {
+    const cfg = readFileSync(resolve(__dirname, '../../tests/playwright.config.ts'), 'utf8');
+    expect(cfg).not.toMatch(/WEBKIT_SPECS = \[[^\]]*passkeys/);
+  });
+});

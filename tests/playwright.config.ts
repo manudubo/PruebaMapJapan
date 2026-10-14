@@ -4,6 +4,17 @@ import { defineConfig, devices } from '@playwright/test';
 // viewports and assume touch input, so running them on the desktop projects would be meaningless.
 const MOBILE_SPECS = '**/mobile-*.spec.ts';
 
+// Specs the desktop WebKit project runs (E2E-03): sign-in/redirect and create-trip flows plus the
+// session lifecycle, all hermetic (mocked Keycloak + API, no real IdP). Passkeys stay on Chromium
+// (virtual WebAuthn authenticator is CDP-only); the rest of the suite is covered by chromium.
+const WEBKIT_SPECS = [
+  '**/auth.spec.ts',
+  '**/auth-return-to.spec.ts',
+  '**/session-lifecycle.spec.ts',
+  '**/trip-create-validation.spec.ts',
+  '**/trips.spec.ts',
+];
+
 // Engine for the iPhone project. The device descriptor (viewport, DPR, touch, user agent) is the
 // iPhone 13's either way; only the engine differs. CI installs chromium only, so the default is
 // chromium; run `MOBILE_ENGINE=webkit npx playwright test --project=mobile` on a machine with
@@ -47,12 +58,19 @@ export default defineConfig({
       testIgnore: ['**/passkeys.spec.ts', '**/idp-config.spec.ts', '**/idp-hardening.spec.ts', MOBILE_SPECS],
     },
     {
+      // Desktop Safari engine, scoped to WEBKIT_SPECS (CI job `e2e-webkit`).
       name: 'webkit',
       use: {
         ...devices['Desktop Safari'],
         ...(process.env.SKIP_REAL_AUTH ? {} : { storageState: '.auth/user.json' }),
       },
-      testIgnore: ['**/passkeys.spec.ts', '**/idp-config.spec.ts', '**/idp-hardening.spec.ts', MOBILE_SPECS],
+      testMatch: WEBKIT_SPECS,
+    },
+    {
+      // iPhone 13 descriptor on the real WebKit engine (CI job `e2e-webkit`): phone layout + touch.
+      name: 'mobile-webkit',
+      testMatch: ['**/mobile-layout.spec.ts', '**/mobile-touch.spec.ts'],
+      use: { ...devices['iPhone 13'], defaultBrowserType: 'webkit', browserName: 'webkit' },
     },
     {
       // iPhone 13 (390x664 @3x, touch, mobile UA) - see MOBILE_ENGINE for the engine actually used.
