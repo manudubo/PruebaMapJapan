@@ -115,6 +115,8 @@ function renderUserGreeting(user: ApiUser | null): void {
   if (!greeting) return;
   const name = user?.name ?? getUserInfo()?.name ?? null;
   greeting.textContent = name ? `Hello, ${name.split(' ')[0]}` : 'My Trips';
+  if (name) greeting.title = name;
+  else greeting.removeAttribute('title');
 }
 
 // ---------------------------------------------------------------------------

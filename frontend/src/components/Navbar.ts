@@ -84,6 +84,7 @@ class TravelNav extends HTMLElement {
         const info = getUserInfo();
         const name = info?.name?.split(' ')[0] ?? info?.preferredUsername ?? '';
         userLabel.textContent = name ? `${name} ▾` : '';
+        userLabel.title = name;
         userLabel.href = new URL('profile.html', window.location.href).href;
         userLabel.hidden = !name;
       } else {
@@ -222,7 +223,10 @@ class TravelNav extends HTMLElement {
           display: flex;
           align-items: center;
           gap: 6px;
-          flex-shrink: 0;
+          /* May shrink (the identity label truncates) so Sign out and the theme button never
+             get pushed past the viewport edge by a long e-mail address. */
+          flex: 0 1 auto;
+          min-width: 0;
         }
 
         .nav-auth-user[hidden],
@@ -238,6 +242,13 @@ class TravelNav extends HTMLElement {
           color: var(--jp-text-secondary, #515154);
           padding: 0 4px;
           text-decoration: none;
+          /* Long names / e-mail addresses: one line, ellipsis. The full text stays in the DOM
+             (screen readers read it) and in the title tooltip. */
+          min-width: 0;
+          max-width: 18ch;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
 
         .nav-auth-user:hover {
@@ -348,7 +359,8 @@ class TravelNav extends HTMLElement {
             align-items: center;
             justify-content: center;
           }
-          .nav-auth-user { padding: 0 8px; }
+          /* A block box (not inline-flex) so text-overflow: ellipsis applies. */
+          .nav-auth-user { padding: 0 8px; display: block; line-height: 44px; }
         }
 
         /* Landscape phone (~375px tall): a 56px sticky bar is 15% of the screen. Slim it and let it

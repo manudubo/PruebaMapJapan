@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 // Phone specs (mobile-*.spec.ts) run only in the `mobile*` projects below: they set their own
 // viewports and assume touch input, so running them on the desktop projects would be meaningless.
 const MOBILE_SPECS = '**/mobile-*.spec.ts';
+// Layout specs that run on the desktop projects (plain viewports) AND on the phone projects (touch).
+const PHONE_AND_DESKTOP_SPECS = ['**/long-identity.spec.ts', '**/editor-no-overflow.spec.ts'];
 
 // Specs the desktop WebKit project runs (E2E-03): sign-in/redirect and create-trip flows plus the
 // session lifecycle, all hermetic (mocked Keycloak + API, no real IdP). Passkeys stay on Chromium
@@ -13,6 +15,7 @@ const WEBKIT_SPECS = [
   '**/session-lifecycle.spec.ts',
   '**/trip-create-validation.spec.ts',
   '**/trips.spec.ts',
+  ...PHONE_AND_DESKTOP_SPECS,
 ];
 
 // Engine for the iPhone project. The device descriptor (viewport, DPR, touch, user agent) is the
@@ -69,19 +72,19 @@ export default defineConfig({
     {
       // iPhone 13 descriptor on the real WebKit engine (CI job `e2e-webkit`): phone layout + touch.
       name: 'mobile-webkit',
-      testMatch: ['**/mobile-layout.spec.ts', '**/mobile-touch.spec.ts'],
+      testMatch: ['**/mobile-layout.spec.ts', '**/mobile-touch.spec.ts', ...PHONE_AND_DESKTOP_SPECS],
       use: { ...devices['iPhone 13'], defaultBrowserType: 'webkit', browserName: 'webkit' },
     },
     {
       // iPhone 13 (390x664 @3x, touch, mobile UA) - see MOBILE_ENGINE for the engine actually used.
       name: 'mobile',
-      testMatch: [MOBILE_SPECS],
+      testMatch: [MOBILE_SPECS, ...PHONE_AND_DESKTOP_SPECS],
       use: { ...devices['iPhone 13'], defaultBrowserType: MOBILE_ENGINE, browserName: MOBILE_ENGINE },
     },
     {
       // Pixel 7 on Chromium: the native Android Chrome engine (touch, 412x839 @2.6x, mobile UA).
       name: 'mobile-android',
-      testMatch: [MOBILE_SPECS],
+      testMatch: [MOBILE_SPECS, ...PHONE_AND_DESKTOP_SPECS],
       use: { ...devices['Pixel 7'] },
     },
     {
