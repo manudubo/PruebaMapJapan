@@ -306,7 +306,7 @@ Other commit of the piece: 5ffc6e8 (design doc, operator notes, screenshots).
 
 ### PR #32, Phase 34 (residual items)
 
-Merge hash: `<merge hash>`. Commits are on the integration branch; the agents' worktree merge commits are not listed. `tf/` = `terraform/keycloak/tests/`, `ss/` = `deploy/selfhost/tests/`, `fe/` = `frontend/tests/`. Sandbox-validated only; nothing is deployed.
+Merge hash: `6004ef6`. Commits are on the integration branch; the agents' worktree merge commits are not listed. `tf/` = `terraform/keycloak/tests/`, `ss/` = `deploy/selfhost/tests/`, `fe/` = `frontend/tests/`. Sandbox-validated only; nothing is deployed.
 
 | ID | Status | Phase | Key commits | Tests | Summary |
 |----|--------|-------|-------------|-------|---------|
@@ -332,7 +332,7 @@ Merge hash: `abdbfe5`. Sandbox-validated; nothing deployed.
 
 ### PR #35, Phase 36 (Phase 35 follow-ups)
 
-Merge hash: `<merge hash>`. Sandbox-validated; nothing deployed.
+Merge hash: `51604a4`. Sandbox-validated; nothing deployed.
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
