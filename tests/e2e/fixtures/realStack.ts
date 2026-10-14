@@ -12,7 +12,8 @@ import crypto from 'node:crypto';
  *   KEYCLOAK_URL, KEYCLOAK_REALM        the realm japan-trip
  *   E2E_API_URL                         the backend origin (REQUIRE_VERIFIED_EMAIL=true)
  *   E2E_APP_ORIGIN                      origin registered as redirect URI of japan-trip-frontend
- *                                       (default http://localhost:5173; the app need not be served)
+ *                                       (default http://localhost:5173; the app need not be served, and
+ *                                       when it is, only the inert silent-check-sso.html is loaded)
  *   KC_MASTER_ADMIN_PASSWORD_FILE       master admin password of the throwaway Keycloak
  *   CI_KEYCLOAK=1 / CI_BACKEND=1        missing preconditions FAIL instead of fixme
  */
@@ -21,7 +22,9 @@ export const KEYCLOAK_URL = process.env.KEYCLOAK_URL ?? 'http://localhost:8080';
 export const REALM = process.env.KEYCLOAK_REALM ?? 'japan-trip';
 export const API_URL = process.env.E2E_API_URL ?? '';
 export const APP_ORIGIN = process.env.E2E_APP_ORIGIN ?? 'http://localhost:5173';
-export const REDIRECT_URI = `${APP_ORIGIN}/PruebaMapJapan/dashboard.html`;
+// A registered redirect page that runs no app code (it only forwards the fragment to its parent):
+// the preview server of CI serves it, and nothing calls the API behind the test's back.
+export const REDIRECT_URI = `${APP_ORIGIN}/PruebaMapJapan/silent-check-sso.html`;
 export const LOGOUT_REDIRECT_URI = `${APP_ORIGIN}/PruebaMapJapan/index.html`;
 export const CLIENT_ID = 'japan-trip-frontend';
 export const REQUIRE_KC = process.env.CI_KEYCLOAK === '1';
@@ -92,7 +95,7 @@ export interface RealSession {
  * Sign `username` in through Keycloak's browser flow (username, then password) in a fresh browser
  * context, exchange the code (PKCE) and return the real tokens. The context keeps the SSO cookies,
  * so `context.request` can later play the silent `prompt=none` iframe and the logout redirect.
- * The redirect target is only observed, never served.
+ * The redirect target is the inert silent-check-sso.html (see REDIRECT_URI).
  */
 export async function signIn(browser: Browser, username: string, password: string): Promise<RealSession> {
   const context = await browser.newContext();
@@ -103,7 +106,6 @@ export async function signIn(browser: Browser, username: string, password: strin
   page.on('request', (r) => {
     if (r.url().startsWith(REDIRECT_URI)) landed = r.url();
   });
-  await page.route(`${REDIRECT_URI}**`, (route) => route.abort());
   // The code is read from the query string: Playwright does not report request fragments.
   await page.goto(authorizeUrl({ challenge, nonce, responseMode: 'query' }));
   await page.locator('input[name="username"]').fill(username);

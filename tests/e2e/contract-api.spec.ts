@@ -79,7 +79,7 @@ test.describe('Backend contract (what the API fakes encode)', () => {
     await expectError(await request.get(api('/trips')), 'unauthorizedMissing');
     await expectError(await request.get(api('/trips'), { headers: { Authorization: 'Basic abc' } }), 'unauthorizedMissing');
     await expectError(await request.get(api('/trips'), { headers: { Authorization: 'Bearer abc.def.ghi' } }), 'unauthorizedInvalid');
-    await expectError(await request.post(api('/trips'), { data: { name: 'x' } }), 'unauthorizedMissing');
+    await expectError(await request.patch(api('/users/me'), { data: { name: 'x' } }), 'unauthorizedMissing');
     // Public endpoints and health never ask for a token.
     expect((await request.get(api('/health'))).status()).toBe(200);
   });
