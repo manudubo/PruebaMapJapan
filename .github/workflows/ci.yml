@@ -17,14 +17,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: shellcheck terraform/keycloak/import.sh terraform/keycloak/tests/import.test.sh scripts/ci/keycloak-flow.sh
+      - run: shellcheck terraform/keycloak/import.sh terraform/keycloak/tests/import.test.sh scripts/ci/*.sh
       - run: bash terraform/keycloak/tests/import.test.sh
+      # Retry helper used for every CI image pull (registry rate limits), against a stub docker.
+      - run: bash scripts/ci/docker-pull-retry.test.sh
       # Self-hosting kit (docs/SELF-HOSTING.md): lint, then unit tests with a
       # stub tailscale, `docker compose config` per mode and Caddyfile parsing.
       - run: shellcheck -x deploy/selfhost/scripts/*.sh deploy/selfhost/scripts/lib/*.sh deploy/selfhost/tests/*.sh deploy/selfhost/postgres/init/*.sh
+      # The Caddy image is restored from a docker-save tarball when cached (scripts/ci/docker-pull-retry.sh).
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/docker-images
+          key: docker-images-${{ runner.os }}-${{ hashFiles('deploy/selfhost/tests/scripts.test.sh') }}
       - run: bash deploy/selfhost/tests/scripts.test.sh
         env:
           CADDY_VALIDATE: '1'
+          DOCKER_IMAGE_CACHE_DIR: ${{ runner.temp }}/docker-images
       # Open sign-up: purge of never-verified accounts, stub Keycloak and database.
       - run: bash deploy/selfhost/tests/purge-unverified.test.sh
 

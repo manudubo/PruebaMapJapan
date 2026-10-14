@@ -72,9 +72,13 @@ cmd_start() {
   printf 'KC_BOOTSTRAP_ADMIN_USERNAME=admin\nKC_BOOTSTRAP_ADMIN_PASSWORD=%s\n' "$admin_pass" > "$KC_WORK/kc.env"
   printf '%s' "$admin_pass" > "$KC_WORK/admin-pass"
 
+  # Pull first, with retries (registry rate limits); `docker run --pull never` below then
+  # never pulls on its own.
+  "$REPO/scripts/ci/docker-pull-retry.sh" "$KC_IMAGE" "$MAILPIT_IMAGE" || die "could not pull the Keycloak / Mailpit images"
+
   # Host networking: same command works on the Actions runner and in a sandbox whose
   # dockerd runs with --iptables=false (no published ports).
-  docker run -d --name "$KC_CONTAINER" --network host \
+  docker run -d --pull never --name "$KC_CONTAINER" --network host \
     --env-file "$KC_WORK/kc.env" \
     -e KC_HTTP_PORT="$KC_PORT" \
     -e KC_HTTP_MANAGEMENT_PORT="$KC_MGMT_PORT" \
@@ -84,7 +88,7 @@ cmd_start() {
     "$KC_IMAGE" start-dev >/dev/null
 
   # SMTP sink for the realm (registration, recovery and reset mail); loopback only.
-  docker run -d --name "$MAILPIT_CONTAINER" --network host \
+  docker run -d --pull never --name "$MAILPIT_CONTAINER" --network host \
     -e MP_SMTP_BIND_ADDR="127.0.0.1:${MAILPIT_SMTP_PORT}" \
     -e MP_UI_BIND_ADDR="127.0.0.1:${MAILPIT_HTTP_PORT}" \
     "$MAILPIT_IMAGE" >/dev/null
