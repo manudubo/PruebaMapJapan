@@ -353,7 +353,7 @@ Merge hash: `b3b4c72`. Sandbox-validated; the real-stack spec ran against hand-b
 
 ### PR #37, Phase 37 (fake-vs-real contract tests)
 
-Merge hash: `<merge hash>`. Contract specs ran green against a hand-built real stack; the new `keycloak-flow.yml` step has not run on Actions at the time of writing.
+Merge hash: `fba8140`. Contract specs ran green against a hand-built real stack; the new `keycloak-flow.yml` step has not run on Actions at the time of writing.
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
