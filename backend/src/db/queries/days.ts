@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { Db } from '../index';
+import { withConcurrencyRetry } from '../retry';
 import { days } from '../schema';
 
 // ---------------------------------------------------------------------------
@@ -58,16 +59,18 @@ export async function createDay(
   destinationId: number,
   data: CreateDayData,
 ): Promise<Day> {
-  const [created] = await db
-    .insert(days)
-    .values({
-      destination_id: destinationId,
-      date: data.date,
-      label: data.label ?? null,
-      color_hex: data.color_hex ?? null,
-      order_index: data.order_index ?? 0,
-    })
-    .returning();
+  const [created] = await withConcurrencyRetry('createDay', () =>
+    db
+      .insert(days)
+      .values({
+        destination_id: destinationId,
+        date: data.date,
+        label: data.label ?? null,
+        color_hex: data.color_hex ?? null,
+        order_index: data.order_index ?? 0,
+      })
+      .returning(),
+  );
 
   if (!created) throw new Error('createDay: insert returned no rows');
   return created;
@@ -83,11 +86,9 @@ export async function updateDay(
   dayId: number,
   data: UpdateDayData,
 ): Promise<Day | undefined> {
-  const [updated] = await db
-    .update(days)
-    .set(data)
-    .where(eq(days.id, dayId))
-    .returning();
+  const [updated] = await withConcurrencyRetry('updateDay', () =>
+    db.update(days).set(data).where(eq(days.id, dayId)).returning(),
+  );
 
   return updated;
 }
@@ -96,5 +97,7 @@ export async function updateDay(
  * Delete a day (cascades to activities).
  */
 export async function deleteDay(db: Db, dayId: number): Promise<void> {
-  await db.delete(days).where(eq(days.id, dayId));
+  await withConcurrencyRetry('deleteDay', async () => {
+    await db.delete(days).where(eq(days.id, dayId));
+  });
 }

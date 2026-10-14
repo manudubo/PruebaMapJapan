@@ -166,7 +166,10 @@ describe('BIZ-07 rules: model vs database under random writes', () => {
     // The sequence must exercise both outcomes to mean anything.
     expect(seen.ok).toBeGreaterThan(50);
     expect(seen.rejected).toBeGreaterThan(30);
-  });
+    // 250 sequential HTTP round trips (~4-9 s on an idle machine, the first
+    // seed being the slowest as it also pays JIT warm-up) overran the default
+    // 15 s budget on a loaded CI runner: a timeout, not a model or DB error.
+  }, 90_000);
 });
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import { eq, asc } from 'drizzle-orm';
 import type { Db } from '../index';
+import { withConcurrencyRetry } from '../retry';
 import { destinations, hotels, days, activities } from '../schema';
 
 // ---------------------------------------------------------------------------
@@ -57,20 +58,22 @@ export async function createDestination(
   tripId: number,
   data: CreateDestinationData,
 ): Promise<Destination> {
-  const [created] = await db
-    .insert(destinations)
-    .values({
-      trip_id: tripId,
-      city_name: data.city_name,
-      country: data.country,
-      start_date: data.start_date ?? null,
-      end_date: data.end_date ?? null,
-      lat: data.lat ?? null,
-      lng: data.lng ?? null,
-      zoom_level: data.zoom_level ?? 12,
-      order_index: data.order_index ?? 0,
-    })
-    .returning();
+  const [created] = await withConcurrencyRetry('createDestination', () =>
+    db
+      .insert(destinations)
+      .values({
+        trip_id: tripId,
+        city_name: data.city_name,
+        country: data.country,
+        start_date: data.start_date ?? null,
+        end_date: data.end_date ?? null,
+        lat: data.lat ?? null,
+        lng: data.lng ?? null,
+        zoom_level: data.zoom_level ?? 12,
+        order_index: data.order_index ?? 0,
+      })
+      .returning(),
+  );
 
   if (!created) throw new Error('createDestination: insert returned no rows');
   return created;
@@ -86,11 +89,9 @@ export async function updateDestination(
   destId: number,
   data: UpdateDestinationData,
 ): Promise<Destination | undefined> {
-  const [updated] = await db
-    .update(destinations)
-    .set(data)
-    .where(eq(destinations.id, destId))
-    .returning();
+  const [updated] = await withConcurrencyRetry('updateDestination', () =>
+    db.update(destinations).set(data).where(eq(destinations.id, destId)).returning(),
+  );
 
   return updated;
 }
@@ -99,7 +100,9 @@ export async function updateDestination(
  * Delete a destination (cascades to hotels, days, and activities).
  */
 export async function deleteDestination(db: Db, destId: number): Promise<void> {
-  await db.delete(destinations).where(eq(destinations.id, destId));
+  await withConcurrencyRetry('deleteDestination', async () => {
+    await db.delete(destinations).where(eq(destinations.id, destId));
+  });
 }
 
 /**
@@ -146,11 +149,13 @@ export async function upsertHotel(
     check_out_date: data.check_out_date ?? null,
     url: data.url ?? null,
   };
-  const [row] = await db
-    .insert(hotels)
-    .values({ destination_id: destinationId, ...fields })
-    .onConflictDoUpdate({ target: hotels.destination_id, set: fields })
-    .returning();
+  const [row] = await withConcurrencyRetry('upsertHotel', () =>
+    db
+      .insert(hotels)
+      .values({ destination_id: destinationId, ...fields })
+      .onConflictDoUpdate({ target: hotels.destination_id, set: fields })
+      .returning(),
+  );
 
   if (!row) throw new Error('upsertHotel: upsert returned no rows');
   return row;
@@ -160,5 +165,7 @@ export async function upsertHotel(
  * Delete the hotel for a destination, if it exists.
  */
 export async function deleteHotel(db: Db, destinationId: number): Promise<void> {
-  await db.delete(hotels).where(eq(hotels.destination_id, destinationId));
+  await withConcurrencyRetry('deleteHotel', async () => {
+    await db.delete(hotels).where(eq(hotels.destination_id, destinationId));
+  });
 }

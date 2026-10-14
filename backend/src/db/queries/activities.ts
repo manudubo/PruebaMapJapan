@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../index';
+import { withConcurrencyRetry } from '../retry';
 import { activities } from '../schema';
 
 // ---------------------------------------------------------------------------
@@ -48,21 +49,23 @@ export async function createActivity(
   dayId: number,
   data: CreateActivityData,
 ): Promise<Activity> {
-  const [created] = await db
-    .insert(activities)
-    .values({
-      day_id: dayId,
-      name: data.name,
-      time: data.time ?? null,
-      lat: data.lat ?? null,
-      lng: data.lng ?? null,
-      notes: data.notes ?? null,
-      is_optional: data.is_optional ?? false,
-      is_generic: data.is_generic ?? false,
-      maps_url: data.maps_url ?? null,
-      order_index: data.order_index ?? 0,
-    })
-    .returning();
+  const [created] = await withConcurrencyRetry('createActivity', () =>
+    db
+      .insert(activities)
+      .values({
+        day_id: dayId,
+        name: data.name,
+        time: data.time ?? null,
+        lat: data.lat ?? null,
+        lng: data.lng ?? null,
+        notes: data.notes ?? null,
+        is_optional: data.is_optional ?? false,
+        is_generic: data.is_generic ?? false,
+        maps_url: data.maps_url ?? null,
+        order_index: data.order_index ?? 0,
+      })
+      .returning(),
+  );
 
   if (!created) throw new Error('createActivity: insert returned no rows');
   return created;
@@ -78,11 +81,9 @@ export async function updateActivity(
   actId: number,
   data: UpdateActivityData,
 ): Promise<Activity | undefined> {
-  const [updated] = await db
-    .update(activities)
-    .set(data)
-    .where(eq(activities.id, actId))
-    .returning();
+  const [updated] = await withConcurrencyRetry('updateActivity', () =>
+    db.update(activities).set(data).where(eq(activities.id, actId)).returning(),
+  );
 
   return updated;
 }
@@ -91,7 +92,9 @@ export async function updateActivity(
  * Delete an activity by id.
  */
 export async function deleteActivity(db: Db, actId: number): Promise<void> {
-  await db.delete(activities).where(eq(activities.id, actId));
+  await withConcurrencyRetry('deleteActivity', async () => {
+    await db.delete(activities).where(eq(activities.id, actId));
+  });
 }
 
 /** Thrown when a reorder request does not list the day's activities exactly once. */
@@ -143,18 +146,15 @@ export async function reorderActivities(
     sql` `,
   );
 
-  const updated = await db
-    .update(activities)
-    .set({
-      order_index: sql`CASE ${caseWhen} ELSE ${activities.order_index} END`,
-    })
-    .where(
-      and(
-        eq(activities.day_id, dayId),
-        inArray(activities.id, orderedIds),
-      ),
-    )
-    .returning();
+  const updated = await withConcurrencyRetry('reorderActivities', () =>
+    db
+      .update(activities)
+      .set({
+        order_index: sql`CASE ${caseWhen} ELSE ${activities.order_index} END`,
+      })
+      .where(and(eq(activities.day_id, dayId), inArray(activities.id, orderedIds)))
+      .returning(),
+  );
 
   // Return in the requested order.
   const byId = new Map((updated as Activity[]).map((a) => [a.id, a]));
