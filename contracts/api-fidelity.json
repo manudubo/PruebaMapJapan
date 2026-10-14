@@ -35,6 +35,11 @@
       "status": 404,
       "body": { "success": false, "error": "Hotel not found", "code": "hotel_not_found" }
     },
+    "internal": {
+      "_note": "Not reproducible against a healthy stack; pinned by backend/src/middleware/errors.test.ts only. Used by the fakes for failWith 500 / failWrites.",
+      "status": 500,
+      "body": { "success": false, "error": "Internal server error", "code": "internal_error" }
+    },
     "rateLimited": {
       "status": 429,
       "body": { "success": false, "error": "rate_limited" },

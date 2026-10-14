@@ -87,7 +87,7 @@ test.describe('The journey: create -> cities -> days -> places -> preview -> sha
     await expect(page.locator('#share-stats')).toContainText('2 destinations');
     await expect(page.locator('#share-stats')).toContainText('2 places');
     await page.locator('#trip-public').check();
-    await expect(page.locator('#public-link')).toHaveValue(/trip\.html\?slug=slug-\d+/);
+    await expect(page.locator('#public-link')).toHaveValue(/trip\.html\?slug=[0-9a-f-]{36}/);
 
     await saved(page);
     await expect(page.locator('#save-status .save-text')).toHaveText('Saved');

@@ -4,6 +4,7 @@ import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './mockKeycloak';
 import { stubMapThirdParty } from './mockThirdParty';
 import { mockAccountCredentials, mockAuthFlows, WEBAUTHN_SUPPORTED } from './mockAuthFlows';
 import { mockTripStore, emptyTrip } from './mockTripStore';
+import { activityRow, dayRow, destinationRow, hotelRow } from './apiRows';
 import { japanTrip, longNamesTrip, routeOwnerTrip } from './mockTripView';
 import { mockOpenMeteo, type MeteoBehaviour } from './mockOpenMeteo';
 
@@ -37,23 +38,29 @@ export const mobileTrip = () => ({
   name: 'Japan 2026',
   destinations: [
     {
-      id: 11, trip_id: 1, city_name: 'Tokyo', country: 'Japan', start_date: '2026-02-22', end_date: '2026-02-26',
-      lat: 35.6768, lng: 139.7638, zoom_level: 12, order_index: 0,
-      hotel: { id: 21, name: 'Hotel Gracery Shinjuku', url: null, lat: 35.6954, lng: 139.7017, check_in_date: '2026-02-22', check_out_date: '2026-02-26' },
+      ...destinationRow({
+        id: 11, trip_id: 1, city_name: 'Tokyo', country: 'Japan', start_date: '2026-02-22', end_date: '2026-02-26',
+        lat: 35.6768, lng: 139.7638, zoom_level: 12, order_index: 0,
+      }),
+      hotel: hotelRow({ id: 21, destination_id: 11, name: 'Hotel Gracery Shinjuku', lat: 35.6954, lng: 139.7017, check_in_date: '2026-02-22', check_out_date: '2026-02-26' }),
       days: [
         {
-          id: 31, date: '2026-02-23', label: 'Day 2', color_hex: '#ff3b30', order_index: 0,
+          ...dayRow({ id: 31, destination_id: 11, date: '2026-02-23', label: 'Day 2', color_hex: '#ff3b30', order_index: 0 }),
           activities: [
-            { id: 41, name: 'Senso-ji', lat: 35.7148, lng: 139.7967, notes: 'Go early', time: '09:00', is_optional: false, is_generic: false, maps_url: null, order_index: 0 },
-            { id: 42, name: 'teamLab Planets with a rather long name that wraps', lat: 35.6491, lng: 139.7898, notes: null, time: null, is_optional: true, is_generic: false, maps_url: null, order_index: 1 },
-            { id: 43, name: 'Ramen somewhere', lat: null, lng: null, notes: null, time: null, is_optional: false, is_generic: true, maps_url: null, order_index: 2 },
+            activityRow({ id: 41, day_id: 31, name: 'Senso-ji', lat: 35.7148, lng: 139.7967, notes: 'Go early', time: '09:00', order_index: 0 }),
+            activityRow({ id: 42, day_id: 31, name: 'teamLab Planets with a rather long name that wraps', lat: 35.6491, lng: 139.7898, is_optional: true, order_index: 1 }),
+            activityRow({ id: 43, day_id: 31, name: 'Ramen somewhere', is_generic: true, order_index: 2 }),
           ],
         },
       ],
     },
     {
-      id: 12, trip_id: 1, city_name: 'Kyoto', country: 'Japan', start_date: '2026-02-26', end_date: '2026-03-02',
-      lat: 35.0116, lng: 135.7681, zoom_level: 12, order_index: 1, hotel: null, days: [],
+      ...destinationRow({
+        id: 12, trip_id: 1, city_name: 'Kyoto', country: 'Japan', start_date: '2026-02-26', end_date: '2026-03-02',
+        lat: 35.0116, lng: 135.7681, zoom_level: 12, order_index: 1,
+      }),
+      hotel: null,
+      days: [],
     },
   ],
 });

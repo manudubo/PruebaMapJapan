@@ -1,5 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { mockUserApiResponse } from './mockTrip';
+import { apiContract, apiError, validationFailure } from './contracts';
+import { activityRow, dayRow, destinationRow, hotelRow, slugFor, tripDetail, tripRow } from './apiRows';
 
 /**
  * Stateful in-memory backend for the trip editor: what the editor writes is what
@@ -53,11 +55,16 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
   let geocodeCount = 0;
   let failures: Array<{ status: number | 'abort'; left: number; match?: RegExp }> = [];
   let always: { status: number | 'abort'; match?: RegExp } | null = null;
+  let meServed = false;
 
   const sorted = <T extends { order_index: number }>(a: T[]): T[] => a.sort((x, y) => x.order_index - y.order_index);
 
   function find(tripId: number): Trip | undefined { return trips.find((t) => t.id === tripId); }
 
+  /**
+   * A trip as GET /trips/:id sends it. Seeds written by hand in a spec (numeric coordinates, missing
+   * columns) go through the row builders, so the app always sees the backend's shape (apiRows.ts).
+   */
   function view(t: Trip): Trip {
     const c = JSON.parse(JSON.stringify(t)) as Trip;
     sorted(c.destinations);
@@ -65,7 +72,17 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       sorted(d.days);
       for (const day of d.days) sorted(day.activities);
     }
-    return c;
+    return {
+      ...tripRow({ ...c }),
+      destinations: c.destinations.map((d) => ({
+        ...destinationRow({ ...d }),
+        hotel: d.hotel ? hotelRow({ destination_id: d.id, ...d.hotel }) : null,
+        days: d.days.map((day) => ({
+          ...dayRow({ destination_id: d.id, ...day }),
+          activities: day.activities.map((a) => activityRow({ day_id: day.id, ...a })),
+        })),
+      })),
+    } as unknown as Trip;
   }
 
   await page.route('**/api/**', async (route: Route) => {
@@ -79,7 +96,12 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     calls.push({ method, path, body });
 
     if (method === 'OPTIONS') return route.fulfill({ status: 204 });
-    if (path === '/users/me') return route.fulfill(json(200, { success: true, data: (mockUserApiResponse as { data: unknown }).data }));
+    if (path === '/users/me') {
+      // The first call of an account provisions its row (201), like the backend.
+      const status = method === 'GET' && !meServed ? apiContract.statuses['meFirstCall']! : apiContract.statuses['me']!;
+      if (method === 'GET') meServed = true;
+      return route.fulfill(json(status, { success: true, data: (mockUserApiResponse as { data: unknown }).data }));
+    }
 
     if (path === '/geocode') {
       geocodeCount += 1;
@@ -97,15 +119,22 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       if (forced) {
         if (fail) fail.left -= 1;
         if (forced.status === 'abort') return route.abort('failed');
-        return route.fulfill(json(forced.status, forced.status === 422
-          ? { success: false, error: 'validation', issues: [{ path: 'name', message: 'Rejected by the mock' }] }
-          : { success: false, error: 'mock_failure' }));
+        if (forced.status === 422) return route.fulfill(validationFailure([{ path: 'name', message: 'Rejected by the mock' }]));
+        if (forced.status === 500) return route.fulfill(apiError('internal'));
+        if (forced.status === 429) return route.fulfill({ ...apiError('rateLimited', { retryAfter: 30 }), headers: { 'retry-after': '30' } });
+        return route.fulfill(json(forced.status, { success: false, error: 'mock_failure' }));
       }
       if (options.writeDelayMs) await new Promise((r) => setTimeout(r, options.writeDelayMs));
     }
 
     const ok = (data: unknown, status = 200) => route.fulfill(json(status, { success: true, data }));
-    const notFound = () => route.fulfill(json(404, { success: false, error: 'not_found' }));
+    const notFound = (what = 'Not found') => route.fulfill(json(404, { success: false, error: what }));
+    const deleted = (kind: keyof typeof apiContract.deleteMessages) => route.fulfill(json(apiContract.statuses['delete']!, { success: true, message: apiContract.deleteMessages[kind] }));
+    const bare = (row: object, ...children: string[]): Record<string, unknown> => {
+      const copy: Record<string, unknown> = { ...row };
+      for (const c of children) delete copy[c];
+      return copy;
+    };
     const parts = path.split('/').filter(Boolean); // trips, id, destinations, id, days, id, activities, id
 
     if (parts[0] !== 'trips') return route.fulfill(json(200, { success: true, data: [] }));
@@ -114,69 +143,70 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       if (method === 'GET') return ok(trips.map(view));
       if (method === 'POST') {
         const name = body['name'];
-        if (typeof name !== 'string' || !name.trim() || name.length > 255) return route.fulfill(json(422, { success: false, error: 'validation', issues: [{ path: 'name', message: 'name is required' }] }));
-        const t: Trip = { id: nextId++, user_id: 1, name, description: null, start_date: null, end_date: null, cover_image_url: null, is_public: false, public_slug: null, ...body, destinations: [] } as Trip;
+        if (typeof name !== 'string' || !name.trim() || name.length > 255) return route.fulfill(validationFailure([{ path: 'name', message: 'String must contain at least 1 character(s)' }]));
+        const id = nextId++;
+        const t = { ...tripRow({ id, ...body }), destinations: [] } as unknown as Trip;
         trips.push(t);
-        return ok(view(t), 201);
+        return ok(bare(view(t), 'destinations'), 201);
       }
     }
 
     const trip = find(Number(parts[1]));
-    if (!trip) return notFound();
+    if (!trip) return route.fulfill(apiError('tripNotFound'));
     if (parts.length === 2) {
       if (method === 'GET') return ok(view(trip));
       if (method === 'PATCH') {
         Object.assign(trip, body);
-        if (trip.is_public && !trip.public_slug) trip.public_slug = `slug-${trip.id}`;
-        return ok(view(trip));
+        if (trip.is_public && !trip.public_slug) trip.public_slug = slugFor(trip.id);
+        return ok(bare(view(trip), 'destinations'));
       }
-      if (method === 'DELETE') { trips.splice(trips.indexOf(trip), 1); return route.fulfill({ status: 204 }); }
+      if (method === 'DELETE') { trips.splice(trips.indexOf(trip), 1); return deleted('trip'); }
     }
 
     if (parts[2] === 'destinations') {
       if (parts.length === 3 && method === 'POST') {
-        const d: Dest = { id: nextId++, trip_id: trip.id, zoom_level: 12, order_index: 0, ...body, days: [], hotel: null } as Dest;
+        const d: Dest = { ...destinationRow({ id: nextId++, trip_id: trip.id, ...body }), days: [], hotel: null } as unknown as Dest;
         trip.destinations.push(d);
-        return ok({ ...d, days: undefined }, 201);
+        return ok(bare(d, 'days', 'hotel'), 201);
       }
       const dest = trip.destinations.find((d) => d.id === Number(parts[3]));
-      if (!dest) return notFound();
+      if (!dest) return notFound('Destination not found');
       if (parts.length === 4) {
-        if (method === 'PATCH') { Object.assign(dest, body); return ok(dest); }
-        if (method === 'DELETE') { trip.destinations.splice(trip.destinations.indexOf(dest), 1); return route.fulfill({ status: 204 }); }
+        if (method === 'PATCH') { Object.assign(dest, body); return ok(destinationRow(bare(dest, 'days', 'hotel'))); }
+        if (method === 'DELETE') { trip.destinations.splice(trip.destinations.indexOf(dest), 1); return deleted('destination'); }
       }
       if (parts[4] === 'hotel') {
-        if (method === 'PUT') { dest.hotel = { id: dest.hotel?.id ?? nextId++, ...body }; return ok(dest.hotel); }
-        if (method === 'DELETE') { dest.hotel = null; return route.fulfill({ status: 204 }); }
-        if (method === 'GET') return dest.hotel ? ok(dest.hotel) : route.fulfill(json(404, { success: false, code: 'hotel_not_found' }));
+        if (method === 'PUT') { dest.hotel = hotelRow({ ...(dest.hotel ?? {}), id: dest.hotel?.id ?? nextId++, destination_id: dest.id, ...body }) as unknown as Dest['hotel']; return ok(dest.hotel); }
+        if (method === 'DELETE') { dest.hotel = null; return deleted('hotel'); }
+        if (method === 'GET') return dest.hotel ? ok(dest.hotel) : route.fulfill(apiError('hotelNotFound'));
       }
       if (parts[4] === 'days') {
         if (parts.length === 5 && method === 'POST') {
-          const day: Day = { id: nextId++, order_index: 0, label: null, color_hex: null, ...body, activities: [] } as Day;
+          const day: Day = { ...dayRow({ id: nextId++, destination_id: dest.id, ...body }), activities: [] } as unknown as Day;
           dest.days.push(day);
-          return ok({ ...day, activities: undefined }, 201);
+          return ok(bare(day, 'activities'), 201);
         }
         const day = dest.days.find((d) => d.id === Number(parts[5]));
-        if (!day) return notFound();
+        if (!day) return notFound('Day not found');
         if (parts.length === 6) {
-          if (method === 'PATCH') { Object.assign(day, body); return ok(day); }
-          if (method === 'DELETE') { dest.days.splice(dest.days.indexOf(day), 1); return route.fulfill({ status: 204 }); }
+          if (method === 'PATCH') { Object.assign(day, body); return ok(dayRow(bare(day, 'activities'))); }
+          if (method === 'DELETE') { dest.days.splice(dest.days.indexOf(day), 1); return deleted('day'); }
         }
         if (parts[6] === 'activities') {
           if (parts.length === 7 && method === 'POST') {
-            const a: Activity = { id: nextId++, order_index: 0, notes: null, time: null, maps_url: null, is_optional: false, is_generic: false, lat: null, lng: null, ...body } as Activity;
+            const a = activityRow({ id: nextId++, day_id: day.id, ...body }) as unknown as Activity;
             day.activities.push(a);
             return ok(a, 201);
           }
           if (parts[7] === 'reorder' && method === 'POST') {
             const ids = (body['ordered_ids'] as number[]) ?? [];
             ids.forEach((id, i) => { const a = day.activities.find((x) => x.id === id); if (a) a.order_index = i; });
-            return ok(sorted(day.activities.slice()));
+            return ok(sorted(day.activities.slice()).map((a) => activityRow({ ...a })));
           }
           const act = day.activities.find((a) => a.id === Number(parts[7]));
-          if (!act) return notFound();
-          if (method === 'PATCH') { Object.assign(act, body); return ok(act); }
-          if (method === 'DELETE') { day.activities.splice(day.activities.indexOf(act), 1); return route.fulfill({ status: 204 }); }
+          if (!act) return notFound('Activity not found');
+          if (method === 'PATCH') { Object.assign(act, body); return ok(activityRow({ ...act })); }
+          if (method === 'DELETE') { day.activities.splice(day.activities.indexOf(act), 1); return deleted('activity'); }
         }
       }
     }
@@ -194,7 +224,5 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
   };
 }
 
-export const emptyTrip = (over: Record<string, unknown> = {}) => ({
-  id: 1, user_id: 1, name: 'Japan 2026', description: null, start_date: '2026-02-22', end_date: '2026-03-02',
-  cover_image_url: null, is_public: false, public_slug: null, destinations: [], ...over,
-});
+export const emptyTrip = (over: Record<string, unknown> = {}) =>
+  tripDetail({ id: 1, name: 'Japan 2026', start_date: '2026-02-22', end_date: '2026-03-02', ...over });

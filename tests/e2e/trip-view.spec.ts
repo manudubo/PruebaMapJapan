@@ -259,7 +259,7 @@ test.describe('shared (public) trip', () => {
   test('loads without signing in: overview, shared chip, no owner controls, links keep the slug', async ({ page }) => {
     const auth: string[] = [];
     page.on('request', (r) => { const h = r.headers()['authorization']; if (h) auth.push(r.url()); });
-    await openShared(page, japanTrip(), 'trip.html?slug=a1b2c3d4-japan');
+    await openShared(page, japanTrip(), 'trip.html?slug=a1b2c3d4-1111-4222-8333-444455556666');
 
     await expect(page.locator('#trip-title')).toHaveText('Japan 2027');
     await expect(page.locator('#trip-chip')).toContainText('Shared trip');
@@ -268,23 +268,23 @@ test.describe('shared (public) trip', () => {
     await expect(page.locator('#trip-edit-link')).toBeHidden();
     await expect(page.locator('#copy-link-btn')).toBeHidden();
     await expect(page.locator('#trip-back')).toBeHidden();
-    await expect(cards(page).first()).toHaveAttribute('href', 'trip.html?slug=a1b2c3d4-japan&destIndex=0');
+    await expect(cards(page).first()).toHaveAttribute('href', 'trip.html?slug=a1b2c3d4-1111-4222-8333-444455556666&destIndex=0');
     expect(auth).toEqual([]);
 
     await cards(page).first().click();
     await expect(page.locator('#trip-title')).toHaveText('Tokyo');
-    await expect(page.locator('#trip-back')).toHaveAttribute('href', 'trip.html?slug=a1b2c3d4-japan');
+    await expect(page.locator('#trip-back')).toHaveAttribute('href', 'trip.html?slug=a1b2c3d4-1111-4222-8333-444455556666');
   });
 
   test('a slug that does not exist (or was un-shared) says so, with no retry', async ({ page }) => {
-    await openShared(page, null, 'trip.html?slug=gone', { status: 404 });
+    await openShared(page, null, 'trip.html?slug=00000000-0000-4000-8000-00000000dead', { status: 404 });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shared trip not available');
     await expect(page.locator('#trip-retry-btn')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', 'index.html');
   });
 
   test('a shared trip with an unplanned, empty trip shows the owner-not-added message', async ({ page }) => {
-    await openShared(page, { ...japanTrip(), destinations: [] }, 'trip.html?slug=a1b2c3d4-japan');
+    await openShared(page, { ...japanTrip(), destinations: [] }, 'trip.html?slug=a1b2c3d4-1111-4222-8333-444455556666');
     await expect(page.locator('#trip-empty')).toContainText('The owner has not added any cities');
     await expect(page.locator('#trip-empty a')).toHaveCount(0);
   });

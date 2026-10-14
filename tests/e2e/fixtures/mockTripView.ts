@@ -1,8 +1,11 @@
 import type { Page } from '@playwright/test';
+import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripDetail, type ActivityRow } from './apiRows';
+import { apiError } from './contracts';
 
 /**
  * Trip builders and API overrides for the "view a saved trip" specs (trip.html, dashboard cards).
- * Shapes mirror the API (ApiTrip): NUMERIC coordinates may be strings, unset ones are null.
+ * Shapes mirror the API exactly (apiRows.ts, contracts/api-fidelity.json, fake-fidelity.spec.ts):
+ * every column present, NUMERIC coordinates as strings (pass numbers, they are converted), unset ones null.
  * Layer these on top of mockApi(): routes registered later win, `route.fallback()` hands the
  * rest back to it.
  */
@@ -21,8 +24,8 @@ export interface PlaceSeed {
 let nextId = 1000;
 const id = (): number => nextId++;
 
-export function place(seed: PlaceSeed): Record<string, unknown> {
-  return {
+export function place(seed: PlaceSeed): ActivityRow {
+  return activityRow({
     id: id(),
     name: seed.name,
     lat: seed.lat,
@@ -33,17 +36,14 @@ export function place(seed: PlaceSeed): Record<string, unknown> {
     maps_url: seed.mapsUrl ?? null,
     order_index: 0,
     time: seed.time ?? null,
-  };
+  });
 }
 
 export function day(date: string, label: string | null, color: string | null, places: PlaceSeed[], order = 0) {
+  const dayId = id();
   return {
-    id: id(),
-    date,
-    label,
-    color_hex: color,
-    order_index: order,
-    activities: places.map((p, i) => ({ ...place(p), order_index: i })),
+    ...dayRow({ id: dayId, date, label, color_hex: color, order_index: order }),
+    activities: places.map((p, i) => ({ ...place(p), order_index: i, day_id: dayId })),
   };
 }
 
@@ -59,37 +59,32 @@ export interface CitySeed {
 }
 
 export function city(seed: CitySeed, index = 0) {
+  const destId = id();
   return {
-    id: id(),
-    trip_id: 1,
-    city_name: seed.name,
-    country: 'Japan',
-    start_date: seed.start ?? null,
-    end_date: seed.end ?? null,
-    lat: seed.lat === undefined ? null : seed.lat,
-    lng: seed.lng === undefined ? null : seed.lng,
-    zoom_level: 12,
-    order_index: seed.order ?? index,
-    hotel: seed.hotel ? { id: id(), check_in_date: null, check_out_date: null, url: null, ...seed.hotel } : undefined,
-    days: seed.days ?? [],
+    ...destinationRow({
+      id: destId,
+      trip_id: 1,
+      city_name: seed.name,
+      country: 'Japan',
+      start_date: seed.start ?? null,
+      end_date: seed.end ?? null,
+      lat: seed.lat === undefined ? null : seed.lat,
+      lng: seed.lng === undefined ? null : seed.lng,
+      zoom_level: 12,
+      order_index: seed.order ?? index,
+    }),
+    // A destination without a hotel has `hotel: null` on the wire, never a missing key.
+    hotel: seed.hotel ? hotelRow({ id: id(), destination_id: destId, ...seed.hotel }) : null,
+    days: (seed.days ?? []).map((d) => ({ ...d, destination_id: destId })),
   };
 }
 
 export function trip(overrides: Record<string, unknown> = {}, cities: ReturnType<typeof city>[] = []) {
-  return {
-    id: 7,
-    user_id: 1,
-    name: 'Japan 2027',
-    description: null,
-    start_date: null,
-    end_date: null,
-    cover_image_url: null,
-    is_public: false,
-    public_slug: null,
-    destinations: cities,
-    ...overrides,
-  };
+  return tripDetail({ id: 7, name: 'Japan 2027', ...overrides }, cities);
 }
+
+/** public_slug of japanTrip(): a UUID like the real column (the backend refuses anything else with 400). */
+export const JAPAN_SLUG = 'a1b2c3d4-1111-4222-8333-444455556666';
 
 // ---------------------------------------------------------------------------
 // Ready-made trips
@@ -114,7 +109,7 @@ export function japanTrip(startOffset = 40): ReturnType<typeof trip> {
       start_date: s(0),
       end_date: s(13),
       is_public: true,
-      public_slug: 'a1b2c3d4-japan',
+      public_slug: JAPAN_SLUG,
     },
     [
       city({
@@ -287,14 +282,17 @@ export async function routePublicTrip(page: Page, body: unknown, options: TripRo
   return { hits: () => hits, setOptions: (o) => { current = o; } };
 }
 
-/** Answer GET /api/trips (the dashboard list). */
+/**
+ * Answer GET /api/trips (the dashboard list). Like the backend, the list carries bare trip rows: the
+ * destinations of the trips passed in are NOT sent (only GET /trips/:id returns the tree).
+ */
 export async function routeTripList(page: Page, body: unknown, options: TripRouteOptions = {}): Promise<{ hits: () => number; setOptions: (o: TripRouteOptions) => void }> {
   let current = options;
   let hits = 0;
   await page.route(/\/api\/trips(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     hits += 1;
-    return answer(route, body, current);
+    return answer(route, Array.isArray(body) ? body.map(asListRow) : body, current);
   });
   return { hits: () => hits, setOptions: (o) => { current = o; } };
 }
@@ -304,6 +302,8 @@ async function answer(route: import('@playwright/test').Route, body: unknown, o:
   if (o.abort) return route.abort('connectionrefused');
   if (o.gatewayError) return route.fulfill({ status: 502, contentType: 'text/html', body: '<html>Bad gateway</html>' });
   const status = o.status ?? 200;
-  if (status >= 400) return route.fulfill(json(status, { success: false, error: status === 404 ? 'not_found' : 'error' }));
+  if (status === 404) return route.fulfill(apiError('tripNotFound'));
+  if (status === 500) return route.fulfill(apiError('internal'));
+  if (status >= 400) return route.fulfill(json(status, { success: false, error: 'error' }));
   return route.fulfill(json(status, { success: true, data: body }));
 }

@@ -164,10 +164,10 @@ test.describe('deep link to an activity', () => {
     await mockApi(page);
     await stubMapThirdParty(page);
     await page.route('https://api.open-meteo.com/**', (route) => route.abort());
-    await routePublicTrip(page, { ...deepTrip, is_public: true, public_slug: 'deep-1' });
-    await page.goto(qs({ slug: 'deep-1', destIndex: '0', day: D2, activity: 'Museum' }));
+    await routePublicTrip(page, { ...deepTrip, is_public: true, public_slug: '00000000-0000-4000-8000-0000000000d1' });
+    await page.goto(qs({ slug: '00000000-0000-4000-8000-0000000000d1', destIndex: '0', day: D2, activity: 'Museum' }));
     await expectFocused(page, 'Museum', D2);
-    expect(searchParams(page)['slug']).toBe('deep-1');
+    expect(searchParams(page)['slug']).toBe('00000000-0000-4000-8000-0000000000d1');
     expect(errors).toEqual([]);
   });
 });

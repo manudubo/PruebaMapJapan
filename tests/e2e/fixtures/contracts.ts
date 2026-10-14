@@ -29,7 +29,7 @@ export type Skeleton = string | Skeleton[] | { [key: string]: Skeleton };
 export interface ApiContract {
   errors: Record<
     | 'unauthorizedMissing' | 'unauthorizedInvalid' | 'emailNotVerified' | 'validation' | 'tripNotFound'
-    | 'invalidTripId' | 'invalidSlug' | 'hotelNotFound' | 'rateLimited',
+    | 'invalidTripId' | 'invalidSlug' | 'hotelNotFound' | 'internal' | 'rateLimited',
     ApiErrorContract
   >;
   deleteMessages: Record<'trip' | 'destination' | 'day' | 'activity' | 'hotel', string>;
@@ -116,6 +116,27 @@ export function shapeDiffs(value: unknown, skeleton: Skeleton, at = '$'): string
 export const coordinate = (n: number | null | undefined, fractionDigits?: number): string | null =>
   n === null || n === undefined ? null : fractionDigits === undefined ? String(n) : n.toFixed(fractionDigits);
 
+// --- e-mail code flows (contracts/auth-flows.json, which backend + frontend unit tests already share) ---
+
+interface FlowCase { id: string; endpoint: string; status: number; headers?: Record<string, string>; body: Record<string, unknown> }
+const authFlowCases = readJson<{ cases: FlowCase[] }>('auth-flows.json').cases;
+
+/**
+ * The answer of one case of contracts/auth-flows.json as a fake response ("<number>" placeholders
+ * become `retryAfter`): backend/src/routes/auth-flows-contract.test.ts proves the real routes answer
+ * it, frontend/tests/auth-flows-contract.test.ts that the app reads it.
+ */
+export function flowAnswer(id: string, retryAfter = 30): { status: number; headers?: Record<string, string>; body: Record<string, unknown> } {
+  const found = authFlowCases.find((c) => c.id === id);
+  if (!found) throw new Error(`no auth-flows case ${id}`);
+  const fill = (v: unknown): unknown => (v === '<number>' ? retryAfter : v);
+  return {
+    status: found.status,
+    ...(found.headers ? { headers: Object.fromEntries(Object.entries(found.headers).map(([k, v]) => [k, String(fill(v))])) } : {}),
+    body: Object.fromEntries(Object.entries(found.body).map(([k, v]) => [k, fill(v)])),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // IdP
 // ---------------------------------------------------------------------------
@@ -143,6 +164,7 @@ export interface IdpContract {
     sessionCookies: string[];
   };
   tokenEndpointCors: { allowCredentials: string; optionsStatus: number };
+  accountCredentials: { types: string[]; entryKeys: string[]; credentialKeys: string[] };
   thirdPartyCookieStep1: { status: number; contentTypePrefix: string; mentions: string[] };
 }
 

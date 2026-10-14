@@ -27,21 +27,31 @@ async function open(page: Page, trips: unknown[], listOptions?: Parameters<typeo
 const cards = (page: Page) => page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)');
 
 test.describe('trip cards', () => {
-  test('a card shows name, dates, counts and countdown, and opens the trip overview', async ({ page }) => {
+  test('a card shows name, dates and countdown, and opens the trip overview', async ({ page }) => {
     await open(page, [japanTrip()]);
     const card = cards(page).first();
     await expect(card.locator('.trip-card-title')).toHaveText('Japan 2027');
     await expect(card.locator('.trip-card-dates')).toContainText('2026');
-    await expect(card.locator('.trip-card-meta li')).toHaveText(['5 cities', '14 days', '12 places']);
     await expect(card.locator('.trip-card-badge--phase')).toHaveText('In 40 days');
     await expect(card.locator('.trip-card-badge--public')).toHaveText('Public');
-    await expect(card.locator('.trip-card-route li')).toHaveText(['T', 'K', 'O', 'H', 'T']);
     await expect(card.locator('.trip-card-desc')).toHaveText('Two weeks of temples, trains and ramen.');
 
     await routeOwnerTrip(page, japanTrip());
     await card.getByRole('link', { name: 'Japan 2027', exact: true }).click();
     await page.waitForURL(/trip\.html\?tripId=11$/);
     await expect(page.locator('#overview-cities .city-card')).toHaveCount(5);
+  });
+
+  test('a card shows the number of cities, days and places and the route', async ({ page }) => {
+    // REAL BUG found by the fidelity audit (docs/design/TEST-FIDELITY.md, finding 17): the backend's
+    // GET /api/trips returns bare trip rows (contracts/api-fidelity.json, proven by contract-api.spec.ts),
+    // so on the real stack a trip with 5 cities shows "0 cities" and "0 places" and an empty route.
+    // This test passes only against a list that carries destinations, which the backend never sends.
+    test.fixme(true, 'GET /api/trips has no destinations: the dashboard card cannot count cities/places or draw the route (needs a backend summary or a per-trip fetch)');
+    await open(page, [japanTrip()]);
+    const card = cards(page).first();
+    await expect(card.locator('.trip-card-meta li')).toHaveText(['5 cities', '14 days', '12 places']);
+    await expect(card.locator('.trip-card-route li')).toHaveText(['T', 'K', 'O', 'H', 'T']);
   });
 
   test('clicking anywhere on the card opens it, Edit still goes to the editor, and links are not nested', async ({ page }) => {

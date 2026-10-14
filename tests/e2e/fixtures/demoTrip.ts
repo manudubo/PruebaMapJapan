@@ -3,6 +3,7 @@ import { ITINERARY } from '../../../frontend/src/data/itinerary';
 import type { Activity, CityData } from '../../../frontend/src/types';
 import type { TripStore } from './mockTripStore';
 import { saved } from './editorHelpers';
+import { activityRow, dayRow, hotelRow } from './apiRows';
 
 /**
  * The demo itinerary (frontend/src/data/itinerary.ts) turned into the USER ACTIONS the trip
@@ -192,8 +193,8 @@ type Row = Record<string, unknown>;
 
 /**
  * Write one city's days, places and hotel into the in-memory API for destination `destIndex`
- * (already created through the UI, so it has its pin). Same row shapes the API returns:
- * NUMERIC coordinates, order_index per sibling, `maps_url` like the editor's
+ * (already created through the UI, so it has its pin). Same row shapes the API returns
+ * (apiRows.ts: coordinates as numeric STRINGS, every column), order_index per sibling, `maps_url` like the editor's
  * "Use the pin as the link" and `is_optional` / `is_generic` flags.
  */
 export function seedCityInStore(store: TripStore, destIndex: number, city: DemoCity, firstId: number): number {
@@ -202,28 +203,27 @@ export function seedCityInStore(store: TripStore, destIndex: number, city: DemoC
   dest['start_date'] = city.start;
   dest['end_date'] = city.end;
   dest['zoom_level'] = city.data.zoom;
-  dest['hotel'] = {
-    id: id++, name: city.data.hotel.name, lat: city.data.hotel.coords![0], lng: city.data.hotel.coords![1],
-    check_in_date: null, check_out_date: null, url: null,
-  };
-  dest.days = Object.entries(city.data.days).map(([date, day], dayIndex) => ({
-    id: id++,
-    date,
-    label: null,
-    color_hex: day.color,
-    order_index: dayIndex,
-    activities: day.activities.map((a, i) => ({
-      id: id++,
-      name: a.name,
-      lat: a.coords![0],
-      lng: a.coords![1],
-      notes: a.notes,
-      time: null,
-      maps_url: `https://www.google.com/maps/search/?api=1&query=${a.coords![0]}%2C${a.coords![1]}`,
-      is_optional: !!a.optional,
-      is_generic: !!a.isGeneric,
-      order_index: i,
-    })),
-  }));
+  const destId = dest['id'] as number;
+  dest['hotel'] = hotelRow({
+    id: id++, destination_id: destId, name: city.data.hotel.name, lat: city.data.hotel.coords![0], lng: city.data.hotel.coords![1],
+  });
+  dest.days = Object.entries(city.data.days).map(([date, day], dayIndex) => {
+    const dayId = id++;
+    return {
+      ...dayRow({ id: dayId, destination_id: destId, date, color_hex: day.color, order_index: dayIndex }),
+      activities: day.activities.map((a, i) => activityRow({
+        id: id++,
+        day_id: dayId,
+        name: a.name,
+        lat: a.coords![0],
+        lng: a.coords![1],
+        notes: a.notes,
+        maps_url: `https://www.google.com/maps/search/?api=1&query=${a.coords![0]}%2C${a.coords![1]}`,
+        is_optional: !!a.optional,
+        is_generic: !!a.isGeneric,
+        order_index: i,
+      })),
+    };
+  });
   return id;
 }
