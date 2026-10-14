@@ -111,6 +111,10 @@ services:
       OTP_SECRET: ${OTP_SECRET:?set in .env}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?run via scripts/compose.sh}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
+      # One sender (MAIL-01): scripts/lib/common.sh resolves MAIL_FROM / MAIL_FROM_NAME and
+      # the aliases EMAIL_FROM, SMTP_FROM into one value that Keycloak gets too.
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       SMTP_FROM: ${SMTP_FROM:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}

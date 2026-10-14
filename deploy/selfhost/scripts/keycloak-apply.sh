@@ -13,7 +13,8 @@
 #   - app_origins [FRONTEND_ORIGIN], app_base_path FRONTEND_BASE_PATH/ (exact
 #     redirect pages, no wildcards)
 #   - ssl_required = all, webauthn_rp_id = the Keycloak host name
-#   - Keycloak emails through SMTP_* / EMAIL_FROM from .env
+#   - Keycloak emails through SMTP_* and the one sender MAIL_FROM / MAIL_FROM_NAME from .env
+#     (EMAIL_FROM / SMTP_FROM are old aliases; all must agree)
 #   - registration_allowed = REGISTRATION_ENABLED (default false), optional
 #     reCAPTCHA (RECAPTCHA_SITE_KEY, secret via TF_VAR_recaptcha_secret_key)
 #   - opt-in "Remember me" and session lengths: REMEMBER_ME, SSO_SESSION_IDLE_TIMEOUT,
@@ -66,15 +67,9 @@ if [ "${EMAIL_PROVIDER:-}" = resend ] && [ -z "$smtp_user" ] && [ -n "${RESEND_A
 fi
 [ -n "$smtp_host" ] && [ -n "$smtp_user" ] && [ -n "$smtp_pass" ] \
   || die "Keycloak needs SMTP to send verification emails: set SMTP_HOST, SMTP_USER, SMTP_PASS in .env (or EMAIL_PROVIDER=resend + RESEND_API_KEY)."
-[ -n "${EMAIL_FROM:-}" ] || die "Set EMAIL_FROM in .env."
-# "Name <addr@x>" -> from=addr@x, display=Name ; "addr@x" -> from=addr@x
-if [[ "$EMAIL_FROM" =~ ^(.*)\<([^>]+)\>[[:space:]]*$ ]]; then
-  smtp_from="${BASH_REMATCH[2]}"
-  smtp_from_name="$(printf '%s' "${BASH_REMATCH[1]}" | sed 's/^[[:space:]"]*//; s/[[:space:]"]*$//')"
-else
-  smtp_from="$EMAIL_FROM"; smtp_from_name=""
-fi
-smtp_from_name="${smtp_from_name:-TravelMap}"
+[ -n "${MAIL_FROM_ADDRESS:-}" ] || die "Set MAIL_FROM (and MAIL_FROM_NAME) in .env: the one sender for Keycloak and the backend."
+# resolve_mail_sender (lib/common.sh) already checked MAIL_FROM / EMAIL_FROM / SMTP_FROM agree.
+smtp_from="$MAIL_FROM_ADDRESS"; smtp_from_name="$MAIL_FROM_DISPLAY_NAME"
 case "$smtp_secure" in
   tls) smtp_ssl=true; smtp_starttls=false ;;
   starttls) smtp_ssl=false; smtp_starttls=true ;;

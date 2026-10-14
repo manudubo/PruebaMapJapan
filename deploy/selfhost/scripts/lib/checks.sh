@@ -111,3 +111,35 @@ applied_migrations() {
   docker exec "$COMPOSE_PROJECT_NAME-postgres" psql -U postgres -d travelmap -tAc \
     "SELECT count(*) FROM drizzle.__drizzle_migrations" 2>/dev/null || echo 0
 }
+
+# MAIL-01: what the e-mail setup is, one line per fact. Needs ok/say and a `bad`
+# function (counts a problem) from the caller. Never prints the SMTP password.
+mail_status_report() {
+  if [ -z "${MAIL_FROM_ADDRESS:-}" ]; then
+    bad "no sender: set MAIL_FROM (and MAIL_FROM_NAME) in .env, then ./scripts/keycloak-apply.sh"
+  else
+    ok "From in effect: $MAIL_FROM_DISPLAY_NAME <$MAIL_FROM_ADDRESS>"
+    case "${EMAIL_PROVIDER:-smtp}" in
+      resend)
+        [ -n "${RESEND_API_KEY:-}" ] && ok "Resend API key: set (not shown)" || bad "EMAIL_PROVIDER=resend but RESEND_API_KEY is empty" ;;
+      *)
+        if [ -z "${SMTP_HOST:-}" ]; then
+          bad "SMTP is not configured (SMTP_HOST is empty)"
+        elif [ -z "${SMTP_USER:-}" ] || [ -z "${SMTP_PASS:-}" ]; then
+          bad "SMTP ${SMTP_HOST}: login incomplete (SMTP_USER and SMTP_PASS must both be set; password never shown)"
+        else
+          ok "SMTP configured: ${SMTP_HOST}:${SMTP_PORT:-587} (${SMTP_SECURE:-starttls}) as $SMTP_USER, password set (not shown)"
+        fi ;;
+    esac
+    case "$(printf %s "${SMTP_HOST:-}" | tr '[:upper:]' '[:lower:]')" in
+      smtp.gmail.com|smtp.googlemail.com)
+        if [ -n "${SMTP_USER:-}" ] && [ "${SMTP_USER,,}" != "${MAIL_FROM_ADDRESS,,}" ]; then
+          bad "Gmail rewrites From to the account address: the mail will show $SMTP_USER, not $MAIL_FROM_ADDRESS. Set MAIL_FROM=$SMTP_USER"
+        fi
+        say "  Gmail notes (from Google's docs as last known, to be verified): an app password needs 2-step verification on the account;"
+        say "  Gmail shows the account address as From whatever you set; sending is limited to approximately 500 messages a day (to be verified)."
+        say "  Test: ./scripts/mail-test.sh you@example.com" ;;
+      *) say "  Test: ./scripts/mail-test.sh you@example.com" ;;
+    esac
+  fi
+}

@@ -39,7 +39,13 @@ export interface Env {
   RESEND_API_KEY?: string;        // one email provider is required unless ENVIRONMENT=development (SEC-08)
   /** resend | smtp (default: resend if RESEND_API_KEY, else smtp if SMTP_HOST). See auth/otp-email.ts. */
   EMAIL_PROVIDER?: string;
-  /** From address for OTP mail, "addr" or "Name <addr>" (SMTP_FROM is an alias). */
+  /**
+   * The one sender for all mail (MAIL-01): MAIL_FROM = "addr" or "Name <addr>",
+   * MAIL_FROM_NAME = display name. EMAIL_FROM / SMTP_FROM are backward-compatible
+   * aliases; see resolveMailSender in auth/otp-email.ts for the rules.
+   */
+  MAIL_FROM?: string;
+  MAIL_FROM_NAME?: string;
   EMAIL_FROM?: string;
   SMTP_FROM?: string;
   SMTP_HOST?: string;

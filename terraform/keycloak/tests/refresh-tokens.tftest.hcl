@@ -13,6 +13,7 @@ variables {
   ssl_required   = "all"
   webauthn_rp_id = "box.tail1234.ts.net"
   smtp_host      = "smtp.gmail.com"
+  smtp_from      = "owner@gmail.com"
   smtp_port      = 587
   smtp_starttls  = true
   smtp_user      = "owner@gmail.com"

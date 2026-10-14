@@ -66,6 +66,7 @@ load_config() {
   check_env_permissions
   load_env_file "$ENV_FILE"
   derive_config
+  resolve_mail_sender
 }
 
 check_env_permissions() {
@@ -95,6 +96,58 @@ if not isinstance(v, str) or not v:
 print(v)' "$file" "$key")" \
     || die "$file is not valid JSON with a non-empty string \"$key\"."
   printf '%s' "$value"
+}
+
+# MAIL-01: ONE sender for every e-mail (Keycloak's and the backend's). Set it in
+# .env as MAIL_FROM (address, or "Name <address>") and optionally MAIL_FROM_NAME.
+# EMAIL_FROM and SMTP_FROM are backward-compatible aliases of MAIL_FROM. Every one
+# that is set must agree (same address, case-insensitive; same display name where
+# two give one) or this dies with a message naming the settings: there is no
+# silent precedence, so the two mail paths cannot drift. Same rules as
+# resolveMailSender in backend/src/auth/otp-email.ts.
+# Exports MAIL_FROM_ADDRESS, MAIL_FROM_DISPLAY_NAME (default TravelMap) and the
+# canonical MAIL_FROM / MAIL_FROM_NAME / EMAIL_FROM / SMTP_FROM, which docker
+# compose passes to the backend (shell env beats .env) and keycloak-apply.sh
+# passes to Terraform. Does nothing when no sender is set (callers check).
+resolve_mail_sender() {
+  local setting raw addr name="" name_from="" addr_from="" a n found=0
+  for setting in MAIL_FROM EMAIL_FROM SMTP_FROM; do
+    raw="${!setting:-}"
+    raw="${raw#"${raw%%[![:space:]]*}"}"; raw="${raw%"${raw##*[![:space:]]}"}"
+    [ -n "$raw" ] || continue
+    if [[ "$raw" =~ ^(.*)\<([^\<\>]+)\>$ ]]; then
+      n="${BASH_REMATCH[1]}"; a="${BASH_REMATCH[2]}"
+      n="${n#"${n%%[![:space:]]*}"}"; n="${n%"${n##*[![:space:]]}"}"
+      n="${n#\"}"; n="${n%\"}"
+    else
+      n=""; a="$raw"
+    fi
+    [[ "$a" =~ ^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$ ]] \
+      || die "$setting is not a valid address (use you@example.com or \"Name <you@example.com>\")."
+    if [ "$found" = 1 ] && [ "${a,,}" != "${addr,,}" ]; then
+      die "$addr_from and $setting name different sender addresses. Set MAIL_FROM only (EMAIL_FROM and SMTP_FROM are old aliases), or make them equal."
+    fi
+    if [ "$found" = 0 ]; then addr="$a"; addr_from="$setting"; found=1; fi
+    if [ -n "$n" ]; then
+      [ -z "$name" ] || [ "$name" = "$n" ] || die "$name_from and $setting disagree on the sender display name. Set MAIL_FROM_NAME only, or make them equal."
+      name="$n"; name_from="$setting"
+    fi
+  done
+  n="${MAIL_FROM_NAME:-}"
+  n="${n#"${n%%[![:space:]]*}"}"; n="${n%"${n##*[![:space:]]}"}"
+  if [ -n "$n" ]; then
+    case "$n" in *[\"\\\<\>]*|*[[:cntrl:]]*) die "MAIL_FROM_NAME must not contain quotes, backslashes, angle brackets or control characters." ;; esac
+    [ -z "$name" ] || [ "$name" = "$n" ] || die "$name_from and MAIL_FROM_NAME disagree on the sender display name. Set MAIL_FROM_NAME only, or make them equal."
+    name="$n"
+  fi
+  if [ "$found" = 0 ]; then
+    [ -z "$name" ] || die "MAIL_FROM_NAME is set but MAIL_FROM (the address) is not."
+    return 0
+  fi
+  name="${name:-TravelMap}"
+  export MAIL_FROM_ADDRESS="$addr" MAIL_FROM_DISPLAY_NAME="$name"
+  export MAIL_FROM="$addr" MAIL_FROM_NAME="$name"
+  export EMAIL_FROM="$name <$addr>" SMTP_FROM="$name <$addr>"
 }
 
 is_fqdn() {
