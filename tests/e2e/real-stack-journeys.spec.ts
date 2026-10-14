@@ -19,8 +19,10 @@ import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
  * Chromium only: sign-up and sign-in use the CDP virtual authenticator (a passkey on the device).
  * CI_KEYCLOAK=1 / CI_BACKEND=1 turn every missing precondition into a failure; without them the
  * tests are fixme'd (nothing to run against). Realm settings are changed only by the journeys that
- * need them (token lifetime, refresh-token rotation), restored in a finally, which is why the file
- * is serial.
+ * need them (token lifetime, refresh-token rotation), restored in a finally, which is why it must run
+ * with --workers=1 (as CI does). The tests do NOT depend on each other (own user, own data), and the
+ * file is deliberately not serial: after a failure the remaining journeys still run, so one red test
+ * cannot hide the coverage of the others.
  *
  *   cd tests && set -a && . "$KC_WORK/e2e.env" && set +a && \
  *     CI_KEYCLOAK=1 CI_BACKEND=1 SKIP_REAL_AUTH=true PW_NO_WEBSERVER=1 \
@@ -44,7 +46,7 @@ const HAS_ADMIN = !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLI
 const DEFAULTS = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../config/deploy-defaults.json'), 'utf8')) as { pagesOrigin: string; appBasePath: string };
 const TOKEN_URL = `${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/token`;
 
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'default' });
 // No service worker: it would answer API requests where Playwright's routing (the 4b header swap) cannot
 // see them, and what it caches is not what these journeys are about (pwa.spec.ts / qa-sw.spec.ts cover it).
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
