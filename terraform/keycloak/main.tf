@@ -85,6 +85,9 @@ resource "keycloak_realm" "japan_trip" {
   enabled      = true
   display_name = "Japan Trip"
   login_theme  = "japan-trip"
+  # MAIL-02: every Keycloak e-mail (reset password, required actions, security notices) in the
+  # web's look; the theme ships in the image (keycloak/Dockerfile copies themes/).
+  email_theme = "japan-trip"
 
   registration_allowed           = local.registration_allowed
   registration_email_as_username = true
