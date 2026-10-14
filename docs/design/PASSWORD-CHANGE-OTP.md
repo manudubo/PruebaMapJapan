@@ -93,6 +93,14 @@ OTP on a device without WebAuthn) and `passkeyCampaign.ts` (onboarding on such a
 right after the user proved the mailbox or the sign-in itself, and are separate from the proactive change.
 They should move onto this dialog when `PWD-OTP-02` lands.
 
+## Verified against a real Keycloak 26.6.1
+
+Real realm (Terraform apply), real backend and Postgres, Mailpit: two password-grant sessions A and B; request mails the
+code; a wrong code and a replay are refused; the right code sets the password; B can no longer refresh, A still can;
+the old password gets `invalid_grant`, the new one signs in. This found one bug the fakes hid: Keycloak session ids
+(and `sid`) are 24 URL-safe characters, not UUIDs, so a UUID filter ended no session. Not driven through the browser
+UI against the real IdP (the mocked Playwright specs cover the UI).
+
 ## Tests
 
 Backend (real Postgres, SMTP sink, fake Keycloak): happy path, wrong-code cap (burn at 5), expired,

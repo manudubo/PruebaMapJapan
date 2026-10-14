@@ -330,7 +330,7 @@ describe('0012 password_change OTP purpose (PWD-OTP-01)', () => {
   it('is idempotent: running the file again on a widened database changes nothing', async () => {
     db = await scratchDbAt('0011_email_verification');
     await db.migrateToLatest();
-    const file = readFileSync(new URL('./migrations/0012_password_change_otp.sql', import.meta.url), 'utf8');
+    const file = readFileSync(new URL('./migrations/0012_password_change_otp.sql', import.meta.url).pathname, 'utf8');
     await q(file);
     await q(file);
     const u = await seedUser('b@example.com');
