@@ -33,6 +33,10 @@ const CLIENT_ERRORS: Record<string, Mapped> = {
   '23514': { status: 400, error: 'Invalid input', code: 'constraint_violation' }, // check_violation
   '23505': { status: 409, error: 'Conflict', code: 'conflict' }, // unique_violation
   '23503': { status: 409, error: 'Conflict', code: 'conflict' }, // foreign_key_violation
+  // Concurrency losers that survived the bounded retry in db/retry.ts: the
+  // request raced another one and lost; repeating it is safe.
+  '40P01': { status: 409, error: 'Conflict', code: 'concurrent_update' }, // deadlock_detected
+  '40001': { status: 409, error: 'Conflict', code: 'concurrent_update' }, // serialization_failure
 };
 
 /**
