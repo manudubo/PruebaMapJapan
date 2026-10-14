@@ -11,9 +11,10 @@
  * - onComplete fires when every box holds a digit (the caller guards double submits).
  */
 
-export function normalizeCode(raw: string, length = 6): string {
-  return raw.replace(/\D+/g, '').slice(0, length);
-}
+import { applyOtpAttributes, normalizeOtp } from './otpInput';
+
+/** Kept for existing callers; the rule lives in otpInput.ts. */
+export const normalizeCode = normalizeOtp;
 
 export interface CodeInputOptions {
   idPrefix: string;
@@ -56,13 +57,11 @@ export function createCodeInput(options: CodeInputOptions): CodeInput {
   const inputs: HTMLInputElement[] = [];
   for (let i = 0; i < length; i++) {
     const input = document.createElement('input');
-    input.type = 'text';
     input.id = `${options.idPrefix}-${i + 1}`;
     input.className = 'code-input-digit';
-    input.inputMode = 'numeric';
-    input.pattern = '[0-9]*';
-    input.autocomplete = i === 0 ? 'one-time-code' : 'off';
-    input.spellcheck = false;
+    // maxlength stays unset on purpose: a whole-code autofill into box 1 must not be cut to 1 char.
+    applyOtpAttributes(input, { length: 1, enterKeyHint: i === length - 1 ? 'go' : 'next' });
+    input.setAttribute('autocomplete', i === 0 ? 'one-time-code' : 'off');
     input.setAttribute('aria-label', options.digitLabel(i + 1));
     inputs.push(input);
     row.appendChild(input);
