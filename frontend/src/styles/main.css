@@ -2513,7 +2513,7 @@ travel-nav:not(:defined) {
   }
 }
 
-/* Zoom +/- buttons follow the theme (leaflet.css paints them white) ... */
+/* Zoom +/- buttons follow the theme (leaflet.css paints them white). */
 .leaflet-container .leaflet-bar a {
   background-color: var(--jp-surface);
   color: var(--jp-text);
@@ -2535,15 +2535,7 @@ travel-nav:not(:defined) {
   outline-offset: -2px;
 }
 
-/* ... and are finger-sized on touch screens (WCAG 2.5.8; docs/design/MOBILE-COVERAGE.md). */
-@media (pointer: coarse) {
-  .leaflet-container .leaflet-bar a {
-    width: 44px;
-    height: 44px;
-    line-height: 44px;
-    font-size: 22px;
-  }
-}
+/* On touch screens the buttons grow to 44px in the "Touch ergonomics" block at the end of this file. */
 
 /* Mobile browsers' collapsing URL bar makes 100vh taller than what is visible: prefer dvh. */
 @supports (min-height: 100dvh) {
