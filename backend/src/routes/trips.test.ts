@@ -268,6 +268,15 @@ describe('trips CRUD (owner)', () => {
     expect(ids).not.toContain(X.trip);
   });
 
+  it('GET /api/trips returns the card summary (counts + route) instead of the nested tree', async () => {
+    const { A } = await world();
+    const res = await call('GET', '/api/trips', { sub: 'owner' });
+    const item = (res.body['data'] as Record<string, unknown>[]).find((t) => t['id'] === A.trip)!;
+    expect(item).toMatchObject({ destination_count: 1, day_count: 1, activity_count: 2 });
+    expect(item['route']).toHaveLength(1);
+    expect(item).not.toHaveProperty('destinations');
+  });
+
   it('POST /api/trips → 201, owned by caller, is_public defaults to false', async () => {
     const { owner } = await world();
     const res = await call('POST', '/api/trips', { sub: 'owner', body: { name: '北海道 ❄️ trip' } });
