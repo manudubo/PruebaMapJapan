@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "tsx watch src/dev.ts",
     "build": "wrangler deploy --dry-run",
-    "build:node": "esbuild src/server.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/server.mjs --external:pg-native --legal-comments=none --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
+    "build:node": "esbuild src/server.ts src/mail-test.ts --bundle --platform=node --target=node22 --format=esm --outdir=dist --out-extension:.js=.mjs --external:pg-native --legal-comments=none --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
     "start": "node dist/server.mjs",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",

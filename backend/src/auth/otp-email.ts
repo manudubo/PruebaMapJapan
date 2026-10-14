@@ -223,13 +223,20 @@ export async function sendOtpEmail(
   const text =
     `${lead}: ${code}\n\nThis code expires in 10 minutes. Do not share it with anyone.` +
     (purpose === 'login' ? '' : '\nIf you did not ask for it, you can ignore this message.');
-  const config = resolveEmailConfig(env);
+  await deliverEmail(resolveEmailConfig(env), toEmail, subject, text);
+}
 
+/**
+ * Send one plain-text message through the configured transport. The OTP e-mails
+ * and the operator's mail test (mail-test.ts) both go through here, so a passing
+ * test proves the path real codes take.
+ */
+export async function deliverEmail(config: EmailConfig, toEmail: string, subject: string, text: string): Promise<void> {
   if (config.provider === 'resend') {
     const resend = new Resend(config.apiKey);
     // The SDK reports API failures in `error` instead of throwing.
     const { error } = await resend.emails.send({ from: config.from, to: [toEmail], subject, text });
-    if (error) throw new Error(`Resend rejected OTP email: ${error.name} ${error.message}`);
+    if (error) throw new Error(`Resend rejected email: ${error.name} ${error.message}`);
     return;
   }
 
@@ -248,5 +255,5 @@ export async function sendOtpEmail(
       Text: text,
     }),
   });
-  if (!res.ok) throw new Error(`Mailpit rejected OTP email: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Mailpit rejected email: HTTP ${res.status}`);
 }
