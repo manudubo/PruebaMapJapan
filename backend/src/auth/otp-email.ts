@@ -138,7 +138,7 @@ export function __setSmtpTlsCaForTests(ca: string | undefined): void {
 }
 
 /** Subject and lead-in per flow; the body always contains "code is: <6 digits>". */
-const OTP_MESSAGES: Record<'login' | 'email_verify' | 'recovery', { subject: string; lead: string }> = {
+const OTP_MESSAGES: Record<'login' | 'email_verify' | 'recovery' | 'password_change', { subject: string; lead: string }> = {
   login: { subject: 'Your TravelMap verification code', lead: 'Your verification code is' },
   email_verify: {
     subject: 'Confirm your TravelMap email address',
@@ -147,6 +147,10 @@ const OTP_MESSAGES: Record<'login' | 'email_verify' | 'recovery', { subject: str
   recovery: {
     subject: 'Your TravelMap account recovery code',
     lead: 'To recover your TravelMap account, your recovery code is',
+  },
+  password_change: {
+    subject: 'Your TravelMap password change code',
+    lead: 'To change your TravelMap password, your confirmation code is',
   },
 };
 

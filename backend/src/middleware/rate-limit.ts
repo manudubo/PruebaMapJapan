@@ -228,6 +228,12 @@ export const POLICIES = {
   recoveryConfirmPerIp: { name: 'recovery-confirm-ip', limit: 20, windowMs: 15 * MIN, key: byIp },
   recoveryConfirmPerEmail: { name: 'recovery-confirm-email', limit: 10, windowMs: 15 * MIN, key: byBodyEmail },
   recoveryConfirmGlobal: { name: 'recovery-confirm-global', limit: 300, windowMs: HOUR, key: globalBucket },
+  // Signed-in password change (PWD-OTP-01): a rare action, so tight. The DB also caps codes
+  // at 5/hour per user, and each code allows 5 guesses.
+  passwordChangeRequestPerIp: { name: 'password-change-request-ip', limit: 20, windowMs: HOUR, key: byIp },
+  passwordChangeRequestPerUser: { name: 'password-change-request-user', limit: 5, windowMs: HOUR, key: byUser },
+  passwordChangeConfirmPerIp: { name: 'password-change-confirm-ip', limit: 20, windowMs: 15 * MIN, key: byIp },
+  passwordChangeConfirmPerUser: { name: 'password-change-confirm-user', limit: 10, windowMs: 15 * MIN, key: byUser },
   tripCreatePerIp: { name: 'trip-create-ip', limit: 60, windowMs: HOUR, key: byIp },
   tripCreatePerUser: { name: 'trip-create-user', limit: 30, windowMs: HOUR, key: byUser },
   geocodePerIp: { name: 'geocode-ip', limit: 30, windowMs: MIN, key: byIp },

@@ -2,8 +2,10 @@ import { log } from '../observability/logger';
 import type { Env } from '../types';
 
 /**
- * Keycloak Admin API client for ONE operation: set a user's password during
- * account recovery (routes/recovery.ts).
+ * Keycloak Admin API client for ONE operation: set a user's password, after a
+ * mailbox code proved it is the owner asking: account recovery by e-mail address
+ * (routes/recovery.ts) and a signed-in user's password change by user id
+ * (routes/password-change.ts, changeKeycloakPasswordById).
  *
  * Authentication: client_credentials for a dedicated confidential client
  * (KEYCLOAK_RECOVERY_CLIENT_ID, default `travelmap-recovery`, secret in
@@ -183,6 +185,96 @@ export async function resetKeycloakPassword(
   if (reset.status === 404) throw new KeycloakAdminError('user_not_found');
   log.error('recovery.keycloak_admin_failed', { stage: 'reset_password', status: reset.status });
   throw new KeycloakAdminError('unavailable');
+}
+
+export interface PasswordChangeOptions {
+  /**
+   * Keycloak session id (`sid` claim) of the caller. Every OTHER session of the user is
+   * ended afterwards; without it none is, because "which one is mine" is never guessed.
+   */
+  keepSessionId?: string | undefined;
+}
+
+export interface PasswordChangeOutcome {
+  /** Sessions ended; null when none was attempted (no sid) or the session list failed. */
+  otherSessionsEnded: number | null;
+}
+
+/**
+ * PWD-OTP-01: set the password of the Keycloak user whose id is `userId` (the token `sub`) after
+ * the caller proved their mailbox. Unlike resetKeycloakPassword the user is addressed by id, so
+ * there is no e-mail search and no "ambiguous" outcome. Same failure kinds, same client.
+ * The password is permanent. Required actions and other credentials are left alone: the caller
+ * is signed in. Other sessions are then ended best effort (see PasswordChangeOptions).
+ */
+export async function changeKeycloakPasswordById(
+  env: AdminEnv,
+  userId: string,
+  password: string,
+  opts: PasswordChangeOptions = {},
+): Promise<PasswordChangeOutcome> {
+  const cfg = recoveryClientConfig(env);
+  if (!cfg) throw new KeycloakAdminError('unavailable');
+  if (!UUID_RE.test(userId)) throw new KeycloakAdminError('user_not_found');
+  const admin = `${cfg.base}/admin/realms/${encodeURIComponent(cfg.realm)}`;
+  const token = await serviceToken(cfg);
+  const auth = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
+  const base = `${admin}/users/${userId}`;
+
+  const found = await send('find_user', base, { method: 'GET', headers: auth });
+  if (found.status === 404) throw new KeycloakAdminError('user_not_found');
+  if (found.status !== 200) {
+    log.error('password_change.keycloak_admin_failed', { stage: 'find_user', status: found.status });
+    throw new KeycloakAdminError('unavailable');
+  }
+  const user = parseJson('find_user', found.text) as { id?: unknown; enabled?: unknown } | null;
+  if (!user || user.id !== userId || user.enabled === false) throw new KeycloakAdminError('user_not_found');
+
+  const reset = await send('reset_password', `${base}/reset-password`, {
+    method: 'PUT',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'password', value: password, temporary: false }),
+  });
+  if (reset.status === 400) {
+    log.warn('password_change.keycloak_password_rejected', { status: 400 });
+    throw new KeycloakAdminError('rejected');
+  }
+  if (reset.status === 404) throw new KeycloakAdminError('user_not_found');
+  if (reset.status !== 204 && reset.status !== 200) {
+    log.error('password_change.keycloak_admin_failed', { stage: 'reset_password', status: reset.status });
+    throw new KeycloakAdminError('unavailable');
+  }
+
+  return { otherSessionsEnded: await endOtherSessions(admin, auth, userId, opts.keepSessionId) };
+}
+
+/** Best effort: the password is already set, so a failure is logged and swallowed. */
+async function endOtherSessions(
+  admin: string,
+  auth: Record<string, string>,
+  userId: string,
+  keep: string | undefined,
+): Promise<number | null> {
+  if (!keep) return null;
+  try {
+    const list = await send('sessions', `${admin}/users/${userId}/sessions`, { method: 'GET', headers: auth });
+    if (list.status !== 200) {
+      log.error('password_change.sessions_failed', { stage: 'list', status: list.status });
+      return null;
+    }
+    const sessions = parseJson('sessions', list.text);
+    let ended = 0;
+    for (const s of Array.isArray(sessions) ? sessions : []) {
+      const id = (s as { id?: unknown }).id;
+      if (typeof id !== 'string' || !UUID_RE.test(id) || id === keep) continue;
+      const del = await send('end_session', `${admin}/sessions/${id}`, { method: 'DELETE', headers: auth });
+      if (del.status === 204 || del.status === 200 || del.status === 404) ended++;
+      else log.error('password_change.sessions_failed', { stage: 'delete', status: del.status });
+    }
+    return ended;
+  } catch {
+    return null; // KeycloakAdminError already logged by send()/parseJson()
+  }
 }
 
 /**
