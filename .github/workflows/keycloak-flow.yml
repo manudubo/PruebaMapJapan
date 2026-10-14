@@ -78,12 +78,23 @@ jobs:
           terraform -chdir=terraform/keycloak init -input=false -lockfile=readonly -no-color > /dev/null
           terraform -chdir=terraform/keycloak test -no-color
 
+      # Keycloak, Mailpit and Postgres images: restored from docker-save tarballs when cached, else
+      # pulled with retries (scripts/ci/docker-pull-retry.sh) and saved for the next run. The key
+      # changes with the image tags, which live in the two scripts.
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: ${{ runner.temp }}/docker-images
+          key: docker-images-${{ runner.os }}-${{ hashFiles('scripts/ci/keycloak-flow.sh', 'scripts/ci/registration-stack.sh') }}
       - name: Start Keycloak 26.6.1 and Mailpit
+        env:
+          DOCKER_IMAGE_CACHE_DIR: ${{ runner.temp }}/docker-images
         run: scripts/ci/keycloak-flow.sh start
       - name: Apply terraform/keycloak (throwaway secrets)
         run: scripts/ci/keycloak-flow.sh apply
 
       - name: Start Postgres, the backend and the built frontend
+        env:
+          DOCKER_IMAGE_CACHE_DIR: ${{ runner.temp }}/docker-images
         run: scripts/ci/registration-stack.sh start
 
       - name: Run KC-01 / registration tests (chromium + firefox)

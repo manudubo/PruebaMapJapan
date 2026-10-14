@@ -373,6 +373,25 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     });
   });
 
+  it('pulls images with retries and caches them: cache before the start steps, no implicit pull in docker run', () => {
+    const cache = idx((s) => s.uses?.startsWith('actions/cache@') ?? false);
+    const kcStart = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh start');
+    const stackStart = idx((s) => s.run === 'scripts/ci/registration-stack.sh start');
+    expect(cache).toBeGreaterThan(-1);
+    expect(cache).toBeLessThan(kcStart);
+    expect(steps[cache]!.with?.['key']).toContain("hashFiles('scripts/ci/keycloak-flow.sh', 'scripts/ci/registration-stack.sh')");
+    for (const i of [kcStart, stackStart]) {
+      expect(steps[i]!.env?.['DOCKER_IMAGE_CACHE_DIR']).toBe(steps[cache]!.with?.['path']);
+    }
+    const stack = readFileSync(resolve(__dirname, '../../scripts/ci/registration-stack.sh'), 'utf8');
+    for (const src of [script, stack]) {
+      expect(src).toContain('scripts/ci/docker-pull-retry.sh');
+      for (const run of src.split('\n').filter((l) => /docker run\b/.test(l) && !l.trim().startsWith('#'))) {
+        expect(run).toContain('--pull never');
+      }
+    }
+  });
+
   it('runs the offline Terraform plan guards before starting Keycloak', () => {
     const guards = idx((s) => (s.run ?? '').includes('terraform -chdir=terraform/keycloak test'));
     const start = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh start');
@@ -460,5 +479,26 @@ describe('ci: WebKit e2e job (E2E-03)', () => {
   it('keeps passkey specs out of the WebKit projects (CDP-only authenticator)', () => {
     const cfg = readFileSync(resolve(__dirname, '../../tests/playwright.config.ts'), 'utf8');
     expect(cfg).not.toMatch(/WEBKIT_SPECS = \[[^\]]*passkeys/);
+  });
+});
+
+describe('ci: test-scripts job', () => {
+  const steps = load('ci.yml').jobs['test-scripts']!.steps;
+  const idx = (pred: (s: Step) => boolean) => steps.findIndex(pred);
+
+  it('lints and runs the docker pull retry helper tests', () => {
+    expect(steps.some((s) => /^shellcheck .*scripts\/ci\/\*\.sh/.test(s.run ?? ''))).toBe(true);
+    expect(idx((s) => s.run === 'bash scripts/ci/docker-pull-retry.test.sh')).toBeGreaterThan(-1);
+  });
+
+  it('caches the Caddy image for the Caddyfile validation, which pulls through the helper', () => {
+    const cache = idx((s) => s.uses?.startsWith('actions/cache@') ?? false);
+    const test = idx((s) => s.run === 'bash deploy/selfhost/tests/scripts.test.sh');
+    expect(cache).toBeGreaterThan(-1);
+    expect(cache).toBeLessThan(test);
+    expect(steps[test]!.env?.['DOCKER_IMAGE_CACHE_DIR']).toBe(steps[cache]!.with?.['path']);
+    const src = readFileSync(resolve(__dirname, '../../deploy/selfhost/tests/scripts.test.sh'), 'utf8');
+    expect(src).toContain('docker-pull-retry.sh');
+    expect(src).toContain('docker run --rm --pull never');
   });
 });
