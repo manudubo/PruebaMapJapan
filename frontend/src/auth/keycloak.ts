@@ -731,8 +731,9 @@ export async function forceRefreshToken(): Promise<boolean> {
  * RP-Initiated Logout (OIDC): keycloak-js sends the browser to the end_session endpoint with
  * id_token_hint (when it holds one), client_id and post_logout_redirect_uri. Keycloak then ends
  * the SSO session for every client and redirects straight back, with no confirmation page
- * because the redirect URI is registered (terraform post_logout_uris) and the client is
- * identified. The default target is a registered post-logout URI (the bare origin is not).
+ * because the redirect URI is registered (terraform post_logout_uris) and the id_token_hint
+ * identifies the session (without the hint a live session gets Keycloak's confirmation page and
+ * stays signed in: tests/e2e/contract-idp.spec.ts). The default target is a registered post-logout URI (the bare origin is not).
  *
  * Local state: tokens live only in this page's memory and vanish with the navigation; the
  * session hint is dropped now. Other tabs are told once the redirect lands (the marker below),
