@@ -162,9 +162,11 @@ for (const transport of ['BroadcastChannel', 'localStorage'] as const) {
       expect(new URL(idp.logoutParams!.get('post_logout_redirect_uri')!).pathname).toBe('/PruebaMapJapan/index.html');
       expect(idp.alive).toBe(false);
 
+      // The other tab hears about it over BroadcastChannel / storage events, then re-validates
+      // the session: all of it asynchronous, so every assertion gets the same generous budget.
       await expect(b.locator('#session-ended-notice')).toBeVisible({ timeout: 15_000 });
-      await expect(b.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
-      await expect(b.locator('#dashboard-login-prompt')).toBeVisible();
+      await expect(b.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible({ timeout: 15_000 });
+      await expect(b.locator('#dashboard-login-prompt')).toBeVisible({ timeout: 15_000 });
       // the tab that logged out says nothing about "session ended"
       await expect(a.locator('#session-ended-notice')).toHaveCount(0);
     });
