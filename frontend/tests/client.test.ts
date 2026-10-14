@@ -4,10 +4,11 @@ vi.mock('@/auth/keycloak', () => ({
   getToken: vi.fn().mockResolvedValue('mock-token'),
   isAuthenticated: vi.fn().mockReturnValue(true),
   login: vi.fn().mockResolvedValue(undefined),
+  revalidateSession: vi.fn().mockResolvedValue(true),
 }));
 
-vi.mock('@/modules/toast', () => ({
-  showToast: vi.fn(),
+vi.mock('@/auth/authStatusUI', () => ({
+  showSessionEndedNotice: vi.fn(),
 }));
 
 // Import AFTER mocks are set up
@@ -33,56 +34,217 @@ describe('ApiError', () => {
   });
 });
 
-describe('request() 401 handling (BUG-02)', () => {
-  // Fresh module graph per test so the once-per-page "session expired" guard
-  // resets. Mocks are re-created too, so they are re-imported via load().
+describe('request() 401 handling (G5: revalidate once, never auto-redirect)', () => {
+  // Fresh module graph per test so the module-level guards (shared revalidation, persistent
+  // rejection) reset. Mocks are re-created too, so they are re-imported via load().
   async function load() {
     vi.resetModules();
     const client = await import('@/api/client');
-    const toast = await import('@/modules/toast');
     const kc = await import('@/auth/keycloak');
-    return { client, showToast: vi.mocked(toast.showToast), login: vi.mocked(kc.login) };
+    const ui = await import('@/auth/authStatusUI');
+    // restoreAllMocks (afterEach) also clears the factory defaults.
+    vi.mocked(kc.getToken).mockResolvedValue('mock-token');
+    vi.mocked(kc.isAuthenticated).mockReturnValue(true);
+    vi.mocked(kc.revalidateSession).mockResolvedValue(true);
+    return {
+      client,
+      login: vi.mocked(kc.login),
+      revalidate: vi.mocked(kc.revalidateSession),
+      getToken: vi.mocked(kc.getToken),
+      notice: vi.mocked(ui.showSessionEndedNotice),
+    };
   }
 
-  beforeEach(() => {
-    vi.spyOn(global, 'fetch').mockImplementation(
-      async () => new Response(null, { status: 401 }),
-    );
-  });
+  const ok = (data: unknown = []): Response =>
+    new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const status = (code: number, body: unknown = { success: false, code: 'x' }): Response =>
+    new Response(JSON.stringify(body), { status: code, headers: { 'Content-Type': 'application/json' } });
+
+  /** Answers per call in order; the last answer repeats. */
+  function answers(...list: Array<() => Response>) {
+    let i = 0;
+    return vi.spyOn(global, 'fetch').mockImplementation(async () => list[Math.min(i++, list.length - 1)]!());
+  }
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('rejects with ApiError(401) instead of hanging', async () => {
-    const { client } = await load();
-    const p = client.getMyTrips();
-    await expect(p).rejects.toBeInstanceOf(client.ApiError);
-    await expect(p).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
+  describe('persistent 401 (token refreshed, API still refuses it)', () => {
+    it('rejects with ApiError(401) instead of hanging', async () => {
+      const { client } = await load();
+      answers(() => status(401));
+      const p = client.getMyTrips();
+      await expect(p).rejects.toBeInstanceOf(client.ApiError);
+      await expect(p).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
+    });
+
+    it('revalidates once, retries once, shows the notice and never calls login()', async () => {
+      const { client, login, revalidate, notice } = await load();
+      const fetchSpy = answers(() => status(401));
+      await client.getMyTrips().catch(() => undefined);
+      expect(revalidate).toHaveBeenCalledTimes(1);
+      expect(revalidate).toHaveBeenCalledWith(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(notice).toHaveBeenCalledTimes(1);
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('does not loop: repeated calls after it never redirect and stop retrying', async () => {
+      const { client, login, revalidate, notice } = await load();
+      const fetchSpy = answers(() => status(401));
+      for (let i = 0; i < 5; i++) await client.getMyTrips().catch(() => undefined);
+      expect(login).not.toHaveBeenCalled();
+      expect(revalidate).toHaveBeenCalledTimes(1); // only the first call revalidated
+      expect(fetchSpy).toHaveBeenCalledTimes(6); // 2 for the first call, then 1 each
+      expect(notice).toHaveBeenCalledTimes(5);
+    });
+
+    it('revalidates and retries again after an authenticated request succeeded', async () => {
+      const { client, revalidate } = await load();
+      answers(() => status(401), () => status(401), () => ok(), () => status(401), () => ok());
+      await client.getMyTrips().catch(() => undefined);
+      await client.getMyTrips(); // 200: the persistent-rejection latch clears
+      await client.getMyTrips(); // 401 then 200 after a refresh
+      expect(revalidate).toHaveBeenCalledTimes(2);
+    });
   });
 
-  it('shows the session-expired toast', async () => {
-    const { client, showToast } = await load();
-    await client.getMyTrips().catch(() => undefined);
-    expect(showToast).toHaveBeenCalledWith(
-      'Session expired — redirecting to login',
-      'info',
-    );
+  describe('401 that a refresh fixes', () => {
+    it('retries with a new token and resolves with the data, no notice, no redirect', async () => {
+      const { client, login, notice, getToken } = await load();
+      getToken.mockResolvedValueOnce('stale').mockResolvedValueOnce('fresh');
+      const fetchSpy = answers(() => status(401), () => ok([{ id: 1 }]));
+      await expect(client.getMyTrips()).resolves.toEqual([{ id: 1 }]);
+      const auth = fetchSpy.mock.calls.map((c) => (c[1]?.headers as Record<string, string>)['Authorization']);
+      expect(auth).toEqual(['Bearer stale', 'Bearer fresh']);
+      expect(notice).not.toHaveBeenCalled();
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('replays the same method and body on the retry', async () => {
+      const { client } = await load();
+      const fetchSpy = answers(() => status(401), () => ok({ id: 7 }));
+      await client.createTrip({ name: 'Kyoto' });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      for (const call of fetchSpy.mock.calls) {
+        expect(call[1]?.method).toBe('POST');
+        expect(call[1]?.body).toBe(JSON.stringify({ name: 'Kyoto' }));
+      }
+    });
   });
 
-  it('redirects to login immediately (no timer) with absolute dashboard.html URL', async () => {
-    const { client, login } = await load();
-    await client.getMyTrips().catch(() => undefined);
-    expect(login).toHaveBeenCalledTimes(1);
-    expect(login).toHaveBeenCalledWith(expect.stringMatching(/^https?:\/\/.*dashboard\.html$/));
+  describe('concurrent 401s', () => {
+    it('share one revalidation, each retries once, all resolve', async () => {
+      const { client, revalidate, notice, login } = await load();
+      let release!: (alive: boolean) => void;
+      revalidate.mockImplementationOnce(() => new Promise<boolean>((r) => { release = r; }));
+      const fetchSpy = vi.spyOn(global, 'fetch');
+      let calls = 0;
+      fetchSpy.mockImplementation(async () => (++calls <= 3 ? status(401) : ok()));
+      const all = Promise.allSettled([client.getMyTrips(), client.getMe(), client.getTrip('1')]);
+      await vi.waitFor(() => expect(revalidate).toHaveBeenCalledTimes(1));
+      release(true);
+      const results = await all;
+      expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled']);
+      expect(revalidate).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(6);
+      expect(notice).not.toHaveBeenCalled();
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('persistent 401s: one revalidation, one retry each, notice shown, no redirect', async () => {
+      const { client, revalidate, notice, login } = await load();
+      const fetchSpy = answers(() => status(401));
+      const results = await Promise.allSettled([client.getMyTrips(), client.getMe(), client.getTrip('1')]);
+      expect(results.every((r) => r.status === 'rejected')).toBe(true);
+      expect(revalidate).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(6);
+      expect(login).not.toHaveBeenCalled();
+      expect(notice).toHaveBeenCalled();
+    });
+
+    it('a later, separate burst may revalidate again (the shared promise is cleared)', async () => {
+      const { client, revalidate } = await load();
+      answers(() => status(401), () => ok(), () => status(401), () => ok());
+      await client.getMyTrips();
+      await client.getMyTrips();
+      expect(revalidate).toHaveBeenCalledTimes(2);
+    });
   });
 
-  it('toasts and redirects only once for concurrent 401s', async () => {
-    const { client, showToast, login } = await load();
-    const results = await Promise.allSettled([client.getMyTrips(), client.getMe()]);
-    expect(results.every((r) => r.status === 'rejected')).toBe(true);
-    expect(showToast).toHaveBeenCalledTimes(1);
-    expect(login).toHaveBeenCalledTimes(1);
+  describe('session gone or Keycloak unreachable', () => {
+    it('revalidation says the session is gone: notice, no retry, no redirect', async () => {
+      const { client, revalidate, notice, login } = await load();
+      revalidate.mockResolvedValueOnce(false);
+      const fetchSpy = answers(() => status(401));
+      await expect(client.getMyTrips()).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(notice).toHaveBeenCalledTimes(1);
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('revalidation throws (network error): treated as gone, still a clean ApiError(401), no redirect', async () => {
+      const { client, revalidate, notice, login } = await load();
+      revalidate.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      const fetchSpy = answers(() => status(401));
+      await expect(client.getMyTrips()).rejects.toMatchObject({ status: 401 });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(notice).toHaveBeenCalledTimes(1);
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('a network error on the retry surfaces as that error, not as a session problem', async () => {
+      const { client, notice, login } = await load();
+      let calls = 0;
+      vi.spyOn(global, 'fetch').mockImplementation(async () => {
+        if (++calls === 1) return status(401);
+        throw new TypeError('Failed to fetch');
+      });
+      await expect(client.getMyTrips()).rejects.toBeInstanceOf(TypeError);
+      expect(notice).not.toHaveBeenCalled();
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('after a failed revalidation the next burst revalidates again (no stuck promise)', async () => {
+      const { client, revalidate } = await load();
+      revalidate.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      answers(() => status(401), () => status(401), () => ok());
+      await client.getMyTrips().catch(() => undefined);
+      await expect(client.getMyTrips()).resolves.toEqual([]);
+      expect(revalidate).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('which requests count', () => {
+    it('a public (auth:false) 401 neither revalidates nor shows the notice', async () => {
+      const { client, revalidate, notice, login } = await load();
+      const fetchSpy = answers(() => status(401));
+      await expect(client.getPublicTrip('abc')).rejects.toMatchObject({ status: 401 });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(revalidate).not.toHaveBeenCalled();
+      expect(notice).not.toHaveBeenCalled();
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it.each([400, 403, 404, 409, 422, 429, 500, 502, 503])('%i is untouched: no revalidation, no notice, no retry', async (code) => {
+      const { client, revalidate, notice, login } = await load();
+      const fetchSpy = answers(() => status(code, { success: false, code: 'boom' }));
+      await expect(client.getMyTrips()).rejects.toMatchObject({ status: code, code: 'boom' });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(revalidate).not.toHaveBeenCalled();
+      expect(notice).not.toHaveBeenCalled();
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('a 403 does not clear the persistent-rejection latch', async () => {
+      const { client, revalidate } = await load();
+      answers(() => status(401), () => status(401), () => status(403), () => status(401));
+      await client.getMyTrips().catch(() => undefined);
+      await client.getMyTrips().catch(() => undefined);
+      await client.getMyTrips().catch(() => undefined);
+      expect(revalidate).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

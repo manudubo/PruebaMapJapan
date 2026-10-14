@@ -41,7 +41,7 @@ ended. Sign in to continue.* with a Sign in button (en/es), non-blocking, page l
 |---|---|---|---|---|---|---|---|
 | **A. Anonymous, no SSO cookie** | Silent check answers `login_required`; anonymous view. | Keycloak login page; back to the page the user was on (return-to). | Straight to the registration form (no hint, so no extra hop). | No token; public calls only. | Not offered. | Normal. | Anonymous too. |
 | **B. Anonymous-looking, SSO cookie alive** (iframe cannot answer: iOS/ITP, blocked third-party storage, LNA blocked) | Looks like A (`silentCheckSsoFallback:false` on purpose). | Normal `/auth` request: Keycloak sees its cookie and answers with a code at once, signed in silently **(verified)**. | **Fixed:** with the session hint the app first asks Keycloak top-level with `prompt=none`; a live session comes back signed in and lands in the app. Without a hint it still reaches the form, which Keycloak shows to a signed-in user and then refuses with a dead-end page **(verified)**, gap G3. | n/a | Not offered (the app believes it is anonymous). | Normal. | Same as load. |
-| **C. Authenticated** | Silent SSO restores it. Landing goes to the dashboard unless `?home`. | Hidden. | Hidden. | `client.ts` toasts and redirects to login (gap G5). | RP-initiated logout (§3): lands on `index.html`, SSO session ended **(verified)**, other tabs signalled. | A bfcache-restored page after a logout re-validates (`pageshow` persisted, forced refresh, 400) and shows the notice; a reloaded page is anonymous. | Silent SSO: signed in with no login. |
+| **C. Authenticated** | Silent SSO restores it. Landing goes to the dashboard unless `?home`. | Hidden. | Hidden. | `client.ts` revalidates and retries once; still 401 or session gone: the notice, never a redirect (G5, §4). | RP-initiated logout (§3): lands on `index.html`, SSO session ended **(verified)**, other tabs signalled. | A bfcache-restored page after a logout re-validates (`pageshow` persisted, forced refresh, 400) and shows the notice; a reloaded page is anonymous. | Silent SSO: signed in with no login. |
 | **D. Access token expired, refresh token valid** | n/a (a reload redoes SSO). | n/a | n/a | `getToken()` refreshes when under 30 s remain, so a 401 is a real rejection. | As C. | n/a | n/a. Mid-use: refreshed transparently (`onTokenExpired`); a hidden or throttled tab refreshes when visible; a refresh failing on the network keeps the session and retries on visibility/`online`. |
 | **E. SSO session expired** (idle 30 min, max 10 h, admin logout, user disabled or deleted) | Silent check answers `login_required`, so A. | n/a | n/a | n/a | n/a | n/a | n/a. Mid-use: refresh answers `400 invalid_grant` **(verified)**, keycloak-js clears the token, this tab becomes anonymous once with the **notice**; no redirect, unsaved work stays; Sign in returns to the same page and query. |
 | **F. Logged out in another tab** | Tab B holds a token for at most 5 min; tab A, once its logout landed, signals `logout`; tab B verifies with a forced refresh (400, so notice). With storage blocked there is no signal: noticed at the next refresh (5 min at most), `pageshow` or when visible. | A signs in again: `login` signal, tab B re-checks and becomes authenticated. | n/a | The API still accepts the access token until it expires (stateless JWT, §3). | n/a | n/a | n/a |
@@ -95,6 +95,7 @@ link; going offline; the user cancelling a login/registration at Keycloak.
 | Tab signals | `BroadcastChannel('travelmap-auth')`, else a `storage` event on `travelmap.auth.signal`. Payload `login` / `logout` + nonce, never a token. A signal is only a hint to re-check. `logout` is sent by the page Keycloak redirects back to (marker in `sessionStorage`), i.e. after the session really ended, so the other tabs' check cannot race it. `login` is sent after an interactive sign-in completes. | `crossTab.ts`, `keycloak.ts` |
 | Sign up | `register()`: if this browser recently had a session (`travelmap.auth.hint`, a timestamp, ≤10 h) and the app is not signed in, send `prompt=none` top-level to a registered page first. Signed in → lands in the app (return-to honoured). `login_required` → continue to the registration form, hint cleared. The probe marker is consumed on return, so it cannot loop. No hint → straight to the form (no extra hop for first-time visitors). | `keycloak.ts` `register`, `startAttempt` |
 | Logout | `logout()` drops the hint, leaves a one-shot marker, calls keycloak-js `logout({redirectUri: index.html})`. Local tokens die with the navigation; they are not cleared earlier so a failed navigation (offline) leaves a consistent signed-in tab. | `keycloak.ts` |
+| API 401 (G5) | An authenticated request answering 401 triggers **one** `revalidateSession(true)` (a forced refresh, so the retry carries a new token), shared by every 401 of the same burst, then **one** retry of that request. Success: the caller never notices. Still 401, or the session is gone (revalidation false or Keycloak unreachable): `showSessionEndedNotice()` and `ApiError(401)` to the caller; **no `login()`, no redirect**. A request that was retried and still got 401 latches "the server refuses this token": later 401s go straight to the notice without another refresh, until an authenticated request succeeds. Requests sent without credentials (`auth:false`, public trips) say nothing about the session and neither revalidate nor show the notice. 403 and 5xx are untouched. The notice is the same en/es copy as a mid-use session end; its Sign in button is the only way to a login and returns to the same page (return-to). | `client.ts` `request`, `authStatusUI.ts` |
 | No login-status iframe | `checkLoginIframe:false` stays: it relies on a third-party cookie and goes silent where silent SSO fails. Cross-tab detection is by signals + refresh instead. | `keycloak.ts` `initOptions` |
 
 ## 5. Findings and gaps
@@ -116,16 +117,15 @@ link; going offline; the user cancelling a login/registration at Keycloak.
   (§4). Known residual: with a live session, iframe blocked **and** no hint (storage cleared,
   different browser profile) Sign up still reaches the form.
 * **G4** "Can't reach the sign-in service" gave no clue about the browser permission (§6).
+* **G5** An API 401 toasted and called `login()` at once. If the 401 persisted after a silent
+  login (e.g. an audience/issuer misconfiguration, a backend rejecting a valid token), every page
+  load redirected again: a loop. Now (`frontend/src/api/client.ts`, rule in §4), the 401 never
+  starts a login.
 * **G5'** The landing "Go to dashboard" shortcut stayed after a session ended; it now reverts to
   Sign in / Sign up.
 
 **Open, outside the files this change owns**
 
-* **G5** `frontend/src/api/client.ts` `handleSessionExpired`: any 401 toasts and calls `login()` at
-  once. If the 401 persists after a silent login (e.g. an audience/issuer misconfiguration), every
-  page load redirects again: a loop. Recommended: on 401 call `revalidateSession(true)` first (exported
-  here); only when it reports the session dead show the notice (the shared `watchAuth` handles it),
-  and never auto-redirect.
 * **G6** Terraform: consider `revoke_refresh_token = true` (§3). Realm access-token lifespan (5 min)
   is also the window in which the API accepts a token after logout.
 * **G7** Load-time recovery: with a hint and an anonymous silent check (iframe blocked) the app could
@@ -160,6 +160,11 @@ the browser is offline. Unverified: real Tailscale, real Chrome LNA prompt.
 * E2E against a stateful fake IdP (`tests/e2e/fixtures/mockSessionIdp.ts`):
   `tests/e2e/session-lifecycle.spec.ts`, 14 tests; of the first 13, 10 fail on the previous
   build (the 3 that pass guard unchanged behaviour); the 14th (320 px notice) needs the notice.
+* G5 (API 401): `tests/client.test.ts` (concurrent 401s, 401 then success, persistent 401 with
+  `login()` never called, public vs authenticated requests, revalidation false or throwing,
+  403/5xx untouched; 14 fail on the previous client) and `tests/e2e/session-401.spec.ts` against
+  the fake IdP and a fake API that refuses every token (5 tests; 5 fail on the previous build,
+  including the 375 px no-redirect-loop case). Not run against a real Keycloak and backend.
 * Live, real Keycloak 26.6.1 + production build + Chromium (manual, scripts not committed): sign in;
   tab B authenticated by silent SSO; sign out in tab A (request params, landing, SSO session count 0);
   tab B shows the notice; sign in in tab A signs tab B in; iframe answers `login_required` while the

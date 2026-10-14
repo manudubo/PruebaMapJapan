@@ -324,7 +324,7 @@ const statusOf = (err: unknown): number | null => {
 export function describeTripError(err: unknown, mode: 'owner' | 'public'): TripProblem {
   const status = statusOf(err);
   if (status === 401) {
-    return { kind: 'session', title: 'Session expired', message: 'Redirecting you to sign in again…', retryable: false };
+    return { kind: 'session', title: 'Session expired', message: 'Your session ended. Sign in to continue.', retryable: false };
   }
   if (mode === 'public' && (status === 404 || status === 400)) {
     return {
