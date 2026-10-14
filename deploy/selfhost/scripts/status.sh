@@ -54,6 +54,9 @@ issuer="$(curl -s --max-time 15 "$KC_PUBLIC_URL/realms/$KEYCLOAK_REALM/.well-kno
 [ "$issuer" = "$KC_PUBLIC_URL/realms/$KEYCLOAK_REALM" ] && ok "issuer: $issuer" || bad "issuer: '${issuer:-unreachable}' (expected $KC_PUBLIC_URL/realms/$KEYCLOAK_REALM)"
 say "  (from outside, check with your phone on mobile data, or an uptime monitor on $API_PUBLIC_URL/health/ready)"
 
+step "E-mail (one sender for Keycloak and the backend)"
+mail_status_report
+
 step "Ingress: $INGRESS"
 case "$INGRESS" in
   funnel)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Unit tests for deploy/selfhost/scripts (no Docker daemon, no network):
-# .env parsing, HOST_MODE/INGRESS derivation, gen-secrets.sh, funnel.sh
+# .env parsing, HOST_MODE/INGRESS derivation, the single mail sender, mail-test.sh
+# and the status e-mail section, gen-secrets.sh, funnel.sh
 # against a stub `tailscale`, and `docker compose config` for every mode when
 # the docker CLI is available.
 #
@@ -307,6 +308,143 @@ apply_stubbed
 expect_eq "destroy guard: unreadable plan fails closed" 1 "$rc"
 expect_has "  says so" "could not read the plan" "$out"
 [ -e "$WORK/state/terraform/keycloak/selfhost.tfplan" ] && t_fail "refused plan file is removed" || t_ok "refused plan file is removed"
+
+# --- MAIL-01: one sender for Keycloak and the backend --------------------------------------------
+# resolve_mail_sender in a subshell: prints "<address>|<name>|<EMAIL_FROM>" or the error (rc in $rc).
+sender() { # KEY=VAL...
+  out="$( (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    resolve_mail_sender
+    printf '%s|%s|%s|%s|%s' "${MAIL_FROM_ADDRESS:-}" "${MAIL_FROM_DISPLAY_NAME:-}" "${EMAIL_FROM:-}" "${MAIL_FROM:-}" "${SMTP_FROM:-}"
+  ) 2>&1 )"; rc=$?
+}
+sender; expect_eq "sender: nothing set = nothing exported (callers report it)" "||||" "$out"
+sender MAIL_FROM=me@gmail.com
+expect_eq "sender: MAIL_FROM alone, default display name" "me@gmail.com|TravelMap|TravelMap <me@gmail.com>|me@gmail.com|TravelMap <me@gmail.com>" "$out"
+sender MAIL_FROM=me@gmail.com "MAIL_FROM_NAME=Japan Trip"
+expect_eq "sender: MAIL_FROM + MAIL_FROM_NAME" "me@gmail.com|Japan Trip|Japan Trip <me@gmail.com>|me@gmail.com|Japan Trip <me@gmail.com>" "$out"
+sender "EMAIL_FROM=Trip <me@gmail.com>"
+expect_eq "sender: old EMAIL_FROM alias keeps working (name and address split)" "me@gmail.com|Trip|Trip <me@gmail.com>|me@gmail.com|Trip <me@gmail.com>" "$out"
+sender SMTP_FROM=me@gmail.com
+expect_eq "sender: old SMTP_FROM alias keeps working" "me@gmail.com|TravelMap|TravelMap <me@gmail.com>|me@gmail.com|TravelMap <me@gmail.com>" "$out"
+sender MAIL_FROM=Me@Gmail.com "EMAIL_FROM=Trip <me@gmail.com>" SMTP_FROM=me@gmail.com MAIL_FROM_NAME=Trip
+expect_eq "sender: values that agree are accepted (address case-insensitive)" 0 "$rc"
+sender MAIL_FROM=a@gmail.com EMAIL_FROM=b@gmail.com
+expect_eq "sender: different addresses are refused" 1 "$rc"
+expect_has "  and the message names both settings" "MAIL_FROM and EMAIL_FROM name different sender addresses" "$out"
+sender EMAIL_FROM=a@gmail.com SMTP_FROM=b@gmail.com
+expect_has "sender: the two aliases must agree too" "EMAIL_FROM and SMTP_FROM name different sender addresses" "$out"
+sender "EMAIL_FROM=A <a@gmail.com>" MAIL_FROM_NAME=B
+expect_has "sender: different display names are refused" "EMAIL_FROM and MAIL_FROM_NAME disagree on the sender display name" "$out"
+sender MAIL_FROM_NAME=B
+expect_has "sender: a name without an address is refused" "MAIL_FROM_NAME is set but MAIL_FROM" "$out"
+sender "MAIL_FROM=not an address"
+expect_has "sender: an invalid address is refused" "MAIL_FROM is not a valid address" "$out"
+sender MAIL_FROM=a@gmail.com 'MAIL_FROM_NAME=x <y>'
+expect_has "sender: angle brackets in the name are refused" "MAIL_FROM_NAME must not contain" "$out"
+
+# keycloak-apply.sh: the realm gets the same pair the backend gets.
+base_env
+sed -i '/^EMAIL_FROM=/d' "$WORK/.env"
+"$SCRIPTS/gen-secrets.sh" >/dev/null 2>&1
+plan_json keycloak_realm.japan_trip=update
+apply_mail() { # KEY=VAL... -> output of keycloak-apply.sh --dry-run; sets rc (no sender preset)
+  out="$(env PATH="$WORK/bin:$PATH" SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x "$@" \
+    "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
+}
+smtp_vars() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["smtp_from"], "/", d["smtp_from_display_name"])' "$tfvars"; }
+apply_mail MAIL_FROM=owner@gmail.com "MAIL_FROM_NAME=Japan Trip"
+expect_eq "keycloak-apply.sh: MAIL_FROM + MAIL_FROM_NAME reach the realm smtp_server" 0 "$rc"
+expect_eq "  tfvars smtp_from / display name" "owner@gmail.com / Japan Trip" "$(smtp_vars)"
+apply_mail "EMAIL_FROM=Old Name <owner@gmail.com>"
+expect_eq "keycloak-apply.sh: the old EMAIL_FROM alone still works" "owner@gmail.com / Old Name" "$(smtp_vars)"
+apply_mail MAIL_FROM=owner@gmail.com
+expect_eq "keycloak-apply.sh: no name configured = TravelMap, same as the backend" "owner@gmail.com / TravelMap" "$(smtp_vars)"
+apply_mail MAIL_FROM=owner@gmail.com EMAIL_FROM=other@gmail.com
+expect_eq "keycloak-apply.sh: disagreeing sender settings stop before Terraform" 1 "$rc"
+expect_has "  and say which settings" "MAIL_FROM and EMAIL_FROM name different sender addresses" "$out"
+apply_mail EMAIL_FROM= MAIL_FROM=
+expect_eq "keycloak-apply.sh: no sender at all is refused" 1 "$rc"
+expect_has "  and asks for MAIL_FROM" "Set MAIL_FROM" "$out"
+
+# mail-test.sh against a stub docker: nothing is sent unless asked, secrets never printed.
+cat > "$WORK/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*" >> "$DOCKER_LOG"
+[ "${DOCKER_STUB_RC:-0}" = 0 ] || { echo "FAILED to send: auth: auth rejected: 535 5.7.8 Username and Password not accepted" >&2; exit "$DOCKER_STUB_RC"; }
+echo "accepted by the mail server"
+EOF
+chmod +x "$WORK/bin/docker"
+export DOCKER_LOG="$WORK/docker.log"
+mailtest() { # args... -> output of mail-test.sh; sets rc
+  out="$(env PATH="$WORK/bin:$PATH" SMTP_HOST=smtp.gmail.com SMTP_USER=owner@gmail.com SMTP_PASS=s3cr3t-app-pass \
+    MAIL_FROM=owner@gmail.com "MAIL_FROM_NAME=Japan Trip" "${MT_ENV:-X=1}" "$SCRIPTS/mail-test.sh" "$@" 2>&1)"; rc=$?
+}
+rm -f "$DOCKER_LOG"
+mailtest to@example.org --dry-run
+expect_eq "mail-test.sh --dry-run succeeds" 0 "$rc"
+expect_has "  shows the From in effect" "Japan Trip <owner@gmail.com>" "$out"
+expect_has "  shows the SMTP host and port" "smtp.gmail.com:587 (starttls)" "$out"
+expect_has "  says nothing was sent" "nothing was sent" "$out"
+case "$out" in *s3cr3t-app-pass*) t_fail "mail-test.sh never prints the SMTP password (dry run)" ;; *) t_ok "mail-test.sh never prints the SMTP password (dry run)" ;; esac
+[ ! -e "$DOCKER_LOG" ] && t_ok "  and does not start any container" || t_fail "  and does not start any container" "$(cat "$DOCKER_LOG")"
+mailtest to@example.org
+expect_eq "mail-test.sh sends through the backend image's mail tool" 0 "$rc"
+expect_has "  runs mail-test.mjs for the recipient in a throwaway container" "run --rm --no-deps -T backend node /app/mail-test.mjs to@example.org" "$(cat "$DOCKER_LOG")"
+expect_has "  reports success" "Test message sent to to@example.org" "$out"
+case "$(cat "$DOCKER_LOG")$out" in *s3cr3t-app-pass*) t_fail "mail-test.sh never passes or prints the SMTP password" ;; *) t_ok "mail-test.sh never passes or prints the SMTP password" ;; esac
+MT_ENV=DOCKER_STUB_RC=1 mailtest to@example.org
+expect_eq "mail-test.sh fails (exit 1) when the mail server refuses" 1 "$rc"
+expect_has "  shows the reason" "Username and Password not accepted" "$out"
+expect_has "  and says the message was NOT sent" "NOT sent" "$out"
+mailtest "not an address"
+expect_eq "mail-test.sh: bad recipient is a usage error (2)" 2 "$rc"
+mailtest
+expect_eq "mail-test.sh: missing recipient is a usage error (2)" 2 "$rc"
+MT_ENV=SMTP_USER=someone.else@gmail.com mailtest to@example.org --dry-run
+expect_has "mail-test.sh warns that Gmail rewrites From to the account" "Gmail rewrites the From address" "$out"
+MT_ENV=MAIL_FROM= mailtest to@example.org --dry-run
+expect_eq "mail-test.sh: no sender configured fails (1)" 1 "$rc"
+expect_has "  and asks for MAIL_FROM" "MAIL_FROM_NAME is set but MAIL_FROM (the address) is not" "$out"
+
+# status.sh: the e-mail section (mail_status_report), without the Docker-dependent rest.
+mailstatus() { # KEY=VAL... -> report text; sets rc = number of problems
+  out="$( (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    # shellcheck source=SCRIPTDIR/../scripts/lib/checks.sh
+    . "$SCRIPTS/lib/checks.sh"
+    problems=0
+    bad() { fail "$*"; problems=$((problems + 1)); }
+    resolve_mail_sender
+    mail_status_report
+    exit "$problems"
+  ) 2>&1 )"; rc=$?
+}
+mailstatus MAIL_FROM=owner@gmail.com MAIL_FROM_NAME=Trip SMTP_HOST=smtp.gmail.com SMTP_USER=owner@gmail.com SMTP_PASS=s3cr3t-app-pass
+expect_eq "status: Gmail setup with a matching account has no problem" 0 "$rc"
+expect_has "  reports the From in effect" "From in effect: Trip <owner@gmail.com>" "$out"
+expect_has "  reports SMTP configured" "SMTP configured: smtp.gmail.com:587 (starttls) as owner@gmail.com, password set" "$out"
+expect_has "  flags the Gmail limits as approximate and to be verified" "approximately 500 messages a day (to be verified)" "$out"
+expect_has "  and the 2-step verification requirement" "2-step verification" "$out"
+case "$out" in *s3cr3t-app-pass*) t_fail "status never prints the SMTP password" ;; *) t_ok "status never prints the SMTP password" ;; esac
+mailstatus MAIL_FROM=brand@gmail.com SMTP_HOST=smtp.gmail.com SMTP_USER=owner@gmail.com SMTP_PASS=x
+expect_eq "status: Gmail account different from MAIL_FROM is a problem" 1 "$rc"
+expect_has "  explains the rewrite" "Gmail rewrites From to the account address" "$out"
+mailstatus MAIL_FROM=a@example.org SMTP_HOST=smtp.resend.com SMTP_USER=resend
+expect_eq "status: SMTP login incomplete is a problem" 1 "$rc"
+expect_has "  says the login is incomplete" "login incomplete" "$out"
+mailstatus MAIL_FROM=a@example.org SMTP_HOST=
+expect_has "status: empty SMTP_HOST is reported as not configured" "SMTP is not configured" "$out"
+mailstatus SMTP_HOST=smtp.gmail.com
+expect_has "status: no sender is reported" "no sender: set MAIL_FROM" "$out"
+mailstatus MAIL_FROM=a@example.org SMTP_HOST=smtp.resend.com SMTP_USER=resend SMTP_PASS=k
+case "$out" in *Gmail*) t_fail "status: no Gmail notes for other providers" ;; *) t_ok "status: no Gmail notes for other providers" ;; esac
+base_env
+"$SCRIPTS/gen-secrets.sh" >/dev/null 2>&1
 
 # --- deploy defaults come from config/deploy-defaults.json ---------------------------------------
 frontend() { # KEY=VAL... -> "<origin>|<base path>" or the error text

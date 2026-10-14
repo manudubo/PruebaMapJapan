@@ -65,6 +65,8 @@ smtp_host              = "smtp.gmail.com"
 smtp_port              = 587
 smtp_starttls          = true
 smtp_ssl               = false
+# One sender for all mail: self-host sets this from MAIL_FROM / MAIL_FROM_NAME in deploy/selfhost/.env
+# (keycloak-apply.sh); with Gmail it must equal smtp_user (Gmail rewrites From to the account).
 smtp_from              = "REPLACE@gmail.com"
 smtp_from_display_name = "TravelMap"
 smtp_user              = "REPLACE@gmail.com"

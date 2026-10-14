@@ -258,6 +258,10 @@ resource "keycloak_realm" "japan_trip" {
       error_message = "profile=production needs a real SMTP server over TLS (smtp_host, smtp_starttls or smtp_ssl) for verification and reset emails."
     }
     precondition {
+      condition     = !local.production || !endswith(var.smtp_from, ".local")
+      error_message = "profile=production: smtp_from is still the local placeholder. Set the one sender (MAIL_FROM in deploy/selfhost/.env, then keycloak-apply.sh)."
+    }
+    precondition {
       condition     = var.smtp_user == "" || var.smtp_password != null
       error_message = "smtp_user is set but smtp_password is not (pass it via a var-file or TF_VAR_smtp_password)."
     }

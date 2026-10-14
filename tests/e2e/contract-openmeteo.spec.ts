@@ -35,6 +35,7 @@ test.describe('Open-Meteo contract (what mockOpenMeteo encodes)', () => {
 
   test('a forecast has the keys, days and CORS header the app reads', async ({ request }) => {
     const res = await request.get(query({ forecast_days: '3' }), { headers: { origin: 'https://manudubo.github.io' } });
+    test.fixme(res.status() === 429 || res.status() >= 500, 'api.open-meteo.com answered a throttling or server error to this call (third-party)');
     expect(res.status()).toBe(200);
     expect(res.headers()['access-control-allow-origin']).toBe(C.corsAllowOrigin);
     const body = (await res.json()) as Record<string, Record<string, unknown[]> | number>;
@@ -50,6 +51,7 @@ test.describe('Open-Meteo contract (what mockOpenMeteo encodes)', () => {
     const start = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
     const end = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10);
     const res = await request.get(query({ start_date: start, end_date: end }));
+    test.fixme(res.status() === 429 || res.status() >= 500, 'api.open-meteo.com answered a throttling or server error to this call (third-party)');
     expect(res.status()).toBe(200);
     const daily = ((await res.json()) as { daily: { time: string[] } }).daily;
     expect(daily.time).toEqual([start, new Date(Date.parse(start) + 86_400_000).toISOString().slice(0, 10), end]);
@@ -57,6 +59,8 @@ test.describe('Open-Meteo contract (what mockOpenMeteo encodes)', () => {
 
   test('a request it refuses is a 400 {error: true, reason} (the fake’s failure body)', async ({ request }) => {
     const res = await request.get(query({ start_date: '2026-05-10', end_date: '2026-05-01' }));
+    // The probe above can pass and this call still hit a throttled or failing upstream (seen: 503).
+    test.fixme(res.status() === 429 || res.status() >= 500, 'api.open-meteo.com answered a throttling or server error to this call (third-party)');
     expect(res.status()).toBe(C.error.status);
     const body = (await res.json()) as Record<string, unknown>;
     for (const key of C.error.keys) expect(body).toHaveProperty(key);

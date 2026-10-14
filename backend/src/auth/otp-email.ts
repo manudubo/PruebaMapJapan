@@ -27,6 +27,8 @@ type EmailEnv = Pick<
   | 'RESEND_API_KEY'
   | 'ENVIRONMENT'
   | 'EMAIL_PROVIDER'
+  | 'MAIL_FROM'
+  | 'MAIL_FROM_NAME'
   | 'EMAIL_FROM'
   | 'SMTP_FROM'
   | 'SMTP_HOST'
@@ -44,6 +46,67 @@ export type EmailConfig =
 const set = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '';
 
 /**
+ * MAIL-01: the single sender for every e-mail (the same pair Keycloak gets from
+ * keycloak-apply.sh). Sources, all optional:
+ *   MAIL_FROM       "addr@x" or "Name <addr@x>"   (preferred)
+ *   MAIL_FROM_NAME  display name
+ *   EMAIL_FROM, SMTP_FROM   backward-compatible aliases of MAIL_FROM
+ * Every value that is set must agree: the same address (case-insensitive) and,
+ * where several give a display name, the same name. A disagreement is a
+ * configuration error (never a silent pick), so the two mail paths cannot drift.
+ * Returns undefined when nothing is set.
+ */
+export function resolveMailSender(
+  env: Pick<EmailEnv, 'MAIL_FROM' | 'MAIL_FROM_NAME' | 'EMAIL_FROM' | 'SMTP_FROM'>,
+): { name?: string; address: string; formatted: string } | undefined {
+  const sources: Array<[string, string | undefined]> = [
+    ['MAIL_FROM', env.MAIL_FROM],
+    ['EMAIL_FROM', env.EMAIL_FROM],
+    ['SMTP_FROM', env.SMTP_FROM],
+  ];
+  let address: string | undefined;
+  let addressFrom = '';
+  let name: string | undefined;
+  let nameFrom = '';
+  const takeName = (value: string | undefined, label: string) => {
+    if (!value) return;
+    if (name !== undefined && name !== value) {
+      throw new OtpEmailConfigError(`${nameFrom} and ${label} disagree on the sender display name; set one value, or make them equal`);
+    }
+    name = value;
+    nameFrom = label;
+  };
+  for (const [label, raw] of sources) {
+    if (!set(raw)) continue;
+    const parsed = parseMailbox(raw);
+    if (!parsed) {
+      throw new OtpEmailConfigError(`${label} is not a valid address ("addr@example.com" or "Name <addr@example.com>")`);
+    }
+    if (address !== undefined && address.toLowerCase() !== parsed.address.toLowerCase()) {
+      throw new OtpEmailConfigError(`${addressFrom} and ${label} name different sender addresses; keep one (MAIL_FROM) or make them equal`);
+    }
+    if (address === undefined) {
+      address = parsed.address;
+      addressFrom = label;
+    }
+    takeName(parsed.name, label);
+  }
+  if (set(env.MAIL_FROM_NAME)) {
+    const n = env.MAIL_FROM_NAME.trim();
+    // eslint-disable-next-line no-control-regex
+    if (/["\\<>\u0000-\u001f\u007f]/.test(n)) {
+      throw new OtpEmailConfigError('MAIL_FROM_NAME must not contain quotes, backslashes, angle brackets or control characters');
+    }
+    takeName(n, 'MAIL_FROM_NAME');
+  }
+  if (address === undefined) {
+    if (name !== undefined) throw new OtpEmailConfigError('MAIL_FROM_NAME is set but MAIL_FROM (the address) is not');
+    return undefined;
+  }
+  return { ...(name ? { name } : {}), address, formatted: name ? `${name} <${address}>` : address };
+}
+
+/**
  * SEC-08: which transport to use is explicit configuration, never a guess.
  *
  *   EMAIL_PROVIDER=resend|smtp   (optional; otherwise inferred:)
@@ -55,7 +118,7 @@ const set = (v: string | undefined): v is string => typeof v === 'string' && v.t
  * SMTP (e.g. Gmail + app password — needs no domain of your own):
  *   SMTP_HOST, SMTP_PORT (587), SMTP_SECURE=starttls|tls|none (starttls; none
  *   only in development), SMTP_USER + SMTP_PASS (both or neither),
- *   EMAIL_FROM (alias SMTP_FROM) required — Gmail rewrites any other From to
+ *   MAIL_FROM (aliases EMAIL_FROM, SMTP_FROM; plus optional MAIL_FROM_NAME) required — Gmail rewrites any other From to
  *   the account address anyway.
  *
  * Every misconfiguration throws OtpEmailConfigError with a message naming the
@@ -80,10 +143,7 @@ export function resolveEmailConfig(env: EmailEnv): EmailConfig {
     );
   }
 
-  const fromRaw = set(env.EMAIL_FROM) ? env.EMAIL_FROM : set(env.SMTP_FROM) ? env.SMTP_FROM : undefined;
-  if (fromRaw !== undefined && !parseMailbox(fromRaw)) {
-    throw new OtpEmailConfigError('EMAIL_FROM is not a valid address ("addr@example.com" or "Name <addr@example.com>")');
-  }
+  const fromRaw = resolveMailSender(env)?.formatted;
 
   if (provider === 'resend') {
     if (!set(env.RESEND_API_KEY)) throw new OtpEmailConfigError('EMAIL_PROVIDER=resend but RESEND_API_KEY is not set');
@@ -93,7 +153,7 @@ export function resolveEmailConfig(env: EmailEnv): EmailConfig {
   if (!set(env.SMTP_HOST)) throw new OtpEmailConfigError('EMAIL_PROVIDER=smtp but SMTP_HOST is not set');
   const host = env.SMTP_HOST.trim();
   if (!/^[A-Za-z0-9.-]{1,253}$/.test(host)) throw new OtpEmailConfigError('SMTP_HOST must be a host name or IPv4 address');
-  if (!fromRaw) throw new OtpEmailConfigError('SMTP needs EMAIL_FROM (e.g. "TravelMap <you@gmail.com>")');
+  if (!fromRaw) throw new OtpEmailConfigError('SMTP needs a sender: set MAIL_FROM (or its alias EMAIL_FROM), e.g. "you@gmail.com"');
 
   const portRaw = set(env.SMTP_PORT) ? env.SMTP_PORT.trim() : '587';
   const port = /^\d{1,5}$/.test(portRaw) ? Number(portRaw) : NaN;
@@ -153,18 +213,25 @@ export async function sendOtpEmail(
   // MAIL-02 / OTP-UX-01: subject, text and HTML come from one builder (code first in the
   // subject, alone on its own line in both parts).
   const { subject, text, html } = buildOtpMessage(purpose, code, lang, OTP_TTL_MS / 60_000);
-  const config = resolveEmailConfig(env);
+  await deliverEmail(resolveEmailConfig(env), toEmail, subject, text, html);
+}
 
+/**
+ * Send one message (plain text, plus an optional HTML alternative) through the configured transport. The OTP e-mails
+ * and the operator's mail test (mail-test.ts) both go through here, so a passing
+ * test proves the path real codes take.
+ */
+export async function deliverEmail(config: EmailConfig, toEmail: string, subject: string, text: string, html?: string): Promise<void> {
   if (config.provider === 'resend') {
     const resend = new Resend(config.apiKey);
     // The SDK reports API failures in `error` instead of throwing.
-    const { error } = await resend.emails.send({ from: config.from, to: [toEmail], subject, text, html });
-    if (error) throw new Error(`Resend rejected OTP email: ${error.name} ${error.message}`);
+    const { error } = await resend.emails.send({ from: config.from, to: [toEmail], subject, text, ...(html === undefined ? {} : { html }) });
+    if (error) throw new Error(`Resend rejected email: ${error.name} ${error.message}`);
     return;
   }
 
   if (config.provider === 'smtp') {
-    await sendSmtpMail({ ...config.smtp, ...(smtpTlsCaForTests ? { tls: { ca: smtpTlsCaForTests } } : {}) }, { to: toEmail, subject, text, html });
+    await sendSmtpMail({ ...config.smtp, ...(smtpTlsCaForTests ? { tls: { ca: smtpTlsCaForTests } } : {}) }, { to: toEmail, subject, text, ...(html === undefined ? {} : { html }) });
     return;
   }
 
@@ -176,8 +243,8 @@ export async function sendOtpEmail(
       To: [{ Name: '', Email: toEmail }],
       Subject: subject,
       Text: text,
-      HTML: html,
+      ...(html === undefined ? {} : { HTML: html }),
     }),
   });
-  if (!res.ok) throw new Error(`Mailpit rejected OTP email: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Mailpit rejected email: HTTP ${res.status}`);
 }

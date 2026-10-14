@@ -140,7 +140,7 @@ if [ "$SETUP" = 1 ]; then
   run mkdir -p "$SELFHOST_DIR/state" "$SELFHOST_DIR/backups"
   run chmod 700 "$SELFHOST_DIR/state" "$SELFHOST_DIR/backups"
   say ""
-  say "Now edit $ENV_FILE (nano $ENV_FILE): PUBLIC_HOST, EMAIL_FROM, SMTP_USER, SMTP_PASS, NOMINATIM_CONTACT."
+  say "Now edit $ENV_FILE (nano $ENV_FILE): PUBLIC_HOST, MAIL_FROM, MAIL_FROM_NAME, SMTP_USER, SMTP_PASS, NOMINATIM_CONTACT."
   say "Then: ./scripts/deploy.sh"
 else
   say ""

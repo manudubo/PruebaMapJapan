@@ -94,7 +94,7 @@ describe('loadServerConfig', () => {
     ['smtp without host', { EMAIL_PROVIDER: 'smtp' }, 'SMTP_HOST is not set'],
     ['no transport', { EMAIL_PROVIDER: '', RESEND_API_KEY: '' }, 'No OTP email provider'],
     // Same messages as the app's resolver (auth/otp-email.ts): one validation, run at boot.
-    ['SMTP without a sender', { ...GMAIL, EMAIL_FROM: '' }, 'SMTP needs EMAIL_FROM'],
+    ['SMTP without a sender', { ...GMAIL, EMAIL_FROM: '' }, 'SMTP needs a sender'],
     ['bad SMTP_SECURE', { ...GMAIL, SMTP_SECURE: 'ssl' }, 'SMTP_SECURE must be'],
     ['bad SMTP_PORT', { ...GMAIL, SMTP_PORT: '99999' }, 'SMTP_PORT must be an integer'],
     ['plaintext SMTP in production', { ...GMAIL, SMTP_SECURE: 'none' }, 'SMTP_SECURE=none is only allowed'],
