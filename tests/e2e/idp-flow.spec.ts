@@ -210,6 +210,10 @@ async function enrolPasskey(
   await page.locator('#registerWebAuthn').click();
   await leftKeycloak;
   await expect.poll(() => issuedCode(hits)).toBe(true);
+  // The frontend is served in CI and still runs in this page. Once the SSO cookie is gone its session
+  // check can send the page back to Keycloak at any moment, replacing the auth session of the sign-in
+  // the caller starts next ("Your login attempt timed out"). Leave the app before dropping the cookie.
+  await page.goto('about:blank');
   await page.context().clearCookies(); // drop the SSO session, keep the authenticator
   hits.length = 0;
   if (passkeyFirst) await passkeyFirst.moveCredentialFirst(username, 'webauthn-passwordless');
@@ -492,7 +496,12 @@ test.describe('Keycloak browser flow (KC-01 / SEC-12)', () => {
           await submitUsername(page, username);
           expect(issuedCode(hits)).toBe(false);
           await expect(page.locator('input[name="password"]')).toHaveCount(0);
-          await page.locator('#authenticateWebAuthnButton').click();
+          // click() alone would wait out the whole test timeout; say what the page is instead.
+          const passkeyButton = page.locator('#authenticateWebAuthnButton');
+          await expect
+            .poll(async () => ((await passkeyButton.count()) ? 'passkey step' : `other ${page.url()} :: ${(await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)}`), { timeout: 10_000 })
+            .toBe('passkey step');
+          await passkeyButton.click();
           await expect.poll(() => issuedCode(hits)).toBe(true);
         } finally {
           await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId }).catch(() => {});

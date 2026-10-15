@@ -36,3 +36,8 @@ terraform/keycloak/tests/guards.tftest.hcl:generic-api-key:130
 # Throwaway passwords in the password-change adversarial test (fixtures against a throwaway Keycloak/DB, not secrets); only the first commit of the file had them at these lines
 30d44c15abe74fec6e6955c491259bff25ff0458:backend/tests/adversarial/password-change.test.ts:generic-api-key:681
 30d44c15abe74fec6e6955c491259bff25ff0458:backend/tests/adversarial/password-change.test.ts:generic-api-key:700
+# Same two fixtures as above: the squash merge of PR #41 re-created the file in commit b3e64bd with new line numbers
+b3e64bd69767e0066a57bae75b59c124b6abb7a2:backend/tests/adversarial/password-change.test.ts:generic-api-key:694
+b3e64bd69767e0066a57bae75b59c124b6abb7a2:backend/tests/adversarial/password-change.test.ts:generic-api-key:713
+# False positive in an earlier commit of PR #42 (a tftest assert comparing an action alias), reworded since
+10a98ed39218eff8da2515fc3270cde2cf78e116:terraform/keycloak/tests/reauth.tftest.hcl:hashicorp-tf-password:30

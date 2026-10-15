@@ -373,4 +373,10 @@ Merge hash: `948c890`. PR #39 (`0711064`) carried the CI Docker pull retries (`s
 
 ### PR #41, Phase 38 (branded e-mails, password-change OTP, OTP ergonomics)
 
-MAIL-02 (branded builder `backend/src/email`, `config/email-theme.json`, 17 Keycloak e-mail templates, `scripts/email-preview.mjs`), PWD-OTP-01 (`POST /api/auth/password-change/request|confirm`, migration 0012, profile dialog; nine `pwchange.*` contract cases, 35 backend integration tests, `e2e/password-change.spec.ts`), OTP-UX-01 (`otpInput.ts`, subject convention). Docs: `PASSWORD-CHANGE-OTP.md`, `OTP-ERGONOMICS.md`, `EMAIL-TEMPLATES.md`. Merge hash: `<merge hash>`. Unverified: real Gmail/Apple Mail/Outlook rendering, real Gmail SMTP, password-change UI on a real stack.
+MAIL-02 (branded builder `backend/src/email`, `config/email-theme.json`, 17 Keycloak e-mail templates, `scripts/email-preview.mjs`), PWD-OTP-01 (`POST /api/auth/password-change/request|confirm`, migration 0012, profile dialog; nine `pwchange.*` contract cases, 35 backend integration tests, `e2e/password-change.spec.ts`), OTP-UX-01 (`otpInput.ts`, subject convention). Docs: `PASSWORD-CHANGE-OTP.md`, `OTP-ERGONOMICS.md`, `EMAIL-TEMPLATES.md`. Merge hash: `b3e64bd`. Unverified: real Gmail/Apple Mail/Outlook rendering, real Gmail SMTP, password-change UI on a real stack.
+
+### PR #42, Phase 41 (re-authentication for kc_action=UPDATE_PASSWORD)
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| PWD-OTP-02a | Complete locally (terraform); Unverified on Actions until the PR runs | 41 | `terraform/keycloak/tests/reauth.tftest.hcl` (5 runs), `e2e/idp-reauth.spec.ts` (3, real Keycloak in `idp-flow`) | `keycloak_required_action.update_password` with `max_auth_age` from `password_change_max_auth_age` (default 120, 0..3600), `.env` `PASSWORD_CHANGE_MAX_AUTH_AGE` in `keycloak-apply.sh`; corrects the earlier claim that the action has no configuration. Re-auth is password/passkey, not the e-mail code (PWD-OTP-02b) |

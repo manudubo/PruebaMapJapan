@@ -66,10 +66,14 @@ trigger, `aria-live` for errors and rules, Escape closes (not while saving).
 
 Investigated against Keycloak 26.6.1 (the deployed version):
 
-- `UpdatePassword` is a stock required action. It supports application-initiated actions and has
-  **no configuration** (no max auth age, no current-password field, no second factor hook; verified in
-  `keycloak-services-26.6.1.jar`: the class only reads `password-new`, `password-confirm`,
-  `logout-sessions`). `keycloak_required_action.config` therefore has nothing to set.
+- `UpdatePassword` is a stock required action. It supports application-initiated actions and has no
+  current-password field and no second-factor hook (it only reads `password-new`, `password-confirm`,
+  `logout-sessions`). **Correction (PWD-OTP-02a):** an earlier version of this note said the action
+  has no configuration; it does have one, `max_auth_age` (seconds; Keycloak's default is 300,
+  0 = ask once the sign-in is more than a second old (CI showed it does not re-ask within the sign-in's own second), a realm "Maximum Authentication Age" password policy wins). When the last sign-in
+  is older, Keycloak shows its sign-in page again before the password page. Terraform sets it to
+  120 s (`password_change_max_auth_age`, `.env` `PASSWORD_CHANGE_MAX_AUTH_AGE`). It asks for the
+  password or passkey again; it does **not** ask for the e-mail code.
 - Disabling the action in Terraform would close it, but the same action is the mechanism for the
   admin-forced reset and for the passkey-less first password (`dashboard.ts` after login OTP,
   `passkeyCampaign.ts`), so that would break sign-in for those users.
@@ -81,7 +85,7 @@ Investigated against Keycloak 26.6.1 (the deployed version):
   step-up policy for the action. Out of scope for this PoC; backlog item below.
 
 Risk assessment: exploiting it needs an already **authenticated, recently active browser session**
-(Keycloak asks for re-authentication when the SSO session is stale, and a script holding only the
+(Keycloak asks for re-authentication when the last sign-in is older than 120 s, and a script holding only the
 access/refresh token cannot drive the login page: it needs the Keycloak SSO cookie). It yields
 persistence (a password the thief knows), not a new capability against the data (a live session already
 reads and edits everything). It is not reachable by someone without a session, and account recovery

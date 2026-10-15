@@ -529,6 +529,20 @@ resource "keycloak_required_action" "verify_email" {
   name           = "Verify Email"
 }
 
+# PWD-OTP-02a: changing the password through Keycloak's own page (kc_action=UPDATE_PASSWORD)
+# asks for a new sign-in when the last one is older than max_auth_age.
+resource "keycloak_required_action" "update_password" {
+  realm_id       = keycloak_realm.japan_trip.realm
+  alias          = "UPDATE_PASSWORD"
+  enabled        = true
+  default_action = false
+  name           = "Update Password"
+
+  config = {
+    max_auth_age = tostring(var.password_change_max_auth_age)
+  }
+}
+
 # Expose worker client secret as a sensitive output so it can be retrieved
 # via `terraform output -raw worker_client_secret` and placed in .dev.vars
 output "worker_client_secret" {
