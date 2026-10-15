@@ -102,6 +102,7 @@ describe('authMiddleware — generic invalid_token (SEC-06)', () => {
       return `${h}.${b64url(JSON.stringify(validClaims()))}.`;
     }, /algorithm/],
     ['alg HS256 (key confusion)', () => signJwt(key, validClaims(), { alg: 'HS256' }), /algorithm/],
+    ['unknown critical header (RFC 7515 4.1.11)', () => signJwt(key, validClaims(), { crit: ['exp'], exp: 1 }), /critical/],
     ['missing kid', () => signJwt(key, validClaims(), { kid: undefined }), /kid/],
     ['unknown kid', () => signJwt(key, validClaims(), { kid: 'nope' }), /signing key not found/],
     ['forged signature with same kid', () => signJwt(attackerKey), /signature/],
@@ -135,6 +136,16 @@ describe('authMiddleware — generic invalid_token (SEC-06)', () => {
     const res = await call(`Bearer ${await signJwt(key)}`);
     await expectGenericRejection(res);
     expect(String(warn.mock.calls[0]?.[0])).toMatch(/503/);
+  });
+
+  it('JWKS fetch is bounded by a timeout signal (a silent Keycloak cannot stall the API)', async () => {
+    const seen: Array<AbortSignal | null | undefined> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(init?.signal);
+      return jwksFetchStub(() => jwksBody(key)).fn(_url);
+    }));
+    expect((await call(`Bearer ${await signJwt(key)}`)).status).toBe(200);
+    expect(seen[0]).toBeInstanceOf(AbortSignal);
   });
 
   it('JWKS with no usable keys → generic body', async () => {
@@ -190,6 +201,8 @@ describe('authMiddleware — missing/odd Authorization headers', () => {
     const body = (await res.json()) as Record<string, unknown>;
     expect(body['success']).toBe(false);
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    // RFC 9110 §11.6.1 / RFC 6750 §3.1: challenge without an error code.
+    expect(res.headers.get('www-authenticate')).toBe('Bearer');
   });
 
   it('"Bearer " + whitespace is trimmed by the platform and treated as missing', async () => {
