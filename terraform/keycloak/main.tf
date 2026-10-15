@@ -460,6 +460,17 @@ resource "keycloak_openid_client" "japan_trip_frontend" {
   }
 }
 
+# The SPA asks for `openid profile email` (frontend/src/auth/keycloak.ts) and nothing else. Keycloak
+# attaches address, phone, organization, microprofile-jwt and offline_access to every new client as
+# optional, so a crafted login link (or any script on the origin) could mint a 30-day offline refresh
+# token that outlives the 10 h SSO max (SESS-AUDIT-02). This resource is authoritative: the list is
+# exactly what the client may still request, here nothing. Default scopes are left as they are.
+resource "keycloak_openid_client_optional_scopes" "japan_trip_frontend" {
+  realm_id        = keycloak_realm.japan_trip.id
+  client_id       = keycloak_openid_client.japan_trip_frontend.id
+  optional_scopes = []
+}
+
 resource "keycloak_openid_audience_protocol_mapper" "audience" {
   realm_id                 = keycloak_realm.japan_trip.id
   client_id                = keycloak_openid_client.japan_trip_frontend.id

@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures/kc-admin';
 import {
-  KEYCLOAK_URL, MASTER_PW_FILE, REALM, REQUIRE_KC, THROWAWAY_PASSWORD,
-  readRealm, refreshRequest, signIn, uniqueUser,
+  CLIENT_ID, KEYCLOAK_URL, OIDC, MASTER_PW_FILE, REALM, REQUIRE_KC, THROWAWAY_PASSWORD,
+  authorizeUrl, claimsOf, readRealm, refreshRequest, signIn, uniqueUser,
 } from './fixtures/realStack';
 import type { RealSession } from './fixtures/realStack';
 
@@ -9,6 +9,7 @@ import type { RealSession } from './fixtures/realStack';
  * Session hardening of the audit (docs/design/SESSION-AUDIT.md), against the REAL Keycloak 26.6.1
  * with the realm applied from terraform/keycloak (no app, no backend):
  *   SESS-AUDIT-01  refresh-token rotation is on in the realm Terraform creates
+ *   SESS-AUDIT-02  the SPA client cannot mint an offline refresh token
  *
  * What the browser app does when Keycloak refuses a refresh (notice, no redirect) is pinned by
  * real-stack-journeys.spec.ts test 7 (strict single use, the harder case) and by
@@ -91,5 +92,28 @@ test.describe('SESS-AUDIT-01: refresh-token rotation (real Keycloak)', () => {
         expect(dead.body['error']).toBe('invalid_grant');
       }
     });
+  });
+});
+
+test.describe('SESS-AUDIT-02: no offline sessions for the SPA client (real Keycloak)', () => {
+  test('offline_access is refused at the authorization endpoint and at the token endpoint; the scopes the app uses still work', async ({ browser, kcAdmin, request }) => {
+    // A crafted login link: Keycloak answers invalid_scope straight away, before any login page.
+    const crafted = await request.get(authorizeUrl({ scope: 'openid offline_access', responseMode: 'query' }), { maxRedirects: 0 });
+    expect(crafted.status()).toBe(302);
+    expect(new URL(crafted.headers()['location']!).searchParams.get('error')).toBe('invalid_scope');
+
+    await withSession(kcAdmin, browser, async ({ context, tokens }) => {
+      expect(String(tokens['scope']).split(' '), 'the scopes the app really uses are granted').toEqual(expect.arrayContaining(['openid', 'profile', 'email']));
+      expect(claimsOf(tokens.refresh_token)['typ'], 'a session refresh token, not an offline one').toBe('Refresh');
+      // Bounded by the SSO max lifespan (10 h), not the 30 days of an offline token.
+      expect(tokens['refresh_expires_in'] as number).toBeLessThanOrEqual(36_000);
+
+      // A script that already holds a refresh token asks the token endpoint for an offline one.
+      const upgrade = await context.request.post(`${OIDC}/token`, {
+        form: { grant_type: 'refresh_token', client_id: CLIENT_ID, refresh_token: tokens.refresh_token, scope: 'openid offline_access' },
+      });
+      expect(upgrade.status()).toBe(400);
+      expect(((await upgrade.json()) as { error: string }).error).toBe('invalid_scope');
+    }, 'openid profile email');
   });
 });
