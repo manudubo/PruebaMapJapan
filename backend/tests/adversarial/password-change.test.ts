@@ -12,6 +12,7 @@ import {
 } from '../../src/middleware/rate-limit';
 import { __setSmtpTlsCaForTests } from '../../src/auth/otp-email';
 import { hashOtp } from '../../src/auth/otp-core';
+import { __settleSecurityNoticesForTests } from '../../src/auth/security-notice';
 import { setMinLogLevel } from '../../src/observability/logger';
 import { selfSignedCert, startSmtpSink, type SmtpSink } from '../../src/test-utils/smtp-sink';
 import {
@@ -155,8 +156,12 @@ async function account(
 }
 
 const request = (a: Pick<Account, 'token'>) => api('POST', '/api/auth/password-change/request', { token: a.token });
-const confirm = (a: Pick<Account, 'token'>, code: string, new_password = NEW_PASSWORD) =>
-  api('POST', '/api/auth/password-change/confirm', { token: a.token, body: { code, new_password } });
+/** The "password was changed" notice is sent in the background: wait for it so the sink is stable. */
+const confirm = async (a: Pick<Account, 'token'>, code: string, new_password = NEW_PASSWORD, headers: Record<string, string> = {}) => {
+  const res = await api('POST', '/api/auth/password-change/confirm', { token: a.token, body: { code, new_password }, headers });
+  await __settleSecurityNoticesForTests();
+  return res;
+};
 
 /** Decoded text of an SMTP message: the mailer sends multipart/alternative, parts base64 or plain. */
 function textOf(data: string): string {
@@ -235,6 +240,7 @@ beforeEach(async () => {
   }
 });
 afterEach(async () => {
+  await __settleSecurityNoticesForTests();
   await sink.close();
   __setRateLimitingEnabledForTests(false);
   setMinLogLevel(process.env.TEST_LOG_LEVEL ?? 'warn');
@@ -714,5 +720,204 @@ describe('audit log and secrets', () => {
     const res = await confirm(a, code, password);
     expect(res.text).not.toContain(password);
     expect([...res.headers.values()].join('\n')).not.toContain(password);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PWD-NOTIFY-01: the "your password was changed" security notice
+// ---------------------------------------------------------------------------
+
+describe('security notice after a successful change (PWD-NOTIFY-01)', () => {
+  /** Messages that are not the one-time code (the sink also holds the codes). */
+  const notices = () => sink.messages.filter((m) => codeOf(m) === undefined);
+  const noticeEvents = () => logLines.filter((l) => /notice_(sent|failed)/.test(l)).map((l) => JSON.parse(l) as Record<string, unknown>);
+
+  it('sent once, to the token address, in Spanish by default, with what/when/what-to-do and no secret', async () => {
+    const a = await account({ claims: { email: 'notice.person@example.test' } });
+    const code = await issue(a);
+    const password = 'unmistakable-Passphrase-4713';
+    const before = Date.now();
+    expect((await confirm(a, code, password)).status).toBe(200);
+
+    expect(sink.messages).toHaveLength(2); // the code, then exactly one notice
+    const mail = notices()[0]!;
+    expect(mail.rcpt).toEqual(['<notice.person@example.test>']);
+    expect(subjectOf(mail.data)).toBe('Cambió la contraseña de tu cuenta de Japan Trip');
+    const text = textOf(mail.data);
+    expect(text).toContain('Se cambió tu contraseña');
+    expect(text).toMatch(/Cuándo: \d{1,2} de \w+ de 20\d\d, \d\d:\d\d UTC \(20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ\)\./);
+    const stamp = /\((20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ)\)/.exec(text)![1]!;
+    expect(Date.parse(stamp)).toBeGreaterThanOrEqual(before - 2000);
+    expect(Date.parse(stamp)).toBeLessThanOrEqual(Date.now() + 2000);
+    expect(text).toContain('Se cerraron todas tus otras sesiones');
+    expect(text).toContain('Si no fuiste vos, actuá ahora:');
+    expect(text).toContain('https://manudubo.github.io/PruebaMapJapan/recover.html');
+    expect(text).toContain('Recuperar mi cuenta');
+    expect(kc.endedSessions).toHaveLength(2);
+    // The branded HTML part rides along (multipart/alternative).
+    expect(mail.data).toMatch(/Content-Type: text\/html/i);
+
+    // Nothing sensitive is in the message, in any part.
+    // (the To: header names the recipient, as it must; the body must not)
+    const everything = textOf(mail.data.slice(mail.data.search(/\r?\n\r?\n/)));
+    for (const secret of [code, password, a.token, a.sub, a.sid, SECRET, 'svc-token-abc', CREDS.pass, 'notice.person']) {
+      expect(everything, `notice must not contain ${secret.slice(0, 6)}…`).not.toContain(secret);
+    }
+    expect(subjectOf(mail.data)).not.toMatch(/\d/);
+
+    // Audit trail in the style of the other events: ids only.
+    expect(noticeEvents()).toEqual([
+      expect.objectContaining({ event: 'password_change.notice_sent', user_id: a.userId, request_id: expect.any(String) }),
+    ]);
+    expect(logLines.join('\n')).not.toContain('notice.person');
+  });
+
+  it('English when the browser asks for English', async () => {
+    const a = await account();
+    const code = await issue(a);
+    expect((await confirm(a, code, NEW_PASSWORD, { 'Accept-Language': 'en-GB,en;q=0.9' })).status).toBe(200);
+    const mail = notices()[0]!;
+    expect(subjectOf(mail.data)).toBe('Your Japan Trip password was changed');
+    const text = textOf(mail.data);
+    expect(text).toContain('Your password was changed');
+    expect(text).toMatch(/When: \d{1,2} \w+ 20\d\d, \d\d:\d\d UTC \(/);
+    expect(text).toContain('All your other sessions were signed out');
+    expect(text).toContain('If this was not you, act now:');
+    expect(text).not.toContain('Se cambió');
+  });
+
+  it('says it could not confirm the sessions when they could not be ended (token without sid, list failure)', async () => {
+    const noSid = await account({ withSid: false });
+    expect((await confirm(noSid, await issue(noSid))).status).toBe(200);
+    expect(textOf(notices().at(-1)!.data)).toContain('No pudimos confirmar que se cerraran tus otras sesiones');
+    expect(textOf(notices().at(-1)!.data)).not.toContain('Se cerraron todas');
+
+    const a = await account();
+    kc.sessionList = '500';
+    expect((await confirm(a, await issue(a))).status).toBe(200);
+    expect(textOf(notices().at(-1)!.data)).toContain('No pudimos confirmar');
+  });
+
+  it('is not sent when the change did not happen: wrong code, weak password, locked-out code, Keycloak down, unknown Keycloak user', async () => {
+    const a = await account();
+    const code = await issue(a);
+    expect((await confirm(a, wrong(code))).status).toBe(400); // wrong code
+    expect((await confirm(a, code, 'short')).status).toBe(422); // weak password
+    kc.reset = '503';
+    expect((await confirm(a, code)).status).toBe(503); // Keycloak down (the code is given back)
+    kc.reset = '400';
+    expect((await confirm(a, code)).status).toBe(422); // Keycloak rejects the password
+    kc.reset = 'ok';
+    expect(sink.messages).toHaveLength(1); // still only the code
+
+    const ghost = await account({ inKeycloak: false });
+    expect((await confirm(ghost, await issue(ghost))).status).toBe(422); // no Keycloak user
+    for (let i = 0; i < 5; i++) await confirm(a, wrong(code)); // burn the attempts
+    expect(notices()).toHaveLength(0);
+    expect(noticeEvents()).toHaveLength(0);
+
+    // ...and the first success afterwards still sends exactly one.
+    const fresh = await account();
+    expect((await confirm(fresh, await issue(fresh))).status).toBe(200);
+    expect(notices()).toHaveLength(1);
+  });
+
+  it('exactly one notice per change: 5 parallel confirms with the right code give one change and one mail', async () => {
+    const a = await account();
+    const code = await issue(a);
+    const results = await Promise.all(Array.from({ length: 5 }, () => confirm(a, code)));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(kc.passwordSets).toHaveLength(1);
+    expect(notices()).toHaveLength(1);
+    expect(noticeEvents()).toHaveLength(1);
+  });
+
+  it('cannot be used to spam an address: every notice needs its own code, and codes are capped (pending + 5/hour)', async () => {
+    const a = await account();
+    const first = await issue(a);
+    expect((await confirm(a, first)).status).toBe(200);
+    expect(notices()).toHaveLength(1);
+    // The spent code buys nothing more.
+    expect((await confirm(a, first)).status).toBe(400);
+    expect(notices()).toHaveLength(1);
+    // A second change needs a second code, which the OTP flow only issues within its hourly cap.
+    expect((await confirm(a, await issue(a))).status).toBe(200);
+    expect(notices()).toHaveLength(2);
+    // Mail volume to the address is bounded by codes: at the hourly cap no code, hence no notice.
+    for (let i = 0; i < 3; i++) {
+      await sql(
+        dbUrl,
+        `insert into email_otp_codes (user_id, code_hash, purpose, expires_at, created_at, used_at)
+         values ($1, 'h', 'password_change', now() - interval '1 minute', now() - make_interval(mins => $2), now())`,
+        [a.userId, 5 + i * 5],
+      );
+    }
+    expect((await request(a)).status).toBe(429);
+    expect(notices()).toHaveLength(2);
+    expect(sink.messages).toHaveLength(4); // 2 codes + 2 notices, nothing else
+  });
+
+  it('a delivery failure never fails or changes the answer, and is logged without the address', async () => {
+    const a = await account({ claims: { email: 'down.person@example.test' } });
+    const code = await issue(a);
+    api = client(smtpEnv({ SMTP_PORT: '1' })); // nothing listens: connection refused
+    const res = await confirm(a, code);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true });
+    expect(kc.passwordSets).toHaveLength(1);
+    expect(notices()).toHaveLength(0);
+    expect(noticeEvents()).toEqual([
+      expect.objectContaining({ event: 'password_change.notice_failed', user_id: a.userId, error: expect.objectContaining({ name: 'SmtpError' }) }),
+    ]);
+    const all = logLines.join('\n');
+    expect(all).not.toContain('down.person');
+    expect(all).not.toContain(CREDS.pass);
+  });
+
+  it('a mail that is refused or misconfigured at that moment changes nothing either', async () => {
+    const a = await account();
+    const code = await issue(a);
+    api = client(smtpEnv({ SMTP_HOST: '' })); // EMAIL_PROVIDER=smtp without a host: configuration error
+    expect((await confirm(a, code)).status).toBe(200);
+    expect(noticeEvents()).toEqual([expect.objectContaining({ event: 'password_change.notice_failed' })]);
+
+    api = client(smtpEnv());
+    const b = await account();
+    const codeB = await issue(b);
+    await sink.close();
+    sink = await startSmtpSink({ mode: 'starttls', auth: CREDS, rcptCode: 550 });
+    api = client(smtpEnv());
+    expect((await confirm(b, codeB)).status).toBe(200);
+    expect(noticeEvents().map((e) => e['event'])).toEqual(['password_change.notice_failed', 'password_change.notice_failed']);
+  });
+
+  it('the network and device are shown only when a proxy chain is configured, masked, and never stored', async () => {
+    const ua = 'Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0 (secret-token-in-ua)';
+    // No proxy declared: the forwarding header is not trusted and the peer would be the proxy, so no network at all.
+    let a = await account();
+    expect((await confirm(a, await issue(a), NEW_PASSWORD, { 'X-Forwarded-For': '203.0.113.77', 'User-Agent': ua })).status).toBe(200);
+    let text = textOf(notices().at(-1)!.data);
+    expect(text).not.toContain('203.0');
+    expect(text).toContain('Origen aproximado: Firefox (Linux).');
+    expect(text).not.toContain('secret-token-in-ua');
+
+    // One trusted proxy: the entry it appended is used, masked to the first two numbers.
+    api = client(smtpEnv({ TRUSTED_PROXY_HOPS: '1' }));
+    a = await account();
+    expect((await confirm(a, await issue(a), NEW_PASSWORD, { 'X-Forwarded-For': '10.9.9.9, 203.0.113.77', 'User-Agent': ua })).status).toBe(200);
+    text = textOf(notices().at(-1)!.data);
+    expect(text).toContain('Origen aproximado: red 203.0.x.x, Firefox (Linux).');
+    expect(text).toContain('acortada para que no identifique una conexión');
+    expect(text).not.toContain('113.77');
+    expect(text).not.toContain('10.9.9.9');
+
+    // Nothing about the origin reaches the database.
+    const cols = await sql<{ column_name: string }>(dbUrl, `select column_name from information_schema.columns where table_name in ('users','email_otp_codes')`);
+    expect(cols.map((c) => c.column_name).filter((c) => /(^|_)ip(_|$)|agent|device/i.test(c))).toEqual([]);
+
+    // A private address from the chain is not presented as the user's network.
+    a = await account();
+    expect((await confirm(a, await issue(a), NEW_PASSWORD, { 'X-Forwarded-For': '192.168.1.20' })).status).toBe(200);
+    expect(textOf(notices().at(-1)!.data)).not.toContain('Origen aproximado');
   });
 });

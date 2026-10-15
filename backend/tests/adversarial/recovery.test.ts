@@ -13,6 +13,7 @@ import {
 } from '../../src/middleware/rate-limit';
 import { __setKeycloakAdminTimeoutForTests } from '../../src/auth/keycloak-admin';
 import { __settleRecoveryBackgroundForTests } from '../../src/routes/recovery';
+import { __settleSecurityNoticesForTests } from '../../src/auth/security-notice';
 import { setMinLogLevel } from '../../src/observability/logger';
 import {
   createSigner,
@@ -156,8 +157,12 @@ const call = (path: string, body: unknown, env: Env = envBase, headers: Record<s
   reqWith(env)('POST', path, { body, headers });
 const request = (email: string, env?: Env, headers?: Record<string, string>) =>
   call('/api/auth/recovery/request', { email }, env, headers);
-const confirm = (email: string, code: string, new_password = NEW_PASSWORD, env?: Env) =>
-  call('/api/auth/recovery/confirm', { email, code, new_password }, env);
+/** The "password was reset" notice is sent in the background: wait for it so the mail log is stable. */
+const confirm = async (email: string, code: string, new_password = NEW_PASSWORD, env?: Env) => {
+  const res = await call('/api/auth/recovery/confirm', { email, code, new_password }, env);
+  await __settleSecurityNoticesForTests();
+  return res;
+};
 
 async function account(email = `rec${++seq}-${process.pid}@example.test`, opts: { kcUser?: boolean } = {}) {
   await sql(dbUrl, `delete from users where lower(email) = lower($1)`, [email]);
@@ -216,6 +221,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await __settleRecoveryBackgroundForTests();
+  await __settleSecurityNoticesForTests();
   __setKeycloakAdminTimeoutForTests(undefined);
   __setRateLimitingEnabledForTests(false);
   setMinLogLevel(process.env.TEST_LOG_LEVEL ?? 'warn');
@@ -869,5 +875,93 @@ describe('route table', () => {
       .filter((r) => r.method !== 'ALL' && r.path.startsWith('/api/auth/recovery/'))
       .map((r) => `${r.method} ${r.path}`);
     expect([...new Set(unauth)].sort()).toEqual(['POST /api/auth/recovery/confirm', 'POST /api/auth/recovery/request']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PWD-NOTIFY-01: the "your password was reset" security notice
+// ---------------------------------------------------------------------------
+
+describe('security notice after a successful recovery (PWD-NOTIFY-01)', () => {
+  /** Mails to `email` that are not the one-time code. */
+  const noticesTo = (email: string) => net.mails.filter((m) => m.to === email && !/^\d{6}$/m.test(m.text));
+  const noticeEvents = () => logLines.filter((l) => /notice_(sent|failed)/.test(l)).map((l) => JSON.parse(l) as Record<string, unknown>);
+
+  it('sent once to the stored address after a successful recovery: what, when, what to do, no secret', async () => {
+    const a = await account();
+    const code = await issue(a.email);
+    const password = 'unmistakable-Passphrase-5001';
+    expect((await confirm(a.email, code, password)).status).toBe(200);
+
+    expect(net.mails).toHaveLength(2); // the code, then exactly one notice
+    const [notice] = noticesTo(a.email);
+    expect(notice).toBeDefined();
+    expect(notice!.text).toContain('Se restableció tu contraseña');
+    expect(notice!.text).toMatch(/Cuándo: \d{1,2} de \w+ de 20\d\d, \d\d:\d\d UTC \(20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ\)\./);
+    expect(notice!.text).toContain('con el código de recuperación enviado a esta dirección');
+    expect(notice!.text).toContain('https://manudubo.github.io/PruebaMapJapan/recover.html');
+    expect(notice!.text).toContain('Si no fuiste vos, actuá ahora:');
+    // Recovery does not end other sessions of a verified account, so the mail does not claim it.
+    expect(notice!.text).not.toMatch(/sesiones/);
+    for (const secret of [code, password, SECRET, 'svc-token-abc', a.kcId]) expect(notice!.text).not.toContain(secret);
+    expect(noticeEvents()).toEqual([
+      expect.objectContaining({ event: 'recovery.notice_sent', user_id: a.userId, request_id: expect.any(String) }),
+    ]);
+    expect(logLines.join('\n')).not.toContain(a.email);
+  });
+
+  it('English when the browser asks for English', async () => {
+    const a = await account();
+    const code = await issue(a.email);
+    const res = await call('/api/auth/recovery/confirm', { email: a.email, code, new_password: NEW_PASSWORD }, envBase, { 'Accept-Language': 'en-US,en;q=0.8' });
+    await __settleSecurityNoticesForTests();
+    expect(res.status).toBe(200);
+    const [notice] = noticesTo(a.email);
+    expect(notice!.text).toContain('Your password was reset');
+    expect(notice!.text).toContain('If this was not you, act now:');
+    expect(notice!.text).not.toContain('Se restableció');
+  });
+
+  it('is not sent when nothing changed: wrong code, unknown address, weak password, Keycloak failure, unresettable account', async () => {
+    const a = await account();
+    const code = await issue(a.email);
+    expect((await confirm(a.email, wrong(code))).status).toBe(400);
+    expect((await confirm(`ghost-${process.pid}@example.test`, code)).status).toBe(400);
+    expect((await confirm(a.email, code, 'short')).status).toBe(422);
+    kc.reset = '503';
+    expect((await confirm(a.email, code)).status).toBe(503);
+    kc.reset = '400';
+    expect((await confirm(a.email, code)).status).toBe(422);
+    kc.reset = 'ok';
+    const orphan = await account(undefined, { kcUser: false });
+    expect((await confirm(orphan.email, await issue(orphan.email))).body).toMatchObject({ error: 'recovery_unavailable' });
+    expect(net.mails.filter((m) => !/^\d{6}$/m.test(m.text))).toHaveLength(0);
+    expect(noticeEvents()).toHaveLength(0);
+  });
+
+  it('exactly one notice per recovery: 5 parallel confirms with the right code give one reset and one mail', async () => {
+    const a = await account();
+    const code = await issue(a.email);
+    const results = await Promise.all(Array.from({ length: 5 }, () => confirm(a.email, code)));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(kc.passwordSets).toHaveLength(1);
+    expect(noticesTo(a.email)).toHaveLength(1);
+  });
+
+  it('a mail outage at that moment never fails the recovery, and is logged without the address', async () => {
+    const a = await account();
+    const code = await issue(a.email);
+    net.failMail = true;
+    const res = await confirm(a.email, code);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true });
+    expect(kc.passwordSets).toHaveLength(1);
+    expect((await userRow(a.userId)).email_verified_at).not.toBeNull();
+    expect(noticeEvents()).toEqual([expect.objectContaining({ event: 'recovery.notice_failed', user_id: a.userId })]);
+    expect(logLines.join('\n')).not.toContain(a.email);
+    // Retrying the spent code neither recovers again nor mails again.
+    net.failMail = false;
+    expect((await confirm(a.email, code)).status).toBe(400);
+    expect(noticesTo(a.email)).toHaveLength(0);
   });
 });

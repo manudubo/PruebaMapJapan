@@ -8,8 +8,14 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { checkOtp, issueAndSendOtp } from '../auth/otp-core';
 import { releaseOtp } from '../db/queries/otp';
 import { passwordProblem } from '../auth/password-policy';
-import { KeycloakAdminError, changeKeycloakPasswordById, recoveryClientConfig } from '../auth/keycloak-admin';
+import {
+  KeycloakAdminError,
+  changeKeycloakPasswordById,
+  recoveryClientConfig,
+  type PasswordChangeOutcome,
+} from '../auth/keycloak-admin';
 import { maskEmail } from '../auth/mask-email';
+import { notifyPasswordChanged } from '../auth/security-notice';
 import { PasswordChangeConfirmSchema } from '../validation/schemas';
 import { log } from '../observability/logger';
 import type { ApiResponse, ContextVariables, Env } from '../types';
@@ -28,6 +34,7 @@ import type { ApiResponse, ContextVariables, Env } from '../types';
  *
  * Audit trail (structured, never a value: no e-mail, code, password or token):
  *   password_change.requested / .completed / .rejected{reason} / .failed{kind}
+ *   password_change.notice_sent / .notice_failed   (the "your password was changed" mail, auth/security-notice.ts)
  */
 const passwordChange = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -120,13 +127,9 @@ passwordChange.post(
     }
 
     // 3. This request owns the code (of N parallel confirms exactly one gets here): set it.
+    let outcome: PasswordChangeOutcome;
     try {
-      const outcome = await changeKeycloakPasswordById(c.env, sub, password, { keepSessionId: sid });
-      log.info('password_change.completed', {
-        request_id: requestId,
-        user_id: userId,
-        other_sessions_ended: outcome.otherSessionsEnded,
-      });
+      outcome = await changeKeycloakPasswordById(c.env, sub, password, { keepSessionId: sid });
     } catch (err) {
       if (!(err instanceof KeycloakAdminError)) {
         await releaseOtp(db, check.otpId).catch(() => {});
@@ -145,6 +148,14 @@ passwordChange.post(
       }
       return tryAgainLater(c);
     }
+
+    log.info('password_change.completed', {
+      request_id: requestId,
+      user_id: userId,
+      other_sessions_ended: outcome.otherSessionsEnded,
+    });
+    // PWD-NOTIFY-01: tell the owner, after the fact and without ever failing or delaying this answer.
+    notifyPasswordChanged(c, { kind: 'change', userId, email, sessions: outcome });
 
     const body: ApiResponse<never> = { success: true };
     return c.json(body, 200);

@@ -6,6 +6,7 @@ import { getUserByEmail, markEmailVerified } from '../db';
 import { consumeOtpAttempt, getLatestUnexpiredOtp, releaseOtp } from '../db/queries/otp';
 import { checkOtp, issueAndSendOtp, timingSafeCompare } from '../auth/otp-core';
 import { pickEmailLang } from '../email/layout';
+import { notifyPasswordChanged } from '../auth/security-notice';
 import { passwordProblem } from '../auth/password-policy';
 import { KeycloakAdminError, recoveryClientConfig, resetKeycloakPassword } from '../auth/keycloak-admin';
 import { RecoveryConfirmSchema, RecoveryRequestSchema } from '../validation/schemas';
@@ -196,6 +197,9 @@ recovery.post(
       }
       return tryAgainLater(c);
     }
+
+    // PWD-NOTIFY-01: tell the owner, in the background, whatever happens next.
+    notifyPasswordChanged(c, { kind: 'recovery', userId: user.id, email: user.email });
 
     // Controlling the mailbox is the proof the sign-up flow asks for.
     await markEmailVerified(db, user.id);
