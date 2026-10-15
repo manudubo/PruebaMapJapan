@@ -393,7 +393,7 @@ Merge hash: `f914254` (PR #43).
 
 ### Phase 42, PASSKEY-LAST-01 (passkey chooser)
 
-Merge hash: `<merge hash>`. Owner request: with several passkeys on one device the login should use the last one. A relying party cannot pick a provider; it can name one credential, so the page asks for the passkey used last and falls back once to the browser's list.
+Merge hash: `eb312e5` (PR #44). Owner request: with several passkeys on one device the login should use the last one. A relying party cannot pick a provider; it can name one credential, so the page asks for the passkey used last and falls back once to the browser's list.
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
