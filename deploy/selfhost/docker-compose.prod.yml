@@ -126,6 +126,9 @@ services:
       # Self-registration: verified-email gate and Admin-API password reset used
       # by account recovery (docs/SELF-HOSTING.md). Empty secret = recovery off.
       REQUIRE_VERIFIED_EMAIL: ${REQUIRE_VERIFIED_EMAIL:-}
+      # Per-IP sign-up throttle asked by Caddy (forward_auth); empty = 10 per 15 min, 0 = off.
+      SIGNUP_THROTTLE_LIMIT: ${SIGNUP_THROTTLE_LIMIT:-}
+      SIGNUP_THROTTLE_WINDOW_MIN: ${SIGNUP_THROTTLE_WINDOW_MIN:-}
       KEYCLOAK_ADMIN_URL: ${KEYCLOAK_ADMIN_URL:-http://keycloak:8080/auth}
       KEYCLOAK_RECOVERY_CLIENT_ID: ${KEYCLOAK_RECOVERY_CLIENT_ID:-travelmap-recovery}
       KEYCLOAK_RECOVERY_CLIENT_SECRET: ${KEYCLOAK_RECOVERY_CLIENT_SECRET:-}

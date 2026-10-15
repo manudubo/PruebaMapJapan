@@ -272,6 +272,13 @@ Audit in `docs/design/SESSION-AUDIT.md` (41 requirements against RFC 6749/9700/7
 - **SESS-AUDIT-13** (Info): case-insensitive `Bearer` scheme
 - **SESS-AUDIT-14** (Info): run the unverified checks in section 5 of the audit
 
+### Registration gaps — Phase 43
+
+- **REG-06** (Complete, residual noted): per-IP sign-up throttle. Caddy `forward_auth` on `POST /auth/realms/*/login-actions/registration` asks the backend `/internal/signup-gate` (not under `/api`, never published); over the limit Caddy answers 429 with `Retry-After`. `SIGNUP_THROTTLE_LIMIT` (default 10, 0 = off) per `SIGNUP_THROTTLE_WINDOW_MIN` (default 15), IPv6 per /64; a forged leftmost `X-Forwarded-For` buys nothing. Residual: botnets and many addresses, other Keycloak forms, real Funnel client IP unverified until the phone check in `docs/SELF-HOSTING.md`, real reCAPTCHA keys not validated
+- **REG-07** (Complete): expired code, UI double submit and two simultaneous confirms of one code on the real stack (`e2e/registration-verify-edge.spec.ts`); the extended Keycloak flow job concluded green on Actions (main runs `f914254`, `eb312e5`)
+- **QA-01** (Complete, informational job): same Actions evidence, both browsers in the `idp-flow` step
+- **REG-01** (Unverified, narrowed): a real passkey on the real `.ts.net` relying party id on a phone (human checklist in `docs/SELF-HOSTING.md`); WebKit not tried
+
 ### Platform
 
 - **INFRA-KC-UPGRADE-01**: Upgrade the Keycloak image from 26.6.1 to the latest stable (>= 26.7.0). Why: the `discoverable_credential` passkey setting (flag `WEBAUTHN_DISCOVERABLE_CREDENTIAL`) needs 26.7.0, and newer releases may bring features and fixes worth having (read the release notes first: security fixes, WebAuthn/passkey changes, the login/theme API, session handling). Scope: bump the pinned image in `keycloak/Dockerfile`, `deploy/selfhost/keycloak/Dockerfile` and `scripts/ci/keycloak-flow.sh` (and the tests that assert the version: `frontend/tests/workflows.test.ts`, `tests/e2e/idp-config.spec.ts`), re-run `idp-flow`, the real-stack journeys and contract specs, check the theme against the new base theme, take a backup before deploying, then optionally set `WEBAUTHN_DISCOVERABLE_CREDENTIAL=true`. Complete in PR #40 (one in-repo helper `modules/mapGestures.ts`, no plugin; chromium, webkit, mobile and mobile-webkit; real touch devices and trackpads unverified)
