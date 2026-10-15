@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../index';
+import { withConcurrencyRetry } from '../retry';
 import { activities, days, destinations, trips } from '../schema';
 
 // ---------------------------------------------------------------------------
@@ -178,11 +179,13 @@ export async function updateTrip(
   userId: number,
   data: UpdateTripData,
 ): Promise<Trip | undefined> {
-  const [updated] = await db
-    .update(trips)
-    .set({ ...data, updated_at: new Date() })
-    .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)))
-    .returning();
+  const [updated] = await withConcurrencyRetry('updateTrip', () =>
+    db
+      .update(trips)
+      .set({ ...data, updated_at: new Date() })
+      .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)))
+      .returning(),
+  );
 
   return updated;
 }
@@ -196,9 +199,9 @@ export async function deleteTrip(
   tripId: number,
   userId: number,
 ): Promise<void> {
-  await db
-    .delete(trips)
-    .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)));
+  await withConcurrencyRetry('deleteTrip', async () => {
+    await db.delete(trips).where(and(eq(trips.id, tripId), eq(trips.user_id, userId)));
+  });
 }
 
 /**

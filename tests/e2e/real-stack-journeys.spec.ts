@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import type { APIRequestContext, CDPSession, Page, Request } from '@playwright/test';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
+import { expectNoSideScroll, settleMap } from './fixtures/sideScroll';
 
 /**
  * REAL-STACK JOURNEYS: the session and trip journeys that the fake-IdP / fake-API specs
@@ -186,21 +187,6 @@ async function stays(read: () => string, rounds = 12): Promise<void> {
     .toBeGreaterThanOrEqual(rounds);
 }
 
-/** No sideways scroll; on failure names the elements that stick out past the viewport. */
-async function expectNoSideScroll(page: Page): Promise<void> {
-  const wide = await page.evaluate(() => {
-    const out: string[] = [];
-    if (document.documentElement.scrollWidth - window.innerWidth <= 0) return out;
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
-      if (el.closest('.leaflet-container') && !el.classList.contains('leaflet-container')) continue; // clipped by the map
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.right > window.innerWidth + 0.5) out.push(`${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}.${String(el.className).split(' ')[0]} right=${Math.round(r.right)}`);
-    }
-    return out.slice(0, 6);
-  });
-  expect(wide, 'elements wider than the viewport').toEqual([]);
-}
-
 // -- realm settings (throwaway Keycloak only) --------------------------------
 
 type RealmPatch = Record<string, number | boolean>;
@@ -299,7 +285,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeHidden();
         await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
         await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
-        if (vp.label === 'phone 390') await expectNoSideScroll(page);
+        if (vp.label === 'phone 390') await expectNoSideScroll(page, test.info(), 'sign-up page');
         await expect.poll(() => statuses.some((s) => s.method === 'GET' && s.path === '/api/trips' && s.status === 200)).toBe(true);
         await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -323,13 +309,29 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
   // 2. Create trips (dashboard modal + guided editor) against the real API
   // ------------------------------------------------------------------------
   /** Guided editor, "Route" step: a city from a pasted Google Maps link, then one place in it. */
-  async function addCityAndPlace(page: Page, tripId: number, city: { link: string; name: string }, place: { link: string; name: string }): Promise<void> {
+  async function addCityAndPlace(page: Page, tripId: number, city: { link: string; name: string }, place: { link: string; name: string }, sideScroll = false): Promise<void> {
+    // Phone: after every step the page must not scroll sideways (the report names the culprit; see fixtures/sideScroll.ts).
+    const check = async (step: string): Promise<void> => {
+      if (sideScroll) await expectNoSideScroll(page, test.info(), `editor: ${step}`);
+    };
     await page.goto(`trip-edit.html?tripId=${tripId}#route`);
     await expect(page.locator('#dest-search')).toBeVisible();
+    await check('Route step, empty trip');
+    if (sideScroll) {
+      // The map is created while the trip is empty; the city and place added next move it (fitBounds).
+      await page.locator('#te-tab-preview').click();
+      await expect(page.locator('#map.leaflet-container')).toBeVisible();
+      await settleMap(page);
+      await check('empty map preview');
+      await page.locator('#te-tab-plan').click();
+      await expect(page.locator('#dest-search')).toBeVisible();
+    }
     await page.locator('#dest-search').fill(city.link);
     const destCreated = page.waitForResponse((r) => r.url().includes('/destinations') && r.request().method() === 'POST');
     await page.locator('#dest-search-list .place-option').first().click();
     expect((await destCreated).status()).toBe(201);
+    await expect(page.locator('.te-dest-open').first()).toBeVisible();
+    await check('city added');
     await page.locator('.te-dest-open').first().click();
     await expect(page.locator('#act-search')).toBeVisible();
     await page.locator('#act-search').fill(place.link);
@@ -338,6 +340,26 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
     await page.locator('#act-search-list .place-option').first().click();
     expect((await dayCreated).status()).toBe(201);
     expect((await activityCreated).status()).toBe(201);
+    await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved');
+    await check('place added');
+    if (sideScroll) {
+      await page.locator('#te-tab-preview').click();
+      await expect(page.locator('#map.leaflet-container')).toBeVisible();
+      await settleMap(page);
+      await check('map preview');
+      await page.locator('#te-tab-plan').click();
+      await expect(page.locator('#act-search')).toBeVisible();
+      await check('back on the Route step');
+      // Rotate to a wide window and back with the map open: Leaflet re-measures the container.
+      await page.locator('#te-tab-preview').click();
+      await settleMap(page);
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await settleMap(page);
+      await page.setViewportSize(size);
+      await settleMap(page);
+      await check('map preview after resize 1280 and back');
+    }
   }
 
   const TOKYO = { name: 'Tokyo', link: 'https://www.google.com/maps/place/Tokyo/@35.6762,139.6503,13z' };
@@ -366,7 +388,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         expect((await created).status()).toBe(201);
         await page.waitForURL(/\/trip-edit\.html\?tripId=\d+/);
         const tripA = tripIdOf(page);
-        await addCityAndPlace(page, tripA, TOKYO, SENSOJI);
+        await addCityAndPlace(page, tripA, TOKYO, SENSOJI, vp.label === 'phone 390');
 
         // B: the guided editor's own "new trip" form (metadata step).
         await page.goto('trip-edit.html?new=1');
@@ -380,14 +402,13 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         await expect(page).toHaveURL(/tripId=\d+/);
         const tripB = tripIdOf(page);
         expect(tripB).not.toBe(tripA);
-        await addCityAndPlace(page, tripB, KYOTO, FUSHIMI);
-        if (vp.label === 'phone 390') await expectNoSideScroll(page);
+        await addCityAndPlace(page, tripB, KYOTO, FUSHIMI, vp.label === 'phone 390');
 
         // View page of A: the map and the place are rendered from the saved data.
         await page.goto(`trip.html?tripId=${tripA}`);
         await expect(page.locator('.leaflet-container')).toBeVisible();
         await expect(page.locator('.leaflet-marker-pane .custom-marker, .leaflet-marker-pane .numbered-marker').first()).toBeVisible();
-        if (vp.label === 'phone 390') await expectNoSideScroll(page);
+        if (vp.label === 'phone 390') await expectNoSideScroll(page, test.info(), 'trip view page');
 
         // Reload: the session survives (silent SSO, no trip to Keycloak's login page) and the page renders again.
         const redirectsBefore = loginRedirects.count;
@@ -543,7 +564,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
           expect(visited.length).toBe(navigationsBefore);
           const signIn = notice.getByRole('button', { name: 'Sign in' });
           expect((await signIn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-          if (vp.label === 'phone 390') await expectNoSideScroll(page);
+          if (vp.label === 'phone 390') await expectNoSideScroll(page, test.info(), 'session-ended page');
 
           // Sign in is the user's choice: through Keycloak (passkey, no username typed), back to the same page and query.
           const authorize = page.waitForRequest(isAuthorizeNavigation);

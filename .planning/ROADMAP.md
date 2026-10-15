@@ -84,7 +84,8 @@ Owner-reported on 2026-10-08, after the registration batch (PR #25) merged. Requ
 
 - [ ] **Phase 38: Email and OTP Experience** — dedicated sender for Keycloak and backend e-mail (MAIL-01), branded templates (MAIL-02), OTP-confirmed proactive password change (PWD-OTP-01), OTP ergonomics research and low-risk implementation (OTP-UX-01) — owner request 2026-10-14; in progress. MAIL-01 merged in PR #38; MAIL-02 and PWD-OTP-01 pending. Runs in parallel with: CI Docker-pull resilience, G7 load-time SSO recovery, WebKit specs without `fixme`, editor overflow diagnostics
 
-- [ ] **Phase 39: Map Interaction** — cooperative gestures so maps never hijack page scroll, with +/- buttons and keyboard (MAP-GESTURE-01) — owner request 2026-10-14; in progress
+- [x] **Phase 39: Map Interaction** — cooperative gestures so maps never hijack page scroll, with +/- buttons and keyboard (MAP-GESTURE-01) — owner request 2026-10-14; PR #40 (merge hash pending)
+- [x] **Phase 40: Robustness and Recovery** — G7 recovery (SESS-04), WebKit session specs through a stub IdP (E2E-04), backend deadlock retry (BACKEND-RACE-01), editor overflow guard (UX-MOB-04) — PR #40 (merge hash pending); CI Docker pull retries, caches and mirrors landed in PR #39 (`0711064`)
 
 **Backlog (not scheduled):** INFRA-KC-UPGRADE-01, upgrade Keycloak 26.6.1 to the latest stable (needed for `discoverable_credential`; review release notes for new features) (`REQUIREMENTS.md`, section "Platform").
 

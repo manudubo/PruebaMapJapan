@@ -13,8 +13,10 @@ const WEBKIT_SPECS = [
   '**/auth.spec.ts',
   '**/auth-return-to.spec.ts',
   '**/session-lifecycle.spec.ts',
+  '**/session-recovery.spec.ts',
   '**/trip-create-validation.spec.ts',
   '**/trips.spec.ts',
+  '**/map-gestures.spec.ts',
   ...PHONE_AND_DESKTOP_SPECS,
 ];
 
@@ -72,7 +74,7 @@ export default defineConfig({
     {
       // iPhone 13 descriptor on the real WebKit engine (CI job `e2e-webkit`): phone layout + touch.
       name: 'mobile-webkit',
-      testMatch: ['**/mobile-layout.spec.ts', '**/mobile-touch.spec.ts', ...PHONE_AND_DESKTOP_SPECS],
+      testMatch: ['**/mobile-layout.spec.ts', '**/mobile-touch.spec.ts', '**/mobile-map-gestures.spec.ts', ...PHONE_AND_DESKTOP_SPECS],
       use: { ...devices['iPhone 13'], defaultBrowserType: 'webkit', browserName: 'webkit' },
     },
     {

@@ -93,6 +93,8 @@ describe('errorHandler (M-09)', () => {
     ['23514', 400, 'constraint_violation'],
     ['23505', 409, 'conflict'],
     ['23503', 409, 'conflict'],
+    ['40P01', 409, 'concurrent_update'],
+    ['40001', 409, 'concurrent_update'],
   ])('SQLSTATE %s → %i %s (logged as a warning)', async (sqlstate, status, code) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const res = await appThrowing(new Error('wrapped', { cause: { code: sqlstate } })).request('/x');

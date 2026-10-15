@@ -358,3 +358,15 @@ Merge hash: `fba8140`. Contract specs ran green against a hand-built real stack;
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
 | TEST-FIDELITY-01 | Complete locally; Unverified on Actions | 37 | e2e/contract-idp (10), contract-api (6), contract-theme-snapshots (3), contract-openmeteo (3), fake-fidelity (15), `contracts/{idp,api}-fidelity.json`, `contracts/auth-flows.json` | Audit in `docs/design/TEST-FIDELITY.md` (17 findings). Fakes now built from the contracts: logout without `id_token_hint` shows a confirmation page and keeps the session on real Keycloak; wrong-code message; lat/lng numeric strings; integer ids and UUID slugs; list returns bare rows plus summary; DELETE/reorder 200; `GET /users/me` open and 201 on first call; error envelopes. Step appended last in `keycloak-flow.yml` (429 test uses ~35 of 60 per-IP trip creations) |
+
+### PR #40, Phases 39 and 40 (maps, G7, WebKit stub, backend race, overflow guard)
+
+Merge hash: `<merge hash>`. PR #39 (`0711064`): CI Docker pull retries (`scripts/ci/docker-pull-retry.sh`, 46 shell checks), image caches and mirror fallback for rate-limited registries (`public.ecr.aws` answered `Data limit exceeded` on every attempt for postgres).
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| MAP-GESTURE-01 | Complete (touch devices, trackpad unverified) | 39 | fe/map-gestures.test.ts (17), e2e/map-gestures.spec.ts (chromium, webkit), e2e/mobile-map-gestures.spec.ts (mobile, mobile-android, mobile-webkit), 8 city pages sweep | Plain wheel scrolls the page (hint), Ctrl/Cmd+wheel zooms, one finger scrolls and two fingers move the map, +/- buttons and keyboard; `docs/design/MAP-INTERACTION.md` (no plugin: unmaintained, 40 locales; no click-to-activate) |
+| SESS-04 | Complete (fakes only) | 40 | fe/auth-recovery.test.ts (32), e2e/session-recovery.spec.ts (chromium, webkit) | G7; see `docs/design/SESSION-MANAGEMENT.md` |
+| E2E-04 | Complete | 40 | e2e/session-lifecycle.spec.ts (28/28 per engine, 168/168 under load), session-recovery | Stub IdP on 8080 for WebKit (`webkitNeedsServer`), port queue 90 s |
+| BACKEND-RACE-01 | Complete (real Neon not exercised) | 40 | backend/src/db/retry.test.ts, src/routes/trips-deadlock.test.ts (deterministic, two connections), errors.test.ts; 0 of 52 failures under load (was 2 of 40) | 40P01/40001 retry; deadlock after retries is 409 `concurrent_update` |
+| UX-MOB-04 | Closed, not reproduced | 40 | e2e/fixtures/sideScroll.ts, real-stack journey 2, editor-no-overflow | Guard stays, defensive CSS removed |

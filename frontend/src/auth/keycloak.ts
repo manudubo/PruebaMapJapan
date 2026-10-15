@@ -142,6 +142,11 @@ export const SESSION_HINT_KEY = 'travelmap.auth.hint';
 export const SESSION_HINT_TTL_MS = 10 * 60 * 60 * 1000;
 export const SIGNUP_PREFLIGHT_KEY = 'travelmap.auth.signupPreflight';
 export const LOGOUT_PENDING_KEY = 'travelmap.auth.logoutPending';
+/** sessionStorage: this tab session already tried the load-time recovery (kept until the tab closes). */
+export const RECOVERY_ATTEMPT_KEY = 'travelmap.auth.recoveryAttempt';
+/** sessionStorage, one-shot: the Keycloak callback this page load is the answer to the recovery request. */
+export const RECOVERY_INFLIGHT_KEY = 'travelmap.auth.recoveryInflight';
+const RECOVERY_INFLIGHT_TTL_MS = 2 * 60 * 1000;
 const PREFLIGHT_TTL_MS = 5 * 60 * 1000;
 const LOGOUT_PENDING_TTL_MS = 2 * 60 * 1000;
 
@@ -331,13 +336,115 @@ export function getLoginCallbackError(): string | null {
   return lastCallbackError;
 }
 
-/** After the callback was processed: send the user back to where the login started. */
-function finishLoginRedirect(authenticated: boolean): void {
+/** The remembered target (consumed) when it is not the page we are on, else null. */
+function takeReturnToElsewhere(): string | null {
   const target = takeReturnTo();
-  if (!authenticated || target === null) return;
+  if (target === null) return null;
   const here = window.location.pathname + window.location.search;
-  if (target === here || target.split('#')[0] === here) return;
+  return target === here || target.split('#')[0] === here ? null : target;
+}
+
+/**
+ * Go to the remembered target. `inPlace` (the load-time recovery) keeps the page when only its
+ * query/hash differ: a full navigation would reload it, and in the browsers the recovery exists
+ * for the reload's iframe check answers anonymous again, throwing the restored session away
+ * (tokens live in memory only). Returns true when the browser is navigating away.
+ */
+function goToReturnTarget(target: string, inPlace: boolean): boolean {
+  if (inPlace && new URL(target, window.location.origin).pathname === window.location.pathname) {
+    window.history.replaceState(null, '', target);
+    return false;
+  }
   navigateTo(window.location.origin + target);
+  return true;
+}
+
+/** After the callback was processed: send the user back to where the login started. */
+function finishLoginRedirect(authenticated: boolean, inPlace: boolean): void {
+  const target = takeReturnToElsewhere();
+  if (authenticated && target !== null) goToReturnTarget(target, inPlace);
+}
+
+// ---------------------------------------------------------------------------
+// Load-time session recovery (docs/design/SESSION-MANAGEMENT.md, G7)
+//
+// Browsers that block third-party cookies/iframes (Safari ITP, Brave, Firefox strict) make the
+// hidden check-sso iframe answer "anonymous" although the Keycloak SSO session is alive, so a
+// signed-in user would look signed out on every load. Keycloak's own cookie is visible to a
+// top-level request, so for exactly those users the app asks once with prompt=none (OIDC Core
+// 3.1.2.1). Safeguards, all required: this browser has the recent-session hint; the iframe check
+// ended anonymous; the page is a registered redirect page (a prompt=none request to any other
+// redirect_uri is an error page); not offline; not right after Sign out; not a page load that is
+// itself a Keycloak callback (that covers the Sign up probe); and at most ONCE per tab session:
+// the marker is written BEFORE navigating (and read back, so a blocked storage means no
+// attempt), hence login_required, an error or the back button can never come around again.
+// ---------------------------------------------------------------------------
+
+/** The registered redirect page this URL is (index.html for the bare base), else null. */
+function registeredPageName(): string | null {
+  const basePath = new URL(appBase()).pathname;
+  const { pathname } = window.location;
+  if (!pathname.startsWith(basePath)) return null;
+  const rest = pathname.slice(basePath.length);
+  const page = rest === '' ? 'index.html' : rest;
+  return (LOGIN_REDIRECT_PAGES as readonly string[]).includes(page) ? page : null;
+}
+
+function recoveryAttempted(): boolean {
+  try {
+    return window.sessionStorage.getItem(RECOVERY_ATTEMPT_KEY) !== null;
+  } catch {
+    return true; // cannot remember an attempt, so never make one
+  }
+}
+
+/** Record the attempt; false when it could not be remembered (then no attempt may be made). */
+function markRecoveryAttempted(): boolean {
+  try {
+    window.sessionStorage.setItem(RECOVERY_ATTEMPT_KEY, String(Date.now()));
+    return window.sessionStorage.getItem(RECOVERY_ATTEMPT_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function canRecoverSession(logoutPending: boolean): boolean {
+  return (
+    !logoutPending &&
+    !isOffline() &&
+    hasSessionHint() &&
+    registeredPageName() !== null &&
+    !recoveryAttempted()
+  );
+}
+
+/**
+ * Keycloak answered login_required to the recovery: there is no session after all. Forget the
+ * hint and, when the recovery started from another page, go back to it (true: navigating, so the
+ * caller leaves the status alone). The attempt marker keeps this from ever coming around again.
+ */
+function leaveRecoveryQuietly(): boolean {
+  setSessionHint(false);
+  const back = takeReturnToElsewhere();
+  return back !== null && goToReturnTarget(back, true);
+}
+
+/** Start the one top-level prompt=none request; false when it must not be made. */
+function startRecovery(kc: Keycloak): boolean {
+  if (!markRecoveryAttempted()) return false;
+  putMarker(RECOVERY_INFLIGHT_KEY, '1');
+  kc.login({
+    redirectUri: loginRedirectUri(),
+    scope: 'openid profile email',
+    prompt: 'none',
+  }).catch(() => {
+    // The redirect could not start: stay anonymous (the marker keeps this from repeating).
+    if (kc === keycloak && status === 'pending') {
+      bounded = Promise.resolve(false);
+      setStatus('anonymous');
+    }
+  });
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -509,8 +616,7 @@ function takeSignUpPreflight(): string | null {
 }
 
 /** After a completed logout redirect: tell the other tabs, now that Keycloak ended the session. */
-function announceLogoutIfPending(authenticated: boolean): void {
-  const pending = takeMarker(LOGOUT_PENDING_KEY, LOGOUT_PENDING_TTL_MS) !== null;
+function announceLogout(pending: boolean, authenticated: boolean): void {
   if (pending && !authenticated) getSignals().post('logout');
 }
 
@@ -520,8 +626,11 @@ function startAttempt(): Promise<boolean> {
   const callback = typeof window !== 'undefined' && isLoginCallback(window.location.hash);
   const oauthError = callback ? callbackError(window.location.hash) : null;
   const signUpPreflight = callback ? takeSignUpPreflight() : null;
-  // The login_required of a sign-up probe is an answer, not a refusal to show the user.
-  if (callback) lastCallbackError = signUpPreflight === null ? oauthError : null;
+  // The login_required of a sign-up probe or of the load-time recovery is an answer, not a
+  // refusal to show the user.
+  const recovering = callback && signUpPreflight === null && takeMarker(RECOVERY_INFLIGHT_KEY, RECOVERY_INFLIGHT_TTL_MS) !== null;
+  const recoveryAnswer = recovering && oauthError === 'login_required';
+  if (callback) lastCallbackError = signUpPreflight === null && !recoveryAnswer ? oauthError : null;
 
   wireInstance(kc);
 
@@ -548,13 +657,25 @@ function startAttempt(): Promise<boolean> {
             : 'WARN: authenticated=true but token=null — broken auth state';
         console.debug(`[auth] init: ${tokenState}`);
       }
-      if (callback) finishLoginRedirect(authenticated);
+      // Read now, whatever the answer: the marker belongs to the page Keycloak returned to.
+      const logoutPending = takeMarker(LOGOUT_PENDING_KEY, LOGOUT_PENDING_TTL_MS) !== null;
+      if (!authenticated && !callback && canRecoverSession(logoutPending) && startRecovery(kc)) {
+        // Status stays 'pending' (like the Sign up probe): the page is already on its way to
+        // Keycloak, so it never flashes the signed-out state.
+        return false;
+      }
+      // keycloak-js settles a prompt=none login_required as "not authenticated", not as an error.
+      if (recoveryAnswer && !authenticated && leaveRecoveryQuietly()) {
+        bounded = Promise.resolve(false);
+        return false;
+      }
+      if (callback) finishLoginRedirect(authenticated, recovering);
       // A late answer replaces an earlier timeout for every later caller.
       bounded = Promise.resolve(authenticated);
       setStatus(authenticated ? 'authenticated' : 'anonymous');
       // Other tabs: an interactive sign-in just completed here; a logout just completed.
       if (authenticated && callback) getSignals().post('login');
-      announceLogoutIfPending(authenticated);
+      announceLogout(logoutPending, authenticated);
       return authenticated;
     },
     (err: unknown) => {

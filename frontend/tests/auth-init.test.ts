@@ -54,6 +54,9 @@ function setOnline(online: boolean): void {
 beforeEach(() => {
   vi.useFakeTimers();
   setOnline(true);
+  // The session hint of an earlier test would start the load-time recovery (prompt=none).
+  window.localStorage.clear();
+  window.sessionStorage.clear();
   h.instances.length = 0;
   h.nextInit.length = 0;
   auth.__resetAuthForTests();

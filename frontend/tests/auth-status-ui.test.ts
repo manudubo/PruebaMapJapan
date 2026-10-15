@@ -44,6 +44,9 @@ function setLanguages(langs: string[]): void {
 beforeEach(() => {
   vi.useFakeTimers();
   setOnline(true);
+  // The session hint of an earlier test would start the load-time recovery (prompt=none).
+  window.localStorage.clear();
+  window.sessionStorage.clear();
   setLanguages(['en-US']);
   h.nextInit.length = 0;
   auth.__resetAuthForTests();
