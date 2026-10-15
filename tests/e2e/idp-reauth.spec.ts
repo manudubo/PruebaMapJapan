@@ -103,10 +103,16 @@ test.describe('UPDATE_PASSWORD asks for a new sign-in after max_auth_age (real K
         await page.goto(authUrl('&kc_action=UPDATE_PASSWORD'));
         const newPassword = page.locator('input[name="password-new"]');
         if (asksAgain) {
-          await expect(page.locator('input[name="username"], input[name="password"]').first()).toBeVisible();
+          // The sign-in step (login-actions/authenticate), not the required-action page.
+          await expect(page).toHaveURL(/login-actions\/authenticate/);
           await expect(newPassword).toHaveCount(0);
+          // Finish the sign-in with whatever step this realm offers first (username, then password).
+          await page.waitForLoadState('domcontentloaded');
+          await expect(page.locator('input[name="username"], input[name="password"]').first()).toBeVisible({ timeout: 15_000 });
           if (await page.locator('input[name="username"]').count()) await submit(page, 'username', username);
-          await submit(page, 'password', STRONG_PASSWORD);
+          if (await page.locator('input[name="password"]').count()) await submit(page, 'password', STRONG_PASSWORD);
+        } else {
+          await expect(page).toHaveURL(/login-actions\/required-action/);
         }
         await expect(newPassword).toBeVisible();
       } finally {
