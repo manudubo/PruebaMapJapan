@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // viewports and assume touch input, so running them on the desktop projects would be meaningless.
 const MOBILE_SPECS = '**/mobile-*.spec.ts';
 // Layout specs that run on the desktop projects (plain viewports) AND on the phone projects (touch).
-const PHONE_AND_DESKTOP_SPECS = ['**/long-identity.spec.ts', '**/editor-no-overflow.spec.ts'];
+const PHONE_AND_DESKTOP_SPECS = ['**/long-identity.spec.ts', '**/editor-no-overflow.spec.ts', '**/trip-delete.spec.ts'];
 
 // Specs the desktop WebKit project runs (E2E-03): sign-in/redirect and create-trip flows plus the
 // session lifecycle, all hermetic (mocked Keycloak + API, no real IdP). Passkeys stay on Chromium
