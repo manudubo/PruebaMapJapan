@@ -1,0 +1,32 @@
+# Auditorías de TravelMap
+
+Auditorías del 15/10/2026. Son diagnósticos con evidencia y límites, no una certificación ni una declaración de ausencia de vulnerabilidades.
+
+## Lectura sugerida
+
+1. [Auditoría IAM inicial](2026-10-15-IAM-AUDIT.md): prioridades, pruebas, runtime observado y Keycloak.
+2. [Ampliación de identidad, UX, arquitectura y operaciones](2026-10-15-EXTENDED-AUDIT.md): brechas de la primera pasada y riesgos entre componentes.
+3. [Cobertura adicional y estado final](2026-10-15-COVERAGE-AND-STATUS.md): datos/privacidad, integraciones/releases, fidelidad de pruebas y lo que todavía no se validó.
+
+## Informes por área
+
+| Área | Informe |
+| --- | --- |
+| Backend IAM | [JWT, autorización, OTP y recuperación](2026-10-15-backend-iam.md) |
+| Frontend y CI | [OIDC, navegador y GitHub Actions/Pages](2026-10-15-frontend-ci.md) |
+| Keycloak y estándares | [Versiones, roadmap y recomendaciones](2026-10-15-keycloak-research.md) |
+| Ciclo de vida de identidad | [Estados, carreras y garantías](2026-10-15-identity-deep.md) |
+| UX/UI y rendimiento | [Pruebas visuales, interacción y laboratorio](2026-10-15-ux-performance.md) |
+| Arquitectura | [Contratos, modularidad y mantenibilidad](2026-10-15-architecture-quality.md) |
+| Operaciones | [Backups, restauración y resiliencia](2026-10-15-operations-resilience.md) |
+| Datos y privacidad | [Persistencia, proyección y ciclo de datos](2026-10-15-data-privacy.md) |
+| Integraciones y releases | [Dependencias externas y compatibilidad](2026-10-15-integrations-releases.md) |
+| Confianza en pruebas | [Mocks, stack real y falsos verdes](2026-10-15-test-assurance.md) |
+
+## Fechas y trazabilidad
+
+La primera auditoría y su primera ampliación se realizaron sobre `eb312e5`. Antes de versionarlas se actualizó main por fast-forward a `39979016ac6a939763e732820f875ea72072ea58`, que incorporó una auditoría de sesiones y correcciones independientes. La revisión final distingue hallazgos históricos de estado actual del código. Las observaciones de producción corresponden al momento de las sondas, no al último commit remoto por inferencia.
+
+Las rutas `/tmp/...` citadas identifican evidencia temporal de ejecución y no forman parte de este repositorio. No deben interpretarse como scripts duraderos que otro clon tendrá disponibles. Se conservan en los informes los comandos, escenarios y resultados relevantes; donde falta un reproductor versionado o stack real se declara ese límite. Las cifras de tests pertenecen a sus ejecuciones descritas y no se suman entre repeticiones como cobertura única.
+
+La publicación de estos documentos no corrige los problemas. Los cierres deben incluir commit de implementación, prueba de regresión y evidencia del entorno aplicable. Los cambios incorporados desde `3997901` no fueron hechos por esta auditoría y su presencia en git no prueba que el servicio desplegado ya los ejecute.

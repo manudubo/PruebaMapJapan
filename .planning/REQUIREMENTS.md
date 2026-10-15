@@ -253,6 +253,25 @@ From STATE.md deferred items and v3.1 closing notes — not in v3.2 roadmap.
 
 - **PASSKEY-LAST-01**: With several passkeys on one device the login prompt asks for the one used last instead of listing every provider's passkeys. The credential id (and transports) of the last passkey sign-in or enrolment is kept in `localStorage` on the Keycloak origin (`jp.passkey.last.<realm>`, versioned, 180 days, try/catch, cleared by "Use another account" and by a rejected answer); the page's own passkey prompts send `allowCredentials` with that one id; one failed try, then the plain discoverable request (no loop, cancel keeps the user on the page); an answer without a user handle is retried once without `allowCredentials`; autofill and Keycloak's username-first credential step are untouched. **Acceptance:** unit tests of `passkey-last.js`; on a real Keycloak 26.6.1 with a Chromium virtual authenticator the second sign-in sends exactly that id and is accepted, a missing credential falls back once (`e2e/idp-passkey-last.spec.ts`). Research with verified vs unverified findings in `docs/design/PASSKEY-CHOOSER.md`. **Not verified:** that Chrome, Safari or Firefox on real devices skip their chooser; `hints` and the Signal API were researched and not used; Terraform unchanged
 
+### Session audit — Phase 43 (owner request 2026-10-15)
+
+Audit in `docs/design/SESSION-AUDIT.md` (41 requirements against RFC 6749/9700/7636/7009/6750/9110, the OAuth browser-based-apps draft, OIDC Core/Logout/Session, OWASP ASVS 5.0 and cheat sheets; live probes on Keycloak 26.6.1). No Critical findings. Fixed in the audit PR: `WWW-Authenticate: Bearer` on 401, 5 s JWKS timeout, unknown `crit` header rejected, service worker ignores requests with `Authorization`. Open items:
+
+- **SESS-AUDIT-01** (High): refresh-token rotation is off by default in Terraform (`revoke_refresh_token`); the owner's server already runs it on. Make it the default and exercise it in CI
+- **SESS-AUDIT-02** (Medium): the SPA client can request `offline_access` (a 30-day offline token outliving the 10 h SSO max); remove it from optional scopes
+- **SESS-AUDIT-03** (Medium): account recovery does not end the existing sessions of a verified account (`backend/src/auth/keycloak-admin.ts`), unlike the signed-in password change
+- **SESS-AUDIT-04** (Medium): the API accepts an access token for up to 5 minutes after logout (stateless verification); accept and document, or check `sid` liveness on sensitive endpoints
+- **SESS-AUDIT-05** (Medium): the SPA CSP is a `<meta>` tag with `'unsafe-inline'` scripts and no `frame-ancestors` (GitHub Pages sends no headers)
+- **SESS-AUDIT-06** (Medium): the `manudubo.github.io` origin is shared with every Pages site of the account
+- **SESS-AUDIT-07** (Low): require a recent `auth_time` for password change
+- **SESS-AUDIT-08** (Low): logout with an expired `id_token_hint`; revoke the refresh token on logout
+- **SESS-AUDIT-09** (Low): clear per-user client storage on logout; `Secure` and `Path` on the `pnk_<sub>` cookie
+- **SESS-AUDIT-10** (Low): rate limit in front of Keycloak login and registration (see REG-06)
+- **SESS-AUDIT-11** (Low): session list and concurrent-session policy in the UI
+- **SESS-AUDIT-12** (Info): `SESSION-MANAGEMENT.md` drifted from the code in three places
+- **SESS-AUDIT-13** (Info): case-insensitive `Bearer` scheme
+- **SESS-AUDIT-14** (Info): run the unverified checks in section 5 of the audit
+
 ### Platform
 
 - **INFRA-KC-UPGRADE-01**: Upgrade the Keycloak image from 26.6.1 to the latest stable (>= 26.7.0). Why: the `discoverable_credential` passkey setting (flag `WEBAUTHN_DISCOVERABLE_CREDENTIAL`) needs 26.7.0, and newer releases may bring features and fixes worth having (read the release notes first: security fixes, WebAuthn/passkey changes, the login/theme API, session handling). Scope: bump the pinned image in `keycloak/Dockerfile`, `deploy/selfhost/keycloak/Dockerfile` and `scripts/ci/keycloak-flow.sh` (and the tests that assert the version: `frontend/tests/workflows.test.ts`, `tests/e2e/idp-config.spec.ts`), re-run `idp-flow`, the real-stack journeys and contract specs, check the theme against the new base theme, take a backup before deploying, then optionally set `WEBAUTHN_DISCOVERABLE_CREDENTIAL=true`. Complete in PR #40 (one in-repo helper `modules/mapGestures.ts`, no plugin; chromium, webkit, mobile and mobile-webkit; real touch devices and trackpads unverified)

@@ -602,13 +602,17 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       await page.context().addCookies([{ name: `pnk_${subOf(await bearerOf(page, bearer))}`, value: '1', url: page.url() }]);
       // From now on every API request carries a token the real backend rejects (bad signature).
       const apiCalls: Array<{ method: string; path: string; status: number }> = [];
+      // Only requests sent after the swap count: a response to a call that was already in flight
+      // (sent with the good token before the route existed) would otherwise show up as a 200.
+      const swapped = new Set<unknown>();
       await page.route(`${API_URL}/api/**`, (route) => {
         const req = route.request();
         if (req.method() === 'OPTIONS') return route.fallback();
+        swapped.add(req);
         return route.continue({ headers: { ...req.headers(), authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.e30.AAAA' } });
       });
       page.on('response', (r) => {
-        if (r.url().startsWith(`${API_URL}/api/`) && r.request().method() !== 'OPTIONS') apiCalls.push({ method: r.request().method(), path: new URL(r.url()).pathname, status: r.status() });
+        if (swapped.has(r.request()) && r.url().startsWith(`${API_URL}/api/`) && r.request().method() !== 'OPTIONS') apiCalls.push({ method: r.request().method(), path: new URL(r.url()).pathname, status: r.status() });
       });
       await page.reload();
       const notice = page.locator(NOTICE);
