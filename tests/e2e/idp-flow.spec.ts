@@ -210,6 +210,10 @@ async function enrolPasskey(
   await page.locator('#registerWebAuthn').click();
   await leftKeycloak;
   await expect.poll(() => issuedCode(hits)).toBe(true);
+  // The frontend is served in CI and still runs in this page. Once the SSO cookie is gone its session
+  // check can send the page back to Keycloak at any moment, replacing the auth session of the sign-in
+  // the caller starts next ("Your login attempt timed out"). Leave the app before dropping the cookie.
+  await page.goto('about:blank');
   await page.context().clearCookies(); // drop the SSO session, keep the authenticator
   hits.length = 0;
   if (passkeyFirst) await passkeyFirst.moveCredentialFirst(username, 'webauthn-passwordless');
