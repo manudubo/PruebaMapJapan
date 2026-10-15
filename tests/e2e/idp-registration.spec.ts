@@ -402,7 +402,7 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect(JSON.stringify(await trips.json())).toContain('email_not_verified');
 
         expect((await request.post(`${API_URL}/api/auth/email-verify/request`, { headers: auth })).ok()).toBe(true);
-        const code = await latestCode(request, email, /confirm/i);
+        const code = await latestCode(request, email, /confirm|confirmar/i);
         const confirm = await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers: auth, data: { code } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
         // Single use.
@@ -445,7 +445,7 @@ test.describe('Self-registration (REG-01..07)', () => {
         // They proved the address on the phone first (otherwise recovery treats the account as a
         // possible squat and removes the passkey: see the squatting test below).
         expect((await request.post(`${API_URL}/api/auth/email-verify/request`, { headers: auth })).ok()).toBe(true);
-        const verifyCode = await latestCode(request, email, /confirm/i);
+        const verifyCode = await latestCode(request, email, /confirm|confirmar/i);
         expect((await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers: auth, data: { code: verifyCode } })).ok()).toBe(true);
         expect(await kcAdmin.credentialTypes(email)).toEqual(['webauthn-passwordless']);
 
@@ -456,7 +456,7 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect(unknown.status()).toBe(202);
         expect(await unknown.text()).toBe(await known.text());
 
-        const code = await latestCode(request, email, /recovery/i);
+        const code = await latestCode(request, email, /recovery|recuperaci/i);
         const confirm = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: newPassword } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
         // Verified owner: the passkey they enrolled stays next to the new password.
@@ -503,7 +503,7 @@ test.describe('Self-registration (REG-01..07)', () => {
 
         // The real owner (mailbox access) uses recovery.
         expect((await request.post(`${API_URL}/api/auth/recovery/request`, { data: { email } })).status()).toBe(202);
-        const code = await latestCode(request, email, /recovery/i);
+        const code = await latestCode(request, email, /recovery|recuperaci/i);
         const confirm = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: newPassword } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
         // The squatter's passkey is deleted; only the owner's password remains.

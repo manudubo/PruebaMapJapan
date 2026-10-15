@@ -33,3 +33,6 @@ backend/src/test-utils/db.ts:generic-api-key:27
 # Google's documented public reCAPTCHA v2 TEST site key, used as a Terraform test fixture (not a secret)
 terraform/keycloak/tests/guards.tftest.hcl:generic-api-key:58
 terraform/keycloak/tests/guards.tftest.hcl:generic-api-key:130
+# Throwaway passwords in the password-change adversarial test (fixtures against a throwaway Keycloak/DB, not secrets); only the first commit of the file had them at these lines
+30d44c15abe74fec6e6955c491259bff25ff0458:backend/tests/adversarial/password-change.test.ts:generic-api-key:681
+30d44c15abe74fec6e6955c491259bff25ff0458:backend/tests/adversarial/password-change.test.ts:generic-api-key:700

@@ -290,7 +290,7 @@ test.describe('Passkey-first sign-in (live Keycloak, Chromium virtual authentica
       await page.goto(loginUrl());
       await expect(page.locator('#jp-passkey-first')).toBeVisible();
       await expect(page.locator('#kc-form')).toBeHidden();
-      await expect(page.locator('#jp-passkey-status')).toContainText(/confirm/i);
+      await expect(page.locator('#jp-passkey-status')).toContainText(/confirm|confirmar/i);
 
       await page.locator('#jp-passkey-other').click();
       await expect(page.locator('#jp-passkey-first')).toBeHidden();

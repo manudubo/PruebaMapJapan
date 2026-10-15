@@ -17,6 +17,7 @@ const WEBKIT_SPECS = [
   '**/trip-create-validation.spec.ts',
   '**/trips.spec.ts',
   '**/map-gestures.spec.ts',
+  '**/password-change.spec.ts',
   ...PHONE_AND_DESKTOP_SPECS,
 ];
 

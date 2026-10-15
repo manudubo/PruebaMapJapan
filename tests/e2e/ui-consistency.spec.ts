@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockAuthFlows } from './fixtures/mockAuthFlows';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 
@@ -102,9 +103,10 @@ test.describe('Flat demo style consistency', () => {
     await expect(page.getByText('Loading trips')).toHaveCount(0);
   });
 
-  test('profile password control is an in-app button that starts Keycloak UPDATE_PASSWORD', async ({ page }) => {
+  test('profile password control is an in-app button that opens the mailbox-code dialog (no Keycloak page)', async ({ page }) => {
     await mockKeycloakLoggedIn(page);
     await mockApi(page);
+    await mockAuthFlows(page);
 
     await page.goto('profile.html');
 
@@ -114,10 +116,9 @@ test.describe('Flat demo style consistency', () => {
 
     await passwordControl.click();
 
-    await page.waitForURL(/\/protocol\/openid-connect\/auth\?/);
-    const url = new URL(page.url());
-    expect(url.searchParams.get('kc_action')).toBe('UPDATE_PASSWORD');
-    expect(url.pathname).not.toContain('/account/password');
+    await expect(page.getByRole('dialog', { name: 'Change password' })).toBeVisible();
+    expect(new URL(page.url()).pathname).toMatch(/profile\.html$/);
+    expect(page.url()).not.toContain('kc_action');
   });
 
   test('profile redirects a guest to the home page', async ({ page }) => {

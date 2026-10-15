@@ -228,7 +228,7 @@ export const emailOtpCodes = pgTable(
     attempts: integer('attempts').notNull().default(0),
     // What the code may be used for: a code issued for one flow never
     // verifies another (CHECK in migration 0011).
-    purpose: text('purpose').$type<'login' | 'email_verify' | 'recovery'>().notNull().default('login'),
+    purpose: text('purpose').$type<'login' | 'email_verify' | 'recovery' | 'password_change'>().notNull().default('login'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({

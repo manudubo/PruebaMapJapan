@@ -50,7 +50,7 @@ function check(id: string, res: { status: number; body: Record<string, unknown> 
 }
 
 let mails: { text: string }[];
-const lastCode = () => /code is: (\d{6})/.exec(mails.at(-1)!.text)![1]!;
+const lastCode = () => /^(\d{6})$/m.exec(mails.at(-1)!.text)![1]!;
 
 beforeEach(async () => {
   await resetDb();
@@ -156,5 +156,62 @@ describe('auth-flows contract: recovery', () => {
     await vi.waitFor(() => expect(mails).toHaveLength(1));
     const res = await post('confirm', { email: 'r@example.com', code: lastCode(), new_password: pw }, env);
     check('recovery.confirm.account_unusable', res);
+  });
+});
+
+describe('auth-flows contract: signed-in password change', () => {
+  const SUB = 'a0000000-0000-4000-8000-0000000000aa'; // masks to a***@example.com
+  const pcEnv = (): Env => ({ ...testEnv(), KEYCLOAK_RECOVERY_CLIENT_SECRET: 'contract-test-secret', KEYCLOAK_ADMIN_URL: 'http://kc.test/auth' });
+  const pc = (path: 'request' | 'confirm', body?: unknown, env: Env = pcEnv()) =>
+    call('POST', `/api/auth/password-change/${path}`, { sub: SUB, ...(body === undefined ? {} : { body }), env });
+  const pw = 'correct horse battery staple';
+
+  /** Mail + a Keycloak whose user lookup answers `userStatus` (200 = exists). */
+  function stubNetwork(userStatus: number): void {
+    vi.mocked(global.fetch).mockImplementation(async (url, init) => {
+      const u = String(url);
+      if (u.includes('/protocol/openid-connect/token')) {
+        return new Response(JSON.stringify({ access_token: 't', expires_in: 60 }), { status: 200 });
+      }
+      if (u.includes('/admin/realms/')) {
+        if (init?.method === 'PUT') return new Response(null, { status: 204 });
+        return new Response(JSON.stringify({ id: SUB, enabled: true }), { status: userStatus });
+      }
+      const body = JSON.parse(String(init?.body)) as { Text: string };
+      mails.push({ text: body.Text });
+      return new Response('{}', { status: 200 });
+    });
+  }
+
+  it('request: sent, then pending', async () => {
+    stubNetwork(200);
+    check('pwchange.request.sent', await pc('request'));
+    check('pwchange.request.pending', await pc('request'));
+  });
+
+  it('confirm: wrong, ok, spent code is "not found"', async () => {
+    stubNetwork(200);
+    await pc('request');
+    check('pwchange.confirm.wrong', await pc('confirm', { code: lastCode() === '000000' ? '111111' : '000000', new_password: pw }));
+    const code = lastCode();
+    check('pwchange.confirm.ok', await pc('confirm', { code, new_password: pw }));
+    check('pwchange.confirm.expired', await pc('confirm', { code, new_password: pw }));
+  });
+
+  it('confirm: the fifth wrong guess burns the code with 429 max_attempts', async () => {
+    stubNetwork(200);
+    await pc('request');
+    const wrong = lastCode() === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) await pc('confirm', { code: wrong, new_password: pw });
+    check('pwchange.confirm.locked', await pc('confirm', { code: wrong, new_password: pw }));
+  });
+
+  it('confirm: weak password / not configured / no Keycloak user behind the token', async () => {
+    stubNetwork(200);
+    await pc('request');
+    check('pwchange.confirm.weak_password', await pc('confirm', { code: lastCode(), new_password: 'short' }));
+    check('pwchange.confirm.unavailable', await pc('confirm', { code: lastCode(), new_password: pw }, testEnv()));
+    stubNetwork(404);
+    check('pwchange.confirm.account_unusable', await pc('confirm', { code: lastCode(), new_password: pw }));
   });
 });

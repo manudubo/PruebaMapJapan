@@ -16,6 +16,7 @@ import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
+import { openPasswordChangeDialog } from '@/modules/passwordChangeDialog';
 import {
   renderPasskeyList,
   renderPasskeyListError,
@@ -112,24 +113,27 @@ async function offerPasswordBackup(userKey: string | null, accountPrefs: Record<
   const holder = document.createElement('div');
   header?.after(holder);
   renderPasswordBackupCard(holder, {
-    start: () => keycloak.login({ action: 'UPDATE_PASSWORD', redirectUri: loginRedirectUri() }),
+    // PWD-OTP-01: a mailbox code first, in the app; no Keycloak UPDATE_PASSWORD page.
+    start: () => {
+      openPasswordChangeDialog({
+        email: getUserInfo()?.email ?? '',
+        mode: 'set',
+        opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+        onDone: () => holder.remove(),
+      });
+      return Promise.resolve();
+    },
     onError: (message) => showToast(message, 'error'),
   });
 }
 
-async function changePassword(): Promise<void> {
+/** PWD-OTP-01: proactive change = mailbox code + new password in an in-app dialog (server enforced). */
+function changePassword(): void {
   const btn = document.getElementById('btn-change-password') as HTMLButtonElement | null;
-  if (btn) btn.disabled = true;
-
-  try {
-    await keycloak.login({
-      action: 'UPDATE_PASSWORD',
-      redirectUri: loginRedirectUri(),
-    });
-  } catch {
-    showStatus('passkey-status', 'Error starting password change.', 'error');
-    if (btn) btn.disabled = false;
-  }
+  openPasswordChangeDialog({
+    email: getUserInfo()?.email ?? '',
+    opener: btn,
+  });
 }
 
 // ---------------------------------------------------------------------------

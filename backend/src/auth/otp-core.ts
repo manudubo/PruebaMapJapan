@@ -9,6 +9,7 @@ import {
   markOtpUsedIfUnused,
   type OtpPurpose,
 } from '../db/queries/otp';
+import type { EmailLang } from '../email/layout';
 import { otpEmailTransport, sendOtpEmail } from './otp-email';
 import { log } from '../observability/logger';
 
@@ -116,7 +117,7 @@ export type OtpIssue =
 export async function issueAndSendOtp(
   db: Db,
   env: Env,
-  args: { userId: number; email: string; purpose: OtpPurpose; requestId?: string },
+  args: { userId: number; email: string; purpose: OtpPurpose; requestId?: string; lang?: EmailLang },
 ): Promise<OtpIssue> {
   otpEmailTransport(env);
 
@@ -130,7 +131,7 @@ export async function issueAndSendOtp(
   if (issued.status !== 'issued') return issued;
 
   try {
-    await sendOtpEmail(env, args.email, code, args.purpose);
+    await sendOtpEmail(env, args.email, code, args.purpose, args.lang);
   } catch (err) {
     await markOtpUsed(db, issued.otpId).catch(() => {});
     throw err;

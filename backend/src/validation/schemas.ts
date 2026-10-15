@@ -307,6 +307,13 @@ const RecoveryEmail = z
 
 export const RecoveryRequestSchema = z.object({ email: RecoveryEmail });
 
+// Signed-in password change (PWD-OTP-01): the account comes from the token, so the body has
+// no e-mail. Same code shape and size-only bound for the password as recovery.
+export const PasswordChangeConfirmSchema = z.object({
+  code: z.string().length(6).regex(/^\d{6}$/, 'code must be 6 digits'),
+  new_password: z.string().max(2048),
+});
+
 export const RecoveryConfirmSchema = z.object({
   email: RecoveryEmail,
   code: z.string().length(6).regex(/^\d{6}$/, 'code must be 6 digits'),

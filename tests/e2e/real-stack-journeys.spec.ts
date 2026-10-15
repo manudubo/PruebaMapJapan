@@ -93,7 +93,7 @@ async function mailedCode(page: Page, email: string, subject: RegExp): Promise<s
       const hit = list.messages?.find((m) => subject.test(m.Subject));
       if (!hit) return '';
       const msg = (await (await page.request.get(`${MAILPIT_URL}/api/v1/message/${hit.ID}`)).json()) as { Text: string };
-      code = msg.Text.match(/code is: (\d{6})/)?.[1] ?? '';
+      code = msg.Text.match(/^(\d{6})$/m)?.[1] ?? '';
       return code;
     }, { message: `a code mailed to ${email}`, timeout: 20_000 })
     .toMatch(/^\d{6}$/);
@@ -281,7 +281,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         expect(((await gated.json()) as Api).code).toBe('email_not_verified');
 
         // Verify with the mailed code: the gate opens, the dashboard loads trips.
-        await page.keyboard.type(await mailedCode(page, email, /confirm/i));
+        await page.keyboard.type(await mailedCode(page, email, /confirm|confirmar/i));
         await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeHidden();
         await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
         await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();

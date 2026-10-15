@@ -235,7 +235,7 @@ describe('POST /api/auth/recovery/request', () => {
     expect(res.body).toEqual({ success: true, message: expect.stringMatching(/if an account exists/i) });
     await __settleRecoveryBackgroundForTests();
     expect(net.mails.filter((m) => m.to === a.email)).toHaveLength(1);
-    expect(net.mails.at(-1)!.text).toMatch(/recovery code is: \d{6}/);
+    expect(net.mails.at(-1)!.text).toMatch(/^\d{6}$/m);
     expect((await otpRows(a.userId)).map((r) => r.purpose)).toEqual(['recovery']);
   });
 

@@ -6,6 +6,7 @@ import tripsRoute from './trips';
 import publicRoute from './public';
 import authRoute from './auth';
 import recoveryRoute from './recovery';
+import passwordChangeRoute from './password-change';
 import geocodeRoute from './geocode';
 
 /**
@@ -25,6 +26,9 @@ routes.route('/public', publicRoute);
 // Account recovery is unauthenticated. It is mounted BEFORE authRoute, whose
 // authMiddleware (use '*') would otherwise answer 401 for these paths.
 routes.route('/auth/recovery', recoveryRoute);
+// Signed-in password change: authenticated by its own middleware chain, mounted before
+// authRoute for the same reason (and so authRoute's per-path rules do not apply twice).
+routes.route('/auth/password-change', passwordChangeRoute);
 routes.route('/auth', authRoute);
 
 // Nominatim proxy for the trip editor (SEC-18), authenticated.

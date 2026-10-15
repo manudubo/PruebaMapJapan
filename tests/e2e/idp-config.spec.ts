@@ -148,6 +148,15 @@ test.describe('Keycloak config invariants (static)', () => {
     expect(read('terraform/keycloak/main.tf')).toMatch(/recaptcha_enabled = var\.recaptcha_site_key != "" && var\.recaptcha_secret_key != null/);
   });
 
+  test('MAIL-02: the realm sends its e-mails with the japan-trip e-mail theme, which ships in the image', () => {
+    const realm = resources(read('terraform/keycloak/main.tf')).find((b) => b.type === 'keycloak_realm')!;
+    expect(attr(realm.body, 'email_theme')).toBe('japan-trip');
+    expect(fs.existsSync(path.join(ROOT, 'keycloak/themes/japan-trip/email/html/template.ftl'))).toBe(true);
+    // Both images copy the whole themes/ directory, so the email/ folder needs no extra step.
+    expect(read('keycloak/Dockerfile')).toMatch(/COPY (--chown=\S+ )?themes\/ \/opt\/keycloak\/themes\//);
+    expect(read('deploy/selfhost/keycloak/Dockerfile')).toMatch(/COPY (--chown=\S+ )?keycloak\/themes\/ \/opt\/keycloak\/themes\//);
+  });
+
   test('REG-02: e-mail is verified by the backend code, not by Keycloak link; the access token carries email_verified', () => {
     const main = read('terraform/keycloak/main.tf');
     const realm = resources(main).find((b) => b.type === 'keycloak_realm')!;
