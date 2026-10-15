@@ -61,6 +61,8 @@ interface FakeKeycloak {
   token: Behaviour;
   find: Behaviour;
   reset: Behaviour | '400' | '404';
+  /** POST /users/{id}/logout (best effort once the password is set). */
+  logout: Behaviour;
   calls: KcCall[];
   loggedOut: string[];
   passwordSets: { id: string; body: Record<string, unknown> }[];
@@ -72,7 +74,7 @@ let uuidSeq = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++uuidSeq).padStart(12, '0')}`;
 
 function installKeycloak(base: string): FakeKeycloak {
-  const state: FakeKeycloak = { users: [], token: 'ok', find: 'ok', reset: 'ok', calls: [], loggedOut: [], passwordSets: [], base };
+  const state: FakeKeycloak = { users: [], token: 'ok', find: 'ok', reset: 'ok', logout: 'ok', calls: [], loggedOut: [], passwordSets: [], base };
   const prior = globalThis.fetch;
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -132,8 +134,10 @@ function installKeycloak(base: string): FakeKeycloak {
         return new Response(null, { status: 204 });
       }
       if (method === 'POST' && u![2] === '/logout') {
-        state.loggedOut.push(user.id);
-        return new Response(null, { status: 204 });
+        return apply(state.logout, init, () => {
+          state.loggedOut.push(user.id);
+          return new Response(null, { status: 204 });
+        });
       }
     }
     return json(404, {});
@@ -713,7 +717,7 @@ describe('after the password is set', () => {
     expect(kc.loggedOut).toEqual([a.kcId]);
   });
 
-  it('a verified account keeps its passkeys and sessions', async () => {
+  it('a verified account keeps its passkeys but loses every session (SESS-AUDIT-03)', async () => {
     const a = await account();
     await sql(dbUrl, `update users set email_verified_at = now() where id = $1`, [a.userId]);
     const user = kc.users.find((u) => u.id === a.kcId)!;
@@ -721,6 +725,33 @@ describe('after the password is set', () => {
     const code = await issue(a.email);
     expect((await confirm(a.email, code)).status).toBe(200);
     expect(user.credentials).toHaveLength(1);
+    // Token, find, reset-password, then the logout of the whole account: no credential listing or deletion.
+    expect(kc.calls.map((c) => `${c.method} ${c.url.replace(ADMIN_BASE, '')}`).slice(2)).toEqual([
+      `PUT /admin/realms/japan-trip/users/${a.kcId}/reset-password`,
+      `POST /admin/realms/japan-trip/users/${a.kcId}/logout`,
+    ]);
+    expect(kc.loggedOut).toEqual([a.kcId]);
+  });
+
+  it('only the recovered account is logged out, not the other users', async () => {
+    const a = await account();
+    const other = await account();
+    await sql(dbUrl, `update users set email_verified_at = now() where id = $1`, [a.userId]);
+    const code = await issue(a.email);
+    expect((await confirm(a.email, code)).status).toBe(200);
+    expect(kc.loggedOut).toEqual([a.kcId]);
+    expect(kc.loggedOut).not.toContain(other.kcId);
+  });
+
+  it.each(['500', '403', 'throw'] as const)('a failing session logout (%s) does not undo or fail the recovery', async (failure) => {
+    const a = await account();
+    await sql(dbUrl, `update users set email_verified_at = now() where id = $1`, [a.userId]);
+    kc.logout = failure;
+    const code = await issue(a.email);
+    const res = await confirm(a.email, code);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true });
+    expect(kc.passwordSets).toHaveLength(1);
     expect(kc.loggedOut).toEqual([]);
   });
 });
