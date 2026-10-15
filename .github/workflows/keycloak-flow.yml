@@ -111,7 +111,7 @@ jobs:
           . "$RUNNER_TEMP/keycloak-flow/e2e.env"
           set +a
           npx playwright test e2e/idp-flow.spec.ts e2e/idp-config.spec.ts e2e/idp-hardening.spec.ts \
-            e2e/idp-registration.spec.ts e2e/idp-reauth.spec.ts \
+            e2e/idp-registration.spec.ts e2e/idp-reauth.spec.ts e2e/idp-passkey-last.spec.ts \
             --project=chromium --project=firefox --retries=0 --workers=1
 
       # After the other recovery specs: it exhausts the backend's per-IP recovery limit on purpose.

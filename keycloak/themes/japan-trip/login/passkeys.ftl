@@ -27,6 +27,7 @@
              data-text-waiting="${msg("jpPasskeyWaiting")}"
              data-text-signing-in="${msg("jpPasskeySigningIn")}"
              data-text-dismissed="${msg("jpPasskeyDismissed")}"
+             data-text-last-failed="${msg("jpPasskeyLastFailed")}"
              data-text-failed="${msg("jpPasskeyFailed")}"
              data-text-unsupported="${msg("jpPasskeyUnsupported")}"></div>
 

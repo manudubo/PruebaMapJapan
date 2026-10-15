@@ -423,11 +423,19 @@ test.describe('Passkey-first sign-in (live Keycloak, Chromium virtual authentica
       }));
       const marker = stored.local[MARKER_KEY]!;
       expect(Object.keys(JSON.parse(marker)).sort()).toEqual(['m', 't', 'v']);
+      // PASSKEY-LAST-01: the one place that holds the credential id (opaque, not who), and only it.
+      const lastKey = `jp.passkey.last.${REALM}`;
+      const last = JSON.parse(stored.local[lastKey]!);
+      expect(Object.keys(last).sort()).toEqual(['id', 't', 'tr', 'v']); // tr: the transports the enrolment reported
+      expect(credentialIds).toContain(last.id);
+      delete stored.local[lastKey];
       const everything = JSON.stringify(stored) + JSON.stringify(await page.context().cookies());
       const [local] = username.split('@');
       for (const secret of [username, local!, userId, ...credentialIds]) {
         expect(everything, `storage must not contain ${secret.slice(0, 8)}...`).not.toContain(secret);
       }
+      expect(JSON.stringify(last)).not.toContain(local!);
+      expect(JSON.stringify(last)).not.toContain(userId);
       // The theme sets no cookie of its own (the context holds no cookie at all here).
       expect((await page.context().cookies()).filter((c) => /^jp/i.test(c.name))).toEqual([]);
     } finally {
