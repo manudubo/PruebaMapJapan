@@ -281,7 +281,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         expect(((await gated.json()) as Api).code).toBe('email_not_verified');
 
         // Verify with the mailed code: the gate opens, the dashboard loads trips.
-        await page.keyboard.type(await mailedCode(page, email, /confirm/i));
+        await page.keyboard.type(await mailedCode(page, email, /confirm|confirmar/i));
         await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeHidden();
         await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
         await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();

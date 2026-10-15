@@ -116,7 +116,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
         .toEqual([{ path: '/api/auth/email-verify/request', status: 201 }]);
       expect(await kcAdmin.credentialTypes(email)).toEqual(['webauthn-passwordless']);
 
-      const code = await mailedCode(page, email, /confirm/i);
+      const code = await mailedCode(page, email, /confirm|confirmar/i);
       await page.keyboard.type(code);
       await expect(v.heading).toBeHidden();
       await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
@@ -165,7 +165,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
       await signUp(page, email);
       const v = verifyScreen(page);
       await expect(v.heading).toBeVisible();
-      const real = await mailedCode(page, email, /confirm/i);
+      const real = await mailedCode(page, email, /confirm|confirmar/i);
       const wrong = real === '000000' ? '111111' : '000000';
 
       // Each guess is awaited on the server's answer: the error text is identical, so it cannot
@@ -204,7 +204,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
       await virtualAuthenticator(p);
       await signUp(p, email);
       await expect(verifyScreen(p).heading).toBeVisible();
-      await p.keyboard.type(await mailedCode(p, email, /confirm/i));
+      await p.keyboard.type(await mailedCode(p, email, /confirm|confirmar/i));
       await expect(p.locator('#dashboard-greeting')).toContainText('Hello');
 
       // Old browser: Keycloak's passkey step offers the recovery page.
@@ -221,7 +221,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
 
       await page.getByRole('button', { name: 'Send code' }).click();
       await expect(page.locator('#recover-sent')).toContainText(email);
-      await page.keyboard.type(await mailedCode(page, email, /recovery/i));
+      await page.keyboard.type(await mailedCode(page, email, /recovery|recuperaci/i));
       await page.getByLabel('New password', { exact: true }).fill(newPassword);
       await page.getByLabel('Confirm new password').fill(newPassword);
       await page.getByRole('button', { name: 'Set new password' }).click();
@@ -270,7 +270,7 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
     try {
       await signUp(page, email);
       await expect(verifyScreen(page).heading).toBeVisible();
-      await mailedCode(page, email, /confirm/i);
+      await mailedCode(page, email, /confirm|confirmar/i);
       const v = verifyScreen(page);
 
       // Backend down while confirming: a network message, the screen stays usable.
