@@ -22,6 +22,8 @@
 #     (empty = unchanged defaults; see .env.example)
 #   - WEBAUTHN_DISCOVERABLE_CREDENTIAL=true only after upgrading Keycloak to >= 26.7.0
 #   - opt-in refresh-token rotation: REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
+#   - PASSWORD_CHANGE_MAX_AUTH_AGE (seconds, default 120): kc_action=UPDATE_PASSWORD asks for a
+#     new sign-in when the last one is older than this (0 = always)
 #   - writes the travelmap-recovery client secret to .env
 #     (KEYCLOAK_RECOVERY_CLIENT_SECRET, never printed) for the backend
 #
@@ -104,6 +106,8 @@ if [ "$remember_me" = true ] && { [ -z "${SSO_SESSION_IDLE_REMEMBER_ME:-}" ] || 
 fi
 
 # --- Refresh-token rotation (opt-in; docs/SELF-HOSTING.md "Keeping people signed in") ----
+[[ -z "${PASSWORD_CHANGE_MAX_AUTH_AGE:-}" || "$PASSWORD_CHANGE_MAX_AUTH_AGE" =~ ^[0-9]{1,4}$ ]] \
+  || die "PASSWORD_CHANGE_MAX_AUTH_AGE must be a whole number of seconds (0 = always ask, default 120). Got '$PASSWORD_CHANGE_MAX_AUTH_AGE'."
 revoke_refresh_token="${REVOKE_REFRESH_TOKEN:-false}"
 case "$revoke_refresh_token" in
   true|false) ;;
@@ -207,6 +211,7 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   [ -z "${SSO_SESSION_MAX_LIFESPAN:-}" ] || printf '  "sso_session_max_lifespan": %s,\n' "$(json_str "$SSO_SESSION_MAX_LIFESPAN")"
   [ -z "${SSO_SESSION_IDLE_REMEMBER_ME:-}" ] || printf '  "sso_session_idle_timeout_remember_me": %s,\n' "$(json_str "$SSO_SESSION_IDLE_REMEMBER_ME")"
   [ -z "${SSO_SESSION_MAX_REMEMBER_ME:-}" ] || printf '  "sso_session_max_lifespan_remember_me": %s,\n' "$(json_str "$SSO_SESSION_MAX_REMEMBER_ME")"
+  [ -z "${PASSWORD_CHANGE_MAX_AUTH_AGE:-}" ] || printf '  "password_change_max_auth_age": %s,\n' "$PASSWORD_CHANGE_MAX_AUTH_AGE"
   printf '  "webauthn_discoverable_credential": %s,\n' "$discoverable_credential"
   printf '  "revoke_refresh_token": %s,\n' "$revoke_refresh_token"
   [ -z "${REFRESH_TOKEN_MAX_REUSE:-}" ] || printf '  "refresh_token_max_reuse": %s,\n' "$REFRESH_TOKEN_MAX_REUSE"
