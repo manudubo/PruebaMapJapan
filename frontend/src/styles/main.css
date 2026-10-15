@@ -2443,6 +2443,63 @@ travel-nav:not(:defined) {
   letter-spacing: normal;
 }
 
+/* Delete-trip dialog (src/modules/deleteTripDialog.ts) */
+.delete-trip-modal p {
+  margin: 0 0 12px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.delete-trip-modal:focus {
+  outline: none;
+}
+
+.delete-trip-name {
+  font-weight: 600;
+}
+
+.delete-trip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.delete-trip-actions .btn {
+  min-height: 44px;
+}
+
+.delete-trip-error:empty {
+  display: none;
+}
+
+/* The confirm button is the one filled red control, so it is not mistaken for the outline trigger. */
+.btn-danger--filled {
+  background: var(--jp-danger);
+  border-color: var(--jp-danger);
+  color: var(--jp-white);
+}
+
+.btn-danger--filled:hover:not(:disabled) {
+  background: var(--jp-danger-hover);
+  border-color: var(--jp-danger-hover);
+}
+
+@media (max-width: 600px) {
+  .delete-trip-modal {
+    padding: 20px 16px max(20px, env(safe-area-inset-bottom));
+  }
+
+  .delete-trip-actions {
+    flex-direction: column-reverse;
+  }
+
+  .delete-trip-actions .btn {
+    width: 100%;
+  }
+}
+
 @media (max-width: 600px) {
   .pwchange-modal {
     padding: 20px 16px max(20px, env(safe-area-inset-bottom));

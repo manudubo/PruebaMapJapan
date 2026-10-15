@@ -29,6 +29,7 @@ function setup() {
     publicPageUrl: (s) => `https://x/trip.html?slug=${s}`,
     copyText: vi.fn(async () => true),
     highlight: vi.fn(),
+    confirmDeleteTrip: vi.fn(),
   };
   return { store, ctx, go };
 }

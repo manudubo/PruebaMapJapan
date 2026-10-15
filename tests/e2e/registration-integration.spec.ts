@@ -137,11 +137,16 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
       // Count code requests from the very start, so the screen's own first request (sent a
       // moment after the heading shows) cannot be mistaken for one made by the reload.
       const requests: string[] = [];
+      const answered: number[] = [];
       page.on('request', (r) => { if (r.url().includes('/email-verify/request')) requests.push(r.url()); });
+      page.on('response', (r) => { if (r.url().includes('/email-verify/request')) answered.push(r.status()); });
       await signUp(page, email);
       const v = verifyScreen(page);
       await expect(v.heading).toBeVisible();
       await expect.poll(() => requests.length, 'the screen asks for the first code on its own').toBe(1);
+      // The cooldown is only known once the server has answered the first request; reloading
+      // before that (the request merely sent) makes the screen legitimately ask again.
+      await expect.poll(() => answered.length, 'the first request was answered').toBe(1);
       await expect(v.resend).toBeDisabled();
 
       await page.reload();

@@ -377,6 +377,16 @@ MAIL-02 (branded builder `backend/src/email`, `config/email-theme.json`, 17 Keyc
 
 ### PR #42, Phase 41 (re-authentication for kc_action=UPDATE_PASSWORD)
 
+Merge hash: `7116c60`. CI also showed `idp-flow.spec.ts:484` failing on main itself (expired_code after the SSO cookie was dropped while the served app still ran); the enrolment helper now leaves the app first (hypothesis, green on Actions afterwards, not reproduced locally).
+
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
 | PWD-OTP-02a | Complete locally (terraform); Unverified on Actions until the PR runs | 41 | `terraform/keycloak/tests/reauth.tftest.hcl` (5 runs), `e2e/idp-reauth.spec.ts` (3, real Keycloak in `idp-flow`) | `keycloak_required_action.update_password` with `max_auth_age` from `password_change_max_auth_age` (default 120, 0..3600), `.env` `PASSWORD_CHANGE_MAX_AUTH_AGE` in `keycloak-apply.sh`; corrects the earlier claim that the action has no configuration. Re-auth is password/passkey, not the e-mail code (PWD-OTP-02b) |
+
+### Phase 42, TRIP-DEL-01 (delete a trip)
+
+Merge hash: `<merge hash>`.
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| TRIP-DEL-01 | Complete locally (chromium, mobile, mobile-android); WebKit and real devices Unverified | 42 | fe/delete-trip-dialog.test.ts (18: dialog a11y, one request on double click, 401/403/404/409/500/network, focus, notice storage), e2e/trip-delete.spec.ts (17 per project: Danger zone, cancel, Escape and focus, confirm, double click, keyboard, errors with retry, 401 without redirect, no unsaved prompt, non-owner, 390 px), spec added to `PHONE_AND_DESKTOP_SPECS` (also runs on webkit and mobile-webkit) | `frontend/src/modules/deleteTripDialog.ts`, `tripDeletedNotice.ts`, Danger zone in `tripView.ts`, `confirmDeleteTrip` in the editor shell; uses the existing `DELETE /api/trips/:tripId` and `deleteTrip()`; the dashboard reloads the list on arrival, so `tripsChanged` needed no change |

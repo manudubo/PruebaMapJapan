@@ -131,10 +131,24 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   syncBounds();
   validate();
 
+  // Only the owner can open this editor (the API answers 404 for anyone else's trip), so the
+  // control needs no extra role check; a trip that does not exist yet has nothing to delete.
+  let dangerZone: HTMLElement | null = null;
+  if (!ctx.isNew) {
+    const deleteBtn = h('button', { type: 'button', class: 'btn btn-danger te-danger-btn', id: 'delete-trip-btn', text: 'Delete trip…' });
+    deleteBtn.addEventListener('click', () => ctx.confirmDeleteTrip(deleteBtn));
+    dangerZone = h('section', { class: 'te-danger', id: 'danger-zone', attrs: { 'aria-labelledby': 'danger-zone-title' } },
+      h('h3', { class: 'te-h3', id: 'danger-zone-title', text: 'Danger zone' }),
+      h('p', { class: 'te-danger-text', text: 'Deleting this trip removes its destinations, days and places for good. This cannot be undone.' }),
+      deleteBtn,
+    );
+  }
+
   const el = h('div', { class: 'te-view te-trip' },
     h('h2', { class: 'te-h2', text: ctx.isNew ? 'Name your trip' : 'Trip details' }),
     h('p', { class: 'te-lead', text: ctx.isNew ? 'Just a name to start. You’ll add cities and places next, and everything saves as you go.' : 'Changes save automatically.' }),
     form,
+    dangerZone,
   );
 
   return {
