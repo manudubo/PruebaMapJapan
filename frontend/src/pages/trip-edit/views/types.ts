@@ -34,6 +34,8 @@ export interface ViewCtx {
   tripPageUrl(tripId: string): string;
   publicPageUrl(slug: string): string;
   copyText(text: string): Promise<boolean>;
+  /** Open the "delete this trip?" confirmation (existing trips only); `opener` gets focus back on cancel. */
+  confirmDeleteTrip(opener: HTMLElement): void;
   /** Mark which place the preview should highlight. */
   highlight(itemKey: string | null): void;
 }

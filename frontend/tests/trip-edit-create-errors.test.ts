@@ -26,6 +26,7 @@ function setup(createTrip: ViewCtx['createTrip']) {
     publicPageUrl: (s) => `https://x/trip.html?slug=${s}`,
     copyText: vi.fn(async () => true),
     highlight: vi.fn(),
+    confirmDeleteTrip: vi.fn(),
   };
   const view = mountTripView(ctx);
   document.body.append(view.el);

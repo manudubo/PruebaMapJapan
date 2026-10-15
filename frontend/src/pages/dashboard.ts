@@ -27,6 +27,7 @@ import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
 import { extendSearchIndexWithApiTrip } from '@/modules/search';
 import type { ApiTrip, ApiUser } from '@/types';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
+import { takeTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
@@ -539,6 +540,10 @@ async function loadAuthenticated(): Promise<void> {
 function init(): void {
   initTheme();
   installGlobalErrorHandler();
+
+  // A trip was just deleted in the editor: say so once (the list below is fetched fresh).
+  const deletedNotice = takeTripDeletedNotice();
+  if (deletedNotice) showToast(deletedNotice, 'success');
 
   // Create-trip form listeners
   const createForm = document.getElementById('create-trip-form');

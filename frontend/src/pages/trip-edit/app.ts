@@ -6,6 +6,8 @@
 
 import { getTrip, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities } from '@/api/client';
 import { setText } from '@/modules/dom';
+import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
+import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import type { ApiTrip } from '@/types';
 import { EditorStore, type EditorApi, type StoreEvent } from './store';
 import { SaveQueue } from './saveQueue';
@@ -92,6 +94,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   let pickCb: ((lat: number, lng: number) => void) | null = null;
   let pickSwitchedTab = false;
   let previewQueued = false;
+  /** True once the trip was deleted and the page is on its way out: no unsaved-changes prompt, no flush into a trip that is gone. */
+  let leaving = false;
   const unsubs: Array<() => void> = [];
 
   // ---- navigation -------------------------------------------------------------------
@@ -187,6 +191,22 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     publicPageUrl: (slug) => new URL(`trip.html?slug=${encodeURIComponent(slug)}`, location.href).href,
     copyText,
     highlight: (key) => map.highlight(key),
+    confirmDeleteTrip(opener) {
+      const trip = store.trip;
+      const summary = tripSummary(trip);
+      openDeleteTripDialog({
+        tripId: trip.id,
+        name: trip.name,
+        loss: { cities: summary.cities, days: summary.days, places: summary.places },
+        opener,
+        onDeleted: () => {
+          leaving = true;
+          setTripDeletedNotice(trip.name);
+          // replace(): Back must not return to the editor of a trip that no longer exists.
+          location.replace(new URL('dashboard.html', location.href).href);
+        },
+      });
+    },
   };
 
   function mountView(): void {
@@ -390,14 +410,15 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   window.addEventListener('online', () => queue.setOnline(true));
   window.addEventListener('offline', () => queue.setOnline(false));
   window.addEventListener('beforeunload', (e) => {
+    if (leaving) return;
     const s = queue.snapshot();
     if (store.hasUnsynced() || s.status === 'error' || s.status === 'offline') {
       e.preventDefault();
       e.returnValue = '';
     }
   });
-  window.addEventListener('pagehide', () => store.flush());
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store.flush(); });
+  window.addEventListener('pagehide', () => { if (!leaving) store.flush(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !leaving) store.flush(); });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
       const t = e.target as HTMLElement | null;
