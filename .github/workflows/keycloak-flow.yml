@@ -127,8 +127,13 @@ jobs:
           . "$RUNNER_TEMP/keycloak-flow/e2e.env"
           set +a
           npx playwright test e2e/idp-flow.spec.ts e2e/idp-config.spec.ts e2e/idp-hardening.spec.ts \
-            e2e/idp-registration.spec.ts e2e/idp-reauth.spec.ts \
+            e2e/idp-registration.spec.ts e2e/idp-reauth.spec.ts e2e/registration-verify-edge.spec.ts \
             --project=chromium --project=firefox --retries=0 --workers=1
+
+      # The backend's e-mail-code limits (20 requests per hour per IP) live in memory and the specs
+      # above plus the ones below would add up past them: start the next group with a clean budget.
+      - name: Reset the backend's in-memory rate limits
+        run: scripts/ci/registration-stack.sh restart-backend
 
       # After the other recovery specs: it exhausts the backend's per-IP recovery limit on purpose.
       - name: Run registration through the built frontend (chromium)
