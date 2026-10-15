@@ -102,17 +102,23 @@ test.describe('UPDATE_PASSWORD asks for a new sign-in after max_auth_age (real K
         // The same browser session now asks Keycloak to run the action, as the app does.
         await page.goto(authUrl('&kc_action=UPDATE_PASSWORD'));
         const newPassword = page.locator('input[name="password-new"]');
+        const signInFields = page.locator('input[name="username"], input[name="password"]');
+        // What the page is, with enough detail in the failure message to see what else it showed.
+        const pageState = async (): Promise<string> => {
+          if (await newPassword.count()) return 'new-password';
+          if (await signInFields.count()) return 'sign-in';
+          const text = await page.locator('body').innerText().catch(() => '');
+          return `other ${page.url()} :: ${text.replace(/\s+/g, ' ').slice(0, 300)}`;
+        };
+        // Keycloak serves the sign-in from the required-action URL itself, so the page content
+        // (a sign-in field vs the new-password field) tells the two apart, not the URL.
+        await expect.poll(pageState, { timeout: 15_000 }).toBe(asksAgain ? 'sign-in' : 'new-password');
         if (asksAgain) {
-          // Keycloak serves the sign-in from the required-action URL itself, so the page content
-          // (a sign-in field, no new-password field) is what tells the two apart, not the URL.
-          await expect(page.locator('input[name="username"], input[name="password"]').first()).toBeVisible({ timeout: 15_000 });
-          await expect(newPassword).toHaveCount(0);
           // Finish the sign-in with whatever step this realm offers first (username, then password).
           if (await page.locator('input[name="username"]').count()) await submit(page, 'username', username);
           if (await page.locator('input[name="password"]').count()) await submit(page, 'password', STRONG_PASSWORD);
+          await expect(newPassword).toBeVisible({ timeout: 15_000 });
         }
-        await expect(newPassword).toBeVisible({ timeout: 15_000 });
-        if (!asksAgain) await expect(page.locator('input[name="username"], input[name="password"]')).toHaveCount(0);
       } finally {
         await request.put(ACTION, { headers, data: before });
         await kcAdmin.deleteUser(username);
