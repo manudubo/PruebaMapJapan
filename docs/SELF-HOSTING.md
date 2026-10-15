@@ -846,6 +846,8 @@ Caddy → backend = 1.
 - [ ] GitHub secrets set (4), Pages redeployed, sign-in redirects to `<host>/auth`.
 - [ ] First account works: **Sign up** (passkey, then the emailed 6-digit code) or the `add-user.sh` invite email (the link sets your password; you sign in).
 - [ ] With sign-up open: `tests/stack-e2e.sh register verify recover` on a staging copy passes (needs the test SMTP sink, see `tests/compose.test.yml`).
+- [ ] With sign-up open, **on a real phone** (the one thing no test can do: a virtual authenticator is not Face ID / Touch ID / Android biometrics, and the rpId is your real `*.ts.net` name): on mobile data (not your Wi-Fi) open the app, **Sign up** with a spare address, create the passkey with the phone's own prompt, enter the mailed 6-digit code, see the dashboard. Then sign out and sign in with that passkey; the browser must offer it by name. Check `./scripts/purge-unverified.sh` does not list that account afterwards. Repeat once on a second platform (iPhone Safari or Android Chrome) if you have both.
+- [ ] Sign-up throttle sees real addresses ([Sign-up throttle](#sign-up-throttle)): with `SIGNUP_THROTTLE_LIMIT=2` in `.env` for a minute, submit the empty sign-up form twice on mobile data, then once from Wi-Fi: a third try from the same network must say "Too many sign-up attempts", the Wi-Fi one must not (if it does, the real address is not reaching the proxy: set `SIGNUP_THROTTLE_LIMIT=0` and check `TRUSTED_PROXY_HOPS`). Put the limit back afterwards.
 - [ ] Create a trip, reload, it is still there; sign out and in again.
 - [ ] Optional: register a passkey and sign in with it.
 - [ ] Backup timer installed (`./scripts/backup-timer.sh status`), drill passed.
