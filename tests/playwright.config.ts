@@ -60,8 +60,8 @@ export default defineConfig({
         ...(process.env.SKIP_REAL_AUTH ? {} : { storageState: '.auth/user.json' }),
       },
       // idp-config: static file checks; idp-hardening: mostly raw HTTP against Keycloak.
-      // Both are browser-independent, so they run once (chromium).
-      testIgnore: ['**/passkeys.spec.ts', '**/idp-config.spec.ts', '**/idp-hardening.spec.ts', MOBILE_SPECS],
+      // idp-session-hardening: raw token requests after a sign-in. All browser-independent, so they run once (chromium).
+      testIgnore: ['**/passkeys.spec.ts', '**/idp-config.spec.ts', '**/idp-hardening.spec.ts', '**/idp-session-hardening.spec.ts', MOBILE_SPECS],
     },
     {
       // Desktop Safari engine, scoped to WEBKIT_SPECS (CI job `e2e-webkit`).

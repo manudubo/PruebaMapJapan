@@ -220,7 +220,7 @@ for bad in 4 -1 1.5 x 10; do
   expect_eq "keycloak-apply.sh: REFRESH_TOKEN_MAX_REUSE=$bad refused" 1 "$rc"
   expect_has "  and says why" "REFRESH_TOKEN_MAX_REUSE must be a whole number from 0 to 3" "$out"
 done
-out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com REFRESH_TOKEN_MAX_REUSE=2 \
+out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com REVOKE_REFRESH_TOKEN=false REFRESH_TOKEN_MAX_REUSE=2 \
   "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
 expect_eq "keycloak-apply.sh: REFRESH_TOKEN_MAX_REUSE without rotation refused" 1 "$rc"
 expect_has "  and says why" "REFRESH_TOKEN_MAX_REUSE has no effect unless REVOKE_REFRESH_TOKEN=true" "$out"
@@ -275,7 +275,7 @@ expect_eq "tfvars: opt-in values reach Terraform" \
   "True 720h 2160h 1h" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["remember_me"], d["sso_session_idle_timeout_remember_me"], d["sso_session_max_lifespan_remember_me"], d["sso_session_idle_timeout"])' "$tfvars")"
 
-expect_eq "tfvars: refresh-token rotation defaults to off, reuse not set" "False 0" \
+expect_eq "tfvars: refresh-token rotation defaults to on, reuse left to the Terraform default (1)" "True 0" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], "refresh_token_max_reuse" in d and 1 or 0)' "$tfvars")"
 expect_eq "tfvars: discoverable_credential stays off (Keycloak 26.6.1)" false \
   "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["webauthn_discoverable_credential"]).lower())' "$tfvars")"
@@ -284,10 +284,18 @@ expect_eq "WEBAUTHN_DISCOVERABLE_CREDENTIAL=true plans" 0 "$rc"
 expect_eq "tfvars: discoverable_credential opt-in reaches Terraform" True \
   "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["webauthn_discoverable_credential"])' "$tfvars")"
 
+apply_stubbed REVOKE_REFRESH_TOKEN=false
+expect_eq "REVOKE_REFRESH_TOKEN=false plans" 0 "$rc"
+expect_eq "tfvars: rotation can be switched off, reuse not set" "False 0" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], "refresh_token_max_reuse" in d and 1 or 0)' "$tfvars")"
 apply_stubbed REVOKE_REFRESH_TOKEN=true
 expect_eq "REVOKE_REFRESH_TOKEN=true plans" 0 "$rc"
 expect_eq "tfvars: rotation on, reuse left to the Terraform default" "True 0" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], "refresh_token_max_reuse" in d and 1 or 0)' "$tfvars")"
+apply_stubbed REFRESH_TOKEN_MAX_REUSE=2
+expect_eq "REFRESH_TOKEN_MAX_REUSE alone plans now that rotation is the default" 0 "$rc"
+expect_eq "tfvars: default rotation with the chosen reuse" "True 2" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], d["refresh_token_max_reuse"])' "$tfvars")"
 apply_stubbed REVOKE_REFRESH_TOKEN=true REFRESH_TOKEN_MAX_REUSE=0
 expect_eq "REFRESH_TOKEN_MAX_REUSE=0 plans" 0 "$rc"
 expect_eq "tfvars: strict single use reaches Terraform" "True 0" \

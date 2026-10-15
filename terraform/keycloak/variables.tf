@@ -361,9 +361,9 @@ variable "sso_session_max_lifespan_remember_me" {
 
 # ---------------------------------------------------------------------------
 # Refresh-token rotation (docs/design/SESSION-MANAGEMENT.md gap G6, RFC 9700 4.14).
-# Off by default = the previous behaviour (an old refresh token stays usable until
-# the session ends). On: every refresh issues a new refresh token and the old one
-# is revoked; presenting a revoked one kills the whole session chain.
+# On by default (SESS-AUDIT-01, RFC 9700 2.2.2): every refresh issues a new refresh token
+# and the old one is revoked; presenting a revoked one kills the whole session chain.
+# false = the previous behaviour (an old refresh token stays usable until the session ends).
 # The app is safe with it (each tab does its own code exchange and keeps its tokens
 # in memory; keycloak-js queues concurrent updateToken calls into ONE request). The
 # one real risk is a refresh whose response is lost on a flaky network: the retry
@@ -374,7 +374,7 @@ variable "sso_session_max_lifespan_remember_me" {
 variable "revoke_refresh_token" {
   description = "Rotate refresh tokens: each refresh revokes the previous refresh token (RFC 9700 4.14)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "refresh_token_max_reuse" {

@@ -21,7 +21,7 @@
 #     SSO_SESSION_MAX_LIFESPAN, SSO_SESSION_IDLE_REMEMBER_ME, SSO_SESSION_MAX_REMEMBER_ME
 #     (empty = unchanged defaults; see .env.example)
 #   - WEBAUTHN_DISCOVERABLE_CREDENTIAL=true only after upgrading Keycloak to >= 26.7.0
-#   - opt-in refresh-token rotation: REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
+#   - refresh-token rotation (on by default): REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
 #   - PASSWORD_CHANGE_MAX_AUTH_AGE (seconds, default 120): kc_action=UPDATE_PASSWORD asks for a
 #     new sign-in when the last one is older than this (0 = once the sign-in is a second old)
 #   - writes the travelmap-recovery client secret to .env
@@ -105,10 +105,10 @@ if [ "$remember_me" = true ] && { [ -z "${SSO_SESSION_IDLE_REMEMBER_ME:-}" ] || 
   die "REMEMBER_ME=true needs SSO_SESSION_IDLE_REMEMBER_ME and SSO_SESSION_MAX_REMEMBER_ME in .env (recommended: 720h and 2160h)."
 fi
 
-# --- Refresh-token rotation (opt-in; docs/SELF-HOSTING.md "Keeping people signed in") ----
+# --- Refresh-token rotation (on by default; docs/SELF-HOSTING.md "Keeping people signed in") ----
 [[ -z "${PASSWORD_CHANGE_MAX_AUTH_AGE:-}" || "$PASSWORD_CHANGE_MAX_AUTH_AGE" =~ ^[0-9]{1,4}$ ]] \
   || die "PASSWORD_CHANGE_MAX_AUTH_AGE must be a whole number of seconds (0 = ask once the sign-in is a second old, default 120). Got '$PASSWORD_CHANGE_MAX_AUTH_AGE'."
-revoke_refresh_token="${REVOKE_REFRESH_TOKEN:-false}"
+revoke_refresh_token="${REVOKE_REFRESH_TOKEN:-true}"
 case "$revoke_refresh_token" in
   true|false) ;;
   *) die "REVOKE_REFRESH_TOKEN must be true or false (got '$revoke_refresh_token')." ;;
