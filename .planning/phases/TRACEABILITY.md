@@ -361,7 +361,7 @@ Merge hash: `fba8140`. Contract specs ran green against a hand-built real stack;
 
 ### PR #40, Phases 39 and 40 (maps, G7, WebKit stub, backend race, overflow guard)
 
-Merge hash: `<merge hash>`. PR #39 (`0711064`): CI Docker pull retries (`scripts/ci/docker-pull-retry.sh`, 46 shell checks), image caches and mirror fallback for rate-limited registries (`public.ecr.aws` answered `Data limit exceeded` on every attempt for postgres).
+Merge hash: `948c890`. PR #39 (`0711064`) carried the CI Docker pull retries (`scripts/ci/docker-pull-retry.sh`, 46 shell checks), image caches and mirror fallback for rate-limited registries (`public.ecr.aws` answered `Data limit exceeded` on every attempt for postgres).
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
@@ -370,3 +370,7 @@ Merge hash: `<merge hash>`. PR #39 (`0711064`): CI Docker pull retries (`scripts
 | E2E-04 | Complete | 40 | e2e/session-lifecycle.spec.ts (28/28 per engine, 168/168 under load), session-recovery | Stub IdP on 8080 for WebKit (`webkitNeedsServer`), port queue 90 s |
 | BACKEND-RACE-01 | Complete (real Neon not exercised) | 40 | backend/src/db/retry.test.ts, src/routes/trips-deadlock.test.ts (deterministic, two connections), errors.test.ts; 0 of 52 failures under load (was 2 of 40) | 40P01/40001 retry; deadlock after retries is 409 `concurrent_update` |
 | UX-MOB-04 | Closed, not reproduced | 40 | e2e/fixtures/sideScroll.ts, real-stack journey 2, editor-no-overflow | Guard stays, defensive CSS removed |
+
+### PR #41, Phase 38 (branded e-mails, password-change OTP, OTP ergonomics)
+
+MAIL-02 (branded builder `backend/src/email`, `config/email-theme.json`, 17 Keycloak e-mail templates, `scripts/email-preview.mjs`), PWD-OTP-01 (`POST /api/auth/password-change/request|confirm`, migration 0012, profile dialog; nine `pwchange.*` contract cases, 35 backend integration tests, `e2e/password-change.spec.ts`), OTP-UX-01 (`otpInput.ts`, subject convention). Docs: `PASSWORD-CHANGE-OTP.md`, `OTP-ERGONOMICS.md`, `EMAIL-TEMPLATES.md`. Merge hash: `<merge hash>`. Unverified: real Gmail/Apple Mail/Outlook rendering, real Gmail SMTP, password-change UI on a real stack.
