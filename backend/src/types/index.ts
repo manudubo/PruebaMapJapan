@@ -105,6 +105,8 @@ export interface KeycloakJwtPayload {
   typ?: string;
   /** Authorized party: the client the token was issued to. */
   azp?: string;
+  /** Keycloak session id; PWD-OTP-01 keeps this session when it ends the user's others. */
+  sid?: string;
   email?: string;
   name: string;
   preferred_username: string;

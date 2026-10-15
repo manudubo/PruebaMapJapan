@@ -27,6 +27,7 @@ import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
 import { extendSearchIndexWithApiTrip } from '@/modules/search';
 import type { ApiTrip, ApiUser } from '@/types';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
+import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
@@ -283,6 +284,8 @@ function showLoginPrompt(): void {
 // ---------------------------------------------------------------------------
 
 let webauthnCapable = false;
+let otpHandle: OtpInputHandle | null = null;
+let verifyingOtp = false;
 
 function buildOtpModal(): void {
   if (document.getElementById('otp-modal-overlay')) return;
@@ -303,17 +306,24 @@ function buildOtpModal(): void {
   const desc = document.createElement('p');
   desc.textContent = 'Check your email for a 6-digit code.';
 
+  const label = document.createElement('label');
+  label.htmlFor = 'otp-code-input';
+  label.className = 'sr-only';
+  label.textContent = '6-digit code';
+
   const input = document.createElement('input');
   input.className = 'otp-input';
   input.id = 'otp-code-input';
-  input.type = 'text';
-  input.inputMode = 'numeric';
-  input.maxLength = 6;
-  input.pattern = '\\d{6}';
-  input.autocomplete = 'one-time-code';
+  input.setAttribute('aria-describedby', 'otp-error');
+  // Attributes, paste sanitising and once-only auto-submit at 6 digits live in modules/otpInput.ts.
+  const otp = enhanceOtpInput(input, {
+    onComplete: () => { void handleVerifyOtp(webauthnCapable); },
+  });
+  otpHandle = otp;
 
   const errP = document.createElement('p');
   errP.id = 'otp-error';
+  errP.setAttribute('role', 'alert');
   errP.setAttribute('hidden', '');
   errP.className = 'status-msg status-msg--error';
 
@@ -331,10 +341,18 @@ function buildOtpModal(): void {
   verifyBtn.id = 'otp-verify-btn';
   verifyBtn.textContent = 'Verify';
 
+  // The click handler is bound once here: binding it on every open (with { once: true }) left the
+  // button dead after the first failed attempt.
+  verifyBtn.addEventListener('click', () => { void handleVerifyOtp(webauthnCapable); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); void handleVerifyOtp(webauthnCapable); }
+  });
+
   actions.appendChild(resendBtn);
   actions.appendChild(verifyBtn);
   modal.appendChild(h2);
   modal.appendChild(desc);
+  modal.appendChild(label);
   modal.appendChild(input);
   modal.appendChild(errP);
   modal.appendChild(actions);
@@ -344,9 +362,7 @@ function buildOtpModal(): void {
 
 function openOtpModal(): void {
   document.getElementById('otp-modal-overlay')?.removeAttribute('hidden');
-  document.getElementById('otp-verify-btn')?.addEventListener('click', () => {
-    void handleVerifyOtp(webauthnCapable);
-  }, { once: true });
+  document.getElementById('otp-code-input')?.focus();
 }
 
 function closeOtpModal(): void {
@@ -391,12 +407,14 @@ export async function handleVerifyOtp(capable: boolean): Promise<void> {
   const errEl = document.getElementById('otp-error');
   if (!codeInput) return;
 
-  const code = codeInput.value.trim();
+  if (verifyingOtp) return; // auto-submit, Enter and the button must not stack requests
+  const code = normalizeOtp(codeInput.value);
   if (code.length !== 6) {
     if (errEl) { errEl.textContent = 'Enter a 6-digit code'; errEl.removeAttribute('hidden'); }
     return;
   }
 
+  verifyingOtp = true;
   try {
     const token = await getToken();
     const res = await fetch(apiUrl('/auth/otp-verify'), {
@@ -425,6 +443,9 @@ export async function handleVerifyOtp(capable: boolean): Promise<void> {
     }
   } catch {
     if (errEl) { errEl.textContent = 'Verification failed. Try again.'; errEl.removeAttribute('hidden'); }
+  } finally {
+    verifyingOtp = false;
+    otpHandle?.rearm(); // the same digits may be retried after an error
   }
 }
 

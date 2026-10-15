@@ -12,6 +12,9 @@
  *   POST /auth/recovery/request {email}                 -> 202 always (anti-enumeration) | 429 rate_limited | 503
  *   POST /auth/recovery/confirm {email, code, new_password}
  *                                                       -> 200 | 400 invalid_code | 422 weak_password {reason} | 422 recovery_unavailable | 429 | 503
+ *   POST /auth/password-change/request                  -> 201 {data:{sent_to}} | 429 otp_pending|otp_rate_limited|rate_limited | 422 | 503
+ *   POST /auth/password-change/confirm {code, new_password}
+ *                                                       -> 200 | 400 invalid_code|otp_not_found | 429 max_attempts|rate_limited | 422 weak_password|password_change_unavailable | 503
  */
 
 import { apiUrl } from '@/api/client';
@@ -33,6 +36,8 @@ export interface AuthFlowResult {
   /** Seconds to wait (body retryAfter/retry_after or the Retry-After header). */
   retryAfter: number | null;
   attemptsRemaining: number | null;
+  /** Masked address a code went to ("a***@b.com"), when the server says (password change). */
+  sentTo?: string | null;
 }
 
 function num(...values: unknown[]): number | null {
@@ -64,11 +69,14 @@ export async function authPost(path: string, body: unknown, auth: boolean): Prom
   }
   const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   const rawError = data?.['code'] ?? data?.['error'];
+  const inner = (data?.['data'] ?? null) as Record<string, unknown> | null;
+  const sentRaw = inner?.['sent_to'] ?? data?.['sent_to'];
   return {
     status: res.status,
     ok: res.ok,
     error: res.ok ? null : typeof rawError === 'string' ? rawError.toLowerCase() : 'unknown',
     retryAfter: num(data?.['retryAfter'], data?.['retry_after'], res.headers.get('Retry-After')),
+    sentTo: typeof sentRaw === 'string' && sentRaw !== '' ? sentRaw : null,
     attemptsRemaining: num(
       data?.['attemptsLeft'],
       data?.['attempts_left'],
@@ -92,6 +100,13 @@ export const requestRecoveryCode = (email: string): Promise<AuthFlowResult> =>
 export const confirmRecovery = (email: string, code: string, newPassword: string): Promise<AuthFlowResult> =>
   authPost('/auth/recovery/confirm', { email, code, new_password: newPassword }, false);
 
+/** Signed-in password change (PWD-OTP-01): a code to the account's mailbox, then the new password. */
+export const requestPasswordChange = (): Promise<AuthFlowResult> =>
+  authPost('/auth/password-change/request', undefined, true);
+
+export const confirmPasswordChange = (code: string, newPassword: string): Promise<AuthFlowResult> =>
+  authPost('/auth/password-change/confirm', { code, new_password: newPassword }, true);
+
 export type CodeProblem =
   | 'rateLimited'
   | 'expired'
@@ -105,6 +120,8 @@ export type CodeProblem =
 /** What went wrong with a code request/confirmation, for the message to show. */
 export function classifyCodeProblem(result: AuthFlowResult): CodeProblem {
   const e = result.error ?? '';
+  // The account itself cannot change its password: not about the typed password (name matches /password/).
+  if (e === 'password_change_unavailable') return 'other';
   // The backend answers a burned code (5 wrong guesses) with 429 max_attempts: that is not
   // "wait a few seconds", the user needs a new code (contracts/auth-flows.json).
   if (/max_attempts|too_many|locked/.test(e)) return 'locked';

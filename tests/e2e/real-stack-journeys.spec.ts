@@ -93,7 +93,7 @@ async function mailedCode(page: Page, email: string, subject: RegExp): Promise<s
       const hit = list.messages?.find((m) => subject.test(m.Subject));
       if (!hit) return '';
       const msg = (await (await page.request.get(`${MAILPIT_URL}/api/v1/message/${hit.ID}`)).json()) as { Text: string };
-      code = msg.Text.match(/code is: (\d{6})/)?.[1] ?? '';
+      code = msg.Text.match(/^(\d{6})$/m)?.[1] ?? '';
       return code;
     }, { message: `a code mailed to ${email}`, timeout: 20_000 })
     .toMatch(/^\d{6}$/);

@@ -5,6 +5,7 @@ import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { getUserByEmail, markEmailVerified } from '../db';
 import { consumeOtpAttempt, getLatestUnexpiredOtp, releaseOtp } from '../db/queries/otp';
 import { checkOtp, issueAndSendOtp, timingSafeCompare } from '../auth/otp-core';
+import { pickEmailLang } from '../email/layout';
 import { passwordProblem } from '../auth/password-policy';
 import { KeycloakAdminError, recoveryClientConfig, resetKeycloakPassword } from '../auth/keycloak-admin';
 import { RecoveryConfirmSchema, RecoveryRequestSchema } from '../validation/schemas';
@@ -101,6 +102,7 @@ recovery.post(
     const user = await getUserByEmail(db, email);
 
     if (user) {
+      const lang = pickEmailLang(c.req.header('accept-language')); // read before the response is sent
       runInBackground(c, async () => {
         // A pending code or the hourly cap just means "no new mail"; the
         // caller is never told.
@@ -109,6 +111,7 @@ recovery.post(
           email: user.email,
           purpose: 'recovery',
           requestId: c.get('requestId'),
+          lang,
         });
       });
     }

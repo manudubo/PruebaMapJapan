@@ -408,9 +408,10 @@ test.describe('@qa-noauth new-user passkey onboarding', () => {
     const card = page.locator('#password-backup');
     await expect(card).toBeVisible();
     await expect(card.getByRole('heading', { name: 'Add a password as a backup' })).toBeVisible();
-    const authorize = page.waitForRequest(isKeycloakNavigation('/protocol/openid-connect/auth'));
     await card.getByRole('button', { name: 'Add a password' }).click();
-    expect(new URL((await authorize).url()).searchParams.get('kc_action')).toBe('UPDATE_PASSWORD');
+    // PWD-OTP-01: a mailbox code in the app first, never Keycloak's UPDATE_PASSWORD page.
+    await expect(page.getByRole('dialog', { name: 'Set a password' })).toBeVisible();
+    expect(page.url()).not.toContain('kc_action');
   });
 
   test('profile: not shown to a user who has a password', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, afterEach } from 'vitest';
 import { journalTags, scratchDbAt, type ScratchDb } from '../test-utils/migrations';
 import { pgErrorCode } from './pg-errors';
@@ -306,5 +307,33 @@ describe('0011 email verification + OTP purposes', () => {
     await db.migrateToLatest();
     expect(await q('SELECT email_verified_at FROM users')).toEqual([{ email_verified_at: null }]);
     await db.migrateToLatest();
+  });
+});
+
+describe('0012 password_change OTP purpose (PWD-OTP-01)', () => {
+  const issue6 = (userId: number, purpose: string) =>
+    q(`SELECT * FROM otp_issue($1::integer, 'h'::text, 600, 5, 3600, $2::text)`, [userId, purpose]);
+
+  it('widens the purpose CHECK in place: old rows keep their state, password_change is accepted, unknown purposes still are not', async () => {
+    db = await scratchDbAt('0011_email_verification');
+    const u = await seedUser('a@example.com');
+    await issue6(u, 'recovery');
+    await expect(issue6(u, 'password_change')).rejects.toSatisfy((e: unknown) => pgErrorCode(e) === '23514');
+
+    await db.migrateToLatest();
+    expect(await q('SELECT purpose FROM email_otp_codes')).toEqual([{ purpose: 'recovery' }]);
+    expect((await issue6(u, 'password_change'))[0].status).toBe('issued');
+    expect((await issue6(u, 'password_change'))[0].status).toBe('otp_pending');
+    await expect(issue6(u, 'nope')).rejects.toSatisfy((e: unknown) => pgErrorCode(e) === '23514');
+  });
+
+  it('is idempotent: running the file again on a widened database changes nothing', async () => {
+    db = await scratchDbAt('0011_email_verification');
+    await db.migrateToLatest();
+    const file = readFileSync(new URL('./migrations/0012_password_change_otp.sql', import.meta.url).pathname, 'utf8');
+    await q(file);
+    await q(file);
+    const u = await seedUser('b@example.com');
+    expect((await issue6(u, 'password_change'))[0].status).toBe('issued');
   });
 });

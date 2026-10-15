@@ -9,7 +9,7 @@ import { call } from '../test-utils/app';
 import { closeTestPool, insertUser, resetDb, testEnv, testPool } from '../test-utils/db';
 
 let mails: { to: string; subject: string; text: string }[];
-const lastCode = () => /code is: (\d{6})/.exec(mails.at(-1)!.text)![1]!;
+const lastCode = () => /^(\d{6})$/m.exec(mails.at(-1)!.text)![1]!;
 
 beforeEach(async () => {
   await resetDb();
