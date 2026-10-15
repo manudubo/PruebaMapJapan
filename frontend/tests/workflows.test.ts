@@ -392,6 +392,24 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     }
   });
 
+  it('checks the sign-up throttle (REG-06) through the real Caddy config, with a hash-pinned Caddy, after the realm', () => {
+    const apply = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh apply');
+    const step = steps.find((s) => (s.run ?? '').includes('deploy/selfhost/tests/signup-throttle.test.sh'));
+    expect(step).toBeDefined();
+    expect(steps.indexOf(step!)).toBeGreaterThan(apply);
+    expect(String(step!.env?.['CADDY_VERSION'])).toMatch(/^2\.\d+\.\d+$/);
+    expect(step!.env?.['CADDY_SHA256']).toMatch(/^[0-9a-f]{64}$/);
+    const lines = step!.run!.trim().split('\n');
+    const verify = lines.findIndex((l) => l.includes('sha256sum -c'));
+    expect(verify).toBeGreaterThanOrEqual(0);
+    expect(lines.findIndex((l) => l.includes('tar -xzf'))).toBeGreaterThan(verify);
+    expect(step!.run).not.toMatch(/\|\s*(tar|sh|bash)\b/);
+    // The script drives the production snippets, not a copy of them.
+    const sh = readFileSync(resolve(__dirname, '../../deploy/selfhost/tests/signup-throttle.test.sh'), 'utf8');
+    expect(sh).toContain('deploy/selfhost/caddy/snippets.caddy');
+    expect(sh).toContain('deploy/selfhost/caddy/single-host.Caddyfile');
+  });
+
   it('runs the offline Terraform plan guards before starting Keycloak', () => {
     const guards = idx((s) => (s.run ?? '').includes('terraform -chdir=terraform/keycloak test'));
     const start = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh start');

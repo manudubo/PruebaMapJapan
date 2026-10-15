@@ -528,6 +528,40 @@ else
   printf 'skip docker compose checks (no docker compose CLI)\n'
 fi
 
+# --- per-IP sign-up throttle wiring (REG-06; behaviour: tests/signup-throttle.test.sh) --------
+snip="$(cat "$HERE/../caddy/snippets.caddy")"
+expect_has "caddy: registration POSTs go through forward_auth to the backend gate" "forward_auth backend:8787" "$snip"
+expect_has "caddy: the gate path is /internal/signup-gate (not under the published /api)" "uri /internal/signup-gate" "$snip"
+expect_has "caddy: only POST to login-actions/registration is gated" 'path_regexp ^/auth/realms/[^/]+/login-actions/registration/?$' "$snip"
+expect_has "caddy: the client address is set by the proxy, overwriting the client's header" "header_up X-Signup-Client {client_ip}" "$snip"
+for c in single-host subdomains-tunnel subdomains-https; do
+  expect_has "Caddyfile $c uses the shared keycloak routes (so it gets the sign-up gate)" "import keycloak_routes" "$(cat "$HERE/../caddy/$c.Caddyfile")"
+done
+compose_txt="$(cat "$HERE/../docker-compose.prod.yml")"
+expect_has "compose passes SIGNUP_THROTTLE_LIMIT to the backend" 'SIGNUP_THROTTLE_LIMIT: ${SIGNUP_THROTTLE_LIMIT:-}' "$compose_txt"
+expect_has "compose passes SIGNUP_THROTTLE_WINDOW_MIN to the backend" 'SIGNUP_THROTTLE_WINDOW_MIN: ${SIGNUP_THROTTLE_WINDOW_MIN:-}' "$compose_txt"
+envex="$(cat "$HERE/../.env.example")"
+expect_has ".env.example documents SIGNUP_THROTTLE_LIMIT (empty = safe default)" "SIGNUP_THROTTLE_LIMIT=" "$envex"
+expect_has ".env.example documents SIGNUP_THROTTLE_WINDOW_MIN" "SIGNUP_THROTTLE_WINDOW_MIN=" "$envex"
+selfhost_doc="$(cat "$HERE/../../../docs/SELF-HOSTING.md")"
+expect_has "SELF-HOSTING.md documents the sign-up throttle" "SIGNUP_THROTTLE_LIMIT" "$selfhost_doc"
+
+# Rendering: with a caddy binary (CADDY_BIN or PATH), the three real Caddyfiles adapt, and every
+# one carries the gate in its Keycloak route (no Docker needed).
+caddy_bin="${CADDY_BIN:-$(command -v caddy || true)}"
+if [ -n "$caddy_bin" ]; then
+  mkdir -p "$WORK/caddyrender"
+  cp "$HERE/../caddy/snippets.caddy" "$WORK/caddyrender/snippets.caddy"
+  for c in single-host subdomains-tunnel subdomains-https; do
+    sed "s#/etc/caddy/snippets.caddy#$WORK/caddyrender/snippets.caddy#" "$HERE/../caddy/$c.Caddyfile" > "$WORK/caddyrender/$c.Caddyfile"
+    out="$(PUBLIC_HOST=x.ts.net DOMAIN=example.com ACME_EMAIL=a@example.com "$caddy_bin" adapt --config "$WORK/caddyrender/$c.Caddyfile" --adapter caddyfile 2>&1)"
+    expect_has "Caddyfile $c adapts and contains the sign-up gate" "/internal/signup-gate" "$out"
+    expect_has "Caddyfile $c: the gate precedes the Keycloak proxy of that route (forward_auth handler)" "handle_response" "$out"
+  done
+else
+  printf 'skip caddy adapt checks (no caddy binary; set CADDY_BIN)\n'
+fi
+
 # --- Caddyfiles parse (needs a Docker daemon; opt-in: CADDY_VALIDATE=1) -----------------------
 if [ "${CADDY_VALIDATE:-0}" = 1 ]; then
   caddy_image="${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.10-alpine}"
