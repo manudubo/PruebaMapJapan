@@ -398,3 +398,7 @@ Merge hash: `eb312e5` (PR #44). Owner request: with several passkeys on one devi
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
 | PASSKEY-LAST-01 | Complete locally (Chromium virtual authenticator); Unverified on real devices and on Actions until the PR runs | 42 | `e2e/idp-passkey-first-unit.spec.ts` (+13), `e2e/idp-passkey-first-static.spec.ts` (+2), `e2e/idp-passkey-last.spec.ts` (5, real Keycloak in `idp-flow`, Chromium; Firefox fixme), `idp-passkey-first.spec.ts` (g) | `passkey-last.js` remembers the credential id (own `localStorage` key, opaque, 180 days); `allowCredentials=[id]` on the page's own prompts, never autofill; one failure then discoverable; no-user-handle retry; cleared by "Use another account". `hints`, Signal API, `avoid_same_authenticator_register` researched and not changed: `docs/design/PASSKEY-CHOOSER.md` |
+
+### PR (Phase 43), session audit
+
+Merge hash: `<merge hash>`. `docs/design/SESSION-AUDIT.md` plus four fixes: `WWW-Authenticate: Bearer` on 401 (`backend/src/middleware/auth.test.ts`), 5 s JWKS timeout and unknown `crit` rejection (two cases in the same file), service worker bypass for requests with `Authorization` (`frontend/tests/sw-authorization-bypass.test.ts`). SESS-AUDIT-01..14 listed in REQUIREMENTS.md. Verified live on a throwaway Keycloak 26.6.1 (PKCE, grants, redirect URIs, cache headers, cookies, refresh reuse, offline_access, revocation, logout); unverified items listed in section 5 of the audit.
