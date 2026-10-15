@@ -538,7 +538,9 @@ for c in single-host subdomains-tunnel subdomains-https; do
   expect_has "Caddyfile $c uses the shared keycloak routes (so it gets the sign-up gate)" "import keycloak_routes" "$(cat "$HERE/../caddy/$c.Caddyfile")"
 done
 compose_txt="$(cat "$HERE/../docker-compose.prod.yml")"
+# shellcheck disable=SC2016  # the literal ${...} text in the compose file is what is checked
 expect_has "compose passes SIGNUP_THROTTLE_LIMIT to the backend" 'SIGNUP_THROTTLE_LIMIT: ${SIGNUP_THROTTLE_LIMIT:-}' "$compose_txt"
+# shellcheck disable=SC2016  # same: the literal ${...} text
 expect_has "compose passes SIGNUP_THROTTLE_WINDOW_MIN to the backend" 'SIGNUP_THROTTLE_WINDOW_MIN: ${SIGNUP_THROTTLE_WINDOW_MIN:-}' "$compose_txt"
 envex="$(cat "$HERE/../.env.example")"
 expect_has ".env.example documents SIGNUP_THROTTLE_LIMIT (empty = safe default)" "SIGNUP_THROTTLE_LIMIT=" "$envex"
