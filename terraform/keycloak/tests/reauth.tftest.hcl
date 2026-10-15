@@ -27,8 +27,8 @@ run "default_is_two_minutes" {
     error_message = "UPDATE_PASSWORD must re-authenticate after 120 seconds by default."
   }
   assert {
-    condition     = keycloak_required_action.update_password.alias == "UPDATE_PASSWORD" && keycloak_required_action.update_password.default_action == false
-    error_message = "UPDATE_PASSWORD stays enabled and is not a default action."
+    condition     = keycloak_required_action.update_password.enabled && !keycloak_required_action.update_password.default_action
+    error_message = "The action stays enabled and is not a default action."
   }
 }
 
