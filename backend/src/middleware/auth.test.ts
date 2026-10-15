@@ -78,6 +78,17 @@ describe('authMiddleware — happy path', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  // RFC 9110 §11.1: auth schemes are case-insensitive; a double space stays rejected (below).
+  it.each(['Bearer ', 'bearer ', 'BEARER ', 'bEaReR '])('accepts the scheme spelled %j', async (prefix) => {
+    const res = await call(`${prefix}${await signJwt(key)}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sub: 'user-123' });
+  });
+
+  it('a lower-case scheme with a bad token is an invalid_token, not a missing header', async () => {
+    await expectGenericRejection(await call('bearer not.a.jwt'));
+  });
+
   it('accepts an array audience that contains a valid one', async () => {
     const token = await signJwt(key, validClaims({ aud: ['account', 'japan-trip-frontend'] }));
     expect((await call(`Bearer ${token}`)).status).toBe(200);
@@ -192,7 +203,7 @@ describe('authMiddleware — missing/odd Authorization headers', () => {
   it.each([
     ['absent', undefined],
     ['empty', ''],
-    ['lower-case scheme', 'bearer abc'],
+    ['scheme glued to the token', 'Bearerabc'],
     ['Basic scheme', 'Basic dXNlcjpwYXNz'],
     ['scheme only', 'Bearer'],
   ])('%s → 401 without verification', async (_l, header) => {

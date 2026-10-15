@@ -40,14 +40,17 @@ export async function authMiddleware(
 ) {
   const authHeader = c.req.header('Authorization');
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  // RFC 9110 §11.1: the auth scheme is case-insensitive ("Bearer", "bearer", "BEARER"; SESS-AUDIT-13).
+  // Exactly one space, as before: "Bearer  <token>" stays a rejected (malformed) token.
+  const bearer = authHeader ? /^bearer (.+)$/i.exec(authHeader) : null;
+  if (!bearer) {
     // RFC 9110 §11.6.1: a 401 MUST carry WWW-Authenticate. RFC 6750 §3.1: with no
     // credentials presented, name the scheme and add no error code.
     c.header('WWW-Authenticate', 'Bearer');
     return c.json({ success: false, error: 'Missing or invalid Authorization header' }, 401);
   }
 
-  const token = authHeader.slice(7);
+  const token = bearer[1]!;
 
   try {
     const payload = await verifyJwt(token, c.env);
