@@ -17,7 +17,7 @@ import path from 'node:path';
 const ROOT = path.resolve(__dirname, '../..');
 const LOGIN = path.join(ROOT, 'keycloak/themes/japan-trip/login');
 const read = (file: string) => fs.readFileSync(path.join(LOGIN, file), 'utf-8');
-const JS_FILES = ['passkey-device.js', 'passkey-webauthn.js', 'passkey-first.js'].map((f) => `resources/js/${f}`);
+const JS_FILES = ['passkey-device.js', 'passkey-last.js', 'passkey-webauthn.js', 'passkey-first.js'].map((f) => `resources/js/${f}`);
 
 /** Source without comments and string-free of line comments, so prose cannot trip the checks. */
 const code = (file: string) =>
@@ -137,6 +137,21 @@ test.describe('passkey-first: scripts', () => {
     expect([...src.matchAll(/'jp\.passkey\.[^']*'/g)].map((m) => m[0])).toEqual(["'jp.passkey.'", "'jp.passkey.auto-tab'", "'jp.passkey.pending-tab'"]);
   });
 
+  test('the last-passkey module stores the credential id and nothing about who', () => {
+    const src = code('resources/js/passkey-last.js');
+    expect(src).not.toMatch(/username|e-?mail|userId|user\.id|attemptedUsername/i);
+    expect([...src.matchAll(/'jp\.passkey\.[^']*'/g)].map((m) => m[0])).toEqual(["'jp.passkey.last.'"]);
+  });
+
+  test('the last passkey is remembered where the marker is, forgotten where the marker is, never narrows autofill', () => {
+    const src = code('resources/js/passkey-first.js');
+    expect([...src.matchAll(/last\.remember\(/g)]).toHaveLength(2);
+    expect(src).toMatch(/last\.remember\(value\('credentialId'\)\)/);
+    expect(src).toMatch(/last\.remember\(value\('publicKeyCredentialId'\), value\('transports'\)\)/);
+    expect([...src.matchAll(/last\.forget\(\)/g)].length).toBeGreaterThanOrEqual(3);
+    expect(src).toMatch(/source !== 'conditional' && useLast/);
+  });
+
   test('the wiring writes text with textContent only, and never reads the user name field', () => {
     const src = code('resources/js/passkey-first.js');
     expect(src).toMatch(/el\.textContent = message/);
@@ -173,7 +188,7 @@ test.describe('passkey-first: scripts', () => {
 
   test('"Use another account" clears the memory when that account signs in, not before', () => {
     const src = code('resources/js/passkey-first.js');
-    expect(src).toMatch(/loginForm\?\.addEventListener\('submit', \(\) => \{\s*if \(otherChosen\) memory\.forget\(\);/);
+    expect(src).toMatch(/loginForm\?\.addEventListener\('submit', \(\) => \{\s*if \(otherChosen\) \{\s*memory\.forget\(\);\s*last\.forget\(\);/);
   });
 });
 

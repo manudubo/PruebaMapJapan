@@ -385,8 +385,16 @@ Merge hash: `7116c60`. CI also showed `idp-flow.spec.ts:484` failing on main its
 
 ### Phase 42, TRIP-DEL-01 (delete a trip)
 
-Merge hash: `<merge hash>`.
+Merge hash: `f914254` (PR #43).
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
 | TRIP-DEL-01 | Complete locally (chromium, mobile, mobile-android); WebKit and real devices Unverified | 42 | fe/delete-trip-dialog.test.ts (18: dialog a11y, one request on double click, 401/403/404/409/500/network, focus, notice storage), e2e/trip-delete.spec.ts (17 per project: Danger zone, cancel, Escape and focus, confirm, double click, keyboard, errors with retry, 401 without redirect, no unsaved prompt, non-owner, 390 px), spec added to `PHONE_AND_DESKTOP_SPECS` (also runs on webkit and mobile-webkit) | `frontend/src/modules/deleteTripDialog.ts`, `tripDeletedNotice.ts`, Danger zone in `tripView.ts`, `confirmDeleteTrip` in the editor shell; uses the existing `DELETE /api/trips/:tripId` and `deleteTrip()`; the dashboard reloads the list on arrival, so `tripsChanged` needed no change |
+
+### Phase 42, PASSKEY-LAST-01 (passkey chooser)
+
+Merge hash: `<merge hash>`. Owner request: with several passkeys on one device the login should use the last one. A relying party cannot pick a provider; it can name one credential, so the page asks for the passkey used last and falls back once to the browser's list.
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| PASSKEY-LAST-01 | Complete locally (Chromium virtual authenticator); Unverified on real devices and on Actions until the PR runs | 42 | `e2e/idp-passkey-first-unit.spec.ts` (+13), `e2e/idp-passkey-first-static.spec.ts` (+2), `e2e/idp-passkey-last.spec.ts` (5, real Keycloak in `idp-flow`, Chromium; Firefox fixme), `idp-passkey-first.spec.ts` (g) | `passkey-last.js` remembers the credential id (own `localStorage` key, opaque, 180 days); `allowCredentials=[id]` on the page's own prompts, never autofill; one failure then discoverable; no-user-handle retry; cleared by "Use another account". `hints`, Signal API, `avoid_same_authenticator_register` researched and not changed: `docs/design/PASSKEY-CHOOSER.md` |
