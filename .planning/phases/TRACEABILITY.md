@@ -377,6 +377,8 @@ MAIL-02 (branded builder `backend/src/email`, `config/email-theme.json`, 17 Keyc
 
 ### PR #42, Phase 41 (re-authentication for kc_action=UPDATE_PASSWORD)
 
+Merge hash: `7116c60`. CI also showed `idp-flow.spec.ts:484` failing on main itself (expired_code after the SSO cookie was dropped while the served app still ran); the enrolment helper now leaves the app first (hypothesis, green on Actions afterwards, not reproduced locally).
+
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
 | PWD-OTP-02a | Complete locally (terraform); Unverified on Actions until the PR runs | 41 | `terraform/keycloak/tests/reauth.tftest.hcl` (5 runs), `e2e/idp-reauth.spec.ts` (3, real Keycloak in `idp-flow`) | `keycloak_required_action.update_password` with `max_auth_age` from `password_change_max_auth_age` (default 120, 0..3600), `.env` `PASSWORD_CHANGE_MAX_AUTH_AGE` in `keycloak-apply.sh`; corrects the earlier claim that the action has no configuration. Re-auth is password/passkey, not the e-mail code (PWD-OTP-02b) |

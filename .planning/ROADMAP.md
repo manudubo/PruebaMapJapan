@@ -86,7 +86,8 @@ Owner-reported on 2026-10-08, after the registration batch (PR #25) merged. Requ
 
 - [x] **Phase 39: Map Interaction** — cooperative gestures so maps never hijack page scroll, with +/- buttons and keyboard (MAP-GESTURE-01) — owner request 2026-10-14; PR #40 (`948c890`)
 - [x] **Phase 40: Robustness and Recovery** — G7 recovery (SESS-04), WebKit session specs through a stub IdP (E2E-04), backend deadlock retry (BACKEND-RACE-01), editor overflow guard (UX-MOB-04) — PR #40 (`948c890`); CI Docker pull retries, caches and mirrors landed in PR #39 (`0711064`)
-- [ ] **Phase 41: Password-change Re-authentication** — `kc_action=UPDATE_PASSWORD` asks for a new sign-in after 120 s (PWD-OTP-02a); owner request 2026-10-15; in progress. Open: PWD-OTP-02b (custom required action with the e-mail code), INFRA-KC-UPGRADE-01
+- [x] **Phase 41: Password-change Re-authentication** — `kc_action=UPDATE_PASSWORD` asks for a new sign-in after 120 s (PWD-OTP-02a); owner request 2026-10-15; PR #42 (`7116c60`). Open: PWD-OTP-02b (custom required action with the e-mail code), INFRA-KC-UPGRADE-01
+- [ ] **Phase 42: Trip Deletion and Passkey Chooser** — delete a trip from the editor with a confirmation dialog (TRIP-DEL-01, this PR); remember the last-used passkey so sign-in does not ask which provider (PASSKEY-LAST-01, separate PR) — owner requests 2026-10-15
 
 **Backlog (not scheduled):** INFRA-KC-UPGRADE-01, upgrade Keycloak 26.6.1 to the latest stable (needed for `discoverable_credential`; review release notes for new features) (`REQUIREMENTS.md`, section "Platform").
 
