@@ -190,6 +190,8 @@ describe('authMiddleware — missing/odd Authorization headers', () => {
     const body = (await res.json()) as Record<string, unknown>;
     expect(body['success']).toBe(false);
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    // RFC 9110 §11.6.1 / RFC 6750 §3.1: challenge without an error code.
+    expect(res.headers.get('www-authenticate')).toBe('Bearer');
   });
 
   it('"Bearer " + whitespace is trimmed by the platform and treated as missing', async () => {
