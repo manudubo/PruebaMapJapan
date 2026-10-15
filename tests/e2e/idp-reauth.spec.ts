@@ -103,18 +103,16 @@ test.describe('UPDATE_PASSWORD asks for a new sign-in after max_auth_age (real K
         await page.goto(authUrl('&kc_action=UPDATE_PASSWORD'));
         const newPassword = page.locator('input[name="password-new"]');
         if (asksAgain) {
-          // The sign-in step (login-actions/authenticate), not the required-action page.
-          await expect(page).toHaveURL(/login-actions\/authenticate/);
+          // Keycloak serves the sign-in from the required-action URL itself, so the page content
+          // (a sign-in field, no new-password field) is what tells the two apart, not the URL.
+          await expect(page.locator('input[name="username"], input[name="password"]').first()).toBeVisible({ timeout: 15_000 });
           await expect(newPassword).toHaveCount(0);
           // Finish the sign-in with whatever step this realm offers first (username, then password).
-          await page.waitForLoadState('domcontentloaded');
-          await expect(page.locator('input[name="username"], input[name="password"]').first()).toBeVisible({ timeout: 15_000 });
           if (await page.locator('input[name="username"]').count()) await submit(page, 'username', username);
           if (await page.locator('input[name="password"]').count()) await submit(page, 'password', STRONG_PASSWORD);
-        } else {
-          await expect(page).toHaveURL(/login-actions\/required-action/);
         }
-        await expect(newPassword).toBeVisible();
+        await expect(newPassword).toBeVisible({ timeout: 15_000 });
+        if (!asksAgain) await expect(page.locator('input[name="username"], input[name="password"]')).toHaveCount(0);
       } finally {
         await request.put(ACTION, { headers, data: before });
         await kcAdmin.deleteUser(username);
