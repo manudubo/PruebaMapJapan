@@ -107,12 +107,15 @@ cmd_start() {
   ( cd "$REPO/frontend" && exec setsid npx vite preview --port 5173 --strictPort >"$KC_WORK/preview.log" 2>&1 & echo $! > "$KC_WORK/preview.pid" )
   wait_http_200 "http://localhost:5173/PruebaMapJapan/dashboard.html" 30 || { tail -n 20 "$KC_WORK/preview.log" >&2; die "frontend preview did not start"; }
 
-  printf 'E2E_API_URL=http://localhost:%s\n' "$API_PORT" >> "$KC_WORK/e2e.env"
-  # Specs that back-date rows (registration-verify-edge.spec.ts: an expired sign-up code) reach the
-  # database directly. Same mode-600 file as the other throwaway secrets.
-  printf 'POSTGRES_URL=%s\n' "$db_url" >> "$KC_WORK/e2e.env"
-  # Request ids and validation issues only (log-hygiene tests): real-stack-journeys.spec.ts reads it.
-  printf 'E2E_BACKEND_LOG=%s\n' "$KC_WORK/backend.log" >> "$KC_WORK/e2e.env"
+  # Same mode-600 file as the other throwaway secrets. POSTGRES_URL: specs that back-date rows
+  # (registration-verify-edge.spec.ts: an expired sign-up code) reach the database directly.
+  # E2E_BACKEND_LOG: request ids and validation issues only (log-hygiene tests),
+  # real-stack-journeys.spec.ts reads it.
+  {
+    printf 'E2E_API_URL=http://localhost:%s\n' "$API_PORT"
+    printf 'POSTGRES_URL=%s\n' "$db_url"
+    printf 'E2E_BACKEND_LOG=%s\n' "$KC_WORK/backend.log"
+  } >> "$KC_WORK/e2e.env"
   echo "Backend on :${API_PORT} (REQUIRE_VERIFIED_EMAIL=true), frontend preview on :5173"
 }
 
