@@ -70,7 +70,7 @@ Investigated against Keycloak 26.6.1 (the deployed version):
   current-password field and no second-factor hook (it only reads `password-new`, `password-confirm`,
   `logout-sessions`). **Correction (PWD-OTP-02a):** an earlier version of this note said the action
   has no configuration; it does have one, `max_auth_age` (seconds; Keycloak's default is 300,
-  0 = always ask, a realm "Maximum Authentication Age" password policy wins). When the last sign-in
+  0 = ask once the sign-in is more than a second old (CI showed it does not re-ask within the sign-in's own second), a realm "Maximum Authentication Age" password policy wins). When the last sign-in
   is older, Keycloak shows its sign-in page again before the password page. Terraform sets it to
   120 s (`password_change_max_auth_age`, `.env` `PASSWORD_CHANGE_MAX_AUTH_AGE`). It asks for the
   password or passkey again; it does **not** ask for the e-mail code.

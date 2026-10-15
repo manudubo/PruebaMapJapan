@@ -403,10 +403,10 @@ variable "webauthn_discoverable_credential" {
 
 # PWD-OTP-02a: how long after sign-in an application-initiated action (kc_action=UPDATE_PASSWORD,
 # used by the password-backup card) may run before Keycloak asks the user to sign in again.
-# Keycloak's own default is 300; 0 means always re-authenticate. A realm "Maximum Authentication
+# Keycloak's own default is 300; 0 re-authenticates once the sign-in is a second old. A realm "Maximum Authentication
 # Age" password policy, if set, wins over this value.
 variable "password_change_max_auth_age" {
-  description = "Seconds after sign-in during which kc_action=UPDATE_PASSWORD runs without a new sign-in (0 = always ask)"
+  description = "Seconds after sign-in during which kc_action=UPDATE_PASSWORD runs without a new sign-in (0 = ask again once the sign-in is more than a second old)"
   type        = number
   default     = 120
 

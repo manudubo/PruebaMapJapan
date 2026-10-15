@@ -39,7 +39,7 @@ run "zero_always_asks" {
   }
   assert {
     condition     = keycloak_required_action.update_password.config["max_auth_age"] == "0"
-    error_message = "0 means always re-authenticate."
+    error_message = "0 re-authenticates once the sign-in is a second old."
   }
 }
 

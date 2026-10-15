@@ -23,7 +23,7 @@
 #   - WEBAUTHN_DISCOVERABLE_CREDENTIAL=true only after upgrading Keycloak to >= 26.7.0
 #   - opt-in refresh-token rotation: REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
 #   - PASSWORD_CHANGE_MAX_AUTH_AGE (seconds, default 120): kc_action=UPDATE_PASSWORD asks for a
-#     new sign-in when the last one is older than this (0 = always)
+#     new sign-in when the last one is older than this (0 = once the sign-in is a second old)
 #   - writes the travelmap-recovery client secret to .env
 #     (KEYCLOAK_RECOVERY_CLIENT_SECRET, never printed) for the backend
 #
@@ -107,7 +107,7 @@ fi
 
 # --- Refresh-token rotation (opt-in; docs/SELF-HOSTING.md "Keeping people signed in") ----
 [[ -z "${PASSWORD_CHANGE_MAX_AUTH_AGE:-}" || "$PASSWORD_CHANGE_MAX_AUTH_AGE" =~ ^[0-9]{1,4}$ ]] \
-  || die "PASSWORD_CHANGE_MAX_AUTH_AGE must be a whole number of seconds (0 = always ask, default 120). Got '$PASSWORD_CHANGE_MAX_AUTH_AGE'."
+  || die "PASSWORD_CHANGE_MAX_AUTH_AGE must be a whole number of seconds (0 = ask once the sign-in is a second old, default 120). Got '$PASSWORD_CHANGE_MAX_AUTH_AGE'."
 revoke_refresh_token="${REVOKE_REFRESH_TOKEN:-false}"
 case "$revoke_refresh_token" in
   true|false) ;;

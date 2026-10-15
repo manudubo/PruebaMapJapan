@@ -492,7 +492,12 @@ test.describe('Keycloak browser flow (KC-01 / SEC-12)', () => {
           await submitUsername(page, username);
           expect(issuedCode(hits)).toBe(false);
           await expect(page.locator('input[name="password"]')).toHaveCount(0);
-          await page.locator('#authenticateWebAuthnButton').click();
+          // click() alone would wait out the whole test timeout; say what the page is instead.
+          const passkeyButton = page.locator('#authenticateWebAuthnButton');
+          await expect
+            .poll(async () => ((await passkeyButton.count()) ? 'passkey step' : `other ${page.url()} :: ${(await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)}`), { timeout: 10_000 })
+            .toBe('passkey step');
+          await passkeyButton.click();
           await expect.poll(() => issuedCode(hits)).toBe(true);
         } finally {
           await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId }).catch(() => {});

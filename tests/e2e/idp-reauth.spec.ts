@@ -10,7 +10,9 @@ import fs from 'node:fs';
  *
  * Waiting two minutes would make the suite slow, so the age check is shown at both ends instead:
  * with the configured value a fresh sign-in goes straight to the password page; with max_auth_age
- * = 0 (always ask) the same request shows the sign-in again first. The configured value itself is
+ * = 1 and a sign-in a few seconds old the same request shows the sign-in again first. (CI showed
+ * that 0 does not mean "always" within the sign-in's own second: Keycloak asks again only when the
+ * sign-in is strictly older than max_auth_age, in whole seconds.) The configured value itself is
  * read back from the admin API. Needs the master admin password file (throwaway Keycloak only).
  */
 
@@ -80,7 +82,7 @@ test.describe('UPDATE_PASSWORD asks for a new sign-in after max_auth_age (real K
     expect(action.config?.['max_auth_age']).toBe('120');
   });
 
-  for (const [label, maxAge, asksAgain] of [['120 s: a fresh sign-in goes straight to the password page', '120', false], ['0 s (always ask): the sign-in comes back first', '0', true]] as const) {
+  for (const [label, maxAge, asksAgain, ageMs] of [['120 s: a fresh sign-in goes straight to the password page', '120', false, 0], ['1 s: a sign-in older than 1 s comes back first', '1', true, 2_500]] as const) {
     test(label, async ({ page, request, kcAdmin }) => {
       const username = `reauth-${Date.now()}-${crypto.randomBytes(3).toString('hex')}@local`;
       const token = await masterToken(request);
@@ -98,6 +100,11 @@ test.describe('UPDATE_PASSWORD asks for a new sign-in after max_auth_age (real K
         await submit(page, 'username', username);
         await submit(page, 'password', STRONG_PASSWORD);
         await expect(page).toHaveURL(/code=/);
+        const signedInAt = Date.now();
+
+        // Keycloak compares the sign-in age with max_auth_age in whole seconds and asks again only when
+        // it is strictly older (0 is therefore not "always" within the same second), so let it age.
+        await expect.poll(() => Date.now() - signedInAt, { timeout: 10_000 }).toBeGreaterThanOrEqual(ageMs);
 
         // The same browser session now asks Keycloak to run the action, as the app does.
         await page.goto(authUrl('&kc_action=UPDATE_PASSWORD'));
