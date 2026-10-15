@@ -38,7 +38,9 @@ e-mail code contract and does not change.
 
 `localStorage["jp.passkey.<realm>"] = {"v":1,"t":<ms of last passkey use>,"m":<dismissals>}`
 
-- Says only "a passkey was used here". No user name, id, e-mail or credential id; a
+- Says only "a passkey was used here". No user name, id, e-mail or credential id (the
+  credential id of the last passkey lives under its own key, `jp.passkey.last.<realm>`, since
+  PASSKEY-LAST-01: `PASSKEY-CHOOSER.md`); a
   test (g) checks every storage and cookie for the account's identifiers, and any extra
   field makes a marker invalid.
 - Set when a passkey answer is posted (`#webauth` submit: autofill, button, auto prompt,

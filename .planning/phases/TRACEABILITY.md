@@ -380,3 +380,11 @@ MAIL-02 (branded builder `backend/src/email`, `config/email-theme.json`, 17 Keyc
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
 | PWD-OTP-02a | Complete locally (terraform); Unverified on Actions until the PR runs | 41 | `terraform/keycloak/tests/reauth.tftest.hcl` (5 runs), `e2e/idp-reauth.spec.ts` (3, real Keycloak in `idp-flow`) | `keycloak_required_action.update_password` with `max_auth_age` from `password_change_max_auth_age` (default 120, 0..3600), `.env` `PASSWORD_CHANGE_MAX_AUTH_AGE` in `keycloak-apply.sh`; corrects the earlier claim that the action has no configuration. Re-auth is password/passkey, not the e-mail code (PWD-OTP-02b) |
+
+### Phase 42, PASSKEY-LAST-01 (passkey chooser)
+
+Merge hash: `<merge hash>`. Owner request: with several passkeys on one device the login should use the last one. A relying party cannot pick a provider; it can name one credential, so the page asks for the passkey used last and falls back once to the browser's list.
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| PASSKEY-LAST-01 | Complete locally (Chromium virtual authenticator); Unverified on real devices and on Actions until the PR runs | 42 | `e2e/idp-passkey-first-unit.spec.ts` (+13), `e2e/idp-passkey-first-static.spec.ts` (+2), `e2e/idp-passkey-last.spec.ts` (5, real Keycloak in `idp-flow`, Chromium; Firefox fixme), `idp-passkey-first.spec.ts` (g) | `passkey-last.js` remembers the credential id (own `localStorage` key, opaque, 180 days); `allowCredentials=[id]` on the page's own prompts, never autofill; one failure then discoverable; no-user-handle retry; cleared by "Use another account". `hints`, Signal API, `avoid_same_authenticator_register` researched and not changed: `docs/design/PASSKEY-CHOOSER.md` |
