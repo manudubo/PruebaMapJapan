@@ -7,6 +7,7 @@ import { requestContext } from './middleware/request-context';
 import { POLICIES, rateLimit } from './middleware/rate-limit';
 import routes from './routes';
 import { healthResponse } from './routes/health';
+import signupGate from './routes/signup-gate';
 import type { Env } from './types';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -47,6 +48,9 @@ app.get('/', rateLimit(POLICIES.healthPerIp), healthResponse);
 // API routes — all business logic lives under /api
 // ---------------------------------------------------------------------------
 app.route('/api', routes);
+
+// Asked by the reverse proxy only (not published: Caddy routes just /api and /auth).
+app.route('/internal', signupGate);
 
 // ---------------------------------------------------------------------------
 // 404 fallback

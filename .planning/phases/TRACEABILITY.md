@@ -402,3 +402,7 @@ Merge hash: `eb312e5` (PR #44). Owner request: with several passkeys on one devi
 ### PR (Phase 43), session audit
 
 Merge hash: `<merge hash>`. `docs/design/SESSION-AUDIT.md` plus four fixes: `WWW-Authenticate: Bearer` on 401 (`backend/src/middleware/auth.test.ts`), 5 s JWKS timeout and unknown `crit` rejection (two cases in the same file), service worker bypass for requests with `Authorization` (`frontend/tests/sw-authorization-bypass.test.ts`). SESS-AUDIT-01..14 listed in REQUIREMENTS.md. Verified live on a throwaway Keycloak 26.6.1 (PKCE, grants, redirect URIs, cache headers, cookies, refresh reuse, offline_access, revocation, logout); unverified items listed in section 5 of the audit.
+
+### PR (Phase 43), sign-up throttle and registration gaps
+
+Merge hash: `<merge hash>`. REG-06: `backend/src/routes/signup-gate.ts` (+10 tests), `deploy/selfhost/caddy/snippets.caddy`, `deploy/selfhost/tests/signup-throttle.test.sh` (14 checks with the real Caddy snippets, backend and a real Keycloak form; run in `keycloak-flow.yml` with a SHA-256-pinned Caddy 2.10.2, checked by the lead against the release), `scripts.test.sh` 205/211. REG-07: `tests/e2e/registration-verify-edge.spec.ts` (3/3 locally on chromium against a real stack). `registration-stack.sh` writes `POSTGRES_URL` and has `restart-backend`, run after the first spec group so the 20-codes-per-hour per-IP limit is not exhausted. Owner steps: pull, `deploy.sh`, `./scripts/compose.sh restart proxy` (Caddy reads its snippets at start), optional `.env` limits, two phone checks.
