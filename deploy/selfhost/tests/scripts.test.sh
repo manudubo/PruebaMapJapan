@@ -293,6 +293,29 @@ expect_eq "REFRESH_TOKEN_MAX_REUSE=0 plans" 0 "$rc"
 expect_eq "tfvars: strict single use reaches Terraform" "True 0" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], d["refresh_token_max_reuse"])' "$tfvars")"
 
+# KC-EVENTS-01: Keycloak's own security notices are on by default for self-hosting and can be turned off.
+expect_eq "tfvars: security notices default to on" True \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["security_notice_emails"])' "$tfvars")"
+apply_stubbed SECURITY_NOTICE_EMAILS=false
+expect_eq "SECURITY_NOTICE_EMAILS=false plans" 0 "$rc"
+expect_eq "tfvars: SECURITY_NOTICE_EMAILS=false reaches Terraform" False \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["security_notice_emails"])' "$tfvars")"
+apply_stubbed SECURITY_NOTICE_EMAILS=true
+expect_eq "tfvars: SECURITY_NOTICE_EMAILS=true reaches Terraform" True \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["security_notice_emails"])' "$tfvars")"
+for bad in yes 1 TRUE; do
+  apply_stubbed SECURITY_NOTICE_EMAILS=$bad
+  expect_eq "keycloak-apply.sh: SECURITY_NOTICE_EMAILS=$bad refused" 1 "$rc"
+  expect_has "  and says why" "SECURITY_NOTICE_EMAILS must be true or false" "$out"
+done
+# The listener is only safe with the server option that limits it to credential changes (otherwise
+# it also mails every failed sign-in and sends two mails per password change): the compose file
+# must set it, to exactly those two events.
+events="$(sed -n 's/^ *KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS: *//p' "$HERE/../docker-compose.prod.yml")"
+expect_eq "docker-compose.prod.yml: the e-mail listener is limited to credential changes" "UPDATE_CREDENTIAL,REMOVE_CREDENTIAL" "$events"
+grep -q '^SECURITY_NOTICE_EMAILS=true' "$HERE/../.env.example" \
+  && t_ok ".env.example documents SECURITY_NOTICE_EMAILS (default true)" || t_fail ".env.example documents SECURITY_NOTICE_EMAILS (default true)"
+
 plan_json keycloak_realm.japan_trip=update keycloak_openid_user_property_protocol_mapper.profile_username=delete,create keycloak_generic_role_mapper.recovery_scope_manage_users[0]=delete
 apply_stubbed
 expect_eq "destroy guard: replacing a protocol mapper stops the run" 1 "$rc"

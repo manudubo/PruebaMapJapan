@@ -181,6 +181,12 @@ services:
       # Check pooled connections before use, so the first requests after a
       # Postgres restart do not fail on dead connections (500 otherwise).
       QUARKUS_DATASOURCE_JDBC_VALIDATE_ON_BORROW: "true"
+      # KC-EVENTS-01: when the realm has the `email` event listener (SECURITY_NOTICE_EMAILS in
+      # .env), mail ONLY credential changes: one mail per password / passkey change or removal.
+      # Without this the listener would also mail every failed sign-in (a way to spam an address)
+      # and send two mails per password change (UPDATE_PASSWORD and UPDATE_CREDENTIAL both fire).
+      # The realm's "enabled event types" does not filter listeners; this server option does.
+      KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS: UPDATE_CREDENTIAL,REMOVE_CREDENTIAL
       # Public URL (issuer, login pages, emails), path included.
       KC_HOSTNAME: ${KC_PUBLIC_URL:?run via scripts/compose.sh}
       # Admin console only via SSH tunnel to the 127.0.0.1 port below.

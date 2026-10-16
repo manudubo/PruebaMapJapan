@@ -133,6 +133,14 @@ export async function clearRequiredActions(username: string): Promise<void> {
   await client.users.update({ id: user.id }, { requiredActions: [] });
 }
 
+/** The user's preferred language (the `locale` attribute Keycloak picks e-mail and page language from). */
+export async function setUserLocale(username: string, locale: string): Promise<void> {
+  const client = await buildAdminClient();
+  const [user] = await client.users.find({ username, exact: true });
+  if (!user?.id) throw new Error(`User not found: ${username}`);
+  await client.users.update({ id: user.id }, { ...user, attributes: { ...user.attributes, locale: [locale] } });
+}
+
 export async function getUserId(username: string): Promise<string> {
   const client = await buildAdminClient();
   const [user] = await client.users.find({ username, exact: true });
@@ -190,6 +198,7 @@ export const test = base.extend<{
     clearOtpCodes: typeof clearOtpCodes;
     expireOtpCodes: typeof expireOtpCodes;
     clearRequiredActions: typeof clearRequiredActions;
+    setUserLocale: typeof setUserLocale;
     createUser: typeof createUser;
     deleteUser: typeof deleteUser;
     getUserSessions: typeof getUserSessions;
@@ -202,7 +211,7 @@ export const test = base.extend<{
   };
 }>({
   kcAdmin: async ({}, use) => {
-    await use({ resetCredentials, clearOtpCodes, expireOtpCodes, clearRequiredActions, createUser, deleteUser, getUserSessions, logoutUser, removeCredentials, setUserEnabled, setEmailVerified, moveCredentialFirst, credentialTypes });
+    await use({ resetCredentials, clearOtpCodes, expireOtpCodes, clearRequiredActions, setUserLocale, createUser, deleteUser, getUserSessions, logoutUser, removeCredentials, setUserEnabled, setEmailVerified, moveCredentialFirst, credentialTypes });
   },
 });
 
