@@ -3,7 +3,7 @@
 // deploy-backend configuration gate, executes the step's shell script with
 // every secret combination.
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { spawnSync } from 'child_process';
@@ -134,6 +134,51 @@ describe('deploy-frontend: build/deploy split and secrets-scan gate (CI-01, CI-0
         expect(s.with?.['persist-credentials']).toBe(false);
       }
     }
+  });
+});
+
+describe('dependabot configuration (CI-03)', () => {
+  interface Update {
+    'package-ecosystem': string;
+    directory?: string;
+    directories?: string[];
+    schedule: { interval: string };
+    'open-pull-requests-limit'?: number;
+    groups?: Record<string, unknown>;
+  }
+  const cfg = parse(readFileSync(resolve(WF_DIR, '../dependabot.yml'), 'utf8')) as { version: number; updates: Update[] };
+  const dirs = (u: Update) => u.directories ?? [u.directory!];
+  const by = (eco: string) => cfg.updates.find((u) => u['package-ecosystem'] === eco)!;
+
+  it('is version 2 and covers npm, github-actions, docker and docker-compose', () => {
+    expect(cfg.version).toBe(2);
+    expect(cfg.updates.map((u) => u['package-ecosystem']).sort()).toEqual(['docker', 'docker-compose', 'github-actions', 'npm']);
+  });
+
+  it('npm covers the workspace root, frontend, backend and tests', () => {
+    expect(dirs(by('npm'))).toEqual(expect.arrayContaining(['/', '/frontend', '/backend', '/tests']));
+  });
+
+  it('github-actions watches the workflows; docker watches both Keycloak images', () => {
+    expect(dirs(by('github-actions'))).toEqual(['/']);
+    expect(dirs(by('docker'))).toEqual(expect.arrayContaining(['/keycloak', '/deploy/selfhost/keycloak']));
+  });
+
+  it.each(['npm', 'github-actions', 'docker', 'docker-compose'])('%s is weekly, grouped and has a small PR cap', (eco) => {
+    const u = by(eco);
+    expect(u.schedule.interval).toBe('weekly');
+    expect(Object.keys(u.groups ?? {}).length).toBeGreaterThan(0);
+    expect(u['open-pull-requests-limit']).toBeGreaterThan(0);
+    expect(u['open-pull-requests-limit']).toBeLessThanOrEqual(5);
+  });
+
+  it('every configured directory exists in the repository', () => {
+    for (const u of cfg.updates) for (const d of dirs(u)) expect(existsSync(join(resolve(WF_DIR, '../..'), d)), d).toBe(true);
+  });
+
+  it('nothing merges automatically: no auto-merge workflow or dependabot-triggered job', () => {
+    const all = ALL.map((f) => readFileSync(join(WF_DIR, f), 'utf8')).join('\n');
+    expect(all).not.toMatch(/dependabot\/fetch-metadata|gh pr merge|--auto|enable-auto-merge|enablePullRequestAutoMerge/);
   });
 });
 
