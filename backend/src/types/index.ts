@@ -70,6 +70,10 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   /** Proxies in front of the app (default 0 = trust no forwarding header). See middleware/client-ip.ts. */
   TRUSTED_PROXY_HOPS?: string;
+  /** Sign-up attempts per address and window the proxy lets through (default 10; 0 = off). See routes/signup-gate.ts. */
+  SIGNUP_THROTTLE_LIMIT?: string;
+  /** Window of the sign-up throttle in minutes (default 15). */
+  SIGNUP_THROTTLE_WINDOW_MIN?: string;
   /** x-forwarded-for (default) | x-real-ip | cf-connecting-ip; read only when TRUSTED_PROXY_HOPS > 0. */
   CLIENT_IP_HEADER?: string;
   /**

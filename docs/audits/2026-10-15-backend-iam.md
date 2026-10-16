@@ -1,5 +1,7 @@
 # Auditoría IAM backend — 2026-10-15
 
+Evidencia posterior: [pruebas con Postgres real](2026-10-15-concurrency-fault-validation.md) reprodujeron cambio de correo/OTP y reversión por token antiguo. [Recuperación con IdP real](2026-10-16-real-identity-validation.md) comprobó autorización residual en la rama no verificada. No sustituye la prueba pendiente de la rama de cuenta ya verificada descrita en IAM-B02.
+
 Alcance: revisión de autenticación JWT, aprovisionamiento, autorización por propietario, OTP, recuperación y cambio de contraseña. Aplicada la guía instalada `ecc:security-review`. No se modificó código de producto ni se escribieron datos de producción. La suite completa se centraliza en el agente principal; los resultados de esa ejecución deben consultarse en el informe general.
 
 ## Hallazgos
