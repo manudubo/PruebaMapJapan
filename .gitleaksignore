@@ -41,3 +41,6 @@ b3e64bd69767e0066a57bae75b59c124b6abb7a2:backend/tests/adversarial/password-chan
 b3e64bd69767e0066a57bae75b59c124b6abb7a2:backend/tests/adversarial/password-change.test.ts:generic-api-key:713
 # False positive in an earlier commit of PR #42 (a tftest assert comparing an action alias), reworded since
 10a98ed39218eff8da2515fc3270cde2cf78e116:terraform/keycloak/tests/reauth.tftest.hcl:hashicorp-tf-password:30
+# Same throwaway test passwords again: the merge of main into the PR #47 branch re-created both files in commit 9ad9173
+9ad91737d7bd4df284176e9da8995f467a77626e:backend/tests/adversarial/password-change.test.ts:generic-api-key:738
+9ad91737d7bd4df284176e9da8995f467a77626e:backend/tests/adversarial/recovery.test.ts:generic-api-key:893
