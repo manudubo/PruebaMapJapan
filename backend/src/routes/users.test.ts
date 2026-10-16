@@ -30,6 +30,14 @@ describe('GET /api/users/me', () => {
     expect(await userRow('kc-a')).toHaveLength(1);
   });
 
+  it('never sends the server-side security epoch to the client (RI-01)', async () => {
+    await call('GET', '/api/users/me', { sub: 'kc-epoch' });
+    await testPool().query(`UPDATE users SET tokens_valid_after = now() - interval '1 hour' WHERE keycloak_id = 'kc-epoch'`);
+    const res = await call('GET', '/api/users/me', { sub: 'kc-epoch' });
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body['data'] as object)).not.toContain('tokens_valid_after');
+  });
+
   it('8 concurrent first requests → exactly one 201, the rest 200, one row', async () => {
     const results = await Promise.all(
       Array.from({ length: 8 }, () => call('GET', '/api/users/me', { sub: 'kc-race' })),

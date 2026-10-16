@@ -13,6 +13,12 @@ import { isEmailVerified, requireVerifiedEmail } from '../middleware/verified-em
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { UpdateUserSchema } from '../validation/schemas';
 
+/** The security epoch (RI-01) is server state: the client gets the profile, never the epoch. */
+function publicUser<T extends { tokens_valid_after?: unknown }>(user: T): Omit<T, 'tokens_valid_after'> {
+  const { tokens_valid_after: _epoch, ...rest } = user;
+  return rest;
+}
+
 const usersRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
 // Every /users route is authenticated and DB-backed (M-01: GET /me used to
@@ -54,7 +60,7 @@ usersRoute.get('/me', async (c) => {
   // new-user onboarding instead of the existing-user passkey nudge.
   const onboarding = { is_new: created || isNewAccount(user.created_at) };
   const email_verified = isEmailVerified(c.get('user').email_verified, user.email_verified_at);
-  const response: ApiResponse = { success: true, data: { ...user, email_verified, onboarding } };
+  const response: ApiResponse = { success: true, data: { ...publicUser(user), email_verified, onboarding } };
   return c.json(response, created ? 201 : 200);
 });
 
@@ -81,7 +87,7 @@ usersRoute.patch(
 
     const updated = await updateUser(db, jwtUser.sub, body);
     const email_verified = isEmailVerified(jwtUser.email_verified, updated.email_verified_at);
-    const response: ApiResponse = { success: true, data: { ...updated, email_verified } };
+    const response: ApiResponse = { success: true, data: { ...publicUser(updated), email_verified } };
     return c.json(response);
   },
 );
