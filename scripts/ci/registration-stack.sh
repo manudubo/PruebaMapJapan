@@ -4,13 +4,14 @@
 # tests/e2e/real-stack-journeys.spec.ts).
 # Runs on top of scripts/ci/keycloak-flow.sh (Keycloak, Mailpit, realm, travelmap-recovery secret).
 #
-# Usage: scripts/ci/registration-stack.sh start|stop     (run keycloak-flow.sh start + apply first)
+# Usage: scripts/ci/registration-stack.sh start|restart-backend|stop     (run keycloak-flow.sh start + apply first)
 #
 #   start  Postgres 16 in a container, migrations (drizzle, 0000..latest), the backend dev server
 #          (REQUIRE_VERIFIED_EMAIL=true, SMTP sink = the Mailpit of keycloak-flow.sh,
 #          KEYCLOAK_RECOVERY_* from the Terraform output), a frontend build with the local API and
 #          Keycloak URLs, and `vite preview` on :5173 (the redirect URI registered in the realm).
 #          Appends E2E_API_URL and E2E_BACKEND_LOG to $KC_WORK/e2e.env.
+#   restart-backend   Restart only the backend (clears its in-memory per-IP rate limits; data stays).
 #   stop   Kill the backend and the preview server, remove the Postgres container.
 #
 # Environment (all optional; the ones of keycloak-flow.sh apply too):
@@ -47,6 +48,14 @@ wait_http_200() {
     sleep 1
   done
   return 1
+}
+
+# The backend dev server on $API_PORT with $KC_WORK/backend.env; waits until it answers.
+start_backend() {
+  # shellcheck source=/dev/null
+  ( cd "$REPO/backend" && set -a && . "$KC_WORK/backend.env" && set +a \
+    && exec setsid npx tsx src/dev.ts >>"$KC_WORK/backend.log" 2>&1 & echo $! > "$KC_WORK/backend.pid" )
+  wait_http_200 "http://127.0.0.1:${API_PORT}/api/health" 60 || { tail -n 30 "$KC_WORK/backend.log" >&2; die "backend did not start"; }
 }
 
 cmd_start() {
@@ -89,10 +98,7 @@ cmd_start() {
   ( cd "$REPO/backend" && set -a && . "$KC_WORK/backend.env" && set +a && npx drizzle-kit migrate >"$KC_WORK/migrate.log" 2>&1 ) \
     || { tail -n 30 "$KC_WORK/migrate.log" >&2; die "migrations failed"; }
 
-  # shellcheck source=/dev/null
-  ( cd "$REPO/backend" && set -a && . "$KC_WORK/backend.env" && set +a \
-    && exec setsid npx tsx src/dev.ts >"$KC_WORK/backend.log" 2>&1 & echo $! > "$KC_WORK/backend.pid" )
-  wait_http_200 "http://127.0.0.1:${API_PORT}/api/health" 60 || { tail -n 30 "$KC_WORK/backend.log" >&2; die "backend did not start"; }
+  start_backend
 
   ( cd "$REPO/frontend" \
     && VITE_API_URL="http://localhost:${API_PORT}/api" VITE_KEYCLOAK_URL="http://localhost:${KC_PORT}" \
@@ -101,9 +107,15 @@ cmd_start() {
   ( cd "$REPO/frontend" && exec setsid npx vite preview --port 5173 --strictPort >"$KC_WORK/preview.log" 2>&1 & echo $! > "$KC_WORK/preview.pid" )
   wait_http_200 "http://localhost:5173/PruebaMapJapan/dashboard.html" 30 || { tail -n 20 "$KC_WORK/preview.log" >&2; die "frontend preview did not start"; }
 
-  printf 'E2E_API_URL=http://localhost:%s\n' "$API_PORT" >> "$KC_WORK/e2e.env"
-  # Request ids and validation issues only (log-hygiene tests): real-stack-journeys.spec.ts reads it.
-  printf 'E2E_BACKEND_LOG=%s\n' "$KC_WORK/backend.log" >> "$KC_WORK/e2e.env"
+  # Same mode-600 file as the other throwaway secrets. POSTGRES_URL: specs that back-date rows
+  # (registration-verify-edge.spec.ts: an expired sign-up code) reach the database directly.
+  # E2E_BACKEND_LOG: request ids and validation issues only (log-hygiene tests),
+  # real-stack-journeys.spec.ts reads it.
+  {
+    printf 'E2E_API_URL=http://localhost:%s\n' "$API_PORT"
+    printf 'POSTGRES_URL=%s\n' "$db_url"
+    printf 'E2E_BACKEND_LOG=%s\n' "$KC_WORK/backend.log"
+  } >> "$KC_WORK/e2e.env"
   echo "Backend on :${API_PORT} (REQUIRE_VERIFIED_EMAIL=true), frontend preview on :5173"
 }
 
@@ -116,6 +128,19 @@ kill_tree() {
   rm -f "$pidfile"
 }
 
+# Restart only the backend: its per-IP limits live in memory, so this gives the next spec a clean
+# budget (the data stays). Used between spec groups whose e-mail requests would add up past an hour limit.
+cmd_restart_backend() {
+  [ -f "$KC_WORK/backend.env" ] || die "start the stack first (no $KC_WORK/backend.env)"
+  kill_tree "$KC_WORK/backend.pid"
+  for _ in $(seq 1 20); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' -m 2 "http://127.0.0.1:${API_PORT}/api/health" || true)" != "200" ] && break
+    sleep 1
+  done
+  start_backend
+  echo "Backend restarted on :${API_PORT} (rate-limit counters reset)"
+}
+
 cmd_stop() {
   kill_tree "$KC_WORK/backend.pid"
   kill_tree "$KC_WORK/preview.pid"
@@ -124,6 +149,7 @@ cmd_stop() {
 
 case "${1:-}" in
   start) cmd_start ;;
+  restart-backend) cmd_restart_backend ;;
   stop) cmd_stop ;;
-  *) die "usage: $0 start|stop" ;;
+  *) die "usage: $0 start|restart-backend|stop" ;;
 esac
