@@ -311,12 +311,24 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(apply).toBeGreaterThan(start);
     expect(pw).toBeGreaterThan(apply);
     const run = steps[pw]!.run!;
-    for (const part of ['e2e/idp-flow.spec.ts', 'e2e/idp-config.spec.ts', 'e2e/idp-hardening.spec.ts', 'e2e/idp-registration.spec.ts', 'e2e/idp-reauth.spec.ts', '--project=chromium', '--project=firefox']) {
+    for (const part of ['e2e/idp-flow.spec.ts', 'e2e/idp-config.spec.ts', 'e2e/idp-hardening.spec.ts', 'e2e/idp-registration.spec.ts', 'e2e/idp-reauth.spec.ts', 'e2e/idp-passkey-last.spec.ts', 'e2e/registration-verify-edge.spec.ts', '--project=chromium', '--project=firefox']) {
       expect(run).toContain(part);
     }
     // A missing Keycloak or credential must fail the job, not mark the tests fixme.
     expect(steps[pw]!.env?.['CI_KEYCLOAK']).toBe('1');
     expect(script).toContain('KC_IMAGE="quay.io/keycloak/keycloak:26.6.1"');
+  });
+
+  it('restarts the backend after the first spec group, so the e-mail request limits of the later groups start clean', () => {
+    const first = idx((s) => (s.run ?? '').includes('npx playwright test') && (s.run ?? '').includes('registration-verify-edge.spec.ts'));
+    const restart = idx((s) => s.run === 'scripts/ci/registration-stack.sh restart-backend');
+    const integration = idx((s) => (s.run ?? '').includes('registration-integration.spec.ts'));
+    expect(first).toBeGreaterThan(0);
+    expect(restart).toBe(first + 1);
+    expect(integration).toBeGreaterThan(restart);
+    const stack = readFileSync(resolve(__dirname, '../../scripts/ci/registration-stack.sh'), 'utf8');
+    expect(stack).toContain('restart-backend) cmd_restart_backend');
+    expect(stack).toContain("printf 'POSTGRES_URL=%s");
   });
 
   it('runs the registration flow end to end: stack after the realm, backend specs required (CI_BACKEND=1), stack stopped before Keycloak', () => {
@@ -390,6 +402,24 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
         expect(run).toContain('--pull never');
       }
     }
+  });
+
+  it('checks the sign-up throttle (REG-06) through the real Caddy config, with a hash-pinned Caddy, after the realm', () => {
+    const apply = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh apply');
+    const step = steps.find((s) => (s.run ?? '').includes('deploy/selfhost/tests/signup-throttle.test.sh'));
+    expect(step).toBeDefined();
+    expect(steps.indexOf(step!)).toBeGreaterThan(apply);
+    expect(String(step!.env?.['CADDY_VERSION'])).toMatch(/^2\.\d+\.\d+$/);
+    expect(step!.env?.['CADDY_SHA256']).toMatch(/^[0-9a-f]{64}$/);
+    const lines = step!.run!.trim().split('\n');
+    const verify = lines.findIndex((l) => l.includes('sha256sum -c'));
+    expect(verify).toBeGreaterThanOrEqual(0);
+    expect(lines.findIndex((l) => l.includes('tar -xzf'))).toBeGreaterThan(verify);
+    expect(step!.run).not.toMatch(/\|\s*(tar|sh|bash)\b/);
+    // The script drives the production snippets, not a copy of them.
+    const sh = readFileSync(resolve(__dirname, '../../deploy/selfhost/tests/signup-throttle.test.sh'), 'utf8');
+    expect(sh).toContain('deploy/selfhost/caddy/snippets.caddy');
+    expect(sh).toContain('deploy/selfhost/caddy/single-host.Caddyfile');
   });
 
   it('runs the offline Terraform plan guards before starting Keycloak', () => {

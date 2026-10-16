@@ -41,6 +41,9 @@ export async function authMiddleware(
   const authHeader = c.req.header('Authorization');
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    // RFC 9110 §11.6.1: a 401 MUST carry WWW-Authenticate. RFC 6750 §3.1: with no
+    // credentials presented, name the scheme and add no error code.
+    c.header('WWW-Authenticate', 'Bearer');
     return c.json({ success: false, error: 'Missing or invalid Authorization header' }, 401);
   }
 

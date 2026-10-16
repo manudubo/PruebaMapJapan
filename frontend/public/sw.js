@@ -79,6 +79,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || isNetworkOnly(request.url)) return;
+  // A request that carries credentials (the API's bearer token) is per-user data: never
+  // answered from, or stored in, this shared cache (RFC 9111 section 3.5). Today the API
+  // is cross-origin so its responses are not 'basic' and would not be stored anyway; this
+  // keeps it true if the API is ever served from the app's own origin.
+  if (request.headers && request.headers.has('authorization')) return;
 
   // HTML / navigations: network-first so a redeploy is picked up on the next
   // load; fall back to cache (then the index page) when offline.

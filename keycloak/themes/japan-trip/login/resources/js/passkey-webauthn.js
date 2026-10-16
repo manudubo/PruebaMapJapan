@@ -59,18 +59,26 @@ export function readServerParams(dataset) {
 }
 
 /**
- * Arguments for navigator.credentials.get(). allowCredentials stays empty on purpose: the
- * user is not identified yet, so the browser offers the discoverable passkeys it has for the
- * relying party (that is what lets the page skip the username).
+ * Arguments for navigator.credentials.get(). allowCredentials stays empty unless the caller
+ * names one credential: the user is not identified yet, so by default the browser offers the
+ * discoverable passkeys it has for the relying party (that is what lets the page skip the
+ * username). With `allowCredential` (the passkey this browser used last,
+ * docs/design/PASSKEY-CHOOSER.md) the platform asks for that one only.
  *
  * @param {NonNullable<ReturnType<typeof readServerParams>>} params
- * @param {{ mediation?: 'conditional' | 'immediate', signal?: AbortSignal }} [options]
+ * @param {{ mediation?: 'conditional' | 'immediate', signal?: AbortSignal,
+ *           allowCredential?: { id: string, transports?: string[] } | null }} [options]
  */
-export function buildRequestOptions(params, { mediation, signal } = {}) {
+export function buildRequestOptions(params, { mediation, signal, allowCredential } = {}) {
   const publicKey = { challenge: base64UrlToBytes(params.challenge) };
   if (params.rpId) publicKey.rpId = params.rpId;
   if (params.userVerification) publicKey.userVerification = params.userVerification;
   if (params.timeoutMs) publicKey.timeout = params.timeoutMs;
+  if (allowCredential?.id) {
+    const descriptor = { type: 'public-key', id: base64UrlToBytes(allowCredential.id) };
+    if (allowCredential.transports?.length) descriptor.transports = [...allowCredential.transports];
+    publicKey.allowCredentials = [descriptor];
+  }
   const options = { publicKey };
   if (mediation) options.mediation = mediation;
   if (signal) options.signal = signal;

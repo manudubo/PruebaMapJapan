@@ -32,7 +32,7 @@ export const SERVER_ENV_CONTRACT = [
   'OTP_SECRET', 'EMAIL_PROVIDER', 'MAIL_FROM', 'MAIL_FROM_NAME', 'EMAIL_FROM', 'SMTP_FROM', 'RESEND_API_KEY',
   'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS',
   'ALLOWED_ORIGINS', 'TRUSTED_PROXY_HOPS', 'CLIENT_IP_HEADER',
-  'REQUIRE_VERIFIED_EMAIL',
+  'REQUIRE_VERIFIED_EMAIL', 'SIGNUP_THROTTLE_LIMIT', 'SIGNUP_THROTTLE_WINDOW_MIN',
   'KEYCLOAK_ADMIN_URL', 'KEYCLOAK_RECOVERY_CLIENT_ID', 'KEYCLOAK_RECOVERY_CLIENT_SECRET',
   'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT',
   // Node server only
@@ -217,6 +217,9 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
   if (ipHeader !== '' && !(CLIENT_IP_HEADERS as readonly string[]).includes(ipHeader)) {
     problems.push(`CLIENT_IP_HEADER must be ${CLIENT_IP_HEADERS.join(', ')} (got "${ipHeader}")`);
   }
+
+  parseIntInRange(raw, 'SIGNUP_THROTTLE_LIMIT', 10, 0, 1000, problems);
+  parseIntInRange(raw, 'SIGNUP_THROTTLE_WINDOW_MIN', 15, 1, 1440, problems);
 
   // CORS origins: the CORS middleware's own rule (it would drop a bad entry and
   // lock the SPA out; here it stops the boot instead).

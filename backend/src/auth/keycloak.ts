@@ -52,6 +52,9 @@ let jwksCache: CachedJwks | null = null;
 export const JWKS_FORCED_REFRESH_COOLDOWN_MS = 60 * 1000;
 let lastForcedRefreshAt = Number.NEGATIVE_INFINITY;
 
+/** Upper bound on one JWKS request. */
+export const JWKS_FETCH_TIMEOUT_MS = 5000;
+
 /** Shared in-flight fetch so concurrent cache misses hit Keycloak once. */
 let jwksInFlight: Promise<Map<string, CryptoKey>> | null = null;
 
@@ -198,8 +201,11 @@ async function fetchJwks(env: Env): Promise<Map<string, CryptoKey>> {
   const now = Date.now();
   const { jwksUrl } = keycloakEndpoints(env);
 
+  // Bounded: the in-flight promise is shared, so a Keycloak that accepts the
+  // connection and never answers would otherwise stall every authenticated request.
   const response = await fetch(jwksUrl, {
     headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -248,9 +254,9 @@ export async function verifyJwt(token: string, env: Env): Promise<KeycloakJwtPay
   const [encodedHeader, encodedPayload, encodedSignature] = parts as [string, string, string];
 
   // Decode header to get kid and alg
-  let header: { kid?: string; alg?: string; typ?: unknown };
+  let header: { kid?: string; alg?: string; typ?: unknown; crit?: unknown };
   try {
-    header = JSON.parse(base64urlDecode(encodedHeader)) as { kid?: string; alg?: string; typ?: unknown };
+    header = JSON.parse(base64urlDecode(encodedHeader)) as { kid?: string; alg?: string; typ?: unknown; crit?: unknown };
   } catch {
     throw new Error('Failed to parse JWT header');
   }
@@ -261,6 +267,12 @@ export async function verifyJwt(token: string, env: Env): Promise<KeycloakJwtPay
   // "at+jwt" from another IdP, or a JWE) is not one of ours.
   if (header.typ !== undefined && header.typ !== 'JWT') {
     throw new Error('Unexpected JWT header typ');
+  }
+
+  // RFC 7515 §4.1.11: a recipient that does not understand a "crit" extension MUST
+  // reject the token. This verifier understands none.
+  if (header.crit !== undefined) {
+    throw new Error('Unsupported JWT critical header (crit)');
   }
 
   if (header.alg !== 'RS256') {
