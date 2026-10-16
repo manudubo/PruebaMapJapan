@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, request as pwRequest, test } from '@playwright/test';
 import type { APIRequestContext, Browser, BrowserContext, CDPSession, Page, Request } from '@playwright/test';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -25,12 +25,19 @@ export const REQUIRE_KC = process.env.CI_KEYCLOAK === '1';
 export const REQUIRE_BACKEND = process.env.CI_BACKEND === '1';
 export const HAS_ADMIN = !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLIENT_SECRET;
 export const TOKEN_URL = `${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/token`;
+export const OIDC_AUTH = `${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/auth`;
 export const ADMIN_URL = `${KEYCLOAK_URL}/admin/realms/${REALM}`;
 export const NOTICE = '#session-ended-notice';
 /** Throwaway password satisfying the realm policy (length 8, upper case, digit, special). */
 export const PASSWORD = 'Real-Stack-Pw-1!';
 
-export const uniqueEmail = (prefix: string): string => `${prefix}-${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}@example.test`;
+/** Every address handed out here is deleted from Keycloak by cleanupRealStack(), whatever happened to the test. */
+const createdEmails = new Set<string>();
+export const uniqueEmail = (prefix: string): string => {
+  const email = `${prefix}-${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}@example.test`;
+  createdEmails.add(email);
+  return email;
+};
 
 export interface Api<T = unknown> { success: boolean; data?: T; error?: string; code?: string; issues?: Array<{ path: string; message: string }> }
 export const auth = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
@@ -49,6 +56,11 @@ export const expOf = (token: string): number => claimsOf(token)['exp'] as number
  */
 export async function requireRealStack(request: APIRequestContext, browserName: string, baseURL: string | undefined): Promise<void> {
   test.fixme(browserName !== 'chromium', 'CDP virtual authenticator is Chromium-only');
+  // These specs CREATE and DELETE users and trips and (some) change realm settings: never against a server that is not a
+  // throwaway or staging one unless the person running them says so (docs/SELF-HOSTING.md, "Running the real-stack specs").
+  const local = (u: string) => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(new URL(u).hostname);
+  const remote = [KEYCLOAK_URL, API_URL, baseURL ?? ''].filter((u) => u !== '' && !local(u));
+  expect(remote.length === 0 || process.env['E2E_ALLOW_NON_LOCAL'] === '1', `refusing to run against a non-local server (${remote.join(', ')}): set E2E_ALLOW_NON_LOCAL=1 only for a staging or sandbox stack, never for production data`).toBe(true);
   const realm = await request.get(`${KEYCLOAK_URL}/realms/${REALM}`, { timeout: 5000 }).catch(() => null);
   const health = API_URL ? await request.get(`${API_URL}/api/health`, { timeout: 5000 }).catch(() => null) : null;
   const app = await request.get(`${baseURL}dashboard.html`, { timeout: 5000 }).catch(() => null);
@@ -314,21 +326,63 @@ export async function kcAdminApi(request: APIRequestContext) {
 
 type RealmPatch = Record<string, number | boolean>;
 
-/** Apply `patch` to the realm, run `body`, then put the previous values back (also on failure). */
+/** The values the realm had before any withRealm of this worker touched it (restored by cleanupRealStack). */
+const realmBaseline: RealmPatch = {};
+
+async function putRealm(data: RealmPatch): Promise<void> {
+  const own = await pwRequest.newContext();
+  try {
+    const restored = await own.put(ADMIN_URL, { headers: auth(await masterToken(own)), data });
+    expect(restored.status(), 'realm settings restored').toBe(204);
+  } finally {
+    await own.dispose();
+  }
+}
+
+/**
+ * Apply `patch` to the realm, run `body`, then put the previous values back. The restore runs in a `finally`, with its
+ * own request context and a fresh master token (they live 60 s, a long test outlives the one it started with). It is
+ * repeated by `cleanupRealStack` (an afterEach hook): a test that times out does not run its own `finally` in time.
+ */
 export async function withRealm(request: APIRequestContext, patch: RealmPatch, body: () => Promise<void>): Promise<void> {
   test.fixme(!MASTER_PW_FILE && !REQUIRE_KC, 'needs KC_MASTER_ADMIN_PASSWORD_FILE (throwaway Keycloak) to change realm settings');
   expect(MASTER_PW_FILE, 'KC_MASTER_ADMIN_PASSWORD_FILE').not.toBe('');
+  // Token lifetimes and SSO limits are global to the realm: on a non-local Keycloak they would hit every real user.
+  test.fixme(new URL(KEYCLOAK_URL).hostname !== 'localhost' && new URL(KEYCLOAK_URL).hostname !== '127.0.0.1' && process.env['E2E_ALLOW_REALM_CHANGES'] !== '1',
+    'changes realm settings: on a non-local Keycloak set E2E_ALLOW_REALM_CHANGES=1 (a sandbox realm only)');
   const headers = auth(await masterToken(request));
-  const url = ADMIN_URL;
-  const before = (await (await request.get(url, { headers })).json()) as RealmPatch;
-  const previous = Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]!]));
-  const put = (data: RealmPatch) => request.put(url, { headers, data });
-  expect((await put(patch)).status()).toBe(204);
+  const before = (await (await request.get(ADMIN_URL, { headers })).json()) as RealmPatch;
+  for (const key of Object.keys(patch)) if (!(key in realmBaseline)) realmBaseline[key] = before[key]!;
+  expect((await request.put(ADMIN_URL, { headers, data: patch })).status()).toBe(204);
   try {
     await body();
   } finally {
-    const restored = await put(previous);
-    expect(restored.status(), 'realm settings restored').toBe(204);
+    await putRealm(Object.fromEntries(Object.keys(patch).map((k) => [k, realmBaseline[k]!])));
+  }
+}
+
+/**
+ * afterEach of every real-stack spec: put back every realm setting a test touched and delete every user a test
+ * created (by address), also after a failure or a timeout. Idempotent. Throws if it cannot, so a stack left dirty is a
+ * red test, not a silent source of the next test's failure.
+ */
+export async function cleanupRealStack(): Promise<void> {
+  if (!MASTER_PW_FILE) return;
+  if (Object.keys(realmBaseline).length > 0) {
+    await putRealm({ ...realmBaseline });
+    for (const k of Object.keys(realmBaseline)) delete realmBaseline[k];
+  }
+  if (createdEmails.size === 0) return;
+  const own = await pwRequest.newContext();
+  try {
+    const headers = auth(await masterToken(own));
+    for (const email of createdEmails) {
+      const found = (await (await own.get(`${ADMIN_URL}/users?email=${encodeURIComponent(email)}&exact=true`, { headers })).json()) as Array<{ id: string }>;
+      for (const user of found) expect([204, 404], `delete ${email}`).toContain((await own.delete(`${ADMIN_URL}/users/${user.id}`, { headers })).status());
+    }
+    createdEmails.clear();
+  } finally {
+    await own.dispose();
   }
 }
 

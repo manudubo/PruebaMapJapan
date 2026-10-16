@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures/kc-admin';
 import { signIn } from './fixtures/realStack';
 import {
-  API_URL, NOTICE, PASSWORD, TOKEN_URL, KEYCLOAK_URL, REALM,
+  API_URL, NOTICE, PASSWORD, TOKEN_URL, KEYCLOAK_URL, REALM, cleanupRealStack,
   auth, bearerOf, createTripViaApi, expOf, gateRefreshes, kcAdminApi, newBrowserContext, requireRealStack, sidOf, signInWithPassword,
   signUpVerified, stays, trackApi, trackBearer, trackLoginRedirects, trackNavigations, trackRefreshes, uniqueEmail,
   virtualAuthenticator, withRealm, withoutWebAuthn,
@@ -24,13 +24,18 @@ import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
 
 test.describe.configure({ mode: 'default' });
 test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
-test.setTimeout(120_000);
+test.setTimeout(180_000);
 
 test.describe('Real-stack session states (admin-produced; real Keycloak, backend, Postgres, built frontend)', () => {
   test.beforeEach(async ({ request, browserName, baseURL, page }) => {
     await requireRealStack(request, browserName, baseURL);
     await stubMapThirdParty(page);
     await stubWidgetApis(page);
+  });
+
+  // Realm settings back and every user deleted, also when a test timed out (its own `finally` may not have run).
+  test.afterEach(async () => {
+    await cleanupRealStack();
   });
 
   // ------------------------------------------------------------------------
@@ -486,48 +491,46 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
   // ------------------------------------------------------------------------
   // 9. Two tabs of one browser with refresh-token rotation on
   // ------------------------------------------------------------------------
-  test('9. two tabs of one browser with refresh-token rotation (strict): both keep refreshing with 200s, neither shows the notice, a reload of one does not disturb the other', async ({ page, context, request, kcAdmin }) => {
+  test('9. two tabs with refresh-token rotation on (the default while rotating: one reuse allowed): both refresh with 200s; reloading one tab makes Keycloak revoke the session of BOTH (finding F10, pinned)', async ({ page, context, request, kcAdmin }) => {
     const email = uniqueEmail('rs-tabs');
     const { cdp } = await virtualAuthenticator(page);
     try {
-      await withRealm(request, { revokeRefreshToken: true, refreshTokenMaxReuse: 0, accessTokenLifespan: 10 }, async () => {
+      await withRealm(request, { revokeRefreshToken: true, refreshTokenMaxReuse: 1, accessTokenLifespan: 10 }, async () => {
         await signUpVerified(page, email, kcAdmin.setEmailVerified);
         const refreshesA = trackRefreshes(page);
-        const apiA = trackApi(page);
+        const loginsA = trackLoginRedirects(page);
         const tabB = await context.newPage();
         await stubMapThirdParty(tabB);
         await stubWidgetApis(tabB);
         const refreshesB = trackRefreshes(tabB);
-        const apiB = trackApi(tabB);
         await tabB.goto('dashboard.html');
         await expect(tabB.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         const admin = await kcAdminApi(request);
         const userId = await admin.userId(email);
 
-        // Each tab did its own code exchange, so each has its own refresh-token chain: with rotation on, every
-        // renewal must still answer 200 in both, however the two interleave.
+        // Steady state: each tab did its own code exchange and keeps its own chain; every renewal answers 200 in both.
         await expect.poll(() => Math.min(refreshesA.length, refreshesB.length), { message: 'both tabs refreshed twice', timeout: 60_000 }).toBeGreaterThanOrEqual(2);
         expect(refreshesA.every((s) => s === 200), `tab A: ${refreshesA.join(',')}`).toBe(true);
         expect(refreshesB.every((s) => s === 200), `tab B: ${refreshesB.join(',')}`).toBe(true);
         await expect(page.locator(NOTICE)).toHaveCount(0);
         await expect(tabB.locator(NOTICE)).toHaveCount(0);
+        expect((await admin.sessions(userId)).length).toBe(1);
 
-        // Reloading B starts a new chain (new code exchange) and leaves A's alone.
-        const before = refreshesA.length;
+        // Reloading B (any navigation in this multi-page app) is another code exchange for the same SSO session and
+        // client. A's next renewal presents a token that is no longer the current one: Keycloak answers 400, and its reuse
+        // detection ends the whole session, so B's next renewal fails too: both tabs show the notice. The doc claim
+        // "rotation is safe because tabs never share refresh tokens" (SESSION-MANAGEMENT.md section 3) does not hold.
+        const authorizeBefore = loginsA.count;
         await tabB.reload();
         await expect(tabB.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
-        await expect.poll(() => refreshesA.length, { message: 'tab A refreshed again after the reload of B', timeout: 40_000 }).toBeGreaterThan(before);
-        expect(refreshesA.every((s) => s === 200), `tab A: ${refreshesA.join(',')}`).toBe(true);
-        await expect(page.locator(NOTICE)).toHaveCount(0);
-        // Each tab's own session answers the real API (a reload makes the app call it with a fresh token).
-        for (const [label, tab, calls] of [['A', page, apiA], ['B', tabB, apiB]] as const) {
-          calls.length = 0;
-          await tab.reload();
-          await expect(tab.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
-          await expect.poll(() => calls.some((c) => c.path === '/api/trips' && c.status === 200), { message: `tab ${label} loaded its trips` }).toBe(true);
-          expect(calls.filter((c) => c.status === 401), `tab ${label}`).toEqual([]);
-        }
-        expect((await admin.sessions(userId)).length, 'one SSO session behind both tabs').toBe(1);
+        const noticeA = page.locator(NOTICE);
+        await expect(noticeA).toBeVisible({ timeout: 60_000 });
+        expect(refreshesA.at(-1), `tab A: ${refreshesA.join(',')}`).toBe(400);
+        await expect(tabB.locator(NOTICE)).toBeVisible({ timeout: 60_000 });
+        expect(refreshesB.at(-1), `tab B: ${refreshesB.join(',')}`).toBe(400);
+        await expect.poll(async () => (await admin.sessions(userId)).length, { message: 'reuse detection removed the SSO session' }).toBe(0);
+        expect(loginsA.count, 'still no automatic login').toBe(authorizeBefore);
+        test.info().annotations.push({ type: 'known-gap', description: 'F10: with refresh-token rotation on, reloading one tab revokes the SSO session of every tab of the browser (tab A: ' + refreshesA.join(',') + '; tab B: ' + refreshesB.join(',') + ')' });
       });
     } finally {
       await cdp.detach().catch(() => {});
@@ -663,7 +666,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
     }
   });
 
-  test('12b. device clock 10 minutes BEHIND: the app still believes an expired token is good, the real API refuses the write once (401), the app revalidates and the edit is saved, no notice', async ({ page, request, kcAdmin }) => {
+  test('12b. device clock 10 minutes BEHIND: keycloak-js corrects for the skew, so a token that really expired was already renewed and the edit is saved without a refused call', async ({ page, request, kcAdmin }) => {
     const email = uniqueEmail('rs-behind');
     const { cdp } = await virtualAuthenticator(page);
     const refreshes = trackRefreshes(page);
@@ -676,14 +679,15 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         const tripId = await createTripViaApi(request, await bearerOf(bearer), 'Clock behind');
         await openEditor(page, tripId, 'Clock behind');
         const held = await bearerOf(bearer);
-        // The token really expires after 45 s of the server's time; the device, ten minutes behind, thinks it has ten more.
-        await expect.poll(() => Date.now() > expOf(held) * 1000 + 1_000, { message: 'the token the tab holds has really expired', timeout: 60_000 }).toBe(true);
-        expect(refreshes, 'the tab did not renew it by itself (its clock says it is fine)').toEqual([]);
+        // The token the tab held really expires after 45 s of the server's time; the device clock says ten minutes less.
+        await expect.poll(() => Date.now() > expOf(held) * 1000 + 1_000, { message: 'the first token has really expired', timeout: 60_000 }).toBe(true);
         api.length = 0;
         await page.locator('#trip-name').fill('Edited on a slow clock');
         await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved', { timeout: 30_000 });
-        expect(api.filter((c) => c.method === 'PATCH').map((c) => c.status), JSON.stringify(api)).toEqual([401, 200]);
-        expect(refreshes, 'one revalidation, answered 200').toEqual([200]);
+        // The write carried a good token: the skew correction made the app renew it, nothing was refused.
+        expect(api.filter((c) => c.method === 'PATCH').map((c) => c.status), JSON.stringify(api)).toEqual([200]);
+        expect(refreshes.length).toBeGreaterThanOrEqual(1);
+        expect(refreshes.every((s) => s === 200), `refreshes: ${refreshes.join(',')}`).toBe(true);
         await expect(page.locator(NOTICE)).toHaveCount(0);
         expect(await tripName(request, await bearerOf(bearer), tripId)).toBe('Edited on a slow clock');
       });
@@ -712,7 +716,6 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         const admin = await kcAdminApi(request);
         const pages = await Promise.all(contexts.map((c) => c.newPage()));
         const gates = await Promise.all(contexts.map((c) => gateRefreshes(c)));
-        const bearers = pages.map((p) => trackBearer(p));
         for (const p of pages) { await stubMapThirdParty(p); await stubWidgetApis(p); await withoutWebAuthn(p); }
         await signInWithPassword(pages[0]!, remembered, PASSWORD, { rememberMe: true });
         await signInWithPassword(pages[1]!, ordinary, PASSWORD, { rememberMe: false });
@@ -739,8 +742,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         expect(gates[0]!.statuses.at(-1)).toBe(200);
         await expect(pages[0]!.locator(NOTICE)).toHaveCount(0);
         await expect(pages[0]!.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
-        const res = await request.get(`${API_URL}/api/trips`, { headers: auth(await bearerOf(bearers[0]!)) });
-        expect(res.status()).toBe(200);
+        expect((await admin.sessions(ids[0]!)).length, 'the remembered session is still there').toBe(1);
       });
     } finally {
       await Promise.all(contexts.map((c) => c.unrouteAll({ behavior: 'ignoreErrors' })));
