@@ -34,7 +34,7 @@ beforeAll(async () => {
 
 describe('Keycloak e-mails, rendered', () => {
   it('renders every mail in both languages', () => {
-    expect(kc).toHaveLength(18 * 2); // 17 Keycloak templates + the custom-message variant of the workflow notice
+    expect(kc).toHaveLength(21 * 2); // 17 Keycloak templates + the custom-message variant of the workflow notice + 3 credential_type variants of the credential notices
     expect(new Set(kc.map((i) => i.lang))).toEqual(new Set(['es', 'en']));
   });
 
@@ -89,6 +89,32 @@ describe('Keycloak e-mails, rendered', () => {
     expect(file('keycloak', code, 'html')).toMatch(/<td class="jp-code"[^>]*monospace[^>]*>482916<\/td>/);
   });
 
+  // KC-EVENTS-01: the realm's e-mail listener sends UPDATE_CREDENTIAL and REMOVE_CREDENTIAL only, so these two
+  // templates word each credential type (password, passkey, other) and say what to do if it was not the owner.
+  it('credential notices: the wording follows credential_type, in both languages and both parts', () => {
+    const text = (name: string, lang: 'es' | 'en') => file('keycloak', kc.find((m) => m.name === name && m.lang === lang)!, 'txt');
+    expect(text('event-update_credential-password', 'en')).toContain('The password of your account was changed on');
+    expect(text('event-update_credential-password', 'es')).toContain('Se cambió la contraseña de tu cuenta en');
+    expect(text('event-update_credential', 'en')).toContain('A passkey was added to your account on');
+    expect(text('event-update_credential', 'es')).toContain('Se agregó una passkey a tu cuenta en');
+    expect(text('event-remove_credential', 'en')).toContain('A passkey was removed from your account on');
+    expect(text('event-remove_credential', 'es')).toContain('Se quitó una passkey de tu cuenta en');
+    expect(text('event-update_credential-other', 'en')).toContain('Your recovery-authn-codes sign-in method was changed on');
+    expect(text('event-remove_credential-other', 'es')).toContain('Se quitó la forma de ingresar recovery-authn-codes de tu cuenta en');
+    for (const name of ['event-update_credential', 'event-update_credential-password', 'event-remove_credential']) {
+      for (const lang of ['es', 'en'] as const) {
+        const t = text(name, lang);
+        expect(t, `${name}.${lang}`).toContain(lang === 'es' ? 'alguien podría tener acceso a tu cuenta' : 'someone may have access to your account');
+        expect(t, `${name}.${lang}`).toContain('203.0.113.42'); // where it came from, as Keycloak saw it
+        expect(t, `${name}.${lang}`).not.toMatch(/webauthn|passwordless/i); // never the raw credential_type for a known type
+      }
+    }
+    // One subject per template (Keycloak cannot vary it by detail): generic, with no secret.
+    const subject = (name: string, lang: 'es' | 'en') => kc.find((m) => m.name === name && m.lang === lang)!.subject;
+    expect(subject('event-update_credential', 'en')).toBe('Security notice: your sign-in was changed');
+    expect(subject('event-remove_credential', 'es')).toBe('Aviso de seguridad: se quitó una forma de ingresar');
+  });
+
   it('required actions are listed by label, not by key', () => {
     const i = kc.find((m) => m.name === 'executeActions' && m.lang === 'en')!;
     expect(file('keycloak', i, 'txt')).toContain('Action required: Change your password, Add a passkey.');
@@ -134,8 +160,10 @@ describe('Keycloak e-mails, hostile values (SEC-11)', () => {
 });
 
 describe('backend OTP e-mail, rendered, and one look for both sources', () => {
-  it('has 3 purposes in 2 languages', () => {
-    expect(backend).toHaveLength(6);
+  it('has 3 OTP purposes and 2 password-changed notices in 2 languages', () => {
+    expect(backend).toHaveLength(10);
+    expect(backend.filter((i) => i.name.startsWith('otp-'))).toHaveLength(6);
+    expect(backend.filter((i) => i.name.startsWith('security-notice-'))).toHaveLength(4);
   });
 
   it('the <style> block (dark mode, narrow screens) is byte-identical in Keycloak and backend mails', () => {

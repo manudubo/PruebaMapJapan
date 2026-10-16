@@ -671,6 +671,7 @@ the whole session (RFC 9700 section 4.14). Nothing changes until you set this in
 | `REVOKE_REFRESH_TOKEN` | `true` rotates refresh tokens | `false` |
 | `PASSWORD_CHANGE_MAX_AUTH_AGE` | Seconds since the last sign-in during which Keycloak's own password page opens without asking to sign in again (`0` = ask again once the sign-in is more than a second old) | `120` |
 | `REFRESH_TOKEN_MAX_REUSE` | `0` to `3`: how often a used token is still accepted (empty = `1` while rotating) | empty |
+| `SECURITY_NOTICE_EMAILS` | `true` mails the account when its password or a passkey is changed or removed on Keycloak's own pages (the backend already mails about the changes it makes itself); `false` removes the realm's e-mail event listener | `true` |
 
 The app is safe with it: each browser tab does its own sign-in and keeps its
 tokens in memory (tabs never share one), and the sign-in library sends one

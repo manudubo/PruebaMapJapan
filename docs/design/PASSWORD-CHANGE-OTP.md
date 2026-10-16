@@ -62,6 +62,10 @@ same live rules as recover.html, resend with a persisted cooldown, specific erro
 locked, rate limited, weak), a success toast. `role="dialog"`, focus moves into it and returns to the
 trigger, `aria-live` for errors and rules, Escape closes (not while saving).
 
+## Notice after the change (PWD-NOTIFY-01)
+
+A successful confirm also mails the account (background, never failing the change; ids-only audit lines `password_change.notice_sent` / `.notice_failed`): what happened, when, approximate origin, that the other sessions were ended, and how to recover the account if it was not them. Design, limits and the Keycloak-side counterpart: docs/design/EMAIL-TEMPLATES.md "Security notices".
+
 ## Residual bypass: Keycloak `kc_action=UPDATE_PASSWORD`
 
 Investigated against Keycloak 26.6.1 (the deployed version):

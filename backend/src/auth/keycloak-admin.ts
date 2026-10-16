@@ -200,6 +200,11 @@ export interface PasswordChangeOptions {
 export interface PasswordChangeOutcome {
   /** Sessions ended; null when none was attempted (no sid) or the session list failed. */
   otherSessionsEnded: number | null;
+  /**
+   * True only when the session list was read and every other session was ended (or already gone):
+   * the security notice says "your other sessions were signed out" only then.
+   */
+  otherSessionsAllEnded: boolean;
 }
 
 /**
@@ -247,7 +252,8 @@ export async function changeKeycloakPasswordById(
     throw new KeycloakAdminError('unavailable');
   }
 
-  return { otherSessionsEnded: await endOtherSessions(admin, auth, userId, opts.keepSessionId) };
+  const sessions = await endOtherSessions(admin, auth, userId, opts.keepSessionId);
+  return { otherSessionsEnded: sessions.ended, otherSessionsAllEnded: sessions.complete };
 }
 
 /** Best effort: the password is already set, so a failure is logged and swallowed. */
@@ -256,26 +262,30 @@ async function endOtherSessions(
   auth: Record<string, string>,
   userId: string,
   keep: string | undefined,
-): Promise<number | null> {
-  if (!keep) return null;
+): Promise<{ ended: number | null; complete: boolean }> {
+  if (!keep) return { ended: null, complete: false };
   try {
     const list = await send('sessions', `${admin}/users/${userId}/sessions`, { method: 'GET', headers: auth });
     if (list.status !== 200) {
       log.error('password_change.sessions_failed', { stage: 'list', status: list.status });
-      return null;
+      return { ended: null, complete: false };
     }
     const sessions = parseJson('sessions', list.text);
     let ended = 0;
+    let complete = true;
     for (const s of Array.isArray(sessions) ? sessions : []) {
       const id = (s as { id?: unknown }).id;
       if (typeof id !== 'string' || !SESSION_ID_RE.test(id) || id === keep) continue;
       const del = await send('end_session', `${admin}/sessions/${encodeURIComponent(id)}`, { method: 'DELETE', headers: auth });
       if (del.status === 204 || del.status === 200 || del.status === 404) ended++;
-      else log.error('password_change.sessions_failed', { stage: 'delete', status: del.status });
+      else {
+        complete = false;
+        log.error('password_change.sessions_failed', { stage: 'delete', status: del.status });
+      }
     }
-    return ended;
+    return { ended, complete };
   } catch {
-    return null; // KeycloakAdminError already logged by send()/parseJson()
+    return { ended: null, complete: false }; // KeycloakAdminError already logged by send()/parseJson()
   }
 }
 
