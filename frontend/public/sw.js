@@ -1,6 +1,8 @@
 // __BUILD_VERSION__ is replaced at build time by the swVersion Vite plugin
 // (hash of the emitted bundle), so every deploy rotates the cache.
 const CACHE_NAME = 'japan-trip-__BUILD_VERSION__';
+// Only caches with this prefix belong to this app (CacheStorage is shared per origin).
+const CACHE_PREFIX = 'japan-trip-';
 
 const PRECACHE_ASSETS = [
   './',
@@ -43,7 +45,6 @@ function isNetworkOnly(url) {
 const CORE_ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(async cache => {
       await cache.addAll(CORE_ASSETS);
@@ -55,6 +56,14 @@ self.addEventListener('install', (event) => {
       if (failed.length > 0) {
         console.warn(`Precache: ${failed.length} of ${rest.length} optional files failed`, failed);
       }
+      // HTML without any of its JS/CSS is not an app (IR-02). When the build lists
+      // chunks and not one could be cached, fail the install: the previous worker
+      // and its complete cache stay in charge and the browser retries later.
+      if (BUILD_ASSETS.length > 0 && BUILD_ASSETS.every(url => failed.includes(url))) {
+        throw new Error('Precache: none of the ' + BUILD_ASSETS.length + ' build assets could be cached');
+      }
+      // Only a worker that installed completely takes over without waiting.
+      self.skipWaiting();
     })
   );
 });
@@ -70,8 +79,9 @@ function pageCacheKey(url) {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then(keys => 
-      Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))
+    // CacheStorage is shared by every app on this origin: only retire our own old versions.
+    caches.keys().then(keys =>
+      Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key)))
     ).then(() => self.clients.claim())
   );
 });
