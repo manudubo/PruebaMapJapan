@@ -6,6 +6,30 @@ import { getWeatherCondition, getWeatherIcon } from './weatherIcons';
 
 const MAX_ITEMS = 4;
 
+/** Per request, headers and body together (IR-05): a host that accepts the connection and never answers. */
+export const WEATHER_TIMEOUT_MS = 8000;
+/** Per news proxy attempt; with two proxies the worst case is twice this before the error state. */
+export const PROXY_TIMEOUT_MS = 6000;
+
+/**
+ * fetch + read under one deadline. The AbortController cancels the request and a body that stalls
+ * mid-stream, so `read` rejects instead of hanging and the caller can move on (next proxy, error state).
+ */
+export async function fetchWithDeadline<T>(
+  url: string,
+  read: (res: Response) => Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    return await read(res);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function initWidgets(cityKey: string): void {
   const cityData = ITINERARY[cityKey];
   if (!cityData?.center) return;
@@ -78,9 +102,10 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
       daily: 'weather_code,temperature_2m_max,temperature_2m_min',
       timezone: 'Asia/Tokyo', forecast_days: '5'
     });
-    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
-    if (!res.ok) throw new Error('Weather fetch failed');
-    const data = await res.json() as unknown;
+    const data = await fetchWithDeadline(`https://api.open-meteo.com/v1/forecast?${params}`, async (res) => {
+      if (!res.ok) throw new Error('Weather fetch failed');
+      return await res.json() as unknown;
+    }, WEATHER_TIMEOUT_MS);
     if (!isWeatherData(data)) throw new Error('Unexpected weather payload');
     setCache(cacheKey, data);
     renderWeather(container, data);
@@ -166,11 +191,12 @@ async function fetchWithProxy(query: string, proxyType: 'allorigins' | 'corsprox
     : `https://corsproxy.io/?${encodeURIComponent(rssUrl)}`;
 
   try {
-    const response = await fetch(fetchUrl);
-    if (!response.ok) return [];
-    const xmlText = proxyType === 'allorigins'
-      ? (await response.json() as { contents: string }).contents
-      : await response.text();
+    const xmlText = await fetchWithDeadline(fetchUrl, async (response) => {
+      if (!response.ok) return '';
+      return proxyType === 'allorigins'
+        ? (await response.json() as { contents: string }).contents
+        : await response.text();
+    }, PROXY_TIMEOUT_MS);
     if (!xmlText) return [];
     const parser = new DOMParser();
     const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
