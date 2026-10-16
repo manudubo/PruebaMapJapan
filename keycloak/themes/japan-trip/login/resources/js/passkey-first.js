@@ -2,7 +2,9 @@
 // Loaded as a module on every login page (template.ftl); it looks at the page it finds:
 //
 //  * every page with Keycloak's passkey form (#webauth, sign-in) or the enrolment form
-//    (#register): remember in this browser that a passkey was used here (passkey-device.js);
+//    (#register): remember in this browser that a passkey was used here (passkey-device.js)
+//    and which one (passkey-last.js: the prompt then asks for that passkey and does not list
+//    every provider's passkeys, docs/design/PASSKEY-CHOOSER.md);
 //  * the username page (#jp-passkey, rendered by passkeys.ftl):
 //      - a browser that used a passkey here before gets the passkey prompt at once, with no
 //        username typed, once per login attempt, and can cancel into the normal form;
@@ -22,6 +24,7 @@ import {
   supportsImmediateMediation,
   tabIdOf,
 } from './passkey-device.js';
+import { createLastCredential, lacksUserHandle, toAllowCredential } from './passkey-last.js';
 import { assertionToFields, buildRequestOptions, readServerParams } from './passkey-webauthn.js';
 
 const FIELD_IDS = ['clientDataJSON', 'authenticatorData', 'signature', 'credentialId', 'userHandle'];
@@ -43,12 +46,14 @@ export function init(env) {
   const sessionStore = env.sessionStorage === undefined ? safeStorage(win, 'sessionStorage') : env.sessionStorage;
   const memory = createDeviceMemory({ storage, realm: doc.body?.dataset?.realm, now: env.now });
 
-  hookMarker(doc, memory);
+  const last = createLastCredential({ storage, realm: doc.body?.dataset?.realm, now: env.now });
+
+  hookMarker(doc, memory, last);
 
   const data = doc.getElementById('jp-passkey');
   if (!data) return;
   try {
-    startLoginPage({ doc, win, nav, memory, sessionStore, data });
+    startLoginPage({ doc, win, nav, memory, last, sessionStore, data });
   } catch (error) {
     // Never leave the user without a form because of a bug here.
     console.error('passkey-first:', error);
@@ -57,13 +62,19 @@ export function init(env) {
 }
 
 /** The one place that says "this browser has a passkey for this realm". */
-function hookMarker(doc, memory) {
+function hookMarker(doc, memory, last) {
   const value = (id) => doc.getElementById(id)?.value ?? '';
   doc.getElementById('webauth')?.addEventListener('submit', () => {
-    if (value('credentialId') && !value('error')) memory.remember();
+    if (value('credentialId') && !value('error')) {
+      memory.remember();
+      last.remember(value('credentialId'));
+    }
   });
   doc.getElementById('register')?.addEventListener('submit', () => {
-    if (value('attestationObject') && !value('error')) memory.remember();
+    if (value('attestationObject') && !value('error')) {
+      memory.remember();
+      last.remember(value('publicKeyCredentialId'), value('transports'));
+    }
   });
 }
 
@@ -76,7 +87,7 @@ function revealForm(doc) {
   if (subtitle) subtitle.hidden = false;
 }
 
-function startLoginPage({ doc, win, nav, memory, sessionStore, data }) {
+function startLoginPage({ doc, win, nav, memory, last, sessionStore, data }) {
   const $ = (id) => doc.getElementById(id);
   const text = (name, fallback) => data.dataset[name] || fallback;
   const params = readServerParams(data.dataset);
@@ -105,12 +116,18 @@ function startLoginPage({ doc, win, nav, memory, sessionStore, data }) {
   let current = null; // AbortController of the request in flight
   let otherChosen = false;
   let immediate = false;
+  // Ask for the passkey used last (allowCredentials) until it fails once on this page: after
+  // that the request is discoverable again, so a missing or cancelled passkey is never a dead end.
+  let useLast = true;
 
   // A passkey answer was posted from this login attempt and the next page of it is an error
   // page: the server did not accept it (the passkey was deleted, say). Stop prompting.
   if (gate.wasPending()) {
     gate.clearPending();
-    if (!serverAllows) memory.forget();
+    if (!serverAllows) {
+      memory.forget();
+      last.forget();
+    }
   }
 
   // ---- what the user sees ------------------------------------------------------------
@@ -147,11 +164,13 @@ function startLoginPage({ doc, win, nav, memory, sessionStore, data }) {
     else passkeyForm.submit();
   }
 
-  function onError(source, error) {
+  function onError(source, error, askedForLast) {
     const kind = classifyCredentialError(error);
     const message =
       kind === 'dismissed'
-        ? text('textDismissed', 'Passkey sign-in was cancelled.')
+        ? askedForLast
+          ? text('textLastFailed', 'That passkey was not available or the request was cancelled.')
+          : text('textDismissed', 'Passkey sign-in was cancelled.')
         : kind === 'blocked' || kind === 'unsupported'
           ? text('textUnsupported', 'This device cannot use a passkey here.')
           : text('textFailed', 'We could not use your passkey.');
@@ -175,16 +194,26 @@ function startLoginPage({ doc, win, nav, memory, sessionStore, data }) {
     const mine = new win.AbortController();
     current = mine;
     const mediation = source === 'conditional' ? 'conditional' : source === 'auto' && immediate ? 'immediate' : undefined;
+    // The autofill list is the browser's own chooser: never narrowed.
+    const allowCredential = source !== 'conditional' && useLast ? toAllowCredential(last.read()) : null;
     try {
-      const credential = await nav.credentials.get(buildRequestOptions(params, { mediation, signal: mine.signal }));
+      const credential = await nav.credentials.get(buildRequestOptions(params, { mediation, signal: mine.signal, allowCredential }));
       if (current !== mine) return;
       if (!credential) throw Object.assign(new Error('no credential'), { name: 'NotAllowedError' });
+      if (allowCredential && lacksUserHandle(credential)) {
+        // Keycloak's username page identifies the user by the user handle; without it the
+        // answer is useless. Ask once more, for any passkey, and stop remembering this one.
+        useLast = false;
+        last.forget();
+        return ask(source);
+      }
       complete(credential);
     } catch (error) {
       if (current !== mine) return; // superseded by a newer request or by "Use another account"
       current = null;
+      if (allowCredential) useLast = false; // one try with the remembered passkey, then the browser's own list
       if (source === 'conditional') return; // autofill is optional: stay silent, as Keycloak does
-      onError(source, error);
+      onError(source, error, !!allowCredential);
     }
   }
 
@@ -220,7 +249,10 @@ function startLoginPage({ doc, win, nav, memory, sessionStore, data }) {
   // Another account signs in with its own credentials here: this browser's passkey memory is
   // not that account's, so it goes (it comes back with the next passkey sign-in).
   loginForm?.addEventListener('submit', () => {
-    if (otherChosen) memory.forget();
+    if (otherChosen) {
+      memory.forget();
+      last.forget();
+    }
   });
   // Back/forward cache: the page is shown as it was left, but its WebAuthn request is gone.
   win.addEventListener('pageshow', (event) => {

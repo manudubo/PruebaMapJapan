@@ -16,6 +16,17 @@ import {
   tabIdOf,
 } from '../../keycloak/themes/japan-trip/login/resources/js/passkey-device.js';
 import {
+  LAST_TTL_DAYS,
+  LAST_VERSION,
+  MAX_ID_LENGTH,
+  cleanTransports,
+  createLastCredential,
+  isCredentialId,
+  lacksUserHandle,
+  lastKey,
+  toAllowCredential,
+} from '../../keycloak/themes/japan-trip/login/resources/js/passkey-last.js';
+import {
   assertionToFields,
   base64UrlToBytes,
   buildRequestOptions,
@@ -636,5 +647,151 @@ test.describe('the hidden fields of the answer', () => {
     for (const handle of [undefined, null, new ArrayBuffer(0)]) {
       expect(assertionToFields(credential(handle) as never)).not.toHaveProperty('userHandle');
     }
+  });
+});
+
+test.describe('the passkey used last (PASSKEY-LAST-01, passkey-last.js)', () => {
+  const ID = 'dGhlLWNyZWRlbnRpYWwtaWQ'; // base64url, no padding
+  const OTHER = 'b3RoZXItY3JlZGVudGlhbA';
+
+  test('key per realm, plain characters only; a version and a lifetime are part of the contract', () => {
+    expect(lastKey('japan-trip')).toBe('jp.passkey.last.japan-trip');
+    expect(lastKey('we ird/realm')).toBe('jp.passkey.last.we_ird_realm');
+    expect(lastKey(undefined)).toBe('jp.passkey.last.default');
+    expect(lastKey('x'.repeat(200)).length).toBe('jp.passkey.last.'.length + 64);
+    expect(LAST_VERSION).toBe(1);
+    expect(LAST_TTL_DAYS).toBe(180);
+  });
+
+  test('credential ids: base64url without padding, bounded', () => {
+    for (const ok of [ID, 'A', 'a-b_C9']) expect(isCredentialId(ok), ok).toBe(true);
+    for (const bad of ['', 'a+b', 'a/b', 'ab==', 'has space', 'a'.repeat(MAX_ID_LENGTH + 1), null, undefined, 5, {}]) {
+      expect(isCredentialId(bad as never), String(bad)).toBe(false);
+    }
+    expect(isCredentialId('a'.repeat(MAX_ID_LENGTH))).toBe(true);
+  });
+
+  test('transports: known names only, once each, from a list or from the form field', () => {
+    expect(cleanTransports('internal, hybrid')).toEqual(['internal', 'hybrid']);
+    expect(cleanTransports(['USB', 'usb', 'nfc', 'bogus', 7])).toEqual(['usb', 'nfc']);
+    expect(cleanTransports('')).toEqual([]);
+    expect(cleanTransports(undefined)).toEqual([]);
+    expect(cleanTransports({})).toEqual([]);
+  });
+
+  test('remember, read, forget; the entry holds the id and nothing else about the user', () => {
+    const storage = fakeStorage();
+    const c = clock();
+    const last = createLastCredential({ storage, realm: 'japan-trip', now: c.now });
+    expect(last.read()).toBeNull();
+    expect(last.remember(ID)).toBe(true);
+    expect(last.read()).toEqual({ id: ID, transports: [] });
+    expect(JSON.parse(storage.map.get(last.key)!)).toEqual({ v: 1, t: c.now(), id: ID });
+    last.forget();
+    expect(last.read()).toBeNull();
+    expect(storage.map.size).toBe(0);
+  });
+
+  test('a newer passkey replaces the older one (the last one wins)', () => {
+    const last = createLastCredential({ storage: fakeStorage(), now: clock().now });
+    last.remember(ID, 'internal');
+    last.remember(OTHER);
+    expect(last.read()).toEqual({ id: OTHER, transports: [] });
+  });
+
+  test('the same passkey signing in again keeps the transports the enrolment reported', () => {
+    const last = createLastCredential({ storage: fakeStorage(), now: clock().now });
+    last.remember(ID, 'internal,hybrid');
+    last.remember(ID); // a sign-in does not report transports
+    expect(last.read()).toEqual({ id: ID, transports: ['internal', 'hybrid'] });
+  });
+
+  test('an unusable id is refused and leaves the earlier entry alone', () => {
+    const last = createLastCredential({ storage: fakeStorage(), now: clock().now });
+    last.remember(ID);
+    for (const bad of ['', 'not base64url!', undefined, 'a'.repeat(MAX_ID_LENGTH + 1)]) {
+      expect(last.remember(bad as never)).toBe(false);
+    }
+    expect(last.read()?.id).toBe(ID);
+  });
+
+  test('expires after 180 days (and is removed), tolerates a day of clock skew, not more', () => {
+    const storage = fakeStorage();
+    const c = clock();
+    const last = createLastCredential({ storage, now: c.now });
+    last.remember(ID);
+    c.advance(179 * DAY);
+    expect(last.read()?.id).toBe(ID);
+    c.advance(2 * DAY);
+    expect(last.read()).toBeNull();
+    expect(storage.map.size).toBe(0);
+    storage.setItem(last.key, JSON.stringify({ v: 1, t: c.now() + 2 * DAY, id: ID }));
+    expect(last.read()).toBeNull();
+    storage.setItem(last.key, JSON.stringify({ v: 1, t: c.now() + DAY / 2, id: ID }));
+    expect(last.read()?.id).toBe(ID);
+  });
+
+  test('corrupt, foreign or extended entries are ignored and removed', () => {
+    const storage = fakeStorage();
+    const c = clock();
+    const last = createLastCredential({ storage, now: c.now });
+    const bad: unknown[] = [
+      '{not json',
+      '[]',
+      'null',
+      '"text"',
+      { v: 2, t: c.now(), id: ID },
+      { v: 1, t: 'x', id: ID },
+      { v: 1, t: c.now() },
+      { v: 1, t: c.now(), id: 'bad id' },
+      { v: 1, t: c.now(), id: ID, username: 'someone@example.com' },
+      { v: 1, t: c.now(), id: ID, tr: 'internal' },
+      { v: 1, t: c.now(), id: ID, tr: ['bogus'] },
+    ];
+    for (const value of bad) {
+      storage.setItem(last.key, typeof value === 'string' ? value : JSON.stringify(value));
+      expect(last.read(), JSON.stringify(value)).toBeNull();
+      expect(storage.map.has(last.key), JSON.stringify(value)).toBe(false);
+    }
+  });
+
+  test('storage that is missing or throws: nothing is remembered and nothing throws', () => {
+    for (const storage of [null, undefined, fakeStorage({ getItem: new Error('denied') }), fakeStorage({ setItem: new DOMException('full', 'QuotaExceededError') }), fakeStorage({ removeItem: new Error('denied') })]) {
+      const last = createLastCredential({ storage: storage as never, now: clock().now });
+      expect(() => last.remember(ID)).not.toThrow();
+      expect(() => last.read()).not.toThrow();
+      expect(() => last.forget()).not.toThrow();
+    }
+    expect(createLastCredential({ storage: null }).remember(ID)).toBe(false);
+    expect(createLastCredential({ storage: fakeStorage({ setItem: new Error('full') }) }).remember(ID)).toBe(false);
+  });
+
+  test('allowCredentials entry: only for a valid id, with clean transports', () => {
+    expect(toAllowCredential(null)).toBeNull();
+    expect(toAllowCredential({ id: 'bad id', transports: [] })).toBeNull();
+    expect(toAllowCredential({ id: ID, transports: [] })).toEqual({ id: ID });
+    expect(toAllowCredential({ id: ID, transports: ['internal', 'bogus'] })).toEqual({ id: ID, transports: ['internal'] });
+  });
+
+  test('the request names exactly that credential (bytes), and nothing else changes', () => {
+    const params = { challenge: 'AQID', rpId: 'localhost', userVerification: 'required', timeoutMs: 60000 };
+    const options = buildRequestOptions(params, { allowCredential: { id: ID, transports: ['internal'] } });
+    expect(options.publicKey.allowCredentials).toHaveLength(1);
+    const [entry] = options.publicKey.allowCredentials!;
+    expect(entry).toMatchObject({ type: 'public-key', transports: ['internal'] });
+    expect(bytesToBase64Url(entry.id as Uint8Array)).toBe(ID);
+    expect(options.publicKey).toMatchObject({ rpId: 'localhost', userVerification: 'required', timeout: 60000 });
+    expect(options.publicKey).not.toHaveProperty('hints');
+    // without transports the member is left out; without a credential there is no allowCredentials
+    expect(buildRequestOptions(params, { allowCredential: { id: ID } }).publicKey.allowCredentials![0]).not.toHaveProperty('transports');
+    expect(buildRequestOptions(params, { allowCredential: null }).publicKey).not.toHaveProperty('allowCredentials');
+  });
+
+  test('an answer without a user handle cannot sign in on the username page', () => {
+    expect(lacksUserHandle({ response: { userHandle: new Uint8Array([1]) } })).toBe(false);
+    for (const handle of [undefined, null, new ArrayBuffer(0)]) {
+      expect(lacksUserHandle({ response: { userHandle: handle } }), String(handle)).toBe(true);
+    }
+    expect(lacksUserHandle(null)).toBe(true);
   });
 });

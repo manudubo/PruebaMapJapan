@@ -385,8 +385,24 @@ Merge hash: `7116c60`. CI also showed `idp-flow.spec.ts:484` failing on main its
 
 ### Phase 42, TRIP-DEL-01 (delete a trip)
 
-Merge hash: `<merge hash>`.
+Merge hash: `f914254` (PR #43).
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
 | TRIP-DEL-01 | Complete locally (chromium, mobile, mobile-android); WebKit and real devices Unverified | 42 | fe/delete-trip-dialog.test.ts (18: dialog a11y, one request on double click, 401/403/404/409/500/network, focus, notice storage), e2e/trip-delete.spec.ts (17 per project: Danger zone, cancel, Escape and focus, confirm, double click, keyboard, errors with retry, 401 without redirect, no unsaved prompt, non-owner, 390 px), spec added to `PHONE_AND_DESKTOP_SPECS` (also runs on webkit and mobile-webkit) | `frontend/src/modules/deleteTripDialog.ts`, `tripDeletedNotice.ts`, Danger zone in `tripView.ts`, `confirmDeleteTrip` in the editor shell; uses the existing `DELETE /api/trips/:tripId` and `deleteTrip()`; the dashboard reloads the list on arrival, so `tripsChanged` needed no change |
+
+### Phase 42, PASSKEY-LAST-01 (passkey chooser)
+
+Merge hash: `eb312e5` (PR #44). Owner request: with several passkeys on one device the login should use the last one. A relying party cannot pick a provider; it can name one credential, so the page asks for the passkey used last and falls back once to the browser's list.
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| PASSKEY-LAST-01 | Complete locally (Chromium virtual authenticator); Unverified on real devices and on Actions until the PR runs | 42 | `e2e/idp-passkey-first-unit.spec.ts` (+13), `e2e/idp-passkey-first-static.spec.ts` (+2), `e2e/idp-passkey-last.spec.ts` (5, real Keycloak in `idp-flow`, Chromium; Firefox fixme), `idp-passkey-first.spec.ts` (g) | `passkey-last.js` remembers the credential id (own `localStorage` key, opaque, 180 days); `allowCredentials=[id]` on the page's own prompts, never autofill; one failure then discoverable; no-user-handle retry; cleared by "Use another account". `hints`, Signal API, `avoid_same_authenticator_register` researched and not changed: `docs/design/PASSKEY-CHOOSER.md` |
+
+### PR (Phase 43), session audit
+
+Merge hash: `<merge hash>`. `docs/design/SESSION-AUDIT.md` plus four fixes: `WWW-Authenticate: Bearer` on 401 (`backend/src/middleware/auth.test.ts`), 5 s JWKS timeout and unknown `crit` rejection (two cases in the same file), service worker bypass for requests with `Authorization` (`frontend/tests/sw-authorization-bypass.test.ts`). SESS-AUDIT-01..14 listed in REQUIREMENTS.md. Verified live on a throwaway Keycloak 26.6.1 (PKCE, grants, redirect URIs, cache headers, cookies, refresh reuse, offline_access, revocation, logout); unverified items listed in section 5 of the audit.
+
+### PR (Phase 43), sign-up throttle and registration gaps
+
+Merge hash: `<merge hash>`. REG-06: `backend/src/routes/signup-gate.ts` (+10 tests), `deploy/selfhost/caddy/snippets.caddy`, `deploy/selfhost/tests/signup-throttle.test.sh` (14 checks with the real Caddy snippets, backend and a real Keycloak form; run in `keycloak-flow.yml` with a SHA-256-pinned Caddy 2.10.2, checked by the lead against the release), `scripts.test.sh` 205/211. REG-07: `tests/e2e/registration-verify-edge.spec.ts` (3/3 locally on chromium against a real stack). `registration-stack.sh` writes `POSTGRES_URL` and has `restart-backend`, run after the first spec group so the 20-codes-per-hour per-IP limit is not exhausted. Owner steps: pull, `deploy.sh`, `./scripts/compose.sh restart proxy` (Caddy reads its snippets at start), optional `.env` limits, two phone checks.
