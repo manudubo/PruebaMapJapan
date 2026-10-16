@@ -1,5 +1,7 @@
 # Cobertura adicional y estado final de la auditoría
 
+Actualización posterior: [cuarta ampliación con stack real, concurrencia y artefactos](2026-10-16-DEEP-VALIDATION.md). Este documento conserva el estado de la tercera etapa; parte de sus brechas ahora tiene evidencia adicional y el resultado remoto de Actions ya se pudo consultar.
+
 Fecha: 15/10/2026. Tercera ampliación solicitada por el propietario. Continúa el diagnóstico, incorpora datos del repositorio remoto y prepara la publicación en main. No incluye correcciones de producto.
 
 ## Lo que faltaba y ahora se revisó
