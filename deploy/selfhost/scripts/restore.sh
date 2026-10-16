@@ -2,18 +2,25 @@
 # Restore a backup made by backup.sh.
 #
 #   ./scripts/restore.sh --drill [latest|<backup>]
-#       SAFE practice run: restores the app database into a temporary
-#       database, compares row counts with the live one, then deletes it.
-#       Changes nothing. Do this once a month.
+#       SAFE practice run: restores the app AND Keycloak dumps into temporary
+#       databases (travelmap_drill, keycloak_drill), compares row counts with
+#       the live ones (app tables; Keycloak realm, user_entity, credential),
+#       then deletes them. Changes nothing. Do this once a month.
 #   ./scripts/restore.sh latest            # REPLACE live data with the newest backup
 #   ./scripts/restore.sh 20261007-030000   # ... or a named one (see backup.sh --list)
 #   ./scripts/restore.sh latest --only app        # only the app database
 #   ./scripts/restore.sh latest --only keycloak   # only Keycloak (users, passkeys)
 #   --yes      do not ask for confirmation     --dry-run  only print the plan
+#   --skip-safety-backup   recovery only: do not back up the current (broken)
+#                          data first; the failure message tells you when to use it
 #
-# A real restore takes a safety backup first, stops backend and Keycloak,
-# recreates the databases from the dumps, restores Keycloak's Terraform
-# state, and starts everything again. .env is NOT overwritten: if you are
+# A real restore first copies the chosen backup to BACKUP_DIR/.restore-src-*
+# (so backup rotation can never delete it), takes a safety backup that never
+# rotates, checks every dump with pg_restore -l, then stops backend and
+# Keycloak, recreates the databases from the copy, restores Keycloak's
+# Terraform state, and starts everything again. If a step fails after the
+# databases were dropped, services stay STOPPED and the exact recovery command
+# (restore the safety backup) is printed. .env is NOT overwritten: if you are
 # rebuilding a dead server, copy <backup>/env to .env yourself first.
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/lib/common.sh
@@ -21,14 +28,15 @@ set -euo pipefail
 # shellcheck source=SCRIPTDIR/lib/checks.sh
 . "$(dirname "$0")/lib/checks.sh"
 
-DRILL=0; ONLY=all; ASSUME_YES=0; WHICH=""
+DRILL=0; ONLY=all; ASSUME_YES=0; WHICH=""; SKIP_SAFETY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --drill) DRILL=1; shift ;;
     --only) [ $# -ge 2 ] || die "--only needs app or keycloak"; ONLY="$2"; shift 2 ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --skip-safety-backup) SKIP_SAFETY=1; shift ;;
+    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "unknown option '$1' (see --help)" ;;
     *) WHICH="$1"; shift ;;
   esac
@@ -63,6 +71,23 @@ table_counts() {
      ORDER BY 1"
 }
 
+# Row counts of the Keycloak tables that matter for identity.
+keycloak_counts() {
+  docker exec "$PG" psql -U postgres -d "$1" -tA -F' ' -c \
+    "SELECT 'credential', count(*) FROM credential UNION ALL SELECT 'realm', count(*) FROM realm
+     UNION ALL SELECT 'user_entity', count(*) FROM user_entity ORDER BY 1"
+}
+
+# Every dump we are about to use must be readable BEFORE a database is dropped.
+verify_dumps() { # <dir>
+  local d="$1" f
+  for f in travelmap keycloak; do
+    case "$ONLY:$f" in app:keycloak|keycloak:travelmap) continue ;; esac
+    [ -s "$d/$f.dump" ] || die "$d/$f.dump is missing or empty."
+    docker exec -i "$PG" pg_restore -l < "$d/$f.dump" >/dev/null || die "$d/$f.dump is not readable by pg_restore."
+  done
+}
+
 restore_db() { # <db> <owner> <dump>
   local db="$1" owner="$2" dump="$3"
   psql_pg -d postgres -c "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)"
@@ -72,16 +97,29 @@ restore_db() { # <db> <owner> <dump>
 }
 
 if [ "$DRILL" = 1 ]; then
-  step "Restore drill: $WHICH -> temporary database travelmap_drill"
-  if [ "$DRY_RUN" = 1 ]; then say "[dry-run] would restore into travelmap_drill and compare counts"; exit 0; fi
-  trap 'psql_pg -d postgres -c "DROP DATABASE IF EXISTS travelmap_drill WITH (FORCE)" >/dev/null 2>&1 || true' EXIT
-  restore_db travelmap_drill travelmap "$SRC/travelmap.dump"
-  docker exec -i "$PG" pg_restore -l < "$SRC/keycloak.dump" >/dev/null || die "keycloak.dump unreadable"
-  say "  table          backup  live-now"
-  join <(table_counts travelmap_drill) <(table_counts travelmap) | while read -r t a b; do
-    printf '  %-14s %6s  %6s\n' "$t" "$a" "$b"
-  done
-  ok "Drill passed: the backup restores cleanly (live data untouched). Differences above are changes since $WHICH."
+  step "Restore drill: $WHICH -> temporary databases travelmap_drill, keycloak_drill"
+  if [ "$DRY_RUN" = 1 ]; then say "[dry-run] would restore into travelmap_drill and keycloak_drill and compare counts"; exit 0; fi
+  trap 'psql_pg -d postgres -c "DROP DATABASE IF EXISTS travelmap_drill WITH (FORCE)" >/dev/null 2>&1 || true
+        psql_pg -d postgres -c "DROP DATABASE IF EXISTS keycloak_drill WITH (FORCE)" >/dev/null 2>&1 || true' EXIT
+  if [ "$ONLY" != keycloak ]; then
+    restore_db travelmap_drill travelmap "$SRC/travelmap.dump"
+    say "  app table      backup  live-now"
+    join <(table_counts travelmap_drill) <(table_counts travelmap) | while read -r t a b; do
+      printf '  %-14s %6s  %6s\n' "$t" "$a" "$b"
+    done
+  fi
+  if [ "$ONLY" != app ]; then
+    restore_db keycloak_drill keycloak "$SRC/keycloak.dump"
+    say "  keycloak table backup  live-now"
+    kc_drill="$(keycloak_counts keycloak_drill)"
+    join <(printf '%s\n' "$kc_drill") <(keycloak_counts keycloak) | while read -r t a b; do
+      printf '  %-14s %6s  %6s\n' "$t" "$a" "$b"
+    done
+    [ "$(printf '%s\n' "$kc_drill" | awk '$1=="realm"{print $2}')" -ge 1 ] \
+      || die "keycloak.dump restored but contains no realm: the identity backup is empty."
+  fi
+  ok "Drill passed: the dumps restore cleanly (live data untouched). Differences above are changes since $WHICH."
+  say "  This proves the SQL restores, not that Keycloak boots on it or that logins work; see docs/SELF-HOSTING.md."
   exit 0
 fi
 
@@ -89,7 +127,10 @@ say ""
 warn "This REPLACES the live $( [ "$ONLY" = all ] && echo "app AND Keycloak databases" || echo "$ONLY database") with backup $WHICH."
 say "Anything created after that backup is lost (a safety backup is taken first)."
 if [ "$DRY_RUN" = 1 ]; then
-  say "[dry-run] backup.sh; stop backend keycloak; restore $ONLY; restore terraform state; start; wait ready"
+  say "[dry-run] copy $WHICH to $BACKUP_DIR/.restore-src-<stamp> (name does not match 20*, so rotation cannot delete it; removed on exit);"
+  say "[dry-run] backup.sh --no-rotate (safety backup, deletes nothing); re-check checksums and pg_restore -l of the copy;"
+  say "[dry-run] stop backend keycloak; restore $ONLY from the copy; restore terraform state; start; wait ready"
+  say "[dry-run] if a step fails after the DROP: prints the recovery command for the safety backup"
   exit 0
 fi
 if [ "$ASSUME_YES" != 1 ]; then
@@ -98,25 +139,66 @@ if [ "$ASSUME_YES" != 1 ]; then
   [ "$answer" = RESTORE ] || { say "Cancelled."; exit 1; }
 fi
 
-step "Safety backup of the current data"
-"$SELFHOST_DIR/scripts/backup.sh"
+# Work from a private copy: the safety backup below must never be able to
+# rotate away the backup we are restoring (OPS-02). The name does not match
+# 20*, which is what rotation and --list look at.
+umask 077
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
+COPY="$BACKUP_DIR/.restore-src-$(date -u +%Y%m%d-%H%M%S)-$$"
+STOPPED=0; FINISHED=0; SAFETY=""
+cleanup() {
+  local rc=$?
+  rm -rf "$COPY"
+  if [ "$rc" -ne 0 ] && [ "$FINISHED" != 1 ] && [ "$STOPPED" = 1 ]; then
+    fail "Restore FAILED after services were stopped and databases possibly dropped."
+    fail "Backend and Keycloak are left STOPPED on purpose (starting them on a half-restored database could create fresh empty data)."
+    if [ -n "$SAFETY" ]; then
+      fail "Recover the data as it was before this restore (safety backup $SAFETY):"
+      fail "  $SELFHOST_DIR/scripts/restore.sh $SAFETY --only $ONLY --skip-safety-backup --yes"
+    fi
+    fail "Or retry the same restore after fixing the cause: $SELFHOST_DIR/scripts/restore.sh $WHICH --only $ONLY --skip-safety-backup --yes"
+    fail "(the backup you chose is still in $SRC)"
+  fi
+}
+trap cleanup EXIT
+
+step "Copying backup $WHICH away from rotation"
+cp -a "$SRC" "$COPY"
+(cd "$COPY" && sha256sum --quiet -c SHA256SUMS) || die "The copy does not match its checksums."
+ok "working copy $COPY"
+
+if [ "$SKIP_SAFETY" = 1 ]; then
+  warn "Skipping the safety backup (--skip-safety-backup)."
+else
+  step "Safety backup of the current data (never rotates)"
+  "$SELFHOST_DIR/scripts/backup.sh" --no-rotate
+  SAFETY="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' -printf '%f\n' | sort | tail -n 1)"
+  ok "safety backup: $SAFETY"
+fi
+
+step "Re-checking the backup right before stopping services"
+(cd "$COPY" && sha256sum --quiet -c SHA256SUMS) || die "The working copy changed or is damaged; nothing was touched."
+verify_dumps "$COPY"
+ok "checksums OK, dumps readable"
 
 step "Stopping backend and Keycloak"
+STOPPED=1
 compose stop backend keycloak
 
 if [ "$ONLY" = all ] || [ "$ONLY" = app ]; then
   step "Restoring app database"
-  restore_db travelmap travelmap "$SRC/travelmap.dump"
+  restore_db travelmap travelmap "$COPY/travelmap.dump"
   ok "travelmap restored"
 fi
 if [ "$ONLY" = all ] || [ "$ONLY" = keycloak ]; then
   step "Restoring Keycloak database"
-  restore_db keycloak keycloak "$SRC/keycloak.dump"
+  restore_db keycloak keycloak "$COPY/keycloak.dump"
   ok "keycloak restored"
-  if [ -f "$SRC/terraform.tar.gz" ]; then
+  if [ -f "$COPY/terraform.tar.gz" ]; then
     mkdir -p "$STATE_DIR"
     chmod 700 "$STATE_DIR"
-    tar -C "$STATE_DIR" -xzf "$SRC/terraform.tar.gz"
+    tar -C "$STATE_DIR" -xzf "$COPY/terraform.tar.gz"
     ok "Terraform state restored"
   fi
 fi
@@ -125,4 +207,5 @@ step "Starting services"
 compose up -d backend keycloak
 wait_healthy "$COMPOSE_PROJECT_NAME-keycloak" 300
 wait_backend_ready 120
+FINISHED=1
 ok "Restore complete. Check: ./scripts/status.sh"
