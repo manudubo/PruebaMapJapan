@@ -109,25 +109,6 @@ async function addVirtualAuthenticator(page: Page): Promise<{ cdp: CDPSession; a
   return { cdp, authenticatorId };
 }
 
-/**
- * Turn on the realm's internationalization (es, en), and return the function that puts the previous values back.
- * Keycloak resolves the language of an e-mail from the user's `locale` attribute only when this is on.
- */
-async function enableInternationalization(request: APIRequestContext): Promise<() => Promise<void>> {
-  const headers = { Authorization: `Bearer ${await masterToken(request)}` };
-  const url = `${KEYCLOAK_URL}/admin/realms/${REALM}`;
-  const before = (await (await request.get(url, { headers })).json()) as { internationalizationEnabled?: boolean; supportedLocales?: string[]; defaultLocale?: string };
-  const put = await request.put(url, { headers, data: { internationalizationEnabled: true, supportedLocales: ['es', 'en'], defaultLocale: before.defaultLocale || 'en' } });
-  expect(put.status(), 'enable internationalization').toBe(204);
-  return async () => {
-    const res = await request.put(url, {
-      headers: { Authorization: `Bearer ${await masterToken(request)}` },
-      data: { internationalizationEnabled: before.internationalizationEnabled ?? false, supportedLocales: before.supportedLocales ?? [], defaultLocale: before.defaultLocale ?? '' },
-    });
-    expect(res.status(), 'restore internationalization').toBe(204);
-  };
-}
-
 /** What a security notice must never contain: secrets, tokens, links, or the account's ids. */
 function expectNoSecrets(mail: Mail, userId: string, email: string) {
   for (const part of [mail.Text, mail.HTML, mail.Subject]) {
@@ -143,7 +124,7 @@ function expectNoSecrets(mail: Mail, userId: string, email: string) {
   expect(mail.Text).not.toContain(email);
 }
 
-// One test turns the realm's internationalization on for a while: keep this file serial.
+// The mail tests share Keycloak's mail sink and brute-force counters: keep this file serial.
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Keycloak security notices (real Keycloak + Mailpit)', () => {
@@ -179,10 +160,7 @@ test.describe('Keycloak security notices (real Keycloak + Mailpit)', () => {
   ] as const) {
     test(`a password changed on Keycloak's page (kc_action=UPDATE_PASSWORD) sends exactly one branded mail in ${lang}, with no secret`, async ({ page, request, kcAdmin }) => {
       const email = uniqueEmail(`notice-pw-${lang}`);
-      // Keycloak mails in the user's language only when the realm has internationalization on
-      // (without it every Keycloak mail is English; terraform/keycloak does not turn it on). Turn it on for the
-      // Spanish run, and put it back as found.
-      const restoreRealm = lang === 'es' ? await enableInternationalization(request) : undefined;
+      // The realm has internationalization on (KC-I18N-01), so Keycloak mails in the user's `locale`.
       await kcAdmin.createUser(email, OLD_PASSWORD);
       await kcAdmin.clearRequiredActions(email);
       await kcAdmin.setUserLocale(email, lang);
@@ -216,7 +194,6 @@ test.describe('Keycloak security notices (real Keycloak + Mailpit)', () => {
         expect((await mailsTo(request, email)).map((m) => m.Subject)).toEqual([subject]);
       } finally {
         await kcAdmin.deleteUser(email);
-        await restoreRealm?.();
       }
     });
   }
