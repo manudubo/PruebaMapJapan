@@ -199,6 +199,41 @@ describe('authMiddleware — generic invalid_token (SEC-06)', () => {
   });
 });
 
+describe('authMiddleware — exp boundary and payload shape (IAM-B05)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('exp == now is expired (RFC 7519 4.1.4: now < exp), exp == now + 1 is still valid', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-16T10:00:00.000Z'));
+    const now = Math.floor(Date.now() / 1000);
+    await expectGenericRejection(await call(`Bearer ${await signJwt(key, validClaims({ iat: now - 60, exp: now }))}`));
+    expect(String(warn.mock.calls.at(-1)?.[0])).toContain('expired');
+    expect((await call(`Bearer ${await signJwt(key, validClaims({ iat: now - 60, exp: now + 1 }))}`)).status).toBe(200);
+  });
+
+  it('still expired a millisecond into the exp second, and valid a millisecond before it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const exp = Math.floor(Date.parse('2026-10-16T10:00:00.000Z') / 1000);
+    const token = await signJwt(key, validClaims({ iat: exp - 60, exp }));
+    vi.setSystemTime(exp * 1000 - 1);
+    expect((await call(`Bearer ${token}`)).status).toBe(200);
+    vi.setSystemTime(exp * 1000);
+    await expectGenericRejection(await call(`Bearer ${token}`));
+  });
+
+  it.each([
+    ['null', null],
+    ['a number', 42],
+    ['a string', 'claims'],
+    ['an array', [1, 2]],
+    ['true', true],
+  ])('a correctly signed payload that is %s is rejected as unparseable, not as a crash', async (_n, payload) => {
+    const token = await signJwt(key, payload as unknown as Record<string, unknown>);
+    await expectGenericRejection(await call(`Bearer ${token}`));
+    expect(String(warn.mock.calls.at(-1)?.[0])).toContain('Failed to parse JWT payload');
+  });
+});
+
 describe('authMiddleware — missing/odd Authorization headers', () => {
   it.each([
     ['absent', undefined],
