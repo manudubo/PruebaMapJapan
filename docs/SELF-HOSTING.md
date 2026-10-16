@@ -744,19 +744,41 @@ log or store passwords; codes are single-use, expire after 10 minutes and allow
 
 `backup.sh` writes `backups/<date-time>/` with `travelmap.dump`,
 `keycloak.dump` (users and passkeys), `terraform.tar.gz` (Keycloak state),
-`env` (**your secrets**) and `SHA256SUMS`, and keeps the newest `BACKUP_KEEP`
-(14). Each dump is checked with `pg_restore -l` when it is written.
+`env` (**your secrets**) and `SHA256SUMS`. Each dump is checked with
+`pg_restore -l` when it is written. Afterwards the newest `BACKUP_KEEP` (14)
+backups are kept and older ones deleted; `backup.sh --no-rotate` never deletes.
 
 **Off-site copy** (recommended: a disk failure or theft takes local backups
 too): `sudo apt install rclone`, `rclone config` (e.g. Google Drive, then
 add a *crypt* remote on top so the copy is encrypted, because it contains
 `.env`), then set `BACKUP_RCLONE_REMOTE=gdrive-crypt:travelmap` in `.env`.
+With the remote set, the order is: local backup, off-site copy, **then**
+rotation. If rclone is missing or the copy fails, `backup.sh` exits non-zero (the
+timer shows as failed), keeps the new local backup and deletes nothing, so a
+down remote never shrinks your copies (local backups grow until it works again;
+check `systemctl status travelmap-backup.service`).
 
 **Restore drill (monthly, safe):** `./scripts/restore.sh --drill` restores the
-latest app dump into a temporary database, prints row counts next to the live
-ones, and deletes it.
+latest dumps into temporary databases `travelmap_drill` and `keycloak_drill`,
+prints row counts next to the live ones (app tables; Keycloak `realm`,
+`user_entity`, `credential`), fails if the restored Keycloak has no realm, and
+deletes both databases. It proves the SQL restores, **not** that Keycloak boots on
+that data or that logins and passkeys work: after a real restore, check a login.
 
-**Real restore** (replaces live data; a safety backup is taken first):
+**Real restore** (replaces live data). Order of events, so that a restore can
+never destroy its own source:
+
+1. the chosen backup is copied to `backups/.restore-src-*` (mode 700; the name
+   does not match `20*`, so rotation ignores it; removed when the script ends);
+2. a safety backup of the current data is taken with `--no-rotate`;
+3. checksums of the copy and `pg_restore -l` of every dump are checked again;
+4. only then backend and Keycloak are stopped and the databases replaced.
+
+If a step fails after a database was dropped, the services stay **stopped on
+purpose** and the script prints the exact recovery command, e.g.
+`./scripts/restore.sh <safety-backup> --only all --skip-safety-backup --yes`
+(`--skip-safety-backup` exists for this: the current data is already broken).
+`--dry-run` prints this plan.
 
 ```bash
 ./scripts/backup.sh --list
@@ -764,6 +786,28 @@ ones, and deletes it.
 ./scripts/restore.sh latest --only app      # app data only
 ./scripts/restore.sh latest --only keycloak # users/passkeys only
 ```
+
+### Backups: what is and is not consistent
+
+- **Two dumps are not one snapshot.** `travelmap.dump` and `keycloak.dump` are taken
+  one after the other while the stack runs. Each is consistent on its own; together
+  they can differ by the seconds between them (an e-mail change, a verification, a
+  password reset or a new user in between can appear in one and not the other).
+- **Restore order and partial restores.** Restore both together (`latest`, no
+  `--only`) whenever you can. Restoring only one side after a loss on the other is
+  legitimate but mixes points in time: after `--only keycloak` users may be missing
+  that the app still references by Keycloak `sub`; after `--only app` the app may
+  not know users that Keycloak has. Prefer Keycloak first, then the app, and check
+  that a login and the trip list work.
+- **The app keeps its own `email_verified_at`.** The app does not trust Keycloak for
+  verification state: it stores its own timestamp and syncs attributes from the
+  JWT. Restoring Keycloak alone does not roll that back, and restoring the app
+  alone can un-verify users that Keycloak still considers verified.
+- **RPO.** Data and identity are each as old as the last backup (daily timer: up
+  to ~24 h, plus the seconds between the two dumps). Changes since the last backup
+  are lost on restore; a backup can also resurrect state removed afterwards
+  (deleted users, retired passkeys, changed passwords): after a restore, review
+  recent account changes and revoke sessions if needed.
 
 **New server from scratch:** clone the repo (step 1), copy a backup folder to
 `deploy/selfhost/backups/`, `cp backups/<name>/env .env && chmod 600 .env`,
