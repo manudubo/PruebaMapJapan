@@ -48,6 +48,8 @@ const SELFHOST: RawEnv = {
   TRUSTED_PROXY_HOPS: '2',
   CLIENT_IP_HEADER: 'x-forwarded-for',
   REQUIRE_VERIFIED_EMAIL: 'true',
+  SIGNUP_THROTTLE_LIMIT: '10',
+  SIGNUP_THROTTLE_WINDOW_MIN: '15',
   KEYCLOAK_ADMIN_URL: 'http://keycloak:8080/auth',
   KEYCLOAK_RECOVERY_CLIENT_ID: 'travelmap-recovery',
   KEYCLOAK_RECOVERY_CLIENT_SECRET: 'r'.repeat(32),

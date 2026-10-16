@@ -97,6 +97,22 @@ jobs:
           DOCKER_IMAGE_CACHE_DIR: ${{ runner.temp }}/docker-images
         run: scripts/ci/registration-stack.sh start
 
+      # REG-06: the per-IP sign-up throttle through the production Caddy snippets (forward_auth), the
+      # backend gate and this Keycloak's real registration form. Own backend and Caddy on other ports;
+      # it submits only empty (invalid) forms, so it creates no account. Caddy: the official release,
+      # checked against a pinned hash like Terraform above.
+      - name: Sign-up throttle through the real Caddy config (REG-06)
+        env:
+          CADDY_VERSION: 2.10.2
+          CADDY_SHA256: 5c218bc34c9197369263da7e9317a83acdbd80ef45d94dca5eff76e727c67cdd
+        run: |
+          tgz="$RUNNER_TEMP/caddy.tgz"
+          curl -fsSL -o "$tgz" "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz"
+          echo "${CADDY_SHA256}  ${tgz}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$tgz" -C "$RUNNER_TEMP/bin" caddy
+          CADDY_BIN="$RUNNER_TEMP/bin/caddy" KC_STRIP_AUTH=1 bash deploy/selfhost/tests/signup-throttle.test.sh
+
       - name: Run KC-01 / registration tests (chromium + firefox)
         working-directory: tests
         env:
@@ -112,7 +128,13 @@ jobs:
           set +a
           npx playwright test e2e/idp-flow.spec.ts e2e/idp-config.spec.ts e2e/idp-hardening.spec.ts \
             e2e/idp-registration.spec.ts e2e/idp-reauth.spec.ts e2e/idp-passkey-last.spec.ts \
+            e2e/registration-verify-edge.spec.ts \
             --project=chromium --project=firefox --retries=0 --workers=1
+
+      # The backend's e-mail-code limits (20 requests per hour per IP) live in memory and the specs
+      # above plus the ones below would add up past them: start the next group with a clean budget.
+      - name: Reset the backend's in-memory rate limits
+        run: scripts/ci/registration-stack.sh restart-backend
 
       # After the other recovery specs: it exhausts the backend's per-IP recovery limit on purpose.
       - name: Run registration through the built frontend (chromium)

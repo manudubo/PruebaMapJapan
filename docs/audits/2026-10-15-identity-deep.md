@@ -1,5 +1,7 @@
 # Identidad: segunda revisión del ciclo de vida
 
+Actualización: ID-D01 y el vínculo OTP/dirección ahora tienen [reproducciones con Postgres real](2026-10-15-concurrency-fault-validation.md); las secciones siguientes conservan la naturaleza de evidencia de la revisión inicial. También se añadió [validación de recuperación con Keycloak real](2026-10-16-real-identity-validation.md), con alcance y rama comprobada explícitos.
+
 Fecha: 15/10/2026. Revisión estática especializada, adicional a `2026-10-15-IAM-AUDIT.md`. No cambia producto, realm ni datos. Se aplicó ECC security-review. Este documento separa comportamiento visible en código, inferencias que requieren reproducción y escenarios todavía no ejecutados. No atribuye a esta ampliación las pruebas del primer informe.
 
 ## Qué faltaba realmente

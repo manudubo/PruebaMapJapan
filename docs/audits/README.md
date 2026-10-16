@@ -1,12 +1,13 @@
 # Auditorías de TravelMap
 
-Auditorías del 15/10/2026. Son diagnósticos con evidencia y límites, no una certificación ni una declaración de ausencia de vulnerabilidades.
+Auditorías del 15–16/10/2026. Son diagnósticos con evidencia y límites, no una certificación ni una declaración de ausencia de vulnerabilidades.
 
 ## Lectura sugerida
 
 1. [Auditoría IAM inicial](2026-10-15-IAM-AUDIT.md): prioridades, pruebas, runtime observado y Keycloak.
 2. [Ampliación de identidad, UX, arquitectura y operaciones](2026-10-15-EXTENDED-AUDIT.md): brechas de la primera pasada y riesgos entre componentes.
 3. [Cobertura adicional y estado final](2026-10-15-COVERAGE-AND-STATUS.md): datos/privacidad, integraciones/releases, fidelidad de pruebas y lo que todavía no se validó.
+4. [Validación profunda y cierre de evidencias](2026-10-16-DEEP-VALIDATION.md): stack real, concurrencia, estado de navegador y artefacto. Actualiza la evidencia y los pendientes de las etapas anteriores.
 
 ## Informes por área
 
@@ -22,6 +23,10 @@ Auditorías del 15/10/2026. Son diagnósticos con evidencia y límites, no una c
 | Datos y privacidad | [Persistencia, proyección y ciclo de datos](2026-10-15-data-privacy.md) |
 | Integraciones y releases | [Dependencias externas y compatibilidad](2026-10-15-integrations-releases.md) |
 | Confianza en pruebas | [Mocks, stack real y falsos verdes](2026-10-15-test-assurance.md) |
+| Identidad en stack real | [Recuperación y contexto de autorización residual](2026-10-16-real-identity-validation.md) |
+| Concurrencia y fallos | [Pruebas con PostgreSQL real](2026-10-15-concurrency-fault-validation.md) |
+| Navegador profundo | [Respuestas tardías, espera y offline](2026-10-15-browser-deep-validation.md) |
+| Artefacto y runtime | [Composición, aislamiento y apagado](2026-10-15-runtime-artifact-validation.md) |
 
 ## Fechas y trazabilidad
 
@@ -30,3 +35,5 @@ La primera auditoría y su primera ampliación se realizaron sobre `eb312e5`. An
 Las rutas `/tmp/...` citadas identifican evidencia temporal de ejecución y no forman parte de este repositorio. No deben interpretarse como scripts duraderos que otro clon tendrá disponibles. Se conservan en los informes los comandos, escenarios y resultados relevantes; donde falta un reproductor versionado o stack real se declara ese límite. Las cifras de tests pertenecen a sus ejecuciones descritas y no se suman entre repeticiones como cobertura única.
 
 La publicación de estos documentos no corrige los problemas. Los cierres deben incluir commit de implementación, prueba de regresión y evidencia del entorno aplicable. Los cambios incorporados desde `3997901` no fueron hechos por esta auditoría y su presencia en git no prueba que el servicio desplegado ya los ejecute.
+
+La cuarta etapa se ejecutó sobre `914441c`. Los [probes](probes/) son diagnósticos opt-in: algunos describen intencionalmente defectos observados y no deben incorporarse como pruebas de aceptación que canonizan esos defectos. El caso offline mantiene un resultado fallido sin atribución confirmada a producción. La limpieza del stack de prueba se verificó el 16/10.
