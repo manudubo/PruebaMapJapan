@@ -1,6 +1,18 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { HtmlTagDescriptor } from 'vite';
-import { buildCsp, cspOrigin, cspPlugin, CspConfigError, type CspTarget } from '../build/cspPlugin';
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  buildCsp,
+  cspOrigin,
+  cspPlugin,
+  CspConfigError,
+  inlineHandlers,
+  inlineScriptHashes,
+  inlineScripts,
+  scriptHashSource,
+  type CspTarget,
+} from '../build/cspPlugin';
 
 const STATIC_CONNECT =
   'https://api.allorigins.win https://corsproxy.io https://api.open-meteo.com https://fonts.googleapis.com';
@@ -16,14 +28,14 @@ function directives(csp: string): Record<string, string> {
   );
 }
 
-function runPlugin(env: Record<string, string | undefined>, command: 'build' | 'serve' = 'build') {
+function runPlugin(env: Record<string, string | undefined>, command: 'build' | 'serve' = 'build', html = '<html></html>') {
   const plugin = cspPlugin() as unknown as {
     configResolved: (c: unknown) => void;
-    transformIndexHtml: () => HtmlTagDescriptor[];
+    transformIndexHtml: { handler: (html: string, ctx: { path: string }) => HtmlTagDescriptor[] };
   };
   const warn = vi.fn();
   plugin.configResolved({ command, env, logger: { warn } });
-  return { tags: plugin.transformIndexHtml(), warn };
+  return { tags: plugin.transformIndexHtml.handler(html, { path: '/x.html' }), warn };
 }
 
 describe('buildCsp', () => {
@@ -50,7 +62,7 @@ describe('buildCsp', () => {
     ).toBe(
       [
         "default-src 'none'",
-        "script-src 'self' 'unsafe-inline'",
+        "script-src 'self'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "img-src 'self' data: https://tile.openstreetmap.org",
         `connect-src 'self' https://api.example.com https://auth.example.com ${STATIC_CONNECT}`,
@@ -231,4 +243,52 @@ describe('cspPlugin', () => {
     const { tags } = runPlugin({ VITE_API_URL: 'http://192.168.1.20:8787/api', VITE_KEYCLOAK_URL: 'http://192.168.1.20:8080' }, 'serve');
     expect(String(tags[0]!.attrs!['content'])).toContain("connect-src 'self' http://192.168.1.20:8787 http://192.168.1.20:8080 ");
   });
+});
+
+describe('SESS-AUDIT-05: script-src without unsafe-inline', () => {
+  const cfg = { apiUrl: 'https://api.example.com/api', keycloakUrl: 'https://auth.example.com', target: 'build' as const };
+
+  it('never allows unsafe-inline for scripts, and puts no frame-ancestors in the meta policy', () => {
+    const csp = buildCsp({ ...cfg, scriptHashes: [scriptHashSource('a=1')] });
+    expect(directives(csp)['script-src']).toMatch(/^'self' 'sha256-[A-Za-z0-9+/]+=*'$/);
+    expect(directives(csp)['script-src']).not.toContain('unsafe');
+    expect(csp).not.toContain('frame-ancestors');
+  });
+
+  it('hashes exactly the inline executable scripts, not external, JSON or module-src ones', () => {
+    const html = `<script src="/a.js"></script><script type="module" src="/b.ts"></script>
+      <script type="application/ld+json">{"a":1}</script><script>var x = 1;</script>`;
+    expect(inlineScripts(html)).toEqual(['var x = 1;']);
+    expect(inlineScriptHashes(html)).toEqual([scriptHashSource('var x = 1;')]);
+  });
+
+  it('the plugin emits the page hash in the meta it injects', () => {
+    const { tags } = runPlugin(
+      { VITE_API_URL: 'https://api.example.com/api', VITE_KEYCLOAK_URL: 'https://auth.example.com' },
+      'build',
+      '<head><script>var t=1;</script></head>',
+    );
+    expect(directives(String(tags[0]!.attrs!['content']))['script-src']).toBe(`'self' ${scriptHashSource('var t=1;')}`);
+  });
+
+  it('fails the build on an inline event handler (it cannot be hashed)', () => {
+    const html = `<link rel="stylesheet" href="x.css" media="print" onload="this.media='all'">`;
+    expect(inlineHandlers(html)).toEqual(['onload']);
+    expect(() => runPlugin({ VITE_API_URL: '/api', VITE_KEYCLOAK_URL: '/auth' }, 'build', html)).toThrow(/inline event handler/);
+  });
+
+  it('does not mistake attribute text or comments for handlers', () => {
+    expect(inlineHandlers('<meta content="a onload=b"><!-- <p onclick="x"> --><p data-x=1>onclick=</p>')).toEqual([]);
+  });
+
+  // Guard over the real sources: every HTML entry must be coverable by the policy.
+  it.each(readdirSync(resolve(__dirname, '..')).filter((f) => f.endsWith('.html')))(
+    '%s has no inline event handler and only hashable inline scripts',
+    (file) => {
+      const html = readFileSync(resolve(__dirname, '..', file), 'utf8');
+      expect(inlineHandlers(html)).toEqual([]);
+      for (const body of inlineScripts(html)) expect(body).not.toMatch(/\bimport\s|\bexport\s/);
+      expect(inlineScripts(html).length).toBeLessThanOrEqual(1);
+    },
+  );
 });

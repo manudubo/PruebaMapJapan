@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { mockApi, type ApiCall } from './fixtures/mockApi';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
+import { createHash } from 'node:crypto';
 import { mockTrip } from './fixtures/mockTrip';
 
 // SEC-04 follow-up (20-CSP-FOLLOWUP.md). The build injects a CSP <meta> into every page.
@@ -15,6 +16,8 @@ const API_ORIGIN = new URL(process.env.VITE_API_URL ?? 'http://localhost:8787/ap
 const KEYCLOAK_ORIGIN = new URL(process.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8080').origin;
 
 const CITY_PAGES = ['tokyo', 'nagoya', 'takayama', 'kyoto', 'osaka', 'naoshima', 'hakone', 'tokyo2'];
+const AUTH_PAGES = ['dashboard', 'profile', 'trip', 'trip-edit'];
+const ALL_PAGES = ['index', ...CITY_PAGES, ...AUTH_PAGES, 'recover'];
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -144,5 +147,67 @@ test.describe('Content-Security-Policy is enforced without violations', () => {
     const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
     expect(scope).toMatch(/\/PruebaMapJapan\/$/);
     expect(await probe.violations()).toEqual([]);
+  });
+});
+
+// SESS-AUDIT-05: script-src has no 'unsafe-inline'. The one inline script (theme/font bootstrap)
+// is allowed by hash, computed at build time from the final HTML of each page.
+test.describe('script-src: no unsafe-inline, every inline script covered, injected script blocked', () => {
+  function scriptSrc(csp: string): string {
+    return csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src ')) ?? '';
+  }
+
+  function url(name: string): string {
+    if (name === 'trip') return `trip.html?tripId=${mockTrip.id}`;
+    if (name === 'trip-edit') return `trip-edit.html?tripId=${mockTrip.id}#trip`;
+    return `${name}.html`;
+  }
+
+  for (const name of ALL_PAGES) {
+    test(`${name}.html: built page is covered by its own policy and loads without violations`, async ({ page }) => {
+      const probe = await armPage(page, AUTH_PAGES.includes(name) ? 'in' : 'out');
+      const response = await page.goto(url(name));
+      const html = await response!.text();
+
+      const csp = (/http-equiv="Content-Security-Policy"\s+content="([^"]*)"/.exec(html) ?? [])[1] ?? '';
+      const policy = scriptSrc(csp);
+      expect(policy, 'built page carries a script-src').not.toBe('');
+      expect(policy).not.toContain('unsafe-inline');
+      expect(policy).not.toContain('unsafe-hashes');
+      expect(csp, 'frame-ancestors is ignored in a meta policy').not.toContain('frame-ancestors');
+
+      // Every executable inline script must have its hash in the policy; no inline handlers.
+      const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(
+        (m) => !/\ssrc=/.test(` ${m[1]}`) && !/type="(?!module)[^"]*"/.test(m[1]!),
+      );
+      for (const m of inline) {
+        const hash = `'sha256-${createHash('sha256').update(m[2]!, 'utf8').digest('base64')}'`;
+        expect(policy, 'inline script hash in script-src').toContain(hash);
+      }
+      expect(html.replace(/<script\b[\s\S]*?<\/script>/gi, '')).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
+
+      await page.waitForLoadState('networkidle');
+      // The hashed bootstrap really ran under enforcement: it activates the async web-font stylesheet.
+      await expect(page.locator('link[data-async-css]')).toHaveAttribute('media', 'all');
+      expect(await probe.violations()).toEqual([]);
+    });
+  }
+
+  test('an injected inline script and an inline handler are blocked', async ({ page }) => {
+    const probe = await armPage(page, 'out');
+    await page.goto('tokyo.html');
+    await expect(page.locator('#map.leaflet-container')).toBeVisible();
+    await page.evaluate(() => {
+      const s = document.createElement('script');
+      s.textContent = 'window.__injected = true';
+      document.body.appendChild(s);
+      const d = document.createElement('div');
+      d.innerHTML = '<img src="data:," onerror="window.__injected = true">';
+      document.body.appendChild(d);
+    });
+    await expect
+      .poll(async () => (await probe.violations()).filter((v) => v.startsWith('script-src')).length)
+      .toBeGreaterThanOrEqual(1);
+    expect(await page.evaluate(() => (window as unknown as { __injected?: boolean }).__injected)).toBeUndefined();
   });
 });
