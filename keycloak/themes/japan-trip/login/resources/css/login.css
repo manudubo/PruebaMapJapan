@@ -479,20 +479,6 @@ label.jp-choice { cursor: pointer; }
 .jp-idp-exit::before { content: '\2190'; margin-right: 8px; }
 .jp-idp-exit:hover { color: var(--jp-text); }
 
-/* ---- Language switch (only when the realm enables several locales) ---- */
-.jp-locale { position: absolute; top: 12px; right: 12px; }
-.jp-locale__menu-button { position: relative; }
-.jp-locale__menu-button button {
-  min-height: 36px; padding: 0 10px; background: transparent; border: 1px solid var(--jp-border-strong);
-  border-radius: var(--jp-radius); color: var(--jp-text-secondary); font: inherit; font-size: 13px; cursor: pointer;
-}
-.jp-locale__list {
-  position: absolute; right: 0; z-index: 10; min-width: 140px; margin: 4px 0 0; padding: 4px; list-style: none;
-  background: var(--jp-surface-raised); border: 1px solid var(--jp-border-strong);
-}
-.jp-locale__link { display: flex; align-items: center; min-height: 44px; padding: 0 10px; color: var(--jp-text); }
-.jp-locale__link:hover, .jp-locale__link:focus-visible { background: var(--jp-accent-subtle); text-decoration: none; }
-
 /* ---- Identity providers (none configured today) ---- */
 .jp-social { margin-top: 24px; }
 .jp-social__title { margin: 0 0 12px; font-size: 14px; font-weight: 500; color: var(--jp-text-secondary); }
