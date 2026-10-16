@@ -42,3 +42,28 @@ describe('backend runtime packages are declared as dependencies', () => {
     expect(backend.devDependencies[pkg]).toBeUndefined();
   });
 });
+
+describe('advisory floors in the lockfile (npm audit --omit=dev was clean when set)', () => {
+  const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8')) as {
+    packages: Record<string, { version: string }>;
+  };
+  const atLeast = (v: string, min: string) => {
+    const a = v.split('.').map(Number);
+    const b = min.split('.').map(Number);
+    for (let i = 0; i < 3; i++) if (a[i]! !== b[i]!) return a[i]! > b[i]!;
+    return true;
+  };
+
+  // DOMPurify IN_PLACE advisories (GHSA-55q2-fjhq-7xh7, GHSA-6688-9rhm-gjv2): fixed after 3.4.15.
+  // Hono advisories incl. GHSA-8j4g-w8fx-2239 (CORS ReDoS): fixed after 4.13.6.
+  // @hono/node-server GHSA-frvp-7c67-39w9: fixed in 1.19.15.
+  it.each([
+    ['dompurify', '3.4.16'],
+    ['hono', '4.13.7'],
+    ['@hono/node-server', '1.19.15'],
+  ])('%s resolves to >= %s', (name, min) => {
+    const v = lock.packages[`node_modules/${name}`]?.version;
+    expect(v, name).toBeDefined();
+    expect(atLeast(v!, min), `${name}@${v}`).toBe(true);
+  });
+});
