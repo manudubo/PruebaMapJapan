@@ -247,6 +247,9 @@ test.describe('Keycloak security notices (real Keycloak + Mailpit)', () => {
     await kcAdmin.clearRequiredActions(email);
     try {
       for (let i = 0; i < 3; i++) {
+        // Failures closer than the realm's quick_login_check (1 s) lock the account for a minute, and then the
+        // sign-in page stops asking for the password: space them out so each one is an ordinary failed password.
+        if (i > 0) await new Promise((resolve) => setTimeout(resolve, 1_200));
         await page.goto(authUrl('en'));
         if ((await nextField(page)) === 'username') await submit(page, 'username', email);
         await submit(page, 'password', `wrong-password-${i}`);
