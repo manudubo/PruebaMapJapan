@@ -220,8 +220,9 @@ async function refreshProfile(db: Db, existing: User, claims: UserClaims): Promi
   // IAM-B01: email_verified_at is the proof of ownership of the address it was recorded for. A different
   // address has no proof yet: drop it (unless the token itself says Keycloak verified the new one) and
   // the codes still pending for the old one, so a code mailed to A cannot verify B. A change of letter
-  // case only is the same mailbox and keeps both.
-  const addressChanged = changes.email !== undefined && changes.email.trim().toLowerCase() !== existing.email.trim().toLowerCase();
+  // case only is the same mailbox and keeps both. A legacy row with a blanked address had no proof
+  // and no mailbox to protect: filling it in is not a change.
+  const addressChanged = changes.email !== undefined && existing.email.trim() !== '' && changes.email.trim().toLowerCase() !== existing.email.trim().toLowerCase();
   if (addressChanged) {
     if (claims.email_verified !== true) changes.email_verified_at = null;
     await db.delete(emailOtpCodes).where(eq(emailOtpCodes.user_id, existing.id));

@@ -459,6 +459,11 @@ test.describe('Self-registration (REG-01..07)', () => {
 
         expect((await kcAdmin.getUserSessions(email)).length, 'the phone is signed in before recovery').toBeGreaterThanOrEqual(1);
         const code = await latestCode(request, email, /recovery|recuperaci/i);
+        // The API compares whole seconds (iat < floor(epoch)): a token minted in the very second of the
+        // recovery is not older than it. This local stack answers the whole flow within one second,
+        // a real person never does, so let the clock move on before recovering.
+        const issuedAt = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')).iat as number;
+        await expect.poll(() => Math.floor(Date.now() / 1000), { intervals: [100], message: 'the clock passes the token second' }).toBeGreaterThan(issuedAt);
         const confirm = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: newPassword } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
         // Verified owner: the passkey they enrolled stays next to the new password.
