@@ -32,7 +32,8 @@ describe('GET /api/users/me', () => {
 
   it('never sends the server-side security epoch to the client (RI-01)', async () => {
     await call('GET', '/api/users/me', { sub: 'kc-epoch' });
-    await testPool().query(`UPDATE users SET tokens_valid_after = now() - interval '1 hour' WHERE keycloak_id = 'kc-epoch'`);
+    // The fake token has iat 0: an epoch at 0 is set but does not revoke it.
+    await testPool().query(`UPDATE users SET tokens_valid_after = to_timestamp(0) WHERE keycloak_id = 'kc-epoch'`);
     const res = await call('GET', '/api/users/me', { sub: 'kc-epoch' });
     expect(res.status).toBe(200);
     expect(Object.keys(res.body['data'] as object)).not.toContain('tokens_valid_after');
