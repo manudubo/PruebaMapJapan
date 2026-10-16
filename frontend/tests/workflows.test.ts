@@ -3,7 +3,7 @@
 // deploy-backend configuration gate, executes the step's shell script with
 // every secret combination.
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { spawnSync } from 'child_process';
@@ -82,9 +82,109 @@ describe.each(DEPLOYS)('%s: only same-repo pushes to main deploy (M2)', (file) =
   });
 });
 
+describe('deploy-frontend: build/deploy split and secrets-scan gate (CI-01, CI-02)', () => {
+  const wf = load('deploy-frontend.yml');
+  const needs = (j: string): string[] => [(wf.jobs[j] as unknown as { needs?: string | string[] }).needs ?? []].flat();
+
+  it('has exactly the secrets-scan, build and deploy jobs', () => {
+    expect(Object.keys(wf.jobs).sort()).toEqual(['build', 'deploy', 'secrets-scan']);
+  });
+
+  it('build waits for the scan; deploy waits for both the scan and the build', () => {
+    expect(needs('build')).toContain('secrets-scan');
+    expect(needs('deploy')).toEqual(expect.arrayContaining(['secrets-scan', 'build']));
+  });
+
+  it('build uploads the Pages artifact and never deploys', () => {
+    const uses = wf.jobs['build']!.steps.map((s) => s.uses ?? '');
+    expect(uses.some((u) => u.startsWith('actions/upload-pages-artifact@'))).toBe(true);
+    expect(uses.some((u) => u.startsWith('actions/deploy-pages@'))).toBe(false);
+  });
+
+  it('deploy runs no repository code: no checkout, no run steps', () => {
+    for (const s of wf.jobs['deploy']!.steps) {
+      expect(s.run).toBeUndefined();
+      expect(s.uses ?? '').not.toMatch(/^actions\/(checkout|setup-node)@/);
+    }
+    expect(wf.jobs['deploy']!.steps.some((s) => s.uses?.startsWith('actions/deploy-pages@'))).toBe(true);
+  });
+
+  it('the in-workflow scan is the same pinned, checksum-verified gitleaks as security.yml', () => {
+    const mine = wf.jobs['secrets-scan']!.steps;
+    const theirs = load('security.yml').jobs['gitleaks']!.steps;
+    const install = (steps: Step[]) => steps.find((s) => s.name === 'Install gitleaks')!;
+    expect(install(mine).env).toEqual(install(theirs).env);
+    expect(install(mine).run).toBe(install(theirs).run);
+    const detect = mine.find((s) => (s.run ?? '').includes('gitleaks detect'))!;
+    expect(detect.run).toContain('--source .');
+    expect(detect.run).not.toMatch(/--no-git/);
+    expect(JSON.stringify(wf.jobs['secrets-scan'])).not.toContain('continue-on-error');
+  });
+
+  it('scans the full history of the CI-tested commit', () => {
+    const checkout = wf.jobs['secrets-scan']!.steps.find((s) => s.uses?.startsWith('actions/checkout@'))!;
+    expect(checkout.with?.['ref']).toBe('${{ github.event.workflow_run.head_sha }}');
+    expect(checkout.with?.['fetch-depth']).toBe(0);
+    expect(checkout.with?.['persist-credentials']).toBe(false);
+  });
+
+  it('every checkout in the workflow avoids persisting the token', () => {
+    for (const job of Object.values(wf.jobs)) {
+      for (const s of job.steps.filter((x) => x.uses?.startsWith('actions/checkout@'))) {
+        expect(s.with?.['persist-credentials']).toBe(false);
+      }
+    }
+  });
+});
+
+describe('dependabot configuration (CI-03)', () => {
+  interface Update {
+    'package-ecosystem': string;
+    directory?: string;
+    directories?: string[];
+    schedule: { interval: string };
+    'open-pull-requests-limit'?: number;
+    groups?: Record<string, unknown>;
+  }
+  const cfg = parse(readFileSync(resolve(WF_DIR, '../dependabot.yml'), 'utf8')) as { version: number; updates: Update[] };
+  const dirs = (u: Update) => u.directories ?? [u.directory!];
+  const by = (eco: string) => cfg.updates.find((u) => u['package-ecosystem'] === eco)!;
+
+  it('is version 2 and covers npm, github-actions, docker and docker-compose', () => {
+    expect(cfg.version).toBe(2);
+    expect(cfg.updates.map((u) => u['package-ecosystem']).sort()).toEqual(['docker', 'docker-compose', 'github-actions', 'npm']);
+  });
+
+  it('npm covers the workspace root, frontend, backend and tests', () => {
+    expect(dirs(by('npm'))).toEqual(expect.arrayContaining(['/', '/frontend', '/backend', '/tests']));
+  });
+
+  it('github-actions watches the workflows; docker watches both Keycloak images', () => {
+    expect(dirs(by('github-actions'))).toEqual(['/']);
+    expect(dirs(by('docker'))).toEqual(expect.arrayContaining(['/keycloak', '/deploy/selfhost/keycloak']));
+  });
+
+  it.each(['npm', 'github-actions', 'docker', 'docker-compose'])('%s is weekly, grouped and has a small PR cap', (eco) => {
+    const u = by(eco);
+    expect(u.schedule.interval).toBe('weekly');
+    expect(Object.keys(u.groups ?? {}).length).toBeGreaterThan(0);
+    expect(u['open-pull-requests-limit']).toBeGreaterThan(0);
+    expect(u['open-pull-requests-limit']).toBeLessThanOrEqual(5);
+  });
+
+  it('every configured directory exists in the repository', () => {
+    for (const u of cfg.updates) for (const d of dirs(u)) expect(existsSync(join(resolve(WF_DIR, '../..'), d)), d).toBe(true);
+  });
+
+  it('nothing merges automatically: no auto-merge workflow or dependabot-triggered job', () => {
+    const all = ALL.map((f) => readFileSync(join(WF_DIR, f), 'utf8')).join('\n');
+    expect(all).not.toMatch(/dependabot\/fetch-metadata|gh pr merge|--auto|enable-auto-merge|enablePullRequestAutoMerge/);
+  });
+});
+
 describe('deploy-frontend: demo-only CSP opt-out (N6)', () => {
   it('sets CSP_ALLOW_MISSING_ORIGINS only when both origin secrets are empty', () => {
-    const build = load('deploy-frontend.yml').jobs['build-and-deploy']!.steps.find(
+    const build = load('deploy-frontend.yml').jobs['build']!.steps.find(
       (s) => s.run === 'npm run build --workspace=frontend',
     )!;
     expect(build.env?.['CSP_ALLOW_MISSING_ORIGINS']).toBe(
@@ -113,8 +213,14 @@ describe('least-privilege permissions (N2)', () => {
     expect(load(file).permissions).toEqual({ contents: 'read' });
   });
 
-  it('deploy-frontend has only what Pages needs', () => {
-    expect(load('deploy-frontend.yml').permissions).toEqual({ contents: 'read', pages: 'write', 'id-token': 'write' });
+  it('deploy-frontend: workflow default is read-only; only the deploy job writes Pages/OIDC (CI-01)', () => {
+    const wf = load('deploy-frontend.yml');
+    expect(wf.permissions).toEqual({ contents: 'read' });
+    expect(wf.jobs['build']!.permissions).toEqual({ contents: 'read' });
+    expect(wf.jobs['deploy']!.permissions).toEqual({ pages: 'write', 'id-token': 'write' });
+    for (const [name, job] of Object.entries(wf.jobs)) {
+      if (name !== 'deploy') expect(JSON.stringify(job.permissions ?? {}), name).not.toMatch(/write/);
+    }
   });
 });
 

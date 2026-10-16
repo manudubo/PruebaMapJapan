@@ -427,3 +427,7 @@ Merge hash: `392ec53`. SESS-AUDIT-05: `frontend/vite-plugins/cspPlugin` (hash, n
 
 Merge hash: `00c13a1`. INFRA-KC-UPGRADE-01: image tag 26.6.1 to 26.8.1 in the four Dockerfiles/compose files and `scripts/ci/keycloak-flow.sh`, `keycloak/themes/japan-trip/login/webauthn-register.ftl` (enrolment broke on 26.7+, 17 live specs), `docs/design/KEYCLOAK-UPGRADE.md`, runbook in `docs/SELF-HOSTING.md`. Rehearsed on real distributions: fresh install, H2 and PostgreSQL 16 in-place upgrades with pre-upgrade passkeys, dump restore on 26.6.1. Not verified locally: Docker image build, e-mail flows, STARTTLS, Firefox. Owner authorised the merge on 2026-10-16 conditional on CI being green.
 
+### PR (Phase 44), CI and supply-chain hardening
+
+Merge hash: `<merge hash>`. CI-01/CI-02: `.github/workflows/deploy-frontend.yml` (secrets-scan, build, deploy jobs; `configure-pages` dropped, its outputs were unused). CI-03: `.github/dependabot.yml`. Dependencies: `backend/package.json`, `frontend/package.json`, `package-lock.json`. Tests: `frontend/tests/workflows.test.ts`, `frontend/tests/supply-chain.test.ts`. Not run locally: backend vitest (needs Postgres) and a real Actions deploy; the first deploy after this merge is the real test of the split workflow.
+

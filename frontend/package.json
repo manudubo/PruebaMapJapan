@@ -23,7 +23,7 @@
     "yaml": "^2.9.1"
   },
   "dependencies": {
-    "dompurify": "^3.4.12",
+    "dompurify": "^3.4.17",
     "keycloak-js": "^26.0.0",
     "leaflet": "^1.9.4"
   },
