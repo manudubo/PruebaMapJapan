@@ -82,9 +82,64 @@ describe.each(DEPLOYS)('%s: only same-repo pushes to main deploy (M2)', (file) =
   });
 });
 
+describe('deploy-frontend: build/deploy split and secrets-scan gate (CI-01, CI-02)', () => {
+  const wf = load('deploy-frontend.yml');
+  const needs = (j: string): string[] => [(wf.jobs[j] as unknown as { needs?: string | string[] }).needs ?? []].flat();
+
+  it('has exactly the secrets-scan, build and deploy jobs', () => {
+    expect(Object.keys(wf.jobs).sort()).toEqual(['build', 'deploy', 'secrets-scan']);
+  });
+
+  it('build waits for the scan; deploy waits for both the scan and the build', () => {
+    expect(needs('build')).toContain('secrets-scan');
+    expect(needs('deploy')).toEqual(expect.arrayContaining(['secrets-scan', 'build']));
+  });
+
+  it('build uploads the Pages artifact and never deploys', () => {
+    const uses = wf.jobs['build']!.steps.map((s) => s.uses ?? '');
+    expect(uses.some((u) => u.startsWith('actions/upload-pages-artifact@'))).toBe(true);
+    expect(uses.some((u) => u.startsWith('actions/deploy-pages@'))).toBe(false);
+  });
+
+  it('deploy runs no repository code: no checkout, no run steps', () => {
+    for (const s of wf.jobs['deploy']!.steps) {
+      expect(s.run).toBeUndefined();
+      expect(s.uses ?? '').not.toMatch(/^actions\/(checkout|setup-node)@/);
+    }
+    expect(wf.jobs['deploy']!.steps.some((s) => s.uses?.startsWith('actions/deploy-pages@'))).toBe(true);
+  });
+
+  it('the in-workflow scan is the same pinned, checksum-verified gitleaks as security.yml', () => {
+    const mine = wf.jobs['secrets-scan']!.steps;
+    const theirs = load('security.yml').jobs['gitleaks']!.steps;
+    const install = (steps: Step[]) => steps.find((s) => s.name === 'Install gitleaks')!;
+    expect(install(mine).env).toEqual(install(theirs).env);
+    expect(install(mine).run).toBe(install(theirs).run);
+    const detect = mine.find((s) => (s.run ?? '').includes('gitleaks detect'))!;
+    expect(detect.run).toContain('--source .');
+    expect(detect.run).not.toMatch(/--no-git/);
+    expect(JSON.stringify(wf.jobs['secrets-scan'])).not.toContain('continue-on-error');
+  });
+
+  it('scans the full history of the CI-tested commit', () => {
+    const checkout = wf.jobs['secrets-scan']!.steps.find((s) => s.uses?.startsWith('actions/checkout@'))!;
+    expect(checkout.with?.['ref']).toBe('${{ github.event.workflow_run.head_sha }}');
+    expect(checkout.with?.['fetch-depth']).toBe(0);
+    expect(checkout.with?.['persist-credentials']).toBe(false);
+  });
+
+  it('every checkout in the workflow avoids persisting the token', () => {
+    for (const job of Object.values(wf.jobs)) {
+      for (const s of job.steps.filter((x) => x.uses?.startsWith('actions/checkout@'))) {
+        expect(s.with?.['persist-credentials']).toBe(false);
+      }
+    }
+  });
+});
+
 describe('deploy-frontend: demo-only CSP opt-out (N6)', () => {
   it('sets CSP_ALLOW_MISSING_ORIGINS only when both origin secrets are empty', () => {
-    const build = load('deploy-frontend.yml').jobs['build-and-deploy']!.steps.find(
+    const build = load('deploy-frontend.yml').jobs['build']!.steps.find(
       (s) => s.run === 'npm run build --workspace=frontend',
     )!;
     expect(build.env?.['CSP_ALLOW_MISSING_ORIGINS']).toBe(
@@ -113,8 +168,14 @@ describe('least-privilege permissions (N2)', () => {
     expect(load(file).permissions).toEqual({ contents: 'read' });
   });
 
-  it('deploy-frontend has only what Pages needs', () => {
-    expect(load('deploy-frontend.yml').permissions).toEqual({ contents: 'read', pages: 'write', 'id-token': 'write' });
+  it('deploy-frontend: workflow default is read-only; only the deploy job writes Pages/OIDC (CI-01)', () => {
+    const wf = load('deploy-frontend.yml');
+    expect(wf.permissions).toEqual({ contents: 'read' });
+    expect(wf.jobs['build']!.permissions).toEqual({ contents: 'read' });
+    expect(wf.jobs['deploy']!.permissions).toEqual({ pages: 'write', 'id-token': 'write' });
+    for (const [name, job] of Object.entries(wf.jobs)) {
+      if (name !== 'deploy') expect(JSON.stringify(job.permissions ?? {}), name).not.toMatch(/write/);
+    }
   });
 });
 
