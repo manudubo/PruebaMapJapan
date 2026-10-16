@@ -34,7 +34,7 @@ export const PASSWORD = 'Real-Stack-Pw-1!';
 /** Every address handed out here is deleted from Keycloak by cleanupRealStack(), whatever happened to the test. */
 const createdEmails = new Set<string>();
 export const uniqueEmail = (prefix: string): string => {
-  const email = `${prefix}-${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}@example.test`;
+  const email = `${prefix}-${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}@example.test`.toLowerCase();
   createdEmails.add(email);
   return email;
 };
@@ -315,8 +315,8 @@ export async function kcAdminApi(request: APIRequestContext) {
     async setPassword(userId: string, password: string): Promise<number> {
       return (await call('PUT', `/users/${userId}/reset-password`, { type: 'password', value: password, temporary: false })).status();
     },
-    async credentials(userId: string): Promise<Array<{ id: string; type: string; userLabel?: string }>> {
-      return (await (await call('GET', `/users/${userId}/credentials`)).json()) as Array<{ id: string; type: string; userLabel?: string }>;
+    async credentials(userId: string): Promise<Array<{ id: string; type: string; userLabel?: string; createdDate?: number }>> {
+      return (await (await call('GET', `/users/${userId}/credentials`)).json()) as Array<{ id: string; type: string; userLabel?: string; createdDate?: number }>;
     },
     async deleteCredential(userId: string, credentialId: string): Promise<number> {
       return (await call('DELETE', `/users/${userId}/credentials/${credentialId}`)).status();

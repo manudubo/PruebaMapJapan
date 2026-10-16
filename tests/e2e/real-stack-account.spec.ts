@@ -67,6 +67,8 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       await items.first().locator('[data-passkey-delete]').click();
       await expect(page.locator('#passkey-delete-overlay')).toBeVisible();
       await page.locator('#passkey-delete-confirm').click();
+      // Keycloak's own action page asks once more ("Do you want to delete ...?").
+      await page.getByRole('button', { name: 'Confirm deletion' }).click();
       await page.waitForURL(/\/PruebaMapJapan\/profile\.html/, { timeout: 20_000 });
       await expect(items).toHaveCount(1, { timeout: 20_000 });
       const left = await passkeys();
@@ -84,6 +86,8 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       // hand-made link would, Keycloak runs the action. Pinned: flip it if the realm ever refuses.
       const lastId = left[0]!.id;
       await page.goto(`${OIDC_AUTH}?client_id=japan-trip-frontend&redirect_uri=${encodeURIComponent('http://localhost:5173/PruebaMapJapan/profile.html')}&response_type=code&scope=openid&kc_action=${encodeURIComponent(`delete_credential:${lastId}`)}`);
+      const confirm = page.getByRole('button', { name: 'Confirm deletion' });
+      await confirm.waitFor({ timeout: 10_000 }).then(() => confirm.click(), () => undefined);
       await page.waitForURL(/\/PruebaMapJapan\/profile\.html/, { timeout: 20_000 }).catch(() => {});
       await expect.poll(async () => (await passkeys()).length, { message: 'Keycloak settled on a number of passkeys', timeout: 15_000 }).toBeLessThanOrEqual(1);
       const remaining = (await passkeys()).length;
@@ -130,7 +134,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
         await page.locator('#btn-change-password').click();
         const dialog = page.getByRole('dialog', { name: /password/i });
         await expect(dialog).toBeVisible();
-        const code = await mailedCode(request, email, /./, asked - 2_000);
+        const code = await mailedCode(request, email, /./, asked - 200);
         const fields = {
           code: page.getByLabel('6-digit code'),
           password: page.getByLabel('New password', { exact: true }),
@@ -147,7 +151,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
         await fields.submit.click();
         expect((await refused).status()).toBe(400);
         expect(((await (await refused).json()) as Api).error).toBe('invalid_code');
-        expect((await admin.credentials(userId)).find((c) => c.type === 'password')!.id).toBe(before.id);
+        expect((await admin.credentials(userId)).find((c) => c.type === 'password')!.createdDate).toBe(before.createdDate);
         expect((await admin.sessions(userId)).length, 'a refused code ends nothing').toBe(2);
 
         // The right code: 200, the toast, a new password credential.
@@ -157,7 +161,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
         expect((await accepted).status()).toBe(200);
         await expect(page.getByRole('region', { name: 'Notifications' }).getByText('Password changed.')).toBeVisible();
         const after = (await admin.credentials(userId)).find((c) => c.type === 'password')!;
-        expect(after.id, 'Keycloak holds a new password credential').not.toBe(before.id);
+        expect(after.createdDate!, 'Keycloak replaced the password (same credential, new creation time)').toBeGreaterThan(before.createdDate!);
 
         // This device keeps its session, the other one lost its own.
         await expect.poll(async () => (await admin.sessions(userId)).map((s) => s.id), { message: 'only the session that changed the password is left' }).toEqual([sidA]);
@@ -231,8 +235,8 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
 
       // The mailbox owner recovers the account with a mailed code (the API the recover.html page uses).
       const asked = Date.now();
-      expect((await request.post(`${API_URL}/api/auth/recovery/request`, { data: { email } })).status()).toBe(200);
-      const code = await mailedCode(request, email, /./, asked - 2_000);
+      expect((await request.post(`${API_URL}/api/auth/recovery/request`, { data: { email } })).status()).toBe(202);
+      const code = await mailedCode(request, email, /./, asked - 200);
       const done = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: NEW_PASSWORD } });
       expect(done.status(), await done.text()).toBe(200);
       expect((await admin.credentials(userId)).map((c) => c.type), 'only the new password is left').toEqual(['password']);
@@ -253,8 +257,8 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
   // 5. Audit ID-D01: the e-mail changes in Keycloak, an older token arrives later
   // ------------------------------------------------------------------------
   test('5. e-mail changed in Keycloak (A to B): the app follows with the new token; an older token still valid puts A back (ID-D01), and the new token puts B again', async ({ browser, request, kcAdmin }) => {
-    const emailA = uniqueEmail('rs-mailA');
-    const emailB = uniqueEmail('rs-mailB');
+    const emailA = uniqueEmail('rs-mail-a');
+    const emailB = uniqueEmail('rs-mail-b');
     let one: Awaited<ReturnType<typeof signIn>> | undefined;
     let two: Awaited<ReturnType<typeof signIn>> | undefined;
     try {
@@ -267,7 +271,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       one = await signIn(browser, emailA, PASSWORD);
       expect(await me(one.tokens.access_token)).toBe(emailA);
       expect((await admin.call('PUT', `/users/${userId}`, { email: emailB, emailVerified: true })).status()).toBe(204);
-      two = await signIn(browser, emailA, PASSWORD); // the username is still A; the token now carries B
+      two = await signIn(browser, emailB, PASSWORD); // the username follows the e-mail: the token now carries B
       expect(await me(two.tokens.access_token)).toBe(emailB);
 
       // The first token is still valid for its lifetime: the app trusts whatever claim arrives last.
@@ -288,8 +292,8 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
   // 6. Audit ID-D02: a code mailed to A, confirmed after the address became B
   // ------------------------------------------------------------------------
   test('6. verification code mailed to A, address changed to B before it is used (ID-D02): the code must not verify B', async ({ browser, request, kcAdmin }) => {
-    const emailA = uniqueEmail('rs-otpA');
-    const emailB = uniqueEmail('rs-otpB');
+    const emailA = uniqueEmail('rs-otp-a');
+    const emailB = uniqueEmail('rs-otp-b');
     let one: Awaited<ReturnType<typeof signIn>> | undefined;
     let two: Awaited<ReturnType<typeof signIn>> | undefined;
     try {
@@ -302,11 +306,11 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       const asked = Date.now();
       const sent = await request.post(`${API_URL}/api/auth/email-verify/request`, { headers: auth(one.tokens.access_token) });
       expect(sent.status(), await sent.text()).toBeLessThan(300);
-      const code = await mailedCode(request, emailA, /./, asked - 2_000);
+      const code = await mailedCode(request, emailA, /./, asked - 200);
 
       // The address becomes B (still unverified); a new token carries it. The mailbox of B never saw a code.
       expect((await admin.call('PUT', `/users/${userId}`, { email: emailB, emailVerified: false })).status()).toBe(204);
-      two = await signIn(browser, emailA, PASSWORD);
+      two = await signIn(browser, emailB, PASSWORD);
       expect((await request.get(`${API_URL}/api/trips`, { headers: auth(two.tokens.access_token) })).status()).toBe(403);
       const confirm = await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers: auth(two.tokens.access_token), data: { code } });
       const trips = await request.get(`${API_URL}/api/trips`, { headers: auth(two.tokens.access_token) });

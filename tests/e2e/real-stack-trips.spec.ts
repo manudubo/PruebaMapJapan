@@ -37,8 +37,8 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
   // 1. Another user's data
   // ------------------------------------------------------------------------
   test('1. two real users: B can neither read, change nor delete A\'s trip or its children (404, nothing changes); no token is 401; the lists are separate', async ({ browser, request, kcAdmin }) => {
-    const emailA = uniqueEmail('rs-ownerA');
-    const emailB = uniqueEmail('rs-otherB');
+    const emailA = uniqueEmail('rs-owner-a');
+    const emailB = uniqueEmail('rs-other-b');
     let a: Awaited<ReturnType<typeof signIn>> | undefined;
     let b: Awaited<ReturnType<typeof signIn>> | undefined;
     try {
