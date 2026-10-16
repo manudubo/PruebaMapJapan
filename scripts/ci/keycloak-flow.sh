@@ -5,7 +5,7 @@
 #
 # Usage: scripts/ci/keycloak-flow.sh start|apply|stop
 #
-#   start  Generate random secrets, start quay.io/keycloak/keycloak:26.6.1 (start-dev)
+#   start  Generate random secrets, start quay.io/keycloak/keycloak:26.8.1 (start-dev)
 #          plus Mailpit (the realm's SMTP sink, for registration/recovery mail)
 #          and wait until both answer.
 #   apply  terraform init (lock file read-only) + apply terraform/keycloak against it,
@@ -30,7 +30,7 @@ set -euo pipefail
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-KC_IMAGE="quay.io/keycloak/keycloak:26.6.1"
+KC_IMAGE="quay.io/keycloak/keycloak:26.8.1"
 KC_PORT="${KC_PORT:-8080}"
 KC_MGMT_PORT="${KC_MGMT_PORT:-9000}"
 KC_CONTAINER="${KC_CONTAINER:-kc-flow}"
@@ -82,6 +82,7 @@ cmd_start() {
     --env-file "$KC_WORK/kc.env" \
     -e KC_HTTP_PORT="$KC_PORT" \
     -e KC_HTTP_MANAGEMENT_PORT="$KC_MGMT_PORT" \
+    -e KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS=UPDATE_CREDENTIAL,REMOVE_CREDENTIAL \
     -v "$REPO/keycloak/themes:/opt/keycloak/themes:ro" \
     --health-cmd "bash -c 'exec 3<>/dev/tcp/127.0.0.1/${KC_PORT} && printf \"GET /realms/master HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && head -1 <&3 | grep -q 200'" \
     --health-interval 5s --health-timeout 5s --health-retries 30 \
@@ -154,7 +155,10 @@ cmd_apply() {
     printf 'kc_url = "%s"\nkc_admin_user = "admin"\n' "$KC_URL"
     printf 'kc_admin_pass = "%s"\n' "$(cat "$KC_WORK/admin-pass")"
     printf 'ssl_required = "external"\n'
+    # KC_IMAGE is >= 26.7.0: exercise the non-deprecated passkey setting (discoverable_credential).
+    printf 'webauthn_discoverable_credential = true\n'
     printf 'smtp_host = "127.0.0.1"\nsmtp_port = %s\n' "$MAILPIT_SMTP_PORT"
+    printf 'security_notice_emails = true\n' # KC-EVENTS-01 (listener limited by the -e option above)
     printf 'e2e_test_password = "%s"\n' "$e2e_pw"
     printf 'e2e_session_password = "%s"\n' "$session_pw"
     for v in e2e_otp_password testuser_password new_user_test_password trip_edit_test_user_password; do

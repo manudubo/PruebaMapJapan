@@ -1,7 +1,7 @@
 name: Keycloak flow
 
 # Review S3: run the KC-01 regression tests (tests/e2e/idp-flow.spec.ts) against a real
-# Keycloak 26.6.1 configured by terraform/keycloak, so a change to flows.tf that
+# Keycloak 26.8.1 configured by terraform/keycloak, so a change to flows.tf that
 # reopens the username-only login bypass fails in CI, not only on a laptop.
 #
 # Informational: this is a separate workflow and the deploy workflows only follow
@@ -85,7 +85,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/docker-images
           key: docker-images-${{ runner.os }}-${{ hashFiles('scripts/ci/keycloak-flow.sh', 'scripts/ci/registration-stack.sh') }}
-      - name: Start Keycloak 26.6.1 and Mailpit
+      - name: Start Keycloak 26.8.1 and Mailpit
         env:
           DOCKER_IMAGE_CACHE_DIR: ${{ runner.temp }}/docker-images
         run: scripts/ci/keycloak-flow.sh start
@@ -128,7 +128,8 @@ jobs:
           set +a
           npx playwright test e2e/idp-flow.spec.ts e2e/idp-config.spec.ts e2e/idp-hardening.spec.ts \
             e2e/idp-registration.spec.ts e2e/idp-reauth.spec.ts e2e/idp-passkey-last.spec.ts \
-            e2e/registration-verify-edge.spec.ts \
+            e2e/idp-session-hardening.spec.ts e2e/registration-verify-edge.spec.ts \
+            e2e/idp-security-notices.spec.ts \
             --project=chromium --project=firefox --retries=0 --workers=1
 
       # The backend's e-mail-code limits (20 requests per hour per IP) live in memory and the specs

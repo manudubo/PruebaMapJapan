@@ -1,5 +1,6 @@
 import Keycloak from 'keycloak-js';
 import { createAuthSignals, type AuthSignal, type AuthSignals } from './crossTab';
+import { clearUserStorage } from './clientState';
 
 // ---------------------------------------------------------------------------
 // Configuration — injected via Vite env vars at build time
@@ -857,13 +858,14 @@ export async function forceRefreshToken(): Promise<boolean> {
  * stays signed in: tests/e2e/contract-idp.spec.ts). The default target is a registered post-logout URI (the bare origin is not).
  *
  * Local state: tokens live only in this page's memory and vanish with the navigation; the
- * session hint is dropped now. Other tabs are told once the redirect lands (the marker below),
+ * session hint and the per-account localStorage keys (clientState.ts) are dropped now. Other tabs are told once the redirect lands (the marker below),
  * i.e. after Keycloak really ended the session, so their check cannot race the logout.
  * Nothing else is revoked: keycloak-js does not call the revocation endpoint, and ending the
  * SSO session invalidates the session's refresh tokens at Keycloak.
  */
 export async function logout(redirectUri?: string): Promise<void> {
   setSessionHint(false);
+  clearUserStorage(); // per-account keys (SESS-AUDIT-09): a shared browser keeps nothing about who used it
   putMarker(LOGOUT_PENDING_KEY, '1');
   await keycloak.logout({
     redirectUri: redirectUri ?? appPageUrl('index.html'),

@@ -401,8 +401,29 @@ Merge hash: `eb312e5` (PR #44). Owner request: with several passkeys on one devi
 
 ### PR (Phase 43), session audit
 
-Merge hash: `<merge hash>`. `docs/design/SESSION-AUDIT.md` plus four fixes: `WWW-Authenticate: Bearer` on 401 (`backend/src/middleware/auth.test.ts`), 5 s JWKS timeout and unknown `crit` rejection (two cases in the same file), service worker bypass for requests with `Authorization` (`frontend/tests/sw-authorization-bypass.test.ts`). SESS-AUDIT-01..14 listed in REQUIREMENTS.md. Verified live on a throwaway Keycloak 26.6.1 (PKCE, grants, redirect URIs, cache headers, cookies, refresh reuse, offline_access, revocation, logout); unverified items listed in section 5 of the audit.
+Merge hash: `3997901`. `docs/design/SESSION-AUDIT.md` plus four fixes: `WWW-Authenticate: Bearer` on 401 (`backend/src/middleware/auth.test.ts`), 5 s JWKS timeout and unknown `crit` rejection (two cases in the same file), service worker bypass for requests with `Authorization` (`frontend/tests/sw-authorization-bypass.test.ts`). SESS-AUDIT-01..14 listed in REQUIREMENTS.md. Verified live on a throwaway Keycloak 26.6.1 (PKCE, grants, redirect URIs, cache headers, cookies, refresh reuse, offline_access, revocation, logout); unverified items listed in section 5 of the audit.
 
 ### PR (Phase 43), sign-up throttle and registration gaps
 
-Merge hash: `<merge hash>`. REG-06: `backend/src/routes/signup-gate.ts` (+10 tests), `deploy/selfhost/caddy/snippets.caddy`, `deploy/selfhost/tests/signup-throttle.test.sh` (14 checks with the real Caddy snippets, backend and a real Keycloak form; run in `keycloak-flow.yml` with a SHA-256-pinned Caddy 2.10.2, checked by the lead against the release), `scripts.test.sh` 205/211. REG-07: `tests/e2e/registration-verify-edge.spec.ts` (3/3 locally on chromium against a real stack). `registration-stack.sh` writes `POSTGRES_URL` and has `restart-backend`, run after the first spec group so the 20-codes-per-hour per-IP limit is not exhausted. Owner steps: pull, `deploy.sh`, `./scripts/compose.sh restart proxy` (Caddy reads its snippets at start), optional `.env` limits, two phone checks.
+Merge hash: `c3ed2c4`. REG-06: `backend/src/routes/signup-gate.ts` (+10 tests), `deploy/selfhost/caddy/snippets.caddy`, `deploy/selfhost/tests/signup-throttle.test.sh` (14 checks with the real Caddy snippets, backend and a real Keycloak form; run in `keycloak-flow.yml` with a SHA-256-pinned Caddy 2.10.2, checked by the lead against the release), `scripts.test.sh` 205/211. REG-07: `tests/e2e/registration-verify-edge.spec.ts` (3/3 locally on chromium against a real stack). `registration-stack.sh` writes `POSTGRES_URL` and has `restart-backend`, run after the first spec group so the 20-codes-per-hour per-IP limit is not exhausted. Owner steps: pull, `deploy.sh`, `./scripts/compose.sh restart proxy` (Caddy reads its snippets at start), optional `.env` limits, two phone checks.
+
+### PR (Phase 43), security notices
+
+Merge hash: `cf8733a`. PWD-NOTIFY-01/02, KC-EVENTS-01: `backend/src/auth/security-notice.ts`, `backend/src/email/security-notice.ts`, adversarial `password-change` (44 tests, +9) and `recovery` (82, +5) with a real Postgres 16, `terraform/keycloak/tests/security-notices.tftest.hcl` (terraform test 73), `scripts.test.sh` 217, `tests/e2e/idp-security-notices.spec.ts` on a real Keycloak 26.6.1. Unverified: the spec on Actions with real Mailpit, `terraform apply` of `keycloak_realm_events` against a real realm, Gmail/Outlook rendering, the full backend suite after the merge. Owner steps: pull, rebuild Keycloak (the compose file sets `KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS`) BEFORE `keycloak-apply.sh`, `SECURITY_NOTICE_EMAILS=false` opts out.
+
+### PR (Phase 44), session and IAM fixes round 2
+
+Merge hash: `2c4c64d`. SESS-AUDIT-01 (rotation default on, `e2e/idp-session-hardening.spec.ts`), -02 (no optional scopes, `invalid_scope`), -03 (recovery ends all sessions), -08, -09 (`frontend/src/auth/clientState.ts`), -12, -13, RI-01 (migration 0013 `users.tokens_valid_after`, 401 `token_revoked`), IAM-B01 and IAM-B05. Verified on a fresh Keycloak 26.6.1, real backend and Postgres, chromium; firefox and the CI run are the open evidence.
+
+### PR (Phase 44), restore safety, service worker and widget timeouts
+
+Merge hash: `b9a0793`. OPS-01..04: `restore.sh` no longer depends on backup rotation and fails loudly, `backup.sh`, `deploy/selfhost/tests/scripts.test.sh` (275 checks against a stateful fake docker), `docs/SELF-HOSTING.md`. IR-01/IR-02: `frontend/public/sw.js`, `frontend/tests/sw-lifecycle.test.ts`. IR-05/AQ-03: `frontend/src/modules/boundedFetch.ts`, `geocoder.ts`, `widgets.ts`, `frontend/tests/widgets-timeout.test.ts`. Not run: the restore round trip against real Postgres.
+
+### PR (Phase 44), CSP without unsafe-inline, dialogs, map fallback, password checklist
+
+Merge hash: `392ec53`. SESS-AUDIT-05: `frontend/vite-plugins/cspPlugin` (hash, no inline handlers), `frontend/src/pages/landingHero.ts`, `tests/e2e/csp.spec.ts` (14 pages under enforcement). UX-01: `frontend/src/modules/modalFocus.ts`, `tests/e2e/trip-create-dialog-a11y.spec.ts`. UX-02: `frontend/src/modules/mapLoadError.ts`, `tests/e2e/map-chunk-failure.spec.ts`. AQ-02: `frontend/src/modules/passwordRules.ts`, `frontend/tests/password-policy-contract.test.ts`, case in `tests/e2e/password-change.spec.ts`. The agent's own service worker and widget timeout commits duplicated the restore branch's and were dropped in favour of the already merged versions. E2E ran on mocked Keycloak and API only; webkit not run locally.
+
+### PR (Phase 44), Keycloak 26.8.1 upgrade
+
+Merge hash: `<merge hash>`. INFRA-KC-UPGRADE-01: image tag 26.6.1 to 26.8.1 in the four Dockerfiles/compose files and `scripts/ci/keycloak-flow.sh`, `keycloak/themes/japan-trip/login/webauthn-register.ftl` (enrolment broke on 26.7+, 17 live specs), `docs/design/KEYCLOAK-UPGRADE.md`, runbook in `docs/SELF-HOSTING.md`. Rehearsed on real distributions: fresh install, H2 and PostgreSQL 16 in-place upgrades with pre-upgrade passkeys, dump restore on 26.6.1. Not verified locally: Docker image build, e-mail flows, STARTTLS, Firefox. Owner authorised the merge on 2026-10-16 conditional on CI being green.
+

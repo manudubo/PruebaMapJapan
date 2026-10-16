@@ -135,7 +135,8 @@ public class KcEmailHarness {
     String first = hostile ? PAYLOAD : "Manuel";
     String last = hostile ? PAYLOAD : "Dubovis";
     String newEmail = hostile ? PAYLOAD + "@example.com" : "manuel.nuevo@example.com";
-    String credType = hostile ? PAYLOAD : "passkey";
+    // Keycloak's credential_type detail: "webauthn-passwordless" is a passkey; the event templates word each type differently.
+    String credType = hostile ? PAYLOAD : "webauthn-passwordless";
     String custom = hostile ? PAYLOAD : "Tu cuenta vence pronto. / Your account expires soon.";
     Date when = new Date(1_792_000_000_000L); // fixed so output is reproducible
 
@@ -158,6 +159,13 @@ public class KcEmailHarness {
         {"event-user_disabled_by_permanent_lockout", "eventUserDisabledByPermanentLockoutSubject"}};
     for (String[] e : events) {
       mails.add(new Mail(e[0], e[1], new String[] {}, Map.of("event", new EventBean(when, ip, Map.of("credential_type", credType)))));
+    }
+    // The credential templates (the only ones the realm's e-mail listener sends) branch on credential_type.
+    for (String[] v : new String[][] {
+        {"event-update_credential-password", "eventUpdateCredentialSubject", "password"},
+        {"event-update_credential-other", "eventUpdateCredentialSubject", "recovery-authn-codes"},
+        {"event-remove_credential-other", "eventRemoveCredentialSubject", "recovery-authn-codes"}}) {
+      mails.add(new Mail(v[0], v[1], new String[] {}, Map.of("event", new EventBean(when, ip, Map.of("credential_type", v[2])))));
     }
     Map<String, Object> wf = new HashMap<>();
     wf.put("subjectKey", "accountDisableNotificationSubject");
@@ -187,7 +195,7 @@ public class KcEmailHarness {
         model.put("link", link);
         model.put("linkExpiration", 15);
         model.putAll(m.extra());
-        String templateName = m.name().equals("workflow-notification-custom") ? "workflow-notification" : m.name();
+        String templateName = m.name().replaceFirst("^(workflow-notification|event-update_credential|event-remove_credential)-.+$", "$1");
         for (String kind : new String[] {"html", "text"}) {
           StringWriter w = new StringWriter();
           cfg.getTemplate(kind + "/" + templateName + ".ftl").process(model, w);

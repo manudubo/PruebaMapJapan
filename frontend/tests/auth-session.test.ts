@@ -277,6 +277,27 @@ describe('logout', () => {
     expect(auth.hasSessionHint()).toBe(false);
   });
 
+  it('forgets the per-account localStorage keys (SESS-AUDIT-09) but keeps what is not about an account', async () => {
+    await signedIn();
+    const mine = [
+      'travelmap.passkeyCampaign.kc-user-1',
+      'travelmap.passkeyCampaign.passwordBackup.kc-user-1',
+      'travelmap.emailVerified.kc-user-1',
+      'travelmap.cooldown.email-verify.kc-user-1',
+      'travelmap.passkeyCampaign.someone-else', // another account that used this browser
+    ];
+    const others = ['travelmap.theme', 'travelmap.cooldown.recover-request', 'unrelated'];
+    for (const k of [...mine, ...others]) localStorage.setItem(k, '1');
+    document.cookie = 'pnk_kc-user-1=1; Path=/';
+    await auth.logout();
+    for (const k of mine) expect(localStorage.getItem(k), k).toBeNull();
+    for (const k of others) expect(localStorage.getItem(k), k).toBe('1');
+    // The once-per-device nudge cookie stays on purpose (clientState.ts): removing it would repeat the nudge at every sign-in.
+    expect(document.cookie).toContain('pnk_kc-user-1=1');
+    document.cookie = 'pnk_kc-user-1=; max-age=0; Path=/';
+    for (const k of others) localStorage.removeItem(k);
+  });
+
   it('other tabs are told when the redirect has landed signed out, not before', async () => {
     await signedIn();
     await auth.logout();

@@ -21,9 +21,12 @@
 #     SSO_SESSION_MAX_LIFESPAN, SSO_SESSION_IDLE_REMEMBER_ME, SSO_SESSION_MAX_REMEMBER_ME
 #     (empty = unchanged defaults; see .env.example)
 #   - WEBAUTHN_DISCOVERABLE_CREDENTIAL=true only after upgrading Keycloak to >= 26.7.0
-#   - opt-in refresh-token rotation: REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
+#   - refresh-token rotation (on by default): REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
 #   - PASSWORD_CHANGE_MAX_AUTH_AGE (seconds, default 120): kc_action=UPDATE_PASSWORD asks for a
 #     new sign-in when the last one is older than this (0 = once the sign-in is a second old)
+#   - SECURITY_NOTICE_EMAILS (default true): Keycloak mails the owner when a password or passkey is
+#     changed or removed on Keycloak's own pages (the backend mails about the changes it makes itself);
+#     false removes the realm's `email` event listener. docs/SELF-HOSTING.md "Security notices"
 #   - writes the travelmap-recovery client secret to .env
 #     (KEYCLOAK_RECOVERY_CLIENT_SECRET, never printed) for the backend
 #
@@ -105,10 +108,19 @@ if [ "$remember_me" = true ] && { [ -z "${SSO_SESSION_IDLE_REMEMBER_ME:-}" ] || 
   die "REMEMBER_ME=true needs SSO_SESSION_IDLE_REMEMBER_ME and SSO_SESSION_MAX_REMEMBER_ME in .env (recommended: 720h and 2160h)."
 fi
 
-# --- Refresh-token rotation (opt-in; docs/SELF-HOSTING.md "Keeping people signed in") ----
+# --- Security notices (KC-EVENTS-01; docs/SELF-HOSTING.md "Security notices") ----
+# The compose file starts Keycloak with the e-mail listener limited to credential changes
+# (KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS); this switch only adds or removes the listener.
+security_notice_emails="${SECURITY_NOTICE_EMAILS:-true}"
+case "$security_notice_emails" in
+  true|false) ;;
+  *) die "SECURITY_NOTICE_EMAILS must be true or false (got '$security_notice_emails')." ;;
+esac
+
+# --- Refresh-token rotation (on by default; docs/SELF-HOSTING.md "Keeping people signed in") ----
 [[ -z "${PASSWORD_CHANGE_MAX_AUTH_AGE:-}" || "$PASSWORD_CHANGE_MAX_AUTH_AGE" =~ ^[0-9]{1,4}$ ]] \
   || die "PASSWORD_CHANGE_MAX_AUTH_AGE must be a whole number of seconds (0 = ask once the sign-in is a second old, default 120). Got '$PASSWORD_CHANGE_MAX_AUTH_AGE'."
-revoke_refresh_token="${REVOKE_REFRESH_TOKEN:-false}"
+revoke_refresh_token="${REVOKE_REFRESH_TOKEN:-true}"
 case "$revoke_refresh_token" in
   true|false) ;;
   *) die "REVOKE_REFRESH_TOKEN must be true or false (got '$revoke_refresh_token')." ;;
@@ -214,6 +226,8 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   [ -z "${PASSWORD_CHANGE_MAX_AUTH_AGE:-}" ] || printf '  "password_change_max_auth_age": %s,\n' "$PASSWORD_CHANGE_MAX_AUTH_AGE"
   printf '  "webauthn_discoverable_credential": %s,\n' "$discoverable_credential"
   printf '  "revoke_refresh_token": %s,\n' "$revoke_refresh_token"
+  printf '  "security_notice_emails": %s,\n' "$security_notice_emails"
+  printf '  "security_notice_emails": %s,\n' "$security_notice_emails"
   [ -z "${REFRESH_TOKEN_MAX_REUSE:-}" ] || printf '  "refresh_token_max_reuse": %s,\n' "$REFRESH_TOKEN_MAX_REUSE"
   printf '  "recaptcha_site_key": %s\n' "$(json_str "$recaptcha_site_key")"
   printf '}\n'

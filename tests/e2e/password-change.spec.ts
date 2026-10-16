@@ -160,6 +160,17 @@ for (const [name, viewport] of [
       await expect(page.locator('[data-rule="length"]')).toHaveAttribute('data-state', 'met');
     });
 
+    test('AQ-02: spaces-only and e-mail-containing passwords are not shown as acceptable (the server rejects them)', async ({ page }) => {
+      const calls = await openProfile(page);
+      await page.locator('#btn-change-password').click();
+      await fill(page, CODE, ' '.repeat(12), ' '.repeat(12));
+      await expect(page.locator('[data-rule="length"]')).toHaveAttribute('data-state', 'met');
+      await expect(page.locator('[data-rule="characters"]')).toHaveAttribute('data-state', 'unmet');
+      await fields(page).submit.click();
+      await expect(fields(page).error).toHaveText("Your password doesn't meet the requirements yet.");
+      expect(calls.filter((c) => c.path === '/auth/password-change/confirm')).toHaveLength(0);
+    });
+
     test('Escape and Cancel close it without calling confirm; Tab stays inside; focus returns', async ({ page }) => {
       const calls = await openProfile(page);
       const button = page.locator('#btn-change-password');

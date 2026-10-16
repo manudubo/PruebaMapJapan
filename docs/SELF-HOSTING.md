@@ -658,19 +658,22 @@ The login theme (`keycloak/themes/japan-trip/login/login.ftl` and
 `login-username.ftl`) already renders the checkbox whenever the realm has
 `rememberMe` enabled, so no frontend or theme change is needed.
 
-### Refresh-token rotation (optional hardening)
+### Refresh-token rotation (on by default)
 
-By default an old refresh token keeps working until the session ends, so a copy
-that leaked from a device would too. With rotation on, every refresh hands out a
-new refresh token and revokes the previous one; presenting a revoked token ends
-the whole session (RFC 9700 section 4.14). Nothing changes until you set this in
-`.env` and run `./scripts/keycloak-apply.sh`:
+Without rotation an old refresh token keeps working until the session ends, so a
+copy that leaked from a device would too. With rotation (the default), every
+refresh hands out a new refresh token and revokes the previous one; presenting a
+revoked token ends the whole session (RFC 9700 section 4.14). A realm created
+before this default keeps its old setting until you run
+`./scripts/keycloak-apply.sh` again; to opt out, set `REVOKE_REFRESH_TOKEN=false`
+in `.env` and run it:
 
 | `.env` | Meaning | Default |
 |---|---|---|
-| `REVOKE_REFRESH_TOKEN` | `true` rotates refresh tokens | `false` |
+| `REVOKE_REFRESH_TOKEN` | `true` rotates refresh tokens, `false` keeps the old non-rotating tokens | `true` |
 | `PASSWORD_CHANGE_MAX_AUTH_AGE` | Seconds since the last sign-in during which Keycloak's own password page opens without asking to sign in again (`0` = ask again once the sign-in is more than a second old) | `120` |
 | `REFRESH_TOKEN_MAX_REUSE` | `0` to `3`: how often a used token is still accepted (empty = `1` while rotating) | empty |
+| `SECURITY_NOTICE_EMAILS` | `true` mails the account when its password or a passkey is changed or removed on Keycloak's own pages (the backend already mails about the changes it makes itself); `false` removes the realm's e-mail event listener | `true` |
 
 The app is safe with it: each browser tab does its own sign-in and keeps its
 tokens in memory (tabs never share one), and the sign-in library sends one
@@ -681,22 +684,59 @@ default of `1` tolerates exactly one such retry; use `0` only if you accept
 occasional sign-ins for the stricter setting. It is an in-place change to the
 realm (the apply script still refuses to destroy anything); people who are
 signed in stay signed in, and the first refresh after the change starts the
-rotation. Recommended:
+rotation.
+
+### Upgrading Keycloak (runbook)
+
+Research, risks and what was tested live: `docs/design/KEYCLOAK-UPGRADE.md`. The kit's
+image is built from `deploy/selfhost/keycloak/Dockerfile` (`ARG KC_IMAGE`, a version tag,
+not a digest); `git pull` brings the new tag, `deploy.sh` rebuilds it.
+
+**A newer Keycloak migrates the database schema on first start. That is not reversible:
+starting the old image on a migrated database is not a rollback.** The only way back is
+to restore the database dump taken before the upgrade, together with the old image.
+
+1. **Pre-checks.** `./scripts/status.sh` is green; disk has room for two dumps; pick a
+   quiet moment (Keycloak is down for about a minute while it migrates). Write down the
+   current commit (`git rev-parse HEAD`); it pins the running Keycloak version in
+   `deploy/selfhost/keycloak/Dockerfile`.
+2. **Backup (mandatory).** `./scripts/backup.sh`. It writes `keycloak.dump` (users,
+   passkeys, sessions config; `pg_dump -Fc` of the `keycloak` database), `terraform.tar.gz`,
+   `env` and checks each dump with `pg_restore -l`. Check the line `Backup complete:
+   backups/<stamp>` and keep that stamp. The realm itself is rebuilt from
+   `terraform/keycloak`; the dump is what holds users, passkeys and sessions.
+3. **Pull.** `git pull --ff-only` (or `./scripts/update.sh`, which runs backup, pull, deploy
+   in this order and shows pending Keycloak changes).
+4. **Deploy.** `./scripts/deploy.sh`. It rebuilds the Keycloak image, restarts it and runs
+   the schema migration; watch `./scripts/compose.sh logs -f --tail=100 keycloak` for
+   `Migrating older model to 26.8.0` and `Keycloak 26.8.1 ... started`.
+5. **Apply.** `./scripts/keycloak-apply.sh` (expect "No changes", or only the passkey
+   setting described below).
+6. **Verify.** `./scripts/status.sh`; sign in with password and with a passkey (an account
+   enrolled before the upgrade, no username typed on the username page); sign in with
+   Remember me ticked (if enabled); wait for a token refresh (or reload after the access
+   token lifetime) and check you stay signed in (refresh rotation); change the password
+   from the app (e-mail code, then the new password works); register a passkey; request a
+   recovery or verification e-mail (`./scripts/mail-test.sh you@example.com`).
+7. **Optional, after step 6 is green: discoverable credential.** Set
+   `WEBAUTHN_DISCOVERABLE_CREDENTIAL=true` in `.env`, run `./scripts/keycloak-apply.sh`;
+   an in-place realm update, existing passkeys keep working (tested). Leaving it `false`
+   is also safe on 26.8.1 (the deprecated name still works; Terraform only prints a
+   deprecation warning).
+
+**Roll back** (any time after step 4, also if step 6 fails). The old image must never
+start on the migrated database, so rebuild it first and restore the dump before it runs:
 
 ```bash
-REVOKE_REFRESH_TOKEN=true
+git checkout <commit from step 1>
+./scripts/compose.sh stop keycloak backend
+./scripts/compose.sh build keycloak           # the old image, not started yet
+./scripts/restore.sh <stamp> --only keycloak  # restores keycloak.dump, then starts it
+./scripts/keycloak-apply.sh                   # expect "No changes"
 ```
 
-### Passkey setting after a Keycloak upgrade
-
-Passkeys are registered as discoverable ones. The Terraform provider now names
-that setting `discoverable_credential` and marks the old `require_resident_key`
-deprecated, but a Keycloak older than **26.7.0** (the pinned image is 26.6.1)
-rejects the new name. So the kit keeps the old name for now
-(`WEBAUTHN_DISCOVERABLE_CREDENTIAL=false`, the default; the meaning is identical
-and no passkey is affected). After you upgrade the image in `keycloak/Dockerfile`
-to 26.7.0 or later, set `WEBAUTHN_DISCOVERABLE_CREDENTIAL=true` in `.env` and run
-`./scripts/keycloak-apply.sh`; it is an in-place realm update.
+Everything created in Keycloak after the backup (sign-ups, passkeys, password changes) is
+lost; the app database is untouched with `--only keycloak`. Then repeat step 6 on the old version.
 
 ---
 
@@ -744,19 +784,41 @@ log or store passwords; codes are single-use, expire after 10 minutes and allow
 
 `backup.sh` writes `backups/<date-time>/` with `travelmap.dump`,
 `keycloak.dump` (users and passkeys), `terraform.tar.gz` (Keycloak state),
-`env` (**your secrets**) and `SHA256SUMS`, and keeps the newest `BACKUP_KEEP`
-(14). Each dump is checked with `pg_restore -l` when it is written.
+`env` (**your secrets**) and `SHA256SUMS`. Each dump is checked with
+`pg_restore -l` when it is written. Afterwards the newest `BACKUP_KEEP` (14)
+backups are kept and older ones deleted; `backup.sh --no-rotate` never deletes.
 
 **Off-site copy** (recommended: a disk failure or theft takes local backups
 too): `sudo apt install rclone`, `rclone config` (e.g. Google Drive, then
 add a *crypt* remote on top so the copy is encrypted, because it contains
 `.env`), then set `BACKUP_RCLONE_REMOTE=gdrive-crypt:travelmap` in `.env`.
+With the remote set, the order is: local backup, off-site copy, **then**
+rotation. If rclone is missing or the copy fails, `backup.sh` exits non-zero (the
+timer shows as failed), keeps the new local backup and deletes nothing, so a
+down remote never shrinks your copies (local backups grow until it works again;
+check `systemctl status travelmap-backup.service`).
 
 **Restore drill (monthly, safe):** `./scripts/restore.sh --drill` restores the
-latest app dump into a temporary database, prints row counts next to the live
-ones, and deletes it.
+latest dumps into temporary databases `travelmap_drill` and `keycloak_drill`,
+prints row counts next to the live ones (app tables; Keycloak `realm`,
+`user_entity`, `credential`), fails if the restored Keycloak has no realm, and
+deletes both databases. It proves the SQL restores, **not** that Keycloak boots on
+that data or that logins and passkeys work: after a real restore, check a login.
 
-**Real restore** (replaces live data; a safety backup is taken first):
+**Real restore** (replaces live data). Order of events, so that a restore can
+never destroy its own source:
+
+1. the chosen backup is copied to `backups/.restore-src-*` (mode 700; the name
+   does not match `20*`, so rotation ignores it; removed when the script ends);
+2. a safety backup of the current data is taken with `--no-rotate`;
+3. checksums of the copy and `pg_restore -l` of every dump are checked again;
+4. only then backend and Keycloak are stopped and the databases replaced.
+
+If a step fails after a database was dropped, the services stay **stopped on
+purpose** and the script prints the exact recovery command, e.g.
+`./scripts/restore.sh <safety-backup> --only all --skip-safety-backup --yes`
+(`--skip-safety-backup` exists for this: the current data is already broken).
+`--dry-run` prints this plan.
 
 ```bash
 ./scripts/backup.sh --list
@@ -764,6 +826,28 @@ ones, and deletes it.
 ./scripts/restore.sh latest --only app      # app data only
 ./scripts/restore.sh latest --only keycloak # users/passkeys only
 ```
+
+### Backups: what is and is not consistent
+
+- **Two dumps are not one snapshot.** `travelmap.dump` and `keycloak.dump` are taken
+  one after the other while the stack runs. Each is consistent on its own; together
+  they can differ by the seconds between them (an e-mail change, a verification, a
+  password reset or a new user in between can appear in one and not the other).
+- **Restore order and partial restores.** Restore both together (`latest`, no
+  `--only`) whenever you can. Restoring only one side after a loss on the other is
+  legitimate but mixes points in time: after `--only keycloak` users may be missing
+  that the app still references by Keycloak `sub`; after `--only app` the app may
+  not know users that Keycloak has. Prefer Keycloak first, then the app, and check
+  that a login and the trip list work.
+- **The app keeps its own `email_verified_at`.** The app does not trust Keycloak for
+  verification state: it stores its own timestamp and syncs attributes from the
+  JWT. Restoring Keycloak alone does not roll that back, and restoring the app
+  alone can un-verify users that Keycloak still considers verified.
+- **RPO.** Data and identity are each as old as the last backup (daily timer: up
+  to ~24 h, plus the seconds between the two dumps). Changes since the last backup
+  are lost on restore; a backup can also resurrect state removed afterwards
+  (deleted users, retired passkeys, changed passwords): after a restore, review
+  recent account changes and revoke sessions if needed.
 
 **New server from scratch:** clone the repo (step 1), copy a backup folder to
 `deploy/selfhost/backups/`, `cp backups/<name>/env .env && chmod 600 .env`,

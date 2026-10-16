@@ -361,9 +361,9 @@ variable "sso_session_max_lifespan_remember_me" {
 
 # ---------------------------------------------------------------------------
 # Refresh-token rotation (docs/design/SESSION-MANAGEMENT.md gap G6, RFC 9700 4.14).
-# Off by default = the previous behaviour (an old refresh token stays usable until
-# the session ends). On: every refresh issues a new refresh token and the old one
-# is revoked; presenting a revoked one kills the whole session chain.
+# On by default (SESS-AUDIT-01, RFC 9700 2.2.2): every refresh issues a new refresh token
+# and the old one is revoked; presenting a revoked one kills the whole session chain.
+# false = the previous behaviour (an old refresh token stays usable until the session ends).
 # The app is safe with it (each tab does its own code exchange and keeps its tokens
 # in memory; keycloak-js queues concurrent updateToken calls into ONE request). The
 # one real risk is a refresh whose response is lost on a flaky network: the retry
@@ -374,7 +374,7 @@ variable "sso_session_max_lifespan_remember_me" {
 variable "revoke_refresh_token" {
   description = "Rotate refresh tokens: each refresh revokes the previous refresh token (RFC 9700 4.14)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "refresh_token_max_reuse" {
@@ -413,5 +413,42 @@ variable "password_change_max_auth_age" {
   validation {
     condition     = var.password_change_max_auth_age >= 0 && var.password_change_max_auth_age <= 3600 && floor(var.password_change_max_auth_age) == var.password_change_max_auth_age
     error_message = "password_change_max_auth_age must be a whole number of seconds from 0 to 3600."
+  }
+}
+
+# KC-EVENTS-01: Keycloak's own security notices. Password changes made on Keycloak's pages
+# (kc_action=UPDATE_PASSWORD, "forgot password"), and passkeys added or removed, do not go through
+# the backend, so the backend cannot mail about them (it mails about the changes IT makes, and
+# those raise no Keycloak user event: see docs/design/EMAIL-TEMPLATES.md "Security notices").
+# Turning this on adds Keycloak's `email` event listener to the realm. Two things are NOT in
+# Terraform and must be in place first, or the listener also mails about sign-in failures:
+#   - Keycloak started with  spi-events-listener--email--include-events=UPDATE_CREDENTIAL,REMOVE_CREDENTIAL
+#     (env KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS; deploy/selfhost/docker-compose.prod.yml and
+#     scripts/ci/keycloak-flow.sh set it). The realm's own "enabled event types" does not filter listeners.
+#   - an SMTP server (smtp_host), as for every other Keycloak e-mail.
+# Default false for a Keycloak this module does not start; deploy/selfhost turns it on (SECURITY_NOTICE_EMAILS).
+variable "security_notice_emails" {
+  description = "Add Keycloak's `email` event listener: mail the owner when a password/passkey is changed or removed on Keycloak's own pages"
+  type        = bool
+  default     = false
+}
+
+# KC-EVENTS-01 / audit: optionally STORE credential-change events (UPDATE_CREDENTIAL, REMOVE_CREDENTIAL only: no
+# sign-in events, no admin events) so a credential change can be audited later. Stored rows hold user id, IP and
+# credential type, never a secret; they expire after credential_events_retention_days.
+variable "store_credential_events" {
+  description = "Store credential-change user events (default false: nothing stored)"
+  type        = bool
+  default     = false
+}
+
+variable "credential_events_retention_days" {
+  description = "Days stored credential events are kept"
+  type        = number
+  default     = 90
+
+  validation {
+    condition     = var.credential_events_retention_days >= 1 && var.credential_events_retention_days <= 365 && floor(var.credential_events_retention_days) == var.credential_events_retention_days
+    error_message = "credential_events_retention_days must be a whole number of days from 1 to 365."
   }
 }

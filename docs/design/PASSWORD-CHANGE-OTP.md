@@ -62,6 +62,10 @@ same live rules as recover.html, resend with a persisted cooldown, specific erro
 locked, rate limited, weak), a success toast. `role="dialog"`, focus moves into it and returns to the
 trigger, `aria-live` for errors and rules, Escape closes (not while saving).
 
+## Notice after the change (PWD-NOTIFY-01)
+
+A successful confirm also mails the account (background, never failing the change; ids-only audit lines `password_change.notice_sent` / `.notice_failed`): what happened, when, approximate origin, that the other sessions were ended, and how to recover the account if it was not them. Design, limits and the Keycloak-side counterpart: docs/design/EMAIL-TEMPLATES.md "Security notices".
+
 ## Residual bypass: Keycloak `kc_action=UPDATE_PASSWORD`
 
 Investigated against Keycloak 26.6.1 (the deployed version):
@@ -91,6 +95,14 @@ persistence (a password the thief knows), not a new capability against the data 
 reads and edits everything). It is not reachable by someone without a session, and account recovery
 (e-mail code) is unchanged. Net: the OTP removes the accidental and the UI-driven path; the residual is
 documented, medium-low, and tracked as `PWD-OTP-02` (custom required action or equivalent).
+
+Sessions after a password event: the signed-in change ends the user's OTHER sessions (it keeps the token's
+`sid`). Account **recovery** ends ALL sessions of the account, verified or not (SESS-AUDIT-03), and also sets the
+per-user security epoch `users.tokens_valid_after`, so access tokens issued before the recovery are refused by the
+API for their remaining life (RI-01: otherwise a squatter's pre-recovery token would inherit the verification the
+recovery grants). The 5-minute stateless-token window stays accepted for logout and for the signed-in change
+(the caller's own session continues); it is not accepted across a recovery. The epoch column is available to any
+future event that must cut off already-issued tokens.
 
 Still using `UPDATE_PASSWORD` on purpose: `dashboard.ts` (forced first password right after a login
 OTP on a device without WebAuthn) and `passkeyCampaign.ts` (onboarding on such a device). Both come

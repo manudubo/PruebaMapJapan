@@ -7,6 +7,7 @@
  *   DIR/keycloak/NAME.LANG.html|txt   every Keycloak e-mail (keycloak/themes/japan-trip/email)
  *   DIR/keycloak-hostile/...          same, every user-controlled value replaced by an XSS payload
  *   DIR/backend/otp-PURPOSE.LANG.html|txt|json   the backend OTP e-mail (backend/src/email)
+ *   DIR/backend/security-notice-KIND.LANG.html|txt  the "your password was changed" notice (change, recovery)
  *   DIR/index.html                    all of it, with subjects, and the screenshots when --shots
  *   DIR/shots/NAME.LANG.SCHEME.WIDTH.png   light/dark at 375 and 600 px (--shots, Chromium)
  *
@@ -68,7 +69,7 @@ export async function renderKeycloak({ out, hostile = false }) {
   return JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
 }
 
-/** Renders the backend OTP e-mail (3 purposes x es/en). */
+/** Renders the backend e-mails: the OTP e-mail (3 purposes) and the password-changed notice (2 kinds), x es/en. */
 export async function renderBackend({ out }) {
   const { build } = await import('esbuild');
   const bundle = path.join(os.tmpdir(), `japan-trip-otp-message-${process.pid}.mjs`);
@@ -82,6 +83,18 @@ export async function renderBackend({ out }) {
   });
   const { buildOtpMessage } = await import(pathToFileURL(bundle).href);
   fs.rmSync(bundle, { force: true });
+  // PWD-NOTIFY-01: the "your password was changed" notice (change with origin + sessions, recovery).
+  const noticeBundle = path.join(os.tmpdir(), `japan-trip-security-notice-${process.pid}.mjs`);
+  await build({
+    entryPoints: [path.join(ROOT, 'backend/src/email/security-notice.ts')],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    outfile: noticeBundle,
+    logLevel: 'silent',
+  });
+  const { buildPasswordChangedMessage } = await import(pathToFileURL(noticeBundle).href);
+  fs.rmSync(noticeBundle, { force: true });
   const dir = path.join(out, 'backend');
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
@@ -90,6 +103,17 @@ export async function renderBackend({ out }) {
     for (const purpose of ['login', 'email_verify', 'recovery']) {
       const m = buildOtpMessage(purpose, '482916', lang, 10);
       const name = `otp-${purpose}`;
+      fs.writeFileSync(path.join(dir, `${name}.${lang}.html`), m.html);
+      fs.writeFileSync(path.join(dir, `${name}.${lang}.txt`), m.text);
+      index.push({ name, lang, subject: m.subject });
+    }
+    const at = new Date('2026-10-15T14:03:12Z'); // fixed so output is reproducible
+    const recoverUrl = 'https://manudubo.github.io/PruebaMapJapan/recover.html';
+    for (const [name, input] of [
+      ['security-notice-change', { kind: 'change', network: '203.0.x.x', device: 'Firefox (Linux)', sessions: 'ended' }],
+      ['security-notice-recovery', { kind: 'recovery', sessions: 'not_applicable' }],
+    ]) {
+      const m = buildPasswordChangedMessage({ ...input, lang, at, recoverUrl });
       fs.writeFileSync(path.join(dir, `${name}.${lang}.html`), m.html);
       fs.writeFileSync(path.join(dir, `${name}.${lang}.txt`), m.text);
       index.push({ name, lang, subject: m.subject });

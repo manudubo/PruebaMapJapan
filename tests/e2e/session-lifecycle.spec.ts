@@ -135,6 +135,38 @@ test.describe('@qa-noauth a session that ends while the page is open', () => {
   });
 });
 
+test.describe('@qa-noauth signing out forgets the per-account browser state (SESS-AUDIT-09)', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('the account keys in localStorage are gone after the redirect lands; the theme and the once-per-device nudge cookie stay', async ({ page, context }) => {
+    const idp = await mockSessionIdp(context, { alive: true, webkitNeedsServer: true });
+    await prepare(page);
+    await page.goto('dashboard.html');
+    await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+
+    const keys = [
+      'travelmap.passkeyCampaign.session-user-1',
+      'travelmap.passkeyCampaign.passwordBackup.session-user-1',
+      'travelmap.emailVerified.session-user-1',
+      'travelmap.cooldown.email-verify.session-user-1',
+    ];
+    await page.evaluate((ks) => {
+      for (const k of ks) localStorage.setItem(k, '1');
+      localStorage.setItem('theme', 'dark');
+    }, keys);
+
+    await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
+    await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
+    expect(idp.alive).toBe(false);
+
+    const left = await page.evaluate((ks) => ks.filter((k) => localStorage.getItem(k) !== null), keys);
+    expect(left, 'account keys left in localStorage').toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('dark');
+    // Kept on purpose (src/auth/clientState.ts): removing it would repeat the passkey nudge at every sign-in.
+    expect((await context.cookies()).map((c) => c.name)).toContain('pnk_session-user-1');
+  });
+});
+
 for (const transport of ['BroadcastChannel', 'localStorage'] as const) {
   test.describe(`@qa-noauth sign-out and sign-in in another tab (${transport})`, () => {
     test.use({ storageState: { cookies: [], origins: [] } });

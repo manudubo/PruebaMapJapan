@@ -25,7 +25,8 @@ Keycloak 26.6.1 ships 17 e-mail templates; all are customised (html + text, es +
 | `executeActions` | admin "send required actions" | yes |
 | `email-verification`, `email-verification-with-code` | realm `verify_email` / `VERIFY_EMAIL` action | not by default: `verify_email=false`, the backend verifies with its own code (REG-02) |
 | `email-test` | Realm settings, Email, Test connection | yes (admin) |
-| `event-update_password`, `event-update_credential`, `event-remove_credential`, `event-update_totp`, `event-remove_totp`, `event-login_error`, `event-user_disabled_by_*_lockout` | the realm's `email` event listener | only if the listener is enabled (it is not in `terraform/keycloak`); Keycloak 26.6.1 has no "login from a new device" template |
+| `event-update_credential`, `event-remove_credential` | the realm's `email` event listener, for a password, passkey or authenticator app added/changed/removed on Keycloak's own pages | yes when `security_notice_emails` is on (see "Security notices") |
+| `event-update_password`, `event-update_totp`, `event-remove_totp`, `event-login_error`, `event-user_disabled_by_*_lockout` | the same listener, for those event types | no: deliberately not mailed (see "Security notices"); kept branded in case the owner widens the list. Keycloak 26.6.1 has no "login from a new device" template |
 | `identity-provider-link` | first broker login with a matching account | no identity providers configured |
 | `org-invite` | organizations feature | no |
 | `email-update-confirmation` | `update-email` feature | no |
@@ -35,7 +36,32 @@ Keycloak 26.6.1 ships 17 e-mail templates; all are customised (html + text, es +
 
 Backend: `sendOtpEmail` (login code, sign-up e-mail code, account-recovery code) builds subject, text and HTML in `otp-message.ts`: code first in the subject (`482916 es tu código de Japan Trip`), alone on a line in the text part, in its own monospace cell in the HTML part. The language comes from `Accept-Language` (Spanish unless English is clearly preferred). SMTP sends `multipart/alternative`; Resend and Mailpit get `html` too.
 
+Backend, second mail: the security notice "your password was changed" (`security-notice.ts`, below).
+
 Messages are plain text (no HTML in `messages_*.properties`), and the html templates run with `output_format="HTML"`: every `${...}` is escaped, nothing uses `?no_esc` or `kcSanitize` (SEC-11).
+
+## Security notices (PWD-NOTIFY-01, KC-EVENTS-01)
+
+Two sources, one mail per change, never two. Subjects never carry data (a lock screen may show them).
+
+**Changes made through our API: the backend mails** (`backend/src/email/security-notice.ts`, sent by `auth/security-notice.ts`). After `POST /api/auth/password-change/confirm` and `POST /api/auth/recovery/confirm` succeed (Keycloak answered 2xx, the code is spent), the account's own address gets: what happened (a change confirmed with an e-mail code / a reset with the recovery code), when (UTC, human and ISO form), the approximate origin when known, whether the other sessions were signed out (only for a change, and only when every one was really ended: otherwise it says it could not confirm), and what to do if it was not them (recover the account: button + spelled-out link to `recover.html`; check the mailbox; "we never ask for your password or a code"). Spanish by default, English with `Accept-Language`; subjects `Cambió la contraseña de tu cuenta de Japan Trip` / `Your Japan Trip password was changed` (recovery: `Se restableció…` / `…was reset`).
+
+- Never blocks or fails the change: it is sent in the background after the Keycloak call (`waitUntil` on Workers), every error is logged without the address (`password_change.notice_failed`, `recovery.notice_failed`; success `…notice_sent`, ids only).
+- No new PII stored. Origin: the network is `clientIp()` (the TCP peer, or the entry `TRUSTED_PROXY_HOPS` from the right of the forwarding header), shown **only when `TRUSTED_PROXY_HOPS` > 0** (with no declared proxy the "peer" behind Caddy is the proxy, which would mislead), masked to the first two numbers (`203.0.x.x`; IPv6 the first two groups), never private/loopback; the device is "Firefox (Linux)" from fixed names, never the raw User-Agent. The mail says how they were derived; none of it is written anywhere.
+- Cannot be used to spam: one notice per successful confirm, and a confirm needs a code mailed to that same address by the OTP flow (one pending code, at most 5 per hour per account, atomic single use: 5 parallel confirms give one change and one notice). A wrong guess never triggers it, nothing is retried. So notices ≤ codes already mailed; the OTP limits are the notice limits. (Tests: `backend/tests/adversarial/password-change.test.ts`, `recovery.test.ts`.)
+- Recovery of a verified account does not end other sessions today (only a never-verified one is purged), so its notice makes no claim about sessions.
+
+**Changes made on Keycloak's own pages: Keycloak mails** (`kc_action=UPDATE_PASSWORD`, "forgot password", passkey added/removed). They bypass the backend, so the realm gets Keycloak's `email` event listener (`security_notice_emails`; `.env` `SECURITY_NOTICE_EMAILS`, default true for self-hosting, false in the module). What was found on a real Keycloak 26.6.1:
+
+1. A listener receives **every** event, whatever the realm's "enabled event types" say (those only filter what is *stored*). The `email` listener's own filter is a **server** option: `spi-events-listener--email--include-events` (env `KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS`). Without it a failed sign-in mails the account (`LOGIN_ERROR`): a way to spam an address. `deploy/selfhost/docker-compose.prod.yml` and `scripts/ci/keycloak-flow.sh` set it; a Keycloak started otherwise must set it before the listener is turned on.
+2. `UpdatePassword` raises **both** `UPDATE_CREDENTIAL` (credential_type=password) and `UPDATE_PASSWORD`; `UpdateTotp` raises `UPDATE_CREDENTIAL` and `UPDATE_TOTP`; `WebAuthnRegister` raises `UPDATE_CREDENTIAL` only; `DeleteCredentialAction` raises `REMOVE_CREDENTIAL`. Mailing both would send two mails per password change, and Keycloak cannot vary the subject by detail. **Decision: include only `UPDATE_CREDENTIAL,REMOVE_CREDENTIAL`**: exactly one mail per change for password, passkey and authenticator app. The two templates word each `credential_type` (password / passkey / authenticator app / other) with a generic subject (`Security notice: your sign-in was changed` / `…a sign-in method was removed`; Spanish `Aviso de seguridad: …`).
+3. The admin API (`PUT /users/{id}/reset-password`, which the backend uses for both flows above) raises **no** user event, and the listener ignores admin events. Verified on the real server: the backend's change/recovery and Keycloak's mail never overlap, so there is no double mail. (An admin resetting a password in the console is not mailed: a deliberate admin action; if the account is given a temporary password, the user's own change through `UpdatePassword` is.)
+4. By default nothing is stored: `keycloak_realm_events` sets `events_enabled=false` and admin events off (no IP, user id or credential detail at rest). `jboss-logging` stays (Keycloak's default).
+5. The listener only mails **verified** addresses (verified on 26.6.1: an unverified account that changes its password, or a sign-up enrolling its passkey, gets nothing). So a sign-up cannot be used to mail someone, and `idp-registration.spec.ts` ("no Keycloak mail") still holds with the listener on.
+6. Language: Keycloak mails in the user's `locale` only when the realm has internationalization on; `terraform/keycloak` does not enable it, so today every Keycloak mail is English (the Spanish templates are rendered and tested, and the e2e spec turns i18n on temporarily to prove them). Enabling it also adds a language picker to the login pages: an owner decision, not made here.
+7. Audit storage (opt-in `store_credential_events`, `credential_events_retention_days`): stores only `UPDATE_CREDENTIAL`/`REMOVE_CREDENTIAL` with an expiry; admin events stay off. Default: nothing stored.
+
+Turn it off: `SECURITY_NOTICE_EMAILS=false` in `deploy/selfhost/.env`, then `./scripts/keycloak-apply.sh` (removes the listener; the backend notices stay). Verified against a real Keycloak: `tests/e2e/idp-security-notices.spec.ts` (one mail, es/en, no secret; no mail on failed sign-ins; passkey added/removed).
 
 ## Preview
 
@@ -43,7 +69,7 @@ Messages are plain text (no HTML in `messages_*.properties`), and the html templ
 node scripts/email-preview.mjs --out /tmp/mail-preview --shots   # open /tmp/mail-preview/index.html
 ```
 
-Renders every template to static files (also with an XSS payload in every user-controlled value) and screenshots light/dark at 375 and 600 px with Chromium. Needs a JDK and FreeMarker 2.3.32 (`$FREEMARKER_JAR`, `$KC_HOME/lib/lib/main`, or a sha256-pinned download from Maven Central).
+Renders every template to static files (also with an XSS payload in every user-controlled value; the credential notices once per `credential_type`, and the backend password-changed notice for a change and a recovery) and screenshots light/dark at 375 and 600 px with Chromium. Needs a JDK and FreeMarker 2.3.32 (`$FREEMARKER_JAR`, `$KC_HOME/lib/lib/main`, or a sha256-pinned download from Maven Central).
 
 Keycloak mails are rendered by `scripts/email-preview/KcEmailHarness.java`: FreeMarker (Keycloak's engine) with the model `FreeMarkerEmailTemplateProvider` provides. It does not reproduce Keycloak's theme-parent message fallback (a missing key is an error) or MIME assembly.
 

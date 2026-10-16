@@ -80,9 +80,11 @@ describe('Authorization header shape (no DB needed — rejected before provision
     expect(res.body.success).toBe(false);
   });
 
-  it('401 for lowercase "bearer" scheme (strict match, fails closed)', async () => {
+  it('accepts the scheme in any letter case (RFC 9110 11.1, SESS-AUDIT-13), still needs a valid token', async () => {
     const token = await signer.sign(claims());
-    expect((await get(`bearer ${token}`)).status).toBe(401);
+    expect((await get(`bearer ${token}`)).status).toBe(200);
+    expect((await get(`BEARER ${token}`)).status).toBe(200);
+    expect((await get('bearer abc')).status).toBe(401);
   });
 
   it('401 when two Authorization headers are sent (valid + garbage) — fails closed', async () => {

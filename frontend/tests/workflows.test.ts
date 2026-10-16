@@ -303,7 +303,7 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(step.run).not.toMatch(/\|\s*(unzip|sh|bash)\b/);
   });
 
-  it('starts Keycloak 26.6.1, applies the realm, then runs both specs on chromium and firefox', () => {
+  it('starts Keycloak 26.8.1, applies the realm, then runs both specs on chromium and firefox', () => {
     const start = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh start');
     const apply = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh apply');
     const pw = idx((s) => (s.run ?? '').includes('npx playwright test'));
@@ -311,12 +311,12 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(apply).toBeGreaterThan(start);
     expect(pw).toBeGreaterThan(apply);
     const run = steps[pw]!.run!;
-    for (const part of ['e2e/idp-flow.spec.ts', 'e2e/idp-config.spec.ts', 'e2e/idp-hardening.spec.ts', 'e2e/idp-registration.spec.ts', 'e2e/idp-reauth.spec.ts', 'e2e/idp-passkey-last.spec.ts', 'e2e/registration-verify-edge.spec.ts', '--project=chromium', '--project=firefox']) {
+    for (const part of ['e2e/idp-flow.spec.ts', 'e2e/idp-config.spec.ts', 'e2e/idp-hardening.spec.ts', 'e2e/idp-registration.spec.ts', 'e2e/idp-reauth.spec.ts', 'e2e/idp-passkey-last.spec.ts', 'e2e/registration-verify-edge.spec.ts', 'e2e/idp-security-notices.spec.ts', 'e2e/idp-session-hardening.spec.ts', '--project=chromium', '--project=firefox']) {
       expect(run).toContain(part);
     }
     // A missing Keycloak or credential must fail the job, not mark the tests fixme.
     expect(steps[pw]!.env?.['CI_KEYCLOAK']).toBe('1');
-    expect(script).toContain('KC_IMAGE="quay.io/keycloak/keycloak:26.6.1"');
+    expect(script).toContain('KC_IMAGE="quay.io/keycloak/keycloak:26.8.1"');
   });
 
   it('restarts the backend after the first spec group, so the e-mail request limits of the later groups start clean', () => {

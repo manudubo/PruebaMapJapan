@@ -18,7 +18,9 @@ Code: `frontend/src/auth/keycloak.ts` (lifecycle), `crossTab.ts` (tab signals),
   Realm limits (`terraform/keycloak/main.tf`): access token 5 min, SSO idle 30 min, SSO max 10 h
   (remember-me variants optional).
 * **Tokens are a lease on that session**, held only in each tab's memory (never in
-  `localStorage`/`sessionStorage`). Access token: 5 min. Refresh token: bound to the SSO session.
+  `localStorage`/`sessionStorage`; the library's own PKCE verifier and nonce are the exception: they sit in
+  `localStorage` for up to an hour during a login, and per-account keys are cleared at logout, see
+  `frontend/src/auth/clientState.ts`). Access token: 5 min. Refresh token: bound to the SSO session.
 * **The app learns the state in three ways:** the silent `check-sso` iframe at page load, refresh
   responses while the page is open, and signals from other tabs.
 * **Nothing redirects by itself.** When the app finds the session gone it says so and offers
@@ -80,26 +82,35 @@ link; going offline; the user cancelling a login/registration at Keycloak.
 **Tokens and revocation.**
 * Logout relies on RP-initiated logout; **no extra revocation call** is made (keycloak-js does not
   call `/revoke`). Ending the SSO session invalidates its refresh tokens: after logout the old refresh
-  token answers `400 invalid_grant` and `userinfo` answers 401 **(verified)**. Calling `/revoke`
-  as well would be redundant (RFC 7009 is for revoking one token without ending the session).
-* The backend verifies access tokens statelessly (JWKS: signature, issuer, `exp`, `azp`). An
+  token answers `400 invalid_grant` and `userinfo` answers 401 **(verified)**. Calling `/revoke` as well is
+  not needed for logout; note that on 26.6.1 revoking a refresh token also ends the SSO session
+  (audit probes P15-P17), so it is a possible belt-and-braces, not a different effect.
+* The backend verifies access tokens statelessly (JWKS: signature, `typ=Bearer`, issuer, `aud`, `azp`,
+  `exp`, `nbf`, `iat` skew, `crit`; `exp <= now` is expired). An
   access token therefore stays accepted by the API for up to its 5-minute lifetime after logout.
   That is the standard trade-off for short-lived access tokens; if an endpoint ever needs immediate
   revocation it must use introspection/`userinfo`, which do see the ended session **(verified)**.
-* Refresh-token rotation is **off** in the realm (`revokeRefreshToken=false`, max reuse 0): an old
-  refresh token stays usable until the session ends **(verified)**. RFC 9700 §4.14 asks public
-  clients for sender-constrained tokens or rotation. With rotation on (`revoke_refresh_token = true`
-  in Terraform) reuse of an old refresh token answers 400 and kills the chain **(verified)**. Tabs
-  never share refresh tokens (each did its own code exchange, in memory), so rotation is safe for
-  this app. Now available as an opt-in (default still off): Terraform `revoke_refresh_token`
-  (self-host: `REVOKE_REFRESH_TOKEN=true`). Re-checked against the code: keycloak-js 26 queues
+  The window is **accepted** for logout (owner decision, `SESSION-AUDIT.md` §7 (Decisions)), but not across an account
+  recovery: that sets a per-user security epoch (`users.tokens_valid_after`) and the API refuses every
+  token issued before it (`401 token_revoked`, RI-01); the frontend treats it as any 401 (one revalidation, one
+  retry, then the "session ended" notice).
+* Refresh-token rotation is **on** by default (`revoke_refresh_token = true`, max reuse 1; SESS-AUDIT-01).
+  Without it (`false`) an old refresh token stays usable until the session ends **(verified)**. RFC 9700
+  §2.2.2 asks public clients for sender-constrained tokens or rotation. With rotation, reuse of an old
+  refresh token past the tolerated count answers 400 and kills the chain **(verified)**, pinned in CI by
+  `tests/e2e/idp-session-hardening.spec.ts`. Tabs never share refresh tokens (each did its own code
+  exchange, in memory), so rotation is safe for this app. Self-host: `REVOKE_REFRESH_TOKEN=false`
+  opts out. Re-checked against the code: keycloak-js 26 queues
   concurrent `updateToken` calls into one request per instance (`#refreshQueue`), and `keycloak.ts`
   has one live instance per tab, so `onTokenExpired`, visibility, `online`, `pageshow` and
   `getToken()` never present the same token twice at once. Verified live on 26.6.1: with
   `refreshTokenMaxReuse=0` a second use of an old token answers 400 and kills the chain; with `1`
   the first reuse works and the second kills it. The residual hazard is a refresh whose response is
   lost on the network (the retry presents the replaced token), hence `refresh_token_max_reuse`
-  defaults to 1 while rotating.
+  defaults to 1 while rotating. Observed on 26.6.1: a token is accepted `1 + max reuse` times in a
+  row (use, one retry), the next use is refused and ends the session; Keycloak only counts reuse of
+  the most recently used token, so an older token is not recognised as a replay once a newer one has
+  been used.
 
 ## 4. How the app implements it
 
@@ -143,8 +154,9 @@ link; going offline; the user cancelling a login/registration at Keycloak.
 
 **Open, outside the files this change owns**
 
-* **G6** Terraform: `revoke_refresh_token` is implemented as an opt-in variable (default off, owner
-  decision to switch it on; §3). Realm access-token lifespan (5 min) is also the window in which the
+* **G6** (resolved, SESS-AUDIT-01) Terraform: `revoke_refresh_token` defaults to on (§3); the realm CI
+  applies is rotating, `idp-session-hardening.spec.ts` proves reuse is refused and
+  `real-stack-journeys.spec.ts` test 7 that the app shows the notice. Realm access-token lifespan (5 min) is also the window in which the
   API accepts a token after logout.
 * **G7** (resolved) Load-time recovery. A browser that blocks third-party cookies/iframes (Safari ITP,
   Brave, Firefox strict) answered the iframe check anonymous while the SSO session was alive, so a

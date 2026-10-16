@@ -167,7 +167,8 @@ export function openPasswordChangeDialog(
   rulesList.setAttribute('aria-live', 'polite');
   const ruleText: Record<PasswordRuleId, AuthMessageKey> = {
     length: 'ruleLength',
-    notEmail: 'ruleNotEmail',
+    characters: 'ruleCharacters',
+      notEmail: 'ruleNotEmail',
     match: 'ruleMatch',
   };
   const ruleItems = new Map<PasswordRuleId, { li: HTMLLIElement; state: HTMLSpanElement }>();

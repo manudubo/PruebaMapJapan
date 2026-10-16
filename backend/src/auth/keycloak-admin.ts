@@ -128,8 +128,8 @@ export const PASSKEY_ENROLMENT_ACTION = 'webauthn-register-passwordless';
 export interface ResetOptions {
   /**
    * The account never proved its address (squatting case): also delete every
-   * non-password credential (passkeys the squatter may have enrolled) and end
-   * the user's sessions, so only the mailbox owner keeps access.
+   * non-password credential (passkeys the squatter may have enrolled), so only
+   * the mailbox owner keeps access. Sessions are ended for every account.
    */
   purgeOtherCredentials: boolean;
 }
@@ -200,6 +200,11 @@ export interface PasswordChangeOptions {
 export interface PasswordChangeOutcome {
   /** Sessions ended; null when none was attempted (no sid) or the session list failed. */
   otherSessionsEnded: number | null;
+  /**
+   * True only when the session list was read and every other session was ended (or already gone):
+   * the security notice says "your other sessions were signed out" only then.
+   */
+  otherSessionsAllEnded: boolean;
 }
 
 /**
@@ -247,7 +252,8 @@ export async function changeKeycloakPasswordById(
     throw new KeycloakAdminError('unavailable');
   }
 
-  return { otherSessionsEnded: await endOtherSessions(admin, auth, userId, opts.keepSessionId) };
+  const sessions = await endOtherSessions(admin, auth, userId, opts.keepSessionId);
+  return { otherSessionsEnded: sessions.ended, otherSessionsAllEnded: sessions.complete };
 }
 
 /** Best effort: the password is already set, so a failure is logged and swallowed. */
@@ -256,26 +262,30 @@ async function endOtherSessions(
   auth: Record<string, string>,
   userId: string,
   keep: string | undefined,
-): Promise<number | null> {
-  if (!keep) return null;
+): Promise<{ ended: number | null; complete: boolean }> {
+  if (!keep) return { ended: null, complete: false };
   try {
     const list = await send('sessions', `${admin}/users/${userId}/sessions`, { method: 'GET', headers: auth });
     if (list.status !== 200) {
       log.error('password_change.sessions_failed', { stage: 'list', status: list.status });
-      return null;
+      return { ended: null, complete: false };
     }
     const sessions = parseJson('sessions', list.text);
     let ended = 0;
+    let complete = true;
     for (const s of Array.isArray(sessions) ? sessions : []) {
       const id = (s as { id?: unknown }).id;
       if (typeof id !== 'string' || !SESSION_ID_RE.test(id) || id === keep) continue;
       const del = await send('end_session', `${admin}/sessions/${encodeURIComponent(id)}`, { method: 'DELETE', headers: auth });
       if (del.status === 204 || del.status === 200 || del.status === 404) ended++;
-      else log.error('password_change.sessions_failed', { stage: 'delete', status: del.status });
+      else {
+        complete = false;
+        log.error('password_change.sessions_failed', { stage: 'delete', status: del.status });
+      }
     }
-    return ended;
+    return { ended, complete };
   } catch {
-    return null; // KeycloakAdminError already logged by send()/parseJson()
+    return { ended: null, complete: false }; // KeycloakAdminError already logged by send()/parseJson()
   }
 }
 
@@ -284,7 +294,8 @@ async function endOtherSessions(
  * successful recovery into an error; it is logged for the operator):
  *  - drop the pending passkey-enrolment required action, otherwise a user
  *    without WebAuthn support loops on the enrolment page after signing in;
- *  - for a never-verified account, delete other credentials and log out.
+ *  - for a never-verified account, delete other credentials;
+ *  - end every session of the account (verified or not).
  */
 async function afterReset(
   admin: string,
@@ -325,6 +336,11 @@ async function afterReset(
     } catch {
       /* logged */
     }
-    await attempt('logout', () => send('logout', `${base}/logout`, { method: 'POST', headers: auth }));
   }
+
+  // Whoever knew the old password, or held a session, no longer gets in: recovery ends every session of
+  // the account, verified or not (SESS-AUDIT-03, ASVS 7.4.3), the way the signed-in change ends the others.
+  // There is no `sid` to keep here: the caller proved the mailbox, not a session. This also revokes the
+  // refresh tokens of those sessions.
+  await attempt('logout', () => send('logout', `${base}/logout`, { method: 'POST', headers: auth }));
 }

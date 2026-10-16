@@ -460,6 +460,17 @@ resource "keycloak_openid_client" "japan_trip_frontend" {
   }
 }
 
+# The SPA asks for `openid profile email` (frontend/src/auth/keycloak.ts) and nothing else. Keycloak
+# attaches address, phone, organization, microprofile-jwt and offline_access to every new client as
+# optional, so a crafted login link (or any script on the origin) could mint a 30-day offline refresh
+# token that outlives the 10 h SSO max (SESS-AUDIT-02). This resource is authoritative: the list is
+# exactly what the client may still request, here nothing. Default scopes are left as they are.
+resource "keycloak_openid_client_optional_scopes" "japan_trip_frontend" {
+  realm_id        = keycloak_realm.japan_trip.id
+  client_id       = keycloak_openid_client.japan_trip_frontend.id
+  optional_scopes = []
+}
+
 resource "keycloak_openid_audience_protocol_mapper" "audience" {
   realm_id                 = keycloak_realm.japan_trip.id
   client_id                = keycloak_openid_client.japan_trip_frontend.id
@@ -541,6 +552,25 @@ resource "keycloak_required_action" "update_password" {
   config = {
     max_auth_age = tostring(var.password_change_max_auth_age)
   }
+}
+
+# KC-EVENTS-01: which listeners get the realm's user events. Nothing is STORED: events_enabled
+# stays false (no event rows, so no IP, user id or credential detail at rest) and admin events stay
+# off (their details can carry representations of what was changed). A listener still receives
+# every event; which ones the `email` listener mails is the server option
+# spi-events-listener--email--include-events (UPDATE_CREDENTIAL, REMOVE_CREDENTIAL: one mail per
+# change, never sign-in failures; docs/design/EMAIL-TEMPLATES.md). jboss-logging stays: it is Keycloak's default.
+resource "keycloak_realm_events" "security_notices" {
+  realm_id = keycloak_realm.japan_trip.id
+
+  # Default: nothing stored. store_credential_events (audit opt-in) keeps ONLY credential-change events,
+  # with an expiry; admin events (representations may carry secrets) stay off in every case.
+  events_enabled               = var.store_credential_events
+  events_expiration            = var.store_credential_events ? var.credential_events_retention_days * 86400 : null
+  enabled_event_types          = var.store_credential_events ? ["UPDATE_CREDENTIAL", "REMOVE_CREDENTIAL"] : []
+  admin_events_enabled         = false
+  admin_events_details_enabled = false
+  events_listeners             = var.security_notice_emails ? ["jboss-logging", "email"] : ["jboss-logging"]
 }
 
 # Expose worker client secret as a sensitive output so it can be retrieved
