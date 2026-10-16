@@ -86,9 +86,17 @@ async function submit(page: Page, field: 'username' | 'password', value: string)
 }
 
 /** Username, then password (the realm asks for the passkey first only when the user has one). */
+/** Which step Keycloak serves (it may skip the username step when it still remembers the user). */
+async function nextField(page: Page): Promise<'username' | 'password'> {
+  const username = page.locator('input[name="username"]');
+  const password = page.locator('input[name="password"]');
+  await expect(username.or(password).first()).toBeVisible();
+  return (await password.isVisible()) ? 'password' : 'username';
+}
+
 async function signIn(page: Page, lang: string, username: string, password: string, extra = '') {
   await page.goto(authUrl(lang, extra));
-  if (await page.locator('input[name="username"]').count()) await submit(page, 'username', username);
+  if ((await nextField(page)) === 'username') await submit(page, 'username', username);
   await submit(page, 'password', password);
 }
 
@@ -202,7 +210,7 @@ test.describe('Keycloak security notices (real Keycloak + Mailpit)', () => {
         // A failed sign-in afterwards (LOGIN_ERROR) sends nothing, and the first mail was not followed by a second one.
         await page.context().clearCookies();
         await page.goto(authUrl(lang));
-        if (await page.locator('input[name="username"]').count()) await submit(page, 'username', email);
+        if ((await nextField(page)) === 'username') await submit(page, 'username', email);
         await submit(page, 'password', 'definitely-the-wrong-password');
         await expect(page.locator('input[name="password"]')).toBeVisible(); // the sign-in page again, with its error
         expect((await mailsTo(request, email)).map((m) => m.Subject)).toEqual([subject]);
@@ -240,7 +248,7 @@ test.describe('Keycloak security notices (real Keycloak + Mailpit)', () => {
     try {
       for (let i = 0; i < 3; i++) {
         await page.goto(authUrl('en'));
-        if (await page.locator('input[name="username"]').count()) await submit(page, 'username', email);
+        if ((await nextField(page)) === 'username') await submit(page, 'username', email);
         await submit(page, 'password', `wrong-password-${i}`);
         await expect(page.locator('input[name="password"]')).toBeVisible();
       }
