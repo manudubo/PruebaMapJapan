@@ -1,8 +1,9 @@
 import { expect, test } from './fixtures/kc-admin';
 import {
-  CLIENT_ID, KEYCLOAK_URL, OIDC, MASTER_PW_FILE, REALM, REQUIRE_KC, THROWAWAY_PASSWORD,
-  authorizeUrl, claimsOf, readRealm, refreshRequest, signIn, uniqueUser,
+  CLIENT_ID, KEYCLOAK_URL, LOGOUT_REDIRECT_URI, MASTER_PW_FILE, OIDC, REALM, REQUIRE_KC, THROWAWAY_PASSWORD,
+  authorizeUrl, claimsOf, logoutUrl, masterToken, readRealm, refreshRequest, signIn, uniqueUser,
 } from './fixtures/realStack';
+import type { APIRequestContext } from '@playwright/test';
 import type { RealSession } from './fixtures/realStack';
 
 /**
@@ -115,5 +116,60 @@ test.describe('SESS-AUDIT-02: no offline sessions for the SPA client (real Keycl
       expect(upgrade.status()).toBe(400);
       expect(((await upgrade.json()) as { error: string }).error).toBe('invalid_scope');
     }, 'openid profile email');
+  });
+});
+
+/**
+ * Give the SPA client (only) a short access/ID token lifespan for the duration of `body`, then put the
+ * attribute back. The realm-wide lifespan would also shorten the worker token the kcAdmin fixture uses.
+ */
+async function withShortTokens(request: APIRequestContext, seconds: number, body: () => Promise<void>): Promise<void> {
+  const headers = { Authorization: `Bearer ${await masterToken(request)}` };
+  const list = await request.get(`${KEYCLOAK_URL}/admin/realms/${REALM}/clients?clientId=${CLIENT_ID}`, { headers });
+  const client = ((await list.json()) as Array<{ id: string; attributes?: Record<string, string> }>)[0]!;
+  const previous = client.attributes?.['access.token.lifespan'];
+  const put = async (value: string | undefined) => {
+    const attributes = { ...(client.attributes ?? {}) };
+    if (value === undefined) delete attributes['access.token.lifespan'];
+    else attributes['access.token.lifespan'] = value;
+    const res = await request.put(`${KEYCLOAK_URL}/admin/realms/${REALM}/clients/${client.id}`, { headers, data: { ...client, attributes } });
+    expect(res.status(), 'client updated').toBe(204);
+  };
+  await put(String(seconds));
+  try {
+    await body();
+  } finally {
+    await put(previous);
+  }
+}
+
+test.describe('SESS-AUDIT-08: logout with an expired id_token_hint (real Keycloak)', () => {
+  // Keycloak 26.6.1 observed: the hint only identifies the session, its own exp is not enforced, so a tab
+  // that was open past the ID token lifetime still signs out in one redirect, with no confirmation page.
+  test('an id_token_hint past its exp still ends the session and redirects straight back; the refresh token is dead', async ({ browser, kcAdmin, request }) => {
+    await withShortTokens(request, 5, async () => {
+      await withSession(kcAdmin, browser, async ({ context, tokens }, username) => {
+        const exp = claimsOf(tokens.id_token)['exp'] as number;
+        await expect
+          .poll(() => Math.floor(Date.now() / 1000), { message: 'the id_token expires', timeout: 30_000, intervals: [250] })
+          .toBeGreaterThan(exp);
+        expect((await kcAdmin.getUserSessions(username)).length, 'signed in before the logout').toBeGreaterThanOrEqual(1);
+
+        const res = await context.request.get(
+          logoutUrl({ id_token_hint: tokens.id_token, client_id: CLIENT_ID, post_logout_redirect_uri: LOGOUT_REDIRECT_URI, state: 'bye' }),
+          { maxRedirects: 0 },
+        );
+        expect(res.status()).toBe(302);
+        const back = new URL(res.headers()['location']!);
+        expect(`${back.origin}${back.pathname}`).toBe(LOGOUT_REDIRECT_URI);
+        expect(back.searchParams.get('state')).toBe('bye');
+
+        await expect.poll(async () => (await kcAdmin.getUserSessions(username)).length, { message: 'SSO sessions left' }).toBe(0);
+        const dead = await refreshRequest(context.request, tokens.refresh_token);
+        expect(dead.status()).toBe(400);
+        expect(((await dead.json()) as { error: string }).error).toBe('invalid_grant');
+        expect((await context.cookies()).map((c) => c.name)).not.toContain('KEYCLOAK_IDENTITY');
+      });
+    });
   });
 });

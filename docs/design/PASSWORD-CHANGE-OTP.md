@@ -92,6 +92,14 @@ reads and edits everything). It is not reachable by someone without a session, a
 (e-mail code) is unchanged. Net: the OTP removes the accidental and the UI-driven path; the residual is
 documented, medium-low, and tracked as `PWD-OTP-02` (custom required action or equivalent).
 
+Sessions after a password event: the signed-in change ends the user's OTHER sessions (it keeps the token's
+`sid`). Account **recovery** ends ALL sessions of the account, verified or not (SESS-AUDIT-03), and also sets the
+per-user security epoch `users.tokens_valid_after`, so access tokens issued before the recovery are refused by the
+API for their remaining life (RI-01: otherwise a squatter's pre-recovery token would inherit the verification the
+recovery grants). The 5-minute stateless-token window stays accepted for logout and for the signed-in change
+(the caller's own session continues); it is not accepted across a recovery. The epoch column is available to any
+future event that must cut off already-issued tokens.
+
 Still using `UPDATE_PASSWORD` on purpose: `dashboard.ts` (forced first password right after a login
 OTP on a device without WebAuthn) and `passkeyCampaign.ts` (onboarding on such a device). Both come
 right after the user proved the mailbox or the sign-in itself, and are separate from the proactive change.
