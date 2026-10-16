@@ -6,7 +6,7 @@ const met = (pw: string, confirm = pw, email = 'ana@example.com') =>
 
 describe('password rules', () => {
   it('starts unmet when nothing is typed', () => {
-    expect(met('', '')).toEqual({ length: false, notEmail: false, match: false });
+    expect(met('', '')).toEqual({ length: false, characters: false, notEmail: false, match: false });
   });
 
   it('length boundary: 11 fails, 12 passes, max passes, max+1 fails', () => {
@@ -26,7 +26,9 @@ describe('password rules', () => {
     expect(met('ana@example.com').notEmail).toBe(false);
     expect(met('ANA@Example.com').notEmail).toBe(false);
     expect(met(' ana@example.com ').notEmail).toBe(false);
-    expect(met('ana@example.com!').notEmail).toBe(true);
+    expect(met('ana@example.com!').notEmail).toBe(false); // contains it: the server rejects too
+    expect(met('prefix-ana@example.com').notEmail).toBe(false);
+    expect(met('ana@example.org!').notEmail).toBe(true);
     expect(met('correct horse battery').notEmail).toBe(true);
   });
 

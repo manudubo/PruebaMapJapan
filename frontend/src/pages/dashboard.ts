@@ -5,6 +5,7 @@
  * Unauthenticated users see a demo mode with the Japan 2026 trip.
  */
 
+import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import '@/styles/main.css';
 import '@/styles/trip-view.css';
 import '@/components/Navbar';
@@ -125,14 +126,26 @@ function renderUserGreeting(user: ApiUser | null): void {
 // Create-trip form
 // ---------------------------------------------------------------------------
 
+let createFocus: ModalFocusHandle | null = null;
+
 function openCreateForm(): void {
   const overlay = document.getElementById('create-trip-overlay');
-  overlay?.removeAttribute('hidden');
+  if (!overlay || createFocus) return;
+  overlay.removeAttribute('hidden');
+  createFocus = engageModalFocus({
+    modal: overlay,
+    initialFocus: () => document.getElementById('trip-name'),
+    inertTargets: () => [document.querySelector('.container')],
+    canClose: () => !creatingTrip,
+    requestClose: closeCreateForm,
+  });
 }
 
 function closeCreateForm(): void {
-  const overlay = document.getElementById('create-trip-overlay');
-  overlay?.setAttribute('hidden', '');
+  if (creatingTrip) return;
+  document.getElementById('create-trip-overlay')?.setAttribute('hidden', '');
+  createFocus?.release();
+  createFocus = null;
 }
 
 /** True from the first submit until it fails (on success we stay locked while navigating). */

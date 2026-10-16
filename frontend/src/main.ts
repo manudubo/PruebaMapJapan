@@ -11,6 +11,7 @@
  */
 
 // Import styles
+import { loadMapWithRetry } from '@/modules/mapLoadError';
 import './styles/main.css';
 
 // Import components
@@ -95,14 +96,16 @@ function initializeMap(): void {
   if (page === 'overview') {
     // Landing demo: below the fold, so it must not compete with the hero (LCP).
     observeOverviewMap(mapEl, () => {
-      void import('@/modules/overviewMap').then((m) => m.initOverviewMap(mapEl, document.getElementById('overview-cities')));
+      void loadMapWithRetry(mapEl, () => import('@/modules/overviewMap'), (m) =>
+        m.initOverviewMap(mapEl, document.getElementById('overview-cities')),
+      );
     });
     return;
   }
   
   if (page && page in ITINERARY) {
     initWidgets(page);
-    void import('@/modules/map').then((m) => {
+    void loadMapWithRetry(mapEl, () => import('@/modules/map'), (m) => {
       mapModule = m;
       m.initCityMap(page);
     });

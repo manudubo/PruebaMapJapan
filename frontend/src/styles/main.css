@@ -1604,6 +1604,27 @@ html[data-theme="dark"] .leaflet-tile-pane {
   pointer-events: none;
 }
 
+/* Shown by mapLoadError.ts when the lazy map chunk itself failed to load (no map exists yet). */
+.map-load-error {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--jp-surface-raised);
+  color: var(--jp-text-secondary);
+  text-align: center;
+}
+
+.map-load-error p {
+  margin: 0;
+  max-width: 28ch;
+}
+
 /* Map Markers */
 .numbered-marker {
   width: 28px;

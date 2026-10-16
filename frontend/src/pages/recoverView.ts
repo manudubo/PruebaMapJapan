@@ -295,6 +295,7 @@ export function mountRecover(
     rulesList.setAttribute('aria-live', 'polite');
     const ruleText: Record<PasswordRuleId, AuthMessageKey> = {
       length: 'ruleLength',
+      characters: 'ruleCharacters',
       notEmail: 'ruleNotEmail',
       match: 'ruleMatch',
     };

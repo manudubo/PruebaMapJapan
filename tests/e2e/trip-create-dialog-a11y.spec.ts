@@ -1,0 +1,125 @@
+import { test, expect, type Page } from '@playwright/test';
+import { mockApi } from './fixtures/mockApi';
+import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
+import { stubMapThirdParty } from './fixtures/mockThirdParty';
+
+/**
+ * UX-01 (docs/audits/2026-10-15-ux-performance.md): the create-trip dialog declares
+ * role=dialog aria-modal but left focus on the opener behind the overlay and ignored Escape.
+ * Keyboard-only: it must behave like the delete-trip dialog (focus in, Tab cycles, Escape closes
+ * unless a request is running, focus back on the opener, page behind inert).
+ *
+ *   cd tests && SKIP_REAL_AUTH=1 npx playwright test trip-create-dialog-a11y --project=chromium
+ */
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+async function openFromKeyboard(page: Page, trips: 'none' | 'some' = 'none') {
+  await mockKeycloakLoggedIn(page);
+  const calls = await mockApi(page, trips === 'none' ? { trips: [] } : {});
+  await stubMapThirdParty(page);
+  await page.goto('dashboard.html');
+  const opener = page.locator('#new-trip-btn');
+  await expect(opener).toBeVisible();
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#create-trip-overlay')).toBeVisible();
+  return { calls, opener };
+}
+
+test.describe('create-trip dialog: keyboard and focus', () => {
+  test('opening moves focus to the first field; the page behind is inert', async ({ page }) => {
+    await openFromKeyboard(page);
+    await expect(page.locator('#trip-name')).toBeFocused();
+    await expect(page.locator('.container')).toHaveAttribute('inert', '');
+    await expect(page.locator('#create-trip-overlay')).toHaveAttribute('aria-modal', 'true');
+  });
+
+  test('Tab and Shift+Tab cycle inside the dialog and never reach the page behind', async ({ page }) => {
+    await openFromKeyboard(page);
+    const inside = () => page.evaluate(() => !!document.activeElement?.closest('#create-trip-overlay'));
+    const submit = page.locator('#create-trip-form [type="submit"]');
+    // Date inputs have several internal Tab stops (month/day/year): walk with a bound instead of counting.
+    const seen = new Set<string>();
+    for (let i = 0; i < 20 && !(await submit.evaluate((el) => el === document.activeElement)); i++) {
+      await page.keyboard.press('Tab');
+      expect(await inside()).toBe(true);
+      seen.add(await page.evaluate(() => document.activeElement?.id ?? ''));
+    }
+    expect([...seen]).toEqual(expect.arrayContaining(['trip-description', 'trip-start', 'trip-end', 'create-trip-cancel']));
+    await expect(submit).toBeFocused();
+    await page.keyboard.press('Tab'); // wraps forwards
+    await expect(page.locator('#trip-name')).toBeFocused();
+    await page.keyboard.press('Shift+Tab'); // wraps backwards
+    await expect(submit).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#create-trip-cancel')).toBeFocused();
+  });
+
+  test('Escape closes it and returns focus to the New Trip button', async ({ page }) => {
+    const { opener } = await openFromKeyboard(page);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#create-trip-overlay')).toBeHidden();
+    await expect(opener).toBeFocused();
+    await expect(page.locator('.container')).not.toHaveAttribute('inert', '');
+    // And it can be reopened with the keyboard.
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#create-trip-overlay')).toBeVisible();
+    await expect(page.locator('#trip-name')).toBeFocused();
+  });
+
+  test('Cancel returns focus to the opener too', async ({ page }) => {
+    const { opener } = await openFromKeyboard(page);
+    await page.locator('#create-trip-cancel').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#create-trip-overlay')).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
+  test('the empty-state button opens it and Escape returns focus to that button', async ({ page }) => {
+    await mockKeycloakLoggedIn(page);
+    await mockApi(page, { trips: [] });
+    await stubMapThirdParty(page);
+    await page.goto('dashboard.html');
+    const emptyBtn = page.locator('#trips-grid button', { hasText: /create|new|first/i }).first();
+    await expect(emptyBtn).toBeVisible();
+    await emptyBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#trip-name')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#create-trip-overlay')).toBeHidden();
+    await expect(emptyBtn).toBeFocused();
+  });
+
+  test('Escape does nothing while the trip is being created', async ({ page }) => {
+    await mockKeycloakLoggedIn(page);
+    await mockApi(page, { trips: [] });
+    await stubMapThirdParty(page);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    await page.route('**/api/trips', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      await gate;
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: false, error: 'boom', code: 'internal_error' }),
+      });
+    });
+    await page.goto('dashboard.html');
+    await expect(page.locator('#new-trip-btn')).toBeVisible(); // unhidden together with its handler
+    await page.locator('#new-trip-btn').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#trip-name')).toBeFocused();
+    await page.locator('#trip-name').fill('Japan 2027');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#create-trip-form')).toHaveAttribute('aria-busy', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#create-trip-overlay')).toBeVisible();
+    release();
+    await expect(page.locator('#create-trip-form')).not.toHaveAttribute('aria-busy', 'true');
+    // Idle again: Escape now closes.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#create-trip-overlay')).toBeHidden();
+  });
+});

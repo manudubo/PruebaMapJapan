@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- Non-blocking web font (A11Y-05): was a render-blocking CSS @import -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" data-async-css>
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"></noscript>
 
   <!-- LCP image (A11Y-05): the hero background is discovered by the preload scanner instead of after JS.
@@ -39,6 +39,10 @@
       } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
         document.documentElement.setAttribute('data-theme', 'dark');
       }
+      Array.prototype.forEach.call(document.querySelectorAll('link[data-async-css]'), function(l) {
+        var on = function() { l.media = 'all'; };
+        if (l.sheet) on(); else l.addEventListener('load', on);
+      });
     })();
   </script>
 
@@ -400,33 +404,6 @@
 
   <script type="module" src="/src/main.ts"></script>
   <script type="module" src="/src/pages/landing.ts"></script>
-  <script type="module">
-    const hero = document.getElementById('landing-hero');
-
-    if (hero) {
-      var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (!reduceMotion) {
-        var ticking = false;
-        var updateHeroScroll = function() {
-          ticking = false;
-          var rect = hero.getBoundingClientRect();
-          var progress = Math.min(Math.max(-rect.top / Math.max(rect.height * 0.85, 1), 0), 1);
-          hero.style.setProperty('--landing-image-shift', String(progress * 34) + 'px');
-          hero.style.setProperty('--landing-image-scale', String(1.08 + progress * 0.04));
-          hero.style.setProperty('--landing-copy-shift', String(progress * -18) + 'px');
-          hero.style.setProperty('--landing-copy-opacity', String(1 - progress * 0.3));
-        };
-        var requestHeroScrollUpdate = function() {
-          if (ticking) return;
-          ticking = true;
-          window.requestAnimationFrame(updateHeroScroll);
-        };
-        window.addEventListener('scroll', requestHeroScrollUpdate, { passive: true });
-        window.addEventListener('resize', requestHeroScrollUpdate);
-        updateHeroScroll();
-      }
-    }
-
-  </script>
+  <script type="module" src="/src/pages/landingHero.ts"></script>
 </body>
 </html>
