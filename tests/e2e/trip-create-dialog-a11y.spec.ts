@@ -107,8 +107,10 @@ test.describe('create-trip dialog: keyboard and focus', () => {
       });
     });
     await page.goto('dashboard.html');
+    await expect(page.locator('#new-trip-btn')).toBeVisible(); // unhidden together with its handler
     await page.locator('#new-trip-btn').focus();
     await page.keyboard.press('Enter');
+    await expect(page.locator('#trip-name')).toBeFocused();
     await page.locator('#trip-name').fill('Japan 2027');
     await page.keyboard.press('Enter');
     await expect(page.locator('#create-trip-form')).toHaveAttribute('aria-busy', 'true');
