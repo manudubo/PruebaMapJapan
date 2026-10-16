@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test';
 import { mockTrip, mockUserApiResponse, toTripListItem } from './mockTrip';
 import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
 import { apiContract, apiError, validationFailure } from './contracts';
+import { rejectUnmodelled, withViolations } from './unmodelled';
+import type { Violation, WithViolations } from './unmodelled';
 
 export interface ApiCall {
   method: string;
@@ -10,7 +12,15 @@ export interface ApiCall {
   body: unknown;
 }
 
+/** The recorded calls, plus the requests the fake does not model (answered 599, see fixtures/unmodelled.ts). */
+export type MockApiCalls = WithViolations<ApiCall[]>;
+
 export interface MockApiOptions {
+  /**
+   * Requests this fake does not model answer 599 `mock_unmodelled`, are recorded in `calls.violations` and fail the
+   * running test (soft assertion). Set this only in a spec that probes them on purpose, and assert on `violations`.
+   */
+  allowUnmodelled?: boolean;
   /** Trips with their full tree; GET /trips serves them in the list shape (summary, no `destinations`). */
   trips?: unknown[];
   /** Trip returned for GET /trips/:id and /public/trips/:slug. */
@@ -75,8 +85,11 @@ const withoutChildren = (row: Tree | undefined, ...children: string[]): Tree => 
  * numeric-string coordinates): contract-api.spec.ts proves the real backend still answers that and
  * fake-fidelity.spec.ts proves this fake does. Change both together (docs/design/TEST-FIDELITY.md).
  */
-export async function mockApi(page: Page, options: MockApiOptions = {}): Promise<ApiCall[]> {
-  const calls: ApiCall[] = [];
+export async function mockApi(page: Page, options: MockApiOptions = {}): Promise<MockApiCalls> {
+  const violations: Violation[] = [];
+  const calls: MockApiCalls = withViolations([] as ApiCall[], violations);
+  const unmodelled = (route: import('@playwright/test').Route, method: string, path: string, reason: string) =>
+    rejectUnmodelled(route, violations, { method, path, reason }, options.allowUnmodelled);
   const trips = options.trips ?? [mockTrip];
   const trip = options.trip ?? mockTrip;
   let me: Record<string, unknown> = { ...(mockUserApiResponse.data as Record<string, unknown>), ...(options.me ?? {}) };
@@ -117,6 +130,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       return route.fulfill(apiError('emailNotVerified'));
     }
     if (path === '/users/me') {
+      if (request.method() !== 'GET' && request.method() !== 'PATCH') return unmodelled(route, request.method(), path, 'only GET and PATCH are modelled on /users/me');
       if (request.method() === 'PATCH' && body && typeof body === 'object') me = { ...me, ...(body as object) };
       const emailVerified = options.me?.['email_verified'] ?? options.verification?.verified;
       // The first call of an account provisions its row: 201; later ones are plain reads.
@@ -133,7 +147,10 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       }
       return route.fulfill(json(S['createTrip']!, { success: true, data: tripRow({ ...payload, id: 99 }) }));
     }
-    if (path === '/trips') return route.fulfill(json(S['list']!, { success: true, data: trips.map(toTripListItem) }));
+    if (path === '/trips') {
+      if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET and POST are modelled on /trips');
+      return route.fulfill(json(S['list']!, { success: true, data: trips.map(toTripListItem) }));
+    }
     const publicSlug = /^\/public\/trips\/([^/]+)$/.exec(path)?.[1];
     if (request.method() === 'GET' && publicSlug !== undefined) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(publicSlug)) return route.fulfill(apiError('invalidSlug'));
@@ -148,6 +165,28 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       return route.fulfill(json(S['detail']!, { success: true, data: trip }));
     }
     const nested = /^\/trips\/(\d+)\/destinations(?:\/(\d+))?(?:\/(hotel|days)(?:\/(\d+))?(?:\/(activities)(?:\/(\d+|reorder))?)?)?$/.exec(path);
+    if (nested) {
+      // The verbs the backend routes (backend/src/routes/trips.ts) have per shape; anything else is a request the fake never saw.
+      const [, , destIdText, segment, dayIdText, activitiesSegment, actText] = nested;
+      const shape = actText === 'reorder' ? 'reorder'
+        : activitiesSegment ? (actText ? 'activity' : 'activities')
+        : segment === 'days' ? (dayIdText ? 'day' : 'days')
+        : segment === 'hotel' ? 'hotel'
+        : destIdText ? 'destination' : 'destinations';
+      const verbs: Record<string, string[]> = {
+        destinations: ['GET', 'POST'], destination: ['PATCH', 'DELETE'], hotel: ['GET', 'PUT', 'DELETE'], days: ['GET', 'POST'],
+        day: ['PATCH', 'DELETE'], activities: ['GET', 'POST'], activity: ['PATCH', 'DELETE'], reorder: ['POST'],
+      };
+      if (!verbs[shape]!.includes(request.method())) return unmodelled(route, request.method(), path, `${shape} accepts ${verbs[shape]!.join('/')}`);
+      if (request.method() === 'GET' && shape !== 'hotel') {
+        const dest = findInTree(trip, { dest: destIdText === undefined ? undefined : Number(destIdText) });
+        const day = findInTree(trip, { dest: Number(destIdText), day: Number(dayIdText) });
+        const rows = shape === 'destinations' ? asArray((trip as Tree)['destinations']).map((d) => destinationRow(withoutChildren(d, 'hotel', 'days')))
+          : shape === 'days' ? asArray(dest?.['days']).map((d) => dayRow(withoutChildren(d, 'activities')))
+          : asArray(day?.['activities']).map((a) => activityRow({ ...a }));
+        return route.fulfill(json(S['detail']!, { success: true, data: rows }));
+      }
+    }
     if (request.method() === 'GET' && nested?.[3] === 'hotel') {
       const hotel = findInTree(trip, { dest: Number(nested[2]) })?.['hotel'];
       return route.fulfill(hotel ? json(200, { success: true, data: hotel }) : apiError('hotelNotFound'));
@@ -188,7 +227,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
     if (request.method() === 'DELETE' && /^\/trips\/\d+$/.test(path)) {
       return route.fulfill(json(S['delete']!, { success: true, message: apiContract.deleteMessages.trip }));
     }
-    return route.fulfill(json(200, { success: true, data: [] }));
+    return unmodelled(route, request.method(), path, 'no such route in the fake');
   });
 
   return calls;

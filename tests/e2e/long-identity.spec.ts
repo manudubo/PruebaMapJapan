@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
+import { mockAuthFlows } from './fixtures/mockAuthFlows';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { MIN_TARGET } from './fixtures/mobile';
@@ -30,6 +31,8 @@ async function signedInAs(page: Page, identity: string, verified: boolean): Prom
     me: { name: identity, email: identity },
     ...(verified ? {} : { verification: { verified: false } }),
   });
+  // The verification screen asks for a code the moment it opens: POST /auth/email-verify/request.
+  await mockAuthFlows(page);
 }
 
 async function expectFits(page: Page): Promise<void> {
