@@ -54,9 +54,9 @@ webauthn_rp_id = "REPLACE.tailnet.ts.net"
 # revoke_refresh_token    = true
 # refresh_token_max_reuse = 1
 
-# Passkeys: keep false while Keycloak is older than 26.7.0 (the pinned image is 26.6.1; the
-# provider's newer discoverable_credential setting is rejected by older servers). Set true
-# after upgrading Keycloak; passkeys stay discoverable either way.
+# Passkeys: false keeps the deprecated require_resident_key (works on every Keycloak). true uses
+# discoverable_credential, which needs Keycloak >= 26.7.0 (the pinned image is 26.8.1); passkeys
+# stay discoverable either way. Flip it after the upgrade is verified (docs/SELF-HOSTING.md).
 # webauthn_discoverable_credential = false
 
 # Realm SMTP for verification / reset-password emails. Gmail with an app password

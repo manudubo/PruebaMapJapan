@@ -5,7 +5,7 @@
 #
 # Build-time options are baked in here; runtime ones (hostname, DB URL,
 # credentials, proxy headers) come from docker-compose.prod.yml.
-ARG KC_IMAGE=quay.io/keycloak/keycloak:26.6.1
+ARG KC_IMAGE=quay.io/keycloak/keycloak:26.8.1
 
 FROM ${KC_IMAGE} AS builder
 # Served under /auth in every hosting mode, so one image fits both
