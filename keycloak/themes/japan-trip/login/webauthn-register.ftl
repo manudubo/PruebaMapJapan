@@ -24,6 +24,8 @@
             <input type="hidden" id="publicKeyCredentialId" name="publicKeyCredentialId"/>
             <input type="hidden" id="authenticatorLabel" name="authenticatorLabel"/>
             <input type="hidden" id="transports" name="transports"/>
+            <#-- Keycloak >= 26.7's webauthnRegister.js writes the authenticator attachment here; without the field it throws and the page ends on "Failed to register your Passkey". Harmless on older servers. -->
+            <input type="hidden" id="authenticatorAttachment" name="authenticatorAttachment"/>
             <input type="hidden" id="error" name="error"/>
             <@passwordCommons.logoutOtherSessions/>
         </form>
@@ -51,6 +53,8 @@
                     attestationConveyancePreference : ${attestationConveyancePreference?c},
                     authenticatorAttachment : ${authenticatorAttachment?c},
                     requireResidentKey : ${requireResidentKey?c},
+                    <#-- residentKey exists from Keycloak 26.7 (discoverable_credential); older servers have only requireResidentKey. -->
+                    residentKey : ${(residentKey!"not specified")?c},
                     userVerificationRequirement : ${userVerificationRequirement?c},
                     createTimeout : ${createTimeout?c},
                     excludeCredentialIds : ${excludeCredentialIds?c},
