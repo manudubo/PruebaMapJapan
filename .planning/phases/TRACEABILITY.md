@@ -417,5 +417,9 @@ Merge hash: `2c4c64d`. SESS-AUDIT-01 (rotation default on, `e2e/idp-session-hard
 
 ### PR (Phase 44), restore safety, service worker and widget timeouts
 
-Merge hash: `<merge hash>`. OPS-01..04: `restore.sh` no longer depends on backup rotation and fails loudly, `backup.sh`, `deploy/selfhost/tests/scripts.test.sh` (275 checks against a stateful fake docker), `docs/SELF-HOSTING.md`. IR-01/IR-02: `frontend/public/sw.js`, `frontend/tests/sw-lifecycle.test.ts`. IR-05/AQ-03: `frontend/src/modules/boundedFetch.ts`, `geocoder.ts`, `widgets.ts`, `frontend/tests/widgets-timeout.test.ts`. Not run: the restore round trip against real Postgres.
+Merge hash: `b9a0793`. OPS-01..04: `restore.sh` no longer depends on backup rotation and fails loudly, `backup.sh`, `deploy/selfhost/tests/scripts.test.sh` (275 checks against a stateful fake docker), `docs/SELF-HOSTING.md`. IR-01/IR-02: `frontend/public/sw.js`, `frontend/tests/sw-lifecycle.test.ts`. IR-05/AQ-03: `frontend/src/modules/boundedFetch.ts`, `geocoder.ts`, `widgets.ts`, `frontend/tests/widgets-timeout.test.ts`. Not run: the restore round trip against real Postgres.
+
+### PR (Phase 44), CSP without unsafe-inline, dialogs, map fallback, password checklist
+
+Merge hash: `<merge hash>`. SESS-AUDIT-05: `frontend/vite-plugins/cspPlugin` (hash, no inline handlers), `frontend/src/pages/landingHero.ts`, `tests/e2e/csp.spec.ts` (14 pages under enforcement). UX-01: `frontend/src/modules/modalFocus.ts`, `tests/e2e/trip-create-dialog-a11y.spec.ts`. UX-02: `frontend/src/modules/mapLoadError.ts`, `tests/e2e/map-chunk-failure.spec.ts`. AQ-02: `frontend/src/modules/passwordRules.ts`, `frontend/tests/password-policy-contract.test.ts`, case in `tests/e2e/password-change.spec.ts`. The agent's own service worker and widget timeout commits duplicated the restore branch's and were dropped in favour of the already merged versions. E2E ran on mocked Keycloak and API only; webkit not run locally.
 

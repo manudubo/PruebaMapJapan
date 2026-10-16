@@ -1,4 +1,5 @@
-import type { HtmlTagDescriptor, Plugin } from 'vite';
+import { createHash } from 'node:crypto';
+import type { Plugin } from 'vite';
 import { tileCspSources } from '../src/data/tiles';
 
 // SEC-04: Content-Security-Policy injected as a <meta> into every HTML entry.
@@ -52,6 +53,8 @@ export interface CspInput {
   keycloakUrl: string | undefined;
   /** `serve` (vite dev) tolerates plain http to any host; `build` only to loopback. */
   target: CspTarget;
+  /** `'sha256-...'` sources for the inline scripts a page legitimately carries (see inlineScriptHashes). */
+  scriptHashes?: readonly string[];
 }
 
 export class CspConfigError extends Error {
@@ -113,14 +116,16 @@ function unique(values: Array<string | null>): string[] {
   return [...new Set(values.filter((v): v is string => v !== null))];
 }
 
-export function buildCsp({ apiUrl, keycloakUrl, target }: CspInput): string {
+export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [] }: CspInput): string {
   const api = cspOrigin('VITE_API_URL', apiUrl, DEFAULT_API_URL, target);
   const keycloak = cspOrigin('VITE_KEYCLOAK_URL', keycloakUrl, DEFAULT_KEYCLOAK_URL, target);
 
   return [
     "default-src 'none'",
-    // 'unsafe-inline' is the accepted Phase 20 trade-off for the inline FOUC scripts (T-20-03-02).
-    "script-src 'self' 'unsafe-inline'",
+    // SESS-AUDIT-05: no 'unsafe-inline'. The only inline script (the blocking theme/font bootstrap that
+    // prevents a flash) is allowed by SHA-256, computed per page at build time; everything else is a
+    // bundled module. A script injected into the DOM has no matching hash and is blocked.
+    `script-src ${["'self'", ...scriptHashes].join(' ')}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     `img-src ${unique(["'self'", ...IMG_SRC_STATIC]).join(' ')}`,
     `connect-src ${unique(["'self'", api, keycloak, ...CONNECT_SRC_STATIC, apiConfigured(apiUrl) ? null : NOMINATIM_ORIGIN]).join(' ')}`,
@@ -133,7 +138,60 @@ export function buildCsp({ apiUrl, keycloakUrl, target }: CspInput): string {
     // origin: sanitised user notes can still contain a <form> (review N6).
     "base-uri 'self'",
     "form-action 'self'",
+    // frame-ancestors is deliberately absent: browsers ignore it in a <meta> policy and GitHub Pages
+    // cannot send headers. Known limitation: clickjacking protection needs a real
+    // Content-Security-Policy / X-Frame-Options header, i.e. a CDN or proxy in front of Pages.
+    // Mitigation today: these pages keep tokens in memory only (nothing to read from storage).
   ].join('; ');
+}
+
+const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+const JS_TYPE_RE = /^(?:|module|text\/javascript|application\/javascript)$/i;
+// An event-handler attribute (onload=, onclick=, ...) inside any start tag. Quoted values are skipped so
+// text such as `content="a onload=b"` does not match.
+const HANDLER_RE = /<[a-z][^>]*?\s(on[a-z]+)\s*=/gi;
+
+function stripQuoted(html: string): string {
+  return html.replace(/"[^"]*"|'[^']*'/g, (m) => m.replace(/[=<>]/g, ' '));
+}
+
+/** Executable inline `<script>` bodies of a page (external, JSON and other data blocks excluded). */
+export function inlineScripts(html: string): string[] {
+  const found: string[] = [];
+  for (const m of html.matchAll(SCRIPT_RE)) {
+    const attrs = m[1] ?? '';
+    if (/\ssrc\s*=/i.test(` ${attrs}`)) continue;
+    const type = /\stype\s*=\s*["']?([^"'\s>]*)/i.exec(` ${attrs}`)?.[1] ?? '';
+    if (!JS_TYPE_RE.test(type)) continue;
+    found.push(m[2] ?? '');
+  }
+  return found;
+}
+
+/** CSP hash source for one inline script body, exactly as the browser hashes it. */
+export function scriptHashSource(body: string): string {
+  return `'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`;
+}
+
+/** Inline event-handler attributes (onload="..."): CSP script-src cannot hash these without 'unsafe-hashes'. */
+export function inlineHandlers(html: string): string[] {
+  const markup = stripQuoted(html.replace(SCRIPT_RE, '<script></script>').replace(/<!--[\s\S]*?-->/g, ''));
+  return [...markup.matchAll(HANDLER_RE)].map((m) => m[1]!.toLowerCase());
+}
+
+/**
+ * Hash sources for a page's inline scripts. Throws when the page has an inline event handler: the policy
+ * would block it, so it must become an addEventListener in a bundled module instead.
+ */
+export function inlineScriptHashes(html: string, page = 'page'): string[] {
+  const handlers = inlineHandlers(html);
+  if (handlers.length > 0) {
+    throw new CspConfigError(
+      `${page} has inline event handler attribute(s) (${[...new Set(handlers)].join(', ')}); ` +
+        'script-src has no unsafe-inline, so move them into a bundled module.',
+    );
+  }
+  return [...new Set(inlineScripts(html).map(scriptHashSource))];
 }
 
 /** Opt-out for a deliberately backend-less (demo-only) production build. */
@@ -177,26 +235,38 @@ export function checkProductionOrigins(
 }
 
 export function cspPlugin(): Plugin {
-  let csp = '';
+  let env: Record<string, string | undefined> = {};
+  let target: CspTarget = 'build';
   return {
     name: 'csp-meta',
     configResolved(config) {
       // config.env is exactly what import.meta.env exposes to the bundle
       // (.env files + process.env), so the policy cannot drift from the code.
-      const env = config.env as Record<string, string | undefined>;
-      const target: CspTarget = config.command === 'build' ? 'build' : 'serve';
+      env = config.env as Record<string, string | undefined>;
+      target = config.command === 'build' ? 'build' : 'serve';
       if (target === 'build') checkProductionOrigins(env, config.logger.warn.bind(config.logger));
-      csp = buildCsp({ apiUrl: env['VITE_API_URL'], keycloakUrl: env['VITE_KEYCLOAK_URL'], target });
+      // Fail early on a misconfigured origin, whatever the pages contain.
+      buildCsp({ apiUrl: env['VITE_API_URL'], keycloakUrl: env['VITE_KEYCLOAK_URL'], target });
     },
-    transformIndexHtml(): HtmlTagDescriptor[] {
-      return [
-        {
-          tag: 'meta',
-          attrs: { 'http-equiv': 'Content-Security-Policy', content: csp },
-          // First in <head> so it governs every inline script and stylesheet after it.
-          injectTo: 'head-prepend',
-        },
-      ];
+    transformIndexHtml: {
+      // Post: the hashes must be taken from the final HTML, after Vite has bundled/rewritten the entry.
+      order: 'post',
+      handler(html, ctx) {
+        const csp = buildCsp({
+          apiUrl: env['VITE_API_URL'],
+          keycloakUrl: env['VITE_KEYCLOAK_URL'],
+          target,
+          scriptHashes: inlineScriptHashes(html, ctx.filename ?? ctx.path),
+        });
+        return [
+          {
+            tag: 'meta',
+            attrs: { 'http-equiv': 'Content-Security-Policy', content: csp },
+            // First in <head> so it governs every inline script and stylesheet after it.
+            injectTo: 'head-prepend',
+          },
+        ];
+      },
     },
   };
 }

@@ -175,7 +175,7 @@ describe('recover view', () => {
       const list = q('#recover-rules');
       expect(list.getAttribute('aria-live')).toBe('polite');
       expect(list.getAttribute('aria-labelledby')).toBe('recover-rules-title');
-      expect(list.querySelectorAll('li')).toHaveLength(3);
+      expect(list.querySelectorAll('li')).toHaveLength(4);
       expect(document.activeElement).toBe(digits()[0]);
     });
 

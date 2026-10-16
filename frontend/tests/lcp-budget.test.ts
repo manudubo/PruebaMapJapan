@@ -19,7 +19,7 @@ describe('no font-load opacity gate', () => {
 
   it('web font stays non-blocking with font-display: swap', () => {
     const html = read('index.html');
-    expect(html).toMatch(/fonts\.googleapis\.com\/css2\?[^"]*display=swap[^"]*"\s+media="print"\s+onload="this\.media='all'"/);
+    expect(html).toMatch(/fonts\.googleapis\.com\/css2\?[^"]*display=swap[^"]*"\s+media="print"\s+data-async-css/);
   });
 
   it('declares a metric-matched Inter fallback so the swap does not shift layout', () => {
