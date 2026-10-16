@@ -41,6 +41,16 @@ const HAS_ADMIN = !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLI
 const MASTER_PW_FILE = process.env.KC_MASTER_ADMIN_PASSWORD_FILE ?? '';
 
 // Toggling realm registration affects every request to the realm: keep this file serial.
+/**
+ * The API compares whole seconds (iat < floor(security epoch)): a token minted in the very second of a
+ * recovery is not older than it. The CI stack answers a whole flow within one second, a real person
+ * never does, so let the clock move on before recovering.
+ */
+async function clockPassesTokenSecond(token: string): Promise<void> {
+  const issuedAt = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')).iat as number;
+  await expect.poll(() => Math.floor(Date.now() / 1000), { intervals: [100], message: 'the clock passes the token second' }).toBeGreaterThan(issuedAt);
+}
+
 test.describe.configure({ mode: 'serial' });
 
 function pkce(): { verifier: string; challenge: string } {
@@ -459,11 +469,7 @@ test.describe('Self-registration (REG-01..07)', () => {
 
         expect((await kcAdmin.getUserSessions(email)).length, 'the phone is signed in before recovery').toBeGreaterThanOrEqual(1);
         const code = await latestCode(request, email, /recovery|recuperaci/i);
-        // The API compares whole seconds (iat < floor(epoch)): a token minted in the very second of the
-        // recovery is not older than it. This local stack answers the whole flow within one second,
-        // a real person never does, so let the clock move on before recovering.
-        const issuedAt = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')).iat as number;
-        await expect.poll(() => Math.floor(Date.now() / 1000), { intervals: [100], message: 'the clock passes the token second' }).toBeGreaterThan(issuedAt);
+        await clockPassesTokenSecond(token);
         const confirm = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: newPassword } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
         // Verified owner: the passkey they enrolled stays next to the new password.
@@ -527,6 +533,7 @@ test.describe('Self-registration (REG-01..07)', () => {
         // The real owner (mailbox access) uses recovery.
         expect((await request.post(`${API_URL}/api/auth/recovery/request`, { data: { email } })).status()).toBe(202);
         const code = await latestCode(request, email, /recovery|recuperaci/i);
+        await clockPassesTokenSecond(token);
         const confirm = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: newPassword } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
         // The squatter's passkey is deleted; only the owner's password remains.
