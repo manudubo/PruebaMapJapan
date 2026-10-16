@@ -277,7 +277,7 @@ expect_eq "tfvars: opt-in values reach Terraform" \
 
 expect_eq "tfvars: refresh-token rotation defaults to on, reuse left to the Terraform default (1)" "True 0" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], "refresh_token_max_reuse" in d and 1 or 0)' "$tfvars")"
-expect_eq "tfvars: discoverable_credential stays off (Keycloak 26.6.1)" false \
+expect_eq "tfvars: discoverable_credential stays off by default (owner opts in after the upgrade)" false \
   "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["webauthn_discoverable_credential"]).lower())' "$tfvars")"
 apply_stubbed WEBAUTHN_DISCOVERABLE_CREDENTIAL=true
 expect_eq "WEBAUTHN_DISCOVERABLE_CREDENTIAL=true plans" 0 "$rc"

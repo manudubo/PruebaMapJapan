@@ -303,7 +303,7 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(step.run).not.toMatch(/\|\s*(unzip|sh|bash)\b/);
   });
 
-  it('starts Keycloak 26.6.1, applies the realm, then runs both specs on chromium and firefox', () => {
+  it('starts Keycloak 26.8.1, applies the realm, then runs both specs on chromium and firefox', () => {
     const start = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh start');
     const apply = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh apply');
     const pw = idx((s) => (s.run ?? '').includes('npx playwright test'));
@@ -316,7 +316,7 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     }
     // A missing Keycloak or credential must fail the job, not mark the tests fixme.
     expect(steps[pw]!.env?.['CI_KEYCLOAK']).toBe('1');
-    expect(script).toContain('KC_IMAGE="quay.io/keycloak/keycloak:26.6.1"');
+    expect(script).toContain('KC_IMAGE="quay.io/keycloak/keycloak:26.8.1"');
   });
 
   it('restarts the backend after the first spec group, so the e-mail request limits of the later groups start clean', () => {

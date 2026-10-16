@@ -686,16 +686,57 @@ realm (the apply script still refuses to destroy anything); people who are
 signed in stay signed in, and the first refresh after the change starts the
 rotation.
 
-### Passkey setting after a Keycloak upgrade
+### Upgrading Keycloak (runbook)
 
-Passkeys are registered as discoverable ones. The Terraform provider now names
-that setting `discoverable_credential` and marks the old `require_resident_key`
-deprecated, but a Keycloak older than **26.7.0** (the pinned image is 26.6.1)
-rejects the new name. So the kit keeps the old name for now
-(`WEBAUTHN_DISCOVERABLE_CREDENTIAL=false`, the default; the meaning is identical
-and no passkey is affected). After you upgrade the image in `keycloak/Dockerfile`
-to 26.7.0 or later, set `WEBAUTHN_DISCOVERABLE_CREDENTIAL=true` in `.env` and run
-`./scripts/keycloak-apply.sh`; it is an in-place realm update.
+Research, risks and what was tested live: `docs/design/KEYCLOAK-UPGRADE.md`. The kit's
+image is built from `deploy/selfhost/keycloak/Dockerfile` (`ARG KC_IMAGE`, a version tag,
+not a digest); `git pull` brings the new tag, `deploy.sh` rebuilds it.
+
+**A newer Keycloak migrates the database schema on first start. That is not reversible:
+starting the old image on a migrated database is not a rollback.** The only way back is
+to restore the database dump taken before the upgrade, together with the old image.
+
+1. **Pre-checks.** `./scripts/status.sh` is green; disk has room for two dumps; pick a
+   quiet moment (Keycloak is down for about a minute while it migrates). Write down the
+   current commit (`git rev-parse HEAD`); it pins the running Keycloak version in
+   `deploy/selfhost/keycloak/Dockerfile`.
+2. **Backup (mandatory).** `./scripts/backup.sh`. It writes `keycloak.dump` (users,
+   passkeys, sessions config; `pg_dump -Fc` of the `keycloak` database), `terraform.tar.gz`,
+   `env` and checks each dump with `pg_restore -l`. Check the line `Backup complete:
+   backups/<stamp>` and keep that stamp. The realm itself is rebuilt from
+   `terraform/keycloak`; the dump is what holds users, passkeys and sessions.
+3. **Pull.** `git pull --ff-only` (or `./scripts/update.sh`, which runs backup, pull, deploy
+   in this order and shows pending Keycloak changes).
+4. **Deploy.** `./scripts/deploy.sh`. It rebuilds the Keycloak image, restarts it and runs
+   the schema migration; watch `./scripts/compose.sh logs -f --tail=100 keycloak` for
+   `Migrating older model to 26.8.0` and `Keycloak 26.8.1 ... started`.
+5. **Apply.** `./scripts/keycloak-apply.sh` (expect "No changes", or only the passkey
+   setting described below).
+6. **Verify.** `./scripts/status.sh`; sign in with password and with a passkey (an account
+   enrolled before the upgrade, no username typed on the username page); sign in with
+   Remember me ticked (if enabled); wait for a token refresh (or reload after the access
+   token lifetime) and check you stay signed in (refresh rotation); change the password
+   from the app (e-mail code, then the new password works); register a passkey; request a
+   recovery or verification e-mail (`./scripts/mail-test.sh you@example.com`).
+7. **Optional, after step 6 is green: discoverable credential.** Set
+   `WEBAUTHN_DISCOVERABLE_CREDENTIAL=true` in `.env`, run `./scripts/keycloak-apply.sh`;
+   an in-place realm update, existing passkeys keep working (tested). Leaving it `false`
+   is also safe on 26.8.1 (the deprecated name still works; Terraform only prints a
+   deprecation warning).
+
+**Roll back** (any time after step 4, also if step 6 fails). The old image must never
+start on the migrated database, so rebuild it first and restore the dump before it runs:
+
+```bash
+git checkout <commit from step 1>
+./scripts/compose.sh stop keycloak backend
+./scripts/compose.sh build keycloak           # the old image, not started yet
+./scripts/restore.sh <stamp> --only keycloak  # restores keycloak.dump, then starts it
+./scripts/keycloak-apply.sh                   # expect "No changes"
+```
+
+Everything created in Keycloak after the backup (sign-ups, passkeys, password changes) is
+lost; the app database is untouched with `--only keycloak`. Then repeat step 6 on the old version.
 
 ---
 
