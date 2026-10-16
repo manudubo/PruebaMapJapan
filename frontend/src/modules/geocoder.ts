@@ -1,3 +1,14 @@
+import { fetchBounded, FetchStatusError } from './boundedFetch';
+
+/** One time budget for a geocoder request (headers + body). */
+export const GEOCODER_TIMEOUT_MS = 10000;
+
+function keepStatusMessage(label: string) {
+  return (err: unknown): never => {
+    throw err instanceof FetchStatusError ? new Error(`${label} ${err.status}`) : err;
+  };
+}
+
 export interface NominatimResult {
   lat: string;
   lon: string;
@@ -26,11 +37,12 @@ export async function searchNominatim(query: string): Promise<NominatimResult[]>
     // Loaded lazily so the demo-only path does not pull in the API client.
     const [{ apiUrl }, { getToken }] = await Promise.all([import('@/api/client'), import('@/auth/keycloak')]);
     const token = await getToken();
-    const res = await fetch(apiUrl(`/geocode?q=${encodeURIComponent(query)}`), {
-      headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'es,en' },
-    });
-    if (!res.ok) throw new Error(`Geocoder error ${res.status}`);
-    const body = (await res.json()) as { success?: boolean; data?: NominatimResult[] };
+    const body = await fetchBounded(
+      apiUrl(`/geocode?q=${encodeURIComponent(query)}`),
+      r => r.json() as Promise<{ success?: boolean; data?: NominatimResult[] }>,
+      GEOCODER_TIMEOUT_MS,
+      { headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'es,en' } },
+    ).catch(keepStatusMessage('Geocoder error'));
     if (!body.success || !Array.isArray(body.data)) throw new Error('Geocoder error');
     return body.data;
   }
@@ -40,14 +52,12 @@ export async function searchNominatim(query: string): Promise<NominatimResult[]>
   url.searchParams.set('format', 'json');
   url.searchParams.set('limit', '5');
 
-  const res = await fetch(url.toString(), {
-    headers: {
-      'Accept-Language': 'es,en',
-    },
-  });
-
-  if (!res.ok) throw new Error(`Nominatim error ${res.status}`);
-  return res.json() as Promise<NominatimResult[]>;
+  return fetchBounded(
+    url.toString(),
+    r => r.json() as Promise<NominatimResult[]>,
+    GEOCODER_TIMEOUT_MS,
+    { headers: { 'Accept-Language': 'es,en' } },
+  ).catch(keepStatusMessage('Nominatim error'));
 }
 
 /**

@@ -2,6 +2,7 @@ import type { NewsItem, WeatherData } from '@/types';
 import { ITINERARY } from '@/data/itinerary';
 import { getCache, setCache, clearCache, createElement, cleanTitle, formatDate, isValidItem, createCalendarUrl } from './utils';
 import { formatIsoDate } from './dates';
+import { fetchBounded } from './boundedFetch';
 import { getWeatherCondition, getWeatherIcon } from './weatherIcons';
 
 const MAX_ITEMS = 4;
@@ -60,6 +61,9 @@ async function loadWidgets(center: [number, number], cityName: string): Promise<
   ]);
 }
 
+/** Per-request time budget for the weather API and each news proxy (headers + body). */
+export const WIDGET_TIMEOUT_MS = 8000;
+
 async function fetchWeather(lat: number, lon: number): Promise<void> {
   const container = document.querySelector('#widget-weather .widget-content') as HTMLElement;
   if (!container) return;
@@ -78,9 +82,7 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
       daily: 'weather_code,temperature_2m_max,temperature_2m_min',
       timezone: 'Asia/Tokyo', forecast_days: '5'
     });
-    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
-    if (!res.ok) throw new Error('Weather fetch failed');
-    const data = await res.json() as unknown;
+    const data = await fetchBounded(`https://api.open-meteo.com/v1/forecast?${params}`, r => r.json() as Promise<unknown>, WIDGET_TIMEOUT_MS);
     if (!isWeatherData(data)) throw new Error('Unexpected weather payload');
     setCache(cacheKey, data);
     renderWeather(container, data);
@@ -166,11 +168,12 @@ async function fetchWithProxy(query: string, proxyType: 'allorigins' | 'corsprox
     : `https://corsproxy.io/?${encodeURIComponent(rssUrl)}`;
 
   try {
-    const response = await fetch(fetchUrl);
-    if (!response.ok) return [];
-    const xmlText = proxyType === 'allorigins'
-      ? (await response.json() as { contents: string }).contents
-      : await response.text();
+    // Headers and body share one budget: a proxy that hangs or stalls mid-body fails over to the next one.
+    const xmlText = await fetchBounded(
+      fetchUrl,
+      async response => proxyType === 'allorigins' ? (await response.json() as { contents: string }).contents : await response.text(),
+      WIDGET_TIMEOUT_MS,
+    );
     if (!xmlText) return [];
     const parser = new DOMParser();
     const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
