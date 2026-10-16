@@ -45,6 +45,8 @@ export function pkce(): { verifier: string; challenge: string } {
 }
 
 export interface AuthorizeOptions {
+  /** Space-separated scopes (default `openid`). */
+  scope?: string;
   challenge?: string | null;
   state?: string;
   nonce?: string;
@@ -60,7 +62,7 @@ export function authorizeUrl(opts: AuthorizeOptions = {}): string {
     client_id: opts.clientId ?? CLIENT_ID,
     redirect_uri: opts.redirectUri ?? REDIRECT_URI,
     response_type: 'code',
-    scope: 'openid',
+    scope: opts.scope ?? 'openid',
     ui_locales: 'en',
     state: opts.state ?? 'contract-state',
     nonce: opts.nonce ?? 'contract-nonce',
@@ -97,7 +99,7 @@ export interface RealSession {
  * so `context.request` can later play the silent `prompt=none` iframe and the logout redirect.
  * The redirect target is the inert silent-check-sso.html (see REDIRECT_URI).
  */
-export async function signIn(browser: Browser, username: string, password: string): Promise<RealSession> {
+export async function signIn(browser: Browser, username: string, password: string, scope?: string): Promise<RealSession> {
   const context = await browser.newContext();
   const page = await context.newPage();
   const { verifier, challenge } = pkce();
@@ -107,7 +109,7 @@ export async function signIn(browser: Browser, username: string, password: strin
     if (r.url().startsWith(REDIRECT_URI)) landed = r.url();
   });
   // The code is read from the query string: Playwright does not report request fragments.
-  await page.goto(authorizeUrl({ challenge, nonce, responseMode: 'query' }));
+  await page.goto(authorizeUrl({ challenge, nonce, responseMode: 'query', ...(scope ? { scope } : {}) }));
   await page.locator('input[name="username"]').fill(username);
   await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/login-actions/')),
@@ -161,4 +163,31 @@ export async function setAccessTokenLifespan(request: APIRequestContext, seconds
   const res = await request.put(`${KEYCLOAK_URL}/admin/realms/${REALM}`, { headers, data: { accessTokenLifespan: seconds } });
   expect(res.status()).toBe(204);
   return realm.accessTokenLifespan;
+}
+
+/** Realm fields as the admin API returns them. */
+export type RealmSettings = Record<string, number | boolean | string>;
+
+/** The realm's current values of `keys` (master admin of the throwaway Keycloak). */
+export async function readRealm(request: APIRequestContext, ...keys: string[]): Promise<RealmSettings> {
+  const token = await masterToken(request);
+  const res = await request.get(`${KEYCLOAK_URL}/admin/realms/${REALM}`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(res.ok(), 'read realm').toBe(true);
+  const realm = (await res.json()) as RealmSettings;
+  return Object.fromEntries(keys.map((k) => [k, realm[k]!]));
+}
+
+/** Apply `patch` to the realm, run `body`, then put the previous values back (also when `body` fails). */
+export async function withRealmSettings(request: APIRequestContext, patch: RealmSettings, body: () => Promise<void>): Promise<void> {
+  const previous = await readRealm(request, ...Object.keys(patch));
+  const put = async (data: RealmSettings) => {
+    const token = await masterToken(request);
+    return request.put(`${KEYCLOAK_URL}/admin/realms/${REALM}`, { headers: { Authorization: `Bearer ${token}` }, data });
+  };
+  expect((await put(patch)).status(), 'realm settings changed').toBe(204);
+  try {
+    await body();
+  } finally {
+    expect((await put(previous)).status(), 'realm settings restored').toBe(204);
+  }
 }

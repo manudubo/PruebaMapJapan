@@ -291,6 +291,11 @@ export async function verifyJwt(token: string, env: Env): Promise<KeycloakJwtPay
     throw new Error('Failed to parse JWT payload');
   }
 
+  // A signed payload that is not a JSON object (null, a number, an array) has no claims to read.
+  if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('Failed to parse JWT payload');
+  }
+
   // Validate expiry
   // exp/nbf must be numbers: a string such as "tomorrow" compares false
   // against `now` and would make the token never expire.
@@ -298,17 +303,14 @@ export async function verifyJwt(token: string, env: Env): Promise<KeycloakJwtPay
   if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
     throw new Error('JWT treated as expired: exp claim missing or not a number');
   }
-  if (payload.exp < now) {
+  // RFC 7519 4.1.4: the token must be processed only BEFORE exp (now < exp), so exp == now is expired.
+  if (payload.exp <= now) {
     throw new Error('JWT has expired');
   }
 
   // Validate not-before (nbf) if present
   if (payload.nbf !== undefined && (typeof payload.nbf !== 'number' || payload.nbf > now)) {
     throw new Error('JWT is not yet valid (nbf)');
-  }
-
-  if (payload === null || typeof payload !== 'object') {
-    throw new Error('Failed to parse JWT payload');
   }
 
   if (typeof payload.iat === 'number' && payload.iat > now + MAX_IAT_SKEW_S) {

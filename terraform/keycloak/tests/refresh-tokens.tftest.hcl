@@ -1,5 +1,5 @@
-# Refresh-token rotation (docs/design/SESSION-MANAGEMENT.md gap G6). Off by default = the
-# previous behaviour; on, reuse defaults to 1 (one retry after a lost response); a reuse
+# Refresh-token rotation (docs/design/SESSION-MANAGEMENT.md gap G6). On by default
+# (SESS-AUDIT-01); revoke_refresh_token = false is the previous behaviour; while rotating, reuse defaults to 1 (one retry after a lost response); a reuse
 # value without rotation, or out of range, fails the plan.
 #
 #   terraform -chdir=terraform/keycloak test -filter=tests/refresh-tokens.tftest.hcl
@@ -20,30 +20,30 @@ variables {
   smtp_password  = "not-a-real-app-password"
 }
 
-run "defaults_keep_rotation_off" {
+run "defaults_rotate_with_one_reuse" {
   command = plan
-
-  assert {
-    condition = alltrue([
-      keycloak_realm.japan_trip.revoke_refresh_token == false,
-      keycloak_realm.japan_trip.refresh_token_max_reuse == 0,
-    ])
-    error_message = "defaults must keep rotation off and max reuse 0 (Keycloak's own defaults)"
-  }
-}
-
-run "rotation_defaults_to_one_reuse" {
-  command = plan
-  variables {
-    revoke_refresh_token = true
-  }
 
   assert {
     condition = alltrue([
       keycloak_realm.japan_trip.revoke_refresh_token == true,
       keycloak_realm.japan_trip.refresh_token_max_reuse == 1,
     ])
-    error_message = "rotation on must reach the realm with max reuse 1"
+    error_message = "defaults must rotate refresh tokens with max reuse 1 (SESS-AUDIT-01, RFC 9700 2.2.2)"
+  }
+}
+
+run "rotation_can_be_switched_off" {
+  command = plan
+  variables {
+    revoke_refresh_token = false
+  }
+
+  assert {
+    condition = alltrue([
+      keycloak_realm.japan_trip.revoke_refresh_token == false,
+      keycloak_realm.japan_trip.refresh_token_max_reuse == 0,
+    ])
+    error_message = "opting out must give Keycloak's own non-rotating setting (max reuse 0)"
   }
 }
 
@@ -76,6 +76,7 @@ run "explicit_reuse_reaches_the_realm" {
 run "reuse_without_rotation_fails" {
   command = plan
   variables {
+    revoke_refresh_token    = false
     refresh_token_max_reuse = 1
   }
   expect_failures = [keycloak_realm.japan_trip]

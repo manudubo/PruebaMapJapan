@@ -439,7 +439,8 @@ test.describe('Self-registration (REG-01..07)', () => {
         await cdp.detach();
         // What the app does on the redirect landing: the first authenticated call provisions the
         // users row, which recovery needs (an account the backend has never seen gets no mail).
-        const token = (await exchangeCode(request, phoneCodes[0]!, signup.verifier))['access_token'] as string;
+        const phoneTokens = await exchangeCode(request, phoneCodes[0]!, signup.verifier);
+        const token = phoneTokens['access_token'] as string;
         const auth = { Authorization: `Bearer ${token}` };
         expect((await request.get(`${API_URL}/api/users/me`, { headers: auth })).ok()).toBe(true);
         // They proved the address on the phone first (otherwise recovery treats the account as a
@@ -456,11 +457,28 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect(unknown.status()).toBe(202);
         expect(await unknown.text()).toBe(await known.text());
 
+        expect((await kcAdmin.getUserSessions(email)).length, 'the phone is signed in before recovery').toBeGreaterThanOrEqual(1);
         const code = await latestCode(request, email, /recovery|recuperaci/i);
         const confirm = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: newPassword } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
         // Verified owner: the passkey they enrolled stays next to the new password.
         expect((await kcAdmin.credentialTypes(email)).sort()).toEqual(['password', 'webauthn-passwordless']);
+        // SESS-AUDIT-03: the session that was signed in before (a stolen phone, say) is gone, and its
+        // refresh token no longer works, although the account was verified and kept its passkey.
+        await expect.poll(async () => (await kcAdmin.getUserSessions(email)).length, { message: 'sessions after recovery' }).toBe(0);
+        const stale = await request.post(`${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/token`, {
+          form: { grant_type: 'refresh_token', client_id: 'japan-trip-frontend', refresh_token: phoneTokens['refresh_token'] as string },
+        });
+        expect(stale.status()).toBe(400);
+        expect(((await stale.json()) as { error: string }).error).toBe('invalid_grant');
+        // RI-01: the access token the phone held is still inside its 5 minutes, but the API refuses it
+        // for the rest of its life: recovery sets the account's security epoch.
+        for (const path of ['/api/users/me', '/api/trips']) {
+          const res = await request.get(`${API_URL}${path}`, { headers: auth });
+          expect(res.status(), `${path} with a pre-recovery token`).toBe(401);
+          expect(((await res.json()) as { code: string }).code).toBe('token_revoked');
+          expect(res.headers()['www-authenticate']).toBe('Bearer error="invalid_token"');
+        }
 
         await signInWithPasswordOnOldDevice(old, email, newPassword);
       } finally {
@@ -508,6 +526,13 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect(confirm.ok(), await confirm.text()).toBe(true);
         // The squatter's passkey is deleted; only the owner's password remains.
         expect(await kcAdmin.credentialTypes(email)).toEqual(['password']);
+        // RI-01: the squatter's access token (still unexpired) must not inherit the verification the
+        // recovery just granted: before it was 403 on trips, it must not become 200, it is 401.
+        for (const path of ['/api/users/me', '/api/trips']) {
+          const res = await request.get(`${API_URL}${path}`, { headers: auth });
+          expect(res.status(), `${path} with the squatter's token`).toBe(401);
+          expect(((await res.json()) as { code: string }).code).toBe('token_revoked');
+        }
 
         // The owner signs in with the password only.
         const page = await owner.newPage();

@@ -79,6 +79,17 @@ describe('request() 401 handling (G5: revalidate once, never auto-redirect)', ()
       await expect(p).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
     });
 
+    it('token_revoked (RI-01, a token older than the account recovery) is handled like any 401: one revalidation, one retry, then the notice', async () => {
+      const { client, login, revalidate, notice } = await load();
+      const revoked = { success: false, error: 'token_revoked', code: 'token_revoked' };
+      const fetchSpy = answers(() => status(401, revoked));
+      await expect(client.getMyTrips()).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
+      expect(revalidate).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(notice).toHaveBeenCalledTimes(1);
+      expect(login).not.toHaveBeenCalled();
+    });
+
     it('revalidates once, retries once, shows the notice and never calls login()', async () => {
       const { client, login, revalidate, notice } = await load();
       const fetchSpy = answers(() => status(401));

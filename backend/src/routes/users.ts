@@ -8,7 +8,7 @@ import {
 } from '../db';
 import { authMiddleware } from '../middleware/auth';
 import { dbMiddleware } from '../middleware/db';
-import { userClaimsFromJwt } from '../middleware/user';
+import { isTokenRevoked, tokenRevokedResponse, userClaimsFromJwt } from '../middleware/user';
 import { isEmailVerified, requireVerifiedEmail } from '../middleware/verified-email';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { UpdateUserSchema } from '../validation/schemas';
@@ -48,6 +48,7 @@ usersRoute.get('/me', async (c) => {
   const db = c.get('db');
   // Race-safe auto-provision + Keycloak email/name refresh (BUG-03/BUG-08).
   const { user, created } = await upsertUser(db, userClaimsFromJwt(c.get('user')));
+  if (isTokenRevoked(c.get('user').iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
 
   // Derived (no column, no write): lets the frontend offer the richer
   // new-user onboarding instead of the existing-user passkey nudge.
@@ -76,6 +77,7 @@ usersRoute.patch(
       const response: ApiResponse = { success: false, error: 'User not found' };
       return c.json(response, 404);
     }
+    if (isTokenRevoked(jwtUser.iat, existing.tokens_valid_after)) return tokenRevokedResponse(c);
 
     const updated = await updateUser(db, jwtUser.sub, body);
     const email_verified = isEmailVerified(jwtUser.email_verified, updated.email_verified_at);
@@ -92,6 +94,7 @@ usersRoute.get('/me/trips', async (c) => {
   const db = c.get('db');
   // Auto-provision if needed (idempotent, race-safe on every call).
   const { user } = await upsertUser(db, userClaimsFromJwt(c.get('user')));
+  if (isTokenRevoked(c.get('user').iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
 
   const userTrips = await getTripListByUser(db, user.id);
   const response: ApiResponse = { success: true, data: userTrips };

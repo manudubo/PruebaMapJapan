@@ -128,8 +128,8 @@ export const PASSKEY_ENROLMENT_ACTION = 'webauthn-register-passwordless';
 export interface ResetOptions {
   /**
    * The account never proved its address (squatting case): also delete every
-   * non-password credential (passkeys the squatter may have enrolled) and end
-   * the user's sessions, so only the mailbox owner keeps access.
+   * non-password credential (passkeys the squatter may have enrolled), so only
+   * the mailbox owner keeps access. Sessions are ended for every account.
    */
   purgeOtherCredentials: boolean;
 }
@@ -294,7 +294,8 @@ async function endOtherSessions(
  * successful recovery into an error; it is logged for the operator):
  *  - drop the pending passkey-enrolment required action, otherwise a user
  *    without WebAuthn support loops on the enrolment page after signing in;
- *  - for a never-verified account, delete other credentials and log out.
+ *  - for a never-verified account, delete other credentials;
+ *  - end every session of the account (verified or not).
  */
 async function afterReset(
   admin: string,
@@ -335,6 +336,11 @@ async function afterReset(
     } catch {
       /* logged */
     }
-    await attempt('logout', () => send('logout', `${base}/logout`, { method: 'POST', headers: auth }));
   }
+
+  // Whoever knew the old password, or held a session, no longer gets in: recovery ends every session of
+  // the account, verified or not (SESS-AUDIT-03, ASVS 7.4.3), the way the signed-in change ends the others.
+  // There is no `sid` to keep here: the caller proved the mailbox, not a session. This also revokes the
+  // refresh tokens of those sessions.
+  await attempt('logout', () => send('logout', `${base}/logout`, { method: 'POST', headers: auth }));
 }
