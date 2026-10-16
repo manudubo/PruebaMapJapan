@@ -6,30 +6,63 @@ on:
     branches: [main]
     types: [completed]
 
+# Least privilege by default: only the deploy job gets Pages/OIDC write (CI-01).
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  # CI-02: the secrets scan lives in security.yml, which is a different
+  # workflow, so nothing in YAML stopped a deploy when it failed. Running the
+  # same pinned scan here and listing it in `needs` makes it a hard gate.
+  secrets-scan:
     runs-on: ubuntu-latest
     # workflow_run fires for CI runs of fork PRs too, and `branches` matches the
     # fork's branch NAME, so a fork branch called "main" would otherwise reach
-    # this job with Pages write access (review M2). Only same-repo pushes to
+    # these jobs with Pages write access (review M2). Only same-repo pushes to
     # main deploy.
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      # Same pinned version and SHA-256 as security.yml (keep both in sync).
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.21.2
+          GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+        run: |
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar xzf gitleaks.tar.gz gitleaks
+      - name: Scan full history (honours .gitleaks.toml and .gitleaksignore)
+        run: ./gitleaks detect --source . --redact --no-banner --verbose
+
+  # CI-01: build runs third-party code (npm dependencies), so it only reads the
+  # repository and hands the result over as an artifact.
+  build:
+    needs: secrets-scan
+    runs-on: ubuntu-latest
+    # workflow_run fires for CI runs of fork PRs too, and `branches` matches the
+    # fork's branch NAME, so a fork branch called "main" would otherwise reach
+    # these jobs with Pages write access (review M2). Only same-repo pushes to
+    # main deploy.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -49,9 +82,30 @@ jobs:
           # Demo-only build (no backend yet) only when BOTH origins are unset;
           # one set without the other still fails the build (review N6).
           CSP_ALLOW_MISSING_ORIGINS: ${{ secrets.VITE_API_URL == '' && secrets.VITE_KEYCLOAK_URL == '' }}
-      - uses: actions/configure-pages@1f0c5cde4bc74cd7e1254d0cb4de8d49e9068c7d # v4.0.0
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: './frontend/dist'
+
+  # Only this job can publish: it runs no repository code, just the pinned
+  # deploy action on the artifact built above.
+  deploy:
+    needs: [secrets-scan, build]
+    runs-on: ubuntu-latest
+    # workflow_run fires for CI runs of fork PRs too, and `branches` matches the
+    # fork's branch NAME, so a fork branch called "main" would otherwise reach
+    # these jobs with Pages write access (review M2). Only same-repo pushes to
+    # main deploy.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         id: deployment
