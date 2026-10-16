@@ -177,6 +177,9 @@ jobs:
           npx playwright test e2e/real-stack-journeys.spec.ts e2e/real-stack-sessions.spec.ts \
             e2e/real-stack-account.spec.ts e2e/real-stack-trips.spec.ts \
             --project=chromium --retries=0 --workers=1
+      # The contract specs below burn about 35 of the 60 per-IP trip creations: give them a full budget again.
+      - name: Reset the backend's in-memory rate limits (contract specs)
+        run: scripts/ci/registration-stack.sh restart-backend
       # --- END real-stack coverage block -------------------------------------------------------------------------
 
       # Pins the e2e fakes to reality: the real Keycloak and backend must still answer what

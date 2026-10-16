@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The whole REAL stack on one machine WITHOUT Docker: Keycloak 26.6.1 (the distribution, start-dev,
+# The whole REAL stack on one machine WITHOUT Docker: Keycloak (the distribution of the version CI pins), start-dev,
 # realm applied by terraform/keycloak), Postgres 16, the migrated backend, the built frontend on :5173
 # (vite preview) and a Mailpit-compatible mail sink. It is the CI stack of keycloak-flow.yml, with the
 # containers replaced by local processes, so every real-stack spec runs here exactly as it does there
@@ -18,7 +18,7 @@
 #   clean   stop, then delete the whole work directory (realm, database, secrets).
 #
 # Needs: Node 22 (npm ci done at the repo root and in tests/), Java 21 (Keycloak), terraform, jq,
-# openssl, curl, Postgres 16 server binaries, and a Keycloak 26.6.1 distribution (KC_DIST, an unpacked
+# openssl, curl, Postgres 16 server binaries, and a Keycloak distribution of that version (KC_DIST, an unpacked
 # directory, or KC_TARBALL; set KC_DOWNLOAD=1 to fetch it from GitHub releases). Postgres refuses to
 # run as root, so under root it runs as the `postgres` user (created when missing) via su.
 #
@@ -47,7 +47,9 @@ PG_BIN="${PG_BIN:-/usr/lib/postgresql/16/bin}"
 API_PORT="${API_PORT:-8787}"
 MAIL_SMTP_PORT="${MAIL_SMTP_PORT:-11025}"
 MAIL_HTTP_PORT="${MAIL_HTTP_PORT:-18125}"
-KC_VERSION="26.6.1"
+# The Keycloak version CI runs (keycloak-flow.sh pins the image tag): one source of truth.
+KC_VERSION="${KC_VERSION:-$(sed -n 's/^KC_IMAGE=".*keycloak:\(.*\)"$/\1/p' "$REPO/scripts/ci/keycloak-flow.sh")}"
+[ -n "$KC_VERSION" ] || die "cannot read the Keycloak version from keycloak-flow.sh"
 KC_HOME="$LRS_DIR/keycloak"
 PGDATA="$LRS_DIR/pg/data"
 export KC_WORK="$LRS_DIR/work"
@@ -105,7 +107,7 @@ provide_kc_dist() {
   [ -x "$KC_HOME/bin/kc.sh" ] && return
   local src="${KC_DIST:-}" tarball="${KC_TARBALL:-}" tmp
   if [ -z "$src" ] && [ -z "$tarball" ]; then
-    for c in "$LRS_DIR/keycloak-$KC_VERSION.tar.gz" "/tmp/claude-0/kcdl/keycloak-$KC_VERSION"; do
+    for c in "$LRS_DIR/keycloak-$KC_VERSION.tar.gz"; do
       if [ -d "$c" ]; then src="$c"; break; elif [ -f "$c" ]; then tarball="$c"; break; fi
     done
   fi

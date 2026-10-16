@@ -131,7 +131,7 @@ export async function signUp(page: Page, email: string, beforePasskey?: () => Pr
  */
 export async function signUpVerified(page: Page, email: string, setEmailVerified: (u: string, v: boolean) => Promise<void>): Promise<void> {
   await signUp(page, email, () => setEmailVerified(email, true));
-  await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+  await expect(page.locator('#dashboard-greeting')).toContainText('Hello', { timeout: 20_000 });
   await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
 }
 

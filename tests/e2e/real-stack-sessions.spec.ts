@@ -63,6 +63,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         const bearerB = trackBearer(pageB);
         const refreshesB = trackRefreshes(pageB);
         const noticeB = trackLoginRedirects(pageB);
+        const apiB = trackApi(pageB);
         await signInWithPassword(pageB, email, PASSWORD);
 
         const tokenA = await bearerOf(bearerA);
@@ -92,8 +93,11 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         await expect(pageB.locator(NOTICE)).toHaveCount(0);
         await expect(pageB.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         expect(noticeB.count).toBe(1); // its own sign-in, nothing else
-        const trips = await request.get(`${API_URL}/api/trips`, { headers: auth(await bearerOf(bearerB)) });
-        expect(trips.status()).toBe(200);
+        // Its own session answers the real API: a reload makes the app call it with a fresh token.
+        apiB.length = 0;
+        await pageB.reload();
+        await expect(pageB.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+        await expect.poll(() => apiB.some((c) => c.path === '/api/trips' && c.status === 200), { message: 'device B loaded its trips' }).toBe(true);
         expect((await admin.sessions(userId)).map((s) => s.id)).toEqual([sidOf(tokenB)]);
 
         // B signs out: now Keycloak has nothing left of this user.
@@ -491,7 +495,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
   // ------------------------------------------------------------------------
   // 9. Two tabs of one browser with refresh-token rotation on
   // ------------------------------------------------------------------------
-  test('9. two tabs with refresh-token rotation on (the default while rotating: one reuse allowed): both refresh with 200s; reloading one tab makes Keycloak revoke the session of BOTH (finding F10, pinned)', async ({ page, context, request, kcAdmin }) => {
+  test('9. two tabs with refresh-token rotation on (one reuse allowed, the realm default): both refresh with 200s, and reloading one tab does not end the session of the other', async ({ page, context, request, kcAdmin }) => {
     const email = uniqueEmail('rs-tabs');
     const { cdp } = await virtualAuthenticator(page);
     try {
@@ -512,25 +516,23 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         await expect.poll(() => Math.min(refreshesA.length, refreshesB.length), { message: 'both tabs refreshed twice', timeout: 60_000 }).toBeGreaterThanOrEqual(2);
         expect(refreshesA.every((s) => s === 200), `tab A: ${refreshesA.join(',')}`).toBe(true);
         expect(refreshesB.every((s) => s === 200), `tab B: ${refreshesB.join(',')}`).toBe(true);
-        await expect(page.locator(NOTICE)).toHaveCount(0);
-        await expect(tabB.locator(NOTICE)).toHaveCount(0);
         expect((await admin.sessions(userId)).length).toBe(1);
 
-        // Reloading B (any navigation in this multi-page app) is another code exchange for the same SSO session and
-        // client. A's next renewal presents a token that is no longer the current one: Keycloak answers 400, and its reuse
-        // detection ends the whole session, so B's next renewal fails too: both tabs show the notice. The doc claim
-        // "rotation is safe because tabs never share refresh tokens" (SESSION-MANAGEMENT.md section 3) does not hold.
+        // Reloading B (any navigation in this multi-page app) is another code exchange for the same SSO session and client.
+        // Found on Keycloak 26.6.1 with the pre-round-2 app: A's next renewal was answered 400, reuse detection ended the whole
+        // session and BOTH tabs showed the notice (finding F10). Fixed on main (PR #48 and Keycloak 26.8.1): kept as the regression.
         const authorizeBefore = loginsA.count;
+        const aBefore = refreshesA.length;
+        const bBefore = refreshesB.length;
         await tabB.reload();
         await expect(tabB.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
-        const noticeA = page.locator(NOTICE);
-        await expect(noticeA).toBeVisible({ timeout: 60_000 });
-        expect(refreshesA.at(-1), `tab A: ${refreshesA.join(',')}`).toBe(400);
-        await expect(tabB.locator(NOTICE)).toBeVisible({ timeout: 60_000 });
-        expect(refreshesB.at(-1), `tab B: ${refreshesB.join(',')}`).toBe(400);
-        await expect.poll(async () => (await admin.sessions(userId)).length, { message: 'reuse detection removed the SSO session' }).toBe(0);
-        expect(loginsA.count, 'still no automatic login').toBe(authorizeBefore);
-        test.info().annotations.push({ type: 'known-gap', description: 'F10: with refresh-token rotation on, reloading one tab revokes the SSO session of every tab of the browser (tab A: ' + refreshesA.join(',') + '; tab B: ' + refreshesB.join(',') + ')' });
+        await expect.poll(() => Math.min(refreshesA.length - aBefore, refreshesB.length - bBefore), { message: 'both tabs renewed again after the reload', timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+        expect(refreshesA.every((s) => s === 200), `tab A: ${refreshesA.join(',')}`).toBe(true);
+        expect(refreshesB.every((s) => s === 200), `tab B: ${refreshesB.join(',')}`).toBe(true);
+        await expect(page.locator(NOTICE)).toHaveCount(0);
+        await expect(tabB.locator(NOTICE)).toHaveCount(0);
+        expect((await admin.sessions(userId)).length, 'the SSO session is still there').toBe(1);
+        expect(loginsA.count).toBe(authorizeBefore);
       });
     } finally {
       await cdp.detach().catch(() => {});

@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures/kc-admin';
-import { signIn } from './fixtures/realStack';
+import { APP_ORIGIN, authorizeUrl, signIn } from './fixtures/realStack';
 import {
-  API_URL, NOTICE, OIDC_AUTH, PASSWORD, cleanupRealStack, auth, bearerOf, kcAdminApi, mailedCode, requireRealStack, sidOf, signInWithPassword,
+  API_URL, NOTICE, PASSWORD, claimsOf, cleanupRealStack, auth, bearerOf, kcAdminApi, mailedCode, requireRealStack, sidOf, signInWithPassword,
   signUp, signUpVerified, trackApi, trackBearer, trackRefreshes, uniqueEmail, virtualAuthenticator, withRealm, withoutWebAuthn, newBrowserContext,
 } from './fixtures/realStackApp';
 import type { Api } from './fixtures/realStackApp';
@@ -85,14 +85,16 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       // What the SERVER does with the last one (audit ID-D05): the guard is only the page. Asked directly, as another tab or a
       // hand-made link would, Keycloak runs the action. Pinned: flip it if the realm ever refuses.
       const lastId = left[0]!.id;
-      await page.goto(`${OIDC_AUTH}?client_id=japan-trip-frontend&redirect_uri=${encodeURIComponent('http://localhost:5173/PruebaMapJapan/profile.html')}&response_type=code&scope=openid&kc_action=${encodeURIComponent(`delete_credential:${lastId}`)}`);
+      const action = new URL(authorizeUrl({ redirectUri: `${APP_ORIGIN}/PruebaMapJapan/profile.html` }));
+      action.searchParams.set('kc_action', `delete_credential:${lastId}`);
+      await page.goto(action.toString());
       const confirm = page.getByRole('button', { name: 'Confirm deletion' });
       await confirm.waitFor({ timeout: 10_000 }).then(() => confirm.click(), () => undefined);
       await page.waitForURL(/\/PruebaMapJapan\/profile\.html/, { timeout: 20_000 }).catch(() => {});
       await expect.poll(async () => (await passkeys()).length, { message: 'Keycloak settled on a number of passkeys', timeout: 15_000 }).toBeLessThanOrEqual(1);
       const remaining = (await passkeys()).length;
       test.info().annotations.push({ type: 'known-gap', description: `F7 (ID-D05): a direct delete_credential action on the last passkey of a passkey-only account left ${remaining} passkey(s); the UI guard is not a server rule` });
-      expect([0, 1]).toContain(remaining);
+      expect(remaining, 'Keycloak ran the action: a passkey-only account is left with no passkey').toBe(0);
     } finally {
       await first.cdp.detach().catch(() => {});
       await kcAdmin.deleteUser(email);
@@ -134,7 +136,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
         await page.locator('#btn-change-password').click();
         const dialog = page.getByRole('dialog', { name: /password/i });
         await expect(dialog).toBeVisible();
-        const code = await mailedCode(request, email, /./, asked - 200);
+        const code = await mailedCode(request, email, /c[oó]digo|code/i, asked - 200);
         const fields = {
           code: page.getByLabel('6-digit code'),
           password: page.getByLabel('New password', { exact: true }),
@@ -222,7 +224,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
   // ------------------------------------------------------------------------
   // 4. Audit RI-01: a token issued before the account recovery
   // ------------------------------------------------------------------------
-  test('4. account recovery of a never-verified account (RI-01): the passkey and the refresh are gone, the OLD access token is refused before and accepted after', async ({ page, request, kcAdmin }) => {
+  test('4. account recovery of a never-verified account (RI-01): the passkey and the refresh are gone, the OLD access token is gated before and refused (401 token_revoked) after', async ({ page, browser, request, kcAdmin }) => {
     const email = uniqueEmail('rs-ri01');
     const { cdp } = await virtualAuthenticator(page);
     const bearer = trackBearer(page);
@@ -233,20 +235,30 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       const old = await bearerOf(bearer);
       expect((await request.get(`${API_URL}/api/trips`, { headers: auth(old) })).status(), 'gated before the recovery').toBe(403);
 
+      // The backend compares whole seconds (a token minted in the second of the recovery is not refused, by design):
+      // let the old token be a second older than the recovery, as a squatter's session would be.
+      const iat = claimsOf(old)['iat'] as number;
+      await expect.poll(() => Date.now() / 1000 >= iat + 2, { message: 'the old token is at least two seconds old' }).toBe(true);
+
       // The mailbox owner recovers the account with a mailed code (the API the recover.html page uses).
       const asked = Date.now();
       expect((await request.post(`${API_URL}/api/auth/recovery/request`, { data: { email } })).status()).toBe(202);
-      const code = await mailedCode(request, email, /./, asked - 200);
+      const code = await mailedCode(request, email, /recovery|recuperaci/i, asked - 200);
       const done = await request.post(`${API_URL}/api/auth/recovery/confirm`, { data: { email, code, new_password: NEW_PASSWORD } });
       expect(done.status(), await done.text()).toBe(200);
       expect((await admin.credentials(userId)).map((c) => c.type), 'only the new password is left').toEqual(['password']);
       await expect.poll(async () => (await admin.sessions(userId)).length, { message: 'the old session was ended' }).toBe(0);
 
-      // The access token issued BEFORE is still a valid signature, and the recovery has just made the account "verified":
-      // the old context gains the new guarantee until the token expires (audit RI-01). Pinned: it should be refused.
+      // The access token issued BEFORE is still a valid signature, and the recovery has just made the account "verified": the
+      // API must not let that old context inherit the new guarantee (audit RI-01, found open on the real stack at 914441c and
+      // closed by the security epoch of PR #48: users.tokens_valid_after, answered 401 token_revoked).
       const after = await request.get(`${API_URL}/api/trips`, { headers: auth(old) });
-      test.info().annotations.push({ type: 'known-gap', description: `F4 (RI-01): the pre-recovery access token answers ${after.status()} on /api/trips after the recovery (403 before); the API cannot tell it is from before the recovery` });
-      expect([200, 403, 401]).toContain(after.status());
+      expect(after.status(), await after.text()).toBe(401);
+      expect(((await after.json()) as Api).code).toBe('token_revoked');
+      // The person who recovered signs in with the new password and gets in.
+      const fresh = await signIn(browser, email, NEW_PASSWORD);
+      expect((await request.get(`${API_URL}/api/trips`, { headers: auth(fresh.tokens.access_token) })).status()).toBe(200);
+      await fresh.context.close();
     } finally {
       await cdp.detach().catch(() => {});
       await kcAdmin.deleteUser(email);
@@ -306,7 +318,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       const asked = Date.now();
       const sent = await request.post(`${API_URL}/api/auth/email-verify/request`, { headers: auth(one.tokens.access_token) });
       expect(sent.status(), await sent.text()).toBeLessThan(300);
-      const code = await mailedCode(request, emailA, /./, asked - 200);
+      const code = await mailedCode(request, emailA, /c[oó]digo|code/i, asked - 200);
 
       // The address becomes B (still unverified); a new token carries it. The mailbox of B never saw a code.
       expect((await admin.call('PUT', `/users/${userId}`, { email: emailB, emailVerified: false })).status()).toBe(204);
@@ -314,9 +326,9 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       expect((await request.get(`${API_URL}/api/trips`, { headers: auth(two.tokens.access_token) })).status()).toBe(403);
       const confirm = await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers: auth(two.tokens.access_token), data: { code } });
       const trips = await request.get(`${API_URL}/api/trips`, { headers: auth(two.tokens.access_token) });
-      test.info().annotations.push({ type: 'known-gap', description: `F6 (ID-D02): confirming the code mailed to the OLD address with a token for the NEW one answered ${confirm.status()}; /api/trips then answers ${trips.status()}` });
-      expect([200, 400, 403, 409, 422]).toContain(confirm.status());
-      expect([200, 403]).toContain(trips.status());
+      // Open at 914441c (the code verified whoever held it), closed by PR #48: refused, and the new address stays unverified.
+      expect(confirm.status(), await confirm.text()).toBe(400);
+      expect(trips.status()).toBe(403);
     } finally {
       await one?.context.close();
       await two?.context.close();

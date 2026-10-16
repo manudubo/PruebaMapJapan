@@ -361,6 +361,10 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     const resetBefore = idx((x) => x.run === 'scripts/ci/registration-stack.sh restart-backend' && steps.indexOf(x) > idx((y) => y === integration));
     expect(resetBefore).toBeGreaterThan(-1);
     expect(resetBefore).toBeLessThan(journeysStep);
+    // ... and again before the contract specs, whose 429 test needs the trip-creation budget of a fresh backend.
+    const resetAfter = idx((x) => x.run === 'scripts/ci/registration-stack.sh restart-backend' && steps.indexOf(x) > journeysStep);
+    expect(resetAfter).toBeGreaterThan(journeysStep);
+    expect(resetAfter).toBeLessThan(idx((x) => (x.run ?? '').includes('contract-api.spec.ts')));
     expect(raw).toContain('BEGIN real-stack coverage block');
     expect(raw).toContain('END real-stack coverage block');
     // The contract specs come last: their 429 test burns the trip-creation limit of the backend's IP.
