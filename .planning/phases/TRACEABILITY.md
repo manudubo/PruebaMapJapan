@@ -413,4 +413,9 @@ Merge hash: `cf8733a`. PWD-NOTIFY-01/02, KC-EVENTS-01: `backend/src/auth/securit
 
 ### PR (Phase 44), session and IAM fixes round 2
 
-Merge hash: `<merge hash>`. SESS-AUDIT-01 (rotation default on, `e2e/idp-session-hardening.spec.ts`), -02 (no optional scopes, `invalid_scope`), -03 (recovery ends all sessions), -08, -09 (`frontend/src/auth/clientState.ts`), -12, -13, RI-01 (migration 0013 `users.tokens_valid_after`, 401 `token_revoked`), IAM-B01 and IAM-B05. Verified on a fresh Keycloak 26.6.1, real backend and Postgres, chromium; firefox and the CI run are the open evidence.
+Merge hash: `2c4c64d`. SESS-AUDIT-01 (rotation default on, `e2e/idp-session-hardening.spec.ts`), -02 (no optional scopes, `invalid_scope`), -03 (recovery ends all sessions), -08, -09 (`frontend/src/auth/clientState.ts`), -12, -13, RI-01 (migration 0013 `users.tokens_valid_after`, 401 `token_revoked`), IAM-B01 and IAM-B05. Verified on a fresh Keycloak 26.6.1, real backend and Postgres, chromium; firefox and the CI run are the open evidence.
+
+### PR (Phase 44), restore safety, service worker and widget timeouts
+
+Merge hash: `<merge hash>`. OPS-01..04: `restore.sh` no longer depends on backup rotation and fails loudly, `backup.sh`, `deploy/selfhost/tests/scripts.test.sh` (275 checks against a stateful fake docker), `docs/SELF-HOSTING.md`. IR-01/IR-02: `frontend/public/sw.js`, `frontend/tests/sw-lifecycle.test.ts`. IR-05/AQ-03: `frontend/src/modules/boundedFetch.ts`, `geocoder.ts`, `widgets.ts`, `frontend/tests/widgets-timeout.test.ts`. Not run: the restore round trip against real Postgres.
+

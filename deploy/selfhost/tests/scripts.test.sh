@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Unit tests for deploy/selfhost/scripts (no Docker daemon, no network):
 # .env parsing, HOST_MODE/INGRESS derivation, the single mail sender, mail-test.sh
-# and the status e-mail section, gen-secrets.sh, funnel.sh
+# and the status e-mail section, backup.sh/restore.sh against a stateful fake docker, gen-secrets.sh, funnel.sh
 # against a stub `tailscale`, and `docker compose config` for every mode when
 # the docker CLI is available.
 #
@@ -526,6 +526,182 @@ else
 fi
 grep -q '"profile": "production"' "$SCRIPTS/keycloak-apply.sh" \
   && t_ok "keycloak-apply.sh applies profile=production" || t_fail "keycloak-apply.sh applies profile=production"
+
+# --- backup.sh / restore.sh against a stateful fake docker (OPS-01/02/03) -------------------
+# The fake keeps one "live" content string per database. pg_dump writes it into a
+# "dump" (PGDUMP:<db>:<content>), pg_restore -l accepts only such dumps, DROP DATABASE
+# forgets the content, pg_restore loads the dump's content back. This exercises the
+# scripts' control flow (ordering, rotation, copies, failure paths), NOT real Postgres.
+cp "$WORK/.env" "$WORK/.env.before-backup-tests"
+FB="$WORK/bin-pg"; FAKE="$WORK/fakepg"; mkdir -p "$FB" "$FAKE"
+cat > "$FB/docker" <<'EOS'
+#!/usr/bin/env bash
+echo "docker $*" >> "$FAKE_LOG"
+case "$1" in
+  inspect) case "$*" in *State.Running*) echo true ;; *) echo healthy ;; esac; exit 0 ;;
+  compose) exit 0 ;;
+  exec) ;;
+  *) exit 0 ;;
+esac
+shift; [ "$1" = -i ] && shift; shift   # exec [-i] <container>
+tool="$1"; shift
+db=""; sql=""; list=0; prev=""
+for a in "$@"; do
+  case "$prev" in -d) db="$a" ;; -c) sql="$a" ;; esac
+  [ "$a" = -l ] && list=1
+  prev="$a"
+done
+case "$tool" in
+  node) echo 200 ;;
+  pg_dump) [ -f "$FAKE/live-$db" ] || { echo "no database $db" >&2; exit 1; }
+           printf 'PGDUMP:%s:%s' "$db" "$(cat "$FAKE/live-$db")" ;;
+  pg_restore)
+    content="$(cat)"
+    case "$content" in PGDUMP:*) ;; *) echo "pg_restore: not a dump" >&2; exit 1 ;; esac
+    [ "$list" = 1 ] && exit 0
+    printf '%s' "${content#PGDUMP:*:}" > "$FAKE/live-$db"
+    echo "RESTORE $db <- $content" >> "$FAKE_LOG" ;;
+  psql)
+    case "$sql" in
+      "DROP DATABASE"*) d="${sql#*EXISTS }"; d="${d%% *}"; d="${d//\"/}"; rm -f "$FAKE/live-$d" ;;
+      "CREATE DATABASE"*) [ "${FAKE_FAIL_CREATE:-}" = 1 ] && { echo "create failed" >&2; exit 1; }
+                          d="${sql#*\"}"; d="${d%%\"*}"; : > "$FAKE/live-$d" ;;
+      *"'realm'"*) printf 'credential 2\nrealm %s\nuser_entity 3\n' "${FAKE_REALMS:-1}" ;;
+      *"'users'"*) printf 'activities 4\ndestinations 3\ntrips 2\nusers 1\n' ;;
+    esac ;;
+esac
+exit 0
+EOS
+chmod +x "$FB/docker"
+export FAKE FAKE_LOG="$WORK/fakepg.log"
+BK="$WORK/bk"
+pgenv() { env PATH="$FB:$PATH" BACKUP_DIR="$BK" SELFHOST_STATE_DIR="$WORK/state" "$@"; }
+mk_backup() { # <name> <content>: a valid backup folder
+  local d="$BK/$1"; mkdir -p "$d"
+  printf 'PGDUMP:travelmap:%s' "$2" > "$d/travelmap.dump"
+  printf 'PGDUMP:keycloak:%s-kc' "$2" > "$d/keycloak.dump"
+  echo "A=1" > "$d/env"
+  (cd "$d" && sha256sum -- * > SHA256SUMS)
+}
+fake_reset() { rm -rf "$BK" "$FAKE"/live-* "$FAKE_LOG"; mkdir -p "$BK" "$FAKE"; echo LIVE0 > "$FAKE/live-travelmap"; echo LIVE0-kc > "$FAKE/live-keycloak"; }
+base_env
+leftovers() { find "$BK" -mindepth 1 -maxdepth 1 \( -name '.restore-src-*' -o -name '.incomplete-*' \) | wc -l | tr -d ' '; }
+ndirs() { find "$BK" -mindepth 1 -maxdepth 1 -type d -name '20*' | wc -l | tr -d ' '; }
+newest() { find "$BK" -mindepth 1 -maxdepth 1 -type d -name '20*' -printf '%f\n' | sort | tail -n 1; }
+
+# OPS-02: BACKUP_KEEP=1, restore 'latest': the safety backup used to rotate the source away.
+fake_reset; mk_backup 20250101-000000 SRC1
+out="$(pgenv BACKUP_KEEP=1 "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore latest with BACKUP_KEEP=1 succeeds" 0 "$rc"
+expect_has "  restores from the working copy, not the original folder" "RESTORE travelmap <- PGDUMP:travelmap:SRC1" "$(cat "$FAKE_LOG")"
+expect_eq "  live app data is the backup's" "SRC1" "$(cat "$FAKE/live-travelmap")"
+expect_eq "  live keycloak data is the backup's" "SRC1-kc" "$(cat "$FAKE/live-keycloak")"
+expect_eq "  the selected backup and the safety backup both survive (no rotation)" 2 "$(ndirs)"
+[ -d "$BK/20250101-000000" ] && t_ok "  source folder still exists" || t_fail "  source folder still exists"
+expect_eq "  working copy removed on exit" 0 "$(leftovers)"
+expect_eq "  safety backup holds the pre-restore data" "PGDUMP:travelmap:LIVE0" "$(cat "$BK/$(newest)/travelmap.dump")"
+drop_line="$(grep -n 'DROP DATABASE IF EXISTS "travelmap"' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+restore_line="$(grep -n 'RESTORE travelmap' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+[ -n "$drop_line" ] && [ "$drop_line" -lt "$restore_line" ] && t_ok "  DROP precedes the restore" || t_fail "  DROP precedes the restore"
+safety_dump_line="$(grep -n 'pg_dump' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+[ -n "$safety_dump_line" ] && [ "$safety_dump_line" -lt "$drop_line" ] && t_ok "  safety backup is taken before the DROP" || t_fail "  safety backup is taken before the DROP"
+
+# OPS-02: restoring the OLDEST of N when the safety backup would push it out of BACKUP_KEEP.
+fake_reset; mk_backup 20250101-000000 OLD; mk_backup 20250102-000000 MID; mk_backup 20250103-000000 NEW
+out="$(pgenv BACKUP_KEEP=3 "$SCRIPTS/restore.sh" 20250101-000000 --yes 2>&1)"; rc=$?
+expect_eq "restore the oldest of 3 with BACKUP_KEEP=3 succeeds" 0 "$rc"
+expect_eq "  live app data is the oldest backup's" "OLD" "$(cat "$FAKE/live-travelmap")"
+expect_eq "  all 3 backups plus the safety backup remain" 4 "$(ndirs)"
+expect_eq "  working copy removed on exit" 0 "$(leftovers)"
+
+# backup.sh rotation itself still works, and --no-rotate never deletes.
+fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
+out="$(pgenv BACKUP_KEEP=2 "$SCRIPTS/backup.sh" --no-rotate 2>&1)"; rc=$?
+expect_eq "backup.sh --no-rotate succeeds" 0 "$rc"
+expect_eq "  keeps every backup" 3 "$(ndirs)"
+expect_has "  says rotation was skipped" "Rotation skipped" "$out"
+fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
+out="$(pgenv BACKUP_KEEP=2 "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "backup.sh rotates to BACKUP_KEEP" 2 "$(ndirs)"
+[ ! -d "$BK/20250101-000000" ] && t_ok "  and removes the oldest" || t_fail "  and removes the oldest"
+
+# OPS-02 (c): an unreadable dump is caught BEFORE services stop or anything is dropped.
+fake_reset; mk_backup 20250101-000000 GOOD
+printf 'garbage' > "$BK/20250101-000000/keycloak.dump"; (cd "$BK/20250101-000000" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS)
+out="$(pgenv "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore with an unreadable dump fails" 1 "$rc"
+expect_has "  names the unreadable dump" "keycloak.dump is not readable" "$out"
+case "$(cat "$FAKE_LOG")" in *"compose"*" stop "*|*"DROP DATABASE"*) t_fail "  nothing stopped or dropped" "$(cat "$FAKE_LOG")" ;; *) t_ok "  nothing stopped or dropped" ;; esac
+expect_eq "  live data untouched" "LIVE0" "$(cat "$FAKE/live-travelmap")"
+expect_eq "  working copy removed on exit" 0 "$(leftovers)"
+
+# OPS-02 (d): a failure after the DROP prints the exact recovery command and leaves services stopped.
+fake_reset; mk_backup 20250101-000000 SRC1
+out="$(pgenv FAKE_FAIL_CREATE=1 "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+safety="$(newest)"
+expect_eq "restore that fails after DROP exits non-zero" 1 "$rc"
+expect_has "  says services are left stopped" "left STOPPED on purpose" "$out"
+expect_has "  prints the recovery command with the safety backup name" "restore.sh $safety --only all --skip-safety-backup --yes" "$out"
+case "$(cat "$FAKE_LOG")" in *"compose"*" up "*) t_fail "  services are not started on a half-restored database" ;; *) t_ok "  services are not started on a half-restored database" ;; esac
+expect_eq "  working copy removed on exit" 0 "$(leftovers)"
+rm -f "$FAKE_LOG"
+out="$(pgenv "$SCRIPTS/restore.sh" "$safety" --only all --skip-safety-backup --yes 2>&1)"; rc=$?
+expect_eq "  the printed recovery command works (no safety backup of the empty DB)" 0 "$rc"
+expect_eq "  and brings back the pre-restore data" "LIVE0" "$(cat "$FAKE/live-travelmap")"
+
+# Dry-run shows the restore-source safety and changes nothing.
+fake_reset; mk_backup 20250101-000000 SRC1
+out="$(pgenv "$SCRIPTS/restore.sh" latest --dry-run 2>&1)"; rc=$?
+expect_eq "restore --dry-run succeeds" 0 "$rc"
+expect_has "  mentions the rotation-proof working copy" ".restore-src-<stamp>" "$out"
+expect_has "  mentions the non-rotating safety backup" "backup.sh --no-rotate" "$out"
+expect_eq "  creates no backup" 1 "$(ndirs)"
+expect_eq "  working copy not created" 0 "$(leftovers)"
+
+# OPS-01: the drill restores Keycloak too and cleans both temporary databases.
+fake_reset; mk_backup 20250101-000000 SRC1
+out="$(pgenv "$SCRIPTS/restore.sh" --drill 2>&1)"; rc=$?
+expect_eq "drill succeeds" 0 "$rc"
+expect_has "  restores the Keycloak dump into keycloak_drill" "RESTORE keycloak_drill <- PGDUMP:keycloak:SRC1-kc" "$(cat "$FAKE_LOG")"
+expect_has "  compares the realm count" "realm" "$out"
+expect_has "  compares user_entity" "user_entity" "$out"
+expect_has "  compares credential" "credential" "$out"
+[ ! -e "$FAKE/live-keycloak_drill" ] && [ ! -e "$FAKE/live-travelmap_drill" ] && t_ok "  both drill databases are dropped at the end" || t_fail "  both drill databases are dropped at the end"
+expect_eq "  live data untouched" "LIVE0" "$(cat "$FAKE/live-travelmap")"
+out="$(pgenv FAKE_REALMS=0 "$SCRIPTS/restore.sh" --drill 2>&1)"; rc=$?
+expect_eq "drill fails when the restored Keycloak has no realm" 1 "$rc"
+[ ! -e "$FAKE/live-keycloak_drill" ] && t_ok "  and still cleans up" || t_fail "  and still cleans up"
+
+# OPS-03: off-site failure is a failure, and nothing is rotated before the off-site copy works.
+cat > "$FB/rclone" <<'EOS'
+#!/usr/bin/env bash
+echo "rclone $*" >> "$FAKE_LOG"
+echo "BACKUPS-AT-RCLONE-TIME: $(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' | wc -l | tr -d ' ')" >> "$FAKE_LOG"
+exit "${RCLONE_RC:-0}"
+EOS
+chmod +x "$FB/rclone"
+fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
+out="$(pgenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "backup.sh succeeds when rclone succeeds" 0 "$rc"
+expect_has "  the off-site copy ran while all 3 backups still existed (rotation comes after)" "BACKUPS-AT-RCLONE-TIME: 3" "$(cat "$FAKE_LOG")"
+expect_eq "  then rotates" 1 "$(ndirs)"
+fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
+out="$(pgenv RCLONE_RC=1 BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+expect_eq "backup.sh fails when rclone fails" 1 "$rc"
+expect_has "  says old backups were not rotated" "NOT rotated" "$out"
+expect_eq "  nothing was deleted (2 old + the new one)" 3 "$(ndirs)"
+rm -f "$FB/rclone"
+if command -v rclone >/dev/null 2>&1; then
+  printf 'skip rclone-missing test (rclone is installed on this host)\n'
+else
+  fake_reset; mk_backup 20250101-000000 A; mk_backup 20250102-000000 B
+  out="$(pgenv BACKUP_KEEP=1 BACKUP_RCLONE_REMOTE=r:tm "$SCRIPTS/backup.sh" 2>&1)"; rc=$?
+  expect_eq "backup.sh fails when BACKUP_RCLONE_REMOTE is set but rclone is missing" 1 "$rc"
+  expect_has "  says why" "rclone is not installed" "$out"
+  expect_eq "  keeps the old backups and the new local one" 3 "$(ndirs)"
+fi
+
+cp "$WORK/.env.before-backup-tests" "$WORK/.env"
 
 # --- docker compose config for every mode --------------------------------------------------
 if docker compose version >/dev/null 2>&1; then
