@@ -19,7 +19,7 @@ import fs from 'node:fs';
  *     e-mail recovery page, and the half-created account (no credential) can never
  *     sign in with its username alone;
  *   - a password smuggled into the registration POST is ignored;
- *   - duplicate e-mail: Keycloak's own "Email already exists." (documented enumeration);
+ *   - duplicate e-mail: Keycloak's own message, "Email already exists." up to 26.6 and "This email is already associated with an existing account." since 26.8 (documented enumeration);
  *   - registration disabled → the registration endpoint refuses.
  *
  * Backend part (e-mail code verification, recovery "password campaign"): needs the
@@ -343,7 +343,7 @@ test.describe('Self-registration (REG-01..07)', () => {
         await page.goto(registrationUrl(challenge));
         await fillRegistration(page, email.toUpperCase()); // case-insensitive
         await expect(page.locator('#kc-register-form')).toBeVisible();
-        await expect(page.locator('#input-error-email, #kc-register-form .kc-feedback-text, .alert-error').first()).toContainText(/email already exists/i);
+        await expect(page.locator('#input-error-email, #kc-register-form .kc-feedback-text, .alert-error').first()).toContainText(/email already exists|already associated with an existing account/i); // wording changed in Keycloak 26.8
         expect(codes).toHaveLength(0);
         expect(await kcAdmin.credentialTypes(email)).toEqual(['password']); // untouched
       } finally {
