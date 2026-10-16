@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { zValidator } from '../validation/validator';
 import { dbMiddleware } from '../middleware/db';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
-import { getUserByEmail, markEmailVerified } from '../db';
+import { getUserByEmail, markEmailVerified, revokeTokensIssuedBefore } from '../db';
 import { consumeOtpAttempt, getLatestUnexpiredOtp, releaseOtp } from '../db/queries/otp';
 import { checkOtp, issueAndSendOtp, timingSafeCompare } from '../auth/otp-core';
 import { pickEmailLang } from '../email/layout';
@@ -196,6 +196,11 @@ recovery.post(
       }
       return tryAgainLater(c);
     }
+
+    // RI-01: access tokens issued before this moment die now (the API verifies JWTs offline, and the
+    // address is about to count as verified: a session a squatter held must not inherit that). Set
+    // before the verification, so a failure in between never leaves old tokens with new rights.
+    await revokeTokensIssuedBefore(db, user.id);
 
     // Controlling the mailbox is the proof the sign-up flow asks for.
     await markEmailVerified(db, user.id);

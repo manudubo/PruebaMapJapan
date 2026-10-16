@@ -471,6 +471,14 @@ test.describe('Self-registration (REG-01..07)', () => {
         });
         expect(stale.status()).toBe(400);
         expect(((await stale.json()) as { error: string }).error).toBe('invalid_grant');
+        // RI-01: the access token the phone held is still inside its 5 minutes, but the API refuses it
+        // for the rest of its life: recovery sets the account's security epoch.
+        for (const path of ['/api/users/me', '/api/trips']) {
+          const res = await request.get(`${API_URL}${path}`, { headers: auth });
+          expect(res.status(), `${path} with a pre-recovery token`).toBe(401);
+          expect(((await res.json()) as { code: string }).code).toBe('token_revoked');
+          expect(res.headers()['www-authenticate']).toBe('Bearer error="invalid_token"');
+        }
 
         await signInWithPasswordOnOldDevice(old, email, newPassword);
       } finally {
@@ -518,6 +526,13 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect(confirm.ok(), await confirm.text()).toBe(true);
         // The squatter's passkey is deleted; only the owner's password remains.
         expect(await kcAdmin.credentialTypes(email)).toEqual(['password']);
+        // RI-01: the squatter's access token (still unexpired) must not inherit the verification the
+        // recovery just granted: before it was 403 on trips, it must not become 200, it is 401.
+        for (const path of ['/api/users/me', '/api/trips']) {
+          const res = await request.get(`${API_URL}${path}`, { headers: auth });
+          expect(res.status(), `${path} with the squatter's token`).toBe(401);
+          expect(((await res.json()) as { code: string }).code).toBe('token_revoked');
+        }
 
         // The owner signs in with the password only.
         const page = await owner.newPage();

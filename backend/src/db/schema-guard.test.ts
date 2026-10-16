@@ -5,7 +5,7 @@ vi.mock('../middleware/auth', () => import('../test-utils/fake-auth'));
 import { closeDbPools, getDb, type Db } from '.';
 import { call } from '../test-utils/app';
 import { closeTestPool, testDb, testEnv } from '../test-utils/db';
-import { scratchDbAt, type ScratchDb } from '../test-utils/migrations';
+import { journalTags, scratchDbAt, type ScratchDb } from '../test-utils/migrations';
 import {
   REQUIRED_SCHEMA_OBJECTS,
   SCHEMA_RECHECK_MS,
@@ -22,6 +22,7 @@ import {
 let scratch: ScratchDb | undefined;
 
 const V0011 = ['column users.email_verified_at', 'column email_otp_codes.purpose', 'function otp_issue(purpose)'];
+const V0013 = ['column users.tokens_valid_after'];
 
 beforeEach(() => resetSchemaGuardCache());
 afterEach(async () => {
@@ -57,17 +58,18 @@ describe('findMissingSchemaObjects', () => {
       'trigger days_biz07_date_coherence',
       'function otp_issue()',
       ...V0011,
+      ...V0013,
     ]);
   });
 
   it('reports otp_issue() and the 0011 objects on a database at 0008', async () => {
     scratch = await scratchDbAt('0008_date_coherence');
-    expect(await findMissingSchemaObjects(scratchDb())).toEqual(['function otp_issue()', ...V0011]);
+    expect(await findMissingSchemaObjects(scratchDb())).toEqual(['function otp_issue()', ...V0011, ...V0013]);
   });
 
   it('reports exactly the 0011 objects (verified e-mail column, OTP purpose column + function) at 0010', async () => {
     scratch = await scratchDbAt('0010_reconcile_push_built_schema');
-    expect(await findMissingSchemaObjects(scratchDb())).toEqual(V0011);
+    expect(await findMissingSchemaObjects(scratchDb())).toEqual([...V0011, ...V0013]);
   });
 
   it.each([
@@ -78,7 +80,7 @@ describe('findMissingSchemaObjects', () => {
       'function otp_issue(purpose)',
     ],
   ])('a database missing one 0011 object is not ready: %s', async (ddl, name) => {
-    scratch = await scratchDbAt('0011_email_verification');
+    scratch = await scratchDbAt(journalTags().at(-1)!);
     expect(await findMissingSchemaObjects(scratchDb())).toEqual([]);
     await scratch.pool.query(ddl);
     expect(await findMissingSchemaObjects(scratchDb())).toContain(name);
@@ -87,14 +89,14 @@ describe('findMissingSchemaObjects', () => {
   });
 
   it('a non-unique index with the right name does not satisfy ON CONFLICT and is reported', async () => {
-    scratch = await scratchDbAt('0011_email_verification');
+    scratch = await scratchDbAt(journalTags().at(-1)!);
     await scratch.pool.query('DROP INDEX hotels_destination_id_idx');
     await scratch.pool.query('CREATE INDEX hotels_destination_id_idx ON hotels (destination_id)');
     expect(await findMissingSchemaObjects(scratchDb())).toEqual(['hotels_destination_id_idx (unique)']);
   });
 
   it('a trigger with the right name on the wrong table is reported', async () => {
-    scratch = await scratchDbAt('0011_email_verification');
+    scratch = await scratchDbAt(journalTags().at(-1)!);
     await scratch.pool.query('DROP TRIGGER days_biz07_date_coherence ON days');
     await scratch.pool.query(
       `CREATE TRIGGER days_biz07_date_coherence BEFORE INSERT ON trips
@@ -104,7 +106,7 @@ describe('findMissingSchemaObjects', () => {
   });
 
   it('otp_issue with a different signature is reported (the Worker calls the 5-arg form)', async () => {
-    scratch = await scratchDbAt('0011_email_verification');
+    scratch = await scratchDbAt(journalTags().at(-1)!);
     await scratch.pool.query('DROP FUNCTION otp_issue(integer, text, integer, integer, integer) CASCADE');
     await scratch.pool.query(`CREATE FUNCTION otp_issue(integer) RETURNS int LANGUAGE sql AS 'SELECT 1'`);
     expect(await findMissingSchemaObjects(scratchDb())).toEqual(['function otp_issue()']);

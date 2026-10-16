@@ -101,6 +101,20 @@ export async function updateUser(
 }
 
 /**
+ * RI-01: refuse every token issued before `at` for this user (account recovery, and any future event
+ * that must cut off already-issued access tokens). The epoch only moves forward.
+ */
+export async function revokeTokensIssuedBefore(db: Db, userId: number, at: Date = new Date()): Promise<void> {
+  await db
+    .update(users)
+    .set({
+      tokens_valid_after: sql`GREATEST(coalesce(${users.tokens_valid_after}, ${at.toISOString()}::timestamptz), ${at.toISOString()}::timestamptz)`,
+      updated_at: new Date(),
+    })
+    .where(eq(users.id, userId));
+}
+
+/**
  * Record that the user proved they own their address. First proof wins: an
  * already-verified account keeps its original timestamp. Returns the row's
  * resulting email_verified_at.

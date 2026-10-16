@@ -376,15 +376,66 @@ describe('POST /api/auth/recovery/confirm', () => {
     expect(kc.calls.length).toBe(before);
   });
 
-  it('after recovery the (still "unverified" token of the) account passes the verified-email gate', async () => {
-    const u = await makeUser(signer, { email_verified: false });
+  // RI-01: the squatting case. The attacker pre-registered the victim's address and holds an access token
+  // (the API refuses it with 403 while the address is unverified). Recovery marks the address verified, which
+  // used to turn that token into full access for the rest of its lifetime.
+  it('RI-01: a token issued before the recovery is refused (401 token_revoked) even though the address is now verified; a fresh one works', async () => {
+    const issuedAt = Math.floor(Date.now() / 1000) - 60;
+    const u = await makeUser(signer, { email_verified: false, iat: issuedAt, exp: issuedAt + 3600 });
     await sql(dbUrl, `insert into users (keycloak_id, email, name) values ($1,$2,'R')`, [u.sub, u.email]);
     kc.users.push({ id: uuid(), email: u.email, enabled: true });
     const strict = { ...envBase, REQUIRE_VERIFIED_EMAIL: 'true' } as Env;
     const api = client(strict);
     expect((await api('GET', '/api/trips', { token: u.token })).status).toBe(403);
+
     const code = await issue(u.email);
     expect((await confirm(u.email, code)).status).toBe(200);
+
+    for (const path of ['/api/trips', '/api/users/me', '/api/users/me/trips']) {
+      const res = await api('GET', path, { token: u.token });
+      expect(res.status, path).toBe(401);
+      expect(res.body).toEqual({ success: false, error: 'token_revoked', code: 'token_revoked' });
+    }
+    const patch = await api('PATCH', '/api/users/me', { token: u.token, body: { name: 'Squatter' } });
+    expect(patch.status).toBe(401);
+    const [raw] = await sql<{ tokens_valid_after: Date | null; email_verified_at: Date | null }>(dbUrl, `select tokens_valid_after, email_verified_at from users where keycloak_id = $1`, [u.sub]);
+    expect(raw!.tokens_valid_after).toBeInstanceOf(Date);
+    expect(raw!.email_verified_at).toBeInstanceOf(Date);
+
+    // The person signs in again after the recovery: a token issued now is current.
+    const fresh = await makeUser(signer, { sub: u.sub, email: u.email, email_verified: false });
+    expect((await api('GET', '/api/trips', { token: fresh.token })).status).toBe(200);
+    expect((await api('GET', '/api/users/me', { token: fresh.token })).status).toBe(200);
+  });
+
+  it('RI-01: the 401 carries the invalid_token challenge, and only the recovered account is cut off', async () => {
+    const issuedAt = Math.floor(Date.now() / 1000) - 60;
+    const mine = await makeUser(signer, { iat: issuedAt, exp: issuedAt + 3600 });
+    const other = await makeUser(signer, { iat: issuedAt, exp: issuedAt + 3600 });
+    for (const u of [mine, other]) {
+      await sql(dbUrl, `insert into users (keycloak_id, email, name) values ($1,$2,'R')`, [u.sub, u.email]);
+    }
+    kc.users.push({ id: uuid(), email: mine.email, enabled: true });
+    const api = client({ ...envBase, REQUIRE_VERIFIED_EMAIL: 'true' } as Env);
+    const code = await issue(mine.email);
+    expect((await confirm(mine.email, code)).status).toBe(200);
+    const res = await api('GET', '/api/trips', { token: mine.token });
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toBe('Bearer error="invalid_token"');
+    expect((await api('GET', '/api/trips', { token: other.token })).status).toBe(200);
+  });
+
+  it('RI-01: a failed recovery (Keycloak refuses) leaves the epoch alone', async () => {
+    const issuedAt = Math.floor(Date.now() / 1000) - 60;
+    const u = await makeUser(signer, { iat: issuedAt, exp: issuedAt + 3600 });
+    await sql(dbUrl, `insert into users (keycloak_id, email, name) values ($1,$2,'R')`, [u.sub, u.email]);
+    kc.users.push({ id: uuid(), email: u.email, enabled: true });
+    kc.reset = '500';
+    const code = await issue(u.email);
+    expect((await confirm(u.email, code)).status).toBe(503);
+    const [row] = await sql<{ tokens_valid_after: Date | null }>(dbUrl, `select tokens_valid_after from users where keycloak_id = $1`, [u.sub]);
+    expect(row!.tokens_valid_after).toBeNull();
+    const api = client({ ...envBase, REQUIRE_VERIFIED_EMAIL: 'true' } as Env);
     expect((await api('GET', '/api/trips', { token: u.token })).status).toBe(200);
   });
 
