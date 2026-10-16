@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../index';
-import { users } from '../schema';
+import { emailOtpCodes, users } from '../schema';
 import { isUniqueViolation } from '../pg-errors';
 import { log } from '../../observability/logger';
 
@@ -24,6 +24,7 @@ export type UpdateUserData = Partial<{
   name: string;
   avatar_url: string | null;
   preferences: Record<string, unknown>;
+  email_verified_at: Date | null;
 }>;
 
 // ---------------------------------------------------------------------------
@@ -154,6 +155,8 @@ export type UserClaims = {
   /** Empty string when the token carries no email claim. */
   email: string;
   name: string;
+  /** The token's `email_verified` claim: Keycloak vouches for the (new) address. */
+  email_verified?: boolean | undefined;
 };
 
 /**
@@ -214,6 +217,16 @@ async function refreshProfile(db: Db, existing: User, claims: UserClaims): Promi
 
   if (Object.keys(changes).length === 0) return existing;
 
+  // IAM-B01: email_verified_at is the proof of ownership of the address it was recorded for. A different
+  // address has no proof yet: drop it (unless the token itself says Keycloak verified the new one) and
+  // the codes still pending for the old one, so a code mailed to A cannot verify B. A change of letter
+  // case only is the same mailbox and keeps both.
+  const addressChanged = changes.email !== undefined && changes.email.trim().toLowerCase() !== existing.email.trim().toLowerCase();
+  if (addressChanged) {
+    if (claims.email_verified !== true) changes.email_verified_at = null;
+    await db.delete(emailOtpCodes).where(eq(emailOtpCodes.user_id, existing.id));
+  }
+
   try {
     return await updateUser(db, claims.keycloak_id, changes);
   } catch (err) {
@@ -222,6 +235,7 @@ async function refreshProfile(db: Db, existing: User, claims: UserClaims): Promi
     // the stored email so the user can still sign in; refresh the rest.
     log.warn('users.email_refresh_conflict', { keycloak_id: claims.keycloak_id, action: 'kept stored email' });
     delete changes.email;
+    delete changes.email_verified_at; // the address did not change: neither does its proof
     if (Object.keys(changes).length === 0) return existing;
     return updateUser(db, claims.keycloak_id, changes);
   }

@@ -20,6 +20,7 @@ export function userClaimsFromJwt(jwtUser: KeycloakJwtPayload): UserClaims {
     keycloak_id: jwtUser.sub,
     email: toVarchar255(jwtUser.email ?? ''),
     name: toVarchar255(jwtUser.name ?? jwtUser.preferred_username ?? jwtUser.sub),
+    email_verified: jwtUser.email_verified,
   };
 }
 
