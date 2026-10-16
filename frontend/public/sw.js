@@ -1,6 +1,8 @@
 // __BUILD_VERSION__ is replaced at build time by the swVersion Vite plugin
 // (hash of the emitted bundle), so every deploy rotates the cache.
-const CACHE_NAME = 'japan-trip-__BUILD_VERSION__';
+// Caches this worker owns; activation deletes nothing else (CacheStorage is shared per origin).
+const CACHE_PREFIX = 'japan-trip-';
+const CACHE_NAME = 'japan-trip-__BUILD_VERSION__'; // must start with CACHE_PREFIX (sw-lifecycle test)
 
 const PRECACHE_ASSETS = [
   './',
@@ -40,7 +42,10 @@ function isNetworkOnly(url) {
 
 // The offline shell: without these the app cannot open offline at all, so a
 // failure here fails the install (the previous worker stays in charge).
-const CORE_ASSETS = ['./', './index.html', './manifest.json'];
+// The hashed JS/CSS of the build (BUILD_ASSETS) are part of it: HTML without its scripts and styles is
+// not a usable shell, and activating such a worker would retire the previous, working cache (IR-02).
+// Pages, icons and the like stay best-effort enrichment.
+const CORE_ASSETS = ['./', './index.html', './manifest.json', ...BUILD_ASSETS];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -49,7 +54,7 @@ self.addEventListener('install', (event) => {
       await cache.addAll(CORE_ASSETS);
       // Everything else one by one: cache.addAll is atomic, so a single 404
       // used to leave no offline cache at all (review N7).
-      const rest = [...PRECACHE_ASSETS, ...BUILD_ASSETS].filter(url => !CORE_ASSETS.includes(url));
+      const rest = PRECACHE_ASSETS.filter(url => !CORE_ASSETS.includes(url));
       const results = await Promise.allSettled(rest.map(url => cache.add(url)));
       const failed = rest.filter((_, i) => results[i].status === 'rejected');
       if (failed.length > 0) {
@@ -71,7 +76,8 @@ function pageCacheKey(url) {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then(keys => 
-      Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))
+      // Only this app's older caches: CacheStorage is shared by every app on the origin (IR-01).
+      Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key)))
     ).then(() => self.clients.claim())
   );
 });
