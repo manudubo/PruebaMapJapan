@@ -425,5 +425,5 @@ Merge hash: `392ec53`. SESS-AUDIT-05: `frontend/vite-plugins/cspPlugin` (hash, n
 
 ### PR (Phase 44), Keycloak 26.8.1 upgrade
 
-Merge hash: `<merge hash>`. INFRA-KC-UPGRADE-01: image tag 26.6.1 to 26.8.1 in the four Dockerfiles/compose files and `scripts/ci/keycloak-flow.sh`, `keycloak/themes/japan-trip/login/webauthn-register.ftl` (enrolment broke on 26.7+, 17 live specs), `docs/design/KEYCLOAK-UPGRADE.md`, runbook in `docs/SELF-HOSTING.md`. Rehearsed on real distributions: fresh install, H2 and PostgreSQL 16 in-place upgrades with pre-upgrade passkeys, dump restore on 26.6.1. Not verified locally: Docker image build, e-mail flows, STARTTLS, Firefox. Owner authorised the merge on 2026-10-16 conditional on CI being green.
+Merge hash: `00c13a1`. INFRA-KC-UPGRADE-01: image tag 26.6.1 to 26.8.1 in the four Dockerfiles/compose files and `scripts/ci/keycloak-flow.sh`, `keycloak/themes/japan-trip/login/webauthn-register.ftl` (enrolment broke on 26.7+, 17 live specs), `docs/design/KEYCLOAK-UPGRADE.md`, runbook in `docs/SELF-HOSTING.md`. Rehearsed on real distributions: fresh install, H2 and PostgreSQL 16 in-place upgrades with pre-upgrade passkeys, dump restore on 26.6.1. Not verified locally: Docker image build, e-mail flows, STARTTLS, Firefox. Owner authorised the merge on 2026-10-16 conditional on CI being green.
 
