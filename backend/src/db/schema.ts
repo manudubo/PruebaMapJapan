@@ -38,6 +38,8 @@ export const users = pgTable(
     // Set once the user proves they own `email` (sign-up OTP / recovery).
     // NULL = not proven here; the Keycloak token may still say verified.
     email_verified_at: timestamp('email_verified_at', { withTimezone: true }),
+    // Security epoch (RI-01): tokens issued before this instant are refused. NULL = none. Set on recovery.
+    tokens_valid_after: timestamp('tokens_valid_after', { withTimezone: true }),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

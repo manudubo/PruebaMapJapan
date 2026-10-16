@@ -8,10 +8,16 @@ import {
 } from '../db';
 import { authMiddleware } from '../middleware/auth';
 import { dbMiddleware } from '../middleware/db';
-import { userClaimsFromJwt } from '../middleware/user';
+import { isTokenRevoked, tokenRevokedResponse, userClaimsFromJwt } from '../middleware/user';
 import { isEmailVerified, requireVerifiedEmail } from '../middleware/verified-email';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { UpdateUserSchema } from '../validation/schemas';
+
+/** The security epoch (RI-01) is server state: the client gets the profile, never the epoch. */
+function publicUser<T extends { tokens_valid_after?: unknown }>(user: T): Omit<T, 'tokens_valid_after'> {
+  const { tokens_valid_after: _epoch, ...rest } = user;
+  return rest;
+}
 
 const usersRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -48,12 +54,13 @@ usersRoute.get('/me', async (c) => {
   const db = c.get('db');
   // Race-safe auto-provision + Keycloak email/name refresh (BUG-03/BUG-08).
   const { user, created } = await upsertUser(db, userClaimsFromJwt(c.get('user')));
+  if (isTokenRevoked(c.get('user').iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
 
   // Derived (no column, no write): lets the frontend offer the richer
   // new-user onboarding instead of the existing-user passkey nudge.
   const onboarding = { is_new: created || isNewAccount(user.created_at) };
   const email_verified = isEmailVerified(c.get('user').email_verified, user.email_verified_at);
-  const response: ApiResponse = { success: true, data: { ...user, email_verified, onboarding } };
+  const response: ApiResponse = { success: true, data: { ...publicUser(user), email_verified, onboarding } };
   return c.json(response, created ? 201 : 200);
 });
 
@@ -76,10 +83,11 @@ usersRoute.patch(
       const response: ApiResponse = { success: false, error: 'User not found' };
       return c.json(response, 404);
     }
+    if (isTokenRevoked(jwtUser.iat, existing.tokens_valid_after)) return tokenRevokedResponse(c);
 
     const updated = await updateUser(db, jwtUser.sub, body);
     const email_verified = isEmailVerified(jwtUser.email_verified, updated.email_verified_at);
-    const response: ApiResponse = { success: true, data: { ...updated, email_verified } };
+    const response: ApiResponse = { success: true, data: { ...publicUser(updated), email_verified } };
     return c.json(response);
   },
 );
@@ -92,6 +100,7 @@ usersRoute.get('/me/trips', async (c) => {
   const db = c.get('db');
   // Auto-provision if needed (idempotent, race-safe on every call).
   const { user } = await upsertUser(db, userClaimsFromJwt(c.get('user')));
+  if (isTokenRevoked(c.get('user').iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
 
   const userTrips = await getTripListByUser(db, user.id);
   const response: ApiResponse = { success: true, data: userTrips };

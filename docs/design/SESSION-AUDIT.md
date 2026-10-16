@@ -194,9 +194,16 @@ ever supported. Effort: XS.
 
 ## 5. Unverified items and how to verify
 
+**Verified since the audit**
+
+| Item | Result |
+|---|---|
+| `id_token_hint` that has expired still logs out (SESS-AUDIT-08) | **VERIFIED** on Keycloak 26.6.1 by `tests/e2e/idp-session-hardening.spec.ts` (client `access.token.lifespan` = 5 s for one sign-in, restored afterwards; waits until the ID token's `exp` has passed): `end_session` with the expired hint answers **302** straight to the registered post-logout URI, the SSO session is gone and the refresh token answers 400 `invalid_grant`. The hint only identifies the session; Keycloak does not enforce its `exp`. No code change needed. |
+
+**Still unverified**
+
 | Item | How |
 |---|---|
-| `id_token_hint` that has expired still logs out | Set realm `accessTokenLifespan` to 60 s on a throwaway realm, take tokens, wait 70 s, call `end_session` with the old `id_token`; expect 302 and refresh 400. Restore 300. |
 | Real https cookie attributes (`Secure`, `SameSite`, `__Host-`/path) in production | `curl -si https://<host>/auth/realms/japan-trip/protocol/openid-connect/auth?...` and read `Set-Cookie`. Only plain http on loopback was probed. |
 | Safari ITP / Firefox strict: silent iframe fails, G7 recovers | Real device matrix (already listed as unverified in SESSION-MANAGEMENT §7). |
 | Chrome third-party cookie status | Secondary sources only; check Chrome release notes before relying on it. |
@@ -257,6 +264,34 @@ S256), `authorization_response_iss_parameter_supported=true`, `check_session_ifr
 3. `861b0b7` Service worker never intercepts requests carrying `Authorization` (R-31). Test: `frontend/tests/sw-authorization-bypass.test.ts`.
 
 Not changed on purpose: Keycloak lifetimes, rotation, scopes, redirect URIs, relying party id, anything that signs users out.
+
+Round 2 (owner delegated the decisions; each its own commit, tests included):
+
+| ID | What changed | Evidence |
+|---|---|---|
+| SESS-AUDIT-01 | `revoke_refresh_token` defaults to true (reuse 1) in Terraform, `keycloak-apply.sh`, `.env.example`, SELF-HOSTING | `terraform test`, `scripts.test.sh`, `idp-session-hardening.spec.ts` (real Keycloak). Observed: reuse is counted only for the most recently used token; an older token is still accepted once a newer one was used |
+| SESS-AUDIT-02 | `keycloak_openid_client_optional_scopes` empty for the SPA client | tftest, real spec (`invalid_scope` for `offline_access` at authorize and token endpoint) |
+| SESS-AUDIT-03 | Recovery ends all sessions, verified accounts included | backend tests, real recovery spec (sessions 0, refresh `invalid_grant`) |
+| RI-01 | Per-user security epoch `users.tokens_valid_after` (migration 0013): API refuses tokens issued before a recovery (`401 token_revoked`) | backend integration (squat case 403 to 401, fresh token 200), migration + guard tests, real spec |
+| IAM-B01 | A changed address clears `email_verified_at` (unless the token says verified) and pending OTP codes | `email-verification.test.ts` |
+| IAM-B05 | `exp <= now` is expired; payload must be an object | `auth.test.ts` (frozen clock) |
+| SESS-AUDIT-08 | Expired `id_token_hint` verified (section 5); no code change | real spec |
+| SESS-AUDIT-09 | Per-account localStorage keys cleared at logout; `pnk_<sub>` cookie gets `Path` and `Secure` on https. **Deviation:** the cookie is not deleted at logout (it is the only throttle of the once-per-device passkey nudge; deleting it would re-nudge at every sign-in) | jsdom http/https units, mocked-IdP e2e, real-stack logout journey |
+| SESS-AUDIT-12 | Three doc drifts fixed in SESSION-MANAGEMENT.md | review |
+| SESS-AUDIT-13 | `Bearer` scheme is case-insensitive (one space still required) | `auth.test.ts` |
+
+### Decisions (owner, delegated)
+
+* **SESS-AUDIT-04, accepted.** The up-to-5-minute window in which the API accepts an access token after logout is
+  accepted and documented: short-lived stateless access tokens (RFC 9068, RFC 9700) revoke by short lifetime.
+  Sensitive endpoints do not rely on revocation: they rely on the mailbox OTP and the short lifetime. The window is NOT
+  accepted across an account recovery (RI-01, above).
+* **SESS-AUDIT-05, not in this task.** Removal of CSP `'unsafe-inline'` and `frame-ancestors` is handled by another task.
+* **SESS-AUDIT-06, accepted risk.** The shared `manudubo.github.io` origin stays, on the condition that **no untrusted
+  JavaScript is ever hosted under `manudubo.github.io`** (any Pages site of the account shares storage and can read the
+  in-memory tokens of a same-origin page).
+* **SESS-AUDIT-07, not required.** The mailbox OTP is the re-authentication for a password change; `auth_time` is not
+  checked.
 
 ## 8. Proposed requirement IDs
 

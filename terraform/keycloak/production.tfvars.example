@@ -47,10 +47,11 @@ webauthn_rp_id = "REPLACE.tailnet.ts.net"
 # sso_session_idle_timeout_remember_me = "720h"
 # sso_session_max_lifespan_remember_me = "2160h"
 
-# Refresh-token rotation (RFC 9700 4.14; default off = current behaviour). Recommended:
-# every refresh revokes the previous refresh token. refresh_token_max_reuse defaults to 1
-# while rotating (tolerates one retry after a refresh response lost on a flaky network);
-# 0 = strict single use. Existing sessions keep working; an in-place update only.
+# Refresh-token rotation (RFC 9700 4.14; on by default): every refresh revokes the previous
+# refresh token. refresh_token_max_reuse defaults to 1 while rotating (tolerates one retry
+# after a refresh response lost on a flaky network); 0 = strict single use. Set
+# revoke_refresh_token = false only to go back to non-rotating tokens. An in-place update;
+# existing sessions keep working.
 # revoke_refresh_token    = true
 # refresh_token_max_reuse = 1
 

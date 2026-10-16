@@ -16,6 +16,7 @@
  */
 
 import { keycloak, loginRedirectUri, getToken, keycloakBaseUrl, KEYCLOAK_REALM } from '@/auth/keycloak';
+import { PASSKEY_NUDGE_COOKIE_PREFIX, passkeyNudgeCookie } from '@/auth/clientState';
 import { authLocale, authText, type AuthLocale, type AuthMessageKey } from '@/auth/authMessages';
 import { showToast } from '@/modules/toast';
 
@@ -24,11 +25,11 @@ export function checkPasskeyCampaign(userId: string): void {
   if (typeof PublicKeyCredential === 'undefined') return;
 
   // Per-device cookie check — equals sign prevents prefix collision with longer userIds (D-13)
-  if (document.cookie.includes(`pnk_${userId}=`)) return;
+  if (document.cookie.includes(`${PASSKEY_NUDGE_COOKIE_PREFIX}${userId}=`)) return;
 
   // Write cookie BEFORE redirect to prevent loop if KC registration fails (D-14)
-  // No Secure flag — would block cookie on http://localhost
-  document.cookie = `pnk_${userId}=1; max-age=2592000; SameSite=Strict`;
+  // Path = the app, Secure on https only (a Secure cookie cannot be stored on http://localhost).
+  document.cookie = passkeyNudgeCookie(userId);
 
   // Redirect to passkey registration AIA (D-15)
   void keycloak.login({

@@ -306,6 +306,59 @@ describe('verification flow', () => {
 // Rate limits
 // ---------------------------------------------------------------------------
 
+// IAM-B01: users.email_verified_at proves ownership of the address it was recorded for. When Keycloak
+// moves the account to another address, the proof and the codes pending for the old one go too.
+describe('an address change drops the proof (IAM-B01)', () => {
+  /** The same Keycloak subject presenting another address (as after an e-mail change in Keycloak). */
+  const asAddress = (u: TestUser, email: string, claim: unknown = false) => makeUser(signer, { sub: u.sub, email, email_verified: claim });
+
+  it('A verified, then the token says B (unverified): back to 403 until B is proven', async () => {
+    const a = await unverified();
+    expect((await confirm(a, await startVerification(a))).status).toBe(200);
+    expect((await req('GET', '/api/trips', { token: a.token })).status).toBe(200);
+
+    const b = await asAddress(a, `moved-${a.email}`);
+    expect((await req('GET', '/api/trips', { token: b.token })).status).toBe(403);
+    expect((await req('GET', '/api/users/me', { token: b.token })).body.data.email_verified).toBe(false);
+    const [row] = await sql<{ email: string; email_verified_at: Date | null }>(dbUrl, 'select email, email_verified_at from users where keycloak_id = $1', [a.sub]);
+    expect(row).toMatchObject({ email: b.email, email_verified_at: null });
+
+    // Proving B works as for any new account.
+    expect((await confirm(b, await startVerification(b))).status).toBe(200);
+    expect((await req('GET', '/api/trips', { token: b.token })).status).toBe(200);
+  });
+
+  it('a code mailed to A before the change cannot verify B', async () => {
+    const a = await unverified();
+    const oldCode = await startVerification(a); // pending, mailed to A
+    const b = await asAddress(a, `swapped-${a.email}`);
+    await req('GET', '/api/users/me', { token: b.token }); // the profile refresh sees the new address
+    const [{ n }] = await sql<{ n: string }>(dbUrl, 'select count(*) as n from email_otp_codes where user_id = (select id from users where keycloak_id = $1)', [a.sub]);
+    expect(Number(n)).toBe(0);
+
+    const stale = await confirm(b, oldCode);
+    expect(stale.status).toBe(400);
+    expect((await req('GET', '/api/trips', { token: b.token })).status).toBe(403);
+  });
+
+  it('a token that says email_verified=true for the new address keeps the account verified', async () => {
+    const a = await unverified();
+    expect((await confirm(a, await startVerification(a))).status).toBe(200);
+    const b = await asAddress(a, `kc-verified-${a.email}`, true);
+    expect((await req('GET', '/api/trips', { token: b.token })).status).toBe(200);
+    const [row] = await sql<{ email: string; email_verified_at: Date | null }>(dbUrl, 'select email, email_verified_at from users where keycloak_id = $1', [a.sub]);
+    expect(row!.email).toBe(b.email);
+    expect(row!.email_verified_at).toBeInstanceOf(Date);
+  });
+
+  it('a change of letter case only is the same mailbox: proof and pending code stay', async () => {
+    const a = await unverified();
+    expect((await confirm(a, await startVerification(a))).status).toBe(200);
+    const upper = await asAddress(a, a.email.toUpperCase());
+    expect((await req('GET', '/api/trips', { token: upper.token })).status).toBe(200);
+  });
+});
+
 describe('rate limits on the verification endpoints', () => {
   beforeEach(() => {
     __setRateLimitingEnabledForTests(true);

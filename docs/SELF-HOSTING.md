@@ -658,17 +658,19 @@ The login theme (`keycloak/themes/japan-trip/login/login.ftl` and
 `login-username.ftl`) already renders the checkbox whenever the realm has
 `rememberMe` enabled, so no frontend or theme change is needed.
 
-### Refresh-token rotation (optional hardening)
+### Refresh-token rotation (on by default)
 
-By default an old refresh token keeps working until the session ends, so a copy
-that leaked from a device would too. With rotation on, every refresh hands out a
-new refresh token and revokes the previous one; presenting a revoked token ends
-the whole session (RFC 9700 section 4.14). Nothing changes until you set this in
-`.env` and run `./scripts/keycloak-apply.sh`:
+Without rotation an old refresh token keeps working until the session ends, so a
+copy that leaked from a device would too. With rotation (the default), every
+refresh hands out a new refresh token and revokes the previous one; presenting a
+revoked token ends the whole session (RFC 9700 section 4.14). A realm created
+before this default keeps its old setting until you run
+`./scripts/keycloak-apply.sh` again; to opt out, set `REVOKE_REFRESH_TOKEN=false`
+in `.env` and run it:
 
 | `.env` | Meaning | Default |
 |---|---|---|
-| `REVOKE_REFRESH_TOKEN` | `true` rotates refresh tokens | `false` |
+| `REVOKE_REFRESH_TOKEN` | `true` rotates refresh tokens, `false` keeps the old non-rotating tokens | `true` |
 | `PASSWORD_CHANGE_MAX_AUTH_AGE` | Seconds since the last sign-in during which Keycloak's own password page opens without asking to sign in again (`0` = ask again once the sign-in is more than a second old) | `120` |
 | `REFRESH_TOKEN_MAX_REUSE` | `0` to `3`: how often a used token is still accepted (empty = `1` while rotating) | empty |
 | `SECURITY_NOTICE_EMAILS` | `true` mails the account when its password or a passkey is changed or removed on Keycloak's own pages (the backend already mails about the changes it makes itself); `false` removes the realm's e-mail event listener | `true` |
@@ -682,11 +684,7 @@ default of `1` tolerates exactly one such retry; use `0` only if you accept
 occasional sign-ins for the stricter setting. It is an in-place change to the
 realm (the apply script still refuses to destroy anything); people who are
 signed in stay signed in, and the first refresh after the change starts the
-rotation. Recommended:
-
-```bash
-REVOKE_REFRESH_TOKEN=true
-```
+rotation.
 
 ### Passkey setting after a Keycloak upgrade
 

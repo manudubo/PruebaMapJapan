@@ -670,11 +670,24 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       await expect(second.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
       expect(await ssoSessions(kcAdmin, email)).toBeGreaterThanOrEqual(1);
 
+      // Per-account browser state (SESS-AUDIT-09): whatever the app wrote for this account, plus keys an
+      // earlier account on this browser left, must be gone after sign-out; the theme stays.
+      await page.evaluate(() => {
+        localStorage.setItem('travelmap.passkeyCampaign.another-account', '{}');
+        localStorage.setItem('travelmap.emailVerified.another-account', '1');
+        localStorage.setItem('theme', 'dark');
+      });
+      const accountKeys = () =>
+        page.evaluate(() => Object.keys(localStorage).filter((k) => /^travelmap\.(passkeyCampaign|emailVerified|cooldown\.email-verify)\./.test(k)));
+      expect((await accountKeys()).length, 'seeded keys are present before sign-out').toBeGreaterThanOrEqual(2);
+
       // Sign out in the first tab: Keycloak's end_session redirects straight back (no "Logging out" page).
       await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
       await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
       await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
       await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeHidden();
+      expect(await accountKeys(), 'account keys left in localStorage after sign-out').toEqual([]);
+      expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('dark');
       expect(logoutResponses, 'one end_session call, answered by a redirect and never by a page').toEqual([expect.objectContaining({ status: 302 })]);
       await expect(page.locator('#kc-logout')).toHaveCount(0);
       await expect.poll(() => ssoSessions(kcAdmin, email), { message: 'SSO sessions left in Keycloak' }).toBe(0);

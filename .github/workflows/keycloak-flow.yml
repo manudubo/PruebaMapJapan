@@ -128,7 +128,8 @@ jobs:
           set +a
           npx playwright test e2e/idp-flow.spec.ts e2e/idp-config.spec.ts e2e/idp-hardening.spec.ts \
             e2e/idp-registration.spec.ts e2e/idp-reauth.spec.ts e2e/idp-passkey-last.spec.ts \
-            e2e/registration-verify-edge.spec.ts e2e/idp-security-notices.spec.ts \
+            e2e/idp-session-hardening.spec.ts e2e/registration-verify-edge.spec.ts \
+            e2e/idp-security-notices.spec.ts \
             --project=chromium --project=firefox --retries=0 --workers=1
 
       # The backend's e-mail-code limits (20 requests per hour per IP) live in memory and the specs

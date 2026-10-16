@@ -257,20 +257,23 @@ From STATE.md deferred items and v3.1 closing notes — not in v3.2 roadmap.
 
 Audit in `docs/design/SESSION-AUDIT.md` (41 requirements against RFC 6749/9700/7636/7009/6750/9110, the OAuth browser-based-apps draft, OIDC Core/Logout/Session, OWASP ASVS 5.0 and cheat sheets; live probes on Keycloak 26.6.1). No Critical findings. Fixed in the audit PR: `WWW-Authenticate: Bearer` on 401, 5 s JWKS timeout, unknown `crit` header rejected, service worker ignores requests with `Authorization`. Open items:
 
-- **SESS-AUDIT-01** (High): refresh-token rotation is off by default in Terraform (`revoke_refresh_token`); the owner's server already runs it on. Make it the default and exercise it in CI
-- **SESS-AUDIT-02** (Medium): the SPA client can request `offline_access` (a 30-day offline token outliving the 10 h SSO max); remove it from optional scopes
-- **SESS-AUDIT-03** (Medium): account recovery does not end the existing sessions of a verified account (`backend/src/auth/keycloak-admin.ts`), unlike the signed-in password change
-- **SESS-AUDIT-04** (Medium): the API accepts an access token for up to 5 minutes after logout (stateless verification); accept and document, or check `sid` liveness on sensitive endpoints
+- **SESS-AUDIT-01** [Complete: rotation on by default in Terraform and the self-host kit, `e2e/idp-session-hardening.spec.ts` on real Keycloak. Keycloak 26.6.1 counts reuse only for the most recently used token, so interleaved replay is weaker than assumed (SESSION-MANAGEMENT.md)] (High): refresh-token rotation is off by default in Terraform (`revoke_refresh_token`); the owner's server already runs it on. Make it the default and exercise it in CI
+- **SESS-AUDIT-02** [Complete: SPA client has no optional scopes, spec shows `invalid_scope` for `offline_access`] (Medium): the SPA client can request `offline_access` (a 30-day offline token outliving the 10 h SSO max); remove it from optional scopes
+- **SESS-AUDIT-03** [Complete: recovery ends every session, verified accounts included; real recovery spec] (Medium): account recovery does not end the existing sessions of a verified account (`backend/src/auth/keycloak-admin.ts`), unlike the signed-in password change
+- **SESS-AUDIT-04** [Accepted and documented (SESSION-AUDIT.md §7)] (Medium): the API accepts an access token for up to 5 minutes after logout (stateless verification); accept and document, or check `sid` liveness on sensitive endpoints
 - **SESS-AUDIT-05** (Medium): the SPA CSP is a `<meta>` tag with `'unsafe-inline'` scripts and no `frame-ancestors` (GitHub Pages sends no headers)
-- **SESS-AUDIT-06** (Medium): the `manudubo.github.io` origin is shared with every Pages site of the account
-- **SESS-AUDIT-07** (Low): require a recent `auth_time` for password change
-- **SESS-AUDIT-08** (Low): logout with an expired `id_token_hint`; revoke the refresh token on logout
-- **SESS-AUDIT-09** (Low): clear per-user client storage on logout; `Secure` and `Path` on the `pnk_<sub>` cookie
+- **SESS-AUDIT-06** [Accepted risk under "no untrusted JS under manudubo.github.io" (SESSION-AUDIT.md §7)] (Medium): the `manudubo.github.io` origin is shared with every Pages site of the account
+- **SESS-AUDIT-07** [Not required: the mailbox OTP is the re-authentication (SESSION-AUDIT.md §7)] (Low): require a recent `auth_time` for password change
+- **SESS-AUDIT-08** [Complete: Keycloak does not enforce `exp` of `id_token_hint` (302, session ended), no code change; real spec] (Low): logout with an expired `id_token_hint`; revoke the refresh token on logout
+- **SESS-AUDIT-09** [Complete with deviation: per-account localStorage cleared on logout, `pnk_<sub>` gets Path and Secure but is kept (it throttles the once-per-device passkey nudge)] (Low): clear per-user client storage on logout; `Secure` and `Path` on the `pnk_<sub>` cookie
 - **SESS-AUDIT-10** (Low): rate limit in front of Keycloak login and registration (see REG-06)
 - **SESS-AUDIT-11** (Low): session list and concurrent-session policy in the UI
-- **SESS-AUDIT-12** (Info): `SESSION-MANAGEMENT.md` drifted from the code in three places
-- **SESS-AUDIT-13** (Info): case-insensitive `Bearer` scheme
+- **SESS-AUDIT-12** [Complete: three drifts fixed in SESSION-MANAGEMENT.md] (Info): `SESSION-MANAGEMENT.md` drifted from the code in three places
+- **SESS-AUDIT-13** [Complete: Bearer scheme case-insensitive, exactly one space required] (Info): case-insensitive `Bearer` scheme
 - **SESS-AUDIT-14** (Info): run the unverified checks in section 5 of the audit
+
+- **RI-01** (done): per-user security epoch (`users.tokens_valid_after`, migration 0013); recovery sets it before marking the address verified, older access tokens get 401 `token_revoked`. Residual: a token minted in the same second as the recovery is accepted
+- **IAM-B05** (done): `exp <= now` is expired, payload shape checked first
 
 ### Registration gaps — Phase 43
 
@@ -283,7 +286,7 @@ Audit in `docs/design/SESSION-AUDIT.md` (41 requirements against RFC 6749/9700/7
 
 An independent audit by Codex is on main under `docs/audits/` (13 reports, README with scope and limits). The lead re-checked the main claims against the code before accepting them; none is taken on trust. Owner decisions on the open session-audit points: the 5-minute access-token window after logout is accepted and documented; `'unsafe-inline'` scripts are removed from the SPA CSP (frame-ancestors stays a documented Pages limitation); the shared github.io origin is an accepted risk under the rule "no untrusted JS under manudubo.github.io" (other repositories of the account could not be enumerated from this session); `auth_time` is not required for password change (the mailbox OTP is the re-authentication). Status: C = confirmed in code by the lead, A = assigned to an agent, D = deferred.
 
-- **IAM-B01 / ID-D02** (C, A): changing the e-mail keeps `email_verified_at` and pending OTPs (`backend/src/db/queries/users.ts` `refreshProfile`). Fix: clear both on change
+- **IAM-B01 / ID-D02** (C, done: a real address change clears `email_verified_at` and pending OTPs): changing the e-mail keeps `email_verified_at` and pending OTPs (`backend/src/db/queries/users.ts` `refreshProfile`). Fix: clear both on change
 - **IAM-B02** (C, A): recovery of a verified account ends no sessions (`backend/src/auth/keycloak-admin.ts`); same as SESS-AUDIT-03
 - **IAM-B05** (C, A): `exp == now` accepted (`backend/src/auth/keycloak.ts`, RFC 7519 4.1.4)
 - **IAM-B03 / ID-D01 / IAM-B04 / ID-D04 / ID-D03** (D): OTP binding to address and session, stale token reverting the e-mail, login OTP is not step-up, no freshness requirement, disabled users keep a JWT up to 5 min — covered by the owner decisions above or by IAM-B01; revisit with a product decision on assurance levels

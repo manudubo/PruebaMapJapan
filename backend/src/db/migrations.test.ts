@@ -337,3 +337,29 @@ describe('0012 password_change OTP purpose (PWD-OTP-01)', () => {
     expect((await issue6(u, 'password_change'))[0].status).toBe('issued');
   });
 });
+
+describe('0013 users.tokens_valid_after (RI-01)', () => {
+  it('adds a nullable column, leaves every existing row without an epoch, and keeps the data', async () => {
+    db = await scratchDbAt('0012_password_change_otp');
+    const a = await seedUser('a@example.com');
+    await db.migrateToLatest();
+    const rows = await q('SELECT id, email, tokens_valid_after FROM users');
+    expect(rows).toEqual([{ id: a, email: 'a@example.com', tokens_valid_after: null }]);
+    const cols = await q(
+      `SELECT is_nullable, data_type FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'tokens_valid_after'`,
+    );
+    expect(cols).toEqual([{ is_nullable: 'YES', data_type: 'timestamp with time zone' }]);
+  });
+
+  it('is idempotent: the file can run again, and on a database that already has the column (drizzle-kit push)', async () => {
+    db = await scratchDbAt('0012_password_change_otp');
+    await q('ALTER TABLE users ADD COLUMN tokens_valid_after timestamptz');
+    const u = await seedUser('b@example.com');
+    await q('UPDATE users SET tokens_valid_after = $1 WHERE id = $2', ['2026-01-02T03:04:05Z', u]);
+    await db.migrateToLatest();
+    const file = readFileSync(new URL('./migrations/0013_tokens_valid_after.sql', import.meta.url).pathname, 'utf8');
+    await q(file);
+    const [row] = await q('SELECT tokens_valid_after FROM users WHERE id = $1', [u]);
+    expect(row.tokens_valid_after.toISOString()).toBe('2026-01-02T03:04:05.000Z');
+  });
+});

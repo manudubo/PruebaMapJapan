@@ -20,7 +20,29 @@ export function userClaimsFromJwt(jwtUser: KeycloakJwtPayload): UserClaims {
     keycloak_id: jwtUser.sub,
     email: toVarchar255(jwtUser.email ?? ''),
     name: toVarchar255(jwtUser.name ?? jwtUser.preferred_username ?? jwtUser.sub),
+    email_verified: jwtUser.email_verified,
   };
+}
+
+/**
+ * RI-01: true when `iat` (seconds) is earlier than the user's security epoch. The comparison uses the
+ * whole second of the epoch (a token minted in the same second as the recovery is not refused: the
+ * sign-in that follows a recovery needs the new password, so it cannot predate it), and a token with no
+ * usable iat cannot prove it is newer, so it is refused once an epoch exists. No epoch = never revoked.
+ */
+export function isTokenRevoked(iat: unknown, validAfter: Date | null | undefined): boolean {
+  if (!validAfter) return false;
+  const epoch = Math.floor(validAfter.getTime() / 1000);
+  return typeof iat !== 'number' || !Number.isFinite(iat) || iat < epoch;
+}
+
+/**
+ * The 401 for a token older than the epoch. Same challenge as any invalid token (RFC 6750 3.1), so the
+ * frontend's single revalidation + "session ended" notice (SESSION-MANAGEMENT G5) applies unchanged.
+ */
+export function tokenRevokedResponse(c: Context<{ Bindings: Env; Variables: ContextVariables }>) {
+  c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
+  return c.json({ success: false, error: 'token_revoked', code: 'token_revoked' }, 401);
 }
 
 /**
@@ -40,6 +62,7 @@ export async function ensureUserProvisioned(
   // Failures propagate to the global onError handler, which logs them and
   // answers a generic 500 — the raw DB message is never sent to the client.
   const { user } = await upsertUser(db, userClaimsFromJwt(c.get('user')));
+  if (isTokenRevoked(c.get('user').iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
   c.set('dbUserId', user.id);
   c.set('emailVerifiedAt', user.email_verified_at);
 
