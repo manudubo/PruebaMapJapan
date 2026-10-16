@@ -40,24 +40,47 @@
 	}
 }
 
+# Keycloak upstream, shared by the plain and the throttled sign-up route.
+(keycloak_proxy) {
+	reverse_proxy keycloak:8080 {
+		# TLS ends before this proxy; Keycloak must still see https, or
+		# ssl_required=all rejects every login and cookies lose Secure.
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {args[0]}
+		header_up X-Forwarded-Port 443
+		# Keycloak reads the LEFTMOST X-Forwarded-For entry, which a
+		# client can forge; give it only the client IP Caddy resolved.
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
 (keycloak_routes) {
 	# Admin console + admin REST API + master realm: never public.
 	@kc_admin path /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/*
 	handle @kc_admin {
 		respond "Not found" 404
 	}
+	# Sign-up submissions (REG-06): Keycloak has no limit of its own, so each POST
+	# of the registration form is first checked by the backend, per client IP
+	# (SIGNUP_THROTTLE_LIMIT per SIGNUP_THROTTLE_WINDOW_MIN, backend/src/routes/
+	# signup-gate.ts). 2xx = on to Keycloak; 429 = answered here. The gate is on
+	# the internal network only (not under /api). If the backend is down, sign-up
+	# submissions fail with 502 (sign-in and the form itself are unaffected).
+	@kc_signup {
+		method POST
+		path_regexp ^/auth/realms/[^/]+/login-actions/registration/?$
+	}
+	handle @kc_signup {
+		forward_auth backend:8787 {
+			uri /internal/signup-gate
+			# Overwrites anything the client sent under this name.
+			header_up X-Signup-Client {client_ip}
+		}
+		import keycloak_proxy {args[0]}
+	}
 	@kc path /auth /auth/*
 	handle @kc {
-		reverse_proxy keycloak:8080 {
-			# TLS ends before this proxy; Keycloak must still see https, or
-			# ssl_required=all rejects every login and cookies lose Secure.
-			header_up X-Forwarded-Proto https
-			header_up X-Forwarded-Host {args[0]}
-			header_up X-Forwarded-Port 443
-			# Keycloak reads the LEFTMOST X-Forwarded-For entry, which a
-			# client can forge; give it only the client IP Caddy resolved.
-			header_up X-Forwarded-For {client_ip}
-		}
+		import keycloak_proxy {args[0]}
 	}
 }
 

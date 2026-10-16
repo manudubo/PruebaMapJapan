@@ -253,6 +253,48 @@ From STATE.md deferred items and v3.1 closing notes — not in v3.2 roadmap.
 
 - **PASSKEY-LAST-01**: With several passkeys on one device the login prompt asks for the one used last instead of listing every provider's passkeys. The credential id (and transports) of the last passkey sign-in or enrolment is kept in `localStorage` on the Keycloak origin (`jp.passkey.last.<realm>`, versioned, 180 days, try/catch, cleared by "Use another account" and by a rejected answer); the page's own passkey prompts send `allowCredentials` with that one id; one failed try, then the plain discoverable request (no loop, cancel keeps the user on the page); an answer without a user handle is retried once without `allowCredentials`; autofill and Keycloak's username-first credential step are untouched. **Acceptance:** unit tests of `passkey-last.js`; on a real Keycloak 26.6.1 with a Chromium virtual authenticator the second sign-in sends exactly that id and is accepted, a missing credential falls back once (`e2e/idp-passkey-last.spec.ts`). Research with verified vs unverified findings in `docs/design/PASSKEY-CHOOSER.md`. **Not verified:** that Chrome, Safari or Firefox on real devices skip their chooser; `hints` and the Signal API were researched and not used; Terraform unchanged
 
+### Session audit — Phase 43 (owner request 2026-10-15)
+
+Audit in `docs/design/SESSION-AUDIT.md` (41 requirements against RFC 6749/9700/7636/7009/6750/9110, the OAuth browser-based-apps draft, OIDC Core/Logout/Session, OWASP ASVS 5.0 and cheat sheets; live probes on Keycloak 26.6.1). No Critical findings. Fixed in the audit PR: `WWW-Authenticate: Bearer` on 401, 5 s JWKS timeout, unknown `crit` header rejected, service worker ignores requests with `Authorization`. Open items:
+
+- **SESS-AUDIT-01** (High): refresh-token rotation is off by default in Terraform (`revoke_refresh_token`); the owner's server already runs it on. Make it the default and exercise it in CI
+- **SESS-AUDIT-02** (Medium): the SPA client can request `offline_access` (a 30-day offline token outliving the 10 h SSO max); remove it from optional scopes
+- **SESS-AUDIT-03** (Medium): account recovery does not end the existing sessions of a verified account (`backend/src/auth/keycloak-admin.ts`), unlike the signed-in password change
+- **SESS-AUDIT-04** (Medium): the API accepts an access token for up to 5 minutes after logout (stateless verification); accept and document, or check `sid` liveness on sensitive endpoints
+- **SESS-AUDIT-05** (Medium): the SPA CSP is a `<meta>` tag with `'unsafe-inline'` scripts and no `frame-ancestors` (GitHub Pages sends no headers)
+- **SESS-AUDIT-06** (Medium): the `manudubo.github.io` origin is shared with every Pages site of the account
+- **SESS-AUDIT-07** (Low): require a recent `auth_time` for password change
+- **SESS-AUDIT-08** (Low): logout with an expired `id_token_hint`; revoke the refresh token on logout
+- **SESS-AUDIT-09** (Low): clear per-user client storage on logout; `Secure` and `Path` on the `pnk_<sub>` cookie
+- **SESS-AUDIT-10** (Low): rate limit in front of Keycloak login and registration (see REG-06)
+- **SESS-AUDIT-11** (Low): session list and concurrent-session policy in the UI
+- **SESS-AUDIT-12** (Info): `SESSION-MANAGEMENT.md` drifted from the code in three places
+- **SESS-AUDIT-13** (Info): case-insensitive `Bearer` scheme
+- **SESS-AUDIT-14** (Info): run the unverified checks in section 5 of the audit
+
+### Registration gaps — Phase 43
+
+- **REG-06** (Complete, residual noted): per-IP sign-up throttle. Caddy `forward_auth` on `POST /auth/realms/*/login-actions/registration` asks the backend `/internal/signup-gate` (not under `/api`, never published); over the limit Caddy answers 429 with `Retry-After`. `SIGNUP_THROTTLE_LIMIT` (default 10, 0 = off) per `SIGNUP_THROTTLE_WINDOW_MIN` (default 15), IPv6 per /64; a forged leftmost `X-Forwarded-For` buys nothing. Residual: botnets and many addresses, other Keycloak forms, real Funnel client IP unverified until the phone check in `docs/SELF-HOSTING.md`, real reCAPTCHA keys not validated
+- **REG-07** (Complete): expired code, UI double submit and two simultaneous confirms of one code on the real stack (`e2e/registration-verify-edge.spec.ts`); the extended Keycloak flow job concluded green on Actions (main runs `f914254`, `eb312e5`)
+- **QA-01** (Complete, informational job): same Actions evidence, both browsers in the `idp-flow` step
+- **REG-01** (Unverified, narrowed): a real passkey on the real `.ts.net` relying party id on a phone (human checklist in `docs/SELF-HOSTING.md`); WebKit not tried
+
+### Codex audit triage — Phase 44 (owner request 2026-10-15)
+
+An independent audit by Codex is on main under `docs/audits/` (13 reports, README with scope and limits). The lead re-checked the main claims against the code before accepting them; none is taken on trust. Owner decisions on the open session-audit points: the 5-minute access-token window after logout is accepted and documented; `'unsafe-inline'` scripts are removed from the SPA CSP (frame-ancestors stays a documented Pages limitation); the shared github.io origin is an accepted risk under the rule "no untrusted JS under manudubo.github.io" (other repositories of the account could not be enumerated from this session); `auth_time` is not required for password change (the mailbox OTP is the re-authentication). Status: C = confirmed in code by the lead, A = assigned to an agent, D = deferred.
+
+- **IAM-B01 / ID-D02** (C, A): changing the e-mail keeps `email_verified_at` and pending OTPs (`backend/src/db/queries/users.ts` `refreshProfile`). Fix: clear both on change
+- **IAM-B02** (C, A): recovery of a verified account ends no sessions (`backend/src/auth/keycloak-admin.ts`); same as SESS-AUDIT-03
+- **IAM-B05** (C, A): `exp == now` accepted (`backend/src/auth/keycloak.ts`, RFC 7519 4.1.4)
+- **IAM-B03 / ID-D01 / IAM-B04 / ID-D04 / ID-D03** (D): OTP binding to address and session, stale token reverting the e-mail, login OTP is not step-up, no freshness requirement, disabled users keep a JWT up to 5 min — covered by the owner decisions above or by IAM-B01; revisit with a product decision on assurance levels
+- **IAM-KC-01** (A): refresh rotation default (SESS-AUDIT-01). **IAM-KC-02** (D): `travelmap-recovery` has realm-management `manage-users`; evaluate fine-grained admin permissions in the Keycloak upgrade study. **IAM-KC-05 / KC-EVENTS-01** (A): credential-change events. **IAM-KC-06 / IAM-KC-07** (D): IdP CSP and scope breadth, check during the upgrade study
+- **OPS-01..04** (A): restore deletes its own source when rotation removes it (`deploy/selfhost/scripts/restore.sh` + `backup.sh`, confirmed), drill does not restore Keycloak, rclone missing is a warning, two dumps are not one snapshot (docs)
+- **FE-01 / FE-02** (A): CSP inline scripts, frame-ancestors limitation. **FE-03 / IR-01 / IR-02** (A): SW cache deletion of foreign caches (confirmed, `frontend/public/sw.js` lines 71-75), partial installs. **UX-01 / UX-02 / AQ-02** (A): create-trip dialog focus and Escape, lazy map failure, password checklist vs policy. **IR-05 / AQ-03** (A, partial): widget and geocoder timeouts
+- **CI-01 / CI-02 / CI-03 / dependencies** (D, next round): split build and deploy privileges in `deploy-frontend.yml`, make the secrets scan a deploy gate, dependabot, DOMPurify and Hono advisories, backend runtime packages declared as devDependencies
+- **TA-01** (A): the generic API mock answers 200 for unmodelled routes; make it fail loudly. **TA-02..04** (D)
+- **AQ-01 / AQ-04 / AQ-05 / AQ-06 / AQ-07 / AQ-08 / DP-01..05 / IR-03 / IR-04 / IR-06 / UX-03..05 / ID-D05 / ID-D06** (D): idempotent create after a lost response, DTO types, circular runtime import, quotas and pagination, public DTO allowlist, Drizzle index drift, release compatibility matrix, geocoder byte limit, dashboard waiting for the profile, republish reusing the old link (product decision)
+- **GitHub repository settings** (owner action): `main` has no branch protection or ruleset, secret scanning, push protection and Dependabot security updates are disabled (reported by the audit through the API; not changed by the lead)
+
 ### Platform
 
 - **INFRA-KC-UPGRADE-01**: Upgrade the Keycloak image from 26.6.1 to the latest stable (>= 26.7.0). Why: the `discoverable_credential` passkey setting (flag `WEBAUTHN_DISCOVERABLE_CREDENTIAL`) needs 26.7.0, and newer releases may bring features and fixes worth having (read the release notes first: security fixes, WebAuthn/passkey changes, the login/theme API, session handling). Scope: bump the pinned image in `keycloak/Dockerfile`, `deploy/selfhost/keycloak/Dockerfile` and `scripts/ci/keycloak-flow.sh` (and the tests that assert the version: `frontend/tests/workflows.test.ts`, `tests/e2e/idp-config.spec.ts`), re-run `idp-flow`, the real-stack journeys and contract specs, check the theme against the new base theme, take a backup before deploying, then optionally set `WEBAUTHN_DISCOVERABLE_CREDENTIAL=true`. Complete in PR #40 (one in-repo helper `modules/mapGestures.ts`, no plugin; chromium, webkit, mobile and mobile-webkit; real touch devices and trackpads unverified)

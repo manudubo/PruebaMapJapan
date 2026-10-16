@@ -542,7 +542,7 @@ app's **Sign up** button. Read this section before turning it on.
 
 | Risk | Limit |
 |---|---|
-| Strangers use your server and your Gmail quota (~500 mails/day) | every sign-up costs a passkey or a mailed code; the backend's per-user/per-IP/per-address limits on code requests; optional reCAPTCHA (below). **There is no per-IP sign-up throttle**: Keycloak has none and the stock Caddy image has no rate-limit module, so a bot with a WebAuthn emulator can create accounts at Keycloak's speed. Watch `./scripts/purge-unverified.sh` output and close sign-up if numbers jump |
+| Strangers use your server and your Gmail quota (~500 mails/day) | every sign-up costs a passkey or a mailed code; the backend's per-user/per-IP/per-address limits on code requests; optional reCAPTCHA (below); a **per-IP sign-up throttle** (10 submissions of the form per 15 minutes per address, [below](#sign-up-throttle)). It is per address: a botnet with many addresses is not stopped, so watch `./scripts/purge-unverified.sh` output and close sign-up if numbers jump |
 | Someone registers **your** address first ("squatting") | they cannot use the API (no code), and `purge-unverified.sh` deletes never-verified accounts after `PURGE_UNVERIFIED_AFTER_HOURS` (24); the owner can also take the address back through e-mail recovery |
 | Checking whether an address has an account | the sign-up form says "Email already exists." — the same information the sign-in page already gives (keycloak/README.md, "Username enumeration"). Recovery always answers the same |
 | Password guessing | lockouts after 10 failures (Terraform refuses open sign-up with a laxer setting), 12-character minimum |
@@ -563,6 +563,43 @@ nano .env                      # REGISTRATION_ENABLED=true
 Terraform refuses the change if brute-force lockouts are above 10 failures or
 the recovery client is disabled. `RECAPTCHA_SECRET_KEY` only reaches Terraform
 through the environment, never a file in the repository.
+
+<a id="sign-up-throttle"></a>
+**Sign-up throttle (per IP).** Keycloak has no limit on its registration form and the stock
+Caddy image has no rate-limit module, so Caddy asks the backend before it forwards each
+`POST .../login-actions/registration` (`forward_auth` to `backend:8787/internal/signup-gate`, an
+internal path that the proxy never publishes). The backend counts submissions per client address
+in a sliding window; over the limit, Caddy itself answers `429` with `Retry-After` and a short
+text, and Keycloak never sees the request. Only the form submission is counted: loading the form,
+signing in and the API are not affected.
+
+| `.env` | Default (empty) | Meaning |
+|---|---|---|
+| `SIGNUP_THROTTLE_LIMIT` | 10 | submissions per address and window; `0` turns the throttle off |
+| `SIGNUP_THROTTLE_WINDOW_MIN` | 15 | window length in minutes (1 to 1440) |
+
+Apply with `./scripts/deploy.sh` (rebuilds and restarts the backend), then
+`./scripts/compose.sh restart proxy`: Caddy reads its snippets only at start, and `docker compose up`
+does not recreate it when only the mounted files changed. What to know:
+
+- **The address.** Behind Tailscale Funnel the kit assumes `tailscaled` appends the visitor's address to
+  `X-Forwarded-For` (the same assumption the API rate limits make, `TRUSTED_PROXY_HOPS=2`; the test front
+  in `tests/tls-front.Caddyfile` copies that behaviour). Caddy reads it right-to-left through the
+  private-range proxies, so a forged leftmost entry buys nothing (`tests/signup-throttle.test.sh` checks it).
+  IPv6 visitors count per /64. **If the Funnel did not pass the real address, every visitor would share one
+  bucket**: with `SIGNUP_THROTTLE_LIMIT=2` for a minute, submit the empty sign-up form twice from your
+  phone on mobile data, then once from the home Wi-Fi; if the Wi-Fi one says "Too many sign-up attempts",
+  the address is not being passed through: set `SIGNUP_THROTTLE_LIMIT=0` and check `TRUSTED_PROXY_HOPS`.
+  (`docker compose logs proxy` shows the `client_ip` it saw.)
+- **People behind one address** (office, school, mobile carrier NAT) share the limit. A form
+  submitted with a mistake counts too, so 10 per 15 minutes allows a handful of people at once. A blocked
+  address recovers by itself: blocked tries count as well, so after it *stops* it is let in again within
+  two windows (30 minutes by default). Raise the limit for a group event, then lower it.
+- **If the backend is down**, sign-up submissions fail with `502` (the form, sign-in and everything else
+  keep working). The counters are in memory, so a backend restart forgets them.
+- **Not covered**: many addresses (botnets, IPv6 /64 rotation inside a larger prefix), and abuse of the
+  other Keycloak forms. The mail-sending steps keep their own limits (above). reCAPTCHA is the other layer.
+- Cloudflare Tunnel and `INGRESS=caddy` use the same snippets, so the throttle applies to every hosting mode.
 
 **Purging never-verified accounts.** `purge-unverified.sh` lists Keycloak
 accounts older than 24 h that are neither verified in Keycloak (invited
@@ -807,6 +844,8 @@ Caddy → backend = 1.
 - [ ] GitHub secrets set (4), Pages redeployed, sign-in redirects to `<host>/auth`.
 - [ ] First account works: **Sign up** (passkey, then the emailed 6-digit code) or the `add-user.sh` invite email (the link sets your password; you sign in).
 - [ ] With sign-up open: `tests/stack-e2e.sh register verify recover` on a staging copy passes (needs the test SMTP sink, see `tests/compose.test.yml`).
+- [ ] With sign-up open, **on a real phone** (the one thing no test can do: a virtual authenticator is not Face ID / Touch ID / Android biometrics, and the rpId is your real `*.ts.net` name): on mobile data (not your Wi-Fi) open the app, **Sign up** with a spare address, create the passkey with the phone's own prompt, enter the mailed 6-digit code, see the dashboard. Then sign out and sign in with that passkey; the browser must offer it by name. Check `./scripts/purge-unverified.sh` does not list that account afterwards. Repeat once on a second platform (iPhone Safari or Android Chrome) if you have both.
+- [ ] Sign-up throttle sees real addresses ([Sign-up throttle](#sign-up-throttle)): with `SIGNUP_THROTTLE_LIMIT=2` in `.env` for a minute, submit the empty sign-up form twice on mobile data, then once from Wi-Fi: a third try from the same network must say "Too many sign-up attempts", the Wi-Fi one must not (if it does, the real address is not reaching the proxy: set `SIGNUP_THROTTLE_LIMIT=0` and check `TRUSTED_PROXY_HOPS`). Put the limit back afterwards.
 - [ ] Create a trip, reload, it is still there; sign out and in again.
 - [ ] Optional: register a passkey and sign in with it.
 - [ ] Backup timer installed (`./scripts/backup-timer.sh status`), drill passed.
