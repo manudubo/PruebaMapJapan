@@ -1,14 +1,16 @@
 # Incidente móvil: sesión aparentemente perdida y registro redundante de passkey
 
-Fecha: 2026-10-19, UTC. Destinatario: Claude, para analizar y mitigar. Alcance de esta entrega: investigación y reporte; sin cambios de aplicación, configuración, credenciales ni despliegues.
+Fecha: 2026-10-19, UTC. Destinatario: Claude, para analizar y mitigar. Investigación ampliada tras el pedido de profundizar: logs de proxy, backend, Keycloak y PostgreSQL; código y assets publicados; reproducción local del frontend compilado con controles causales. Se agregan pruebas diagnósticas opt-in y evidencia; sin cambios de aplicación, configuración productiva, credenciales ni despliegues.
 
 ## Resultado
 
 El usuario reportó un bucle al intentar ver sus viajes después de autenticarse desde el celular, primero «ayer por la noche» y nuevamente durante esta investigación. En la reproducción del 19 de octubre, Safari en iPhone completa autenticación y recibe `/api/users/me` y `/api/trips` con **200**. En cargas siguientes, el `check-sso` silencioso responde **`login_required`**, mientras las autorizaciones de página completa todavía consiguen códigos y tokens válidos. **No se observó un fallo de introspección ni un rechazo JWT del backend en esas solicitudes.**
 
-La explicación principal, respaldada por código y secuencia de red, es la pérdida del estado de autenticación en memoria al navegar entre documentos, combinada con un iframe incapaz de recuperar SSO y una recuperación superior limitada a una vez por toda la sesión de pestaña. Falta inspeccionar el almacenamiento y navegación exactos del dispositivo para atribuir cada salto al marcador; no presentar esto como una causa raíz completamente demostrada en el navegador.
+**Causa funcional reproducida:** la app multipágina conserva tokens solo en la memoria de cada documento, pero su flujo de retorno de login navega del callback a otro documento protegido. Allí el iframe no ve la cookie SSO y el frontend vuelve a considerarse anónimo. El detalle de viaje queda pidiendo login; el editor dispara otro login automáticamente y genera un bucle real. Separadamente, incluso en dashboard/perfil, el marcador de recuperación permanente por pestaña bloquea recuperaciones legítimas posteriores. Ambos defectos se reprodujeron; borrar solo el marcador recupera dashboard, pero no resuelve el diseño del retorno a viaje/editor.
 
-Segundo hallazgo: la campaña de passkeys para usuarios existentes redirige a registrar una passkey si falta una cookie local, sin consultar credenciales existentes ni reconocer que el usuario acaba de entrar con una passkey. El usuario reportó precisamente login con una passkey de iCloud seguido de una oferta de registrar otra en el iPhone. No se reprodujo ese segundo síntoma durante la ventana nueva; el código explica una ruta concreta compatible con el reporte.
+**Passkey redundante:** la campaña para usuarios existentes redirige a registrar una passkey si falta una cookie local, sin consultar credenciales existentes ni reconocer el login previo con passkey. La prueba local reproduce la redirección y cero consultas de credenciales; además, los logs históricos del iPhone muestran la acción `webauthn-register-passwordless` y un retorno con `kc_action_status=success`. No se inspeccionaron las credenciales reales ni se recreó iCloud Keychain: el método del primer login procede del relato del usuario.
+
+La condición de producción que activa estos defectos está observada: requests `Sec-Fetch-Dest: iframe`, `Sec-Fetch-Site: cross-site` **sin Cookie**, frente a navegación `document` **con Cookie** que recupera SSO. No hace falta suponer una sesión vencida. La reconstrucción exacta de cada click del teléfono sigue limitada por no disponer de su consola ni almacenamiento, pero los fallos funcionales del código dejaron de ser solo hipótesis.
 
 ## Evidencia y versiones
 
@@ -45,7 +47,7 @@ En el resumen inicial, anterior a la reproducción, los logs estructurados regis
 1. Cada documento inicializa `keycloak-js` con `check-sso` y `silentCheckSsoRedirectUri` (`frontend/src/auth/keycloak.ts:592`). Están deshabilitados `silentCheckSsoFallback` y `checkLoginIframe`. El frontend mantiene tokens en memoria, no en localStorage/sessionStorage.
 2. Cada solicitud autenticada obtiene un bearer mediante `getToken()` (`keycloak.ts:879`), que renueva con `updateToken(30)` si el token está próximo a vencer. No implica introspección en cada visita.
 3. El middleware backend (`backend/src/middleware/auth.ts:37`) llama a `verifyJwt()` (`backend/src/auth/keycloak.ts:247`). Verifica firma con claves públicas JWKS y claims de expiración, emisor, audiencia, tipo de token y authorized party. **No llama al endpoint de introspección.** Una consulta JWKS para obtener claves tampoco es introspección de la sesión.
-4. Si una API da 401, `frontend/src/api/client.ts:147` intenta revalidación/refresh y un reintento, luego muestra aviso de sesión terminada, sin redirigir automáticamente a login. Ese camino no aparece en la reproducción observada.
+4. Si una API da 401, `frontend/src/api/client.ts:147` intenta revalidación/refresh y un reintento, luego muestra aviso de sesión terminada, sin redirigir automáticamente a login. Ese camino no aparece en la reproducción observada. **Esto no significa que ninguna página redirija sola:** `trip-edit.ts:56–64` sí llama a login automáticamente cuando la inicialización responde anónimo.
 5. Hay revalidación al restaurar desde bfcache (`pageshow.persisted`, forzada), volver visible y recuperar conexión (`keycloak.ts:540`), además de renovación al vencer el token. Esto comprueba la sesión mediante refresh cuando corresponde, no mediante introspección backend.
 
 La documentación oficial confirma las limitaciones de `silent check-sso` y cookies de terceros, además del almacenamiento en memoria de tokens: [Keycloak JavaScript adapter](https://www.keycloak.org/securing-apps/javascript-adapter). La evidencia es compatible con restricciones de contexto/cookies de Safari; no demuestra por sí sola qué política concreta del dispositivo produjo la diferencia iframe/página superior.
@@ -60,9 +62,35 @@ Referencias: `keycloak.ts:146`, `:354`, `:394–419`, `:434`, `:663`; `docs/desi
 - El propio diseño reconoce que, después del primer intento por pestaña, el visitante puede verse anónimo aunque exista sesión SSO. Por tanto, hay una limitación conocida en el diseño; no está demostrado que exista ya una corrección desplegada. El título histórico del commit #48 menciona recovery epoch, pero el código publicado sigue teniendo el marcador permanente: evaluar comportamiento real, no títulos de commits.
 - Otra ruta para revisar: `finishLoginRedirect()` recibe `inPlace=true` solo para recuperación, y un login ordinario que conserva query/hash puede hacer una navegación completa de vuelta al mismo documento y perder otra vez los tokens. Ya existe una prueba que espera esa navegación. No se demostró que esta variante haya ocurrido en la reproducción.
 
+### Defecto adicional confirmado: retorno de login a documentos protegidos
+
+Referencias: `keycloak.ts:232`, `:295–315`, `:354–366`, `:412–419`, `:673–676`; `frontend/src/pages/tripDetail.ts:1020–1036`; `frontend/src/pages/trip-edit.ts:43–64`.
+
+`LOGIN_REDIRECT_PAGES` solo contiene dashboard, perfil e index. Por ello, login desde `trip.html?tripId=1` o `trip-edit.html?tripId=1` obtiene un callback en dashboard. `finishLoginRedirect()` consume el retorno y hace navegación completa al viaje/editor. El callback sí tuvo tokens válidos; el nuevo documento ya no los tiene. Como viaje/editor no están en la lista de páginas registradas, `canRecoverSession()` tampoco permite su recuperación superior, **aunque no haya marcador de intento previo**. Es un fallo distinto del límite por pestaña.
+
+Secuencia local confirmada, sin SW, sin errores JavaScript y con SSO siempre vivo:
+
+```text
+trip-edit.html?tripId=1
+  → iframe: login_required
+  → anonymous() llama login()
+  → Keycloak devuelve código al dashboard
+  → intercambio de código: token 200
+  → finishLoginRedirect navega a trip-edit.html?tripId=1
+  → se pierde el estado en memoria del documento anterior
+  → iframe: login_required
+  → anonymous() llama login() otra vez
+```
+
+La prueba deja completar tres vueltas y corta la cuarta autorización para no mantener un bucle de pruebas. Nunca aparece `#te-workspace` y nunca se pide `/trips/1`. Para detalle de viaje no hay login automático: tras un intercambio de tokens 200, vuelve `#trip-login-btn`, generando un bucle de intentos manuales. Con iframe que sí ve SSO, ambos documentos cargan el viaje y editor normalmente: el control valida fixtures y selectores.
+
+Esto también explica por qué a veces los logs muestran token 200 y luego otra inicialización/iframe, sin lectura de viaje: el backend nunca recibe la solicitud protegida que el usuario pretendía realizar. No atribuir toda la secuencia histórica al editor sin conocer la URL del teléfono; tanto el detalle como el editor reproducen variantes.
+
 ### Mitigación propuesta para Claude
 
-Diseñar el límite de recuperación alrededor de un intento pendiente y su resultado, distinguiendo callback repetido/fallido de una navegación legítima posterior a recuperación exitosa. No quitar simplemente el marcador: preservar la protección contra loops y conservar el comportamiento offline, logout explícito, storage bloqueado y callbacks OAuth fallidos. Evaluar restauración in-place de query/hash cuando el callback ya está en el documento correcto. Mantener tokens fuera del almacenamiento web.
+Resolver **dos contratos separados**: (1) el documento protegido final debe poseer la sesión tras el retorno, sin depender de cookies de terceros; (2) una recuperación exitosa no debe prohibir futuras recuperaciones legítimas. Una opción a evaluar es registrar callbacks exactos para los documentos protegidos y restaurar query/hash mediante history en el mismo documento, junto con recuperación superior acotada por intento y resultado. Registrar las páginas por sí solo no basta si después se recarga para restituir el query; limpiar solo el marcador tampoco habilita viaje/editor no registrados. Otra arquitectura (navegación SPA o sesión BFF) requiere una decisión explícita, no un parche incidental.
+
+No quitar simplemente el marcador: preservar la protección contra loops y conservar el comportamiento offline, logout explícito, storage bloqueado y callbacks OAuth fallidos. No agregar wildcards de redirect URI ni guardar tokens en localStorage/sessionStorage. El editor debe además acotar y representar un fallo de restauración en vez de iniciar logins sin límite. Actualizar la afirmación de diseño «Nothing redirects by itself», que hoy no describe el editor.
 
 Confirmar en dispositivo, sin extraer secretos: ruta y estado de auth antes/después de cada click, presencia/antigüedad del hint y del marcador, navegación completa frente a bfcache, versión de assets y control del service worker. No pedir al usuario cookies, códigos ni bearer tokens. No usar «desactivar protección de Safari» como resolución del producto.
 
@@ -72,7 +100,7 @@ Referencias: `frontend/src/pages/dashboard.ts:499–504`; `frontend/src/modules/
 
 Para una cuenta existente, el dashboard llama a `checkPasskeyCampaign()`. Solo verifica `PublicKeyCredential` y ausencia de `pnk_<userId>`; escribe esa cookie y llama a `keycloak.login({ action: 'webauthn-register-passwordless' })`. No consulta credenciales de la cuenta ni el método de login. La cookie indica que se intentó mostrar la campaña, no que el usuario carezca de passkey. Una passkey sincronizada en iCloud no implica que esa cookie exista en el navegador/origen actual.
 
-El onboarding de cuentas nuevas tiene otro camino, con preferencias y consulta de credenciales; no asumir que esas protecciones cubren la campaña de cuentas existentes. Que no se repita la segunda vez es compatible con la cookie escrita antes de redirigir; falta verificar el estado del dispositivo para confirmarlo. Esta campaña también provoca navegación extra y podría interactuar con el primer hallazgo, aunque no se observó esa interacción en vivo.
+El onboarding de cuentas nuevas tiene otro camino, con preferencias y consulta de credenciales; no asumir que esas protecciones cubren la campaña de cuentas existentes. Que no se repita la segunda vez es compatible con la cookie escrita antes de redirigir; falta verificar el estado del dispositivo para confirmarlo. Los logs del 18 de octubre muestran perfil 200 a las 03:31:55.100, la solicitud de alta a las 03:31:55.488, pantalla required-action 200 a las 03:31:55.906 y retorno `success` a las 03:32:00.755. No es solo un posible redirect inferido del código. Esta campaña agrega navegación y puede agravar el primer problema, aunque no se demuestra que cause cada vuelta del bucle.
 
 Mitigación: reutilizar una elegibilidad común para ambas campañas; no ofrecer automáticamente otra credencial si ya existe una adecuada, y respetar preferencias/dismissal. Conservar la opción explícita de agregar otra passkey desde perfil. Si la consulta de credenciales falla o queda indeterminada, no tratar «desconocido» como «cero». Reconocer una cuenta con passkey no prueba que todos los dispositivos tengan esa credencial; definir la experiencia de manera explícita sin intentar identificar secretamente el proveedor iCloud.
 
@@ -95,13 +123,65 @@ Mitigación: reutilizar una elegibilidad común para ambas campañas; no ofrecer
 5. Ejecutar recorrido con contraseña en WebKit contra IdP/backend reales para no depender de CDP. Mantener pruebas de passkey real en dispositivo iOS como complemento, y aislar emulación de fallos de iframe en pruebas deterministas. No ocultar la ausencia de esta cobertura con skips genéricos de WebKit.
 6. Definir qué checks deben bloquear despliegue y hacer que el flujo obligatorio realmente ejecute estas aserciones. Un check exitoso con casos excluidos no valida esos casos.
 
+## Reproducción local y evidencia causal
+
+Se reutilizaron `mockSessionIdp` y `mockApi`, los fixtures contractuales existentes del repo, sin agregar dependencias. Se compiló el frontend de main remoto `a0d0e2f` con API/IdP locales, y se navegó con Chromium de Playwright 1.60.0 y descriptor iPhone 13. Los mocks reproducen **la condición observada** (SSO vivo visible en página completa, invisible al iframe); no prueban por sí solos la implementación de Safari ni ejecutan Keycloak/PostgreSQL locales. Esas capas se contrastan con logs productivos.
+
+Resultados finales: **3 controles PASS y 4 aserciones de comportamiento FAIL**, sin skips. El exit code 1 es esperado y conserva las regresiones reproducibles; no se presenta como una suite aprobada.
+
+| Caso | Evidencia |
+| --- | --- |
+| Control dashboard con iframe que ve SSO | Recarga conserva viajes, CTA login oculto, cero autorizaciones superiores. |
+| Dashboard con iframe ciego | Primera recuperación muestra viajes; recarga muestra login. Hint y marcador siguen presentes; SSO sigue vivo. Las lecturas de viajes permanecen en 1: no hay un rechazo backend, falta la nueva solicitud. |
+| Intervención causal | Borrar **solo** `travelmap.auth.recoveryAttempt` en el navegador de pruebas y recargar vuelve a mostrar viajes con la misma sesión. No se modifica código ni se propone como fix sin protección. |
+| Passkey en cuenta existente sin cookie | Se emite `kc_action=webauthn-register-passwordless`; se registran **0** consultas al endpoint de credenciales, preparado para responder con una passkey existente. No usa una passkey real de iCloud. |
+| Editor con iframe ciego | Tres vueltas completas; cuarta autorización cortada por el probe. SSO vivo, workspace nunca visible, sin lectura de `/trips/1`. |
+| Detalle privado con iframe ciego | Un intercambio token 200; regreso al mismo viaje **con botón login visible**, sin lectura de `/trips/1`. |
+| Control detalle/editor con iframe que ve SSO | Ambos cargan, dos lecturas `/trips/1`, ninguna autorización superior. |
+
+En los siete casos: **0 excepciones JS no capturadas y 0 errores de consola**. Los cuatro fallos se reproducen con service workers bloqueados, por lo que un SW viejo **no es necesario** para causarlos. El SW usa network-first en HTML, no almacena respuestas cross-origin como `basic`, y omite requests con Authorization. Esto no verifica qué versión tenía almacenada el teléfono ni garantiza ausencia de otros bugs de caché.
+
+Se intentó instalar WebKit para repetir en el motor de Safari; el runner respondió `Playwright does not support webkit on ubuntu26.04-x64`. **WebKit local no ejecutado.** No se alteraron la versión del SO ni las librerías del host para forzarlo. La reproducción de Safari observada sigue siendo la del usuario, correlacionada con sus requests; el navegador automatizado local fue Chromium.
+
+Artefactos:
+
+- [Datos sanitizados de servidor y resultados locales](mobile-session-2026-10-19-evidence.json).
+- [Captura del dashboard pidiendo login tras recuperación y recarga](mobile-session-2026-10-19-dashboard.png), solo datos sintéticos.
+- [Pruebas opt-in](../../tests/probes/mobile-session-2026-10-19.spec.ts) y [configuración](../../tests/incident.playwright.config.ts), fuera de `testDir: e2e` de la suite habitual. Cuatro pruebas deben fallar hasta que se corrija el producto; no ocultarlas con `test.fail` ni skips.
+
+Para reproducir en un checkout con dependencias raíz y `tests` instaladas:
+
+```sh
+VITE_API_URL=http://localhost:8787/api VITE_KEYCLOAK_URL=http://localhost:8080 VITE_KEYCLOAK_REALM=japan-trip VITE_KEYCLOAK_CLIENT_ID=japan-trip-frontend npm run build:frontend
+npm run preview --workspace=frontend -- --host 127.0.0.1 --port 5173
+# En otra terminal, desde la raíz:
+cd tests
+./node_modules/.bin/playwright test --config=incident.playwright.config.ts
+```
+
+Requiere Chromium instalado para esa versión de Playwright. No iniciar servicios ni usar cuentas productivas: API y OIDC son interceptados por fixtures. Los primeros intentos de prueba no llegaron al producto por doble resolución de Playwright y bloqueo de procesos del sandbox; se corrigió la ubicación del probe y se ejecutó con permiso. Esos fallos de entorno no se cuentan como RED. La evidencia RED es la ejecución final de siete casos con tres controles verdes.
+
+## Revisión ampliada de logs y límites de observabilidad
+
+Se consultaron hasta 72 horas y se delimitó además una ventana exacta desde el 18 de octubre a las 00:00 UTC hasta el 19 a las 00:48:30 UTC. Se ordenaron registros por timestamp: `docker logs` separa stdout/stderr y concatenarlos no conserva orden cronológico.
+
+- **Backend:** en esa ventana exacta, 7 perfiles y 5 listas de viajes, todos 200; ningún warning/error, rechazo JWT ni 401/403. En la ventana mayor hay 422 por fechas superpuestas y rechazo de política al cambiar contraseña, del 16 de octubre: ajenos temporalmente a esta reproducción. Los logs de request permiten verificar ruta/status/duración, no inspeccionar la UI ni el contenido del viaje recibido.
+- **Proxy:** confirma cookies ausentes en iframe y presentes, redactadas, en navegación superior. CORS de token/perfil/viajes permite el origen público del frontend. Los dos `cookie_not_found` correlacionados pertenecen a bots de previsualización, incluido el histórico de required-action. Otros 404 de raíz/scans no son errores de la ruta de viajes.
+- **Keycloak:** advertencias de `Full scope allowed` deprecado y eventos de cookie anteriores; sin `invalid_grant`/error de refresh en los registros consultados. Los logs no son un registro de auditoría completo de todos los logins exitosos: para éxitos se usa la evidencia HTTP del proxy. No se consultó administración ni se extrajeron credenciales.
+- **PostgreSQL:** sin ERROR/FATAL/PANIC/deadlock/timeout en la ventana exacta. Los errores de solapamiento del 16 corresponden a los 422 anteriores. No se volcaron tablas ni queries de usuarios.
+- **Runtime:** los cuatro contenedores healthy, restart count 0 y OOMKilled false. Logging `json-file`, rotación 3 archivos de 10 MB. Esto limita cuánto historial puede existir; no se afirma cobertura histórica ilimitada.
+- **Frontend:** no hay telemetría persistida disponible de la consola Safari del usuario. El HTML se sirve en GitHub Pages, fuera del proxy selfhost, y las políticas de referrer ocultan la ruta completa del documento origen. La consola local fue instrumentada y los assets públicos se contrastaron con el código. Por eso no se puede reconstruir el click exacto original solo a partir del servidor.
+
 ## Verificación de esta entrega
 
 - **PASS:** `npm run typecheck --workspace=frontend` en el checkout inicial `00c13a1`.
 - **PASS:** `npm run test:run --workspace=frontend` en ese checkout: **103 archivos, 2363 tests**, todos aprobados. Las rutas de autenticación/campaña citadas coinciden con main remoto. No se ejecutó la suite sobre dependencias reinstaladas del nuevo main; no atribuir esos resultados al árbol completo `a0d0e2f`.
 - **No medido:** cobertura. Que estos tests pasen no demuestra continuidad de sesión en Safari: las brechas anteriores son parte del hallazgo.
-- **No ejecutado:** E2E autenticado contra producción. No se accedió a credenciales del usuario.
-- **No aplicable al cambio documental:** build, backend typecheck y lint de código de aplicación.
-- **PASS:** revisión propia del diff documental, existencia de archivos citados y `git diff --cached --check`; búsqueda de JWT, asignaciones de tokens/secrets e IPv4 sin coincidencias. Sin revisión independiente por otro agente.
+- **PASS nuevo:** build del frontend de main remoto para la reproducción local, con dependencias existentes reutilizadas (sin afirmar una instalación limpia).
+- **PASS nuevo:** typecheck estricto de los dos archivos nuevos de pruebas/configuración y sus fixtures importados (`tsc --noEmit --strict --target ES2022 --module commonjs --moduleResolution node --esModuleInterop --resolveJsonModule --skipLibCheck tests/incident.playwright.config.ts tests/probes/mobile-session-2026-10-19.spec.ts`).
+- **RED confirmado:** cuatro pruebas de comportamiento sobre el frontend compilado; tres controles PASS, cero skips y cero errores JS/consola. No hay GREEN de una mitigación: debe realizarlo Claude.
+- **No ejecutado:** E2E con credenciales productivas, WebKit local o cobertura. No se accedió a credenciales del usuario.
+- **No aplicable sin cambios de aplicación:** backend build/typecheck y lint de código de producción.
+- **PASS:** revisión propia del diff documental y pruebas, existencia de archivos/links citados y `git diff --cached --check`; sin JWT ni asignaciones de tokens/secrets. La única IPv4 en el documento es el loopback de las instrucciones locales; no hay IP de usuarios o producción. Sin revisión independiente por otro agente.
 
-La reproducción del usuario es evidencia observada en servidor, no una reproducción automatizada propia ni una confirmación visual del DOM. La mitigación debe empezar por una prueba roja de continuidad y por verificar el marcador en el dispositivo; esta entrega no declara el bug corregido.
+La reproducción del usuario está observada en servidor; adicionalmente hay reproducción automatizada propia y captura visual de los defectos locales. La atribución de cada click concreto de Safari sigue limitada, pero el contrato de retorno, el marcador y la campaña defectuosos están comprobados. La mitigación debe hacer pasar las cuatro aserciones RED y preservar controles de logout/offline/loop; esta entrega no declara el bug corregido.
