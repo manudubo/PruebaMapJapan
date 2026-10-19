@@ -172,6 +172,33 @@ Se consultaron hasta 72 horas y se delimitó además una ventana exacta desde el
 - **Runtime:** los cuatro contenedores healthy, restart count 0 y OOMKilled false. Logging `json-file`, rotación 3 archivos de 10 MB. Esto limita cuánto historial puede existir; no se afirma cobertura histórica ilimitada.
 - **Frontend:** no hay telemetría persistida disponible de la consola Safari del usuario. El HTML se sirve en GitHub Pages, fuera del proxy selfhost, y las políticas de referrer ocultan la ruta completa del documento origen. La consola local fue instrumentada y los assets públicos se contrastaron con el código. Por eso no se puede reconstruir el click exacto original solo a partir del servidor.
 
+## Integración estándar con Keycloak y alternativas de arquitectura
+
+TravelMap **ya usa el adaptador oficial `keycloak-js`**: import directo en `frontend/src/auth/keycloak.ts:1`, dependencia `^26.0.0` en `frontend/package.json` y versión resuelta **26.2.4** en el lockfile inspeccionado. El módulo propio tiene 968 líneas; esa cifra incluye configuración, utilidades y comentarios, no solo código que deba eliminarse. La implementación estándar realiza el intercambio OIDC/PKCE; los defectos reproducidos están en cómo la aplicación organiza recuperación, navegación y campañas alrededor del adaptador.
+
+Keycloak documenta tanto su adaptador JavaScript como la posibilidad de usar bibliotecas OIDC del ecosistema. No es necesario implementar OAuth/OIDC a mano ni migrar a un framework específico para integrarlo.
+
+| Modelo | Integración disponible | Continuidad de sesión y limitaciones |
+| --- | --- | --- |
+| SPA con navegación interna | `keycloak-js`; alternativamente `oidc-client-ts`, con integraciones como `react-oidc-context` si se usa React | Una instancia de autenticación permanece viva durante navegación interna. Recargas, nuevas pestañas y restricciones de cookies siguen requiriendo un diseño explícito. Cambiar de cliente OIDC no elimina las políticas del navegador. |
+| Sesión administrada por backend / BFF | Biblioteca OIDC de servidor como `openid-client`, más almacenamiento y middleware de sesión; o integración de autenticación de un framework compatible | El servidor mantiene tokens y el navegador una cookie de sesión `HttpOnly` y `Secure`. La navegación entre documentos no destruye la sesión. Deben resolverse expiración, renovación, logout y protección CSRF; `openid-client` no implementa por sí solo todo el BFF. |
+| Framework con integración de autenticación | Por ejemplo Auth.js, que incluye proveedor Keycloak y varias integraciones de framework | Reduce código de callbacks y sesión dentro del modelo del framework. No es un reemplazo directo, ya validado, para la actual combinación Vite multipágina + Hono. Elegir un framework por sí solo no corrige el contrato de navegación. |
+
+**Recomendación de evaluación para TravelMap, no decisión aprobada:** priorizar un BFF que sirva frontend y endpoints de sesión bajo el mismo origen, reutilizando una biblioteca OIDC estándar. Así la sesión entre páginas no depende de restaurar tokens mediante un iframe de terceros. El frontend actual se aloja en GitHub Pages: unificar el origen exige mover su entrega o incorporar un proxy que sirva frontend y backend juntos. No basta con agregar una cookie en el backend cross-site actual, ni se presupone que sea necesario poner también Keycloak bajo ese origen: el login puede seguir usando redirecciones superiores al IdP.
+
+Si conservar el alojamiento estático es un requisito, evaluar una SPA para la parte autenticada, con una instancia de `keycloak-js` y menos lógica propia. También se puede corregir el flujo multipágina actual, pero debe demostrar continuidad tras recargas y cambios de documento; no presentar otro wrapper de autenticación como solución automática.
+
+Antes de elegir: comparar esfuerzo y operación de BFF, SPA y corrección multipágina; conservar requisitos de PWA/offline, logout entre pestañas, callbacks exactos y pruebas móviles. Separar la mitigación de los defectos comprobados de una migración mayor. Registrar una decisión de arquitectura cuando se elija una opción; este reporte **no autoriza ni implementa esa migración**. La campaña redundante de passkeys necesita corregir su elegibilidad con cualquiera de las arquitecturas.
+
+Fuentes primarias consultadas durante la investigación:
+
+- [Keycloak: adaptador JavaScript y restricciones de navegadores](https://www.keycloak.org/securing-apps/javascript-adapter).
+- [Keycloak: integración mediante soporte OIDC del ecosistema y adaptadores](https://www.keycloak.org/securing-apps/overview).
+- [oidc-client-ts: API y gestión de usuario](https://authts.github.io/oidc-client-ts/modules.html) y [react-oidc-context](https://github.com/authts/react-oidc-context).
+- [openid-client: cliente OAuth/OIDC](https://github.com/panva/openid-client).
+- [Auth.js: integraciones de framework](https://authjs.dev/getting-started) y [proveedores, incluido Keycloak](https://authjs.dev/getting-started/authentication/oauth).
+- [OAuth: aplicaciones de navegador y patrón BFF](https://oauth.net/2/browser-based-apps/).
+
 ## Verificación de esta entrega
 
 - **PASS:** `npm run typecheck --workspace=frontend` en el checkout inicial `00c13a1`.
