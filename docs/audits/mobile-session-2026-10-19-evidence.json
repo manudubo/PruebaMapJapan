@@ -1,0 +1,58 @@
+{
+  "scope": "Sanitized incident evidence; synthetic local accounts; no production token, cookie value or user identity",
+  "production": {
+    "windowStartUtc": "2026-10-18T00:00:00Z",
+    "backendCutoffUtc": "2026-10-19T00:48:30Z",
+    "apiCountsExcludingHealth": {
+      "GET /api/users/me 200": 7,
+      "GET /api/trips 200": 5
+    },
+    "backendWarningsOrErrorsInWindow": 0,
+    "postgresErrorFatalPanicDeadlockTimeoutInWindow": 0,
+    "containers": {
+      "travelmap-backend": { "restartCount": 0, "oomKilled": false },
+      "travelmap-keycloak": { "restartCount": 0, "oomKilled": false },
+      "travelmap-proxy": { "restartCount": 0, "oomKilled": false },
+      "travelmap-postgres": { "restartCount": 0, "oomKilled": false }
+    },
+    "cookieContrast": [
+      { "utc": "2026-10-19T00:38:30.213Z", "destination": "iframe", "fetchSite": "cross-site", "cookieHeaderPresent": false, "prompt": "none", "status": 302, "oauthError": "login_required" },
+      { "utc": "2026-10-19T00:38:30.585Z", "destination": "document", "fetchSite": "cross-site", "cookieHeaderPresent": true, "cookieValue": "REDACTED by proxy; never inspected", "prompt": "none", "status": 302, "oauthError": null, "returnPage": "profile.html" }
+    ],
+    "historicalPasskeyAction": [
+      { "utc": "2026-10-18T03:31:53.640Z", "agent": "iPhone", "event": "authenticate", "status": 302, "returnPage": "dashboard.html", "authorizationCodePresent": true },
+      { "utc": "2026-10-18T03:31:54.709Z", "agent": "iPhone", "event": "token", "status": 200 },
+      { "utc": "2026-10-18T03:31:55.100Z", "agent": "iPhone", "event": "/api/users/me", "status": 200 },
+      { "utc": "2026-10-18T03:31:55.488Z", "agent": "iPhone", "event": "authorize", "action": "webauthn-register-passwordless", "status": 302 },
+      { "utc": "2026-10-18T03:31:55.906Z", "agent": "iPhone", "event": "required-action", "status": 200 },
+      { "utc": "2026-10-18T03:32:00.755Z", "agent": "iPhone", "event": "required-action", "status": 302, "returnPage": "dashboard.html", "actionStatus": "success" }
+    ],
+    "cookieNotFoundErrors": [
+      { "utc": "2026-10-18T03:32:01.745Z", "agentClass": "preview-bot", "pathClass": "required-action", "status": 400 },
+      { "utc": "2026-10-19T00:38:00.777Z", "agentClass": "preview-bot", "pathClass": "authenticate", "status": 400 }
+    ]
+  },
+  "local": {
+    "applicationBaseCommit": "a0d0e2f97d6508bf3ef926b581853abbd9783c05",
+    "playwrightVersion": "1.60.0",
+    "browser": "Chromium headless, iPhone 13 device descriptor",
+    "identityProvider": "repository mockSessionIdp; stateful; live session; iframe visibility controlled",
+    "api": "repository mockApi; synthetic trip and user",
+    "serviceWorkers": "blocked",
+    "build": "PASS",
+    "result": { "passedControls": 3, "failedBehaviorAssertions": 4, "skipped": 0 },
+    "controls": [
+      { "name": "dashboard reload with visible iframe SSO", "result": "PASS", "loginPrompt": false, "attemptMarker": false },
+      { "name": "clear only recovery marker after reproduction", "result": "PASS", "ssoRemainedAlive": true, "recoveryNavigations": 2, "tripsVisibleAgain": true },
+      { "name": "private trip and editor with visible iframe SSO", "result": "PASS", "topLevelAuthorizations": 0, "apiReads": ["/trips/1", "/trips/1"] }
+    ],
+    "regressions": [
+      { "name": "dashboard reload after recovery with blind iframe", "result": "FAIL", "ssoRemainedAlive": true, "hintRemainedPresent": true, "attemptMarkerRemainedPresent": true, "loginPromptAfterReload": true, "tripsRequestsBefore": 1, "tripsRequestsAfter": 1 },
+      { "name": "redundant enrollment on existing account without nudge cookie", "result": "FAIL", "actions": ["webauthn-register-passwordless"], "credentialReads": 0 },
+      { "name": "editor return-to with blind iframe", "result": "FAIL", "ssoRemainedAlive": true, "completedLoopLaps": 3, "stoppedAtAuthorizationNumber": 4, "repeatedPaths": ["trip-edit.html", "dashboard.html", "trip-edit.html"], "editorWorkspaceVisible": false, "tripDetailRead": false },
+      { "name": "private trip return-to with blind iframe", "result": "FAIL", "successfulTokenExchanges": 1, "topLevelAuthorizations": 1, "apiReads": ["/users/me"], "returnedSignedOut": true }
+    ],
+    "browserErrorsAcrossAllSevenCases": { "uncaught": 0, "consoleErrors": 0 },
+    "nativeWebkitAttempt": { "result": "UNAVAILABLE", "reason": "Playwright does not support webkit on ubuntu26.04-x64", "testsExecuted": false }
+  }
+}
