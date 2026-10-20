@@ -520,3 +520,12 @@ export function publishChecklist(trip: ETrip): ChecklistItem[] {
     { id: 'located', done: s.unlocated === 0, text: s.unlocated === 0 ? 'Every place is on the map' : `${s.unlocated} place${s.unlocated === 1 ? '' : 's'} without a map location`, optional: true },
   ];
 }
+
+// ---------------------------------------------------------------------------
+// Trip-level helpers
+// ---------------------------------------------------------------------------
+
+/** The distinct non-empty countries across all destinations, in first-seen order. */
+export function tripCountries(trip: ETrip): string[] {
+  return Array.from(new Set(trip.destinations.map((d) => d.country).filter(Boolean))) as string[];
+}

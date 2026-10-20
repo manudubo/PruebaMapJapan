@@ -18,6 +18,28 @@ import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
 import { buildActivityRow, updateActivityRow } from './activityRow';
 import type { MountedView, ViewCtx } from './types';
+import { countriesToCodes, searchNominatim } from '@/modules/geocoder';
+import { PlaceSearch } from '../placeSearch';
+
+// ---------------------------------------------------------------------------
+// Helpers (no DOM, no network)
+// ---------------------------------------------------------------------------
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * True when [aStart, aEnd] and [bStart, bEnd] overlap (sharing exactly one
+ * transition day — last of A = first of B — is allowed, not an overlap).
+ */
+function datesOverlap(aStart: string, aEnd: string, bStart: string, bEnd: string): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
 
 export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string | null): MountedView {
   const { store } = ctx;
@@ -84,9 +106,42 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     h('h3', { text: 'Nothing planned for this day yet' }),
     h('p', { text: 'Search for a place below, paste a Google Maps link, or drop a pin on the map. Each one gets a numbered marker in the day’s colour.' }));
 
+  // F4: scoped place search with viewbox + countrycodes (F3)
+  const actSearch = new PlaceSearch({
+    search: async (q) => {
+      const cityLat = Number(dest?.lat ?? 0);
+      const cityLng = Number(dest?.lng ?? 0);
+      const viewbox = cityLat !== 0 || cityLng !== 0
+        ? `${cityLng - 1.5},${cityLat - 1.5},${cityLng + 1.5},${cityLat + 1.5}`
+        : undefined;
+      const countrycodes = countriesToCodes(
+        store.trip.destinations.map((d) => d.country).filter(Boolean),
+      );
+      const results = await searchNominatim(q, { countrycodes: countrycodes || undefined, viewbox });
+      // F4: annotate results far from city center with distance label
+      if (cityLat !== 0 || cityLng !== 0) {
+        return results.map((r) => {
+          const km = haversineKm(cityLat, cityLng, parseFloat(r.lat), parseFloat(r.lon));
+          if (km > 30) {
+            return { ...r, display_name: `${r.display_name} · ${Math.round(km)} km from ${dest?.city_name ?? 'city'}` };
+          }
+          return r;
+        });
+      }
+      return results;
+    },
+  });
+
+  // F6: place-info preview panel
+  const placeInfoPanel = h('div', { class: 'te-place-info', hidden: true, attrs: { 'aria-live': 'polite' } });
+
   const addBox = createPlaceBox({
-    label: 'Add a place', placeholder: 'Search a temple, restaurant, station…', search: ctx.createSearch(), inputId: 'act-search',
-    onPlace: (p) => addPlace({ name: p.name, lat: p.lat, lng: p.lng }),
+    label: 'Add a place', placeholder: 'Search a temple, restaurant, station…', search: actSearch, inputId: 'act-search',
+    onPlace: (p) => {
+      addPlace({ name: p.name, lat: p.lat, lng: p.lng });
+      // F6: fire place-info in parallel (fail silently)
+      void loadPlaceInfo(p.name, p.lat, p.lng);
+    },
     onLink: (pt, url) => addPlace({ name: placeNameFromMapsUrl(url), lat: pt.lat, lng: pt.lng, maps_url: validateHttpUrl(url) ? null : url }),
     onFreeText: (t) => addPlace({ name: cleanText(t).slice(0, LIMITS.activityName) }),
     freeTextLabel: (t) => `Add “${t}” without a map location`,
@@ -95,10 +150,13 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const pickHintMsg = h('span', { id: 'pick-hint-text' });
   const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, 'Cancel');
   const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status' } }, pickHintMsg, pickHintCancel);
-  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, h('div', { class: 'te-composer-or' }, h('span', { text: 'or' })), pickBtn, pickHint);
+  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, placeInfoPanel, h('div', { class: 'te-composer-or' }, h('span', { text: 'or' })), pickBtn, pickHint);
 
   // ---- hotel ----------------------------------------------------------------------------
   const hotelHost = h('section', { class: 'te-hotel', id: 'hotel-section', attrs: { 'aria-labelledby': 'hotel-title' } });
+
+  // ---- suggestions (F5) ---------------------------------------------------------------
+  const suggestionsSection = h('div', { class: 'te-suggestions', hidden: true });
 
   const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayTitle, dayOptions, emptyDay, list, composer);
 
@@ -110,6 +168,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     chipsHost,
     noDates,
     dayPanel,
+    suggestionsSection,
     hotelHost,
   );
 
@@ -135,6 +194,69 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       window.setTimeout(() => row?.classList.remove('is-new'), 1200);
     });
     addBox.focus();
+  }
+
+  // F6: fetch place info and render preview panel
+  async function loadPlaceInfo(name: string, lat: number, lng: number): Promise<void> {
+    placeInfoPanel.hidden = true;
+    try {
+      const [{ apiUrl }, { getToken }] = await Promise.all([import('@/api/client'), import('@/auth/keycloak')]);
+      const token = await getToken();
+      const url = apiUrl(`/place-info?name=${encodeURIComponent(name)}&lat=${lat}&lng=${lng}`);
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const data = await res.json() as { photo?: string; description?: string; wikipedia_url?: string } | null;
+      if (!data || (!data.description && !data.photo)) return;
+      placeInfoPanel.replaceChildren();
+      const details = h('details', { class: 'te-place-info-inner' },
+        h('summary', { text: name }),
+        data.photo ? h('img', { class: 'te-place-info-img', src: data.photo, alt: name }) : null,
+        data.description ? h('p', { class: 'te-place-info-desc', text: data.description.split(/\.\s/)[0] ?? data.description }) : null,
+        data.wikipedia_url ? h('a', { class: 'te-place-info-link', href: data.wikipedia_url, target: '_blank', rel: 'noopener noreferrer', text: 'View on Wikipedia' }) : null,
+      );
+      placeInfoPanel.appendChild(details);
+      placeInfoPanel.hidden = false;
+    } catch { /* fail silently */ }
+  }
+
+  // F5: load suggestions from backend
+  async function loadSuggestions(): Promise<void> {
+    if (!dest) return;
+    suggestionsSection.hidden = true;
+    try {
+      const [{ apiUrl }, { getToken }] = await Promise.all([import('@/api/client'), import('@/auth/keycloak')]);
+      const token = await getToken();
+      const lat = Number(dest.lat ?? 0);
+      const lng = Number(dest.lng ?? 0);
+      const city = encodeURIComponent(dest.city_name);
+      const url = apiUrl(`/suggestions?lat=${lat}&lng=${lng}&city=${city}`);
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const data = await res.json() as Array<{ name: string; lat?: number; lng?: number; description?: string; photo?: string }> | null;
+      if (!Array.isArray(data) || data.length === 0) return;
+      const items = data.slice(0, 3);
+      const listEl = h('div', { class: 'te-suggestions-list' });
+      for (const item of items) {
+        const addBtn = h('button', { type: 'button', class: 'btn btn-sm te-suggestion-add', text: '+ Add' });
+        addBtn.addEventListener('click', () => {
+          addPlace({ name: item.name, lat: item.lat, lng: item.lng });
+          void loadSuggestions();
+        });
+        const img = h('img', { class: 'te-suggestion-img', alt: item.name }) as HTMLImageElement;
+        if (item.photo) img.src = item.photo;
+        const card = h('div', { class: 'te-suggestion-card' },
+          img,
+          h('div', { class: 'te-suggestion-body' },
+            h('strong', { class: 'te-suggestion-name', text: item.name }),
+            h('p', { class: 'te-suggestion-desc', text: item.description ?? '' }),
+            addBtn,
+          ),
+        );
+        listEl.appendChild(card);
+      }
+      suggestionsSection.replaceChildren(h('h3', { class: 'te-suggestions-title', text: 'Suggested places' }), listEl);
+      suggestionsSection.hidden = false;
+    } catch { /* fail silently */ }
   }
 
   function onPin(lat: number, lng: number): void {
@@ -186,10 +308,24 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     const errors = validateDestinationFields(v);
     fCity.setError(errors.city_name ?? null);
     fCountry.setError(errors.country ?? null);
-    fStart.setError(errors.start_date ?? null);
-    fEnd.setError(errors.end_date ?? null);
     endInput.min = startInput.value;
     startInput.max = endInput.value;
+
+    // B3: overlap validation against sibling destinations
+    if (!errors.start_date && !errors.end_date && v.start_date && v.end_date) {
+      const siblings = store.trip.destinations.filter((d) => d._key !== destKey);
+      for (const sib of siblings) {
+        if (sib.start_date && sib.end_date && datesOverlap(v.start_date, v.end_date, sib.start_date, sib.end_date)) {
+          const overlapMsg = `Overlaps with ${sib.city_name}.`;
+          errors.start_date = overlapMsg;
+          errors.end_date = overlapMsg;
+          break;
+        }
+      }
+    }
+
+    fStart.setError(errors.start_date ?? null);
+    fEnd.setError(errors.end_date ?? null);
     if (!isValid(errors)) return;
     store.patchDestination(destKey, { city_name: v.city_name, country: v.country, start_date: v.start_date, end_date: v.end_date });
   };
@@ -350,6 +486,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   }
 
   render();
+  void loadSuggestions();
 
   return {
     el,

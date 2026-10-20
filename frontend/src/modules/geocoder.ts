@@ -26,19 +26,57 @@ export function geocoderMode(raw: unknown = import.meta.env['VITE_API_URL']): 'p
   return typeof raw === 'string' && raw.trim() !== '' ? 'proxy' : 'direct';
 }
 
+// ---------------------------------------------------------------------------
+// Country code lookup (F3)
+// ---------------------------------------------------------------------------
+
+const COUNTRY_CODES: Record<string, string> = {
+  'Argentina': 'ar', 'Chile': 'cl', 'Brazil': 'br', 'Uruguay': 'uy', 'Peru': 'pe',
+  'Colombia': 'co', 'Mexico': 'mx', 'Spain': 'es', 'France': 'fr', 'Italy': 'it',
+  'Germany': 'de', 'Portugal': 'pt', 'Japan': 'jp', 'China': 'cn', 'Thailand': 'th',
+  'Vietnam': 'vn', 'Indonesia': 'id', 'India': 'in', 'Australia': 'au', 'USA': 'us',
+  'United States': 'us', 'UK': 'gb', 'United Kingdom': 'gb', 'Canada': 'ca',
+  'Morocco': 'ma', 'Egypt': 'eg', 'South Africa': 'za', 'Kenya': 'ke',
+  'Greece': 'gr', 'Turkey': 'tr', 'Netherlands': 'nl', 'Belgium': 'be',
+  'Switzerland': 'ch', 'Austria': 'at', 'Poland': 'pl', 'Czech Republic': 'cz',
+  'Croatia': 'hr', 'Hungary': 'hu', 'Romania': 'ro', 'Sweden': 'se', 'Norway': 'no',
+  'Denmark': 'dk', 'Finland': 'fi', 'Ireland': 'ie', 'New Zealand': 'nz',
+  'South Korea': 'kr', 'Taiwan': 'tw', 'Singapore': 'sg', 'Malaysia': 'my',
+};
+
+export function countriesToCodes(countryNames: string[]): string {
+  return countryNames.map((n) => COUNTRY_CODES[n]).filter(Boolean).join(',');
+}
+
+// ---------------------------------------------------------------------------
+// Nominatim search
+// ---------------------------------------------------------------------------
+
 /**
  * Search places by name.
  * IMPORTANT: Only call on explicit button click — never on keypress (OSM rate limit: 1 req/s).
  * No custom User-Agent from the browser: it is a forbidden header in fetch and
  * is silently replaced by the browser's own; the proxy sets the real one.
+ *
+ * @param options.countrycodes  Comma-separated ISO 3166-1 alpha-2 codes to bias results.
+ * @param options.viewbox       Bounding box "minLng,minLat,maxLng,maxLat" to bias results.
  */
-export async function searchNominatim(query: string): Promise<NominatimResult[]> {
+export async function searchNominatim(
+  query: string,
+  options?: { countrycodes?: string; viewbox?: string },
+): Promise<NominatimResult[]> {
+  const countrycodes = options?.countrycodes ?? '';
+  const viewbox = options?.viewbox ?? '';
+
   if (geocoderMode() === 'proxy') {
     // Loaded lazily so the demo-only path does not pull in the API client.
     const [{ apiUrl }, { getToken }] = await Promise.all([import('@/api/client'), import('@/auth/keycloak')]);
     const token = await getToken();
+    let qs = `/geocode?q=${encodeURIComponent(query)}`;
+    if (countrycodes) qs += `&countrycodes=${encodeURIComponent(countrycodes)}`;
+    if (viewbox) qs += `&viewbox=${encodeURIComponent(viewbox)}`;
     const body = await fetchBounded(
-      apiUrl(`/geocode?q=${encodeURIComponent(query)}`),
+      apiUrl(qs),
       r => r.json() as Promise<{ success?: boolean; data?: NominatimResult[] }>,
       GEOCODER_TIMEOUT_MS,
       { headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'es,en' } },
@@ -51,6 +89,8 @@ export async function searchNominatim(query: string): Promise<NominatimResult[]>
   url.searchParams.set('q', query);
   url.searchParams.set('format', 'json');
   url.searchParams.set('limit', '5');
+  if (countrycodes) url.searchParams.set('countrycodes', countrycodes);
+  if (viewbox) { url.searchParams.set('viewbox', viewbox); url.searchParams.set('bounded', '0'); }
 
   return fetchBounded(
     url.toString(),

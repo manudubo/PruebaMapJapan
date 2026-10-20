@@ -3,7 +3,8 @@
  * numbered list (the same numbers and colours as the map), reorder, open one.
  */
 
-import { cleanText, dayColor, placeNameFromMapsUrl, routeStops, shortRange, type EDest } from '../model';
+import { cleanText, dayColor, placeNameFromMapsUrl, routeStops, shortRange, suggestDestinationDates, type EDest } from '../model';
+import type { Place } from '../model';
 import { createPlaceBox } from '../ui/placeBox';
 import { h, icon, announce } from '../ui/h';
 import { reconcile, byKey } from '../ui/reconcile';
@@ -14,30 +15,147 @@ function placesIn(dest: EDest): number {
   return dest.days.reduce((n, d) => n + d.activities.length, 0);
 }
 
+/** Estimate previous destination duration in nights (fallback: 3). */
+function prevDurationNights(dests: EDest[]): number {
+  for (let i = dests.length - 1; i >= 0; i--) {
+    const d = dests[i]!;
+    if (d.start_date && d.end_date && d.start_date <= d.end_date) {
+      const start = new Date(d.start_date).getTime();
+      const end = new Date(d.end_date).getTime();
+      const days = Math.round((end - start) / 86400000);
+      if (days > 0) return days;
+    }
+  }
+  return 3;
+}
+
+/**
+ * Would placing `first` before `second` contradict their start_dates?
+ * Returns true when the resulting order violates chronological order.
+ */
+function datesContradictOrder(first: EDest, second: EDest): boolean {
+  // Null-dated destinations belong at the end; placing a null before a dated one contradicts that.
+  if (!first.start_date && second.start_date) return true;
+  if (first.start_date && second.start_date && first.start_date > second.start_date) return true;
+  return false;
+}
+
+type PendingPlace =
+  | { kind: 'place'; place: Place }
+  | { kind: 'link'; pt: { lat: number; lng: number }; url: string }
+  | { kind: 'text'; text: string };
+
 export function mountRouteView(ctx: ViewCtx): MountedView {
   const { store } = ctx;
 
+  // --- U2: inline date sub-form state ---
+  let pendingPlace: PendingPlace | null = null;
+
+  const pendingCityEl = h('strong', { class: 'te-pending-city' });
+  const startInput = h('input', {
+    type: 'date', id: 'dest-add-start', class: 'input',
+    attrs: { 'aria-label': 'Arrival date', name: 'dest-start' },
+  });
+  const endInput = h('input', {
+    type: 'date', id: 'dest-add-end', class: 'input',
+    attrs: { 'aria-label': 'Departure date', name: 'dest-end' },
+  });
+  const confirmBtn = h('button', { type: 'button', class: 'btn btn-primary', disabled: true }, 'Add to route');
+  const cancelAddBtn = h('button', { type: 'button', class: 'btn btn-secondary' }, 'Cancel');
+
+  const dateSubForm = h('div', { class: 'te-add-dates', hidden: true },
+    h('p', { class: 'te-add-dates-title' }, 'Dates for ', pendingCityEl),
+    h('div', { class: 'te-date-row' },
+      h('label', { class: 'te-date-label', htmlFor: 'dest-add-start', text: 'Arrival' }),
+      startInput,
+      h('label', { class: 'te-date-label', htmlFor: 'dest-add-end', text: 'Departure' }),
+      endInput,
+    ),
+    h('div', { class: 'te-date-actions' }, confirmBtn, cancelAddBtn),
+  );
+
+  function showDateForm(p: PendingPlace): void {
+    pendingPlace = p;
+    const cityName =
+      p.kind === 'place' ? p.place.name :
+      p.kind === 'link' ? placeNameFromMapsUrl(p.url, 'New destination') :
+      p.text;
+    pendingCityEl.textContent = cityName;
+
+    const nights = prevDurationNights(store.trip.destinations);
+    const suggested = suggestDestinationDates(store.trip, store.trip.destinations, nights);
+
+    startInput.value = suggested.start_date ?? '';
+    endInput.value = suggested.end_date ?? '';
+    if (store.trip.start_date) startInput.setAttribute('min', store.trip.start_date);
+    else startInput.removeAttribute('min');
+    if (store.trip.end_date) {
+      startInput.setAttribute('max', store.trip.end_date);
+      endInput.setAttribute('max', store.trip.end_date);
+    } else {
+      startInput.removeAttribute('max');
+      endInput.removeAttribute('max');
+    }
+    endInput.setAttribute('min', startInput.value || (store.trip.start_date ?? ''));
+
+    (confirmBtn as HTMLButtonElement).disabled = !startInput.value;
+    dateSubForm.hidden = false;
+    startInput.focus();
+  }
+
+  function hideDateForm(): void {
+    pendingPlace = null;
+    dateSubForm.hidden = true;
+    box.focus();
+  }
+
+  function confirmAdd(): void {
+    const p = pendingPlace;
+    if (!p) return;
+    const sd = startInput.value || null;
+    const ed = endInput.value || null;
+
+    let dest: EDest;
+    if (p.kind === 'place') {
+      dest = store.addDestination(p.place, { start_date: sd, end_date: ed });
+    } else if (p.kind === 'link') {
+      dest = store.addDestination(
+        { name: placeNameFromMapsUrl(p.url, 'New destination'), country: '', lat: p.pt.lat, lng: p.pt.lng },
+        { start_date: sd, end_date: ed },
+      );
+    } else {
+      dest = store.addDestination(
+        { name: cleanText(p.text).slice(0, 255), country: '', lat: null, lng: null },
+        { start_date: sd, end_date: ed },
+      );
+    }
+    hideDateForm();
+    announce(`Added ${dest.city_name} as stop ${store.trip.destinations.length}`);
+    requestAnimationFrame(() => byKey(list, dest._key)?.scrollIntoView?.({ block: 'nearest' }));
+  }
+
+  startInput.addEventListener('input', () => {
+    const sv = (startInput as HTMLInputElement).value;
+    endInput.setAttribute('min', sv || (store.trip.start_date ?? ''));
+    // Clear end if it's now before start
+    const ev = (endInput as HTMLInputElement).value;
+    if (sv && ev && ev < sv) (endInput as HTMLInputElement).value = sv;
+    (confirmBtn as HTMLButtonElement).disabled = !sv;
+  });
+  confirmBtn.addEventListener('click', confirmAdd);
+  cancelAddBtn.addEventListener('click', hideDateForm);
+
+  // --- Place search box ---
   const box = createPlaceBox({
     label: 'Add a destination',
     placeholder: 'Search a city, e.g. Kyoto',
     hint: 'Each city becomes a numbered stop on the map. You can also paste a Google Maps link.',
     search: ctx.createSearch(),
     inputId: 'dest-search',
-    onPlace: (place) => {
-      const dest = store.addDestination(place);
-      announce(`Added ${dest.city_name} as stop ${store.trip.destinations.length}`);
-      requestAnimationFrame(() => byKey(list, dest._key)?.scrollIntoView?.({ block: 'nearest' }));
-    },
-    onLink: (pt, url) => {
-      // A pasted link has coordinates; its /place/<Name>/ segment, when present, is the city name.
-      const dest = store.addDestination({ name: placeNameFromMapsUrl(url, 'New destination'), country: '', lat: pt.lat, lng: pt.lng });
-      announce(`Added ${dest.city_name} from the link`);
-    },
-    onFreeText: (text) => {
-      store.addDestination({ name: cleanText(text).slice(0, 255), country: '', lat: null, lng: null });
-      announce(`Added ${text} without a map location`);
-    },
-    freeTextLabel: (t) => `Add “${t}” without a map location`,
+    onPlace: (place) => { showDateForm({ kind: 'place', place }); },
+    onLink: (pt, url) => { showDateForm({ kind: 'link', pt, url }); },
+    onFreeText: (text) => { showDateForm({ kind: 'text', text }); },
+    freeTextLabel: (t) => `Add "${t}" without a map location`,
   });
 
   const list = h('ul', { class: 'te-dest-list', id: 'destinations-list', attrs: { 'aria-label': 'Destinations in visiting order' } });
@@ -53,14 +171,18 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       h('strong', { class: 'te-dest-name' }), h('small', { class: 'te-dest-meta' }));
     const up = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: 'Move up', attrs: { 'data-role': 'up' } }, icon('up', 16));
     const down = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: 'Move down', attrs: { 'data-role': 'down' } }, icon('down', 16));
+    // F1: always-visible "Edit days" button
+    const editDays = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn te-edit-days-btn', title: 'Edit days', attrs: { 'data-role': 'edit-days' } }, '✏️');
     const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: 'Delete destination', attrs: { 'data-role': 'delete' } }, icon('trash', 16));
     const li = h('li', { class: 'te-dest' },
       grip,
       h('span', { class: 'te-num', attrs: { 'aria-hidden': 'true' } }),
       open,
-      h('div', { class: 'te-row-actions' }, up, down, del),
+      h('div', { class: 'te-row-actions' }, up, down, editDays, del),
     );
     open.addEventListener('click', () => ctx.go({ step: 'city', destKey: dest._key, date: null }));
+    // F1: edit days button navigates to city step, same as clicking the dest name
+    editDays.addEventListener('click', () => ctx.go({ step: 'city', destKey: dest._key, date: null }));
     up.addEventListener('click', () => move(dest._key, -1));
     down.addEventListener('click', () => move(dest._key, 1));
     del.addEventListener('click', () => {
@@ -72,13 +194,33 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
   }
 
   function move(key: string, delta: number): void {
-    const i = store.trip.destinations.findIndex((d) => d._key === key);
+    // B1: use the date-sorted display order for ▲/▼ navigation
+    const sorted = getSortedDests();
+    const i = sorted.findIndex((d) => d._key === key);
     if (i < 0) return;
     const to = i + delta;
-    if (to < 0 || to >= store.trip.destinations.length) return;
-    store.moveDestination(key, to);
+    if (to < 0 || to >= sorted.length) return;
+
+    // B1: warn when reorder contradicts dates
+    const moving = sorted[i]!;
+    const neighbor = sorted[to]!;
+    const firstInResult = delta < 0 ? moving : neighbor;
+    const secondInResult = delta < 0 ? neighbor : moving;
+    if (datesContradictOrder(firstInResult, secondInResult)) {
+      window.alert(
+        `Cannot reorder: the dates of "${moving.city_name}" and "${neighbor.city_name}" contradict this order.\n` +
+        'Adjust the destination dates first.',
+      );
+      return;
+    }
+
+    // Map sorted index back to store index
+    const storeIdx = store.trip.destinations.findIndex((d) => d._key === key);
+    if (storeIdx < 0) return;
+    const storeTo = storeIdx + delta;
+    store.moveDestination(key, storeTo);
     const dest = store.dest(key);
-    if (dest) announce(`${dest.city_name} moved to position ${to + 1} of ${store.trip.destinations.length}`);
+    if (dest) announce(`${dest.city_name} moved to position ${storeTo + 1} of ${store.trip.destinations.length}`);
     restoreFocus(key, delta === 0 ? 'grip' : delta < 0 ? 'up' : 'down');
   }
 
@@ -90,9 +232,20 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     });
   }
 
+  /** B1: destinations sorted by start_date ascending, undated last. */
+  function getSortedDests(): EDest[] {
+    return [...store.trip.destinations].sort((a, b) => {
+      if (!a.start_date && !b.start_date) return 0;
+      if (!a.start_date) return 1;
+      if (!b.start_date) return -1;
+      return a.start_date.localeCompare(b.start_date);
+    });
+  }
+
   function render(): void {
-    const dests = store.trip.destinations;
-    const stops = routeStops(store.trip);
+    // B1: render in chronological order
+    const dests = getSortedDests();
+    const stops = routeStops({ destinations: dests });
     empty.hidden = dests.length > 0;
     list.hidden = dests.length === 0;
     next.hidden = dests.length === 0;
@@ -115,15 +268,35 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       li.querySelector<HTMLButtonElement>('[data-role="down"]')!.disabled = i === dests.length - 1;
       li.querySelector<HTMLElement>('[data-role="grip"]')!.setAttribute('aria-label', `Reorder ${d.city_name}. Use the arrow keys, or drag.`);
       li.querySelector<HTMLElement>('[data-role="delete"]')!.setAttribute('aria-label', `Delete ${d.city_name}`);
+      li.querySelector<HTMLElement>('[data-role="edit-days"]')!.setAttribute('aria-label', `Edit days for ${d.city_name}`);
     });
   }
 
   const stopSort = makeSortable(list, {
     handle: '[data-role="grip"]',
     onMove: (from, to) => {
-      const dest = store.trip.destinations[from];
+      const sortedDests = getSortedDests();
+      const dest = sortedDests[from];
       if (!dest) return;
-      store.moveDestination(dest._key, to);
+      // B1: warn on drag reorder that contradicts dates
+      if (from !== to) {
+        const neighbor = sortedDests[to];
+        if (neighbor) {
+          const firstInResult = from > to ? dest : neighbor;
+          const secondInResult = from > to ? neighbor : dest;
+          if (datesContradictOrder(firstInResult, secondInResult)) {
+            window.alert(
+              `Cannot reorder: the dates of "${dest.city_name}" and "${neighbor.city_name}" contradict this order.\n` +
+              'Adjust the destination dates first.',
+            );
+            return;
+          }
+        }
+      }
+      // Map sorted index back to store index for the move
+      const storeFrom = store.trip.destinations.findIndex((d) => d._key === dest._key);
+      const storeTo = storeFrom + (to - from);
+      store.moveDestination(dest._key, Math.max(0, Math.min(store.trip.destinations.length - 1, storeTo)));
       announce(`${dest.city_name} moved to position ${to + 1} of ${store.trip.destinations.length}`);
       restoreFocus(dest._key, 'grip');
     },
@@ -132,6 +305,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
   const el = h('div', { class: 'te-view te-route' },
     h('h2', { class: 'te-h2', text: 'Your route' }),
     box.el,
+    dateSubForm,
     empty,
     list,
     next,

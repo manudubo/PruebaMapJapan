@@ -8,6 +8,11 @@ kc_admin_pass = "REPLACE_WITH_ADMIN_PASSWORD"
 # SEC-17: keep "external" locally (plain HTTP). Production: "all" — see keycloak/README.md.
 ssl_required = "external"
 
+# I1: Owner admin account in the japan-trip realm (optional — omit both to skip).
+# Copy to local.tfvars and fill in. local.tfvars is gitignored.
+# admin_username = "admin@yourdomain.com"
+# admin_password = "change-me-strong-password"
+
 # Playwright test users (SEC-19: no defaults in variables.tf — set them here).
 # Must satisfy the realm password policy: >= 8 chars, 1 uppercase, 1 digit, 1 special.
 # Mirror the values in tests/.env.test (E2E_*_PASSWORD).

@@ -52,7 +52,8 @@ locals {
 
   create_test_users    = coalesce(var.create_test_users, !local.production)
   create_worker_client = coalesce(var.create_worker_client, !local.production)
-  registration_allowed = coalesce(var.registration_allowed, !local.production)
+  # I2: registration is on by default (production included); opt out via var.registration_allowed=false.
+  registration_allowed = coalesce(var.registration_allowed, true)
   # REG-04: reCAPTCHA on the registration form only when both keys are provided.
   recaptcha_enabled = var.recaptcha_site_key != "" && var.recaptcha_secret_key != null
   # REG-06: the e-mail recovery client (backend "password campaign"). Default on.
@@ -695,6 +696,47 @@ resource "keycloak_user" "session_test_user" {
     value     = var.e2e_session_password
     temporary = false
   }
+}
+
+# I1: owner admin user — created only when admin_username and admin_password are both supplied.
+# The user is placed in the japan-trip realm and granted the realm-admin composite role
+# (via realm-management client), giving full admin access to this realm without touching master.
+# Keep credentials in local.tfvars (gitignored) or a secrets manager, never in source.
+resource "keycloak_user" "owner_admin" {
+  count = (var.admin_username != null && var.admin_password != null) ? 1 : 0
+
+  realm_id       = keycloak_realm.japan_trip.id
+  username       = var.admin_username
+  enabled        = true
+  email          = var.admin_username
+  email_verified = true
+  first_name     = "Admin"
+  last_name      = "User"
+  required_actions = []
+
+  initial_password {
+    value     = var.admin_password
+    temporary = false
+  }
+}
+
+# realm-admin is the composite role on the realm-management client that grants full
+# admin access to the japan-trip realm (manage users, clients, sessions, etc.).
+# manage-users alone (used by the service accounts above) is a subset of this.
+data "keycloak_role" "realm_admin_role" {
+  count = (var.admin_username != null && var.admin_password != null) ? 1 : 0
+
+  realm_id  = local.realm_name
+  client_id = data.keycloak_openid_client.realm_management.id
+  name      = "realm-admin"
+}
+
+resource "keycloak_user_roles" "owner_admin_roles" {
+  count = (var.admin_username != null && var.admin_password != null) ? 1 : 0
+
+  realm_id = keycloak_realm.japan_trip.id
+  user_id  = keycloak_user.owner_admin[0].id
+  role_ids = [data.keycloak_role.realm_admin_role[0].id]
 }
 
 # Test users became conditional (count) for the production profile; keep

@@ -475,6 +475,9 @@ body {
   color: var(--jp-text-tertiary);
 }
 
+.te-countries { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
+.te-country-pill { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--jp-accent, #3b82f6); color: #fff; font-size: 0.75rem; font-weight: 500; }
+
 .form-group--checkbox .form-hint {
   flex-basis: 100%;
   padding-left: 24px; /* align under the label text, past the 16px box + gap */
@@ -1567,15 +1570,17 @@ html[data-theme="dark"] .leaflet-tile-pane {
 /* Tile attribution (required by the OSM licence): visible, quiet, readable in both themes.
    The extra .leaflet-control class out-ranks leaflet.css, which is imported after this file. */
 .leaflet-container .leaflet-control.leaflet-control-attribution {
-  background: color-mix(in srgb, var(--jp-surface) 88%, transparent);
-  color: var(--jp-text-secondary);
-  font-size: 11px;
+  background: var(--jp-surface) !important;
+  color: var(--jp-text-tertiary) !important;
+  font-size: 0.65rem;
   line-height: 1.5;
-  padding: 1px 6px;
+  opacity: 0.8;
+  padding: 2px 6px;
+  border-radius: 4px 0 0 0;
 }
 
 .leaflet-container .leaflet-control-attribution a {
-  color: var(--jp-text);
+  color: var(--jp-accent-text) !important;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -1583,6 +1588,55 @@ html[data-theme="dark"] .leaflet-tile-pane {
 .leaflet-container .leaflet-control-attribution a:focus-visible {
   outline: 2px solid var(--jp-accent);
   outline-offset: 1px;
+}
+
+/* B2 — Destination tabs: truncate long city names with an ellipsis, full name on hover via title attr */
+.dest-tab {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* F7 — Today card in the trip detail view */
+.today-card {
+  background: var(--jp-accent-subtle, rgba(0, 113, 227, 0.08));
+  border-left: 4px solid var(--jp-accent, #0071e3);
+  border-radius: 0 8px 8px 0;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.today-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  color: var(--jp-text);
+}
+
+.today-activities {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.today-activities li {
+  margin-bottom: 0.25rem;
+  font-size: 0.9rem;
+  color: var(--jp-text-secondary);
+}
+
+/* F8 — Today widget on the dashboard */
+.today-widget {
+  background: var(--jp-accent-subtle, rgba(0, 113, 227, 0.08));
+  border: 1px solid color-mix(in srgb, var(--jp-accent, #0071e3) 35%, transparent);
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.today-widget h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  color: var(--jp-accent, #0071e3);
 }
 
 /* Shown by baseMap.ts when no tile could load: the map still has markers and links. */
@@ -2717,3 +2771,21 @@ travel-nav:not(:defined) {
     inset: -8px;
   }
 }
+
+/* ---- Suggestions (F5) -------------------------------------------------------- */
+.te-suggestions { margin-top: 1.5rem; }
+.te-suggestions-title { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; color: var(--jp-text-tertiary); }
+.te-suggestions-list { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; }
+.te-suggestion-card { flex: 0 0 180px; border: 1px solid var(--jp-border); border-radius: 8px; overflow: hidden; font-size: 0.85rem; }
+.te-suggestion-img { width: 100%; height: 90px; object-fit: cover; background: var(--jp-surface-subtle); display: block; }
+.te-suggestion-body { padding: 0.5rem; }
+.te-suggestion-name { display: block; font-weight: 600; margin-bottom: 0.2rem; }
+.te-suggestion-desc { margin: 0 0 0.4rem; color: var(--jp-text-tertiary); font-size: 0.78rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---- Place info preview (F6) ------------------------------------------------- */
+.te-place-info { margin-top: 0.5rem; }
+.te-place-info-inner { border: 1px solid var(--jp-border); border-radius: 8px; overflow: hidden; font-size: 0.85rem; }
+.te-place-info-inner summary { padding: 0.5rem 0.75rem; font-weight: 600; cursor: pointer; }
+.te-place-info-img { width: 100%; max-height: 120px; object-fit: cover; display: block; }
+.te-place-info-desc { padding: 0.5rem 0.75rem; margin: 0; color: var(--jp-text-tertiary); }
+.te-place-info-link { display: block; padding: 0.25rem 0.75rem 0.5rem; font-size: 0.8rem; }

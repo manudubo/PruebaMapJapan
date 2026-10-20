@@ -93,6 +93,45 @@ Owner-reported on 2026-10-08, after the registration batch (PR #25) merged. Requ
 
 **Backlog (not scheduled):** INFRA-KC-UPGRADE-01, upgrade Keycloak 26.6.1 to the latest stable (needed for `discoverable_credential`; review release notes for new features) (`REQUIREMENTS.md`, section "Platform").
 
+---
+
+### v4.0 Product Growth — Owner backlog 2026-10-16
+
+Items reported by the owner on 2026-10-16. Not yet scheduled into phases. Grouped by area; full descriptions and implementation notes in `.planning/BACKLOG-V4.md`.
+
+#### Bugs (fix first)
+- [ ] **B1 — Chronological ordering in route list**: destinations must always render sorted by `start_date` ascending; adding a city inserts it in chronological position, not at the end. Two cities may share at most one day (last day of A = first day of B). (`routeView.ts`, `store.ts`)
+- [ ] **B2 — Tab text truncated for long city names**: `trip.html` dest-tabs need `max-width` + `text-overflow: ellipsis` + `title` tooltip. (`trip.html`, `main.css`)
+- [ ] **B3 — Overlap validation error shown too late**: "Destinations may only share their first/last day" should surface inline while the user picks dates, before attempting to save. (`model.ts`, backend `trips.ts`)
+
+#### UX — Date pickers
+- [ ] **U1 — End-date min bound**: when editing any "Ends" date input (trip or destination), set its `min` attribute to the corresponding "Starts" value; clear "Ends" if it would become invalid after "Starts" changes. (`tripView.ts`, `cityView.ts`)
+- [ ] **U2 — Ask for dates when adding a destination**: after selecting a city in "Add a destination", show inline start/end date inputs (with `min`/`max` pre-calculated from siblings) before confirming. (`routeView.ts`, `placeBox.ts`)
+
+#### Route editor
+- [ ] **F1 — Clearer "Edit itinerary" button per city**: add an explicit edit CTA (pencil icon / "Edit days" button) visible on each destination row in the route list. (`routeView.ts`)
+- [ ] **F2 — Show visited countries on Trip tab**: derive unique countries from destination list and render as pills in the trip summary; feeds search context (F3). (`tripView.ts`, `model.ts`)
+
+#### Contextual search
+- [ ] **F3 — Destination search scoped to trip countries**: pass `countrycodes` bias to Nominatim when searching destinations; still allow out-of-country results. (`geocoder.ts`, `placeSearch.ts`)
+- [ ] **F4 — Place search scoped to city**: pass destination coords as Nominatim `viewbox` (~150 km radius, `bounded=0`) when adding activities; show distance label when result is > 30 km away. (`geocoder.ts`, `cityView.ts`)
+
+#### Discovery
+- [ ] **F5 — Iconic-place suggestions per city**: always show 3 suggestions below the day list; adding one replaces it with the next (never suggest what's already in the itinerary). Data source TBD: Wikidata SPARQL preferred (free, no key). (`cityView.ts`, new backend endpoint)
+- [ ] **F6 — Place info preview when adding an activity**: show description + cover photo in an inline panel before confirming. Start with Wikipedia/Wikimedia Commons (free); evaluate Google Places API if richer data is needed. (`placeSearch.ts`, `cityView.ts`)
+
+#### Trip viewer
+- [ ] **F7 — "Today" section in trip.html when trip is active**: if `start_date ≤ today ≤ end_date`, show today's activities prominently; if trip hasn't started, show countdown + next city. (`tripDetail.ts`, `trip.html`)
+- [ ] **F8 — Dashboard "today" widget**: if a trip is active, show today's planned activities at the top of the dashboard; if no active trip, show next trip + countdown. (`dashboard.ts`, `dashboard.html`)
+
+#### Infrastructure
+- [ ] **I1 — Keycloak admin console only via Tailscale**: terraform an admin user (credentials in `local.tfvars`, gitignored) with `realm-management/admin` role; restrict `/auth/admin/*` at the network layer to Tailscale IPs. (`terraform/keycloak/main.tf`, Railway/proxy config, `SETUP.md`)
+- [ ] **I2 — Enable user registration**: set `registration_allowed = true` in Terraform realm settings; add email-verification required action; add "Sign up" CTA on the frontend. (`terraform/keycloak/main.tf`, `frontend/src/`)
+
+#### Exploratory / research
+- [ ] **E1 — Leaflet attribution**: OSM ODbL requires visible credit; attribution cannot be removed. Options: restyle it to blend with the UI (`attributionControl` CSS), or accept it as-is. Low priority.
+- [ ] **E2 — Google Maps evaluation**: free tier $200/month credit (~28k map loads); benefits include Places API, better tiles. Recommendation: implement F5/F6 with open sources first; revisit if data quality is insufficient.
+
 Dependencies: UX-TRIP-01 and UX-TRIP-02 share the trip data adapters (API shape to editor/view model); UX-SEARCH-01 depends on the API client; UX-KC-01..03 touch the Keycloak theme and Terraform/deploy config only; UX-NAV-01 is independent.
 
 ## Phase Details

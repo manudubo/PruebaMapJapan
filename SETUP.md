@@ -251,3 +251,71 @@ The secret is named exactly **`MIGRATION_DATABASE_URL`**.
 - **Never paste this value into chat, issues, pull requests, commit messages or
   logs.** It contains the database password and gives full control of the data.
   GitHub hides secrets in workflow logs; do not echo it yourself.
+
+---
+
+## Security: Restrict Keycloak admin console to Tailscale (I1)
+
+The Keycloak admin console (`/auth/admin/`) must only be accessible from
+devices on your Tailscale network. Tailscale assigns addresses from the CGNAT
+range `100.64.0.0/10`, so the rule is simply: allow that range, deny everyone
+else.
+
+### Why Tailscale
+
+Tailscale gives every enrolled device a stable IP in `100.64.0.0/10`. Traffic
+stays encrypted end-to-end and never traverses the public internet, so an
+`allow 100.64.0.0/10` rule is equivalent to "allow only enrolled team devices".
+
+### Nginx configuration
+
+Add a `location` block **before** the generic proxy pass in your Keycloak
+virtual host:
+
+```nginx
+# Block admin console for non-Tailscale clients (I1)
+location /auth/admin/ {
+    allow 100.64.0.0/10;   # Tailscale CGNAT range
+    deny  all;
+    proxy_pass http://keycloak:8080;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+### Railway / reverse-proxy environments
+
+Railway does not expose Nginx config directly. Options:
+
+1. **Caddy (recommended)**: add a `respond 403` matcher before the main proxy:
+   ```
+   @not_tailscale {
+       path /auth/admin/*
+       not remote_ip 100.64.0.0/10
+   }
+   respond @not_tailscale 403
+   ```
+2. **Custom Dockerfile**: place an Nginx sidecar in the same service and apply
+   the block above.
+3. **Keycloak SPI**: implement a `AuthenticatorFactory` that checks the
+   `X-Forwarded-For` header and rejects non-Tailscale IPs on the admin realm.
+
+### Owner admin account
+
+An owner admin user in the `japan-trip` realm is created by Terraform when
+`admin_username` and `admin_password` are set in `local.tfvars`:
+
+```hcl
+# terraform/keycloak/local.tfvars  (gitignored — never commit)
+admin_username = "admin@yourdomain.com"
+admin_password = "StrongPassphrase123!"
+```
+
+The user gets the `realm-admin` composite role on the `realm-management`
+client, which grants full access to the `japan-trip` realm. To apply:
+
+```bash
+terraform -chdir=terraform/keycloak apply -var-file=local.tfvars
+```
