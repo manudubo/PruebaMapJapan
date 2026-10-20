@@ -452,3 +452,19 @@ variable "credential_events_retention_days" {
     error_message = "credential_events_retention_days must be a whole number of days from 1 to 365."
   }
 }
+
+# I1: owner admin account created via Terraform (never stored in git — keep in local.tfvars or a secrets manager).
+# Omit both to skip creating the admin user resource (useful for CI and demo environments).
+variable "admin_username" {
+  description = "Keycloak owner admin username (goes in local.tfvars, never committed)"
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "admin_password" {
+  description = "Keycloak owner admin password (goes in local.tfvars, never committed)"
+  type        = string
+  sensitive   = true
+  default     = null
+}
