@@ -476,7 +476,7 @@ body {
 }
 
 .te-countries { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
-.te-country-pill { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--color-accent, #3b82f6); color: #fff; font-size: 0.75rem; font-weight: 500; }
+.te-country-pill { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--jp-accent, #3b82f6); color: #fff; font-size: 0.75rem; font-weight: 500; }
 
 .form-group--checkbox .form-hint {
   flex-basis: 100%;

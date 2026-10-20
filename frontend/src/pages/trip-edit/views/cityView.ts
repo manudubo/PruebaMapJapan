@@ -18,10 +18,20 @@ import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
 import { buildActivityRow, updateActivityRow } from './activityRow';
 import type { MountedView, ViewCtx } from './types';
+import { countriesToCodes, searchNominatim } from '@/modules/geocoder';
+import { PlaceSearch } from '../placeSearch';
 
 // ---------------------------------------------------------------------------
 // Helpers (no DOM, no network)
 // ---------------------------------------------------------------------------
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 /**
  * True when [aStart, aEnd] and [bStart, bEnd] overlap (sharing exactly one
@@ -96,9 +106,42 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     h('h3', { text: 'Nothing planned for this day yet' }),
     h('p', { text: 'Search for a place below, paste a Google Maps link, or drop a pin on the map. Each one gets a numbered marker in the day’s colour.' }));
 
+  // F4: scoped place search with viewbox + countrycodes (F3)
+  const actSearch = new PlaceSearch({
+    search: async (q) => {
+      const cityLat = dest?.lat ?? 0;
+      const cityLng = dest?.lng ?? 0;
+      const viewbox = cityLat !== 0 || cityLng !== 0
+        ? `${cityLng - 1.5},${cityLat - 1.5},${cityLng + 1.5},${cityLat + 1.5}`
+        : undefined;
+      const countrycodes = countriesToCodes(
+        store.trip.destinations.map((d) => d.country).filter(Boolean),
+      );
+      const results = await searchNominatim(q, { countrycodes: countrycodes || undefined, viewbox });
+      // F4: annotate results far from city center with distance label
+      if (cityLat !== 0 || cityLng !== 0) {
+        return results.map((r) => {
+          const km = haversineKm(cityLat, cityLng, parseFloat(r.lat), parseFloat(r.lon));
+          if (km > 30) {
+            return { ...r, display_name: `${r.display_name} · ${Math.round(km)} km from ${dest?.city_name ?? 'city'}` };
+          }
+          return r;
+        });
+      }
+      return results;
+    },
+  });
+
+  // F6: place-info preview panel
+  const placeInfoPanel = h('div', { class: 'te-place-info', hidden: true, attrs: { 'aria-live': 'polite' } });
+
   const addBox = createPlaceBox({
-    label: 'Add a place', placeholder: 'Search a temple, restaurant, station…', search: ctx.createSearch(), inputId: 'act-search',
-    onPlace: (p) => addPlace({ name: p.name, lat: p.lat, lng: p.lng }),
+    label: 'Add a place', placeholder: 'Search a temple, restaurant, station…', search: actSearch, inputId: 'act-search',
+    onPlace: (p) => {
+      addPlace({ name: p.name, lat: p.lat, lng: p.lng });
+      // F6: fire place-info in parallel (fail silently)
+      void loadPlaceInfo(p.name, p.lat, p.lng);
+    },
     onLink: (pt, url) => addPlace({ name: placeNameFromMapsUrl(url), lat: pt.lat, lng: pt.lng, maps_url: validateHttpUrl(url) ? null : url }),
     onFreeText: (t) => addPlace({ name: cleanText(t).slice(0, LIMITS.activityName) }),
     freeTextLabel: (t) => `Add “${t}” without a map location`,
@@ -107,7 +150,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const pickHintMsg = h('span', { id: 'pick-hint-text' });
   const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, 'Cancel');
   const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status' } }, pickHintMsg, pickHintCancel);
-  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, h('div', { class: 'te-composer-or' }, h('span', { text: 'or' })), pickBtn, pickHint);
+  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, placeInfoPanel, h('div', { class: 'te-composer-or' }, h('span', { text: 'or' })), pickBtn, pickHint);
 
   // ---- hotel ----------------------------------------------------------------------------
   const hotelHost = h('section', { class: 'te-hotel', id: 'hotel-section', attrs: { 'aria-labelledby': 'hotel-title' } });
