@@ -475,6 +475,9 @@ body {
   color: var(--jp-text-tertiary);
 }
 
+.te-countries { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
+.te-country-pill { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--color-accent, #3b82f6); color: #fff; font-size: 0.75rem; font-weight: 500; }
+
 .form-group--checkbox .form-hint {
   flex-basis: 100%;
   padding-left: 24px; /* align under the label text, past the 16px box + gap */
@@ -1567,15 +1570,17 @@ html[data-theme="dark"] .leaflet-tile-pane {
 /* Tile attribution (required by the OSM licence): visible, quiet, readable in both themes.
    The extra .leaflet-control class out-ranks leaflet.css, which is imported after this file. */
 .leaflet-container .leaflet-control.leaflet-control-attribution {
-  background: color-mix(in srgb, var(--jp-surface) 88%, transparent);
-  color: var(--jp-text-secondary);
-  font-size: 11px;
+  background: var(--jp-surface) !important;
+  color: var(--jp-text-tertiary) !important;
+  font-size: 0.65rem;
   line-height: 1.5;
-  padding: 1px 6px;
+  opacity: 0.8;
+  padding: 2px 6px;
+  border-radius: 4px 0 0 0;
 }
 
 .leaflet-container .leaflet-control-attribution a {
-  color: var(--jp-text);
+  color: var(--jp-accent-text) !important;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -1583,6 +1588,55 @@ html[data-theme="dark"] .leaflet-tile-pane {
 .leaflet-container .leaflet-control-attribution a:focus-visible {
   outline: 2px solid var(--jp-accent);
   outline-offset: 1px;
+}
+
+/* B2 — Destination tabs: truncate long city names with an ellipsis, full name on hover via title attr */
+.dest-tab {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* F7 — Today card in the trip detail view */
+.today-card {
+  background: var(--jp-accent-subtle, rgba(0, 113, 227, 0.08));
+  border-left: 4px solid var(--jp-accent, #0071e3);
+  border-radius: 0 8px 8px 0;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.today-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  color: var(--jp-text);
+}
+
+.today-activities {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.today-activities li {
+  margin-bottom: 0.25rem;
+  font-size: 0.9rem;
+  color: var(--jp-text-secondary);
+}
+
+/* F8 — Today widget on the dashboard */
+.today-widget {
+  background: var(--jp-accent-subtle, rgba(0, 113, 227, 0.08));
+  border: 1px solid color-mix(in srgb, var(--jp-accent, #0071e3) 35%, transparent);
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.today-widget h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  color: var(--jp-accent, #0071e3);
 }
 
 /* Shown by baseMap.ts when no tile could load: the map still has markers and links. */

@@ -29,6 +29,24 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   const formError = h('p', { class: 'field-error', id: 'metadata-error', hidden: true, attrs: { role: 'alert' } });
   const length = h('p', { class: 'te-length form-hint', id: 'trip-length' });
 
+  const countriesSection = h('div', { class: 'te-countries', hidden: true });
+
+  function renderCountries(): void {
+    const countries = Array.from(
+      new Set(store.trip.destinations.map((d) => d.country).filter((c): c is string => Boolean(c))),
+    );
+    if (countries.length === 0) {
+      countriesSection.hidden = true;
+      return;
+    }
+    countriesSection.hidden = false;
+    countriesSection.innerHTML = '';
+    for (const country of countries) {
+      const pill = h('span', { class: 'te-country-pill', text: country });
+      countriesSection.append(pill);
+    }
+  }
+
   const submitLabel = ctx.isNew ? 'Create trip and continue' : 'Continue to destinations';
   const submit = h('button', { type: 'submit', class: 'btn btn-primary te-primary', id: 'metadata-save-btn', text: submitLabel });
 
@@ -36,6 +54,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     fName.el,
     h('div', { class: 'form-row' }, fStart.el, fEnd.el),
     length,
+    countriesSection,
     h('details', { class: 'te-more' },
       h('summary', { text: 'More options' }),
       fDesc.el,
@@ -83,7 +102,15 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   }
 
   // Keep the pickers consistent: the end can't precede the start.
-  const syncBounds = (): void => { end.min = start.value; start.max = end.value; };
+  const syncBounds = (): void => {
+    end.min = start.value;
+    start.max = end.value;
+    // If end is already set to a date before the new start, clear it and re-validate.
+    if (end.value && start.value && end.value < start.value) {
+      end.value = '';
+      fEnd.setError('The trip cannot end before it starts.');
+    }
+  };
 
   const autosave = (): void => {
     syncBounds();
@@ -130,6 +157,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
 
   syncBounds();
   validate();
+  renderCountries();
 
   // Only the owner can open this editor (the API answers 404 for anyone else's trip), so the
   // control needs no extra role check; a trip that does not exist yet has nothing to delete.
@@ -154,12 +182,17 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   return {
     el,
     update(event) {
+      if (event.kind === 'structure') {
+        renderCountries();
+        return;
+      }
       if (event.kind !== 'trip') return;
       // A change that did not come from these inputs (e.g. server copy): refresh untouched fields.
       const active = document.activeElement;
       if (active !== name) name.value = store.trip.name;
       if (active !== start) start.value = store.trip.start_date ?? '';
       if (active !== end) end.value = store.trip.end_date ?? '';
+      renderCountries();
     },
     destroy() { /* listeners die with the nodes */ },
   };

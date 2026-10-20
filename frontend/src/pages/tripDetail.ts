@@ -775,6 +775,65 @@ function updateHotelInfo(info: { hotel: Hotel; mapsUrl: string | null } | null):
 }
 
 // ---------------------------------------------------------------------------
+// F7 — Today section
+// ---------------------------------------------------------------------------
+
+/**
+ * Renders a sticky "Today in [City]" card above the trip card when a destination
+ * is active today. Hides it if the trip is over or not yet started.
+ */
+function renderTodaySection(t: ApiTrip): void {
+  const el = byId('today-section');
+  if (!el) return;
+
+  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+
+  // Find a destination whose date range contains today
+  const sorted = t.destinations.slice().sort((a, b) => a.order_index - b.order_index);
+  let activeDest: ApiDestination | null = null;
+  for (const d of sorted) {
+    if (d.start_date && d.end_date && d.start_date <= today && today <= d.end_date) {
+      activeDest = d;
+      break;
+    }
+  }
+
+  if (!activeDest) {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+
+  // Find activities planned for today within the active destination
+  const data = apiDestinationToCityData(activeDest);
+  // Look for a day that matches today's date key, or falls on the right day-offset
+  let todayActivities: Activity[] = [];
+  // Day keys in the itinerary may be date strings or ordinal keys; try date match first
+  const dayEntry = Object.entries(data.days).find(([key]) => key === today);
+  if (dayEntry) {
+    todayActivities = dayEntry[1].activities;
+  } else if (activeDest.start_date) {
+    // Fall back: compute which day-index today falls on
+    const startMs = new Date(activeDest.start_date).getTime();
+    const todayMs = new Date(today).getTime();
+    const dayOffset = Math.floor((todayMs - startMs) / 86_400_000);
+    const dayKeys = Object.keys(data.days);
+    const matchKey = dayKeys[dayOffset];
+    if (matchKey) todayActivities = data.days[matchKey]?.activities ?? [];
+  }
+
+  const cityName = activeDest.city_name;
+  const listItems = todayActivities.length
+    ? todayActivities.map((a) => `<li>${escapeHtml(a.name)}</li>`).join('')
+    : '<li>No activities planned yet.</li>';
+
+  el.innerHTML = DOMPurify.sanitize(
+    `<div class="today-card"><h2>Today in ${escapeHtml(cityName)}</h2><ul class="today-activities">${listItems}</ul></div>`,
+  );
+  el.hidden = false;
+}
+
+// ---------------------------------------------------------------------------
 // Routing between the two views (no reload)
 // ---------------------------------------------------------------------------
 
@@ -933,6 +992,7 @@ function onLoaded(loaded: ApiTrip): void {
   stops = buildTripStops(loaded);
   setLoading(false);
   clearProblem();
+  renderTodaySection(loaded);
 
   if (mode === 'public') {
     // Do NOT call navbar.setDestinations() here — its links use tripId= which would be broken

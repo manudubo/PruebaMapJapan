@@ -19,6 +19,18 @@ import { makeSortable } from '../ui/sortable';
 import { buildActivityRow, updateActivityRow } from './activityRow';
 import type { MountedView, ViewCtx } from './types';
 
+// ---------------------------------------------------------------------------
+// Helpers (no DOM, no network)
+// ---------------------------------------------------------------------------
+
+/**
+ * True when [aStart, aEnd] and [bStart, bEnd] overlap (sharing exactly one
+ * transition day — last of A = first of B — is allowed, not an overlap).
+ */
+function datesOverlap(aStart: string, aEnd: string, bStart: string, bEnd: string): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
 export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string | null): MountedView {
   const { store } = ctx;
   let dest: EDest | undefined = store.dest(destKey);
@@ -100,6 +112,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   // ---- hotel ----------------------------------------------------------------------------
   const hotelHost = h('section', { class: 'te-hotel', id: 'hotel-section', attrs: { 'aria-labelledby': 'hotel-title' } });
 
+  // ---- suggestions (F5) ---------------------------------------------------------------
+  const suggestionsSection = h('div', { class: 'te-suggestions', hidden: true });
+
   const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayTitle, dayOptions, emptyDay, list, composer);
 
   const el = h('div', { class: 'te-view te-city' },
@@ -110,6 +125,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     chipsHost,
     noDates,
     dayPanel,
+    suggestionsSection,
     hotelHost,
   );
 
@@ -186,10 +202,24 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     const errors = validateDestinationFields(v);
     fCity.setError(errors.city_name ?? null);
     fCountry.setError(errors.country ?? null);
-    fStart.setError(errors.start_date ?? null);
-    fEnd.setError(errors.end_date ?? null);
     endInput.min = startInput.value;
     startInput.max = endInput.value;
+
+    // B3: overlap validation against sibling destinations
+    if (!errors.start_date && !errors.end_date && v.start_date && v.end_date) {
+      const siblings = store.trip.destinations.filter((d) => d._key !== destKey);
+      for (const sib of siblings) {
+        if (sib.start_date && sib.end_date && datesOverlap(v.start_date, v.end_date, sib.start_date, sib.end_date)) {
+          const overlapMsg = `Overlaps with ${sib.city_name}.`;
+          errors.start_date = overlapMsg;
+          errors.end_date = overlapMsg;
+          break;
+        }
+      }
+    }
+
+    fStart.setError(errors.start_date ?? null);
+    fEnd.setError(errors.end_date ?? null);
     if (!isValid(errors)) return;
     store.patchDestination(destKey, { city_name: v.city_name, country: v.country, start_date: v.start_date, end_date: v.end_date });
   };

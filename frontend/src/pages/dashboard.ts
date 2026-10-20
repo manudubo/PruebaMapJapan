@@ -41,6 +41,70 @@ import {
 } from '@/pages/tripCards';
 
 // ---------------------------------------------------------------------------
+// F8 — Today widget
+// ---------------------------------------------------------------------------
+
+/**
+ * Renders a "What's happening today" widget (active trip) or a departure
+ * countdown (next upcoming trip) above the trips grid.
+ */
+function renderTodayWidget(trips: ApiTrip[]): void {
+  const el = document.getElementById('today-widget');
+  if (!el) return;
+
+  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+
+  // 1. Look for an active trip (start_date ≤ today ≤ end_date)
+  const active = trips.find(
+    (t) => t.start_date && t.end_date && t.start_date <= today && today <= t.end_date,
+  );
+
+  if (active) {
+    // Find which route stop is active today
+    const stops = active.route ?? [];
+    const currentStop = stops.find(
+      (s) => s.start_date && s.end_date && s.start_date <= today && today <= s.end_date,
+    );
+    const cityName = currentStop?.city_name ?? null;
+    const cityLine = cityName
+      ? `<p style="margin:0;font-size:0.9rem;color:var(--jp-text-secondary)">Currently in <strong>${cityName}</strong></p>`
+      : `<p style="margin:0;font-size:0.9rem;color:var(--jp-text-secondary)">Trip in progress</p>`;
+
+    el.innerHTML = `<div class="today-widget">
+      <h2>${active.name} is happening now</h2>
+      ${cityLine}
+      <a href="trip.html?tripId=${encodeURIComponent(active.id)}" class="btn btn-primary btn-small" style="margin-top:0.75rem">Open itinerary</a>
+    </div>`;
+    el.removeAttribute('hidden');
+    return;
+  }
+
+  // 2. No active trip — find the next upcoming trip (soonest start_date > today)
+  const upcoming = trips
+    .filter((t) => t.start_date && t.start_date > today)
+    .sort((a, b) => (a.start_date! < b.start_date! ? -1 : 1))[0] ?? null;
+
+  if (upcoming && upcoming.start_date) {
+    const startDate = new Date(upcoming.start_date);
+    const todayDate = new Date(today);
+    const daysUntil = Math.ceil((startDate.getTime() - todayDate.getTime()) / 86_400_000);
+    const label = daysUntil === 1 ? '1 day' : `${daysUntil} days`;
+
+    el.innerHTML = `<div class="today-widget">
+      <h2>Next trip: ${upcoming.name}</h2>
+      <p style="margin:0;font-size:0.9rem;color:var(--jp-text-secondary)">Departing in <strong>${label}</strong> on ${upcoming.start_date}</p>
+      <a href="trip.html?tripId=${encodeURIComponent(upcoming.id)}" class="btn btn-secondary btn-small" style="margin-top:0.75rem">View itinerary</a>
+    </div>`;
+    el.removeAttribute('hidden');
+    return;
+  }
+
+  // 3. No active or upcoming trip — hide the widget
+  el.setAttribute('hidden', '');
+  el.innerHTML = '';
+}
+
+// ---------------------------------------------------------------------------
 // Trips list: loading, slow, empty, error, loaded
 // ---------------------------------------------------------------------------
 
@@ -87,6 +151,7 @@ function showTripsLoaded(trips: ApiTrip[]): void {
   endLoading();
   tripsShown = true;
   grid.removeAttribute('aria-busy');
+  renderTodayWidget(trips);
   if (trips.length === 0) renderEmptyState(grid, openCreateForm);
   else renderTripGroups(grid, trips);
 }
