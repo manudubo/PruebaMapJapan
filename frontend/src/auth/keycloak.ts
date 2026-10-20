@@ -229,7 +229,7 @@ function silentCheckSsoRedirectUri(): string {
 // ---------------------------------------------------------------------------
 
 /** Registered redirect pages (silent-check-sso.html is only for the silent iframe). */
-export const LOGIN_REDIRECT_PAGES = ['dashboard.html', 'profile.html', 'index.html'] as const;
+export const LOGIN_REDIRECT_PAGES = ['dashboard.html', 'profile.html', 'index.html', 'trip.html', 'trip-edit.html'] as const;
 const DEFAULT_LANDING_PAGE = 'dashboard.html';
 export const RETURN_TO_KEY = 'travelmap.auth.returnTo';
 /** A remembered target older than this belongs to an abandoned login. */
@@ -352,7 +352,7 @@ function takeReturnToElsewhere(): string | null {
  * (tokens live in memory only). Returns true when the browser is navigating away.
  */
 function goToReturnTarget(target: string, inPlace: boolean): boolean {
-  if (inPlace && new URL(target, window.location.origin).pathname === window.location.pathname) {
+  if (new URL(target, window.location.origin).pathname === window.location.pathname) {
     window.history.replaceState(null, '', target);
     return false;
   }
@@ -671,6 +671,10 @@ function startAttempt(): Promise<boolean> {
         return false;
       }
       if (callback) finishLoginRedirect(authenticated, recovering);
+      // Recovery succeeded: let subsequent documents attempt recovery too.
+      if (authenticated && recovering) {
+        try { window.sessionStorage.removeItem(RECOVERY_ATTEMPT_KEY); } catch { /* blocked */ }
+      }
       // A late answer replaces an earlier timeout for every later caller.
       bounded = Promise.resolve(authenticated);
       setStatus(authenticated ? 'authenticated' : 'anonymous');

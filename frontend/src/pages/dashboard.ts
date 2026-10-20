@@ -501,7 +501,7 @@ function startCampaigns(userKey: string, user: ApiUser): void {
     const store = createPrefsStore(userKey, user.preferences, (preferences) => updateMe({ preferences }));
     void runNewUserOnboarding({ isNew: true, userKey, store });
   } else if (webauthnCapable) {
-    checkPasskeyCampaign(userKey);
+    void checkPasskeyCampaign(userKey);
   } else {
     buildOtpBanner();
   }
