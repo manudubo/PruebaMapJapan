@@ -220,9 +220,20 @@ export class EditorStore {
 
   // ---- destinations -------------------------------------------------------------
 
-  /** Add a destination for a searched place; dates are suggested to follow the previous one. */
-  addDestination(place: { name: string; country: string; lat: number | null; lng: number | null }, nights = 2): EDest {
-    const dates = suggestDestinationDates(this.trip, this.trip.destinations, nights);
+  /**
+   * Add a destination for a searched place.
+   * Pass `opts.start_date` / `opts.end_date` to use explicit dates (U2); otherwise dates are
+   * suggested to follow the previous destination. The destination is inserted at the correct
+   * chronological position in the in-memory array (B1).
+   */
+  addDestination(
+    place: { name: string; country: string; lat: number | null; lng: number | null },
+    opts: { nights?: number; start_date?: string | null; end_date?: string | null } = {},
+  ): EDest {
+    const { nights = 2, start_date: explicitStart, end_date: explicitEnd } = opts;
+    const dates = (explicitStart !== undefined || explicitEnd !== undefined)
+      ? { start_date: explicitStart ?? null, end_date: explicitEnd ?? null }
+      : suggestDestinationDates(this.trip, this.trip.destinations, nights);
     const dest: EDest = {
       _key: newKey('c'),
       id: newTempId(),
@@ -239,6 +250,14 @@ export class EditorStore {
       hotel: null,
     };
     this.trip.destinations.push(dest);
+    // B1: keep the array in chronological order (nulls last); update order_index to reflect position
+    this.trip.destinations.sort((a, b) => {
+      if (!a.start_date && !b.start_date) return 0;
+      if (!a.start_date) return 1;
+      if (!b.start_date) return -1;
+      return a.start_date.localeCompare(b.start_date);
+    });
+    this.trip.destinations.forEach((d, i) => { d.order_index = i; });
     this.emit('structure');
     this.op({
       label: `Add ${dest.city_name}`,
