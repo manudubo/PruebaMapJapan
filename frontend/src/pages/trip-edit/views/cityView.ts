@@ -109,8 +109,8 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   // F4: scoped place search with viewbox + countrycodes (F3)
   const actSearch = new PlaceSearch({
     search: async (q) => {
-      const cityLat = dest?.lat ?? 0;
-      const cityLng = dest?.lng ?? 0;
+      const cityLat = Number(dest?.lat ?? 0);
+      const cityLng = Number(dest?.lng ?? 0);
       const viewbox = cityLat !== 0 || cityLng !== 0
         ? `${cityLng - 1.5},${cityLat - 1.5},${cityLng + 1.5},${cityLat + 1.5}`
         : undefined;
@@ -194,6 +194,69 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       window.setTimeout(() => row?.classList.remove('is-new'), 1200);
     });
     addBox.focus();
+  }
+
+  // F6: fetch place info and render preview panel
+  async function loadPlaceInfo(name: string, lat: number, lng: number): Promise<void> {
+    placeInfoPanel.hidden = true;
+    try {
+      const [{ apiUrl }, { getToken }] = await Promise.all([import('@/api/client'), import('@/auth/keycloak')]);
+      const token = await getToken();
+      const url = apiUrl(`/place-info?name=${encodeURIComponent(name)}&lat=${lat}&lng=${lng}`);
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const data = await res.json() as { photo?: string; description?: string; wikipedia_url?: string } | null;
+      if (!data || (!data.description && !data.photo)) return;
+      placeInfoPanel.replaceChildren();
+      const details = h('details', { class: 'te-place-info-inner' },
+        h('summary', { text: name }),
+        data.photo ? h('img', { class: 'te-place-info-img', src: data.photo, alt: name }) : null,
+        data.description ? h('p', { class: 'te-place-info-desc', text: data.description.split(/\.\s/)[0] ?? data.description }) : null,
+        data.wikipedia_url ? h('a', { class: 'te-place-info-link', href: data.wikipedia_url, target: '_blank', rel: 'noopener noreferrer', text: 'View on Wikipedia' }) : null,
+      );
+      placeInfoPanel.appendChild(details);
+      placeInfoPanel.hidden = false;
+    } catch { /* fail silently */ }
+  }
+
+  // F5: load suggestions from backend
+  async function loadSuggestions(): Promise<void> {
+    if (!dest) return;
+    suggestionsSection.hidden = true;
+    try {
+      const [{ apiUrl }, { getToken }] = await Promise.all([import('@/api/client'), import('@/auth/keycloak')]);
+      const token = await getToken();
+      const lat = Number(dest.lat ?? 0);
+      const lng = Number(dest.lng ?? 0);
+      const city = encodeURIComponent(dest.city_name);
+      const url = apiUrl(`/suggestions?lat=${lat}&lng=${lng}&city=${city}`);
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const data = await res.json() as Array<{ name: string; lat?: number; lng?: number; description?: string; photo?: string }> | null;
+      if (!Array.isArray(data) || data.length === 0) return;
+      const items = data.slice(0, 3);
+      const listEl = h('div', { class: 'te-suggestions-list' });
+      for (const item of items) {
+        const addBtn = h('button', { type: 'button', class: 'btn btn-sm te-suggestion-add', text: '+ Add' });
+        addBtn.addEventListener('click', () => {
+          addPlace({ name: item.name, lat: item.lat, lng: item.lng });
+          void loadSuggestions();
+        });
+        const img = h('img', { class: 'te-suggestion-img', alt: item.name }) as HTMLImageElement;
+        if (item.photo) img.src = item.photo;
+        const card = h('div', { class: 'te-suggestion-card' },
+          img,
+          h('div', { class: 'te-suggestion-body' },
+            h('strong', { class: 'te-suggestion-name', text: item.name }),
+            h('p', { class: 'te-suggestion-desc', text: item.description ?? '' }),
+            addBtn,
+          ),
+        );
+        listEl.appendChild(card);
+      }
+      suggestionsSection.replaceChildren(h('h3', { class: 'te-suggestions-title', text: 'Suggested places' }), listEl);
+      suggestionsSection.hidden = false;
+    } catch { /* fail silently */ }
   }
 
   function onPin(lat: number, lng: number): void {
@@ -423,6 +486,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   }
 
   render();
+  void loadSuggestions();
 
   return {
     el,
