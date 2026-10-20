@@ -1,0 +1,63 @@
+# CI-03: dependency and action updates arrive as small, reviewable PRs.
+# Nothing here merges automatically: a human reads each PR and CI must pass.
+# Weekly, grouped per ecosystem, with a low open-PR cap to keep review light.
+# Security advisories are a separate GitHub setting and are not configured here.
+version: 2
+updates:
+  # One lockfile at the root covers the npm workspaces (frontend, backend);
+  # tests/ has its own package.json and lockfile.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /frontend
+      - /backend
+      - /tests
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    labels: [dependencies]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      github-actions:
+        patterns: ['*']
+    labels: [dependencies]
+
+  # Keycloak upgrades follow keycloak/README.md (realm export and theme
+  # compatibility), so these PRs are a prompt to start that runbook, not a
+  # drop-in change.
+  - package-ecosystem: docker
+    directories:
+      - /keycloak
+      - /deploy/selfhost/keycloak
+      - /deploy/selfhost/backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      docker:
+        patterns: ['*']
+    labels: [dependencies]
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /keycloak
+      - /deploy/selfhost
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      docker-compose:
+        patterns: ['*']
+    labels: [dependencies]
