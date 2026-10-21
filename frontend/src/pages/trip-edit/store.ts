@@ -24,6 +24,8 @@ import {
   newKey,
   newTempId,
   nextOrderIndex,
+  sortDestinationsChronologically,
+  isUndatedDestination,
   normalizeTrip,
   suggestDestinationDates,
   isTempId,
@@ -90,12 +92,15 @@ export class EditorStore {
   private undoListeners = new Set<(u: UndoInfo | null) => void>();
   private pending = new Map<string, Pending>();
   private reorderQueued = new Set<string>();
+  /** order_index the server holds per destination (_key), to save only what a renumbering changed. */
+  private persistedOrder = new Map<string, number>();
   private lastDelete: { label: string; undo: () => void; commit: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
   private readonly debounceMs: number;
   private readonly undoMs: number;
 
   constructor(trip: ApiTrip, private readonly api: EditorApi, queue = new SaveQueue(), opts: StoreOptions = {}) {
     this.trip = normalizeTrip(trip);
+    this.adoptOrder();
     this.queue = queue;
     this.debounceMs = opts.debounceMs ?? 600;
     this.undoMs = opts.undoMs ?? 7000;
@@ -221,6 +226,44 @@ export class EditorStore {
   // ---- destinations -------------------------------------------------------------
 
   /**
+   * The loaded list is chronological (normalizeTrip); remember what the server stored and number
+   * the rows to match the list. The difference is saved with the next structural change.
+   */
+  private adoptOrder(): void {
+    this.persistedOrder = new Map(this.trip.destinations.map((d) => [d._key, d.order_index]));
+    this.trip.destinations.forEach((d, i) => { d.order_index = i; });
+  }
+
+  /** Put the list back in date order and number it; true when the order changed. */
+  private resortDestinations(): boolean {
+    const before = this.trip.destinations;
+    const sorted = sortDestinationsChronologically(before);
+    const changed = sorted.some((d, i) => d !== before[i]);
+    if (changed) this.trip.destinations = sorted;
+    this.trip.destinations.forEach((d, i) => { d.order_index = i; });
+    return changed;
+  }
+
+  /** Save the order_index of every confirmed destination whose number differs from the server's. */
+  private persistOrder(): void {
+    for (const d of this.trip.destinations) {
+      if (isTempId(d.id) || this.persistedOrder.get(d._key) === d.order_index) continue;
+      this.schedule(`dest:${d._key}`, ['order_index'], (keys) => {
+        this.op({
+          label: `Reorder ${d.city_name}`,
+          run: async () => {
+            const live = this.dest(d._key);
+            if (!live) throw new SkipOp('deleted');
+            const sent = live.order_index;
+            await this.api.updateDestination(this.tripId(), this.liveId(live.id), pick(live, keys) as Parameters<EditorApi['updateDestination']>[2]);
+            this.persistedOrder.set(live._key, sent);
+          },
+        });
+      }, true);
+    }
+  }
+
+  /**
    * Add a destination for a searched place.
    * Pass `opts.start_date` / `opts.end_date` to use explicit dates (U2); otherwise dates are
    * suggested to follow the previous destination. The destination is inserted at the correct
@@ -250,14 +293,8 @@ export class EditorStore {
       hotel: null,
     };
     this.trip.destinations.push(dest);
-    // B1: keep the array in chronological order (nulls last); update order_index to reflect position
-    this.trip.destinations.sort((a, b) => {
-      if (!a.start_date && !b.start_date) return 0;
-      if (!a.start_date) return 1;
-      if (!b.start_date) return -1;
-      return a.start_date.localeCompare(b.start_date);
-    });
-    this.trip.destinations.forEach((d, i) => { d.order_index = i; });
+    // Chronological position (undated last, ties keep insertion order), numbered to match.
+    this.resortDestinations();
     this.emit('structure');
     this.op({
       label: `Add ${dest.city_name}`,
@@ -273,10 +310,12 @@ export class EditorStore {
           order_index: dest.order_index,
         });
         dest.id = String(created.id);
+        this.persistedOrder.set(dest._key, dest.order_index);
         this.emit('structure');
       },
       onDrop: () => this.dropDestination(dest._key),
     });
+    this.persistOrder(); // neighbours the insertion (or an earlier out-of-order save) renumbered
     return dest;
   }
 
@@ -302,34 +341,28 @@ export class EditorStore {
         },
       });
     }, immediate);
-    if ('start_date' in fields || 'end_date' in fields) this.emit('structure');
+    if ('start_date' in fields || 'end_date' in fields) {
+      if (this.resortDestinations()) this.persistOrder();
+      this.emit('structure');
+    }
   }
 
-  /** Move a destination to `toIndex` in the route (0-based). Renumbers and saves changed order_index values. */
+  /**
+   * Move a destination to `toIndex` in the route (0-based). Renumbers and saves changed order_index
+   * values. Stops with dates are placed by their dates, so only an undated stop moves, and only
+   * among the undated ones (they stay after every dated stop).
+   */
   moveDestination(key: string, toIndex: number): void {
     const from = this.trip.destinations.findIndex((d) => d._key === key);
-    if (from < 0) return;
+    if (from < 0 || !isUndatedDestination(this.trip.destinations[from]!)) return;
+    toIndex = Math.max(toIndex, this.trip.destinations.findIndex(isUndatedDestination));
     const moved = moveItem(this.trip.destinations, from, toIndex);
     if (moved === this.trip.destinations) return;
-    const before = new Map(this.trip.destinations.map((d) => [d._key, d.order_index]));
     // renumber in place: queued ops and views hold row references
     moved.forEach((d, i) => { d.order_index = i; });
     this.trip.destinations = moved;
     this.emit('structure');
-    for (const d of this.trip.destinations) {
-      if (before.get(d._key) !== d.order_index) {
-        this.schedule(`dest:${d._key}`, ['order_index'], (keys) => {
-          this.op({
-            label: `Reorder ${d.city_name}`,
-            run: async () => {
-              const live = this.dest(d._key);
-              if (!live) throw new SkipOp('deleted');
-              await this.api.updateDestination(this.tripId(), this.liveId(live.id), pick(live, keys) as Parameters<EditorApi['updateDestination']>[2]);
-            },
-          });
-        }, true);
-      }
-    }
+    this.persistOrder();
   }
 
   removeDestination(key: string): void {
@@ -595,6 +628,7 @@ export class EditorStore {
     for (const p of this.pending.values()) if (p.timer) clearTimeout(p.timer);
     this.pending.clear();
     this.trip = normalizeTrip(trip);
+    this.adoptOrder();
     this.emit('structure');
     this.emit('trip');
   }

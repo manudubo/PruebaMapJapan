@@ -30,6 +30,7 @@ import { allMet, checkPassword, MAX_PASSWORD_LENGTH, type PasswordRuleId } from 
 import { enhanceOtpInput } from '@/modules/otpInput';
 import { createCooldown } from '@/modules/cooldown';
 import { showToast } from '@/modules/toast';
+import { ruleIcon } from '@/modules/ruleIcon';
 
 export const PASSWORD_CHANGE_DIALOG_ID = 'password-change-dialog';
 export const PASSWORD_CHANGE_COOLDOWN = 'pwchange.request';
@@ -192,7 +193,7 @@ export function openPasswordChangeDialog(
       if (item.li.dataset['state'] !== next) {
         item.li.dataset['state'] = next;
         item.li.classList.toggle('pw-rule--met', r.met);
-        item.li.firstElementChild!.textContent = r.met ? '✓' : '○';
+        item.li.firstElementChild!.replaceChildren(ruleIcon(r.met));
         item.state.textContent = ` (${t(r.met ? 'ruleMet' : 'ruleUnmet')})`;
       }
     }

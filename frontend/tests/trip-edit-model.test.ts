@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import {
   parsePlaceLabel, hitToPlace, googleMapsPointUrl, dominantCountry, roundCoord,
-  dayChips, dayColor, chipLabel, suggestDestinationDates, shortRange, MAX_CHIP_DAYS,
+  dayChips, dayColor, findDestinationOverlap, validateNewDestinationDates, sortDestinationsChronologically, chipLabel, suggestDestinationDates, shortRange, MAX_CHIP_DAYS,
   nextOrderIndex, moveItem, renumber,
   validateTripFields, validateDestinationFields, validateActivityFields, isValid,
   routeStops, tripSummary, publishChecklist, normalizeTrip, isTempId, newTempId, LIMITS,
   type EDest, type ETrip,
 } from '@/pages/trip-edit/model';
+import { addDays } from '@/modules/dates';
 import type { ApiTrip } from '@/types';
 
 const dest = (over: Partial<EDest> = {}): EDest => ({
@@ -105,16 +106,70 @@ describe('suggestDestinationDates', () => {
   it('is clamped to the trip end', () => {
     expect(suggestDestinationDates({ start_date: '2026-02-22', end_date: '2026-02-23' }, [])).toEqual({ start_date: '2026-02-22', end_date: '2026-02-23' });
   });
-  it('after the trip end it collapses to a single day instead of inverting', () => {
+  it('past the trip end it collapses to the last day of the trip', () => {
     const r = suggestDestinationDates({ start_date: '2026-02-22', end_date: '2026-02-23' }, [{ start_date: '2026-02-22', end_date: '2026-02-25' }]);
-    expect(r.start_date).toBe('2026-02-25');
-    expect(r.end_date).toBe('2026-02-25');
+    expect(r.start_date).toBe('2026-02-23');
+    expect(r.end_date).toBe('2026-02-23');
   });
   it('no trip dates -> no dates', () => {
     expect(suggestDestinationDates({ start_date: null, end_date: null }, [])).toEqual({ start_date: null, end_date: null });
   });
   it('uses the last dated destination', () => {
     expect(suggestDestinationDates({ start_date: null, end_date: null }, [{ start_date: '2026-05-01', end_date: '2026-05-03' }, { start_date: null, end_date: null }]).start_date).toBe('2026-05-03');
+  });
+  // The Argentina trip: stored (order_index) as CABA 22-24, Mendoza 18-20, Bariloche 20-22 Oct.
+  const argentina = [
+    { start_date: '2026-10-22', end_date: '2026-10-24' },
+    { start_date: '2026-10-18', end_date: '2026-10-20' },
+    { start_date: '2026-10-20', end_date: '2026-10-22' },
+  ];
+  it('is based on the latest end across ALL stops, not the last array element', () => {
+    const trip = { start_date: '2026-10-18', end_date: '2026-11-30' };
+    const r = suggestDestinationDates(trip, argentina);
+    expect(r.start_date).toBe('2026-10-24');
+    expect(findDestinationOverlap(r.start_date, r.end_date, argentina)).toBeNull();
+  });
+  it('does not depend on the order of the stops', () => {
+    const trip = { start_date: null, end_date: null };
+    const a = suggestDestinationDates(trip, argentina);
+    const b = suggestDestinationDates(trip, [...argentina].reverse());
+    expect(a).toEqual(b);
+    expect(a.start_date).toBe('2026-10-24');
+  });
+  it('a stop entirely inside another does not pull the suggestion back', () => {
+    const r = suggestDestinationDates({ start_date: null, end_date: null }, [
+      { start_date: '2026-05-01', end_date: '2026-05-20' }, { start_date: '2026-05-05', end_date: '2026-05-06' },
+    ]);
+    expect(r.start_date).toBe('2026-05-20');
+  });
+  it('same-day stops and start-only stops count by their day', () => {
+    expect(suggestDestinationDates({ start_date: null, end_date: null }, [{ start_date: '2026-05-09', end_date: '2026-05-09' }]).start_date).toBe('2026-05-09');
+    expect(suggestDestinationDates({ start_date: null, end_date: null }, [{ start_date: '2026-05-09', end_date: null }, { start_date: null, end_date: null }]).start_date).toBe('2026-05-09');
+  });
+  it('a stop whose end is before its start (bad data) counts by its start', () => {
+    expect(suggestDestinationDates({ start_date: null, end_date: null }, [{ start_date: '2026-05-09', end_date: '2026-05-02' }]).start_date).toBe('2026-05-09');
+  });
+  it('stays inside the trip when the stops start before it or run past it', () => {
+    const before = suggestDestinationDates({ start_date: '2026-06-01', end_date: '2026-06-30' }, [{ start_date: '2026-05-01', end_date: '2026-05-03' }]);
+    expect(before.start_date).toBe('2026-06-01');
+    const past = suggestDestinationDates({ start_date: '2026-06-01', end_date: '2026-06-10' }, [{ start_date: '2026-06-08', end_date: '2026-06-14' }]);
+    expect(past).toEqual({ start_date: '2026-06-10', end_date: '2026-06-10' });
+  });
+  it('trip with only a start or only an end date', () => {
+    expect(suggestDestinationDates({ start_date: '2026-06-01', end_date: null }, []).end_date).toBe('2026-06-03');
+    expect(suggestDestinationDates({ start_date: null, end_date: '2026-06-30' }, [])).toEqual({ start_date: null, end_date: null });
+  });
+  it('is ISO-string math, so a DST change inside the range is not a day off', () => {
+    const r = suggestDestinationDates({ start_date: null, end_date: null }, [{ start_date: '2026-03-27', end_date: '2026-03-29' }]);
+    expect(r).toEqual({ start_date: '2026-03-29', end_date: '2026-03-31' });
+    expect(suggestDestinationDates({ start_date: null, end_date: null }, [{ start_date: '2026-10-30', end_date: '2026-11-01' }]).end_date).toBe('2026-11-03');
+  });
+  it('30+ stops: the suggestion follows the latest end whatever the order', () => {
+    const many = Array.from({ length: 35 }, (_, i) => ({ start_date: addDays('2026-01-01', i * 2)!, end_date: addDays('2026-01-01', i * 2 + 2)! }));
+    const shuffled = many.map((d, i) => ({ d, k: (i * 17) % 35 })).sort((a, b) => a.k - b.k).map((x) => x.d);
+    const r = suggestDestinationDates({ start_date: null, end_date: null }, shuffled);
+    expect(r.start_date).toBe('2026-03-12');
+    expect(findDestinationOverlap(r.start_date, r.end_date, many)).toBeNull();
   });
   it('shortRange', () => {
     expect(shortRange('2026-02-22', '2026-03-01')).toBe('22 Feb – 1 Mar');
@@ -225,5 +280,85 @@ describe('normalizeTrip / stops / summary / checklist', () => {
     expect(isTempId(id)).toBe(true);
     expect(isTempId('12')).toBe(false);
     expect(newTempId()).not.toBe(id);
+  });
+});
+
+describe('findDestinationOverlap', () => {
+  const sib = [{ city_name: 'A', start_date: '2026-10-22', end_date: '2026-10-24' }];
+  it('sharing exactly one boundary day is allowed, either side', () => {
+    expect(findDestinationOverlap('2026-10-24', '2026-10-26', sib)).toBeNull();
+    expect(findDestinationOverlap('2026-10-20', '2026-10-22', sib)).toBeNull();
+  });
+  it('a second shared day is an overlap', () => {
+    expect(findDestinationOverlap('2026-10-23', '2026-10-26', sib)?.city_name).toBe('A');
+    expect(findDestinationOverlap('2026-10-22', '2026-10-24', sib)?.city_name).toBe('A');
+  });
+  it('a stop inside another, or around it, overlaps', () => {
+    expect(findDestinationOverlap('2026-10-23', '2026-10-23', sib)?.city_name).toBe('A');
+    expect(findDestinationOverlap('2026-10-01', '2026-11-01', sib)?.city_name).toBe('A');
+  });
+  it('same-day stops on a boundary or on each other are fine', () => {
+    expect(findDestinationOverlap('2026-10-24', '2026-10-24', sib)).toBeNull();
+    expect(findDestinationOverlap('2026-10-05', '2026-10-05', [{ city_name: 'B', start_date: '2026-10-05', end_date: '2026-10-05' }])).toBeNull();
+  });
+  it('ignores siblings and candidates without both dates', () => {
+    expect(findDestinationOverlap('2026-10-23', '2026-10-23', [{ city_name: 'C', start_date: '2026-10-22', end_date: null }, { city_name: 'D', start_date: null, end_date: null }])).toBeNull();
+    expect(findDestinationOverlap(null, '2026-10-23', sib)).toBeNull();
+    expect(findDestinationOverlap('2026-10-23', null, sib)).toBeNull();
+  });
+});
+
+describe('validateNewDestinationDates', () => {
+  const trip = { start_date: '2026-10-18', end_date: '2026-11-30' };
+  const existing = [
+    { city_name: 'CABA', start_date: '2026-10-22', end_date: '2026-10-24' },
+    { city_name: 'Mendoza', start_date: '2026-10-18', end_date: '2026-10-20' },
+  ];
+  it('accepts dates that only share a day', () => {
+    expect(validateNewDestinationDates('2026-10-24', '2026-10-27', trip, existing)).toEqual({});
+    expect(validateNewDestinationDates('2026-10-20', '2026-10-22', trip, existing)).toEqual({});
+  });
+  it('names the stop it overlaps', () => {
+    const e = validateNewDestinationDates('2026-10-22', '2026-10-24', trip, existing);
+    expect(e.end_date).toContain('CABA');
+    expect(e.end_date).toContain('share');
+  });
+  it('needs an arrival date, and end before start is refused', () => {
+    expect(validateNewDestinationDates('', '', trip, existing).start_date).toBeTruthy();
+    expect(validateNewDestinationDates('2026-10-26', '2026-10-25', trip, existing).end_date).toContain('on or after');
+  });
+  it('refuses dates outside the trip', () => {
+    expect(validateNewDestinationDates('2026-10-10', '2026-10-12', trip, existing).start_date).toContain('trip');
+    expect(validateNewDestinationDates('2026-11-29', '2026-12-02', trip, existing).end_date).toContain('trip');
+  });
+  it('a trip without dates has no bounds; an end date alone is fine', () => {
+    expect(validateNewDestinationDates('2026-12-01', '2026-12-03', { start_date: null, end_date: null }, existing)).toEqual({});
+    expect(validateNewDestinationDates('2026-10-26', '', trip, existing)).toEqual({});
+  });
+  it('garbage dates are refused', () => {
+    expect(validateNewDestinationDates('2026-13-40', '', trip, existing).start_date).toBeTruthy();
+  });
+});
+
+describe('sortDestinationsChronologically / normalizeTrip', () => {
+  const d = (id: number, start: string | null, end: string | null, order: number) => ({
+    id, trip_id: 1, city_name: `C${id}`, country: 'AR', start_date: start, end_date: end, lat: null, lng: null,
+    zoom_level: 12, order_index: order, days: [], hotel: null,
+  });
+  it('orders by start, then end, undated last, ties by order_index', () => {
+    const list = [d(1, null, null, 0), d(2, '2026-10-22', '2026-10-24', 1), d(3, '2026-10-18', '2026-10-20', 2), d(4, '2026-10-20', '2026-10-22', 3), d(5, '2026-10-20', '2026-10-21', 4), d(6, null, null, 5)];
+    expect(sortDestinationsChronologically(list).map((x) => x.id)).toEqual([3, 5, 4, 2, 1, 6]);
+  });
+  it('does not mutate its input and handles 35 stops', () => {
+    const list = Array.from({ length: 35 }, (_, i) => d(i, addDays('2026-01-01', (35 - i) * 2), null, i));
+    const copy = list.map((x) => x.id);
+    const sorted = sortDestinationsChronologically(list);
+    expect(list.map((x) => x.id)).toEqual(copy);
+    expect(sorted.map((x) => x.id)).toEqual([...copy].reverse());
+  });
+  it('normalizeTrip presents stored-out-of-order stops chronologically with order_index to match', () => {
+    const t = normalizeTrip({ id: 1, user_id: 1, name: 'Argentina', description: null, start_date: null, end_date: null, cover_image_url: null, is_public: false, public_slug: null,
+      destinations: [d(1, '2026-10-22', '2026-10-24', 0), d(2, '2026-10-18', '2026-10-20', 1), d(3, '2026-10-20', '2026-10-22', 2)] } as never);
+    expect(t.destinations.map((x) => x.id)).toEqual(['2', '3', '1']);
   });
 });

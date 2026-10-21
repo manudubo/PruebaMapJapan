@@ -332,8 +332,9 @@ test.describe('Delete, undo and order', () => {
     await expect(page.locator('#activity-list > li').nth(1).locator('[data-role="grip"]')).toBeFocused();
   });
 
-  test('cities reorder with the arrows and the numbers on the map follow', async ({ page }) => {
-    const store = await openEditor(page, emptyTrip({ destinations: [kyoto([], { order_index: 0 }), kyoto([], { id: 13, city_name: 'Osaka', lat: 34.69, lng: 135.5, order_index: 1 })] }), {}, '#route');
+  test('cities without dates reorder with the arrows and the numbers on the map follow', async ({ page }) => {
+    const undated = { start_date: null, end_date: null };
+    const store = await openEditor(page, emptyTrip({ destinations: [kyoto([], { order_index: 0, ...undated }), kyoto([], { id: 13, city_name: 'Osaka', lat: 34.69, lng: 135.5, order_index: 1, ...undated })] }), {}, '#route');
     await page.locator('#destinations-list > li').nth(1).locator('[data-role="up"]').click();
     await expect(page.locator('#destinations-list .te-dest-name')).toHaveText(['Osaka', 'Kyoto']);
     await expect(page.locator('#te-cities-grid .city-info strong')).toHaveText(['Osaka', 'Kyoto']);

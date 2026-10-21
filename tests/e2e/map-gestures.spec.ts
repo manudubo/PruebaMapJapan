@@ -38,7 +38,7 @@ for (const screen of MAP_SCREENS) {
       await page.mouse.move(x, y);
       await page.mouse.wheel(0, -400);
       await page.mouse.wheel(0, 400);
-      await expect(hintOf(page)).toHaveText(/Ctrl \+ scroll to zoom the map|⌘ \+ scroll to zoom the map/);
+      await expect(hintOf(page)).toHaveText(/Ctrl \+ scroll to zoom the map|Cmd \+ scroll to zoom the map/);
       expect(await zoomOf(page)).toBe(zoom);
       if (scrollable) {
         await page.mouse.wheel(0, 300);

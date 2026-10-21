@@ -18,6 +18,7 @@ import type {
   Hotel,
 } from '@/types';
 import { formatIsoDate } from './dates';
+import { sortDestinationsChronologically } from './destinationOrder';
 
 // ---------------------------------------------------------------------------
 // Field helpers
@@ -186,7 +187,7 @@ export function apiDestinationToCityData(dest: ApiDestination): CityData {
 /**
  * Convert a full ApiTrip into an array of CityData entries.
  *
- * The array is ordered by destination order_index so that the legacy
+ * The array is in date order (modules/destinationOrder.ts) so that the legacy
  * navigation (which iterates over the Itinerary object) presents destinations
  * in trip order.
  *
@@ -194,10 +195,7 @@ export function apiDestinationToCityData(dest: ApiDestination): CityData {
  * callers can look up by either position or id.
  */
 export function apiTripToCityData(trip: ApiTrip): CityData[] {
-  return trip.destinations
-    .slice()
-    .sort((a, b) => a.order_index - b.order_index)
-    .map(apiDestinationToCityData);
+  return sortDestinationsChronologically(trip.destinations).map(apiDestinationToCityData);
 }
 
 /**
@@ -208,9 +206,7 @@ export function apiTripToCityData(trip: ApiTrip): CityData[] {
  */
 export function apiTripToItinerary(trip: ApiTrip): Record<string, CityData> {
   const record: Record<string, CityData> = {};
-  const sorted = trip.destinations
-    .slice()
-    .sort((a, b) => a.order_index - b.order_index);
+  const sorted = sortDestinationsChronologically(trip.destinations);
   for (const dest of sorted) {
     record[dest.id] = apiDestinationToCityData(dest);
   }

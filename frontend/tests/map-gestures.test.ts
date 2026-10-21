@@ -55,7 +55,7 @@ describe('wheel', () => {
     const ev = wheel(map.getContainer());
     expect(ev.defaultPrevented).toBe(false);
     expect(map.getZoom()).toBe(zoom);
-    expect(hint(map)?.textContent).toMatch(/Ctrl \+ scroll|⌘ \+ scroll/);
+    expect(hint(map)?.textContent).toMatch(/Ctrl \+ scroll|Cmd \+ scroll/);
   });
 
   it.each([['ctrlKey'], ['metaKey']])('%s + wheel is left to Leaflet (it claims the event) with no hint', (key) => {
@@ -107,7 +107,7 @@ describe('hint', () => {
 
   it('copy is localised en/es, with Cmd on Apple platforms', () => {
     expect(hintText('wheel', 'en', false)).toBe('Use Ctrl + scroll to zoom the map');
-    expect(hintText('wheel', 'en', true)).toBe('Use ⌘ + scroll to zoom the map');
+    expect(hintText('wheel', 'en', true)).toBe('Use Cmd + scroll to zoom the map');
     expect(hintText('touch', 'en')).toBe('Use two fingers to move the map');
     expect(hintText('touch', 'es')).toBe('Usa dos dedos para mover el mapa');
     expect(hintText('wheel', 'es', false)).toContain('Ctrl');
