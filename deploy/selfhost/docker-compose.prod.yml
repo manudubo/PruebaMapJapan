@@ -110,6 +110,9 @@ services:
       VALID_AUDIENCES: japan-trip-frontend
       OTP_SECRET: ${OTP_SECRET:?set in .env}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?run via scripts/compose.sh}
+      # Where the frontend lives, for the recover-page link in e-mails: / when the kit hosts it
+      # (FRONTEND_MODE=selfhost), empty = the GitHub Pages path of config/deploy-defaults.json.
+      APP_BASE_PATH: ${APP_BASE_PATH:-}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
       # One sender (MAIL-01): scripts/lib/common.sh resolves MAIL_FROM / MAIL_FROM_NAME and
       # the aliases EMAIL_FROM, SMTP_FROM into one value that Keycloak gets too.

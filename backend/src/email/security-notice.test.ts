@@ -136,6 +136,15 @@ describe('recoverPageUrl', () => {
   it('uses the first configured origin', () => {
     expect(recoverPageUrl({ ALLOWED_ORIGINS: 'https://trip.example.org,https://other.example.org' })).toBe('https://trip.example.org/PruebaMapJapan/recover.html');
   });
+  it('APP_BASE_PATH moves the page (the self-hosted frontend is served at the root)', () => {
+    expect(recoverPageUrl({ ALLOWED_ORIGINS: 'https://box.ts.net', APP_BASE_PATH: '/' })).toBe('https://box.ts.net/recover.html');
+    expect(recoverPageUrl({ ALLOWED_ORIGINS: 'https://box.ts.net', APP_BASE_PATH: '/app/' })).toBe('https://box.ts.net/app/recover.html');
+  });
+  it('an invalid APP_BASE_PATH falls back to the default instead of a broken link', () => {
+    expect(recoverPageUrl({ APP_BASE_PATH: 'no-slashes' })).toBe(RECOVER);
+    expect(recoverPageUrl({ APP_BASE_PATH: '/../x/' })).toBe(RECOVER);
+    expect(recoverPageUrl({ APP_BASE_PATH: ' ' })).toBe(RECOVER);
+  });
   it('has none when no origin is allowed, and ignores a development origin in production', () => {
     expect(recoverPageUrl({ ENVIRONMENT: 'production', ALLOWED_ORIGINS: '' })).toBeNull();
     expect(recoverPageUrl({ ENVIRONMENT: 'production', ALLOWED_ORIGINS: 'http://localhost:3000' })).toBeNull();
