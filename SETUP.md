@@ -254,89 +254,18 @@ The secret is named exactly **`MIGRATION_DATABASE_URL`**.
 
 ---
 
-## Security: Restrict Keycloak admin console to Tailscale (I1)
+## Keycloak admin console and open sign-up (self-hosted production)
 
-The Keycloak admin console (`/auth/admin/`) must only be accessible from
-devices on your Tailscale network. Tailscale assigns addresses from the CGNAT
-range `100.64.0.0/10`, so the rule is simply: allow that range, deny everyone
-else.
+This file covers the local developer setup. The production deployment of this project is the
+self-hosted kit in `deploy/selfhost`, behind Tailscale Funnel, and it is documented in
+[docs/SELF-HOSTING.md](docs/SELF-HOSTING.md):
 
-### Why Tailscale
+- **Admin console** (private: SSH tunnel to `127.0.0.1:28081` over Tailscale; your own
+  full-power account from `OWNER_ADMIN_USERNAME` / `OWNER_ADMIN_PASSWORD`, created by Terraform in the
+  master realm): [Admin console](docs/SELF-HOSTING.md#admin-console).
+- **Open sign-up** (`REGISTRATION_ENABLED=true`; reCAPTCHA is optional): [Open sign-up](docs/SELF-HOSTING.md#open-sign-up).
 
-Tailscale gives every enrolled device a stable IP in `100.64.0.0/10`. Traffic
-stays encrypted end-to-end and never traverses the public internet, so an
-`allow 100.64.0.0/10` rule is equivalent to "allow only enrolled team devices".
-
-### Nginx configuration
-
-Add a `location` block **before** the generic proxy pass in your Keycloak
-virtual host:
-
-```nginx
-# Block admin console for non-Tailscale clients (I1)
-location /auth/admin/ {
-    allow 100.64.0.0/10;   # Tailscale CGNAT range
-    deny  all;
-    proxy_pass http://keycloak:8080;
-    proxy_set_header Host              $host;
-    proxy_set_header X-Real-IP         $remote_addr;
-    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-}
-```
-
-### Railway / reverse-proxy environments
-
-Railway does not expose Nginx config directly. Options:
-
-1. **Caddy (recommended)**: add a `respond 403` matcher before the main proxy:
-   ```
-   @not_tailscale {
-       path /auth/admin/*
-       not remote_ip 100.64.0.0/10
-   }
-   respond @not_tailscale 403
-   ```
-2. **Custom Dockerfile**: place an Nginx sidecar in the same service and apply
-   the block above.
-3. **Keycloak SPI**: implement a `AuthenticatorFactory` that checks the
-   `X-Forwarded-For` header and rejects non-Tailscale IPs on the admin realm.
-
-### Owner admin account
-
-An owner admin user in the `japan-trip` realm is created by Terraform when
-`admin_username` and `admin_password` are set in `local.tfvars`:
-
-```hcl
-# terraform/keycloak/local.tfvars  (gitignored — never commit)
-admin_username = "admin@yourdomain.com"
-admin_password = "StrongPassphrase123!"
-```
-
-The user gets the `realm-admin` composite role on the `realm-management`
-client, which grants full access to the `japan-trip` realm. To apply:
-
-```bash
-terraform -chdir=terraform/keycloak apply -var-file=local.tfvars
-```
-
----
-
-## Enabling user self-registration (I2)
-
-Registration is **off by default in production** (a plan-time guard enforces this).
-To enable it, add the following to `local.tfvars` along with reCAPTCHA keys — the
-guard requires them to prevent abuse:
-
-```hcl
-# terraform/keycloak/local.tfvars  (gitignored)
-registration_allowed = true
-recaptcha_site_key   = "your-site-key"     # Google reCAPTCHA v2
-recaptcha_secret_key = "your-secret-key"
-```
-
-Get keys at https://www.google.com/recaptcha/admin (choose "reCAPTCHA v2 checkbox").
-
-The Keycloak login page already shows a "Sign up" link when `registrationAllowed = true`
-(the `login.ftl` theme has a `#if realm.registrationAllowed` block). Email-as-username
-is already enabled (`registration_email_as_username = true`).
+For a local Terraform run you may set `owner_admin_username` / `owner_admin_password` in the
+gitignored `terraform/keycloak/local.tfvars` (see `local.tfvars.example`). Registration is on by default
+in the local profile; in production the plan only asks for brute-force lockouts of 10 failures or fewer and
+the recovery client, never for reCAPTCHA keys unless `require_recaptcha = true`.

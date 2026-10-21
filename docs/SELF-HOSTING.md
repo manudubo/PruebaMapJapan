@@ -21,7 +21,8 @@ The kit lives in `deploy/selfhost/`:
 | `scripts/add-user.sh` | Create an account and email the person a link to choose a password |
 | `scripts/purge-unverified.sh`, `purge-timer.sh` | Open sign-up only: delete never-verified accounts (dry run by default), hourly timer |
 | `scripts/funnel.sh` | Publish the server with Tailscale Funnel (port 443 only) |
-| `scripts/status.sh` | One-screen health report |
+| `scripts/status.sh` | One-screen health report (containers, disk, backups) |
+| `scripts/smoke.sh` | Read-only end-to-end check of the live site: API, login redirect pages, realm, headers, CORS, optional real sign-in |
 | `scripts/backup.sh`, `restore.sh`, `backup-timer.sh` | Backups, restore, restore drill, daily timer |
 | `scripts/update.sh` | Backup, pull new code, redeploy |
 | `scripts/gen-secrets.sh` | Fill/rotate random secrets in `.env` |
@@ -440,27 +441,157 @@ migrated. (`/api/health` only proves the backend process answers.)
 | Logs (one JSON object per line) | `./scripts/compose.sh logs -f --tail=100 backend` (or `keycloak`, `proxy`, `postgres`) |
 | Restart one service | `./scripts/compose.sh restart backend` |
 | Stop everything (data kept) | `./scripts/compose.sh down` (start again: `./scripts/deploy.sh --no-build`) |
+| Check the live site end to end (also runs at the end of `update.sh`) | `./scripts/smoke.sh` (from a laptop: `PUBLIC_HOST=<host> ./scripts/smoke.sh --public-only`) |
 | Update to the latest code | `./scripts/update.sh` |
 | Take Funnel offline | `./scripts/funnel.sh disable` |
 
 **Updating** (`update.sh`): backup → `git pull --ff-only` → `deploy.sh` (build,
 pre-flight, migrate, restart only what changed) → shows pending Keycloak
-changes; apply them with `./scripts/keycloak-apply.sh`. To roll back the code:
+changes, then runs `./scripts/smoke.sh` and exits 1 with a FAIL summary if the live
+site is broken (it never rolls back by itself). Apply pending Keycloak changes with
+`./scripts/keycloak-apply.sh` and re-run the smoke test. To roll back the code:
 `git checkout <previous-commit> && ./scripts/deploy.sh`. Database migrations
 only go forward; if an update damaged data, restore the backup it took.
 
-**Keycloak admin console** (never public): from your laptop or phone SSH app,
-forward a port, then open it locally.
+**Keycloak admin console**: see [Admin console](#admin-console) below.
+
+---
+
+<a id="admin-console"></a>
+## Admin console
+
+The console (`/auth/admin`) is the one place that can do **anything** in Keycloak. It is never
+public: Caddy answers 404 for `/auth/admin*` and `/auth/realms/master*` (`caddy/snippets.caddy`), and
+Keycloak's admin port is published only on `127.0.0.1:28081` (`KC_ADMIN_PORT`). The only way in is an
+SSH tunnel to the server, and you reach the server over **Tailscale** (the VPN), so you can open the
+console only while your device is on the server's tailnet.
+
+**Your account (managed by Terraform).** In `.env` choose your own login:
 
 ```bash
-ssh -L 28081:127.0.0.1:28081 you@legion-server
-# browser: http://localhost:28081/auth/admin/   user: admin  password: KC_ADMIN_PASSWORD from .env
+OWNER_ADMIN_USERNAME=legion-owner          # 3-64 chars: a-z 0-9 . _ -  (not "admin")
+OWNER_ADMIN_PASSWORD=<a long passphrase>   # 14+ characters, yours; not the username
+OWNER_ADMIN_EMAIL=                         # optional
+./scripts/keycloak-apply.sh                # plan shows keycloak_user.owner_admin + keycloak_user_roles.owner_admin_roles
 ```
 
-(Termius: *Port Forwarding → Local*, local 28081 → 127.0.0.1:28081.) Change
-realm settings in `terraform/keycloak` + `keycloak-apply.sh`, not in the
-console: the next apply reverts console changes. Managing *users* (disable,
-reset a passkey) in the console is fine.
+Terraform creates that user in the **master** realm with the realm role `admin`, `temporary = false`,
+e-mail marked verified, no required actions. Keycloak's `admin` role is a composite that includes every
+realm's `realm-admin`, so this account can run any console action on `master`, `japan-trip` and any realm
+created later (create/delete realms, clients, users, flows, events, server info...). A user inside
+`japan-trip` could not do that (it cannot even sign in to the master console), which is why the earlier
+realm-level variant was replaced. Empty `OWNER_ADMIN_*` = no account (only the bootstrap `admin`).
+Setting only one of the two stops `keycloak-apply.sh` with a message.
+
+**Sign in**
+
+```bash
+# on a device that is on your Tailscale network:
+ssh -L 28081:127.0.0.1:28081 you@legion-server     # the Tailscale name; leave it open
+# browser: http://localhost:28081/auth/admin/
+#   realm: master (the default login page of the console); user: OWNER_ADMIN_USERNAME; password: yours
+```
+
+(Termius: *Port Forwarding → Local*, local 28081 → 127.0.0.1:28081.) The realm picker at the top left
+switches to `japan-trip`. Plain `http` is fine here: the traffic never leaves the SSH tunnel.
+If the first sign-in asks you to complete a profile, fill it in (no mail is sent).
+
+**Where the password lives (read this once).** `initial_password` is applied only when the user is
+*created*. It is also written, in clear text, to Terraform state (`deploy/selfhost/state/terraform/keycloak`;
+the scripts force mode 700 on the directories and 600 on the state files, and `backup.sh` includes them,
+so keep backups private). Whoever can read that state or `.env` has the password. Consequences:
+
+- **Rotate** in the console: *master* realm → Users → your user → Credentials → Reset password (untick
+  *Temporary*). Terraform does not revert it, and editing `OWNER_ADMIN_PASSWORD` in `.env` afterwards does
+  nothing. The old value stays in state and `.env` as a stale secret; for a stricter set-up use a throw-away
+  value in `.env`, change it in the console right after the first apply, and then the state holds only that
+  throw-away value. Do not store the real password anywhere in the repo.
+- **Add a second factor** in the account console for that user (`/auth/realms/master/account`, same
+  tunnel) if you want more than the password; the console itself is already tunnel-only.
+- If a user with that name already exists in master (made by hand), the apply fails with 409: rename it
+  in the console or choose another `OWNER_ADMIN_USERNAME`.
+
+**The bootstrap `admin` account.** `KC_ADMIN_PASSWORD` (64 random hex characters from `gen-secrets.sh`)
+creates the user `admin` on first start, and **`keycloak-apply.sh` logs in with it**. This kit never disables
+it automatically. Do not disable, delete or rename it, nor change its password without updating
+`KC_ADMIN_PASSWORD` in `.env`, or every later apply fails. Disabling it is a manual step you may take only
+after you also change `keycloak-apply.sh` to use another admin; until then its strength (generated) and the
+loopback-only port are the protection. Never create accounts named `admin`/`administrator` with a guessable password
+(the Terraform variable refuses the name `admin`).
+
+**What NOT to do**
+
+- Do not publish the console: no Funnel/Cloudflare/Caddy route to `/auth/admin` or the master realm, no
+  `KC_ADMIN_PORT` bound to `0.0.0.0`, no `ports: "28081:8080"` without `127.0.0.1:` (a shell test pins the
+  compose line and the Caddy rule). From outside, `https://<host>/auth/admin/` must answer 404.
+- Do not change realm settings (flows, session lengths, clients, password policy) in the console: the next
+  `keycloak-apply.sh` reverts them. Edit `terraform/keycloak` or `.env`. Managing *users* (disable, reset a
+  passkey, delete an account) is fine.
+- Do not remove or blank `OWNER_ADMIN_*` in `.env` to "log out": the next plan would delete the user
+  (the apply stops until you read the plan and pass `ALLOW_DESTROY=1`). To remove the account on purpose, do exactly that.
+- Do not put the password in a Terraform var file, a commit, a chat or a screenshot; do not run
+  `terraform` by hand with it on the command line.
+- Do not leave the SSH tunnel open on a shared computer.
+
+**Optional hardening of the tailnet side**: make SSH reachable only from Tailscale
+(`ufw allow in on tailscale0 to any port 22` and deny it elsewhere, or use Tailscale SSH), and turn on
+*Brute force detection* for the master realm (Realm settings → Security defenses) in the console; the kit
+manages only the `japan-trip` realm, so master settings are yours.
+
+---
+
+## Smoke test (is the real site working end to end?)
+
+`./scripts/smoke.sh` talks to the **running** site the way a browser does and
+tells you whether it still works. It is read-only: it creates no data and no
+accounts (the Keycloak login probes are short-lived sessions that expire by
+themselves). Exit code 0 = all passed, 1 = at least one FAIL. It runs
+automatically at the end of `update.sh` (a failure makes `update.sh` exit 1 and
+print the problems; nothing is rolled back) and of `deploy.sh` (a failure only
+warns, because on a first deployment the realm and Funnel come afterwards).
+Skip it with `--no-smoke`. After a manual change, run it yourself:
+
+```bash
+./scripts/smoke.sh                                   # on the server, uses .env
+PUBLIC_HOST=legion-server.tailad4a36.ts.net ./scripts/smoke.sh --public-only   # from a laptop, no .env
+```
+
+**What it checks**
+
+| Step | Checks |
+|---|---|
+| 1 API | `/api/health/ready` = 200 `ready` through the local proxy and through the public URL |
+| 2 Login pages | For **every** page in `LOGIN_REDIRECT_PAGES` (read from `frontend/src/auth/keycloak.ts` at run time, so it cannot drift) Keycloak serves the login form; an unregistered redirect (other host, or an unlisted page under the app path) is refused. Catches *Invalid parameter: redirect_uri* before a user does |
+| 3 Realm | issuer is `https://<host>/auth/realms/japan-trip`; `Accept-Language: es` gets the Spanish login text and no header gets English (texts read from the theme `messages_*.properties`); sign-up is open only if `REGISTRATION_ENABLED=true` (it reports which; with `--public-only` and no `.env` it only reports); `/auth/admin/` and `/auth/realms/master` answer 403/404 publicly |
+| 4 Protected API | `/trips`, `/users/me`, `/suggestions`, `/place-info`, `/geocode` answer 401 without a token and with a forged token; `/health` stays public |
+| 5 Headers and CORS | API: HSTS, `nosniff`, a Content-Security-Policy. Pages: HSTS (FAIL), `nosniff` (only a warning: GitHub controls it), a CSP on each login page without `'unsafe-inline'` in `script-src`. Preflight from `FRONTEND_ORIGIN` allowed (exact origin, not `*`), from `https://evil.example` refused |
+| 6 Sign-in (optional) | Needs `SMOKE_USERNAME` and `SMOKE_PASSWORD`: real code + PKCE login, token endpoint CORS, `GET /users/me` and `GET /trips` with the token (200), a refresh-token round trip, logout (the refresh token is dead afterwards) |
+
+**Reading the output.** One line per check, `[ OK ]`, `[WARN]` or `[FAIL]`,
+like `status.sh`. If anything fails the last lines repeat each failure with a
+`fix:` line (for example `./scripts/keycloak-apply.sh`). A skipped step 6 is a
+warning, never a failure. Tokens, the password and codes are never printed and
+never put on a command line (`curl --config` on stdin).
+
+**Create the smoke user (once, to enable step 6).** Use a dedicated account, not
+yours, with an address you can read (a plus address works: `you+smoke@gmail.com`).
+
+1. `./scripts/add-user.sh you+smoke@gmail.com "Smoke Test"`
+2. Open the e-mailed link, choose a long random password, and stop there. Do
+   **not** add a passkey to this account: with a passkey the sign-in would ask for
+   it and the script cannot answer (it fails with *sign-in ... did not reach the app*).
+3. Put it in `.env` (mode 600): `SMOKE_USERNAME=you+smoke@gmail.com` and
+   `SMOKE_PASSWORD=<the password>`. Run `./scripts/smoke.sh`; step 6 should be green.
+
+The first run creates that user's row in the app database (what any first
+sign-in does); it owns no trips. Delete the account in the Keycloak console
+and remove the two lines to switch step 6 off.
+
+**Not verified against the real server by the authors:** that GitHub Pages sends
+`X-Content-Type-Options` (hence only a warning), the exact Keycloak 26 wording
+of the error page for a refused redirect (the script also trusts HTTP 400),
+and the sign-in flow with your real realm (tested against a fake stack only).
+If one of these misfires, the script's FAIL line says which request answered what.
 
 ---
 
@@ -542,27 +673,60 @@ app's **Sign up** button. Read this section before turning it on.
 
 | Risk | Limit |
 |---|---|
-| Strangers use your server and your Gmail quota (~500 mails/day) | every sign-up costs a passkey or a mailed code; the backend's per-user/per-IP/per-address limits on code requests; optional reCAPTCHA (below); a **per-IP sign-up throttle** (10 submissions of the form per 15 minutes per address, [below](#sign-up-throttle)). It is per address: a botnet with many addresses is not stopped, so watch `./scripts/purge-unverified.sh` output and close sign-up if numbers jump |
+| Strangers use your server and your Gmail quota (~500 mails/day) | every sign-up costs a passkey or a mailed code; the backend's per-user/per-IP/per-address limits on code requests (table below; reCAPTCHA is optional); a **per-IP sign-up throttle** (10 submissions of the form per 15 minutes per address, [below](#sign-up-throttle)). It is per address: a botnet with many addresses is not stopped, so watch `./scripts/purge-unverified.sh` output and close sign-up if numbers jump |
 | Someone registers **your** address first ("squatting") | they cannot use the API (no code), and `purge-unverified.sh` deletes never-verified accounts after `PURGE_UNVERIFIED_AFTER_HOURS` (24); the owner can also take the address back through e-mail recovery |
 | Checking whether an address has an account | the sign-up form says "Email already exists." — the same information the sign-in page already gives (keycloak/README.md, "Username enumeration"). Recovery always answers the same |
 | Password guessing | lockouts after 10 failures (Terraform refuses open sign-up with a laxer setting), 12-character minimum |
 | The backend can set passwords | `travelmap-recovery` holds `manage-users`: whoever controls the backend can reset any password. Its secret lives only in `.env` (mode 600) and the backend reaches Keycloak on the internal network; the public URL blocks `/auth/admin` |
 
-**Turning it on**
+**reCAPTCHA is optional, and sign-up is validated without it.** With `RECAPTCHA_SITE_KEY` and
+`RECAPTCHA_SECRET_KEY` empty, `REGISTRATION_ENABLED=true` plans, applies and works: nothing in the
+scripts, the Terraform guards (`require_recaptcha` is `false` and the kit never sets it) or the tests asks
+for a captcha. A shell test (`tests/scripts.test.sh`), a plan test (`terraform/keycloak/tests/guards.tftest.hcl`,
+`production_registration_on_without_recaptcha_plans`) and the `register` phase of `tests/stack-e2e.sh` (no
+captcha widget on the form) pin that. What holds the door instead, exactly:
+
+| Control | Where | Value |
+|---|---|---|
+| No password at sign-up; the account is unusable until a passkey (or a mailed-code password) exists | Keycloak flow `registration-passkey` (`flows.tf`) | always |
+| E-mail proven by a 6-digit code before the API answers | backend: `403 email_not_verified` (`verified-email.ts`) | production default (`REQUIRE_VERIFIED_EMAIL` empty) |
+| Per-address throttle on the sign-up form | Caddy `forward_auth` -> backend `/internal/signup-gate` | 10 submissions / 15 min per address (`SIGNUP_THROTTLE_LIMIT`, `SIGNUP_THROTTLE_WINDOW_MIN`; IPv6 per /64) |
+| Limits on mailing a code | backend rate limits (`middleware/rate-limit.ts`) | sign-in code: 6 per 15 min per user, 20 per hour per IP; e-mail verification: 6 per 15 min per user, 5 per hour per address, 20 per hour per IP; recovery: 3 per hour per address, 10 per hour per IP |
+| Never-verified accounts are deleted | `purge-unverified.sh` via `purge-timer.sh` (hourly) | after 24 h (`PURGE_UNVERIFIED_AFTER_HOURS`), stops above 50 per run |
+| Password guessing | Keycloak brute force detection | lockout after at most 10 failures (the plan refuses a laxer value while sign-up is open); 12-character password policy |
+| Recovery path for people without passkeys | `travelmap-recovery` client (the plan refuses open sign-up without it) | always when sign-up is open |
+
+Honest limit: nothing here stops a botnet with many addresses from creating throw-away accounts (each
+costs a mail from your quota and is purged after a day). reCAPTCHA would add friction against that;
+if the purge output jumps or Gmail's quota is hit, close sign-up (below) or add the keys.
+
+**Turning it on (checklist)**
 
 ```bash
-nano .env                      # REGISTRATION_ENABLED=true
-                               # optional: RECAPTCHA_SITE_KEY / RECAPTCHA_SECRET_KEY
-                               #   (Google reCAPTCHA admin console, domain = PUBLIC_HOST)
-./scripts/keycloak-apply.sh    # plan shows registration_allowed = true
+cd deploy/selfhost
+nano .env                      # REGISTRATION_ENABLED=true   (leave RECAPTCHA_* empty, or set both)
+./scripts/keycloak-apply.sh    # plan shows registration_allowed = true; apply
 ./scripts/deploy.sh            # restarts the backend with the recovery secret
+./scripts/compose.sh restart proxy   # only if you changed SIGNUP_THROTTLE_*: Caddy reads snippets at start
 ./scripts/purge-timer.sh install
-./scripts/purge-unverified.sh  # dry run: lists what the hourly timer would delete
 ```
 
-Terraform refuses the change if brute-force lockouts are above 10 failures or
-the recovery client is disabled. `RECAPTCHA_SECRET_KEY` only reaches Terraform
-through the environment, never a file in the repository.
+Then verify, in this order:
+
+1. `./scripts/status.sh` ends with `All checks passed.`
+2. `./scripts/purge-timer.sh status` shows the timer active; `./scripts/purge-unverified.sh` (dry run) runs
+   without error and lists nothing unexpected.
+3. From mobile data, open the app's **Sign up**: the form asks for the e-mail only, no password, no captcha box.
+4. Sign up with a spare address: passkey prompt, then the 6-digit code mail, then the dashboard. Before entering
+   the code the API must answer `403 email_not_verified` (the app shows the code page).
+5. Throttle sees real addresses (the `SIGNUP_THROTTLE_LIMIT=2` test in the [Go-live checklist](#go-live-checklist)).
+6. `https://<host>/auth/admin/` and `https://<host>/auth/realms/master` still answer 404 from outside.
+7. A week later: `journalctl -u travelmap-purge-unverified.service` shows the timer running and counts that look
+   like your real use.
+
+Terraform refuses the change if brute-force lockouts are above 10 failures or the recovery client is
+disabled. `RECAPTCHA_SECRET_KEY`, when you use it, only reaches Terraform through the environment, never a
+file in the repository.
 
 <a id="sign-up-throttle"></a>
 **Sign-up throttle (per IP).** Keycloak has no limit on its registration form and the stock
@@ -598,7 +762,7 @@ does not recreate it when only the mounted files changed. What to know:
 - **If the backend is down**, sign-up submissions fail with `502` (the form, sign-in and everything else
   keep working). The counters are in memory, so a backend restart forgets them.
 - **Not covered**: many addresses (botnets, IPv6 /64 rotation inside a larger prefix), and abuse of the
-  other Keycloak forms. The mail-sending steps keep their own limits (above). reCAPTCHA is the other layer.
+  other Keycloak forms. The mail-sending steps keep their own limits (above). reCAPTCHA, if you add it, is another layer.
 - Cloudflare Tunnel and `INGRESS=caddy` use the same snippets, so the throttle applies to every hosting mode.
 
 **Purging never-verified accounts.** `purge-unverified.sh` lists Keycloak
@@ -748,6 +912,7 @@ All secrets live only in `.env`. After any change run `./scripts/deploy.sh --no-
 |---|---|
 | `OTP_SECRET` | `./scripts/gen-secrets.sh --rotate OTP_SECRET`, deploy. Pending email codes stop working (users request a new one). |
 | `KC_ADMIN_PASSWORD` | Change it in the admin console (*master* realm → Users → admin → Credentials), then put the same value in `.env` (`keycloak-apply.sh` logs in with it). |
+| `OWNER_ADMIN_PASSWORD` | Reset it in the console (*master* realm → Users → your user → Credentials). `.env` and Terraform state keep only the initial value; see [Admin console](#admin-console). |
 | `APP_DB_PASSWORD` | `./scripts/gen-secrets.sh --rotate APP_DB_PASSWORD`, then `docker exec -it travelmap-postgres psql -U postgres -c "ALTER ROLE travelmap PASSWORD '<new value from .env>'"`, then deploy. |
 | `KC_DB_PASSWORD` | Same with `--rotate KC_DB_PASSWORD` and `ALTER ROLE keycloak`. |
 | `POSTGRES_SUPERUSER_PASSWORD` | `--rotate`, then `ALTER ROLE postgres PASSWORD '...'` (only used for admin tasks). |
@@ -952,18 +1117,20 @@ and delete users and trips (with the Keycloak admin API), and some of them chang
 - [ ] `.env` is mode 600, not in git, and backups (which contain it) are private / encrypted off-site.
 - [ ] Only 127.0.0.1 ports are published (`./scripts/status.sh` "Conflicts" section; `docker ps` shows `127.0.0.1:` for travelmap containers).
 - [ ] `https://<host>/auth/admin/` and `https://<host>/auth/realms/master` answer 404 from outside.
-- [ ] Keycloak admin password is the generated one (64 hex chars) and only used through the SSH tunnel.
+- [ ] Keycloak admin password is the generated one (64 hex chars) and only used through the SSH tunnel; your own console account (`OWNER_ADMIN_*`) works there and `state/` is mode 700 ([Admin console](#admin-console)).
 - [ ] No test users in the realm (production profile; Terraform refuses otherwise). Registration off, or on deliberately with the purge timer installed ([Open sign-up](#open-sign-up)).
 - [ ] `KEYCLOAK_RECOVERY_CLIENT_SECRET` only in `.env`; no `japan-trip-worker` client in the realm.
 - [ ] SSH: key login only (`PasswordAuthentication no`), consider `./scripts/bootstrap.sh --fail2ban`.
 - [ ] Automatic security updates: `./scripts/bootstrap.sh --unattended-upgrades` (if not already handled).
 - [ ] Daily backups + monthly `restore.sh --drill` + an off-site copy.
 - [ ] Uptime monitor on `/api/health/ready`.
+- [ ] `./scripts/smoke.sh` passes (admin and master realm blocked, 401 without token, CORS only for the Pages origin, no wildcard redirect URIs).
 - [ ] `./scripts/update.sh` at least monthly (also updates base images on rebuild).
 
 ## Go-live checklist
 
 - [ ] `./scripts/status.sh` → `All checks passed.`
+- [ ] `./scripts/smoke.sh` → `Smoke test passed` (from a laptop too: `--public-only`); optionally create the smoke user so step 6 signs in for real ([Smoke test](#smoke-test-is-the-real-site-working-end-to-end)).
 - [ ] From mobile data: `https://<host>/api/health/ready` → `{"status":"ready"}`.
 - [ ] GitHub secrets set (4), Pages redeployed, sign-in redirects to `<host>/auth`.
 - [ ] First account works: **Sign up** (passkey, then the emailed 6-digit code) or the `add-user.sh` invite email (the link sets your password; you sign in).

@@ -453,18 +453,39 @@ variable "credential_events_retention_days" {
   }
 }
 
-# I1: owner admin account created via Terraform (never stored in git — keep in local.tfvars or a secrets manager).
-# Omit both to skip creating the admin user resource (useful for CI and demo environments).
-variable "admin_username" {
-  description = "Keycloak owner admin username (goes in local.tfvars, never committed)"
+# OWNER-ADMIN-01: the owner's Keycloak console account (realm master, role admin; see main.tf).
+# Both or neither. Never commit them: the self-host kit passes the password only through
+# TF_VAR_owner_admin_password; for local use keep them in local.tfvars (gitignored).
+variable "owner_admin_username" {
+  description = "Username of the owner's account in the master realm (null = no account). 3-64 chars: lowercase letters, digits, . _ -; not \"admin\" (the bootstrap account)."
   type        = string
-  sensitive   = true
   default     = null
+
+  validation {
+    condition     = var.owner_admin_username == null || (can(regex("^[a-z0-9][a-z0-9._-]{2,63}$", var.owner_admin_username)) && var.owner_admin_username != "admin")
+    error_message = "owner_admin_username must be 3-64 characters (lowercase letters, digits, . _ -), start with a letter or digit, and must not be \"admin\" (that is Keycloak's bootstrap account)."
+  }
 }
 
-variable "admin_password" {
-  description = "Keycloak owner admin password (goes in local.tfvars, never committed)"
+variable "owner_admin_password" {
+  description = "Initial password of the owner's master-realm account (TF_VAR_owner_admin_password). Stored in Terraform state; applied only at creation."
   type        = string
   sensitive   = true
   default     = null
+
+  validation {
+    condition     = var.owner_admin_password == null ? true : length(var.owner_admin_password) >= 14
+    error_message = "owner_admin_password must be at least 14 characters."
+  }
+}
+
+variable "owner_admin_email" {
+  description = "Optional e-mail of the owner's master-realm account (informational; no mail is sent)."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.owner_admin_email == null || can(regex("^[^@[:space:]]+@[^@[:space:]]+$", var.owner_admin_email))
+    error_message = "owner_admin_email must look like an e-mail address."
+  }
 }

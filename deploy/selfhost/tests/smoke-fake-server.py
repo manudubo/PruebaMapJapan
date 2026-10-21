@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Fake stack for scripts.test.sh (smoke.sh): one local HTTP server that plays the
+public API, Keycloak and the GitHub Pages frontend. Never touches the network.
+
+  smoke-fake-server.py PORT_FILE FLAGS_FILE REPO_DIR
+
+Healthy by default. FLAGS_FILE (read on every request) holds one flag per line to
+break one thing at a time: missing_page=<page>, wildcard, issuer_mismatch,
+admin_open, protected_open, no_csp, csp_inline, no_api_hsts, no_pages_hsts, cors_wildcard,
+ready_503, no_spanish, reg_open, no_token_cors, logout_noop.
+Login: user smoke@example.test, password Sup3r-S3cret-PW. Writes its port to PORT_FILE.
+"""
+import base64, hashlib, html, json, os, re, sys, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+PORT_FILE, FLAGS_FILE, REPO = sys.argv[1:4]
+REALM = "japan-trip"
+USER, PASSWORD = "smoke@example.test", "Sup3r-S3cret-PW"
+KEYCLOAK_TS = os.environ.get("FAKE_KEYCLOAK_TS", os.path.join(REPO, "frontend/src/auth/keycloak.ts"))
+MSG = os.path.join(REPO, "keycloak/themes/japan-trip/login/messages")
+BASE_PATH = "/PruebaMapJapan"
+STATE = {"challenge": "", "state": "", "redirect": "", "codes": {}, "refresh": {}, "revoked": set(), "access": set(), "n": 0}
+LOCK = threading.Lock()
+
+
+def flags():
+    try:
+        with open(FLAGS_FILE) as f:
+            return {l.strip() for l in f if l.strip()}
+    except OSError:
+        return set()
+
+
+def prop(lang, key):
+    with open(os.path.join(MSG, f"messages_{lang}.properties"), encoding="utf-8") as f:
+        for line in f:
+            if line.startswith(key + "="):
+                return line.split("=", 1)[1].strip()
+    return ""
+
+
+def pages():
+    m = re.search(r"LOGIN_REDIRECT_PAGES\s*=\s*\[([^\]]*)\]", open(KEYCLOAK_TS).read())
+    return re.findall(r"['\"]([^'\"]+)['\"]", m.group(1))
+
+
+def b64(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):  # quiet
+        pass
+
+    def origin(self):
+        return f"http://127.0.0.1:{self.server.server_port}"
+
+    def send(self, code, body="", ctype="application/json", headers=None):
+        data = body.encode() if isinstance(body, str) else body
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def form_body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return {k: v[0] for k, v in parse_qs(self.rfile.read(n).decode()).items()}
+
+    def api_headers(self, f):
+        h = {"Content-Security-Policy": "default-src 'none'", "X-Content-Type-Options": "nosniff"}
+        if "no_api_hsts" not in f:
+            h["Strict-Transport-Security"] = "max-age=31536000"
+        o = self.headers.get("Origin")
+        if "cors_wildcard" in f:
+            h["Access-Control-Allow-Origin"] = "*"
+        elif o and o == self.origin():
+            h["Access-Control-Allow-Origin"] = o
+        return h
+
+    # ---- routing -----------------------------------------------------------------
+    def do_OPTIONS(self):
+        self.route("OPTIONS")
+
+    def do_GET(self):
+        self.route("GET")
+
+    def do_POST(self):
+        self.route("POST")
+
+    def route(self, method):
+        f, u = flags(), urlparse(self.path)
+        path, q = u.path, {k: v[0] for k, v in parse_qs(u.query).items()}
+        if path.startswith("/api/"):
+            return self.api(method, path[4:], f)
+        if path.startswith("/auth/"):
+            return self.kc(method, path[5:], q, f)
+        if path.startswith(BASE_PATH + "/"):
+            return self.pages(path[len(BASE_PATH) + 1:], f)
+        self.send(404, "Not found", "text/plain")
+
+    def api(self, method, path, f):
+        h = self.api_headers(f)
+        if method == "OPTIONS":
+            h["Access-Control-Allow-Methods"] = "GET, POST"
+            return self.send(204, "", headers=h)
+        if path == "/health":
+            return self.send(200, '{"status":"ok"}', headers=h)
+        if path == "/health/ready":
+            if "ready_503" in f:
+                return self.send(503, '{"status":"db_unreachable"}', headers=h)
+            return self.send(200, '{"status":"ready"}', headers=h)
+        if path in ("/trips", "/users/me", "/suggestions", "/place-info", "/geocode"):
+            auth = self.headers.get("Authorization", "")
+            with LOCK:
+                valid = auth.startswith("Bearer ") and auth[7:] in STATE["access"]
+            if "protected_open" in f and path == "/trips":
+                return self.send(200, '{"data":[]}', headers=h)
+            if not valid:
+                return self.send(401, '{"error":"unauthorized"}', headers=h)
+            return self.send(200, '{"data":[]}', headers=h)
+        self.send(404, "{}", headers=h)
+
+    def login_page(self, f, lang, error=False, step="username"):
+        es = "no_spanish" not in f and lang.lower().startswith("es")
+        title = html.escape(prop("es" if es else "en", "jpSignInTitle"))
+        field = '<input name="username"/>' if step == "username" else '<input name="password" type="password"/>'
+        err = "<p>Invalid username or password.</p>" if error else ""
+        action = html.escape(f"{self.origin()}/auth/realms/{REALM}/login-actions/authenticate?session_code=sc&tab_id=t", quote=True)
+        return (f'<html><body><h1>{title}</h1>{err}<form id="kc-form-login" action="{action}" method="post">'
+                f"{field}</form></body></html>")
+
+    def kc(self, method, path, q, f):
+        realm = f"/realms/{REALM}"
+        if path == "/admin/" or path.startswith("/admin/") or path.startswith("/realms/master"):
+            if "admin_open" in f and path.startswith("/admin/"):
+                return self.send(200, "<html>Keycloak admin console</html>", "text/html")
+            return self.send(404, "Not found", "text/plain")
+        if path == realm + "/.well-known/openid-configuration":
+            iss = f"{self.origin()}/auth{realm}"
+            shown = "https://other.example/auth" + realm if "issuer_mismatch" in f else iss
+            return self.send(200, json.dumps({"issuer": shown, "token_endpoint": iss + "/protocol/openid-connect/token"}))
+        oidc = realm + "/protocol/openid-connect"
+        if path == oidc + "/auth":
+            return self.authorize(q, f)
+        if path == oidc + "/registrations":
+            return self.send(302, "", headers={"Location": f"{self.origin()}/auth{realm}/login-actions/registration"})
+        if path == realm + "/login-actions/registration":
+            if "reg_open" in f:
+                return self.send(200, '<form><input name="email"/></form>', "text/html")
+            return self.send(400, "<html>Registration not allowed</html>", "text/html")
+        if path == realm + "/login-actions/authenticate" and method == "POST":
+            return self.authenticate(f)
+        if path == oidc + "/token" and method == "POST":
+            return self.token(f)
+        if path == oidc + "/logout" and method == "POST":
+            b = self.form_body()
+            with LOCK:
+                if "logout_noop" not in f:
+                    STATE["revoked"].add(b.get("refresh_token"))
+            return self.send(204, "")
+        self.send(404, "Not found", "text/plain")
+
+    def authorize(self, q, f):
+        ru = q.get("redirect_uri", "")
+        ok = ru in {f"{self.origin()}{BASE_PATH}/{p}" for p in pages() if f"missing_page={p}" not in f}
+        if "wildcard" in f and ru.startswith(self.origin()) or "wildcard" in f and ru.startswith("https://evil.example"):
+            ok = True
+        if q.get("client_id") != "japan-trip-frontend" or q.get("code_challenge_method") != "S256" or not q.get("state"):
+            ok = False
+        if not ok:
+            return self.send(400, "<html><h1>We are sorry...</h1><p>Invalid parameter: redirect_uri</p></html>", "text/html")
+        with LOCK:
+            STATE.update(challenge=q.get("code_challenge", ""), state=q.get("state", ""), redirect=ru)
+        self.send(200, self.login_page(f, self.headers.get("Accept-Language", "")), "text/html; charset=utf-8",
+                  {"Set-Cookie": "AUTH_SESSION_ID=abc; Path=/; Secure; HttpOnly"})
+
+    def authenticate(self, f):
+        b = self.form_body()
+        if "username" in b:  # step 1 of the username-first flow
+            if b["username"] != USER:
+                return self.send(200, self.login_page(f, "en", error=True), "text/html")
+            STATE["user_ok"] = True
+            if "password" not in b:
+                return self.send(200, self.login_page(f, "en", step="password"), "text/html")
+        elif not STATE.get("user_ok"):
+            return self.send(200, self.login_page(f, "en", error=True), "text/html")
+        if b["password"] != PASSWORD:
+            return self.send(200, self.login_page(f, "en", error=True, step="password"), "text/html")
+        with LOCK:
+            STATE["n"] += 1
+            code = f"FAKECODE{STATE['n']}"
+            STATE["codes"][code] = (STATE["challenge"], STATE["redirect"])
+            loc = f"{STATE['redirect']}?state={STATE['state']}&session_state=s&code={code}"
+        self.send(302, "", headers={"Location": loc})
+
+    def token(self, f):
+        b = self.form_body()
+        h = {} if "no_token_cors" in f else {"Access-Control-Allow-Origin": self.headers.get("Origin", "")}
+        with LOCK:
+            if b.get("grant_type") == "authorization_code":
+                chal, ru = STATE["codes"].pop(b.get("code", ""), (None, None))
+                good = chal is not None and ru == b.get("redirect_uri") and \
+                    b64(hashlib.sha256(b.get("code_verifier", "").encode()).digest()) == chal
+            elif b.get("grant_type") == "refresh_token":
+                good = b.get("refresh_token") in STATE["refresh"] and b["refresh_token"] not in STATE["revoked"]
+            else:
+                good = False
+            if not good:
+                return self.send(400, '{"error":"invalid_grant"}', headers=h)
+            STATE["n"] += 1
+            at, rt = f"FAKE-ACCESS-TOKEN-{STATE['n']}", f"FAKE-REFRESH-TOKEN-{STATE['n']}"
+            STATE["access"].add(at)
+            STATE["refresh"][rt] = True
+        self.send(200, json.dumps({"access_token": at, "refresh_token": rt, "token_type": "Bearer"}), headers=h)
+
+    def pages(self, page, f):
+        h = {}
+        if "no_pages_hsts" not in f:
+            h["Strict-Transport-Security"] = "max-age=31556952"
+        h["X-Content-Type-Options"] = "nosniff"
+        if page not in pages() and page != "index.html":
+            return self.send(404, "Not found", "text/html", h)
+        csp = "default-src 'none'; script-src 'self' 'sha256-abc'; style-src 'self'"
+        if "csp_inline" in f:
+            csp = "default-src 'none'; script-src 'self' 'unsafe-inline'"
+        meta = "" if "no_csp" in f else f'<meta http-equiv="Content-Security-Policy" content="{html.escape(csp)}">'
+        self.send(200, f"<!doctype html><html><head>{meta}<title>{page}</title></head><body></body></html>", "text/html", h)
+
+
+srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+with open(PORT_FILE, "w") as fh:
+    fh.write(str(srv.server_port))
+srv.serve_forever()

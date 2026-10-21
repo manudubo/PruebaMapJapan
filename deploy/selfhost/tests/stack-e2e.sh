@@ -218,6 +218,9 @@ for phase in "${PHASES[@]}"; do
         check "registration endpoint is open (REGISTRATION_ENABLED=true)" 200 "$(cat "$TMP/register.code")"
         check "form asks for the e-mail" 1 "$(grep -c 'name="email"' "$TMP/register.html")"
         check "form asks for no password (passkey is enrolled right after)" 0 "$(grep -c 'type="password"' "$TMP/register.html")"
+        if [ -z "${RECAPTCHA_SITE_KEY:-}" ]; then
+          check "no reCAPTCHA widget on the form (sign-up is validated without it)" 0 "$(grep -ci 'g-recaptcha\|recaptcha/api' "$TMP/register.html")"
+        fi
         check "KEYCLOAK_RECOVERY_CLIENT_SECRET was written by keycloak-apply.sh" true \
           "$([ -n "${KEYCLOAK_RECOVERY_CLIENT_SECRET:-}" ] && [ "${KEYCLOAK_RECOVERY_CLIENT_SECRET:-}" != CHANGE_ME_SECRET ] && echo true || echo false)"
       else
