@@ -237,3 +237,53 @@ the browser is offline. Unverified: real Tailscale, real Chrome LNA prompt.
 * Not verifiable here: real Tailscale/LNA prompt, real iOS Safari (ITP, bfcache), password-change
   "sign out other devices", Funnel/TLS differences (cookies were `SameSite` as served on plain
   http://localhost).
+
+## 8. Why "Checking your session" appears, and what is done about it
+
+Owner question: *why does "Comprobando la sesión" appear on many actions, is it necessary?*
+
+**Why a check exists on every page.** The app is multi-page: each action that changes page (a city,
+My Trips, Home, a trip card, Profile, the editor) is a new document, and a new document starts with an
+empty JavaScript heap. keycloak-js keeps the access and refresh tokens only in memory, and the audit
+(`docs/audits/mobile-session-passkey-2026-10-19.md`) forbids moving them to `localStorage` or
+`sessionStorage` (any script on the origin, an extension or an XSS could read a long-lived token
+there). So a new document has no token and must ask Keycloak whether the browser still has an SSO
+session:
+
+1. the hidden `check-sso` iframe (`silent-check-sso.html`), one request to Keycloak's authorize
+   endpoint with `prompt=none` that answers with a code if its cookie is visible, then one POST to the
+   token endpoint to exchange it; or
+2. in browsers that block third-party cookies and storage (Safari/ITP, Brave, Firefox strict, private
+   windows in Chromium) the iframe cannot see the cookie, so the load-time recovery (G7) makes the whole
+   document navigate to Keycloak with `prompt=none` (top-level, where its cookie is visible) and back:
+   two extra navigations per document, plus the token POST.
+
+Nothing in the client can skip that step without a token it is not allowed to store, so the check is
+necessary; what is not necessary is telling the user about it every time.
+
+**Where the notice shows.** `grep showAuthPending frontend/src`: only the dashboard (`dashboard.ts`)
+and the owner view of a trip (`tripDetail.ts`). The profile page and the editor draw their static shell
+and decide when Keycloak answers; the landing never waits (its hero is static). The search box paints
+"Checking sign-in..." only when someone searches on an account page while the first check is still
+running. The navbar draws its buttons when the answer arrives.
+
+**What changed.**
+
+| Mitigation | Rule | Where |
+|---|---|---|
+| Show the notice only for a slow check | `showAuthPending()` arms a timer of `AUTH_PENDING_DELAY_MS` (700 ms) and draws the line only if the status is still `pending` when it fires; the answer, the unavailable state or an anonymous result cancel it. A check that answers before 700 ms shows nothing. The bound for "Keycloak is not answering" is unchanged (`AUTH_INIT_TIMEOUT_MS`, 4 s). | `authStatusUI.ts` |
+| Shell and non-personal content at once | Static HTML (header, title, trip skeleton on the trip page) was already visible; the dashboard now also draws the empty trip-card placeholders when the session hint is fresh. | `dashboard.ts` |
+| The hint is a rendering hint only | `travelmap.auth.hint` (a timestamp, at most 10 h old) never authenticates anything: with it the page draws placeholders (no data, no `/users/me`, no `/trips`, no "New trip" button, no name); the data requests start only after Keycloak answered `authenticated`. A signed-out answer removes the placeholders and shows the sign-in prompt. | `dashboard.ts`, tests below |
+| One check per document | The navbar, the page, the search box, `login()`, `register()` and `retryAuth()` all join the one attempt (`initKeycloak` is idempotent). A tab becoming visible or `online` only refreshes a token that is about to expire. | `keycloak.ts`, `auth-single-check.test.ts` |
+| Back/forward cache | There is no `unload` handler. The cross-tab `BroadcastChannel` is closed on `pagehide` and reopened on a restoring `pageshow` (an open channel is one of the reasons Chromium lists for not restoring a page, and a page that is not restored reloads and redoes the check). A restore re-validates with one token refresh, never a new iframe check. Whether a given browser restores the page still depends on it (server `Cache-Control: no-store` would block it; GitHub Pages does not send it). | `crossTab.ts`, `keycloak.ts` |
+
+**Timings (mocked IdP, Chromium, `tests/e2e/session-checking-notice.spec.ts`).** The fake IdP answers
+the authorize request after `authLatencyMs`. At 150 ms the notice never entered the DOM (before: it
+was inserted on every load). At 2000 ms it appeared after the 700 ms threshold, stayed until the answer
+and was gone when the page had signed in; a returning browser with the hint saw the placeholders from
+first paint and made no API request before the answer. Real-network figures (Keycloak behind the
+Tailscale funnel, Safari/ITP redirects) were not measured: a real device is needed.
+
+**What this does not remove.** In a browser that needs the top-level `prompt=none` round trip every
+page still pays two extra navigations; only moving the session out of per-document memory removes
+that cost (`SESSION-ARCHITECTURE-DECISION.md`).
