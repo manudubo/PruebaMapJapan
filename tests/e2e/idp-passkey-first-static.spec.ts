@@ -99,7 +99,7 @@ test.describe('passkey-first: templates', () => {
     ]);
     expect(wanted.size).toBeGreaterThan(12);
     // ids that other themes' pages provide only when their form is on the page
-    const fromOtherPages = new Set(['register', 'attestationObject']);
+    const fromOtherPages = new Set(['register', 'attestationObject', 'jp-passkey-error']); // the last is on webauthn-error.ftl
     for (const id of wanted) {
       if (fromOtherPages.has(id)) continue;
       expect(everything, `id "${id}" used by passkey-first.js`).toMatch(new RegExp(`id="${id}"`));
