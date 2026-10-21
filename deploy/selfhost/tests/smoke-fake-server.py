@@ -8,6 +8,10 @@ Healthy by default. FLAGS_FILE (read on every request) holds one flag per line t
 break one thing at a time: missing_page=<page>, wildcard, issuer_mismatch,
 admin_open, protected_open, no_csp, csp_inline, no_api_hsts, no_pages_hsts, cors_wildcard,
 ready_503, no_spanish, reg_open, no_token_cors, logout_noop.
+Admin gate (KC_ADMIN_VIA_TAILSCALE=true): kc_gated = a healthy gated proxy (requests that look like the
+local proxy, i.e. carry X-Forwarded-Proto, get the admin paths with Tailscale-User-Login: owner@example.test,
+everything else 404); faults: spoof_accepted (a forged header works from the "public" side),
+gate_denies_owner (the owner header is refused on the local proxy). admin_open also covers it.
 Login: user smoke@example.test, password Sup3r-S3cret-PW. Writes its port to PORT_FILE.
 """
 import base64, hashlib, html, json, os, re, sys, threading
@@ -139,6 +143,10 @@ class H(BaseHTTPRequestHandler):
     def kc(self, method, path, q, f):
         realm = f"/realms/{REALM}"
         if path == "/admin/" or path.startswith("/admin/") or path.startswith("/realms/master"):
+            owner = self.headers.get("Tailscale-User-Login") == "owner@example.test"
+            local = self.headers.get("X-Forwarded-Proto") is not None
+            if owner and (("kc_gated" in f and local and "gate_denies_owner" not in f) or "spoof_accepted" in f):
+                return self.send(200, "<html>Keycloak admin console</html>", "text/html")
             if "admin_open" in f and path.startswith("/admin/"):
                 return self.send(200, "<html>Keycloak admin console</html>", "text/html")
             return self.send(404, "Not found", "text/plain")

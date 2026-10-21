@@ -12,6 +12,11 @@
 # 3 realm sanity (issuer, language, sign-up,   SMOKE_PASSWORD, API calls, refresh, logout
 #   admin/master not public)                 (step 6 is skipped, not failed, when unset)
 #
+# KC_ADMIN_VIA_TAILSCALE=true (OWNER-ADMIN-02) changes the admin/master check of step 3: on the
+# server it probes the LOCAL proxy (no header = 404, owner header = served); with --public-only
+# it needs KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=<login> in the environment and
+# must run from OUTSIDE the tailnet: no header = 404 and a forged header = 404.
+#
 # Creates nothing except short-lived Keycloak login sessions; step 6 signs in as
 # the dedicated smoke user (docs/SELF-HOSTING.md "Smoke test"). Never prints
 # tokens, passwords or codes, and never puts them on a command line.
@@ -26,7 +31,7 @@ PUBLIC_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --public-only) PUBLIC_ONLY=1; shift ;;
-    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
 done
@@ -239,16 +244,55 @@ case "$reg:$want" in
   *) bad "REGISTRATION_ENABLED='$want' must be true or false" "fix .env" ;;
 esac
 
-blocked=()
-for path in "/auth/admin/" "/auth/admin/master/console/" "/auth/realms/master"; do
-  fetch "$PUBLIC_BASE$path"
-  case "$R_CODE" in
-    403|404) ;;
-    *) blocked+=("$path=$R_CODE") ;;
-  esac
-done
-if [ "${#blocked[@]}" -eq 0 ]; then good "admin console and master realm are not public (403/404)"
-else bad "reachable on the public URL (expected 403/404): ${blocked[*]}" "the proxy must block them (deploy/selfhost/caddy/snippets.caddy): ./scripts/deploy.sh --no-build, then check the Funnel/tunnel points at the proxy port only"; fi
+# Admin console and master realm (OWNER-ADMIN-02). OFF (default): 403/404 for everyone.
+# ON (KC_ADMIN_VIA_TAILSCALE=true): reachable only with the owner's Tailscale-User-Login header,
+# which `tailscale serve` adds for tailnet users and Funnel traffic must never carry.
+ADMIN_PATHS=("/auth/admin/" "/auth/admin/master/console/" "/auth/realms/master")
+admin_via="${KC_ADMIN_VIA_TAILSCALE:-false}"; owner_login="${KC_ADMIN_TAILSCALE_LOGIN:-}"; owner_login="${owner_login%%,*}"
+case "$admin_via" in true|false|'') ;; *) bad "KC_ADMIN_VIA_TAILSCALE='$admin_via' must be true or false" "fix .env"; admin_via=false ;; esac
+if [ "$admin_via" = true ] && ! valid_ts_login "$owner_login"; then
+  bad "KC_ADMIN_VIA_TAILSCALE=true needs a valid KC_ADMIN_TAILSCALE_LOGIN (got '${KC_ADMIN_TAILSCALE_LOGIN:-}')" "set it in .env (or in the environment for --public-only)"
+  admin_via=false
+fi
+if [ "$admin_via" != true ]; then
+  blocked=()
+  for path in "${ADMIN_PATHS[@]}"; do
+    fetch "$PUBLIC_BASE$path"
+    case "$R_CODE" in
+      403|404) ;;
+      *) blocked+=("$path=$R_CODE") ;;
+    esac
+  done
+  if [ "${#blocked[@]}" -eq 0 ]; then good "admin console and master realm are not public (403/404)"
+  else bad "reachable on the public URL (expected 403/404): ${blocked[*]}" "the proxy must block them (deploy/selfhost/caddy/snippets.caddy): ./scripts/deploy.sh --no-build, then check the Funnel/tunnel points at the proxy port only"; fi
+  if [ "$PUBLIC_ONLY" = 1 ]; then
+    say "  (if you turned on KC_ADMIN_VIA_TAILSCALE, also pass KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=<login> to test header spoofing)"
+  fi
+elif [ "$PUBLIC_ONLY" = 1 ]; then
+  # Run this from OUTSIDE the tailnet (phone on mobile data, Tailscale off): from a tailnet device the
+  # public name can legitimately arrive with an identity, and the first probe would then be 200.
+  leaks=()
+  for path in "${ADMIN_PATHS[@]}"; do
+    fetch "$PUBLIC_BASE$path";                                          [ "$R_CODE" = 403 ] || [ "$R_CODE" = 404 ] || leaks+=("$path without header=$R_CODE")
+    fetch "$PUBLIC_BASE$path" -H "Tailscale-User-Login: $owner_login";  [ "$R_CODE" = 403 ] || [ "$R_CODE" = 404 ] || leaks+=("$path with FORGED header=$R_CODE")
+  done
+  if [ "${#leaks[@]}" -eq 0 ]; then good "admin console and master realm: 404 on the public URL without the header AND with a forged Tailscale-User-Login (run from outside the tailnet)"
+  else bad "admin console reachable from the public URL: ${leaks[*]}" "if you ran this from a tailnet device or the server itself, repeat from OUTSIDE the tailnet (phone on mobile data, Tailscale off). If it still fails the identity header can be forged: set KC_ADMIN_VIA_TAILSCALE=false, ./scripts/deploy.sh and report it"; fi
+else
+  # On the server a request to the public name goes through the tailnet and may legitimately carry an
+  # identity, so the header-required behaviour is checked on the local proxy, where Funnel is not involved.
+  say "  KC_ADMIN_VIA_TAILSCALE=true: checking the LOCAL proxy $(local_proxy_url) (the public name is not a valid probe from the server)"
+  gate=()
+  for path in "${ADMIN_PATHS[@]}"; do
+    fetch "$(local_proxy_url)$path" -H "Host: $API_HOST" -H 'X-Forwarded-Proto: https'
+    case "$R_CODE" in 403|404) ;; *) gate+=("$path without header=$R_CODE (expected 404)") ;; esac
+    fetch "$(local_proxy_url)$path" -H "Host: $API_HOST" -H 'X-Forwarded-Proto: https' -H "Tailscale-User-Login: $owner_login"
+    case "$R_CODE" in 200|301|302|303) ;; *) gate+=("$path with the owner header=$R_CODE (expected 200 or a redirect)") ;; esac
+  done
+  if [ "${#gate[@]}" -eq 0 ]; then good "admin console and master realm on the local proxy: 404 without Tailscale-User-Login, served with the owner's"
+  else bad "admin gate on the local proxy: ${gate[*]}" "./scripts/deploy.sh --no-build (Caddy reads the generated gate only at start); check KC_ADMIN_TAILSCALE_LOGIN in .env"; fi
+  note "the PUBLIC side is not proven here. From OUTSIDE the tailnet (phone on mobile data, Tailscale off, or any other network) run: KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=$owner_login PUBLIC_HOST=$PUBLIC_HOST ./scripts/smoke.sh --public-only"
+fi
 
 # ---- 4. Protected API ----------------------------------------------------------
 step "4. Protected API paths"
