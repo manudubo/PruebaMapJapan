@@ -27,7 +27,7 @@ import { mockSessionIdp, type SessionIdp } from './fixtures/mockSessionIdp';
  * docs/design/TEST-FIDELITY.md.
  */
 
-const REGISTERED = ['dashboard.html', 'profile.html', 'index.html'].map((p) => `/PruebaMapJapan/${p}`);
+const REGISTERED = ['dashboard.html', 'profile.html', 'index.html', 'trip.html', 'trip-edit.html'].map((p) => `/PruebaMapJapan/${p}`);
 const HINT_KEY = 'travelmap.auth.hint';
 
 const isAuthorizeNavigation = (r: Request) =>
