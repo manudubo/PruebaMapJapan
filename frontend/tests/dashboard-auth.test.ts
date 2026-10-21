@@ -3,6 +3,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
+import { AUTH_PENDING_DELAY_MS } from '@/auth/authStatusUI';
+import { AUTH_INIT_TIMEOUT_MS } from '@/auth/keycloak';
 
 const h = vi.hoisted(() => ({
   nextInit: [] as Array<() => Promise<boolean>>,
@@ -87,9 +89,12 @@ afterEach(() => {
 describe('dashboard with Keycloak unreachable', () => {
   it('shows a bounded "checking" status, then an error state distinct from the sign-in prompt', async () => {
     await loadDashboard();
+    // A check that is still running after the short delay says so (a fast one says nothing).
+    expect(document.getElementById('auth-pending')).toBeNull();
+    await vi.advanceTimersByTimeAsync(AUTH_PENDING_DELAY_MS);
     expect(document.getElementById('auth-pending')?.getAttribute('role')).toBe('status');
 
-    await vi.advanceTimersByTimeAsync(3999);
+    await vi.advanceTimersByTimeAsync(AUTH_INIT_TIMEOUT_MS - AUTH_PENDING_DELAY_MS - 1);
     expect(document.getElementById('auth-unavailable')).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
 

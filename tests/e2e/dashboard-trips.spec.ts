@@ -98,7 +98,7 @@ test.describe('states around loading', () => {
     await open(page, []);
     await expect(page.locator('#trips-grid')).toContainText("You don't have any trips saved yet.");
     await expect(page.locator('#trips-grid .trip-card')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'See the demo' })).toHaveAttribute('href', 'index.html#demo');
+    await expect(page.getByRole('link', { name: 'See the demo' })).toHaveAttribute('href', 'index.html?home#demo');
     await page.getByRole('button', { name: 'Create your first trip' }).click();
     await expect(page.locator('#create-trip-overlay')).toBeVisible();
   });
