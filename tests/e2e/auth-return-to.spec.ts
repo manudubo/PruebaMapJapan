@@ -46,6 +46,25 @@ test.describe('@qa-noauth sign-in returns to the page it started from', () => {
     await expect(page.locator('#te-workspace')).toBeVisible();
   });
 
+  test('trip.html?tripId=N (owner view): Sign in comes back to the trip, not to "No trip specified"', async ({ page }) => {
+    const trip = { ...mockTrip, id: 42 };
+    await mockApi(page, { trip, trips: [trip] });
+    await mockKeycloakLoggedOut(page);
+
+    await page.goto('trip.html?tripId=42');
+    const authorize = page.waitForRequest(isAuthorizeNavigation);
+    await page.locator('#trip-login-btn').click();
+    const authorizeUrl = new URL((await authorize).url());
+    const redirectUri = new URL(authorizeUrl.searchParams.get('redirect_uri')!);
+    expect(redirectUri.search).toBe('');
+    expect(REGISTERED).toContain(redirectUri.pathname);
+
+    await completeMockLogin(page, authorizeUrl);
+    await expect(page).toHaveURL(/\/PruebaMapJapan\/trip\.html\?tripId=42/);
+    await expect(page.locator('#main-content')).not.toContainText('No trip specified');
+    await expect(page.locator('#trip-card, #trip-title, h1').first()).toBeVisible();
+  });
+
   test('a registered page is sent as is (no detour, nothing to restore)', async ({ page }) => {
     await mockApi(page, { trips: [] });
     await mockKeycloakLoggedOut(page);
