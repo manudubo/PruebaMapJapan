@@ -21,7 +21,8 @@ The kit lives in `deploy/selfhost/`:
 | `scripts/add-user.sh` | Create an account and email the person a link to choose a password |
 | `scripts/purge-unverified.sh`, `purge-timer.sh` | Open sign-up only: delete never-verified accounts (dry run by default), hourly timer |
 | `scripts/funnel.sh` | Publish the server with Tailscale Funnel (port 443 only) |
-| `scripts/status.sh` | One-screen health report |
+| `scripts/status.sh` | One-screen health report (containers, disk, backups) |
+| `scripts/smoke.sh` | Read-only end-to-end check of the live site: API, login redirect pages, realm, headers, CORS, optional real sign-in |
 | `scripts/backup.sh`, `restore.sh`, `backup-timer.sh` | Backups, restore, restore drill, daily timer |
 | `scripts/update.sh` | Backup, pull new code, redeploy |
 | `scripts/gen-secrets.sh` | Fill/rotate random secrets in `.env` |
@@ -440,12 +441,15 @@ migrated. (`/api/health` only proves the backend process answers.)
 | Logs (one JSON object per line) | `./scripts/compose.sh logs -f --tail=100 backend` (or `keycloak`, `proxy`, `postgres`) |
 | Restart one service | `./scripts/compose.sh restart backend` |
 | Stop everything (data kept) | `./scripts/compose.sh down` (start again: `./scripts/deploy.sh --no-build`) |
+| Check the live site end to end (also runs at the end of `update.sh`) | `./scripts/smoke.sh` (from a laptop: `PUBLIC_HOST=<host> ./scripts/smoke.sh --public-only`) |
 | Update to the latest code | `./scripts/update.sh` |
 | Take Funnel offline | `./scripts/funnel.sh disable` |
 
 **Updating** (`update.sh`): backup → `git pull --ff-only` → `deploy.sh` (build,
 pre-flight, migrate, restart only what changed) → shows pending Keycloak
-changes; apply them with `./scripts/keycloak-apply.sh`. To roll back the code:
+changes, then runs `./scripts/smoke.sh` and exits 1 with a FAIL summary if the live
+site is broken (it never rolls back by itself). Apply pending Keycloak changes with
+`./scripts/keycloak-apply.sh` and re-run the smoke test. To roll back the code:
 `git checkout <previous-commit> && ./scripts/deploy.sh`. Database migrations
 only go forward; if an update damaged data, restore the backup it took.
 
@@ -533,6 +537,61 @@ loopback-only port are the protection. Never create accounts named `admin`/`admi
 (`ufw allow in on tailscale0 to any port 22` and deny it elsewhere, or use Tailscale SSH), and turn on
 *Brute force detection* for the master realm (Realm settings → Security defenses) in the console; the kit
 manages only the `japan-trip` realm, so master settings are yours.
+
+---
+
+## Smoke test (is the real site working end to end?)
+
+`./scripts/smoke.sh` talks to the **running** site the way a browser does and
+tells you whether it still works. It is read-only: it creates no data and no
+accounts (the Keycloak login probes are short-lived sessions that expire by
+themselves). Exit code 0 = all passed, 1 = at least one FAIL. It runs
+automatically at the end of `update.sh` (a failure makes `update.sh` exit 1 and
+print the problems; nothing is rolled back) and of `deploy.sh` (a failure only
+warns, because on a first deployment the realm and Funnel come afterwards).
+Skip it with `--no-smoke`. After a manual change, run it yourself:
+
+```bash
+./scripts/smoke.sh                                   # on the server, uses .env
+PUBLIC_HOST=legion-server.tailad4a36.ts.net ./scripts/smoke.sh --public-only   # from a laptop, no .env
+```
+
+**What it checks**
+
+| Step | Checks |
+|---|---|
+| 1 API | `/api/health/ready` = 200 `ready` through the local proxy and through the public URL |
+| 2 Login pages | For **every** page in `LOGIN_REDIRECT_PAGES` (read from `frontend/src/auth/keycloak.ts` at run time, so it cannot drift) Keycloak serves the login form; an unregistered redirect (other host, or an unlisted page under the app path) is refused. Catches *Invalid parameter: redirect_uri* before a user does |
+| 3 Realm | issuer is `https://<host>/auth/realms/japan-trip`; `Accept-Language: es` gets the Spanish login text and no header gets English (texts read from the theme `messages_*.properties`); sign-up is open only if `REGISTRATION_ENABLED=true` (it reports which; with `--public-only` and no `.env` it only reports); `/auth/admin/` and `/auth/realms/master` answer 403/404 publicly |
+| 4 Protected API | `/trips`, `/users/me`, `/suggestions`, `/place-info`, `/geocode` answer 401 without a token and with a forged token; `/health` stays public |
+| 5 Headers and CORS | API: HSTS, `nosniff`, a Content-Security-Policy. Pages: HSTS (FAIL), `nosniff` (only a warning: GitHub controls it), a CSP on each login page without `'unsafe-inline'` in `script-src`. Preflight from `FRONTEND_ORIGIN` allowed (exact origin, not `*`), from `https://evil.example` refused |
+| 6 Sign-in (optional) | Needs `SMOKE_USERNAME` and `SMOKE_PASSWORD`: real code + PKCE login, token endpoint CORS, `GET /users/me` and `GET /trips` with the token (200), a refresh-token round trip, logout (the refresh token is dead afterwards) |
+
+**Reading the output.** One line per check, `[ OK ]`, `[WARN]` or `[FAIL]`,
+like `status.sh`. If anything fails the last lines repeat each failure with a
+`fix:` line (for example `./scripts/keycloak-apply.sh`). A skipped step 6 is a
+warning, never a failure. Tokens, the password and codes are never printed and
+never put on a command line (`curl --config` on stdin).
+
+**Create the smoke user (once, to enable step 6).** Use a dedicated account, not
+yours, with an address you can read (a plus address works: `you+smoke@gmail.com`).
+
+1. `./scripts/add-user.sh you+smoke@gmail.com "Smoke Test"`
+2. Open the e-mailed link, choose a long random password, and stop there. Do
+   **not** add a passkey to this account: with a passkey the sign-in would ask for
+   it and the script cannot answer (it fails with *sign-in ... did not reach the app*).
+3. Put it in `.env` (mode 600): `SMOKE_USERNAME=you+smoke@gmail.com` and
+   `SMOKE_PASSWORD=<the password>`. Run `./scripts/smoke.sh`; step 6 should be green.
+
+The first run creates that user's row in the app database (what any first
+sign-in does); it owns no trips. Delete the account in the Keycloak console
+and remove the two lines to switch step 6 off.
+
+**Not verified against the real server by the authors:** that GitHub Pages sends
+`X-Content-Type-Options` (hence only a warning), the exact Keycloak 26 wording
+of the error page for a refused redirect (the script also trusts HTTP 400),
+and the sign-in flow with your real realm (tested against a fake stack only).
+If one of these misfires, the script's FAIL line says which request answered what.
 
 ---
 
@@ -1027,11 +1086,13 @@ Caddy → backend = 1.
 - [ ] Automatic security updates: `./scripts/bootstrap.sh --unattended-upgrades` (if not already handled).
 - [ ] Daily backups + monthly `restore.sh --drill` + an off-site copy.
 - [ ] Uptime monitor on `/api/health/ready`.
+- [ ] `./scripts/smoke.sh` passes (admin and master realm blocked, 401 without token, CORS only for the Pages origin, no wildcard redirect URIs).
 - [ ] `./scripts/update.sh` at least monthly (also updates base images on rebuild).
 
 ## Go-live checklist
 
 - [ ] `./scripts/status.sh` → `All checks passed.`
+- [ ] `./scripts/smoke.sh` → `Smoke test passed` (from a laptop too: `--public-only`); optionally create the smoke user so step 6 signs in for real ([Smoke test](#smoke-test-is-the-real-site-working-end-to-end)).
 - [ ] From mobile data: `https://<host>/api/health/ready` → `{"status":"ready"}`.
 - [ ] GitHub secrets set (4), Pages redeployed, sign-in redirects to `<host>/auth`.
 - [ ] First account works: **Sign up** (passkey, then the emailed 6-digit code) or the `add-user.sh` invite email (the link sets your password; you sign in).
