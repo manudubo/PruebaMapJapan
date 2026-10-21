@@ -20,6 +20,12 @@ class FakeBroadcastChannel {
   }
   addEventListener(_t: string, l: (e: MessageEvent) => void): void { this.listeners.add(l); }
   removeEventListener(_t: string, l: (e: MessageEvent) => void): void { this.listeners.delete(l); }
+  closed = false;
+  close(): void {
+    this.closed = true;
+    this.listeners.clear();
+    FakeBroadcastChannel.all = FakeBroadcastChannel.all.filter((c) => c !== this);
+  }
 }
 
 beforeEach(() => {
@@ -43,6 +49,48 @@ describe('BroadcastChannel transport', () => {
     a.post('logout');
     expect(onB).toHaveBeenCalledWith('logout');
     expect(onA).not.toHaveBeenCalled();
+  });
+
+  describe('back/forward cache: no open channel while the page is hidden for navigation', () => {
+    // Capture this instance's own lifecycle handlers (earlier tests leave theirs on window).
+    let signals: ReturnType<typeof createAuthSignals>;
+    let pagehide: () => void;
+    let pageshow: (persisted: boolean) => void;
+    beforeEach(() => {
+      const add = vi.spyOn(window, 'addEventListener');
+      signals = createAuthSignals();
+      const handler = (type: string): ((e: never) => void) =>
+        add.mock.calls.find((c) => c[0] === type)![1] as (e: never) => void;
+      const hide = handler('pagehide');
+      const show = handler('pageshow');
+      pagehide = () => hide(new Event('pagehide') as never);
+      pageshow = (persisted) => show({ persisted } as never);
+      add.mockRestore();
+    });
+
+    it('closes the channel on pagehide and reopens it when the cache restores the page', () => {
+      const onA = vi.fn();
+      signals.subscribe(onA);
+      expect(FakeBroadcastChannel.all).toHaveLength(1);
+
+      pagehide();
+      expect(FakeBroadcastChannel.all).toHaveLength(0); // nothing open that could keep the page out of the cache
+
+      pageshow(false); // a normal show (not from the cache) does not reopen
+      expect(FakeBroadcastChannel.all).toHaveLength(0);
+
+      pageshow(true);
+      expect(FakeBroadcastChannel.all).toHaveLength(1);
+      new FakeBroadcastChannel(AUTH_CHANNEL).postMessage({ signal: 'logout' });
+      expect(onA).toHaveBeenCalledWith('logout'); // subscribers survive the round trip
+    });
+
+    it('posting while closed reopens the channel instead of throwing', () => {
+      const spy = vi.spyOn(FakeBroadcastChannel.prototype, 'postMessage');
+      pagehide();
+      expect(() => signals.post('login')).not.toThrow();
+      expect(spy).toHaveBeenCalledWith({ signal: 'login' });
+    });
   });
 
   it('uses the app channel and carries only the signal word', () => {
