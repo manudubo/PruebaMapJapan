@@ -14,7 +14,9 @@ test.describe('Access', () => {
     await page.goto('trip-edit.html?tripId=1');
     await page.waitForURL(/\/protocol\/openid-connect\/auth\?/);
     const redirectUri = new URL(new URL(page.url()).searchParams.get('redirect_uri')!);
-    expect(redirectUri.pathname).toBe('/PruebaMapJapan/dashboard.html');
+    // trip-edit.html is itself a registered redirect page now (LOGIN_REDIRECT_PAGES, terraform redirect_pages).
+    expect(redirectUri.pathname).toBe('/PruebaMapJapan/trip-edit.html');
+    expect(redirectUri.search, 'redirect_uri must not carry a query string').toBe('');
   });
 
   test('a signed-in user with neither tripId nor ?new=1 goes to the dashboard', async ({ page }) => {
@@ -51,8 +53,8 @@ test.describe('The journey: create -> cities -> days -> places -> preview -> sha
 
     // 2. Cities: empty state, then two stops with a dashed route between them
     await expect(page.locator('#destinations-empty')).toBeVisible();
-    await addCity(page, 'Tokyo');
-    await addCity(page, 'Kyoto');
+    await addCity(page, 'Tokyo', 0, { start: '2026-02-22', end: '2026-02-24' });
+    await addCity(page, 'Kyoto', 0, { start: '2026-02-24', end: '2026-02-26' });
     await expect(page.locator('#destinations-list > li')).toHaveCount(2);
     await expect(page.locator('#destinations-list .te-dest-name')).toHaveText(['Tokyo', 'Kyoto']);
     await expect(page.locator('#map .numbered-marker')).toHaveCount(2);

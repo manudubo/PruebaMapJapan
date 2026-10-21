@@ -1067,28 +1067,29 @@ function init(): void {
     return;
   }
 
-  if (!loc.tripId) {
-    showError({ title: 'No trip specified', message: 'No trip specified. Check the URL.', retryable: false });
-    return;
-  }
-
   // Owner view needs auth. Bounded: 'unavailable' after a few seconds at most, and a late
-  // answer (or Retry) still lands here exactly once.
+  // answer (or Retry) still lands here exactly once. A login callback lands on this registered
+  // page WITHOUT its query and auth restores it in place (history.replaceState, no reload)
+  // before answering, so the trip is read from the address when the answer arrives.
   mode = 'owner';
   showAuthPending();
   let started = false;
+  const noTrip = () => showError({ title: 'No trip specified', message: 'No trip specified. Check the URL.', retryable: false });
   watchAuth({
     authenticated: () => {
       hideAuthPending();
       clearAuthUnavailableState();
       if (started) return;
       started = true;
+      ref = { tripId: parseTripLocation(window.location.search).tripId, slug: undefined };
+      if (!ref.tripId) return noTrip();
       void loadTrip();
     },
     anonymous: () => {
       hideAuthPending();
       clearAuthUnavailableState();
       if (started) return;
+      if (!parseTripLocation(window.location.search).tripId) return noTrip();
       showError(
         { title: 'Sign in to see this trip', message: "You don't have access to this trip. Ask the owner for the public link.", retryable: false },
         { signedOut: true },

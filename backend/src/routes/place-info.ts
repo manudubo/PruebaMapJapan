@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
+import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { requireVerifiedEmail } from '../middleware/verified-email';
 import { log } from '../observability/logger';
 import type { ContextVariables, Env } from '../types';
 
@@ -24,6 +26,11 @@ export interface PlaceInfo {
 const WIKIPEDIA_SUMMARY_BASE = 'https://en.wikipedia.org/api/rest_v1/page/summary';
 const WIKIPEDIA_SEARCH_BASE = 'https://en.wikipedia.org/w/api.php';
 const UPSTREAM_TIMEOUT_MS = 5000;
+const UPSTREAM_HEADERS = {
+  Accept: 'application/json',
+  // Wikimedia asks API clients to identify themselves.
+  'User-Agent': 'TravelMap-PruebaMapJapan/1.0 (https://github.com/manudubo/PruebaMapJapan)',
+};
 
 interface WikiSummaryResponse {
   title?: string;
@@ -47,7 +54,7 @@ async function fetchSummaryByTitle(name: string): Promise<PlaceInfo | null> {
   const url = `${WIKIPEDIA_SUMMARY_BASE}/${encodeURIComponent(name)}`;
   try {
     const res = await fetch(url, {
-      headers: { Accept: 'application/json' },
+      headers: UPSTREAM_HEADERS,
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       redirect: 'follow',
     });
@@ -78,7 +85,7 @@ async function fetchSummaryViaSearch(name: string): Promise<PlaceInfo | null> {
 
   try {
     const res = await fetch(searchUrl.href, {
-      headers: { Accept: 'application/json' },
+      headers: UPSTREAM_HEADERS,
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       redirect: 'follow',
     });
@@ -98,7 +105,7 @@ async function fetchSummaryViaSearch(name: string): Promise<PlaceInfo | null> {
 
 const placeInfo = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
-placeInfo.use('*', authMiddleware);
+placeInfo.use('*', rateLimit(POLICIES.placeLookupPerIp), authMiddleware, requireVerifiedEmail, rateLimit(POLICIES.placeLookupPerUser));
 
 placeInfo.get('/', async (c) => {
   const name = c.req.query('name')?.trim();

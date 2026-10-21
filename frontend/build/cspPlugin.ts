@@ -42,6 +42,10 @@ const IMG_SRC_STATIC = [
   'data:',
   // Map tiles (src/data/tiles.ts is the single source, so the policy follows the provider).
   ...tileCspSources(),
+  // Wikipedia thumbnails and Wikidata/Commons photos in the city view (the backend only passes
+  // https URLs on these two hosts; Commons' FilePath answers with a redirect to the upload host).
+  'https://upload.wikimedia.org',
+  'https://commons.wikimedia.org',
 ];
 
 export type CspTarget = 'serve' | 'build';

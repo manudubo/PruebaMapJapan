@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { ITINERARY } from '../../../frontend/src/data/itinerary';
 import type { Activity, CityData } from '../../../frontend/src/types';
 import type { TripStore } from './mockTripStore';
-import { saved } from './editorHelpers';
+import { saved, confirmDestDates } from './editorHelpers';
 import { activityRow, dayRow, hotelRow } from './apiRows';
 
 /**
@@ -80,7 +80,7 @@ export class GeocoderMock {
 export interface CityPin { query: string; coords: [number, number] }
 
 /** Search `query` in the "Add a destination" box and pick the hit. */
-export async function addDestinationInEditor(page: Page, geo: GeocoderMock, query: string, pin: [number, number], label: string): Promise<void> {
+export async function addDestinationInEditor(page: Page, geo: GeocoderMock, query: string, pin: [number, number], label: string, dates?: { start: string; end: string }): Promise<void> {
   geo.expect(query, pin, label);
   const box = page.locator('#dest-search');
   await box.fill(query);
@@ -88,6 +88,7 @@ export async function addDestinationInEditor(page: Page, geo: GeocoderMock, quer
   const option = page.locator('#dest-search-list .place-option:not(.place-option--free)').first();
   await expect(option).toBeVisible();
   await option.click();
+  await confirmDestDates(page, dates?.start, dates?.end);
 }
 
 async function setRange(input: Locator, value: number): Promise<void> {

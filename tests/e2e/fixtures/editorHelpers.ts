@@ -26,11 +26,27 @@ export async function openNew(page: Page, options: StoreOptions = {}): Promise<T
   return store;
 }
 
-export async function addCity(page: Page, query: string, pick = 0): Promise<void> {
+export async function addCity(page: Page, query: string, pick = 0, dates?: { start: string; end?: string }): Promise<void> {
   await page.locator('#dest-search').fill(query);
   const opt = page.locator('#dest-search-list .place-option:not(.place-option--free)').nth(pick);
   await expect(opt).toBeVisible();
   await opt.click();
+  await confirmDestDates(page, dates?.start, dates?.end);
+}
+
+/** Confirms the inline date sub-form ("Add to route"), filling a start date when none was suggested. */
+export async function confirmDestDates(page: Page, start?: string, end?: string): Promise<void> {
+  const startInput = page.locator('#dest-add-start');
+  await expect(startInput).toBeVisible();
+  if (start !== undefined) await startInput.fill(start);
+  else if (!(await startInput.inputValue())) {
+    await startInput.fill((await startInput.getAttribute('min')) || '2026-05-01');
+  }
+  if (end !== undefined) await page.locator('#dest-add-end').fill(end);
+  const add = page.getByRole('button', { name: 'Add to route' });
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(startInput).toBeHidden();
 }
 
 export async function addPlace(page: Page, query: string): Promise<void> {

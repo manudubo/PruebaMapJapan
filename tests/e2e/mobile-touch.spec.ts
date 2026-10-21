@@ -5,6 +5,7 @@ import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockTripStore } from './fixtures/mockTripStore';
 import { mockTripsBackend } from './fixtures/mockSearchTrips';
 import { openEditorAt, mobileTrip } from './fixtures/mobileScreens';
+import { confirmDestDates } from './fixtures/editorHelpers';
 import { phoneViewport } from './fixtures/mobile';
 
 /**
@@ -161,6 +162,7 @@ test.describe('trip editor by touch', () => {
     await expect(option).toBeVisible();
     expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await option.tap();
+    await confirmDestDates(page);
     await expect(page.locator('#destinations-list .te-dest')).toHaveCount(1);
     await expect.poll(() => store.writes('POST').some((c) => c.path.endsWith('/destinations'))).toBe(true);
   });

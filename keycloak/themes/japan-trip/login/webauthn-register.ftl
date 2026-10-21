@@ -64,12 +64,15 @@
                 };
                 registerByWebAuthn(input);
             }, { once: true });
+            // The button is rendered disabled: a click before this module has loaded would do
+            // nothing (the page would look dead), so it only becomes usable once it can act.
+            registerButton.disabled = false;
             </#outputformat>
         </script>
 
         <input type="submit"
                class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}"
-               id="registerWebAuthn" value="${msg("doRegisterSecurityKey")}"/>
+               id="registerWebAuthn" value="${msg("doRegisterSecurityKey")}" disabled/>
 
         <#if !isSetRetry?has_content && isAppInitiatedAction?has_content>
             <form action="${url.loginAction}" class="${properties.kcFormClass!}" id="kc-webauthn-settings-form" method="post">

@@ -152,7 +152,10 @@ function claims(jwt: string): Record<string, unknown> {
 async function mailCount(request: APIRequestContext, email: string): Promise<number> {
   const res = await request.get(`${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
   expect(res.ok()).toBe(true);
-  return ((await res.json()) as { messages_count: number }).messages_count;
+  const list = (await res.json()) as { messages_count: number; messages?: Array<{ Subject: string; From?: { Address?: string } }> };
+  // A failure should say what was mailed, not only how many.
+  if (list.messages_count > 0) console.log(`mail to ${email}:`, JSON.stringify((list.messages ?? []).map((m) => [m.From?.Address, m.Subject])));
+  return list.messages_count;
 }
 
 /** Mailpit: the 6-digit code in the latest message to `email` (polls, no sleeps). */

@@ -80,6 +80,17 @@ async function installKeycloakMock(page: Page, user: MockKeycloakUser | null, in
       return fulfillRedirect(route, `${redirectUri}#${fragment}`);
     }
 
+    // Account REST API: the passkey campaign asks what the user already has before it enrols one
+    // (countCredentials). A fresh account has no passkey, so the campaign may proceed.
+    if (url.pathname.endsWith('/account/credentials')) {
+      return route.fulfill({
+        status: 200,
+        headers: CORS,
+        contentType: 'application/json',
+        body: JSON.stringify([{ type: 'webauthn-passwordless', userCredentialMetadatas: [] }]),
+      });
+    }
+
     // Step 3 (authenticated only): code -> token exchange.
     if (user && url.pathname.endsWith('/protocol/openid-connect/token')) {
       return route.fulfill({

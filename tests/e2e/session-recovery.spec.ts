@@ -57,10 +57,13 @@ for (const viewport of VIEWPORTS) {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);
 
-      // A reload in the same tab session does not ask again.
+      // A successful recovery clears the attempt marker (PR #66, docs/audits/mobile-session-passkey-2026-10-19.md),
+      // so a reload in the same tab recovers again and the user stays signed in: one prompt=none per
+      // document, never a loop (the marker is set again before each attempt).
       await page.reload();
-      await expect(page.locator('travel-nav')).toBeVisible();
-      expect(idp.navigations).toEqual(['auth?prompt=none']);
+      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 15_000 });
+      await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html\?recovered=1(#.*)?$/);
+      expect(idp.navigations).toEqual(['auth?prompt=none', 'auth?prompt=none']);
     });
 
     test('hint but the session is dead: one attempt, then anonymous without error and without a loop', async ({ page, context }) => {
@@ -133,11 +136,19 @@ for (const viewport of VIEWPORTS) {
       expect(idp.alive).toBe(false);
       await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
 
-      // Even if some other tab put the hint back, the tab that just signed out does not ask.
+      // If some other tab put the hint back, the recovery marker no longer blocks (it is cleared after
+      // a successful recovery, PR #66): the reload makes at most ONE prompt=none probe, Keycloak has no
+      // session any more (login_required), and the user stays signed out without a loop.
       await page.evaluate((k) => localStorage.setItem(k, String(Date.now())), HINT_KEY);
       await page.reload();
       await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
-      expect(idp.navigations).toEqual(['auth?prompt=none', 'logout']);
+      expect(idp.alive).toBe(false);
+      // The signed-out page is drawn BEFORE the probe is sent, so wait for it (WebKit is slower
+      // here than Chromium) and then make sure nothing more follows.
+      await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none', 'logout', 'auth?prompt=none']);
+      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
+      expect(idp.navigations).toHaveLength(3);
+      await expect.poll(() => hintOf(page)).toBeNull(); // the probe learned there is no session
     });
   });
 }

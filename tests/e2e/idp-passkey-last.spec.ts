@@ -136,9 +136,14 @@ async function enrol(page: Page, username: string, withPassword: boolean): Promi
   const hits = trackAppRedirects(page);
   const left = page.waitForEvent('framenavigated', {
     predicate: (frame) => frame === page.mainFrame() && !frame.url().startsWith(KEYCLOAK_URL),
+    timeout: 20_000,
   });
   await page.locator('#registerWebAuthn').click();
-  await left;
+  // Say where the page is stuck instead of timing the whole test out blind.
+  await left.catch(async (err) => {
+    const text = await page.locator('body').innerText({ timeout: 2_000 }).catch(() => '(no body)');
+    throw new Error(`registration did not leave Keycloak: ${page.url()}\n${text.slice(0, 600)}\n${String(err).split('\n')[0]}`);
+  });
   await expect.poll(() => issuedCode(hits)).toBe(true);
   await page.goto('about:blank');
   await page.context().clearCookies(); // a new visit, not an SSO session; the storage and the authenticator stay

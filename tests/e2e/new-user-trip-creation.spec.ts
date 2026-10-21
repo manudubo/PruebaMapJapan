@@ -1,6 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
+import { confirmDestDates } from './fixtures/editorHelpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -160,6 +161,7 @@ test.describe('New user trip creation flow', () => {
       { timeout: 8_000 }
     );
     await page.locator('#dest-search-list .place-option').first().click();
+    await confirmDestDates(page);
     const destResp = await destRespPromise;
     expect(destResp.status()).toBe(201);
 

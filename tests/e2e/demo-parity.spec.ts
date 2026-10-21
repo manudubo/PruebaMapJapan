@@ -121,7 +121,7 @@ async function buildUserTrip(context: BrowserContext, demoOverview: OverviewSnap
   for (const [i, c] of cities.entries()) {
     const m = demoOverview.markers[i]!;
     const query = c.key === 'tokyo2' ? 'Tokyo (return)' : c.data.name;
-    await addDestinationInEditor(page, geo, query, [m.lat, m.lng], `${c.data.name}, Japan`);
+    await addDestinationInEditor(page, geo, query, [m.lat, m.lng], `${c.data.name}, Japan`, { start: c.start, end: c.end });
     await expect(page.locator('#destinations-list > li')).toHaveCount(i + 1);
   }
 

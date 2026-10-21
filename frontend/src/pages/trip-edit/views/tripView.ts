@@ -105,11 +105,8 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   const syncBounds = (): void => {
     end.min = start.value;
     start.max = end.value;
-    // If end is already set to a date before the new start, clear it and re-validate.
-    if (end.value && start.value && end.value < start.value) {
-      end.value = '';
-      fEnd.setError('The trip cannot end before it starts.');
-    }
+    // The pickers only advertise the bounds. An inverted range stays visible and validate() reports it
+    // inline; clearing the value here would silently drop what the user typed and wipe that error.
   };
 
   const autosave = (): void => {
