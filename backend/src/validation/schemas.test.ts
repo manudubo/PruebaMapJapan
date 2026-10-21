@@ -329,3 +329,58 @@ describe('URL fields accept only http(s)', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Trip countries (migration 0014): ISO alpha-2, upper-cased, deduplicated, at most 30
+// ---------------------------------------------------------------------------
+
+describe('trip countries', () => {
+  const create = (countries: unknown) => CreateTripSchema.safeParse({ name: 'x', countries });
+  const parsed = (countries: unknown) => {
+    const r = create(countries);
+    return r.success ? r.data.countries : null;
+  };
+
+  it('is optional on create (the column defaults to an empty list) and on update', () => {
+    const r = CreateTripSchema.safeParse({ name: 'x' });
+    expect(r.success && r.data.countries).toBeUndefined();
+    expect(UpdateTripSchema.safeParse({ countries: ['JP'] }).success).toBe(true);
+  });
+
+  it('upper-cases, trims and removes duplicates keeping the first order', () => {
+    expect(parsed(['jp', ' Es ', 'JP', 'ES', 'fr'])).toEqual(['JP', 'ES', 'FR']);
+  });
+
+  it('accepts an empty list (clears the choice) on create and on update', () => {
+    expect(parsed([])).toEqual([]);
+    const r = UpdateTripSchema.safeParse({ countries: [] });
+    expect(r.success && r.data.countries).toEqual([]);
+  });
+
+  it('accepts exactly 30 countries and rejects 31 (the cap counts what was sent)', () => {
+    const codes = (n: number) => Array.from({ length: n }, (_, i) => String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26)));
+    expect(parsed(codes(30))).toHaveLength(30);
+    expect(create(codes(31)).success).toBe(false);
+    expect(create(Array(31).fill('JP')).success).toBe(false);
+  });
+
+  it.each([
+    ['one letter', ['J']],
+    ['three letters', ['JPN']],
+    ['digits', ['J1']],
+    ['non-ASCII letters', ['ÑÑ']],
+    ['full width letters', ['ＪＰ']],
+    ['a name', ['Japan']],
+    ['blank', ['']],
+    ['markup', ['<b']],
+    ['an injection', ["J'"]],
+    ['a number', [1]],
+    ['null', [null]],
+    ['a NUL', ['J\u0000']],
+    ['a string instead of a list', 'JP'],
+    ['null instead of a list', null],
+    ['an object', { 0: 'JP' }],
+  ])('rejects %s', (_label, value) => {
+    expect(create(value).success).toBe(false);
+  });
+});

@@ -12,7 +12,22 @@ import { activityRow, dayRow, destinationRow, hotelRow, slugFor, tripDetail, tri
  * Also answers /geocode from a small gazetteer, with switchable failure modes.
  */
 
-export interface ApiCall { method: string; path: string; body: unknown }
+export interface ApiCall { method: string; path: string; body: unknown; /** Query string as the app sent it (the geocoder's q / countrycodes / viewbox). */ query?: Record<string, string> }
+
+/**
+ * What the real route does with `countries` (backend/src/validation/schemas.ts, tripCountries): trimmed and
+ * upper-cased ISO alpha-2 codes, deduplicated, at most 30; null = the request is a 422.
+ */
+export function normaliseCountries(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length > 30) return null;
+  const out: string[] = [];
+  for (const c of raw) {
+    const code = typeof c === 'string' ? c.trim().toUpperCase() : '';
+    if (!/^[A-Z]{2}$/.test(code)) return null;
+    if (!out.includes(code)) out.push(code);
+  }
+  return out;
+}
 
 type Row = Record<string, unknown> & { id: number };
 interface Activity extends Row { order_index: number }
@@ -103,7 +118,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     let body: Record<string, unknown> = {};
     const raw = req.postData();
     if (raw) { try { body = JSON.parse(raw) as Record<string, unknown>; } catch { body = {}; } }
-    calls.push({ method, path, body });
+    calls.push({ method, path, body, query: Object.fromEntries(url.searchParams) });
 
     if (method === 'OPTIONS') return route.fulfill({ status: 204 });
     const unmodelled = (reason: string) => rejectUnmodelled(route, violations, { method, path, reason }, options.allowUnmodelled);
@@ -164,6 +179,11 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       if (method === 'POST') {
         const name = body['name'];
         if (typeof name !== 'string' || !name.trim() || name.length > 255) return route.fulfill(validationFailure([{ path: 'name', message: 'String must contain at least 1 character(s)' }]));
+        if ('countries' in body) {
+          const countries = normaliseCountries(body['countries']);
+          if (!countries) return route.fulfill(validationFailure([{ path: 'countries', message: 'must be ISO 3166-1 alpha-2 codes' }]));
+          body = { ...body, countries };
+        }
         const id = nextId++;
         const t = { ...tripRow({ id, ...body }), destinations: [] } as unknown as Trip;
         trips.push(t);
@@ -176,6 +196,11 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     if (parts.length === 2) {
       if (method === 'GET') return ok(view(trip));
       if (method === 'PATCH') {
+        if ('countries' in body) {
+          const countries = normaliseCountries(body['countries']);
+          if (!countries) return route.fulfill(validationFailure([{ path: 'countries', message: 'must be ISO 3166-1 alpha-2 codes' }]));
+          body = { ...body, countries };
+        }
         Object.assign(trip, body);
         if (trip.is_public && !trip.public_slug) trip.public_slug = slugFor(trip.id);
         return ok(bare(view(trip), 'destinations'));
