@@ -443,3 +443,7 @@ Merge hash: `54cf3d7`. Defects found while reviewing what had reached main witho
 ### PR (Phase 46), Passkey click readiness and Dependabot scope
 
 Merge hash: `<merge hash>`. `clickWhenReady` in `idp-flow.spec.ts` for Keycloak's own passkey page (its handler comes from a module script); Dependabot: npm only on `/` and `/tests`, no semver-major, no Keycloak/Postgres majors; stale `frontend/package-lock.json` removed (the root lockfile is the only one).
+
+### PR (Phase 47), Square corners, no emojis, today widgets (owner UI standards)
+
+Merge hash: `<merge hash>`. UI-STD-01: no rounded corner anywhere (`frontend/src/styles/main.css`, `trip-edit.css`, `searchBarStyles.ts`, Leaflet chrome overridden), guard `frontend/tests/ui-square-corners.test.ts`. UI-STD-02: no emojis (`frontend/src/modules/ruleIcon.ts` replaces the checklist glyphs in `passwordChangeDialog.ts` and `recoverView.ts`, `mapGestures.ts` says Cmd, `main.ts` log), guard `frontend/tests/ui-no-emoji.test.ts`. UX-WIDGET-01: `frontend/src/pages/dashboard.ts` (escaped names, classes instead of `style=`) and the `.today-*` rules. Also fixed in the v4.0 validation: the unstyled date sub-form of the route view, suggestion cards without picture showing alt text, the place-info link in the browser's default blue. Evidence: `tests/e2e/ui-visual-rules.spec.ts`, `docs/design/ui-validation-2026-10/`. Not done: WebKit/Firefox, a real phone; the route-view emoji button belongs to the route-view rework.
