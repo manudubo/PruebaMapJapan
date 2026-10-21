@@ -52,12 +52,16 @@ locals {
 
   create_test_users    = coalesce(var.create_test_users, !local.production)
   create_worker_client = coalesce(var.create_worker_client, !local.production)
-  # I2: registration enabled by default in non-production (as before). To turn it on in
-  # production, set registration_allowed = true in local.tfvars AND supply reCAPTCHA keys
-  # (recaptcha_site_key + recaptcha_secret_key) — the guards.tftest.hcl plan guard enforces this.
+  # I2: registration is on by default outside production and off in production. To turn it on in
+  # production set registration_allowed = true (the kit: REGISTRATION_ENABLED=true). The plan then
+  # requires brute-force lockouts of 10 failures or fewer and the travelmap-recovery client (REG-05
+  # below); reCAPTCHA is optional and only required when require_recaptcha = true.
   registration_allowed = coalesce(var.registration_allowed, !local.production)
   # REG-04: reCAPTCHA on the registration form only when both keys are provided.
   recaptcha_enabled = var.recaptcha_site_key != "" && var.recaptcha_secret_key != null
+  # OWNER-ADMIN-01: nonsensitive() only on the "is it set" boolean, never on the value, because
+  # count may not depend on a sensitive value.
+  owner_admin_enabled = nonsensitive(var.owner_admin_password != null) && var.owner_admin_username != null
   # REG-06: the e-mail recovery client (backend "password campaign"). Default on.
   create_recovery_client = coalesce(var.create_recovery_client, true)
   # Minimum length in the effective password policy, 0 when the policy has none.
@@ -309,6 +313,16 @@ resource "keycloak_realm" "japan_trip" {
     precondition {
       condition     = (var.recaptcha_site_key == "") == (var.recaptcha_secret_key == null)
       error_message = "Set both recaptcha_site_key and recaptcha_secret_key, or neither."
+    }
+    # OWNER-ADMIN-01: an account with the master "admin" role is created only from a complete,
+    # deliberate pair; half of it is a typo that must not silently do nothing.
+    precondition {
+      condition     = (var.owner_admin_username == null) == nonsensitive(var.owner_admin_password == null)
+      error_message = "Set both owner_admin_username and owner_admin_password (OWNER_ADMIN_USERNAME / OWNER_ADMIN_PASSWORD in .env), or neither."
+    }
+    precondition {
+      condition     = local.owner_admin_enabled ? !strcontains(lower(var.owner_admin_password), lower(var.owner_admin_username)) : true
+      error_message = "owner_admin_password must not contain the username."
     }
   }
 }
@@ -710,45 +724,66 @@ resource "keycloak_user" "session_test_user" {
   }
 }
 
-# I1: owner admin user — created only when admin_username and admin_password are both supplied.
-# The user is placed in the japan-trip realm and granted the realm-admin composite role
-# (via realm-management client), giving full admin access to this realm without touching master.
-# Keep credentials in local.tfvars (gitignored) or a secrets manager, never in source.
-resource "keycloak_user" "owner_admin" {
-  count = (var.admin_username != null && var.admin_password != null) ? 1 : 0
+# OWNER-ADMIN-01: the owner's console account, in the MASTER realm.
+#
+# The admin console and its API (/auth/admin) are served for the master realm: only a master
+# user holding the realm role "admin" can administer EVERY realm and the server itself (create or
+# delete realms, change master settings, manage japan-trip). Keycloak's own "admin" role is a
+# composite that gains the <realm>-realm / realm-admin roles of every realm automatically, so
+# this one grant also covers japan-trip and any realm created later. A user inside japan-trip
+# with realm-admin (the first version of this block) could manage only that realm and could not
+# open the master console at all, so it was replaced, not kept as an option.
+#
+# Created only when BOTH owner_admin_username and owner_admin_password are set (the self-host kit
+# passes them from OWNER_ADMIN_USERNAME / OWNER_ADMIN_PASSWORD in .env, see
+# docs/SELF-HOSTING.md "Admin console"). Reachability is not decided here: the console is served
+# only on 127.0.0.1:KC_ADMIN_PORT and Caddy never proxies /auth/admin or the master realm.
+#
+# The password is stored in Terraform state (sensitive, but readable by whoever reads the state
+# file: deploy/selfhost/state is mode 700/600). initial_password is applied only when the user is
+# CREATED: changing the password later in the console does not make Terraform revert it, and
+# changing OWNER_ADMIN_PASSWORD in .env afterwards has no effect on the existing user. To rotate,
+# use the console (Users > the user > Credentials > Reset password).
+#
+# Terraform does NOT touch the bootstrap "admin" user: keycloak-apply.sh itself logs in as it.
+data "keycloak_realm" "master" {
+  count = local.owner_admin_enabled ? 1 : 0
 
-  realm_id       = keycloak_realm.japan_trip.id
-  username       = var.admin_username
-  enabled        = true
-  email          = var.admin_username
-  email_verified = true
-  first_name     = "Admin"
-  last_name      = "User"
+  realm = "master"
+}
+
+data "keycloak_role" "master_admin" {
+  count = local.owner_admin_enabled ? 1 : 0
+
+  realm_id = data.keycloak_realm.master[0].id
+  name     = "admin"
+}
+
+resource "keycloak_user" "owner_admin" {
+  count = local.owner_admin_enabled ? 1 : 0
+
+  realm_id         = data.keycloak_realm.master[0].id
+  username         = var.owner_admin_username
+  enabled          = true
+  email            = var.owner_admin_email
+  email_verified   = true
   required_actions = []
 
   initial_password {
-    value     = var.admin_password
+    value     = var.owner_admin_password
     temporary = false
   }
 }
 
-# realm-admin is the composite role on the realm-management client that grants full
-# admin access to the japan-trip realm (manage users, clients, sessions, etc.).
-# manage-users alone (used by the service accounts above) is a subset of this.
-data "keycloak_role" "realm_admin_role" {
-  count = (var.admin_username != null && var.admin_password != null) ? 1 : 0
-
-  realm_id  = local.realm_name
-  client_id = data.keycloak_openid_client.realm_management.id
-  name      = "realm-admin"
-}
-
+# exhaustive = false: only ADD the admin role. The default (true) would strip the roles Keycloak
+# gives every new user (default-roles-master: offline_access, account console access).
 resource "keycloak_user_roles" "owner_admin_roles" {
-  count = (var.admin_username != null && var.admin_password != null) ? 1 : 0
+  count = local.owner_admin_enabled ? 1 : 0
 
-  realm_id = keycloak_realm.japan_trip.id
-  user_id  = keycloak_user.owner_admin[0].id
-  role_ids = [data.keycloak_role.realm_admin_role[0].id]
+  realm_id   = data.keycloak_realm.master[0].id
+  user_id    = keycloak_user.owner_admin[0].id
+  role_ids   = [data.keycloak_role.master_admin[0].id]
+  exhaustive = false
 }
 
 # Test users became conditional (count) for the production profile; keep

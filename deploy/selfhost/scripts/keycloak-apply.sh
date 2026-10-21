@@ -17,6 +17,11 @@
 #     (EMAIL_FROM / SMTP_FROM are old aliases; all must agree)
 #   - registration_allowed = REGISTRATION_ENABLED (default false), optional
 #     reCAPTCHA (RECAPTCHA_SITE_KEY, secret via TF_VAR_recaptcha_secret_key)
+#   - the owner's console account (OWNER_ADMIN_USERNAME / OWNER_ADMIN_PASSWORD, both or neither):
+#     a MASTER-realm user with the realm role "admin" (any action on any realm in the admin console,
+#     reachable only on 127.0.0.1:KC_ADMIN_PORT). The username goes to the tfvars file, the password
+#     only through TF_VAR_owner_admin_password; it is applied when the user is created and it is
+#     kept in Terraform state (mode 700/600). See docs/SELF-HOSTING.md "Admin console".
 #   - opt-in "Remember me" and session lengths: REMEMBER_ME, SSO_SESSION_IDLE_TIMEOUT,
 #     SSO_SESSION_MAX_LIFESPAN, SSO_SESSION_IDLE_REMEMBER_ME, SSO_SESSION_MAX_REMEMBER_ME
 #     (empty = unchanged defaults; see .env.example)
@@ -94,6 +99,34 @@ if { [ -n "$recaptcha_site_key" ] && [ -z "${RECAPTCHA_SECRET_KEY:-}" ]; } \
   die "Set both RECAPTCHA_SITE_KEY and RECAPTCHA_SECRET_KEY in .env, or neither."
 fi
 
+# --- Owner console account (docs/SELF-HOSTING.md "Admin console") -----------------------------
+# Both or neither. Empty = no account (the bootstrap `admin` stays the only console user).
+owner_admin_user="${OWNER_ADMIN_USERNAME:-}"
+owner_admin_pass="${OWNER_ADMIN_PASSWORD:-}"
+owner_admin_email="${OWNER_ADMIN_EMAIL:-}"
+if [ -n "$owner_admin_user" ] || [ -n "$owner_admin_pass" ]; then
+  [ -n "$owner_admin_user" ] && [ -n "$owner_admin_pass" ] \
+    || die "Set both OWNER_ADMIN_USERNAME and OWNER_ADMIN_PASSWORD in .env, or neither (only one of them is set)."
+  [[ "$owner_admin_user" =~ ^[a-z0-9][a-z0-9._-]{2,63}$ ]] \
+    || die "OWNER_ADMIN_USERNAME must be 3-64 characters: lowercase letters, digits, '.', '_' or '-', starting with a letter or digit."
+  [ "$owner_admin_user" != admin ] \
+    || die "OWNER_ADMIN_USERNAME must not be 'admin': that is Keycloak's bootstrap account. Pick your own name."
+  [ "${#owner_admin_pass}" -ge 14 ] \
+    || die "OWNER_ADMIN_PASSWORD must be at least 14 characters (a long passphrase is fine)."
+  case "$owner_admin_pass" in
+    *[[:cntrl:]]*) die "OWNER_ADMIN_PASSWORD must not contain control characters or line breaks." ;;
+  esac
+  case "${owner_admin_pass,,}" in
+    *"$owner_admin_user"*) die "OWNER_ADMIN_PASSWORD must not contain the username." ;;
+  esac
+  [ "$owner_admin_pass" != "$KC_ADMIN_PASSWORD" ] \
+    || die "OWNER_ADMIN_PASSWORD must differ from KC_ADMIN_PASSWORD (the bootstrap admin's)."
+  [ -z "$owner_admin_email" ] || [[ "$owner_admin_email" =~ ^[^@[:space:]\"]+@[^@[:space:]\"]+$ ]] \
+    || die "OWNER_ADMIN_EMAIL must look like an e-mail address (or be empty)."
+elif [ -n "$owner_admin_email" ]; then
+  die "OWNER_ADMIN_EMAIL is set without OWNER_ADMIN_USERNAME / OWNER_ADMIN_PASSWORD."
+fi
+
 # --- Sessions / "Remember me" (opt-in; docs/SELF-HOSTING.md "Keeping people signed in") ----
 remember_me="${REMEMBER_ME:-false}"
 case "$remember_me" in
@@ -158,7 +191,7 @@ tf() {
       -v "$STATE_DIR:/state" -w /state/terraform/keycloak -e HOME=/state/terraform/keycloak \
       -e TF_IN_AUTOMATION=1 \
       -e TF_VAR_kc_url -e TF_VAR_kc_admin_user -e TF_VAR_kc_admin_pass \
-      -e TF_VAR_smtp_password -e TF_VAR_recaptcha_secret_key \
+      -e TF_VAR_smtp_password -e TF_VAR_recaptcha_secret_key -e TF_VAR_owner_admin_password \
       "$TERRAFORM_IMAGE" "$@"
   fi
 }
@@ -175,6 +208,19 @@ if ! curl -fsS --max-time 10 -o /dev/null "$KC_LOCAL_URL/realms/master"; then
   die "Keycloak does not answer on $KC_LOCAL_URL. Run ./scripts/deploy.sh first (and check ./scripts/status.sh)."
 fi
 ok "Keycloak answers"
+
+# The state holds the Terraform-managed secrets (the recovery client secret, the SMTP password and
+# the owner admin's initial password) in clear text: only the owner may read any of it.
+lock_state() {
+  [ -d "$WORK" ] || return 0
+  chmod 700 "$STATE_DIR" "$STATE_DIR/terraform" "$WORK" 2>/dev/null || true
+  [ ! -d "$WORK/.terraform" ] || chmod -R go-rwx "$WORK/.terraform" 2>/dev/null || true
+  local f
+  for f in "$WORK"/terraform.tfstate* "$WORK"/*.tfplan "$WORK"/plan.txt "$WORK"/production.auto.tfvars.json; do
+    [ ! -e "$f" ] || chmod 600 "$f" 2>/dev/null || true
+  done
+}
+trap lock_state EXIT
 
 # --- Work directory ----------------------------------------------------------------
 step "Preparing Terraform work directory $WORK"
@@ -224,6 +270,8 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   [ -z "${SSO_SESSION_IDLE_REMEMBER_ME:-}" ] || printf '  "sso_session_idle_timeout_remember_me": %s,\n' "$(json_str "$SSO_SESSION_IDLE_REMEMBER_ME")"
   [ -z "${SSO_SESSION_MAX_REMEMBER_ME:-}" ] || printf '  "sso_session_max_lifespan_remember_me": %s,\n' "$(json_str "$SSO_SESSION_MAX_REMEMBER_ME")"
   [ -z "${PASSWORD_CHANGE_MAX_AUTH_AGE:-}" ] || printf '  "password_change_max_auth_age": %s,\n' "$PASSWORD_CHANGE_MAX_AUTH_AGE"
+  [ -z "$owner_admin_user" ] || printf '  "owner_admin_username": %s,\n' "$(json_str "$owner_admin_user")"
+  [ -z "$owner_admin_email" ] || printf '  "owner_admin_email": %s,\n' "$(json_str "$owner_admin_email")"
   printf '  "webauthn_discoverable_credential": %s,\n' "$discoverable_credential"
   printf '  "revoke_refresh_token": %s,\n' "$revoke_refresh_token"
   printf '  "security_notice_emails": %s,\n' "$security_notice_emails"
@@ -236,6 +284,14 @@ export TF_VAR_kc_url="$KC_LOCAL_URL" TF_VAR_kc_admin_user=admin TF_VAR_kc_admin_
 export TF_VAR_smtp_password="$smtp_pass"
 # Terraform's null (no captcha) when unset; the secret never goes into a file.
 if [ -n "${RECAPTCHA_SECRET_KEY:-}" ]; then export TF_VAR_recaptcha_secret_key="$RECAPTCHA_SECRET_KEY"; fi
+# The owner admin's password: environment only, never a file or a log line. Clear any stray value
+# from the caller's shell so an unset OWNER_ADMIN_* really means "no account".
+unset TF_VAR_owner_admin_password
+if [ -n "$owner_admin_pass" ]; then
+  export TF_VAR_owner_admin_password="$owner_admin_pass"
+  say "  owner console account: '$owner_admin_user' (master realm, role admin; password not shown)"
+fi
+lock_state
 
 step "terraform init"
 tf init -input=false -no-color >/dev/null

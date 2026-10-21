@@ -469,3 +469,11 @@ Merge hash: `<merge hash>`. Argentina trip saved out of date order: Merlo was su
 ### PR (Phase 47), Square corners, no emojis, today widgets (owner UI standards)
 
 Merge hash: `<merge hash>`. UI-STD-01: no rounded corner anywhere (`frontend/src/styles/main.css`, `trip-edit.css`, `searchBarStyles.ts`, Leaflet chrome overridden), guard `frontend/tests/ui-square-corners.test.ts`. UI-STD-02: no emojis (`frontend/src/modules/ruleIcon.ts` replaces the checklist glyphs in `passwordChangeDialog.ts` and `recoverView.ts`, `mapGestures.ts` says Cmd, `main.ts` log), guard `frontend/tests/ui-no-emoji.test.ts`. UX-WIDGET-01: `frontend/src/pages/dashboard.ts` (escaped names, classes instead of `style=`) and the `.today-*` rules. Also fixed in the v4.0 validation: the unstyled date sub-form of the route view, suggestion cards without picture showing alt text, the place-info link in the browser's default blue. Evidence: `tests/e2e/ui-visual-rules.spec.ts`, `docs/design/ui-validation-2026-10/`. Not done: WebKit/Firefox, a real phone; the route-view emoji button belongs to the route-view rework.
+
+### PR (Phase 47), Owner console admin in the master realm and open sign-up without reCAPTCHA
+
+Merge hash: `<merge hash>`. OWNER-ADMIN-01: `keycloak_user.owner_admin` in the master realm with the realm role `admin` (replaces the japan-trip realm-admin variant), `OWNER_ADMIN_*` in `.env` wired through `keycloak-apply.sh` (password only in `TF_VAR_owner_admin_password`, state 700/600, bootstrap `admin` left alone), SETUP.md Railway/Nginx text replaced by a pointer. REG-08: stale "plan guard requires reCAPTCHA" comments fixed; tftest, shell tests and docs show sign-up works with no captcha keys.
+
+### PR (Phase 48), Smoke test of the live self-hosted site
+
+Merge hash: `<merge hash>`. OPS-05: `deploy/selfhost/scripts/smoke.sh`, hooks in `update.sh` (exit 1 on failure, never rolls back) and `deploy.sh` (warns), `deploy/selfhost/tests/smoke-fake-server.py` and the smoke block of `deploy/selfhost/tests/scripts.test.sh`, `docs/SELF-HOSTING.md` "Smoke test". Unverified against the real server: Pages `X-Content-Type-Options`, the real Keycloak 26 error page wording, step 6 with the real realm.
