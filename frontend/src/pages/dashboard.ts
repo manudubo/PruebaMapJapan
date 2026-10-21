@@ -12,7 +12,7 @@ import '@/components/Navbar';
 import '@/components/SearchBar';
 
 import { initTheme } from '@/modules/theme';
-import { getUserInfo, login, getToken, keycloak, loginRedirectUri } from '@/auth/keycloak';
+import { getUserInfo, login, getToken, keycloak, loginRedirectUri, hasSessionHint } from '@/auth/keycloak';
 import {
   watchAuth,
   showAuthPending,
@@ -637,6 +637,17 @@ function init(): void {
 
   // Silent SSO only — never redirect. Bounded: 'unavailable' after a few seconds at most.
   showAuthPending();
+  // This browser signed in lately (a timestamp hint, NOT proof of anything): draw the empty
+  // trip-card placeholders now, so a returning user sees the page's shape instead of a blank
+  // area while the check runs. No account data is read or shown until Keycloak answers; a
+  // signed-out answer removes the placeholders (showLoginPrompt).
+  if (hasSessionHint()) {
+    const grid = tripsGrid();
+    if (grid) {
+      grid.removeAttribute('hidden');
+      renderSkeletonCards(grid);
+    }
+  }
   let loaded = false;
   watchAuth({
     authenticated: () => {

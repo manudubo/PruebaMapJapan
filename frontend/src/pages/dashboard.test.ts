@@ -7,6 +7,7 @@ vi.mock('@/auth/keycloak', () => ({
   },
   // The real one maps the page to a registered redirect URI (tests/auth-redirect.test.ts).
   loginRedirectUri: vi.fn(() => 'https://app.test/PruebaMapJapan/dashboard.html'),
+  hasSessionHint: vi.fn(() => false),
   initKeycloak: vi.fn().mockResolvedValue(true),
   retryAuth: vi.fn().mockResolvedValue(true),
   getAuthStatus: vi.fn().mockReturnValue('authenticated'),

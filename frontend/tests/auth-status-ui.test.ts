@@ -315,6 +315,20 @@ describe('landing', () => {
       expect(navigate).toHaveBeenCalledTimes(1);
     });
 
+    it('the marker restored while the answer is pending (prompt=none round trip) still stays', async () => {
+      // Keycloak returns to the bare registered page; auth restores the remembered ?home with
+      // history.replaceState just before it answers (finishLoginRedirect). The landing must read
+      // the marker at the answer, not at page load.
+      at('');
+      h.nextInit.push(() => { at('?home'); return Promise.resolve(true); });
+      const { initLanding } = await import('@/pages/landing');
+      const navigate = vi.fn();
+      initLanding(navigate);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(document.getElementById('landing-login-btn')!.textContent).toBe('Go to dashboard');
+    });
+
     it('?home with Keycloak down: notice, no redirect', async () => {
       at('?home');
       const { initLanding } = await import('@/pages/landing');

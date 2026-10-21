@@ -211,16 +211,39 @@ export function clearAuthUnavailableState(): void {
   }
 }
 
-/** Small, bounded "Checking sign-in…" line while the first check runs. */
-export function showAuthPending(): void {
-  if (document.getElementById(PENDING_ID) || document.getElementById(STATE_ID)) return;
-  const line = el('p', { className: 'auth-pending', id: PENDING_ID, text: t('checking') });
-  line.setAttribute('role', 'status');
-  line.lang = authLocale();
-  mainEl().prepend(line);
+/**
+ * How long the first session check may run before the page says it is checking. Every page load
+ * of this multi-page app re-establishes the session (docs/design/SESSION-MANAGEMENT.md section 8),
+ * and on a healthy connection that answers well under this: a notice that flashes for a fraction
+ * of a second is noise, so it only appears for a check that is really slow.
+ */
+export const AUTH_PENDING_DELAY_MS = 700;
+
+let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Small "Checking sign-in..." line for a first check that takes longer than
+ * AUTH_PENDING_DELAY_MS (and is still pending when the delay ends). Bounded by the auth timeout
+ * (AUTH_INIT_TIMEOUT_MS) like the check itself. Safe to call more than once.
+ */
+export function showAuthPending(delayMs: number = AUTH_PENDING_DELAY_MS): void {
+  if (pendingTimer !== null || document.getElementById(PENDING_ID) || document.getElementById(STATE_ID)) return;
+  pendingTimer = setTimeout(() => {
+    pendingTimer = null;
+    if (getAuthStatus() !== 'pending') return;
+    if (document.getElementById(PENDING_ID) || document.getElementById(STATE_ID)) return;
+    const line = el('p', { className: 'auth-pending', id: PENDING_ID, text: t('checking') });
+    line.setAttribute('role', 'status');
+    line.lang = authLocale();
+    mainEl().prepend(line);
+  }, delayMs);
 }
 
 export function hideAuthPending(): void {
+  if (pendingTimer !== null) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
   document.getElementById(PENDING_ID)?.remove();
 }
 
@@ -343,4 +366,5 @@ export function showSignUpNotice(outcome: SignUpOutcome | 'unavailable'): HTMLEl
 /** Test-only. */
 export function __resetAuthUIForTests(): void {
   noticeDismissed = false;
+  hideAuthPending();
 }

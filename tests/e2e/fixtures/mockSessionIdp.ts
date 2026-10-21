@@ -30,6 +30,8 @@ export interface SessionIdp {
   down: boolean;
   /** The hidden silent-check iframe always answers login_required (a top-level request still sees the session). */
   silentCheckBlind: boolean;
+  /** Milliseconds every authorize request (the silent check, a top-level prompt=none) waits before it is answered. */
+  authLatencyMs: number;
   /** Access token lifetime in seconds (short values make keycloak-js refresh soon). */
   tokenLifetimeS: number;
   /** Top-level Keycloak navigations seen, e.g. "auth?prompt=none", "registrations", "logout". */
@@ -171,7 +173,10 @@ async function serveOnPort(idp: SessionIdp, context: BrowserContext): Promise<vo
   const server = http.createServer((incoming, res) => {
     const chunks: Buffer[] = [];
     incoming.on('data', (c: Buffer) => chunks.push(c));
-    incoming.on('end', () => {
+    incoming.on('end', async () => {
+      if (idp.authLatencyMs > 0 && (incoming.url ?? '').includes('/openid-connect/auth')) {
+        await new Promise((resolve) => setTimeout(resolve, idp.authLatencyMs));
+      }
       const a = answer(idp, {
         method: incoming.method ?? 'GET',
         url: new URL(incoming.url ?? '/', `http://localhost:${IDP_PORT}`),
@@ -223,7 +228,7 @@ async function serveOnPort(idp: SessionIdp, context: BrowserContext): Promise<vo
 
 export async function mockSessionIdp(
   target: Page | BrowserContext,
-  init: Partial<Pick<SessionIdp, 'alive' | 'tokenLifetimeS' | 'silentCheckBlind'>> & {
+  init: Partial<Pick<SessionIdp, 'alive' | 'tokenLifetimeS' | 'silentCheckBlind' | 'authLatencyMs'>> & {
     /** Serve from a real HTTP server on WebKit (flows with a top-level round trip through the IdP). */
     webkitNeedsServer?: boolean;
   } = {},
@@ -232,6 +237,7 @@ export async function mockSessionIdp(
     alive: init.alive ?? false,
     down: false,
     silentCheckBlind: init.silentCheckBlind ?? false,
+    authLatencyMs: init.authLatencyMs ?? 0,
     tokenLifetimeS: init.tokenLifetimeS ?? 300,
     navigations: [],
     refreshRequests: 0,
@@ -253,6 +259,9 @@ export async function mockSessionIdp(
 
   await target.route(KC, async (route) => {
     const req = route.request();
+    if (idp.authLatencyMs > 0 && req.url().includes('/openid-connect/auth')) {
+      await new Promise((resolve) => setTimeout(resolve, idp.authLatencyMs));
+    }
     const a = answer(idp, {
       method: req.method(),
       url: new URL(req.url()),

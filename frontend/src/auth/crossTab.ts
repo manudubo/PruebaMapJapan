@@ -26,29 +26,58 @@ function isSignal(value: unknown): value is AuthSignal {
   return value === 'login' || value === 'logout';
 }
 
+/**
+ * An open BroadcastChannel can keep a page out of the back/forward cache (Chromium lists it as a
+ * reason a page is not restored), and a page that is not restored reloads and redoes the whole
+ * session check. So the channel is closed when the page is hidden for navigation (`pagehide`) and
+ * opened again when the cache restores it (`pageshow` with `persisted`). While the page sits in
+ * the cache it hears nothing; the restore forces a session re-check (keycloak.ts) which covers it.
+ */
 function broadcastChannelSignals(): AuthSignals | null {
   if (typeof BroadcastChannel === 'undefined') return null;
-  let channel: BroadcastChannel;
-  try {
-    channel = new BroadcastChannel(AUTH_CHANNEL);
-  } catch {
-    return null;
+  const listeners = new Set<Listener>();
+  let channel: BroadcastChannel | null = null;
+  const onMessage = (e: MessageEvent): void => {
+    const signal = (e.data as { signal?: unknown } | null)?.signal;
+    if (isSignal(signal)) for (const listener of [...listeners]) listener(signal);
+  };
+  const open = (): BroadcastChannel | null => {
+    if (channel) return channel;
+    try {
+      channel = new BroadcastChannel(AUTH_CHANNEL);
+      channel.addEventListener('message', onMessage);
+    } catch {
+      channel = null;
+    }
+    return channel;
+  };
+  const close = (): void => {
+    channel?.removeEventListener('message', onMessage);
+    try {
+      channel?.close();
+    } catch {
+      // Already closed.
+    }
+    channel = null;
+  };
+  if (!open()) return null;
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', close);
+    window.addEventListener('pageshow', (e: PageTransitionEvent) => {
+      if (e.persisted) open();
+    });
   }
   return {
     post: (signal) => {
       try {
-        channel.postMessage({ signal });
+        open()?.postMessage({ signal });
       } catch {
         // Channel closed: nothing to tell the other tabs with.
       }
     },
     subscribe: (listener) => {
-      const onMessage = (e: MessageEvent): void => {
-        const signal = (e.data as { signal?: unknown } | null)?.signal;
-        if (isSignal(signal)) listener(signal);
-      };
-      channel.addEventListener('message', onMessage);
-      return () => channel.removeEventListener('message', onMessage);
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 }

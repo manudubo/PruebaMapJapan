@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('@/auth/keycloak', () => ({
   keycloak: { login: vi.fn() },
   loginRedirectUri: vi.fn(() => 'https://app.test/dashboard.html'),
+  hasSessionHint: vi.fn(() => false),
   initKeycloak: vi.fn(() => new Promise(() => {})),
   retryAuth: vi.fn(),
   getAuthStatus: vi.fn().mockReturnValue('pending'),
@@ -71,7 +72,7 @@ describe('dashboard trip list states', () => {
     api.getMyTrips.mockResolvedValue([]);
     await loadTrips();
     expect(grid().querySelector('#empty-state-create-btn')?.textContent).toBe('Create your first trip');
-    expect(grid().querySelector('#empty-state-demo-link')?.getAttribute('href')).toBe('index.html#demo');
+    expect(grid().querySelector('#empty-state-demo-link')?.getAttribute('href')).toBe('index.html?home#demo');
   });
 
   it('a failing API shows an error with Try again, never an empty dashboard', async () => {

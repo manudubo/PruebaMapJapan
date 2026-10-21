@@ -6,6 +6,7 @@ import { resolve, join } from 'path';
 
 vi.mock('@/auth/keycloak', () => ({
   keycloak: { login: vi.fn().mockResolvedValue(undefined) },
+  hasSessionHint: vi.fn(() => false),
   initKeycloak: vi.fn().mockResolvedValue(true),
   retryAuth: vi.fn().mockResolvedValue(true),
   getAuthStatus: vi.fn().mockReturnValue('authenticated'),
