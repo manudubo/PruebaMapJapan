@@ -351,7 +351,7 @@ function takeReturnToElsewhere(): string | null {
  * for the reload's iframe check answers anonymous again, throwing the restored session away
  * (tokens live in memory only). Returns true when the browser is navigating away.
  */
-function goToReturnTarget(target: string, inPlace: boolean): boolean {
+function goToReturnTarget(target: string): boolean {
   if (new URL(target, window.location.origin).pathname === window.location.pathname) {
     window.history.replaceState(null, '', target);
     return false;
@@ -361,9 +361,9 @@ function goToReturnTarget(target: string, inPlace: boolean): boolean {
 }
 
 /** After the callback was processed: send the user back to where the login started. */
-function finishLoginRedirect(authenticated: boolean, inPlace: boolean): void {
+function finishLoginRedirect(authenticated: boolean): void {
   const target = takeReturnToElsewhere();
-  if (authenticated && target !== null) goToReturnTarget(target, inPlace);
+  if (authenticated && target !== null) goToReturnTarget(target);
 }
 
 // ---------------------------------------------------------------------------
@@ -427,7 +427,7 @@ function canRecoverSession(logoutPending: boolean): boolean {
 function leaveRecoveryQuietly(): boolean {
   setSessionHint(false);
   const back = takeReturnToElsewhere();
-  return back !== null && goToReturnTarget(back, true);
+  return back !== null && goToReturnTarget(back);
 }
 
 /** Start the one top-level prompt=none request; false when it must not be made. */
@@ -670,7 +670,7 @@ function startAttempt(): Promise<boolean> {
         bounded = Promise.resolve(false);
         return false;
       }
-      if (callback) finishLoginRedirect(authenticated, recovering);
+      if (callback) finishLoginRedirect(authenticated);
       // Recovery succeeded: let subsequent documents attempt recovery too.
       if (authenticated && recovering) {
         try { window.sessionStorage.removeItem(RECOVERY_ATTEMPT_KEY); } catch { /* blocked */ }
