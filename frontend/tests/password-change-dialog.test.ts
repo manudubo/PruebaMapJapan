@@ -243,6 +243,18 @@ describe('password change dialog', () => {
       expect(q('[data-rule="notEmail"]').dataset['state']).toBe('unmet');
     });
 
+    it('rule icons are inline SVGs (no text glyph) whose shape changes with the state, hidden from screen readers', async () => {
+      await open();
+      const icon = () => q('[data-rule="length"] .pw-rule-icon');
+      expect(icon().getAttribute('aria-hidden')).toBe('true');
+      expect(icon().textContent).toBe('');
+      const unmet = icon().querySelector('path')!.getAttribute('d');
+      typeInto('#pwchange-password', PASSWORD);
+      typeInto('#pwchange-confirm', PASSWORD);
+      expect(icon().querySelectorAll('svg')).toHaveLength(1);
+      expect(icon().querySelector('path')!.getAttribute('d')).not.toBe(unmet);
+    });
+
     it('show/hide toggles both fields and labels itself', async () => {
       await open();
       q<HTMLButtonElement>('#pwchange-toggle').click();
