@@ -6,7 +6,7 @@
 
 import { toCoords } from '@/modules/tripAdapter';
 import {
-  cleanText, dayChips, dayColor, DAY_COLORS, DAY_COLOR_NAMES, isValid, validateDestinationFields, placeNameFromMapsUrl, validateHttpUrl,
+  cleanText, dayChips, findDestinationOverlap, dayColor, DAY_COLORS, DAY_COLOR_NAMES, isValid, validateDestinationFields, placeNameFromMapsUrl, validateHttpUrl,
   LIMITS, type DayChip, type EDest,
 } from '../model';
 import { markerLabels } from '../previewModel';
@@ -31,14 +31,6 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   const dLng = (lng2 - lng1) * Math.PI / 180;
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-/**
- * True when [aStart, aEnd] and [bStart, bEnd] overlap (sharing exactly one
- * transition day — last of A = first of B — is allowed, not an overlap).
- */
-function datesOverlap(aStart: string, aEnd: string, bStart: string, bEnd: string): boolean {
-  return aStart < bEnd && bStart < aEnd;
 }
 
 export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string | null): MountedView {
@@ -313,14 +305,11 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
     // B3: overlap validation against sibling destinations
     if (!errors.start_date && !errors.end_date && v.start_date && v.end_date) {
-      const siblings = store.trip.destinations.filter((d) => d._key !== destKey);
-      for (const sib of siblings) {
-        if (sib.start_date && sib.end_date && datesOverlap(v.start_date, v.end_date, sib.start_date, sib.end_date)) {
-          const overlapMsg = `Overlaps with ${sib.city_name}.`;
-          errors.start_date = overlapMsg;
-          errors.end_date = overlapMsg;
-          break;
-        }
+      const clash = findDestinationOverlap(v.start_date, v.end_date, store.trip.destinations.filter((d) => d._key !== destKey));
+      if (clash) {
+        const overlapMsg = `Overlaps with ${clash.city_name}.`;
+        errors.start_date = overlapMsg;
+        errors.end_date = overlapMsg;
       }
     }
 

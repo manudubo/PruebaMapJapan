@@ -2,6 +2,7 @@ import type { ApiTrip } from '@/types';
 import type { SearchResult } from './search';
 import { formatIsoDate } from './dates';
 import { toCoords } from './tripAdapter';
+import { sortDestinationsChronologically } from './destinationOrder';
 
 /**
  * Format date key to readable label
@@ -44,9 +45,7 @@ export function buildTripEntries(trip: ApiTrip): SearchResult[] {
     url: tripUrl(tripId),
   });
 
-  destinations
-    .slice()
-    .sort((a, b) => a.order_index - b.order_index)
+  sortDestinationsChronologically(destinations)
     .forEach((dest, destIdx) => {
       const base = { city: dest.city_name, cityKey: String(dest.id), tripId };
       const context = `${dest.city_name} · ${trip.name}`;

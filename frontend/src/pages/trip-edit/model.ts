@@ -7,6 +7,10 @@
 import type { ApiActivity, ApiDay, ApiDestination, ApiHotel, ApiTrip } from '@/types';
 import { addDays, daysBetween, formatIsoDate, isIsoDate } from '@/modules/dates';
 import { safeHttpUrl, toCoords } from '@/modules/tripAdapter';
+import { sortDestinationsChronologically } from '@/modules/destinationOrder';
+
+// One ordering for the editor and the viewers: modules/destinationOrder.ts.
+export { isUndatedDestination, sortDestinationsChronologically } from '@/modules/destinationOrder';
 
 // ---------------------------------------------------------------------------
 // Editor entity types
@@ -59,22 +63,6 @@ export function normalizeDestination(d: ApiDestination): EDest {
     days: (d.days ?? []).map(normalizeDay),
     hotel: d.hotel ? { ...d.hotel, id: str(d.hotel.id), _key: newKey('h') } : null,
   };
-}
-
-/** A stop with no dates at all: the only kind whose place in the list is set by hand (order_index). */
-export function isUndatedDestination(d: Pick<EDest, 'start_date' | 'end_date'>): boolean {
-  return !d.start_date && !d.end_date;
-}
-
-/**
- * Chronological order of stops: arrival, then departure, undated last, and order_index only to break
- * ties (so same-day stops and undated stops keep the order the user gave them). Never mutates.
- */
-export function sortDestinationsChronologically<T extends Pick<EDest, 'start_date' | 'end_date' | 'order_index'>>(items: readonly T[]): T[] {
-  const first = (d: T): string => d.start_date || d.end_date || '';
-  const last = (d: T): string => d.end_date || d.start_date || '';
-  const cmp = (x: string, y: string): number => (x === y ? 0 : x === '' ? 1 : y === '' ? -1 : x < y ? -1 : 1);
-  return items.slice().sort((a, b) => cmp(first(a), first(b)) || cmp(last(a), last(b)) || a.order_index - b.order_index);
 }
 
 /** Stringify ids, attach client keys, order everything the way the views do. */
