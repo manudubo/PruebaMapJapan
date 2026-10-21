@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
-import type { CDPSession, Page } from '@playwright/test';
+import type { CDPSession, Locator, Page } from '@playwright/test';
 import crypto from 'node:crypto';
 import { FailurePacer } from './fixtures/kc-pacing';
 
@@ -21,6 +21,18 @@ import { FailurePacer } from './fixtures/kc-pacing';
  * Terraform-seeded e2e-test@local user. With CI_KEYCLOAK=1 every precondition is
  * required instead (scripts/ci/keycloak-flow.sh provides them).
  */
+
+
+/**
+ * Keycloak's passkey page attaches the button's handler from a module script. A click before
+ * that script ran does nothing, so wait until the document has finished loading (module scripts
+ * run before `load`) and click then.
+ */
+async function clickWhenReady(button: Locator): Promise<void> {
+  await expect(button).toBeVisible();
+  await button.page().waitForLoadState('load');
+  await button.click();
+}
 
 const KEYCLOAK_URL = process.env.KEYCLOAK_URL ?? 'http://localhost:8080';
 const REDIRECT_URI = 'http://localhost:5173/PruebaMapJapan/dashboard.html';
@@ -474,7 +486,7 @@ test.describe('Keycloak browser flow (KC-01 / SEC-12)', () => {
           // (the outcome) instead of sleeping.
           await Promise.all([
             page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/login-actions/')),
-            page.locator('#authenticateWebAuthnButton').click(),
+            clickWhenReady(page.locator('#authenticateWebAuthnButton')),
           ]);
           await page.waitForLoadState('domcontentloaded');
           expect(issuedCode(hits)).toBe(false);
@@ -557,7 +569,7 @@ test.describe('Keycloak browser flow (KC-01 / SEC-12)', () => {
             passkeyOption.click(),
           ]);
           expect(issuedCode(hits)).toBe(false);
-          await page.locator('#authenticateWebAuthnButton').click();
+          await clickWhenReady(page.locator('#authenticateWebAuthnButton'));
           await expect.poll(() => issuedCode(hits)).toBe(true);
         } finally {
           await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId }).catch(() => {});
@@ -614,7 +626,7 @@ test.describe('Keycloak browser flow (KC-01 / SEC-12)', () => {
           // Pressing the passkey button anyway posts an error back, never a code.
           await Promise.all([
             old.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/login-actions/')),
-            old.locator('#authenticateWebAuthnButton').click(),
+            clickWhenReady(old.locator('#authenticateWebAuthnButton')),
           ]);
           expect(issuedCode(oldHits)).toBe(false);
           // Nor can the password execution be forced for a user without a password.
