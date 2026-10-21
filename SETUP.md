@@ -261,7 +261,7 @@ self-hosted kit in `deploy/selfhost`, behind Tailscale Funnel, and it is documen
 [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md):
 
 - **Admin console** (never public; an SSH tunnel does not give a working browser console. From a tailnet
-  device via `KC_ADMIN_VIA_TAILSCALE=true`, off by default, or `kcadm.sh`; your own
+  device via `KC_ADMIN_TAILSCALE_LOGIN` (the gate `KC_ADMIN_VIA_TAILSCALE` is on by default, closed until the login is set), or `kcadm.sh`; your own
   full-power account from `OWNER_ADMIN_USERNAME` / `OWNER_ADMIN_PASSWORD`, created by Terraform in the
   master realm): [Admin console](docs/SELF-HOSTING.md#admin-console).
 - **Open sign-up** (`REGISTRATION_ENABLED=true`; reCAPTCHA is optional): [Open sign-up](docs/SELF-HOSTING.md#open-sign-up).

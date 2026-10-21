@@ -176,7 +176,7 @@ On dashboard load:
 
 Goal: the Keycloak admin console (`/auth/admin/`) is only reachable when connected to the server's Tailscale network (effectively a VPN).
 
-Status (OWNER-ADMIN-02): the SSH-tunnel idea does NOT work for the browser console (hostname mismatch, 3p-cookies iframe 404 on the public URL). Delivered instead: opt-in `KC_ADMIN_VIA_TAILSCALE` gate on the `Tailscale-User-Login` header set by `tailscale serve`; `kcadm.sh` as fallback. The CGNAT-range idea below is obsolete (the proxy never sees the tailnet source address through Funnel/serve). Unverified against a live Tailscale.
+Status (OWNER-ADMIN-02): the SSH-tunnel idea does NOT work for the browser console (hostname mismatch, 3p-cookies iframe 404 on the public URL). Delivered instead: `KC_ADMIN_VIA_TAILSCALE` gate (on by default, closed until `KC_ADMIN_TAILSCALE_LOGIN` is set) on the `Tailscale-User-Login` header set by `tailscale serve`; `kcadm.sh` as fallback. The CGNAT-range idea below is obsolete (the proxy never sees the tailnet source address through Funnel/serve). Unverified against a live Tailscale.
 
 Plan:
 1. **Network layer**: configure the Railway service or a Nginx/Caddy reverse proxy to return 403 on `/auth/admin/*` for requests not originating from Tailscale IP ranges. Tailscale CGNAT range: `100.64.0.0/10`.

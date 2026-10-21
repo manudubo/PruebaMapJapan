@@ -474,7 +474,7 @@ runs the OIDC login against the public URL, where Caddy answers 404 for `/auth/r
 tunnel = 200). The browser ends with `Timeout when waiting for 3rd party check iframe message`. The tunnel
 is fine for `curl` and the scripts, not for the browser console. Two ways in:
 
-1. **From a device on your tailnet, through the normal public name** (option A, below): opt-in, off by default.
+1. **From a device on your tailnet, through the normal public name** (option A, below): ON by default, active once you set your login.
 2. **`kcadm.sh` inside the container**: always available, needs no setting (below).
 
 ### Option A: console from your tailnet (`KC_ADMIN_VIA_TAILSCALE`)
@@ -485,12 +485,27 @@ serves `/auth/admin*` and `/auth/realms/master*` only to requests whose `Tailsca
 login; everything else still gets the same 404, and the public internet (Funnel) has no such header.
 Caddy also deletes every `Tailscale-*` header from what it forwards to the backend and Keycloak, on all routes.
 
-**Enable** (single-host / Funnel only; the kit refuses it with `HOST_MODE=subdomains`):
+**Default and fail-safe behaviour.** `KC_ADMIN_VIA_TAILSCALE` unset (or empty) means `true`. What happens then:
+
+| Situation | Result |
+|---|---|
+| `true` (or unset) and `KC_ADMIN_TAILSCALE_LOGIN` set | gate ON: tailnet user with that login gets the console, everyone else 404 |
+| `true` (or unset) and the login empty | nothing aborts (`deploy.sh`, `update.sh`, `keycloak-apply.sh` keep working); the console stays closed for everyone, the same 404s as before, no login matcher is generated; `deploy.sh`, `status.sh` and `smoke.sh` print a `[WARN]` that the login is missing |
+| `true` (or unset) with `HOST_MODE=subdomains` | not applicable (needs Tailscale serve): treated as off, with a `[WARN]` |
+| `false` | off: 404 for everyone, `KC_HOSTNAME_ADMIN` stays `http://localhost:28081/auth` |
+| a typo (`yes`, a malformed login) | refused with a message naming the setting |
+
+While the gate is ON, every `smoke.sh` run (on the server and with `--public-only`) prints a fixed
+`[WARN] MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet ...` with the exact
+command. The smoke test cannot know whether it runs from outside the tailnet, so the reminder never goes away on
+its own: it is yours to stop running the check once the external test passed (or to turn the gate off).
+
+**Enable** (single-host / Funnel only):
 
 ```bash
 # 1. Your login exactly as the Tailscale admin console (Machines / Users) shows it,
 #    e.g. you@example.com. Several: a@example.com,b@example.com (no spaces).
-# 2. In deploy/selfhost/.env:
+# 2. In deploy/selfhost/.env (the first line is the default; it may stay unset):
 KC_ADMIN_VIA_TAILSCALE=true
 KC_ADMIN_TAILSCALE_LOGIN=you@example.com
 # 3. Apply (recreates the proxy, because Caddy reads its snippets only at start, and Keycloak):
@@ -512,8 +527,8 @@ for "FORGED header", turn the feature off (below) and treat it as a security pro
 there probes the local proxy `127.0.0.1:28080` instead (no header = 404, header = 200/redirect) and prints the
 external command above. The public side is proven only by step 5.
 
-**Turn off**: `KC_ADMIN_VIA_TAILSCALE=false` (or delete the two lines), `./scripts/deploy.sh --no-build`.
-Behaviour is then identical to before this feature: 404 for everyone, `KC_HOSTNAME_ADMIN` back to
+**Turn off**: `KC_ADMIN_VIA_TAILSCALE=false` (deleting the lines is NOT enough: unset means true), then
+`./scripts/deploy.sh --no-build`. Behaviour is then identical to before this feature: 404 for everyone, `KC_HOSTNAME_ADMIN` back to
 `http://localhost:28081/auth`.
 
 **What changes in Keycloak.** With the setting on, `KC_HOSTNAME_ADMIN` becomes the public URL
@@ -616,7 +631,7 @@ gate on the console (404 publicly; tailnet-only when option A is on) are the pro
   (the apply stops until you read the plan and pass `ALLOW_DESTROY=1`). To remove the account on purpose, do exactly that.
 - Do not put the password in a Terraform var file, a commit, a chat or a screenshot; do not run
   `terraform` by hand with it on the command line.
-- Do not enable `KC_ADMIN_VIA_TAILSCALE` and then skip the external spoof test (step 5).
+- Do not set `KC_ADMIN_TAILSCALE_LOGIN` and then skip the external spoof test (step 5): the gate is on by default.
 
 **Optional hardening of the tailnet side**: make SSH reachable only from Tailscale
 (`ufw allow in on tailscale0 to any port 22` and deny it elsewhere, or use Tailscale SSH), restrict who is on the tailnet (the gate trusts every device of the listed login), and turn on
