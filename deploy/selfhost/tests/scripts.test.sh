@@ -232,7 +232,8 @@ expect_has "  and says why" "WEBAUTHN_DISCOVERABLE_CREDENTIAL must be true or fa
 # --- keycloak-apply.sh against stub curl/terraform: tfvars content and the destroy guard ----
 cat > "$WORK/bin/terraform" <<'EOF'
 #!/usr/bin/env bash
-echo "terraform $*" >> "$TF_LOG"
+# Which secrets reached terraform's ENVIRONMENT (never the values), for the owner-admin / reCAPTCHA tests.
+echo "terraform $* [owner_pw=${TF_VAR_owner_admin_password:+set} recaptcha_secret=${TF_VAR_recaptcha_secret_key:+set}]" >> "$TF_LOG"
 case "$1" in
   init) exit 0 ;;
   state) echo keycloak_realm.japan_trip ;;
@@ -336,6 +337,96 @@ events="$(sed -n 's/^ *KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS: *//p' "$HE
 expect_eq "docker-compose.prod.yml: the e-mail listener is limited to credential changes" "UPDATE_CREDENTIAL,REMOVE_CREDENTIAL" "$events"
 grep -q '^SECURITY_NOTICE_EMAILS=true' "$HERE/../.env.example" \
   && t_ok ".env.example documents SECURITY_NOTICE_EMAILS (default true)" || t_fail ".env.example documents SECURITY_NOTICE_EMAILS (default true)"
+
+# --- OWNER-ADMIN-01: the owner's master-realm console account ------------------------------------
+owner_pw='correct-horse-battery-staple'
+apply_stubbed
+expect_eq "owner admin: none unless OWNER_ADMIN_* is set (no key in tfvars, nothing in the environment)" "0 0" \
+  "$(grep -c owner_admin "$tfvars") $(grep -c 'owner_pw=set' "$TF_LOG")"
+: > "$TF_LOG"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$owner_pw"
+expect_eq "owner admin: a valid pair plans" 0 "$rc"
+expect_eq "  the username reaches Terraform through the tfvars file" legion-owner \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["owner_admin_username"])' "$tfvars")"
+expect_eq "  the password reaches terraform only as TF_VAR_owner_admin_password" yes "$(grep -q 'owner_pw=set' "$TF_LOG" && echo yes || echo no)"
+leaks="$(grep -rl -- "$owner_pw" "$WORK/state" "$TF_LOG" 2>/dev/null | tr '\n' ' ')"
+expect_eq "  the password is in no file Terraform reads, no plan, no log" "" "$leaks"
+case "$out" in *"$owner_pw"*) t_fail "  the password is never printed" ;; *) t_ok "  the password is never printed" ;; esac
+expect_has "  the console account is announced (without the password)" "legion-owner" "$out"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$owner_pw" OWNER_ADMIN_EMAIL=me@example.com
+expect_eq "  the optional e-mail reaches the tfvars file" me@example.com \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["owner_admin_email"])' "$tfvars")"
+: > "$TF_LOG"
+apply_stubbed TF_VAR_owner_admin_password=stray-value-from-the-callers-shell
+expect_eq "  a stray TF_VAR_owner_admin_password never creates an account" "0" "$(grep -c 'owner_pw=set' "$TF_LOG")"
+
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner
+expect_eq "owner admin: a username without a password is refused" 1 "$rc"
+expect_has "  and says both are needed" "Set both OWNER_ADMIN_USERNAME and OWNER_ADMIN_PASSWORD" "$out"
+apply_stubbed OWNER_ADMIN_PASSWORD="$owner_pw"
+expect_eq "owner admin: a password without a username is refused" 1 "$rc"
+expect_has "  and says both are needed" "Set both OWNER_ADMIN_USERNAME and OWNER_ADMIN_PASSWORD" "$out"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD=short-pass-13
+expect_eq "owner admin: a password under 14 characters is refused" 1 "$rc"
+expect_has "  and says why" "at least 14 characters" "$out"
+case "$out" in *short-pass-13*) t_fail "  the refused password is not echoed" ;; *) t_ok "  the refused password is not echoed" ;; esac
+apply_stubbed OWNER_ADMIN_USERNAME=admin OWNER_ADMIN_PASSWORD="$owner_pw"
+expect_eq "owner admin: the username 'admin' (the bootstrap account) is refused" 1 "$rc"
+expect_has "  and says why" "must not be 'admin'" "$out"
+for bad_user in 'Owner' 'ab' 'two words' '-owner' 'o@x.com' 'own;er'; do
+  apply_stubbed OWNER_ADMIN_USERNAME="$bad_user" OWNER_ADMIN_PASSWORD="$owner_pw"
+  expect_eq "owner admin: username '$bad_user' refused" 1 "$rc"
+done
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="xx-Legion-Owner-xx"
+expect_eq "owner admin: a password containing the username is refused" 1 "$rc"
+kc_pw="$(sed -n 's/^KC_ADMIN_PASSWORD=//p' "$WORK/.env")"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$kc_pw"
+expect_eq "owner admin: the bootstrap admin's password is refused" 1 "$rc"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$owner_pw" OWNER_ADMIN_EMAIL='not an email'
+expect_eq "owner admin: a malformed e-mail is refused" 1 "$rc"
+apply_stubbed OWNER_ADMIN_EMAIL=me@example.com
+expect_eq "owner admin: an e-mail alone is refused" 1 "$rc"
+
+# The state holds the owner's initial password (and the other managed secrets): the scripts make it owner-only.
+mkdir -p "$WORK/state/terraform/keycloak/.terraform"
+chmod 755 "$WORK/state" "$WORK/state/terraform" "$WORK/state/terraform/keycloak"
+printf '{}' > "$WORK/state/terraform/keycloak/terraform.tfstate"; chmod 644 "$WORK/state/terraform/keycloak/terraform.tfstate"
+printf '{}' > "$WORK/state/terraform/keycloak/terraform.tfstate.backup"; chmod 644 "$WORK/state/terraform/keycloak/terraform.tfstate.backup"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$owner_pw"
+expect_eq "state: directories are 700 and state files 600 after a run" "700 700 700 600 600 600" \
+  "$(stat -c '%a' "$WORK/state" "$WORK/state/terraform" "$WORK/state/terraform/keycloak" \
+       "$WORK/state/terraform/keycloak/terraform.tfstate" "$WORK/state/terraform/keycloak/terraform.tfstate.backup" \
+       "$tfvars" | tr '\n' ' ' | sed 's/ $//')"
+grep -q -- '-e TF_VAR_owner_admin_password' "$SCRIPTS/keycloak-apply.sh" \
+  && ! grep -q 'owner_admin_password"' "$SCRIPTS/keycloak-apply.sh" \
+  && t_ok "keycloak-apply.sh: the owner password is passed to the Terraform image by environment only" \
+  || t_fail "keycloak-apply.sh: the owner password is passed to the Terraform image by environment only"
+for v in OWNER_ADMIN_USERNAME OWNER_ADMIN_PASSWORD OWNER_ADMIN_EMAIL; do
+  grep -q "^$v=\$" "$HERE/../.env.example" \
+    && t_ok ".env.example: $v is documented and empty by default" || t_fail ".env.example: $v is documented and empty by default"
+done
+# The console must stay private: published on loopback only, and never proxied by Caddy.
+# shellcheck disable=SC2016  # the literal ${KC_ADMIN_PORT...} is the compose text
+grep -q '"127.0.0.1:${KC_ADMIN_PORT:-28081}:8080"' "$HERE/../docker-compose.prod.yml" \
+  && t_ok "docker-compose.prod.yml: the admin console port is published on 127.0.0.1 only" \
+  || t_fail "docker-compose.prod.yml: the admin console port is published on 127.0.0.1 only"
+grep -q '@kc_admin path /auth/admin /auth/admin/\* /auth/realms/master /auth/realms/master/\*' "$HERE/../caddy/snippets.caddy" \
+  && t_ok "snippets.caddy: /auth/admin and the master realm are matched and never proxied" \
+  || t_fail "snippets.caddy: /auth/admin and the master realm are matched and never proxied"
+
+# --- Open sign-up WITHOUT reCAPTCHA is a supported setup -----------------------------------------
+: > "$TF_LOG"
+apply_stubbed REGISTRATION_ENABLED=true
+expect_eq "sign-up without reCAPTCHA: REGISTRATION_ENABLED=true plans with no RECAPTCHA_* set" 0 "$rc"
+expect_eq "  registration_allowed is true, the site key empty" "True ''" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["registration_allowed"], repr(d["recaptcha_site_key"]))' "$tfvars")"
+expect_eq "  no captcha secret reaches terraform" "0" "$(grep -c 'recaptcha_secret=set' "$TF_LOG")"
+expect_eq "  nothing in the script makes captcha mandatory (no require_recaptcha)" "0" "$(grep -c require_recaptcha "$SCRIPTS/keycloak-apply.sh")"
+: > "$TF_LOG"
+apply_stubbed REGISTRATION_ENABLED=true RECAPTCHA_SITE_KEY=sitekey RECAPTCHA_SECRET_KEY=secretkey
+expect_eq "sign-up with reCAPTCHA (optional): both keys plan; the secret travels by environment only" "0 yes" \
+  "$rc $(grep -q 'recaptcha_secret=set' "$TF_LOG" && echo yes || echo no)"
+expect_eq "  the secret is in no file" "" "$(grep -rl secretkey "$WORK/state" 2>/dev/null | tr '\n' ' ')"
 
 plan_json keycloak_realm.japan_trip=update keycloak_openid_user_property_protocol_mapper.profile_username=delete,create keycloak_generic_role_mapper.recovery_scope_manage_users[0]=delete
 apply_stubbed
