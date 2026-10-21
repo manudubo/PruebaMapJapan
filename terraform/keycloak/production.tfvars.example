@@ -30,7 +30,8 @@ webauthn_rp_id = "REPLACE.tailnet.ts.net"
 # limits). The plan refuses it without brute-force lockouts <= 10 and the
 # travelmap-recovery client.
 # registration_allowed = false
-# Optional reCAPTCHA on the sign-up form; the secret via TF_VAR_recaptcha_secret_key.
+# reCAPTCHA is optional (empty = none; sign-up is then limited by the other controls in
+# docs/SELF-HOSTING.md "Open sign-up"). The secret goes via TF_VAR_recaptcha_secret_key.
 # recaptcha_site_key = ""
 # require_recaptcha  = true
 

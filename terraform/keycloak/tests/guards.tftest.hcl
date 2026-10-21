@@ -71,6 +71,34 @@ run "production_registration_on_with_guards_plans" {
   }
 }
 
+# Open sign-up WITHOUT reCAPTCHA is a supported, validated configuration: the plan asks for the
+# brute-force limit and the recovery client, never for captcha keys (only require_recaptcha = true
+# does, which the kit never sets). The compensating controls live outside Terraform
+# (docs/SELF-HOSTING.md "Open sign-up").
+run "production_registration_on_without_recaptcha_plans" {
+  command = plan
+  variables {
+    registration_allowed = true
+  }
+
+  assert {
+    condition     = keycloak_realm.japan_trip.registration_allowed && keycloak_realm.japan_trip.registration_email_as_username
+    error_message = "registration on, e-mail as username, no captcha keys needed"
+  }
+  assert {
+    condition     = length(keycloak_authentication_execution.registration_recaptcha) == 0 && length(keycloak_authentication_execution_config.registration_recaptcha) == 0
+    error_message = "no captcha step in the registration form without keys"
+  }
+  assert {
+    condition     = keycloak_realm.japan_trip.security_defenses[0].brute_force_detection[0].max_login_failures <= 10 && length(keycloak_openid_client.travelmap_recovery) == 1
+    error_message = "the controls open sign-up depends on: lockout <= 10 and the recovery client"
+  }
+  assert {
+    condition     = keycloak_realm.japan_trip.verify_email == false && keycloak_realm.japan_trip.registration_email_as_username
+    error_message = "e-mail proof is the backend's 6-digit code (403 email_not_verified), not a Keycloak link"
+  }
+}
+
 run "local_profile_plans" {
   command = plan
   variables {
