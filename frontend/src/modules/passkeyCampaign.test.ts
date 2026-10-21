@@ -6,6 +6,9 @@ vi.mock('@/auth/keycloak', () => ({
   },
   // The real one maps the page to a registered redirect URI (tests/auth-redirect.test.ts).
   loginRedirectUri: vi.fn(() => 'https://app.test/PruebaMapJapan/dashboard.html'),
+  getToken: vi.fn().mockResolvedValue('test-token'),
+  keycloakBaseUrl: vi.fn(() => 'https://kc.test'),
+  KEYCLOAK_REALM: 'travelmap',
 }));
 
 // Import AFTER vi.mock declarations
@@ -53,18 +56,23 @@ describe('checkPasskeyCampaign', () => {
     expect(keycloak.login).not.toHaveBeenCalled();
   });
 
-  it('writes cookie BEFORE calling keycloak.login when WebAuthn capable and no cookie', () => {
+  it('writes cookie BEFORE calling keycloak.login when WebAuthn capable and no cookie', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [{ type: 'webauthn-passwordless', userCredentialMetadatas: [] }],
+    }));
     Object.defineProperty(globalThis, 'PublicKeyCredential', {
       value: class {},
       configurable: true,
       writable: true,
     });
-    checkPasskeyCampaign('user-999');
+    await checkPasskeyCampaign('user-999');
     // Cookie must be written before redirect (D-14)
     expect(document.cookie).toContain('pnk_user-999=');
     expect(keycloak.login).toHaveBeenCalledWith({
       action: 'webauthn-register-passwordless',
       redirectUri: 'https://app.test/PruebaMapJapan/dashboard.html',
     });
+    vi.unstubAllGlobals();
   });
 });

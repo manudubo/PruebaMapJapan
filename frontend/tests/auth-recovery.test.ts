@@ -110,7 +110,7 @@ describe('(a) when the recovery runs', () => {
     expect(auth.getAuthStatus()).toBe('authenticated');
   });
 
-  it.each(['tokyo.html', 'kyoto.html', 'trip.html?tripId=3', 'trip-edit.html?tripId=3', 'recover.html'])('demo or unregistered page %s: no recovery', async (p) => {
+  it.each(['tokyo.html', 'kyoto.html', 'recover.html'])('demo or unregistered page %s: no recovery', async (p) => {
     withHint();
     await load(p);
     expect(kc()['login']).not.toHaveBeenCalled();
@@ -291,12 +291,13 @@ describe('(e) a live session comes back signed in with the return-to preserved',
     expect(kc()['login']).not.toHaveBeenCalled();
   });
 
-  it('an ordinary sign-in still navigates to its target (unchanged behaviour)', async () => {
+  it('an ordinary sign-in to the same page uses replaceState, not a full navigation', async () => {
     const nav = vi.fn();
     auth.__setNavigateForTests(nav);
     window.sessionStorage.setItem(auth.RETURN_TO_KEY, JSON.stringify({ path: `${BASE}dashboard.html?tab=2`, at: Date.now() }));
     await load('dashboard.html#state=s&session_state=x&code=c', true);
-    expect(nav).toHaveBeenCalledWith(window.location.origin + `${BASE}dashboard.html?tab=2`);
+    expect(nav).not.toHaveBeenCalled(); // same pathname: replaceState avoids a reload that would lose the token
+    expect(window.location.pathname + window.location.search).toBe(`${BASE}dashboard.html?tab=2`);
   });
 
   it('the request marks itself in flight before leaving, for the page it returns to', async () => {
@@ -305,13 +306,15 @@ describe('(e) a live session comes back signed in with the return-to preserved',
     expect(window.sessionStorage.getItem(auth.RECOVERY_INFLIGHT_KEY)).not.toBeNull();
   });
 
-  it('the whole round trip: one prompt=none, signed in, and a later blocked-iframe reload does not ask again', async () => {
+  it('the whole round trip: one prompt=none, signed in, and a later blocked-iframe reload can try recovery again', async () => {
     withHint();
     await load('profile.html');
     expect(lastLogin()).toMatchObject({ prompt: 'none', redirectUri: page('profile.html') });
     await load('profile.html#state=s&session_state=x&code=c', true);
     expect(auth.getAuthStatus()).toBe('authenticated');
+    // The marker is cleared on successful recovery so a later blocked-iframe load can
+    // trigger another prompt=none (the session is still live, so it will succeed again).
     await load('profile.html', false);
-    expect(kc()['login']).not.toHaveBeenCalled();
+    expect(kc()['login']).toHaveBeenCalledTimes(1);
   });
 });

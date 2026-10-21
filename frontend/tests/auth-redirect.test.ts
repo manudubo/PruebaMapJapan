@@ -73,8 +73,8 @@ describe('the silent SSO check never falls back to a full-page prompt=none redir
 });
 
 describe('loginRedirectUri: only registered pages go to Keycloak', () => {
-  it('trip-edit.html?tripId=12 → dashboard.html, the real target is remembered', () => {
-    expect(auth.loginRedirectUri(page('trip-edit.html?tripId=12'))).toBe(page('dashboard.html'));
+  it('trip-edit.html?tripId=12 → trip-edit.html, the real target is remembered', () => {
+    expect(auth.loginRedirectUri(page('trip-edit.html?tripId=12'))).toBe(page('trip-edit.html'));
     expect(JSON.parse(stored()!)).toMatchObject({ path: `${BASE}trip-edit.html?tripId=12` });
   });
 
@@ -108,7 +108,7 @@ describe('loginRedirectUri: only registered pages go to Keycloak', () => {
 
   it('still answers a registered URI when sessionStorage is unavailable', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
-    expect(auth.loginRedirectUri(page('trip-edit.html?tripId=3'))).toBe(page('dashboard.html'));
+    expect(auth.loginRedirectUri(page('trip-edit.html?tripId=3'))).toBe(page('trip-edit.html'));
   });
 
   it('matches the redirect URIs Terraform registers (terraform/keycloak/main.tf)', () => {
@@ -125,7 +125,7 @@ describe('login(): the authorize request carries a registered redirect_uri', () 
     at('trip-edit.html?tripId=12');
     await auth.login();
     const opts = h.instances.at(-1)!.login.mock.calls[0]![0] as { redirectUri: string };
-    expect(opts.redirectUri).toBe(page('dashboard.html'));
+    expect(opts.redirectUri).toBe(page('trip-edit.html'));
     expect(opts.redirectUri).not.toMatch(/[?#]/);
     expect(JSON.parse(stored()!).path).toBe(`${BASE}trip-edit.html?tripId=12`);
   });
@@ -133,7 +133,7 @@ describe('login(): the authorize request carries a registered redirect_uri', () 
   it('an explicit target is honoured the same way', async () => {
     await auth.login(page('trip.html?tripId=9&dest=1'));
     const opts = h.instances.at(-1)!.login.mock.calls[0]![0] as { redirectUri: string };
-    expect(opts.redirectUri).toBe(page('dashboard.html'));
+    expect(opts.redirectUri).toBe(page('trip.html'));
     expect(JSON.parse(stored()!).path).toBe(`${BASE}trip.html?tripId=9&dest=1`);
   });
 
