@@ -5,7 +5,9 @@
  * ~10 s for keycloak-js when Keycloak was unreachable, and was the LCP element). The check
  * runs in the background:
  * - signed in       -> go to the dashboard (also when the answer arrives late), unless the
- *                      visitor came through an in-app Home link (?home): then stay
+ *                      visitor came through an in-app Home link (?home): then stay. Rule for a
+ *                      direct visit: the bare site URL or bare index.html goes to the dashboard
+ *                      (owner decision); only the explicit ?home marker keeps the landing
  * - signed out      -> nothing to do (the hero already shows "Sign up" / "Sign in"), except
  *                      a notice when the user is back from a sign-up that did not complete
  * - unavailable     -> small dismissible notice with Retry; the page stays usable
@@ -63,13 +65,16 @@ export function initLanding(
     signupBtn?.setAttribute('hidden', '');
   }
 
-  const stay = isHomeIntent();
   let restoreButtons: (() => void) | null = null;
   watchAuth({
     authenticated: () => {
       hideAuthNotice();
       // A Home link (?home) means the visitor chose this page: stay, offer the dashboard.
-      if (stay) {
+      // Read NOW, not when the page loaded: when the session was found by the load-time
+      // prompt=none round trip (iframe blocked, e.g. a private window) Keycloak returned to the
+      // bare registered page and auth put ?home back with history.replaceState just before
+      // answering, so the marker is only on the address from this moment on.
+      if (isHomeIntent()) {
         restoreButtons = showDashboardShortcut(loginBtn, signupBtn, dashboardUrl);
         return;
       }
