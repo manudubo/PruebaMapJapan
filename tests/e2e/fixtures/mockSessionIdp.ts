@@ -81,6 +81,17 @@ function answer(idp: SessionIdp, req: IdpRequest): IdpAnswer {
     return html('<script>parent.postMessage("supported","*")</script>');
   }
 
+  // Account REST API: the passkey campaign counts the user's passkeys before enrolling one
+  // (countCredentials). A fresh account has none.
+  if (url.pathname.endsWith('/account/credentials')) {
+    return {
+      kind: 'body',
+      headers: cors,
+      contentType: 'application/json',
+      body: JSON.stringify([{ type: 'webauthn-passwordless', userCredentialMetadatas: [] }]),
+    };
+  }
+
   if (endpoint === 'auth' || endpoint === 'registrations' || endpoint === 'logout') {
     if (req.topLevel) {
       const prompt = url.searchParams.get('prompt');
