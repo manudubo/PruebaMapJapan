@@ -23,7 +23,7 @@ import {
   requestRecoveryCode,
   type AuthFlowResult,
 } from '@/api/authFlows';
-import { allMet, checkPassword, MAX_PASSWORD_LENGTH, type PasswordRuleId } from '@/auth/passwordRules';
+import { allMet, checkPassword, createUsernameHint, MAX_PASSWORD_LENGTH, PASSWORD_RULES_ATTRIBUTE, type PasswordRuleId } from '@/auth/passwordRules';
 import { createCodeInput, type CodeInput } from '@/modules/codeInput';
 import { createCooldown } from '@/modules/cooldown';
 
@@ -261,6 +261,7 @@ export function mountRecover(
     passwordInput.type = 'password';
     passwordInput.name = 'new-password';
     passwordInput.autocomplete = 'new-password';
+    passwordInput.setAttribute('passwordrules', PASSWORD_RULES_ATTRIBUTE);
     passwordInput.maxLength = MAX_PASSWORD_LENGTH * 2; // UTF-16 units; the rule counts code points
     pwGroup.append(pwLabel, passwordInput);
 
@@ -271,6 +272,7 @@ export function mountRecover(
     confirmInput.type = 'password';
     confirmInput.name = 'confirm-password';
     confirmInput.autocomplete = 'new-password';
+    confirmInput.setAttribute('passwordrules', PASSWORD_RULES_ATTRIBUTE);
     confirmInput.maxLength = MAX_PASSWORD_LENGTH * 2;
     confirmGroup.append(confirmLabel, confirmInput);
 
@@ -443,7 +445,9 @@ export function mountRecover(
     const actions = node('div', { className: 'auth-unavailable-actions recover-actions' });
     actions.append(resend, other);
 
-    form.append(codeInput.element, pwGroup, confirmGroup, toggle, rulesBox, error, submit);
+    const hint = createUsernameHint(email);
+    const usernameHint = hint ? [hint] : [];
+    form.append(...usernameHint, codeInput.element, pwGroup, confirmGroup, toggle, rulesBox, error, submit);
     root.append(h1, sent, form, actions, status);
     renderRules();
     setTicker(() => {
