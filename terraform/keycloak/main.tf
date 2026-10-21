@@ -92,6 +92,16 @@ resource "keycloak_realm" "japan_trip" {
   # web's look; the theme ships in the image (keycloak/Dockerfile copies themes/).
   email_theme = "japan-trip"
 
+  # KC-I18N-01: the language follows the browser (Accept-Language), English when the browser
+  # asks for neither language. Precedence in Keycloak: kc_locale / ui_locales on the request,
+  # then the user's `locale` attribute, then Accept-Language, then this default. The login
+  # theme has no language dropdown (owner decision: auto-detection only). Both languages ship
+  # in the login and email themes (keycloak/themes/japan-trip/*/messages).
+  internationalization {
+    supported_locales = ["en", "es"]
+    default_locale    = "en"
+  }
+
   registration_allowed           = local.registration_allowed
   registration_email_as_username = true
   login_with_email_allowed       = true

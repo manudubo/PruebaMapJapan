@@ -145,6 +145,7 @@ describe('dependabot configuration (CI-03)', () => {
     schedule: { interval: string };
     'open-pull-requests-limit'?: number;
     groups?: Record<string, unknown>;
+    ignore?: { 'dependency-name': string; 'update-types'?: string[] }[];
   }
   const cfg = parse(readFileSync(resolve(WF_DIR, '../dependabot.yml'), 'utf8')) as { version: number; updates: Update[] };
   const dirs = (u: Update) => u.directories ?? [u.directory!];
@@ -155,8 +156,30 @@ describe('dependabot configuration (CI-03)', () => {
     expect(cfg.updates.map((u) => u['package-ecosystem']).sort()).toEqual(['docker', 'docker-compose', 'github-actions', 'npm']);
   });
 
-  it('npm covers the workspace root, frontend, backend and tests', () => {
-    expect(dirs(by('npm'))).toEqual(expect.arrayContaining(['/', '/frontend', '/backend', '/tests']));
+  it('npm covers the root lockfile and tests/ only (no per-workspace duplicate PRs)', () => {
+    // frontend/ and backend/ are workspaces of the root package-lock.json: listing them
+    // again opens one PR per directory for the same dependency.
+    expect(dirs(by('npm')).sort()).toEqual(['/', '/tests']);
+    expect(existsSync(join(resolve(WF_DIR, '../..'), 'tests/package-lock.json'))).toBe(true);
+  });
+
+  it('npm ignores semver-major bumps (security PRs are unaffected) and still groups minor/patch', () => {
+    const u = by('npm');
+    expect(u.ignore).toContainEqual({ 'dependency-name': '*', 'update-types': ['version-update:semver-major'] });
+    expect(u.groups).toEqual({ 'npm-minor-patch': { 'update-types': ['minor', 'patch'] } });
+  });
+
+  it.each(['docker', 'docker-compose'])('%s never proposes a Keycloak or Postgres major', (eco) => {
+    const ignored = (by(eco).ignore ?? []).filter((i) => i['update-types']?.includes('version-update:semver-major'));
+    for (const image of ['keycloak', 'postgres']) {
+      expect(ignored.some((i) => i['dependency-name'].includes(image)), `${eco} ${image}`).toBe(true);
+    }
+  });
+
+  it('docker-compose watches every directory that holds a compose file', () => {
+    expect(dirs(by('docker-compose'))).toEqual(
+      expect.arrayContaining(['/keycloak', '/deploy/selfhost', '/deploy/selfhost/tests']),
+    );
   });
 
   it('github-actions watches the workflows; docker watches both Keycloak images', () => {
@@ -417,7 +440,7 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(apply).toBeGreaterThan(start);
     expect(pw).toBeGreaterThan(apply);
     const run = steps[pw]!.run!;
-    for (const part of ['e2e/idp-flow.spec.ts', 'e2e/idp-config.spec.ts', 'e2e/idp-hardening.spec.ts', 'e2e/idp-registration.spec.ts', 'e2e/idp-reauth.spec.ts', 'e2e/idp-passkey-last.spec.ts', 'e2e/registration-verify-edge.spec.ts', 'e2e/idp-security-notices.spec.ts', 'e2e/idp-session-hardening.spec.ts', '--project=chromium', '--project=firefox']) {
+    for (const part of ['e2e/idp-flow.spec.ts', 'e2e/idp-config.spec.ts', 'e2e/idp-hardening.spec.ts', 'e2e/idp-registration.spec.ts', 'e2e/idp-reauth.spec.ts', 'e2e/idp-passkey-last.spec.ts', 'e2e/registration-verify-edge.spec.ts', 'e2e/idp-security-notices.spec.ts', 'e2e/idp-i18n.spec.ts', 'e2e/idp-session-hardening.spec.ts', '--project=chromium', '--project=firefox']) {
       expect(run).toContain(part);
     }
     // A missing Keycloak or credential must fail the job, not mark the tests fixme.

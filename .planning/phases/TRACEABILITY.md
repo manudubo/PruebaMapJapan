@@ -447,5 +447,17 @@ Merge hash: `00c13a1`. INFRA-KC-UPGRADE-01: image tag 26.6.1 to 26.8.1 in the fo
 
 ### PR (Phase 44), CI and supply-chain hardening
 
-Merge hash: `<merge hash>`. CI-01/CI-02: `.github/workflows/deploy-frontend.yml` (secrets-scan, build, deploy jobs; `configure-pages` dropped, its outputs were unused). CI-03: `.github/dependabot.yml`. Dependencies: `backend/package.json`, `frontend/package.json`, `package-lock.json`. Tests: `frontend/tests/workflows.test.ts`, `frontend/tests/supply-chain.test.ts`. Not run locally: backend vitest (needs Postgres) and a real Actions deploy; the first deploy after this merge is the real test of the split workflow.
+Merge hash: `a0d0e2f`. CI-01/CI-02: `.github/workflows/deploy-frontend.yml` (secrets-scan, build, deploy jobs; `configure-pages` dropped, its outputs were unused). CI-03: `.github/dependabot.yml`. Dependencies: `backend/package.json`, `frontend/package.json`, `package-lock.json`. Tests: `frontend/tests/workflows.test.ts`, `frontend/tests/supply-chain.test.ts`. Not run locally: backend vitest (needs Postgres) and a real Actions deploy; the first deploy after this merge is the real test of the split workflow.
 
+### PR (Phase 44), Keycloak language follows the browser
+
+Merge hash: `d4d0954`. KC-I18N-01: `terraform/keycloak/main.tf` (`internationalization`), `terraform/keycloak/tests/i18n.tftest.hcl`, login theme without the language dropdown (`template.ftl`, `theme.properties`, `login.css`), `tests/e2e/idp-i18n.spec.ts` (real Keycloak + Mailpit), `tests/e2e/idp-i18n-static.spec.ts`, `docs/design/I18N.md`. Verified on Keycloak 26.6.1 locally; the CI run on 26.8.1 is the first on the pinned version.
+
+
+### PR (Phase 45), Main green again after the v4.0 backlog and PR #66
+
+Merge hash: `54cf3d7`. Defects found while reviewing what had reached main without a PR: `/api/suggestions` and `/api/place-info` had no verified-e-mail gate or rate limit (now as `/api/geocode`), the suggestions cache was unbounded and cached failures, the city view read other field names than the backend returns, the editor swallowed an end date before the start, and `trip.html` / `trip-edit.html` read `tripId` before the login callback restored it. Tests: `backend/tests/adversarial/place-lookups.test.ts`, `tests/e2e/auth-return-to.spec.ts` (owner view), `tests/e2e/idp-config.spec.ts` (owner admin guard, enrol button). The passkey enrol button now starts disabled until its handler exists (`webauthn-register.ftl`).
+
+### PR (Phase 46), Passkey click readiness and Dependabot scope
+
+Merge hash: `<merge hash>`. `clickWhenReady` in `idp-flow.spec.ts` for Keycloak's own passkey page (its handler comes from a module script); Dependabot: npm only on `/` and `/tests`, no semver-major, no Keycloak/Postgres majors; stale `frontend/package-lock.json` removed (the root lockfile is the only one).

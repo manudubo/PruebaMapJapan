@@ -1,16 +1,22 @@
 # CI-03: dependency and action updates arrive as small, reviewable PRs.
 # Nothing here merges automatically: a human reads each PR and CI must pass.
 # Weekly, grouped per ecosystem, with a low open-PR cap to keep review light.
-# Security advisories are a separate GitHub setting and are not configured here.
+#
+# Version updates (this file) and security updates (a separate GitHub setting,
+# Settings > Advanced Security) are independent. `ignore` rules below only
+# silence *version* update PRs: Dependabot security PRs are not affected by
+# them, so an advisory in TypeScript or @neondatabase/serverless still opens a
+# PR even though their majors are ignored here.
 version: 2
 updates:
-  # One lockfile at the root covers the npm workspaces (frontend, backend);
-  # tests/ has its own package.json and lockfile.
+  # npm workspaces (frontend, backend) share ONE lockfile at the repo root, so
+  # `/` covers all three package.json files. Listing /frontend and /backend as
+  # well made Dependabot open one PR per directory for the same dependency
+  # (typescript, @neondatabase/serverless) against the wrong lockfile. tests/
+  # is not a workspace and has its own package.json + package-lock.json.
   - package-ecosystem: npm
     directories:
       - /
-      - /frontend
-      - /backend
       - /tests
     schedule:
       interval: weekly
@@ -19,6 +25,11 @@ updates:
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
+    # Majors (TypeScript 7, @neondatabase/serverless 1.x, ...) are deliberate,
+    # hand-made upgrades with a migration, never an automatic bump.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
     labels: [dependencies]
 
   - package-ecosystem: github-actions
@@ -34,7 +45,11 @@ updates:
 
   # Keycloak upgrades follow keycloak/README.md (realm export and theme
   # compatibility), so these PRs are a prompt to start that runbook, not a
-  # drop-in change.
+  # drop-in change. Majors are never proposed for Keycloak or Postgres (a
+  # Postgres major needs a dump/restore or pg_upgrade of existing data).
+  # Note: Dependabot cannot read `FROM ${ARG}` (the selfhost Dockerfiles take
+  # their image from an ARG default), so only /keycloak is really tracked here;
+  # the selfhost images are tracked through docker-compose below.
   - package-ecosystem: docker
     directories:
       - /keycloak
@@ -47,12 +62,20 @@ updates:
     groups:
       docker:
         patterns: ['*']
+    ignore:
+      - dependency-name: '*keycloak*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '*postgres*'
+        update-types: ['version-update:semver-major']
     labels: [dependencies]
 
+  # Compose files holding image tags: keycloak/docker-compose.yml, the selfhost
+  # kit (docker-compose.prod.yml) and its test stack (tests/compose.test.yml).
   - package-ecosystem: docker-compose
     directories:
       - /keycloak
       - /deploy/selfhost
+      - /deploy/selfhost/tests
     schedule:
       interval: weekly
       day: monday
@@ -60,4 +83,9 @@ updates:
     groups:
       docker-compose:
         patterns: ['*']
+    ignore:
+      - dependency-name: '*postgres*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '*keycloak*'
+        update-types: ['version-update:semver-major']
     labels: [dependencies]
