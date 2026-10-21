@@ -152,11 +152,18 @@ jobs:
           set +a
           npx playwright test e2e/registration-integration.spec.ts --project=chromium --retries=0 --workers=1
 
-      # Session and trip journeys end to end on the real stack (no fake IdP, no fake API): sign-up with a
-      # passkey, trips, session end, API 401, logout, passkey sign-in, refresh-token rotation. Chromium
-      # only (CDP virtual authenticator). Changes realm token settings in the throwaway realm and
+      # --- BEGIN real-stack coverage block (docs/design/REAL-STACK-COVERAGE.md): keep it in one piece -----------
+      # The per-IP budgets (trip creation 60/h, e-mail codes) of the backend start clean for the specs below.
+      - name: Reset the backend's in-memory rate limits (real-stack specs)
+        run: scripts/ci/registration-stack.sh restart-backend
+
+      # Session, account and trip journeys end to end on the real stack (no fake IdP, no fake API): sign-up with
+      # a passkey, trips, sessions ended by the admin API (one of two devices, disabled / deleted user, idle and
+      # maximum lifetime), expired token during a write, offline, two tabs, clock skew, remember me, profile
+      # passkeys, password change with a mailed code, authorization between users, public links, delete.
+      # Chromium only (CDP virtual authenticator). Changes realm token settings in the throwaway realm and
       # restores them, hence one worker.
-      - name: Run real-stack session and trip journeys (chromium)
+      - name: Run real-stack session, account and trip specs (chromium)
         working-directory: tests
         env:
           CI_KEYCLOAK: '1'
@@ -167,7 +174,13 @@ jobs:
           set -a
           . "$RUNNER_TEMP/keycloak-flow/e2e.env"
           set +a
-          npx playwright test e2e/real-stack-journeys.spec.ts --project=chromium --retries=0 --workers=1
+          npx playwright test e2e/real-stack-journeys.spec.ts e2e/real-stack-sessions.spec.ts \
+            e2e/real-stack-account.spec.ts e2e/real-stack-trips.spec.ts \
+            --project=chromium --retries=0 --workers=1
+      # The contract specs below burn about 35 of the 60 per-IP trip creations: give them a full budget again.
+      - name: Reset the backend's in-memory rate limits (contract specs)
+        run: scripts/ci/registration-stack.sh restart-backend
+      # --- END real-stack coverage block -------------------------------------------------------------------------
 
       # Pins the e2e fakes to reality: the real Keycloak and backend must still answer what
       # contracts/*.json record, the same files the fakes build their answers from
