@@ -26,6 +26,11 @@ export interface PlaceInfo {
 const WIKIPEDIA_SUMMARY_BASE = 'https://en.wikipedia.org/api/rest_v1/page/summary';
 const WIKIPEDIA_SEARCH_BASE = 'https://en.wikipedia.org/w/api.php';
 const UPSTREAM_TIMEOUT_MS = 5000;
+const UPSTREAM_HEADERS = {
+  Accept: 'application/json',
+  // Wikimedia asks API clients to identify themselves.
+  'User-Agent': 'TravelMap-PruebaMapJapan/1.0 (https://github.com/manudubo/PruebaMapJapan)',
+};
 
 interface WikiSummaryResponse {
   title?: string;
@@ -49,7 +54,7 @@ async function fetchSummaryByTitle(name: string): Promise<PlaceInfo | null> {
   const url = `${WIKIPEDIA_SUMMARY_BASE}/${encodeURIComponent(name)}`;
   try {
     const res = await fetch(url, {
-      headers: { Accept: 'application/json' },
+      headers: UPSTREAM_HEADERS,
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       redirect: 'follow',
     });
@@ -80,7 +85,7 @@ async function fetchSummaryViaSearch(name: string): Promise<PlaceInfo | null> {
 
   try {
     const res = await fetch(searchUrl.href, {
-      headers: { Accept: 'application/json' },
+      headers: UPSTREAM_HEADERS,
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       redirect: 'follow',
     });

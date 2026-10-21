@@ -6,7 +6,7 @@ import { log } from '../observability/logger';
 import type { ContextVariables, Env } from '../types';
 
 /**
- * GET /api/suggestions?lat=…&lng=…&city=…
+ * GET /api/suggestions?lat=…&lng=…  (a `city` parameter is accepted for the client's convenience and ignored)
  *
  * F5: Returns up to 10 tourist attractions near the given coordinates using
  * Wikidata SPARQL. Results with images are sorted first. The response is
@@ -30,10 +30,36 @@ const SPARQL_ENDPOINT = 'https://query.wikidata.org/sparql';
 const UPSTREAM_TIMEOUT_MS = 5000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_RESULTS = 10;
+const CACHE_MAX_ENTRIES = 500;
+// Wikimedia asks API clients to identify themselves; the same contact the geocoder sends.
+const USER_AGENT = 'TravelMap-PruebaMapJapan/1.0 (https://github.com/manudubo/PruebaMapJapan)';
 
 // TODO: replace with a KV namespace when one is configured on the Workers
 //       environment (set SUGGESTIONS_KV binding).
 const cache = new Map<string, { at: number; results: Suggestion[] }>();
+
+/** Test hook: forget every cached answer. */
+export function __resetSuggestionsForTests(): void {
+  cache.clear();
+}
+
+/**
+ * Wikidata's image property (P18) holds a Commons "Special:FilePath" URL, usually over plain
+ * http. Only Wikimedia's own image hosts, over https, are passed to the client (the page's CSP
+ * allows exactly those); anything else is dropped rather than shown.
+ */
+function safeImageUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (u.hostname !== 'commons.wikimedia.org' && u.hostname !== 'upload.wikimedia.org') return null;
+    u.protocol = 'https:';
+    if (u.pathname.startsWith('/wiki/Special:FilePath/') && !u.searchParams.has('width')) u.searchParams.set('width', '320');
+    return u.href;
+  } catch {
+    return null;
+  }
+}
 
 function buildSparql(lat: number, lng: number): string {
   const latMin = lat - 0.5;
@@ -94,7 +120,7 @@ function parseSparql(json: SparqlResponse): Suggestion[] {
       description: row.description?.value ?? '',
       lat: latRaw,
       lng: lngRaw,
-      imageUrl: row.image?.value ?? null,
+      imageUrl: safeImageUrl(row.image?.value),
       wikiUrl: row.article?.value ?? null,
     });
   }
@@ -113,15 +139,13 @@ async function fetchSuggestions(lat: number, lng: number): Promise<Suggestion[]>
   const res = await fetch(url.href, {
     headers: {
       Accept: 'application/sparql-results+json',
-      'User-Agent': 'TravelMap-PruebaMapJapan/1.0 (https://github.com/mdubovis/PruebaMapJapan)',
+      'User-Agent': USER_AGENT,
     },
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
 
-  if (!res.ok) {
-    log.warn('suggestions.upstream_status', { status: res.status });
-    return [];
-  }
+  // A failed answer must not be cached as "no suggestions" for a day: let the caller see it.
+  if (!res.ok) throw new Error(`upstream_status_${res.status}`);
 
   const json = (await res.json()) as SparqlResponse;
   return parseSparql(json);
@@ -134,7 +158,6 @@ suggestions.use('*', rateLimit(POLICIES.placeLookupPerIp), authMiddleware, requi
 suggestions.get('/', async (c) => {
   const latParam = c.req.query('lat');
   const lngParam = c.req.query('lng');
-  const city = c.req.query('city') ?? '';
 
   const lat = parseFloat(latParam ?? '');
   const lng = parseFloat(lngParam ?? '');
@@ -143,8 +166,9 @@ suggestions.get('/', async (c) => {
     return c.json({ error: 'invalid_coordinates' }, 400);
   }
 
-  // Cache key includes rounded coordinates (0.1° resolution) and city name.
-  const cacheKey = `${city}|${lat.toFixed(1)}|${lng.toFixed(1)}`;
+  // The query depends on the coordinates only (`city` is free text from the client and would
+  // let one account grow the cache without bound), so the key is the rounded coordinates.
+  const cacheKey = `${lat.toFixed(1)}|${lng.toFixed(1)}`;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
     c.header('Cache-Control', 'private, max-age=3600');
@@ -156,9 +180,11 @@ suggestions.get('/', async (c) => {
     results = await fetchSuggestions(lat, lng);
   } catch (err) {
     log.warn('suggestions.fetch_error', { error: err });
-    results = [];
+    c.header('Cache-Control', 'no-store');
+    return c.json([]);
   }
 
+  if (cache.size >= CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value as string);
   cache.set(cacheKey, { at: Date.now(), results });
   c.header('Cache-Control', 'private, max-age=3600');
   return c.json(results);
