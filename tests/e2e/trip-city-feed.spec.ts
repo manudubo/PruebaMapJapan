@@ -178,7 +178,8 @@ test.describe('states', () => {
     await page.goto(`trip.html?slug=${JAPAN_SLUG}&destIndex=0`);
     await expect(page.locator('#view-city')).toBeVisible();
     await expect(section(page)).toBeHidden();
-    await page.waitForTimeout(500);
+    // The page is settled (every request it makes has finished): only then is 'no request' a statement about it.
+    await page.waitForLoadState('networkidle');
     expect(feed.requests).toHaveLength(0);
   });
 });
