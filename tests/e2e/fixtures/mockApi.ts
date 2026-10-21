@@ -4,6 +4,7 @@ import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } fro
 import { apiContract, apiError, validationFailure } from './contracts';
 import { rejectUnmodelled, withViolations } from './unmodelled';
 import type { Violation, WithViolations } from './unmodelled';
+import { answerCityFeed, cityFeedMock, type CityFeedMock } from './mockCityFeed';
 
 export interface ApiCall {
   method: string;
@@ -51,6 +52,8 @@ export interface MockApiOptions {
    * mockAuthFlows(), whose confirm endpoint flips it.
    */
   verification?: { verified: boolean };
+  /** GET /city-feed (news and events on the trip city view): behaviour and recorded requests. Default: a believable answer. */
+  cityFeed?: CityFeedMock;
 }
 
 const json = (status: number, body: unknown) => ({
@@ -95,6 +98,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
   let me: Record<string, unknown> = { ...(mockUserApiResponse.data as Record<string, unknown>), ...(options.me ?? {}) };
   let meServed = false;
   const S = apiContract.statuses;
+  const feed = options.cityFeed ?? cityFeedMock();
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();
@@ -128,6 +132,10 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
     if (options.verification && !options.verification.verified && !path.startsWith('/public/') && !path.startsWith('/auth/')
       && path !== '/users/me') {
       return route.fulfill(apiError('emailNotVerified'));
+    }
+    if (path === '/city-feed') {
+      if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on /city-feed');
+      return answerCityFeed(route, feed);
     }
     if (path === '/users/me') {
       if (request.method() !== 'GET' && request.method() !== 'PATCH') return unmodelled(route, request.method(), path, 'only GET and PATCH are modelled on /users/me');

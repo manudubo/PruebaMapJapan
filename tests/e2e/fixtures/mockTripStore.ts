@@ -3,6 +3,7 @@ import { mockUserApiResponse } from './mockTrip';
 import { apiContract, apiError, validationFailure } from './contracts';
 import { rejectUnmodelled } from './unmodelled';
 import type { Violation } from './unmodelled';
+import { answerCityFeed, cityFeedMock, type CityFeedMock } from './mockCityFeed';
 import { activityRow, dayRow, destinationRow, hotelRow, slugFor, tripDetail, tripRow } from './apiRows';
 
 /**
@@ -37,6 +38,8 @@ export interface StoreOptions {
   writeDelayMs?: number;
   /** Probe unmodelled requests on purpose: they still answer 599 and are recorded in `violations`, but do not fail the test. */
   allowUnmodelled?: boolean;
+  /** GET /city-feed (news and events on the trip city view): behaviour and recorded requests. Default: a believable answer. */
+  cityFeed?: CityFeedMock;
 }
 
 export interface TripStore {
@@ -64,6 +67,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
   let failures: Array<{ status: number | 'abort'; left: number; match?: RegExp }> = [];
   let always: { status: number | 'abort'; match?: RegExp } | null = null;
   let meServed = false;
+  const defaultFeed = cityFeedMock();
 
   const sorted = <T extends { order_index: number }>(a: T[]): T[] => a.sort((x, y) => x.order_index - y.order_index);
 
@@ -111,6 +115,11 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       const status = method === 'GET' && !meServed ? apiContract.statuses['meFirstCall']! : apiContract.statuses['me']!;
       if (method === 'GET') meServed = true;
       return route.fulfill(json(status, { success: true, data: (mockUserApiResponse as { data: unknown }).data }));
+    }
+
+    if (path === '/city-feed') {
+      if (method !== 'GET') return unmodelled('only GET is modelled on /city-feed');
+      return answerCityFeed(route, options.cityFeed ?? defaultFeed);
     }
 
     if (path === '/geocode') {
