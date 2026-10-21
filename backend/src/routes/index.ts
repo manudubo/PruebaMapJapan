@@ -10,6 +10,7 @@ import passwordChangeRoute from './password-change';
 import geocodeRoute from './geocode';
 import suggestionsRoute from './suggestions';
 import placeInfoRoute from './place-info';
+import cityFeedRoute from './city-feed';
 
 /**
  * Aggregates all API routes and mounts them under their respective prefixes.
@@ -41,5 +42,8 @@ routes.route('/suggestions', suggestionsRoute);
 
 // F6: Wikipedia summary for a named place.
 routes.route('/place-info', placeInfoRoute);
+
+// News and events headlines for a trip city (Google News RSS, fetched server-side).
+routes.route('/city-feed', cityFeedRoute);
 
 export default routes;
