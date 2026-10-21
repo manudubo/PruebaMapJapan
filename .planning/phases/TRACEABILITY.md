@@ -351,6 +351,24 @@ Merge hash: `b3b4c72`. Sandbox-validated; the real-stack spec ran against hand-b
 | TRIP-LIST-01 | Complete | 37 | backend db/queries/trips.test.ts (8), routes/trips.test.ts, fe/trip-list-summary.test.ts (9), e2e/dashboard-trip-summary.spec.ts (6) | New fields `destination_count`, `day_count`, `activity_count`, `route`; field named `route` not `destinations` (search index treats `destinations` as full detail). README API table updated |
 | UX-MOB-03 | Complete (editor overflow not reproduced) | 37 | e2e/long-identity.spec.ts (matrix 3x3x2x2), e2e/editor-no-overflow.spec.ts (guard only) | Navbar `max-width:18ch` ellipsis + `title`; verify-email address wraps |
 
+### PR (real-stack coverage matrix and strict fakes)
+
+Merge hash: `<merge hash>`. Sandbox-validated: frontend and backend suites, the full chromium mocked suite against a built frontend; the real-stack specs typecheck and are listed but need Docker or `scripts/ci/local-real-stack.sh` and were not run on this machine.
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| TEST-REAL-02 | Complete locally; Unverified on Actions | 37 | e2e/real-stack-sessions.spec.ts (14) | Session states ended by the Keycloak admin API, expired token on write, offline, two tabs, clock skew, remember me |
+| TEST-REAL-03 | Complete locally; Unverified on Actions | 37 | e2e/real-stack-account.spec.ts (6) | Profile passkeys, mailed-code password change, RI-01 recovery, e-mail ping-pong pinned as a known gap (F5) |
+| TEST-REAL-04 | Complete locally; Unverified on Actions | 37 | e2e/real-stack-trips.spec.ts (4) | Authorization between users, public links, share/unshare, delete |
+| TEST-REAL-05 | Complete locally; Unverified on Actions | 37 | e2e/fake-strictness.spec.ts (5), all mocked specs | `docs/design/REAL-STACK-COVERAGE.md`, `scripts/ci/local-real-stack.sh`, `mail-sink.mjs`; fakes answer `599 mock_unmodelled` for unmodelled requests |
+| TEST-REAL-06 | Todo | 37 | n/a | Remaining gaps of the coverage matrix (section 8 of the design page) |
+| BUG-DASH-XTAB | Complete; Unverified on Actions | 37 | e2e/real-stack-sessions.spec.ts | Dashboard reloads when another tab signs in after a sign-out (`b81d63e`) |
+| F1 | Open | n/a | real-stack-sessions:3 | `email_conflict` UX after account delete and re-signup |
+| F2 | Open | n/a | real-stack-sessions:7 | Editor draft lost on re-login |
+| F5 (ID-D01) | Open | n/a | real-stack-account:5 | Out-of-order e-mail claims; versioned attribute |
+| F7 (ID-D05) | Open | n/a | real-stack-account:1 | Last-passkey rule is only the page |
+| F8 (ID-D06) | Open | n/a | real-stack-trips:2 | Unshare then share republishes the same slug |
+
 ### PR #37, Phase 37 (fake-vs-real contract tests)
 
 Merge hash: `fba8140`. Contract specs ran green against a hand-built real stack; the new `keycloak-flow.yml` step has not run on Actions at the time of writing.
