@@ -417,7 +417,7 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(apply).toBeGreaterThan(start);
     expect(pw).toBeGreaterThan(apply);
     const run = steps[pw]!.run!;
-    for (const part of ['e2e/idp-flow.spec.ts', 'e2e/idp-config.spec.ts', 'e2e/idp-hardening.spec.ts', 'e2e/idp-registration.spec.ts', 'e2e/idp-reauth.spec.ts', 'e2e/idp-passkey-last.spec.ts', 'e2e/registration-verify-edge.spec.ts', 'e2e/idp-security-notices.spec.ts', 'e2e/idp-session-hardening.spec.ts', '--project=chromium', '--project=firefox']) {
+    for (const part of ['e2e/idp-flow.spec.ts', 'e2e/idp-config.spec.ts', 'e2e/idp-hardening.spec.ts', 'e2e/idp-registration.spec.ts', 'e2e/idp-reauth.spec.ts', 'e2e/idp-passkey-last.spec.ts', 'e2e/registration-verify-edge.spec.ts', 'e2e/idp-security-notices.spec.ts', 'e2e/idp-i18n.spec.ts', 'e2e/idp-session-hardening.spec.ts', '--project=chromium', '--project=firefox']) {
       expect(run).toContain(part);
     }
     // A missing Keycloak or credential must fail the job, not mark the tests fixme.

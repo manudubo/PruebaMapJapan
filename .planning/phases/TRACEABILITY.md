@@ -429,5 +429,9 @@ Merge hash: `00c13a1`. INFRA-KC-UPGRADE-01: image tag 26.6.1 to 26.8.1 in the fo
 
 ### PR (Phase 44), CI and supply-chain hardening
 
-Merge hash: `<merge hash>`. CI-01/CI-02: `.github/workflows/deploy-frontend.yml` (secrets-scan, build, deploy jobs; `configure-pages` dropped, its outputs were unused). CI-03: `.github/dependabot.yml`. Dependencies: `backend/package.json`, `frontend/package.json`, `package-lock.json`. Tests: `frontend/tests/workflows.test.ts`, `frontend/tests/supply-chain.test.ts`. Not run locally: backend vitest (needs Postgres) and a real Actions deploy; the first deploy after this merge is the real test of the split workflow.
+Merge hash: `a0d0e2f`. CI-01/CI-02: `.github/workflows/deploy-frontend.yml` (secrets-scan, build, deploy jobs; `configure-pages` dropped, its outputs were unused). CI-03: `.github/dependabot.yml`. Dependencies: `backend/package.json`, `frontend/package.json`, `package-lock.json`. Tests: `frontend/tests/workflows.test.ts`, `frontend/tests/supply-chain.test.ts`. Not run locally: backend vitest (needs Postgres) and a real Actions deploy; the first deploy after this merge is the real test of the split workflow.
+
+### PR (Phase 44), Keycloak language follows the browser
+
+Merge hash: `<merge hash>`. KC-I18N-01: `terraform/keycloak/main.tf` (`internationalization`), `terraform/keycloak/tests/i18n.tftest.hcl`, login theme without the language dropdown (`template.ftl`, `theme.properties`, `login.css`), `tests/e2e/idp-i18n.spec.ts` (real Keycloak + Mailpit), `tests/e2e/idp-i18n-static.spec.ts`, `docs/design/I18N.md`. Verified on Keycloak 26.6.1 locally; the CI run on 26.8.1 is the first on the pinned version.
 
