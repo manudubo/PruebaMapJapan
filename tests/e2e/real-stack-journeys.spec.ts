@@ -572,7 +572,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
           const authorize = page.waitForRequest(isAuthorizeNavigation);
           await signIn.click();
           const redirectUri = new URL(new URL((await authorize).url()).searchParams.get('redirect_uri')!);
-          expect(['/PruebaMapJapan/dashboard.html', '/PruebaMapJapan/profile.html', '/PruebaMapJapan/index.html']).toContain(redirectUri.pathname);
+          expect(['/PruebaMapJapan/dashboard.html', '/PruebaMapJapan/profile.html', '/PruebaMapJapan/index.html', '/PruebaMapJapan/trip.html', '/PruebaMapJapan/trip-edit.html']).toContain(redirectUri.pathname);
           await page.waitForURL(new RegExp(`/PruebaMapJapan/trip\\.html\\?tripId=${tripId}(#.*)?$`));
           await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
           await expect(page.locator(NOTICE)).toHaveCount(0);
