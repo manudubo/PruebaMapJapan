@@ -34,10 +34,16 @@ export function initTripEdit(
   initTheme();
   installGlobalErrorHandler();
 
-  const params = new URLSearchParams(window.location.search);
-  const tripId = params.get('tripId');
-  const isNew = !tripId && params.get('new') === '1';
   const dashboardUrl = new URL('dashboard.html', window.location.href).href;
+
+  // Read the query when the auth answer arrives, not at init: a login callback lands on this
+  // registered page WITHOUT its query and auth restores it in place (history.replaceState, no
+  // reload) before answering 'authenticated'.
+  const target = () => {
+    const params = new URLSearchParams(window.location.search);
+    const tripId = params.get('tripId');
+    return { tripId, isNew: !tripId && params.get('new') === '1' };
+  };
 
   let handled = false;
   watchAuth({
@@ -45,6 +51,7 @@ export function initTripEdit(
       clearAuthUnavailableState();
       if (handled) return;
       handled = true;
+      const { tripId, isNew } = target();
       if (tripId) {
         void loadEditor(tripId, () => navigate(dashboardUrl));
       } else if (isNew) {
@@ -57,6 +64,7 @@ export function initTripEdit(
       clearAuthUnavailableState();
       if (handled) return;
       handled = true;
+      const { tripId, isNew } = target();
       if (!tripId && !isNew) {
         navigate(dashboardUrl);
         return;
