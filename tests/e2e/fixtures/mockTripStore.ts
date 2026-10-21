@@ -122,6 +122,14 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       return route.fulfill(json(200, { success: true, data: hit ? hit.hits : [] }));
     }
 
+    // The city view's Wikidata suggestions and Wikipedia preview: the real routes answer a BARE array / object (no
+    // envelope), and `[]` / `null` when the upstream has nothing or is unreachable (backend/src/routes/suggestions.ts,
+    // place-info.ts), which is what a hermetic run is.
+    if (path === '/suggestions' || path === '/place-info') {
+      if (method !== 'GET') return unmodelled(`only GET is modelled on ${path}`);
+      return route.fulfill(json(200, path === '/suggestions' ? [] : null));
+    }
+
     if (method !== 'GET') {
       const fail = failures.find((f) => f.left > 0 && (!f.match || f.match.test(`${method} ${path}`)));
       const forced = fail ?? (always && (!always.match || always.match.test(`${method} ${path}`)) ? always : null);
