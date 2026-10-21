@@ -1084,7 +1084,7 @@ smoke() {
   while [ $# -gt 0 ] && [ "$1" != -- ]; do printf '%s\n' "$1" >> "$SM/flags"; shift; done
   [ "${1:-}" != -- ] || shift
   out="$(env SELFHOST_ENV_FILE="$SM/env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SP" FRONTEND_ORIGIN="http://127.0.0.1:$SP" \
-    PROXY_PORT="$SP" SMOKE_TIMEOUT=5 SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
+    PROXY_PORT="$SP" SMOKE_TIMEOUT=5 SMOKE_RETRY_WAIT=0 SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
 }
 smoke_fails() { # name flag expected-text [VAR=value...]
   local name="$1" flag="$2" want="$3"; shift 3
@@ -1150,7 +1150,7 @@ pub() { # flags... -- VAR=value...: smoke.sh --public-only from "outside the tai
   while [ $# -gt 0 ] && [ "$1" != -- ]; do printf '%s\n' "$1" >> "$SM/flags"; shift; done
   [ "${1:-}" != -- ] || shift
   out="$(env SELFHOST_ENV_FILE="$SM/none.env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SP" FRONTEND_ORIGIN="http://127.0.0.1:$SP" \
-    SMOKE_TIMEOUT=5 PUBLIC_HOST=smoke.example.test "$@" "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
+    SMOKE_TIMEOUT=5 SMOKE_RETRY_WAIT=0 PUBLIC_HOST=smoke.example.test "$@" "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
 }
 pub kc_gated -- "${ON_VARS[@]}"
 expect_eq "smoke ON --public-only: no header = 404 and forged header = 404 passes" 0 "$rc"
@@ -1178,6 +1178,34 @@ expect_has "smoke OFF --public-only: the current passing line" "admin console an
 case "$out" in *"pass KC_ADMIN_VIA_TAILSCALE=true"*) t_fail "  explicit false: no spoof-test hint" ;; *) t_ok "  explicit false: no spoof-test hint" ;; esac
 pub --
 expect_has "smoke --public-only default: hint for the spoof test" "pass KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=<login>" "$out"
+# Connection retries: only failed connections (HTTP 000), twice more, never a real HTTP status.
+hits() { curl -s "http://127.0.0.1:$SP/__hits?p=$1"; }
+fake_reset() { curl -s -o /dev/null "http://127.0.0.1:$SP/__reset"; }
+READY="public http://127.0.0.1:$SP/api/health/ready: 200 ready"
+fake_reset; pub transient=2 -- KC_ADMIN_VIA_TAILSCALE=false
+expect_eq "smoke retry: a transient connection failure passes" 0 "$rc"
+expect_has "  shows how many retries it took" "$READY (after 2 retries)" "$out"
+expect_eq "  the health URL was tried 3 times, plus once for the later check that reads it" 4 "$(hits /api/health/ready)"
+expect_has "  counted as a warning (step 6 skipped + the retried check), not a failure" "2 warning(s)." "$out"
+fake_reset; pub transient=99 -- KC_ADMIN_VIA_TAILSCALE=false
+expect_eq "smoke retry: a permanent connection failure fails" 1 "$rc"
+expect_has "  says so" "connection failed after 3 attempts" "$out"
+expect_has "  keeps the usual message" "public http://127.0.0.1:$SP/api/health/ready: 000 (expected 200 ready)" "$out"
+expect_eq "  and each of the 2 public health checks tried exactly 3 times (2 retries each)" 6 "$(hits /api/health/ready)"
+fake_reset; pub transient=99 -- KC_ADMIN_VIA_TAILSCALE=false SMOKE_MAX_RETRIES=1
+expect_eq "smoke retry: the per-run cap limits the retries (1 retry in all, the next check gets one attempt)" 3 "$(hits /api/health/ready)"
+fake_reset; pub -- KC_ADMIN_VIA_TAILSCALE=false
+expect_eq "smoke retry: a real 404 is never retried" 1 "$(hits /auth/admin/)"
+fake_reset; pub admin_open -- KC_ADMIN_VIA_TAILSCALE=false
+expect_eq "smoke retry: a real 200 where 404 is expected is not retried either" 1 "$(hits /auth/admin/)"
+fake_reset; smoke transient=2 --
+expect_eq "smoke retry: full mode with a flaky local proxy passes" 0 "$rc"
+expect_has "  reports the retries" "(after 2 retries)" "$out"
+expect_eq "smoke retry: every curl call still has --max-time" 0 "$(grep -vc -- '--max-time' "$SM/curl.log")"
+fake_reset; smoke transient=2 --
+case "$out" in *Sup3r-S3cret-PW*) t_fail "smoke retry: the password never appears" ;; *) t_ok "smoke retry: the password never appears" ;; esac
+if grep -q "Sup3r-S3cret-PW" "$SM/curl.log"; then t_fail "smoke retry: no secret on a curl command line"; else t_ok "smoke retry: no secret on a curl command line"; fi
+fake_reset
 smoke_fails "a protected path answering without a token" protected_open "expected 401 but got: /trips (no token 200, forged token 200)"
 smoke_fails "API not ready" ready_503 "public http://127.0.0.1:$SP/api/health/ready: 503"
 expect_has "  the local proxy fails too" "local proxy /api/health/ready: 503" "$out"
@@ -1197,7 +1225,7 @@ expect_eq "smoke: step 6 unset is skipped, not failed" 0 "$rc"
 expect_has "  says so" "step 6 skipped: SMOKE_USERNAME / SMOKE_PASSWORD not set" "$out"
 # --public-only: no .env at all, only PUBLIC_HOST (here through the SMOKE_PUBLIC_BASE test hook).
 out="$(env SELFHOST_ENV_FILE="$SM/none.env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SP" FRONTEND_ORIGIN="http://127.0.0.1:$SP" \
-  SMOKE_TIMEOUT=5 PUBLIC_HOST=smoke.example.test "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
+  SMOKE_TIMEOUT=5 SMOKE_RETRY_WAIT=0 PUBLIC_HOST=smoke.example.test "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
 expect_eq "smoke --public-only works without a .env" 0 "$rc"
 expect_has "  says which mode" "mode: --public-only" "$out"
 case "$out" in *"local proxy"*) t_fail "  and does not call the local proxy" ;; *) t_ok "  and does not call the local proxy" ;; esac

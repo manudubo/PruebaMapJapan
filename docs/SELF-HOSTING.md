@@ -673,6 +673,17 @@ like `status.sh`. If anything fails the last lines repeat each failure with a
 warning, never a failure. Tokens, the password and codes are never printed and
 never put on a command line (`curl --config` on stdin).
 
+**Transient connection failures are retried.** Right after the containers restart, the Funnel/tunnel can
+drop a connection for a few seconds (seen on the real server: three public checks failed with `HTTP 000`
+while the local proxy answered 200). Every HTTP check therefore retries **only failed connections**
+(curl exit code other than 0, or status `000`) up to 2 more times, 3 seconds apart, with a cap of 12 retries
+per run. A real HTTP answer (404, 401, 403, 5xx, even an unexpected 200) is final and never retried. A check
+that passes after retrying prints `[ OK ] ... (after N retries)` and counts as a warning (the link was flaky),
+not a failure. One that still gets `000` fails with the usual message plus `connection failed after 3
+attempts`. Every attempt keeps its own `--max-time`, and the credentials of step 6 are replayed from memory, never
+put on a command line. Tuning (rarely needed): `SMOKE_RETRY_WAIT` (seconds between attempts, default 3; the tests
+use 0) and `SMOKE_MAX_RETRIES`.
+
 **Create the smoke user (once, to enable step 6).** Use a dedicated account, not
 yours, with an address you can read (a plus address works: `you+smoke@gmail.com`).
 

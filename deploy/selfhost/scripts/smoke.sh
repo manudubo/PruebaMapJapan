@@ -21,8 +21,12 @@
 # the dedicated smoke user (docs/SELF-HOSTING.md "Smoke test"). Never prints
 # tokens, passwords or codes, and never puts them on a command line.
 # Exit code 0 = every check passed (warnings allowed), 1 = at least one FAIL.
+# Connection failures (curl exit != 0 or HTTP 000, e.g. a Funnel/tunnel blip right after a restart) are
+# retried up to 2 more times, SMOKE_RETRY_WAIT seconds apart (default 3), at most SMOKE_MAX_RETRIES
+# (default 12) retries per run. A real HTTP status (404, 401, 403, 5xx...) is final and never retried.
+# A check that passes after retrying shows "(after N retries)" and counts as a warning, not a failure.
 # Test hooks: SMOKE_PUBLIC_BASE (replaces https://PUBLIC_HOST), SMOKE_TIMEOUT (seconds),
-# SMOKE_KEYCLOAK_TS and SMOKE_MESSAGES_DIR (where the page list and theme texts are read).
+# SMOKE_RETRY_WAIT (tests use 0), SMOKE_KEYCLOAK_TS and SMOKE_MESSAGES_DIR (where the page list and theme texts are read).
 set -uo pipefail
 # shellcheck source=SCRIPTDIR/lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
@@ -31,7 +35,7 @@ PUBLIC_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --public-only) PUBLIC_ONLY=1; shift ;;
-    -h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
 done
@@ -72,9 +76,22 @@ T="$(mktemp -d)"; chmod 700 "$T"
 trap 'rm -rf "$T"' EXIT
 
 passed=0; warned=0; FAILS=()
-good() { ok "$*"; passed=$((passed + 1)); }
+R_CODE=""; R_ATTEMPTS=0
+RETRY_WAIT="${SMOKE_RETRY_WAIT:-3}"; MAX_RETRIES="${SMOKE_MAX_RETRIES:-12}"
+TOTAL_RETRIES=0   # retries spent in this run (the cap)
+CHECK_RETRIES=0   # retries spent since the last good/bad (what the next result reports)
+good() {
+  if [ "$CHECK_RETRIES" -gt 0 ]; then
+    ok "$* (after $CHECK_RETRIES retries)"; warned=$((warned + 1))   # informational: the link was flaky
+  else ok "$*"; fi
+  CHECK_RETRIES=0; passed=$((passed + 1))
+}
 # bad "what failed" "how to fix it": the hint is repeated in the final summary.
-bad()  { fail "$1"; FAILS+=("$1"$'\t'"${2:-see docs/SELF-HOSTING.md 'Troubleshooting'}"); }
+bad()  {
+  local msg="$1"
+  [ "$R_CODE" != 000 ] || [ "${R_ATTEMPTS:-1}" -le 1 ] || msg="$msg; connection failed after $R_ATTEMPTS attempts"
+  fail "$msg"; FAILS+=("$msg"$'\t'"${2:-see docs/SELF-HOSTING.md 'Troubleshooting'}"); CHECK_RETRIES=0
+}
 note() { warn "$*"; warned=$((warned + 1)); }
 
 # ---- helpers ---------------------------------------------------------------
@@ -143,9 +160,26 @@ h() { python3 -I "$T/h.py" "$@"; }
 # fetch_cfg [curl options] < config: like fetch, but url/credentials come from a curl
 # config on stdin, so no secret is ever on a command line.
 _curl() {
-  : > "$T/b"; : > "$T/h.out"
-  R_CODE="$(curl -s --max-time "$TIMEOUT" --connect-timeout 8 -o "$T/b" -D "$T/h.out" -w '%{http_code}' "$@" 2>/dev/null)"
-  [ -n "$R_CODE" ] || R_CODE=000
+  # A curl config on stdin (fetch_cfg) is read once and replayed on a retry; it never reaches a command line.
+  local cfg="" use_cfg=0 rc
+  if [ "${1:-}" = --config ]; then use_cfg=1; cfg="$(cat)"; fi
+  R_ATTEMPTS=0
+  while :; do
+    R_ATTEMPTS=$((R_ATTEMPTS + 1))
+    : > "$T/b"; : > "$T/h.out"
+    if [ "$use_cfg" = 1 ]; then
+      R_CODE="$(printf '%s\n' "$cfg" | curl -s --max-time "$TIMEOUT" --connect-timeout 8 -o "$T/b" -D "$T/h.out" -w '%{http_code}' "$@" 2>/dev/null)"; rc=$?
+    else
+      R_CODE="$(curl -s --max-time "$TIMEOUT" --connect-timeout 8 -o "$T/b" -D "$T/h.out" -w '%{http_code}' "$@" 2>/dev/null </dev/null)"; rc=$?
+    fi
+    [ -n "$R_CODE" ] || R_CODE=000
+    # Only a failed connection is retried; any HTTP status is a definitive answer.
+    { [ "$rc" -ne 0 ] || [ "$R_CODE" = 000 ]; } || break
+    [ "$R_CODE" = 000 ] || R_CODE=000
+    [ "$R_ATTEMPTS" -lt 3 ] && [ "$TOTAL_RETRIES" -lt "$MAX_RETRIES" ] || break
+    TOTAL_RETRIES=$((TOTAL_RETRIES + 1)); CHECK_RETRIES=$((CHECK_RETRIES + 1))
+    sleep "$RETRY_WAIT"
+  done
 }
 fetch() { _curl "$@"; }
 fetch_cfg() { _curl --config - "$@"; }
