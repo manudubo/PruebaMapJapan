@@ -118,7 +118,7 @@ export async function signUp(page: Page, email: string, beforePasskey?: () => Pr
   await expect(page.locator('#kc-register-form')).toBeVisible();
   await page.locator('input[name="email"]').fill(email);
   await page.locator('#kc-register-form [type="submit"]').click();
-  await expect(page.locator('#registerWebAuthn')).toBeVisible();
+  await expect(page.locator('#registerWebAuthn')).toBeEnabled();
   await beforePasskey?.();
   await page.locator('#registerWebAuthn').click();
   await page.waitForURL(/\/PruebaMapJapan\/dashboard\.html/);

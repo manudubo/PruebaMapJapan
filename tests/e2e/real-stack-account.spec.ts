@@ -56,7 +56,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       await first.cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: first.authenticatorId });
       await virtualAuthenticator(page);
       await page.locator('#btn-add-passkey').click();
-      await expect(page.locator('#registerWebAuthn')).toBeVisible();
+      await expect(page.locator('#registerWebAuthn')).toBeEnabled();
       await page.locator('#registerWebAuthn').click();
       await page.waitForURL(/\/PruebaMapJapan\/profile\.html/);
       await expect(items).toHaveCount(2);
