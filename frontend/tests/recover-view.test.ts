@@ -194,6 +194,19 @@ describe('recover view', () => {
       expect(state('notEmail')).toContain('(not met)');
     });
 
+    it('the checklist icons are inline SVGs (no text glyph), differ by shape and are hidden from screen readers', async () => {
+      await toCodeStep();
+      const icon = (id: string) => q(`[data-rule="${id}"] .pw-rule-icon`);
+      expect(icon('length').getAttribute('aria-hidden')).toBe('true');
+      expect(icon('length').textContent).toBe('');
+      const unmet = icon('length').querySelector('path')!.getAttribute('d');
+      typePasswords('a-long-enough-pass');
+      const met = icon('length').querySelector('path')!.getAttribute('d');
+      expect(icon('length').querySelectorAll('svg')).toHaveLength(1);
+      expect(met).not.toBe(unmet);
+      expect(q('[data-rule="length"]').textContent).toContain('(met)');
+    });
+
     it('show/hide toggles both fields and the accessible name', async () => {
       await toCodeStep();
       const toggle = q<HTMLButtonElement>('#recover-toggle');

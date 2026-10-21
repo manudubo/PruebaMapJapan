@@ -2536,8 +2536,12 @@ travel-nav:not(:defined) {
 }
 
 .pw-rule-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   width: 1em;
-  text-align: center;
+  height: 1.43em; /* one line of the 14px row */
 }
 
 .pw-rule--met {
@@ -2546,7 +2550,6 @@ travel-nav:not(:defined) {
 
 .pw-rule--met .pw-rule-icon {
   color: var(--jp-text);
-  font-weight: 700;
 }
 
 /* Password-change dialog (src/modules/passwordChangeDialog.ts): the code box is one wide field. */

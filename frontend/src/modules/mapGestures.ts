@@ -21,14 +21,14 @@ export type HintKind = 'wheel' | 'touch';
 const MESSAGES: Record<GestureLocale, { wheel: string; wheelMac: string; touch: string; zoomIn: string; zoomOut: string }> = {
   en: {
     wheel: 'Use Ctrl + scroll to zoom the map',
-    wheelMac: 'Use ⌘ + scroll to zoom the map',
+    wheelMac: 'Use Cmd + scroll to zoom the map',
     touch: 'Use two fingers to move the map',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
   },
   es: {
     wheel: 'Usa Ctrl + desplazamiento para hacer zoom en el mapa',
-    wheelMac: 'Usa ⌘ + desplazamiento para hacer zoom en el mapa',
+    wheelMac: 'Usa Cmd + desplazamiento para hacer zoom en el mapa',
     touch: 'Usa dos dedos para mover el mapa',
     zoomIn: 'Acercar',
     zoomOut: 'Alejar',
