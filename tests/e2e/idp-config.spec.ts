@@ -275,6 +275,14 @@ test.describe('Keycloak config invariants (static)', () => {
     expect(worker.body).toMatch(/count = local\.create_worker_client \? 1 : 0/);
   });
 
+  test('PASSKEY-REGISTER: the enrol button starts disabled and the module enables it once its click handler exists', () => {
+    // A click before the deferred module ran was lost silently (no handler, button outside the form).
+    const ftl = read('keycloak/themes/japan-trip/login/webauthn-register.ftl');
+    expect(ftl).toMatch(/<input type="submit"[^>]*id="registerWebAuthn"[^>]*\sdisabled\/>/);
+    expect(ftl.indexOf('registerButton.addEventListener')).toBeGreaterThan(-1);
+    expect(ftl.indexOf('registerButton.disabled = false')).toBeGreaterThan(ftl.indexOf('registerButton.addEventListener'));
+  });
+
   test('SEC-25: user-editable attributes stay out of the access token and out of token introspection', () => {
     const mappers = resources(read('terraform/keycloak/mappers.tf'));
     for (const name of ['avatar_url', 'preferences']) {
