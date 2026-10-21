@@ -22,7 +22,15 @@ real service  ==  contracts/*.json  ==  fake
   fragments, row builders in `fixtures/apiRows.ts`).
 * If the backend or Keycloak changes, (A) fails; the fix is to update the JSON; then (B) fails until
   the fake follows. If someone edits a fake alone, (B) fails. There is no silent drift in either
-  direction.
+  direction FOR THE SCENARIOS THE CONTRACTS COVER. Outside them a fake used to answer 200 to anything
+  (a POST to an invented route, a DELETE the backend has no route for): that gap is closed by
+  `fixtures/unmodelled.ts`. A request the API fakes (`mockApi`, `mockTripStore`, `mockAuthFlows`) do not
+  model now answers **599 `mock_unmodelled`**, is recorded in `calls.violations` / `store.violations` and
+  fails the running test (soft assertion) unless the spec passes `allowUnmodelled: true`.
+  `fake-strictness.spec.ts` pins this. To use a new route in a spec, model it in the fake (verb, status
+  and envelope from `contracts/api-fidelity.json`); the exact status for an unknown route or verb comes
+  from the real server, never from the mock. Not covered yet: the Keycloak fakes (`mockKeycloak`,
+  `mockSessionIdp`) still answer a generic `{}` for realm URLs they do not know.
 
 ## What a contract run does
 

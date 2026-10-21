@@ -886,6 +886,44 @@ Caddy → backend = 1.
 
 ---
 
+## Running the end-to-end suites against a stack
+
+Two suites exist; neither is meant for production data. The coverage map is
+[design/REAL-STACK-COVERAGE.md](design/REAL-STACK-COVERAGE.md).
+
+**`deploy/selfhost/tests/stack-e2e.sh`** (shell, `curl`; sandbox or staging stack only, it creates a test
+user and test data, and some phases stop containers). What it covers: the public surface
+(`public`: health, issuer, blocked admin paths, `Secure` cookies), login (`login`: OIDC code + PKCE,
+the token is accepted by the API, a forged one is refused), CORS (`cors`), the client address the
+backend sees (`xff`), backup and restore (`backup`), an idempotent second deploy (`idempotent`),
+Postgres down and up (`postgres`), a restart of every container (`restart`), and, opt-in with a mail
+sink, OTP mail over STARTTLS (`mail`), invitations (`invite`), sign-up (`register`), the e-mail
+verification gate (`verify`) and recovery (`recover`). It drives HTTP only: **no browser, no session
+states** (a session ended by an admin, a disabled user, two tabs, an expired token during a write).
+
+**Playwright real-stack specs** (`tests/e2e/real-stack-*.spec.ts`, `contract-*.spec.ts`): the built
+frontend in a real Chromium against Keycloak, the backend and Postgres. They sign users up, create
+and delete users and trips (with the Keycloak admin API), and some of them change realm settings
+(token lifetime, SSO idle and maximum, "remember me") for the length of one test. So:
+
+- **Never run them against production data.** They refuse to start when Keycloak, the API or the page
+  is not on `localhost` unless `E2E_ALLOW_NON_LOCAL=1`; set that only for a staging or sandbox stack
+  you can throw away (a second realm of the same Keycloak is not isolation enough: the worker client
+  can reach every user of the realm it is created in).
+- Specs that change realm settings (`withRealm`) additionally need `E2E_ALLOW_REALM_CHANGES=1` on a
+  non-local Keycloak and the **master** admin password file (`KC_MASTER_ADMIN_PASSWORD_FILE`); without
+  the flag they are skipped. Token lifetimes and SSO limits are global to the realm: while one runs, every
+  real user of that realm is affected. They restore the values in a `finally`.
+- No spec is read-only. The only read-only checks of a deployed server are the `public` and `login`
+  phases of `stack-e2e.sh` and the headers/discovery checks of `idp-hardening.spec.ts` (HTTP only, no
+  users created), which is also what you run against production if you want a smoke test.
+- They need the worker client secret (`KC_ADMIN_CLIENT_ID` / `KC_ADMIN_CLIENT_SECRET`) and, for the
+  sign-up and recovery flows, a mailbox they can read (Mailpit's API, or the local sink of
+  `scripts/ci/mail-sink.mjs`). On a machine without Docker use `scripts/ci/local-real-stack.sh`, which
+  starts the same stack as local processes.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |

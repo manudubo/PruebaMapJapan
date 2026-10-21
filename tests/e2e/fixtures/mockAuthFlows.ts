@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import type { ApiCall } from './mockApi';
+import type { ApiCall, MockApiCalls } from './mockApi';
+import { rejectUnmodelled, withViolations } from './unmodelled';
 import { flowAnswer } from './contracts';
 
 /**
@@ -41,6 +42,8 @@ export interface AuthFlowMockOptions {
   passwordChangeConfirm?: (body: { code: string; new_password: string }, n: number) => FakeResponse | undefined;
   /** Delay (ms) before answering confirm calls, to probe double submits. */
   confirmDelayMs?: number;
+  /** Probe unmodelled requests on purpose: 599 + `calls.violations`, without failing the test (fixtures/unmodelled.ts). */
+  allowUnmodelled?: boolean;
 }
 
 const json = (r: FakeResponse) => ({
@@ -50,9 +53,10 @@ const json = (r: FakeResponse) => ({
   body: r.status === 204 ? '' : JSON.stringify(r.body ?? {}),
 });
 
-export async function mockAuthFlows(page: Page, options: AuthFlowMockOptions = {}): Promise<ApiCall[]> {
+export async function mockAuthFlows(page: Page, options: AuthFlowMockOptions = {}): Promise<MockApiCalls> {
   const validCode = options.code ?? '123456';
-  const calls: ApiCall[] = [];
+  const violations: MockApiCalls['violations'] = [];
+  const calls: MockApiCalls = withViolations([] as ApiCall[], violations);
   const counts: Record<string, number> = {};
 
   await page.route('**/api/auth/**', async (route) => {
@@ -66,6 +70,8 @@ export async function mockAuthFlows(page: Page, options: AuthFlowMockOptions = {
       // empty body
     }
     calls.push({ method: request.method(), path, body });
+    // Every flow endpoint is a POST: another verb is a request the fake never saw (the real route answers it itself).
+    if (request.method() !== 'POST') return rejectUnmodelled(route, violations, { method: request.method(), path, reason: 'the auth flow endpoints are POST only' }, options.allowUnmodelled);
     const n = (counts[path] = (counts[path] ?? 0) + 1);
 
     if (path === '/auth/email-verify/request') {
@@ -106,7 +112,7 @@ export async function mockAuthFlows(page: Page, options: AuthFlowMockOptions = {
       if (body['code'] === validCode) return route.fulfill(json(flowAnswer('pwchange.confirm.ok')));
       return route.fulfill(json(flowAnswer('pwchange.confirm.wrong')));
     }
-    return route.fulfill(json({ status: 404, body: { success: false, code: 'not_found' } }));
+    return rejectUnmodelled(route, violations, { method: request.method(), path, reason: 'no such auth flow endpoint in the fake' }, options.allowUnmodelled);
   });
 
   return calls;

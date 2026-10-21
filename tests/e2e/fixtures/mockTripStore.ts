@@ -1,6 +1,8 @@
 import type { Page, Route } from '@playwright/test';
 import { mockUserApiResponse } from './mockTrip';
 import { apiContract, apiError, validationFailure } from './contracts';
+import { rejectUnmodelled } from './unmodelled';
+import type { Violation } from './unmodelled';
 import { activityRow, dayRow, destinationRow, hotelRow, slugFor, tripDetail, tripRow } from './apiRows';
 
 /**
@@ -32,6 +34,8 @@ export interface StoreOptions {
   geocode?: 'ok' | 'down' | 'empty' | 'slow';
   /** Delay (ms) added to every write — to probe double submit and in-flight states. */
   writeDelayMs?: number;
+  /** Probe unmodelled requests on purpose: they still answer 599 and are recorded in `violations`, but do not fail the test. */
+  allowUnmodelled?: boolean;
 }
 
 export interface TripStore {
@@ -43,12 +47,15 @@ export interface TripStore {
   setGeocode(mode: NonNullable<StoreOptions['geocode']>): void;
   writes(method?: string): ApiCall[];
   geocodeCalls(): number;
+  /** Requests the fake does not model (answered 599 `mock_unmodelled`; they also fail the running test unless allowUnmodelled). */
+  violations: Violation[];
 }
 
 const json = (status: number, body: unknown) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 export async function mockTripStore(page: Page, options: StoreOptions = {}): Promise<TripStore> {
   const calls: ApiCall[] = [];
+  const violations: Violation[] = [];
   let nextId = 1000;
   const trips: Trip[] = ((options.trips ?? []) as Trip[]).map((t) => JSON.parse(JSON.stringify(t)) as Trip);
   let geocode = options.geocode ?? 'ok';
@@ -96,7 +103,9 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     calls.push({ method, path, body });
 
     if (method === 'OPTIONS') return route.fulfill({ status: 204 });
+    const unmodelled = (reason: string) => rejectUnmodelled(route, violations, { method, path, reason }, options.allowUnmodelled);
     if (path === '/users/me') {
+      if (method !== 'GET' && method !== 'PATCH') return unmodelled('only GET and PATCH are modelled on /users/me');
       // The first call of an account provisions its row (201), like the backend.
       const status = method === 'GET' && !meServed ? apiContract.statuses['meFirstCall']! : apiContract.statuses['me']!;
       if (method === 'GET') meServed = true;
@@ -111,6 +120,14 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       const q = url.searchParams.get('q') ?? '';
       const hit = GAZETTEER.find((g) => g.q.test(q));
       return route.fulfill(json(200, { success: true, data: hit ? hit.hits : [] }));
+    }
+
+    // The city view's Wikidata suggestions and Wikipedia preview: the real routes answer a BARE array / object (no
+    // envelope), and `[]` / `null` when the upstream has nothing or is unreachable (backend/src/routes/suggestions.ts,
+    // place-info.ts), which is what a hermetic run is.
+    if (path === '/suggestions' || path === '/place-info') {
+      if (method !== 'GET') return unmodelled(`only GET is modelled on ${path}`);
+      return route.fulfill(json(200, path === '/suggestions' ? [] : null));
     }
 
     if (method !== 'GET') {
@@ -137,7 +154,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     };
     const parts = path.split('/').filter(Boolean); // trips, id, destinations, id, days, id, activities, id
 
-    if (parts[0] !== 'trips') return route.fulfill(json(200, { success: true, data: [] }));
+    if (parts[0] !== 'trips') return unmodelled('no such route in the fake');
 
     if (parts.length === 1) {
       if (method === 'GET') return ok(trips.map(view));
@@ -210,7 +227,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
         }
       }
     }
-    return notFound();
+    return unmodelled('no such verb or path under /trips in the fake');
   }).then(() => undefined);
 
   return {
@@ -221,6 +238,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     setGeocode(mode) { geocode = mode; },
     writes: (method) => calls.filter((c) => c.method !== 'GET' && c.path !== '/geocode' && (!method || c.method === method)),
     geocodeCalls: () => geocodeCount,
+    violations,
   };
 }
 

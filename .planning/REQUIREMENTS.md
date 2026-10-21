@@ -208,6 +208,24 @@ Decisions NOT taken (residual / product decisions, not requirements): external c
 - **TRIP-LIST-01** (Complete): list endpoint summary, 3 queries regardless of trip count; frontend reads counts and route from it
 - **UX-MOB-03** (Complete; editor overflow Unverified): long identity truncated in the navbar and greeting, wrapped on the verify-email screen
 
+### Real-stack coverage matrix and strict fakes (PR `<merge hash>`)
+
+- **TEST-REAL-02** (Complete locally on the pinned Keycloak; Unverified on Actions): `tests/e2e/real-stack-sessions.spec.ts` (14 specs): sessions ended by the Keycloak admin API (one of two devices, disabled and deleted user, idle and maximum lifetime), expired token during a write, offline, two tabs, clock skew, remember me
+- **TEST-REAL-03** (Complete locally; Unverified on Actions): `tests/e2e/real-stack-account.spec.ts` (6 specs): profile passkeys, password change with a mailed code, account recovery of a never-verified account (RI-01), e-mail change ping-pong (ID-D01, pinned as a known gap)
+- **TEST-REAL-04** (Complete locally; Unverified on Actions): `tests/e2e/real-stack-trips.spec.ts` (4 specs): authorization between users, public links, share/unshare, trip delete; `fixtures/realStackApp.ts` shared helpers
+- **TEST-REAL-05** (Complete locally; Unverified on Actions): `docs/design/REAL-STACK-COVERAGE.md` (use cases x session states), `scripts/ci/local-real-stack.sh` and `scripts/ci/mail-sink.mjs` (Docker-free stack), the real-stack block of `keycloak-flow.yml` with rate-limit resets, and strict fakes: a request the fake API or fake IdP does not model answers `599 mock_unmodelled` (`tests/e2e/fixtures/unmodelled.ts`, `tests/e2e/fake-strictness.spec.ts`); every mocked spec that used to hit an unmodelled route now has the route modelled
+- **TEST-REAL-06** (Todo): close the remaining gaps ranked in section 8 of `docs/design/REAL-STACK-COVERAGE.md` (use case x session state cells still covered by mocks only or not at all); Firefox for the real-stack specs needs a CDP-free virtual authenticator
+- **CLOCK-SKEW-01** (Open): `real-stack-sessions` 12a (device clock 10 minutes ahead) is `test.fixme`. On the CI stack the measured token lived 5 s although the realm was patched to 300 s first, so 'no renewal' cannot be judged. Find where the 5 s comes from (client-level `access.token.lifespan`? the realm PUT not applying?), then un-fixme. Evidence: renewals at +949/+976/+1251/+1463/+1614/+1656 ms, all 200, no call refused.
+- **BUG-DASH-XTAB** (Complete; Unverified on Actions until the first `idp-flow` run): the dashboard reloads when another tab signs in after a sign-out in this one (it kept showing the signed-out state); found by `real-stack-sessions` and fixed in `b81d63e`
+
+**Open items found by the real-stack specs (not fixed here; details in section 7 of `docs/design/REAL-STACK-COVERAGE.md`):**
+
+- **F1** (Open): after the Keycloak account is deleted and the person signs up again with the same address, the app answers `409 email_conflict` to every call and the dashboard says "We couldn't load your trips" forever; needs a product decision (who resolves it, with what proof) and an honest message (pinned by `real-stack-sessions:3`)
+- **F2** (Open): after the session ended the editor keeps the typed text, but Sign in is a full-page trip to Keycloak and the unsaved draft is lost; keep a draft across the login (pinned by `real-stack-sessions:7`)
+- **F5 / ID-D01** (Open): a token issued before an e-mail change (A to B) that arrives after the newer one puts A back in `users.email`; the audit asks for a versioned attribute (pinned as a known gap by `real-stack-account:5`)
+- **F7 / ID-D05** (Open): the "register another passkey first" rule is only the page; a direct `kc_action=delete_credential` removes the last passkey of a passkey-only account (pinned by `real-stack-account:1`)
+- **F8 / ID-D06** (Open): unsharing and sharing again republishes the same `public_slug`, so a link cannot be revoked; product decision pause versus revoke (pinned by `real-stack-trips:2`)
+
 - **TEST-FIDELITY-01** (Complete locally; Unverified on Actions, PR #37): contract tests pin the e2e fakes (Keycloak, backend, Open-Meteo, theme snapshots) to the real services so a drifting fake fails CI
 
 ## Future Requirements (Deferred)

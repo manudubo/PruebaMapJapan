@@ -646,6 +646,9 @@ function init(): void {
     anonymous: () => {
       hideAuthPending();
       clearAuthUnavailableState();
+      // The prompt replaces the trips. If another tab signs in later, the page must load them again
+      // (without this the navbar said "Sign out" over a dashboard still asking the user to sign in).
+      loaded = false;
       showLoginPrompt();
       renderUserGreeting(null);
       showSignUpNotice(takeSignUpOutcome(false));
