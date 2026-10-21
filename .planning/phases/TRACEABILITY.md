@@ -443,3 +443,7 @@ Merge hash: `54cf3d7`. Defects found while reviewing what had reached main witho
 ### PR (Phase 46), Passkey click readiness and Dependabot scope
 
 Merge hash: `<merge hash>`. `clickWhenReady` in `idp-flow.spec.ts` for Keycloak's own passkey page (its handler comes from a module script); Dependabot: npm only on `/` and `/tests`, no semver-major, no Keycloak/Postgres majors; stale `frontend/package-lock.json` removed (the root lockfile is the only one).
+
+### PR (Phase 47), Smoke test of the live self-hosted site
+
+Merge hash: `<merge hash>`. OPS-05: `deploy/selfhost/scripts/smoke.sh`, hooks in `update.sh` (exit 1 on failure, never rolls back) and `deploy.sh` (warns), `deploy/selfhost/tests/smoke-fake-server.py` and the smoke block of `deploy/selfhost/tests/scripts.test.sh`, `docs/SELF-HOSTING.md` "Smoke test". Unverified against the real server: Pages `X-Content-Type-Options`, the real Keycloak 26 error page wording, step 6 with the real realm.
