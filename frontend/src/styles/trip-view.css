@@ -813,3 +813,47 @@
     padding: 24px 16px;
   }
 }
+
+/* ---- News and events on the city view (the demo's cards, below the weather) ---- */
+.trip-feed .widgets-title {
+  overflow-wrap: anywhere;
+}
+
+.trip-feed-note {
+  margin: -8px 0 20px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--jp-text-secondary);
+}
+
+/* Two cards side by side on wide screens, stacked below; never wider than the page */
+.trip-feed .widgets-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+
+.trip-feed .widget-card {
+  min-height: 0;
+  min-width: 0;
+}
+
+.trip-feed .widget-link-title {
+  display: block;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: unset;
+}
+
+.trip-feed .widget-empty {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.trip-feed .feed-retry {
+  align-self: flex-start;
+  margin-top: 12px;
+}
+
+@media (max-width: 768px) {
+  .trip-feed.widgets-section {
+    padding: 24px 16px;
+  }
+}
