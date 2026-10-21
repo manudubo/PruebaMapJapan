@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { emptyTrip } from './fixtures/mockTripStore';
-import { openEditor, openNew, addPlace, saved } from './fixtures/editorHelpers';
+import { openEditor, openNew, addPlace, saved, confirmDestDates } from './fixtures/editorHelpers';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -176,6 +176,7 @@ test.describe('Geocoder', () => {
     await page.keyboard.press('ArrowDown');
     await expect(page.locator('#dest-search')).toHaveAttribute('aria-activedescendant', /dest-search-opt-0/);
     await page.keyboard.press('Enter');
+    await confirmDestDates(page);
     await expect(page.locator('#destinations-list > li')).toHaveCount(1);
   });
 });

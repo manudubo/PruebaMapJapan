@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import type { APIRequestContext, CDPSession, Page, Request } from '@playwright/test';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
+import { confirmDestDates } from './fixtures/editorHelpers';
 import { expectNoSideScroll, settleMap } from './fixtures/sideScroll';
 
 /**
@@ -329,6 +330,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
     await page.locator('#dest-search').fill(city.link);
     const destCreated = page.waitForResponse((r) => r.url().includes('/destinations') && r.request().method() === 'POST');
     await page.locator('#dest-search-list .place-option').first().click();
+    await confirmDestDates(page);
     expect((await destCreated).status()).toBe(201);
     await expect(page.locator('.te-dest-open').first()).toBeVisible();
     await check('city added');

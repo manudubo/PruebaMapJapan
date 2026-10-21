@@ -6,6 +6,7 @@
 import { test, expect, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
+import { confirmDestDates } from './fixtures/editorHelpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -160,6 +161,7 @@ test('P2-V3: add destination via modal; POST to /destinations succeeds @integrat
     { timeout: 8000 }
   );
   await page.locator('#dest-search-list .place-option').first().click();
+  await confirmDestDates(page);
   const resp = await destRespPromise;
   expect(resp.status()).toBe(201);
 
