@@ -26,7 +26,7 @@ import {
   requestPasswordChange,
   type AuthFlowResult,
 } from '@/api/authFlows';
-import { allMet, checkPassword, MAX_PASSWORD_LENGTH, type PasswordRuleId } from '@/auth/passwordRules';
+import { allMet, checkPassword, createUsernameHint, MAX_PASSWORD_LENGTH, PASSWORD_RULES_ATTRIBUTE, type PasswordRuleId } from '@/auth/passwordRules';
 import { enhanceOtpInput } from '@/modules/otpInput';
 import { createCooldown } from '@/modules/cooldown';
 import { showToast } from '@/modules/toast';
@@ -135,6 +135,7 @@ export function openPasswordChangeDialog(
   passwordInput.type = 'password';
   passwordInput.name = 'new-password';
   passwordInput.autocomplete = 'new-password';
+  passwordInput.setAttribute('passwordrules', PASSWORD_RULES_ATTRIBUTE);
   passwordInput.maxLength = MAX_PASSWORD_LENGTH * 2; // UTF-16 units; the rule counts code points
   pwGroup.append(pwLabel, passwordInput);
 
@@ -145,6 +146,7 @@ export function openPasswordChangeDialog(
   confirmInput.type = 'password';
   confirmInput.name = 'confirm-password';
   confirmInput.autocomplete = 'new-password';
+  confirmInput.setAttribute('passwordrules', PASSWORD_RULES_ATTRIBUTE);
   confirmInput.maxLength = MAX_PASSWORD_LENGTH * 2;
   confirmGroup.append(confirmLabel, confirmInput);
 
@@ -214,7 +216,9 @@ export function openPasswordChangeDialog(
   const status = node('p', { className: 'auth-unavailable-status', id: 'pwchange-status' });
   status.setAttribute('role', 'status');
 
-  form.append(codeGroup, pwGroup, confirmGroup, toggle, rulesBox, error, submit);
+  const hint = createUsernameHint(email);
+  const usernameHint = hint ? [hint] : [];
+  form.append(...usernameHint, codeGroup, pwGroup, confirmGroup, toggle, rulesBox, error, submit);
   modal.append(title, sent, form, actions, status);
   overlay.appendChild(modal);
 

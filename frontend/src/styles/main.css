@@ -2074,6 +2074,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
   white-space: nowrap;
   border: 0;
 }
+/* The hidden account field that password managers read (createUsernameHint) is still a text input: keep it at 16px
+   so no input anywhere can trigger iOS focus zoom. */
+input.sr-only { font-size: 16px; }
 
 :focus-visible {
   outline: 2px solid var(--jp-accent);

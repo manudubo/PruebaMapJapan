@@ -477,3 +477,12 @@ Merge hash: `<merge hash>`. OWNER-ADMIN-01: `keycloak_user.owner_admin` in the m
 ### PR (Phase 48), Smoke test of the live self-hosted site
 
 Merge hash: `<merge hash>`. OPS-05: `deploy/selfhost/scripts/smoke.sh`, hooks in `update.sh` (exit 1 on failure, never rolls back) and `deploy.sh` (warns), `deploy/selfhost/tests/smoke-fake-server.py` and the smoke block of `deploy/selfhost/tests/scripts.test.sh`, `docs/SELF-HOSTING.md` "Smoke test". Unverified against the real server: Pages `X-Content-Type-Options`, the real Keycloak 26 error page wording, step 6 with the real realm.
+
+### PR (Phase 47), Autofill audit and the Signal API
+
+Merge hash: `<merge hash>`. Owner questions: is autofill on at login, and can the site make the device forget a passkey deleted from the account. Audit table, Signal API feasibility and what was and was not built: `docs/design/PASSKEY-SIGNAL.md`.
+
+| ID | Status | Phase | Tests | Summary |
+|----|--------|-------|-------|---------|
+| AUTOFILL-01 | Complete locally (static + mocked); Unverified on real devices | 47 | `e2e/idp-autofill-static.spec.ts` (13), `e2e/idp-passkey-first-render.spec.ts` (+5: no race between modal and conditional requests), `fe/autofill-attributes.test.ts` (10) | Audit of every login, recovery, verification and code field; gaps fixed: hidden `autocomplete=username` on the password step, `passwordrules` and the account on the new-password forms of recover and the change-password dialog; all pinned |
+| PASSKEY-SIGNAL-01 | Complete locally (stubs); Unverified on real Keycloak and devices. `signalAllAcceptedCredentials` not built (origin, id encoding, lockout risk) | 47 | `e2e/idp-passkey-signal-unit.spec.ts` (24) | `signalUnknownCredential` when Keycloak answers `webauthn-error-user-not-found` for the passkey this tab just posted; feature-detected, swallowed, fire and forget |

@@ -11,6 +11,32 @@ export const MIN_PASSWORD_LENGTH = 12;
 /** Beyond this nobody types a password; it also bounds what we send. */
 export const MAX_PASSWORD_LENGTH = 128;
 
+/**
+ * Value of the `passwordrules` attribute on new-password fields (Safari / iCloud Keychain and
+ * 1Password read it to generate a password the server will accept). Only the limits the policy
+ * states; no character-class rules because the policy has none.
+ */
+export const PASSWORD_RULES_ATTRIBUTE = `minlength: ${MIN_PASSWORD_LENGTH}; maxlength: ${MAX_PASSWORD_LENGTH};`;
+
+/**
+ * Hidden-from-view copy of the account's e-mail for a form that sets a new password, so a
+ * password manager files the new password under the right account (web.dev: sign-in form best
+ * practices). Not named, so it is never submitted; out of the tab order and the accessibility tree.
+ * Returns null when the e-mail is unknown.
+ */
+export function createUsernameHint(email: string): HTMLInputElement | null {
+  if (!email) return null;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'sr-only';
+  input.value = email;
+  input.autocomplete = 'username';
+  input.readOnly = true;
+  input.tabIndex = -1;
+  input.setAttribute('aria-hidden', 'true');
+  return input;
+}
+
 export type PasswordRuleId = 'length' | 'characters' | 'notEmail' | 'match';
 
 export interface PasswordRuleResult {
