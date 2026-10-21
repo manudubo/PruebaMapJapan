@@ -143,8 +143,12 @@ for (const viewport of VIEWPORTS) {
       await page.reload();
       await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
       expect(idp.alive).toBe(false);
-      expect(idp.navigations).toEqual(['auth?prompt=none', 'logout', 'auth?prompt=none']);
-      expect(await hintOf(page)).toBeNull(); // the probe learned there is no session
+      // The signed-out page is drawn BEFORE the probe is sent, so wait for it (WebKit is slower
+      // here than Chromium) and then make sure nothing more follows.
+      await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none', 'logout', 'auth?prompt=none']);
+      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
+      expect(idp.navigations).toHaveLength(3);
+      await expect.poll(() => hintOf(page)).toBeNull(); // the probe learned there is no session
     });
   });
 }
