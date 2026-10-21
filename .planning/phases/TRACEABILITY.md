@@ -443,3 +443,7 @@ Merge hash: `54cf3d7`. Defects found while reviewing what had reached main witho
 ### PR (Phase 46), Passkey click readiness and Dependabot scope
 
 Merge hash: `<merge hash>`. `clickWhenReady` in `idp-flow.spec.ts` for Keycloak's own passkey page (its handler comes from a module script); Dependabot: npm only on `/` and `/tests`, no semver-major, no Keycloak/Postgres majors; stale `frontend/package-lock.json` removed (the root lockfile is the only one).
+
+### PR (Phase 46), Destinations chronological, dates suggested after the latest end
+
+Merge hash: `<merge hash>`. Argentina trip saved out of date order: Merlo was suggested the dates of the last array element and the API refused the overlap. `suggestDestinationDates` now uses the latest end across all stops and stays inside the trip; `normalizeTrip` and `EditorStore` keep stops chronological and save the renumbered `order_index`; the add sub-form validates overlap, trip bounds and end before start inline (`#dest-add-error`) before adding (`frontend/src/pages/trip-edit/{model,store,views/routeView}.ts`). Tests: `frontend/tests/trip-edit-model.test.ts`, `trip-edit-store.test.ts`, `tests/e2e/trip-edit-destination-dates.spec.ts`. The city view's own overlap check and the public viewers (which still sort by order_index) were not touched.

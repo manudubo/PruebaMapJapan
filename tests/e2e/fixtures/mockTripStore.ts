@@ -22,6 +22,7 @@ export const GAZETTEER: Array<{ q: RegExp; hits: Array<{ lat: string; lon: strin
   { q: /tokyo|tokio/i, hits: [{ lat: '35.6768', lon: '139.7638', display_name: 'Tokyo, Japan' }] },
   { q: /kyoto/i, hits: [{ lat: '35.0116', lon: '135.7681', display_name: 'Kyoto, Kyoto Prefecture, Japan' }] },
   { q: /osaka/i, hits: [{ lat: '34.6937', lon: '135.5023', display_name: 'Osaka, Osaka Prefecture, Japan' }] },
+  { q: /merlo/i, hits: [{ lat: '-32.3453', lon: '-65.0172', display_name: 'Merlo, San Luis, Argentina' }] },
   { q: /kinkaku|golden/i, hits: [{ lat: '35.0394', lon: '135.7292', display_name: 'Kinkaku-ji, Kita Ward, Kyoto, Japan' }] },
   { q: /fushimi/i, hits: [{ lat: '34.9671', lon: '135.7727', display_name: 'Fushimi Inari Taisha, Fushimi Ward, Kyoto, Japan' }] },
   { q: /granvia/i, hits: [{ lat: '34.9858', lon: '135.7588', display_name: 'Hotel Granvia Kyoto, Shimogyo Ward, Kyoto, Japan' }] },
