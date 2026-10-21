@@ -258,6 +258,18 @@ function init(): void {
   });
 }
 
+function wireActions(): void {
+  const add = document.getElementById('btn-add-passkey') as HTMLButtonElement | null;
+  const change = document.getElementById('btn-change-password') as HTMLButtonElement | null;
+  add?.addEventListener('click', registerPasskey);
+  change?.addEventListener('click', changePassword);
+  document.getElementById('btn-logout')?.addEventListener('click', () => {
+    logout(new URL('index.html', window.location.href).href);
+  });
+  if (add) add.disabled = false;
+  if (change) change.disabled = false;
+}
+
 async function loadProfile(): Promise<void> {
   // Fill header info from token (fast)
   const info = getUserInfo();
@@ -268,6 +280,11 @@ async function loadProfile(): Promise<void> {
     setText('info-email', info.email || '—');
     setText('info-username', info.preferredUsername || '—');
   }
+
+  // Wire the buttons now, before any network wait: the name and e-mail above are already on screen, and a click
+  // that lands while the user record and passkeys load must not be lost. They start disabled (profile.html) and
+  // become usable here, once their handlers exist.
+  wireActions();
 
   // Try to enrich name from API user record
   let accountPrefs: Record<string, unknown> | null = null;
@@ -293,13 +310,6 @@ async function loadProfile(): Promise<void> {
   await loadPasskeys();
   buildDeleteModal();
   void offerPasswordBackup(info?.id ?? null, accountPrefs);
-
-  // Wire buttons
-  document.getElementById('btn-add-passkey')?.addEventListener('click', registerPasskey);
-  document.getElementById('btn-change-password')?.addEventListener('click', changePassword);
-  document.getElementById('btn-logout')?.addEventListener('click', () => {
-    logout(new URL('index.html', window.location.href).href);
-  });
 
   document.body.classList.add('ready');
 }
