@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
+import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { requireVerifiedEmail } from '../middleware/verified-email';
 import { log } from '../observability/logger';
 import type { ContextVariables, Env } from '../types';
 
@@ -98,7 +100,7 @@ async function fetchSummaryViaSearch(name: string): Promise<PlaceInfo | null> {
 
 const placeInfo = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
-placeInfo.use('*', authMiddleware);
+placeInfo.use('*', rateLimit(POLICIES.placeLookupPerIp), authMiddleware, requireVerifiedEmail, rateLimit(POLICIES.placeLookupPerUser));
 
 placeInfo.get('/', async (c) => {
   const name = c.req.query('name')?.trim();
