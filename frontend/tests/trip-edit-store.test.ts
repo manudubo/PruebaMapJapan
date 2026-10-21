@@ -459,3 +459,76 @@ describe('failure handling', () => {
     expect(store.hasUnsynced()).toBe(true); // the create is still queued; replace is for after the queue drained
   });
 });
+
+describe('chronological destinations (Argentina)', () => {
+  const dest = (id: number, city: string, start: string, end: string, order: number) => ({
+    id, trip_id: 1, city_name: city, country: 'Argentina', start_date: start, end_date: end, lat: null, lng: null,
+    zoom_level: 12, order_index: order, days: [], hotel: null,
+  });
+  // Stored in this order (order_index 0,1,2) although the dates run Mendoza, Bariloche, CABA.
+  const argentina = () => trip({
+    start_date: '2026-10-18', end_date: '2026-11-30',
+    destinations: [dest(1, 'CABA', '2026-10-22', '2026-10-24', 0), dest(2, 'Mendoza', '2026-10-18', '2026-10-20', 1), dest(3, 'Bariloche', '2026-10-20', '2026-10-22', 2)] as never,
+  });
+  const merlo: Place = { name: 'Merlo', country: 'Argentina', lat: -32.3, lng: -65.0, label: 'Merlo, Argentina' };
+
+  it('loads the stops in date order with order_index to match', () => {
+    const { store } = setup(argentina());
+    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['Mendoza', 'Bariloche', 'CABA']);
+    expect(store.trip.destinations.map((d) => d.order_index)).toEqual([0, 1, 2]);
+  });
+
+  it('suggests dates after the latest end and creates Merlo without overlap', async () => {
+    const { store, calls, queue } = setup(argentina());
+    const d = store.addDestination(merlo);
+    expect(d).toMatchObject({ start_date: '2026-10-24', end_date: '2026-10-26', order_index: 3 });
+    expect(store.trip.destinations.map((x) => x.city_name)).toEqual(['Mendoza', 'Bariloche', 'CABA', 'Merlo']);
+    await queue.idle();
+    expect(calls.find((c) => c.fn === 'createDestination')!.args[1]).toMatchObject({ start_date: '2026-10-24', end_date: '2026-10-26', order_index: 3 });
+  });
+
+  it('writes back the corrected order_index of rows saved out of order, once, with the next change', async () => {
+    const { store, calls, queue } = setup(argentina());
+    store.addDestination(merlo);
+    await queue.idle();
+    const patches = calls.filter((c) => c.fn === 'updateDestination').map((c) => ({ id: c.args[1], body: c.args[2] }));
+    expect(patches).toEqual(expect.arrayContaining([
+      { id: '1', body: { order_index: 2 } }, { id: '2', body: { order_index: 0 } }, { id: '3', body: { order_index: 1 } },
+    ]));
+    expect(patches).toHaveLength(3);
+    store.addDestination({ ...merlo, name: 'Salta' }, { start_date: '2026-11-10', end_date: '2026-11-12' });
+    await queue.idle();
+    expect(calls.filter((c) => c.fn === 'updateDestination')).toHaveLength(3);
+  });
+
+  it('inserting in the middle renumbers and saves the stops that moved down', async () => {
+    const { store, calls, queue } = setup(argentina());
+    store.addDestination({ ...merlo, name: 'Cordoba' }, { start_date: '2026-10-20', end_date: '2026-10-20' });
+    await queue.idle();
+    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['Mendoza', 'Cordoba', 'Bariloche', 'CABA']);
+    const byId = Object.fromEntries(calls.filter((c) => c.fn === 'updateDestination').map((c) => [c.args[1] as string, (c.args[2] as { order_index: number }).order_index]));
+    expect(byId).toEqual({ '1': 3, '2': 0 }); // Bariloche keeps index 2
+  });
+
+  it('changing a date that changes the order reorders and persists it', async () => {
+    const { store, calls, queue } = setup(argentina());
+    store.addDestination({ ...merlo, name: 'X' }, { start_date: '2026-12-01', end_date: '2026-12-03' });
+    await queue.idle();
+    calls.length = 0;
+    const mendoza = store.trip.destinations[0]!;
+    store.patchDestination(mendoza._key, { start_date: '2026-11-20', end_date: '2026-11-22' });
+    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['Bariloche', 'CABA', 'Mendoza', 'X']);
+    expect(store.trip.destinations.map((d) => d.order_index)).toEqual([0, 1, 2, 3]);
+    await queue.idle();
+    expect(calls.filter((c) => c.fn === 'updateDestination').some((c) => c.args[1] === '2' && (c.args[2] as { order_index?: number }).order_index === 2)).toBe(true);
+  });
+
+  it('undated stops stay last; a reorder among equal dates keeps working', async () => {
+    const { store } = setup(trip({ destinations: [dest(1, 'A', '2026-05-01', '2026-05-01', 0), dest(2, 'B', '2026-05-01', '2026-05-01', 1), { ...dest(3, 'U', '2026-05-01', '2026-05-01', 2), start_date: null, end_date: null }] as never }));
+    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['A', 'B', 'U']);
+    store.moveDestination(store.trip.destinations[0]!._key, 1);
+    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['B', 'A', 'U']);
+    store.addDestination({ ...merlo, name: 'C' }, { start_date: '2026-05-01', end_date: '2026-05-01' });
+    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['B', 'A', 'C', 'U']);
+  });
+});

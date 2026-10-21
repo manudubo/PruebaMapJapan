@@ -3,7 +3,8 @@
  * numbered list (the same numbers and colours as the map), reorder, open one.
  */
 
-import { cleanText, dayColor, placeNameFromMapsUrl, routeStops, shortRange, suggestDestinationDates, type EDest } from '../model';
+import { cleanText, dayColor, isValid, placeNameFromMapsUrl, routeStops, shortRange, suggestDestinationDates, validateNewDestinationDates, type EDest } from '../model';
+import { daysBetween } from '@/modules/dates';
 import type { Place } from '../model';
 import { createPlaceBox } from '../ui/placeBox';
 import { h, icon, announce } from '../ui/h';
@@ -15,18 +16,14 @@ function placesIn(dest: EDest): number {
   return dest.days.reduce((n, d) => n + d.activities.length, 0);
 }
 
-/** Estimate previous destination duration in nights (fallback: 3). */
+/** Length in nights of the latest-ending stop (the one the next stop follows); fallback: 3. */
 function prevDurationNights(dests: EDest[]): number {
-  for (let i = dests.length - 1; i >= 0; i--) {
-    const d = dests[i]!;
-    if (d.start_date && d.end_date && d.start_date <= d.end_date) {
-      const start = new Date(d.start_date).getTime();
-      const end = new Date(d.end_date).getTime();
-      const days = Math.round((end - start) / 86400000);
-      if (days > 0) return days;
-    }
+  let latest: EDest | null = null;
+  for (const d of dests) {
+    if (d.start_date && d.end_date && d.start_date <= d.end_date && (!latest || d.end_date > latest.end_date!)) latest = d;
   }
-  return 3;
+  const nights = latest ? daysBetween(latest.start_date!, latest.end_date!) : null;
+  return nights && nights > 0 ? nights : 3;
 }
 
 /**
@@ -63,6 +60,11 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
   const confirmBtn = h('button', { type: 'button', class: 'btn btn-primary', disabled: true }, 'Add to route');
   const cancelAddBtn = h('button', { type: 'button', class: 'btn btn-secondary' }, 'Cancel');
 
+  // Inline, next to the fields: what is wrong with these dates, before anything is added.
+  const dateError = h('p', { class: 'field-error', id: 'dest-add-error', hidden: true, attrs: { role: 'alert' } });
+  startInput.setAttribute('aria-describedby', 'dest-add-error');
+  endInput.setAttribute('aria-describedby', 'dest-add-error');
+
   const dateSubForm = h('div', { class: 'te-add-dates', hidden: true },
     h('p', { class: 'te-add-dates-title' }, 'Dates for ', pendingCityEl),
     h('div', { class: 'te-date-row' },
@@ -71,8 +73,27 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       h('label', { class: 'te-date-label', htmlFor: 'dest-add-end', text: 'Departure' }),
       endInput,
     ),
+    dateError,
     h('div', { class: 'te-date-actions' }, confirmBtn, cancelAddBtn),
   );
+
+  /** Validate the typed dates against the trip and its stops; show the message and gate the confirm button. */
+  function checkDates(): boolean {
+    const errors = validateNewDestinationDates(
+      (startInput as HTMLInputElement).value, (endInput as HTMLInputElement).value, store.trip, store.trip.destinations,
+    );
+    const ok = isValid(errors);
+    // No nagging about an arrival that is still empty: the button just stays disabled.
+    const message = !(startInput as HTMLInputElement).value ? '' : (errors.start_date ?? errors.end_date ?? '');
+    dateError.textContent = message;
+    dateError.hidden = !message;
+    for (const [input, bad] of [[startInput, errors.start_date], [endInput, errors.end_date]] as const) {
+      if (bad && message) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
+    (confirmBtn as HTMLButtonElement).disabled = !ok;
+    return ok;
+  }
 
   function showDateForm(p: PendingPlace): void {
     pendingPlace = p;
@@ -98,7 +119,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     }
     endInput.setAttribute('min', startInput.value || (store.trip.start_date ?? ''));
 
-    (confirmBtn as HTMLButtonElement).disabled = !startInput.value;
+    checkDates();
     dateSubForm.hidden = false;
     startInput.focus();
   }
@@ -111,7 +132,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
 
   function confirmAdd(): void {
     const p = pendingPlace;
-    if (!p) return;
+    if (!p || !checkDates()) return;
     const sd = startInput.value || null;
     const ed = endInput.value || null;
 
@@ -130,7 +151,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       );
     }
     hideDateForm();
-    announce(`Added ${dest.city_name} as stop ${store.trip.destinations.length}`);
+    announce(`Added ${dest.city_name} as stop ${store.trip.destinations.indexOf(dest) + 1}`);
     requestAnimationFrame(() => byKey(list, dest._key)?.scrollIntoView?.({ block: 'nearest' }));
   }
 
@@ -140,8 +161,9 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     // Clear end if it's now before start
     const ev = (endInput as HTMLInputElement).value;
     if (sv && ev && ev < sv) (endInput as HTMLInputElement).value = sv;
-    (confirmBtn as HTMLButtonElement).disabled = !sv;
+    checkDates();
   });
+  endInput.addEventListener('input', checkDates);
   confirmBtn.addEventListener('click', confirmAdd);
   cancelAddBtn.addEventListener('click', hideDateForm);
 
@@ -232,14 +254,9 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     });
   }
 
-  /** B1: destinations sorted by start_date ascending, undated last. */
+  /** The store keeps the destinations chronological (undated last), so this is the display order. */
   function getSortedDests(): EDest[] {
-    return [...store.trip.destinations].sort((a, b) => {
-      if (!a.start_date && !b.start_date) return 0;
-      if (!a.start_date) return 1;
-      if (!b.start_date) return -1;
-      return a.start_date.localeCompare(b.start_date);
-    });
+    return [...store.trip.destinations];
   }
 
   function render(): void {
