@@ -227,7 +227,6 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   printf '  "webauthn_discoverable_credential": %s,\n' "$discoverable_credential"
   printf '  "revoke_refresh_token": %s,\n' "$revoke_refresh_token"
   printf '  "security_notice_emails": %s,\n' "$security_notice_emails"
-  printf '  "security_notice_emails": %s,\n' "$security_notice_emails"
   [ -z "${REFRESH_TOKEN_MAX_REUSE:-}" ] || printf '  "refresh_token_max_reuse": %s,\n' "$REFRESH_TOKEN_MAX_REUSE"
   printf '  "recaptcha_site_key": %s\n' "$(json_str "$recaptcha_site_key")"
   printf '}\n'
