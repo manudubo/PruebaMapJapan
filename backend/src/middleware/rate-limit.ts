@@ -241,4 +241,7 @@ export const POLICIES = {
   // Wikidata suggestions and Wikipedia place summaries: third-party upstreams like Nominatim.
   placeLookupPerIp: { name: 'place-lookup-ip', limit: 30, windowMs: MIN, key: byIp },
   placeLookupPerUser: { name: 'place-lookup-user', limit: 20, windowMs: MIN, key: byUser },
+  // Google News RSS searches for the trip city view (news and events): third-party like the lookups above.
+  cityFeedPerIp: { name: 'city-feed-ip', limit: 30, windowMs: MIN, key: byIp },
+  cityFeedPerUser: { name: 'city-feed-user', limit: 20, windowMs: MIN, key: byUser },
 } satisfies Record<string, RateLimitPolicy>;

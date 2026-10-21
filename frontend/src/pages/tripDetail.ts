@@ -58,6 +58,7 @@ import {
 import { selectDayAndFocusActivity, type FocusResult } from '@/modules/activityFocus';
 import { findDestinationOfActivity, isEmptyRequest, type FocusRequest } from '@/modules/focusTarget';
 import { mountTripWeather } from '@/modules/tripWeather';
+import { mountCityFeed } from '@/modules/cityFeed';
 import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, createPlaceUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import type { ApiDestination, ApiHotel, ApiTrip, CityData, Activity, Day, Hotel } from '@/types';
@@ -199,6 +200,7 @@ let cityMap: L.Map | null = null;
 let cityTileLayer: L.TileLayer | null = null;
 let stopCountdown: (() => void) | null = null;
 let stopWeather: (() => void) | null = null;
+let stopFeed: (() => void) | null = null;
 
 let loadSeq = 0;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
@@ -215,7 +217,10 @@ function teardownMaps(): void {
   stopCountdown = null;
   stopWeather?.();
   stopWeather = null;
+  stopFeed?.();
+  stopFeed = null;
   byId('trip-weather')?.setAttribute('hidden', '');
+  byId('trip-feed')?.setAttribute('hidden', '');
 }
 
 function mountMapElement(slot: HTMLElement, label: string, describedBy?: string): HTMLElement {
@@ -515,6 +520,13 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   if (weather) {
     setText(byId('trip-weather-title')!, `Weather in ${stop.name}`);
     stopWeather = mountTripWeather(weather, { lat: dest.lat, lng: dest.lng, start: dest.start_date, end: dest.end_date });
+  }
+
+  // News and events for the city (needs only its name; hidden for a signed-out viewer of a shared link).
+  const feed = byId('trip-feed');
+  if (feed) {
+    setText(byId('trip-feed-title')!, `News and events in ${stop.name}`);
+    stopFeed = mountCityFeed(feed, { city: dest.city_name, country: dest.country });
   }
 
   if (!hasLocation) {
