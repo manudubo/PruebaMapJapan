@@ -14,7 +14,9 @@ test.describe('Access', () => {
     await page.goto('trip-edit.html?tripId=1');
     await page.waitForURL(/\/protocol\/openid-connect\/auth\?/);
     const redirectUri = new URL(new URL(page.url()).searchParams.get('redirect_uri')!);
-    expect(redirectUri.pathname).toBe('/PruebaMapJapan/dashboard.html');
+    // trip-edit.html is itself a registered redirect page now (LOGIN_REDIRECT_PAGES, terraform redirect_pages).
+    expect(redirectUri.pathname).toBe('/PruebaMapJapan/trip-edit.html');
+    expect(redirectUri.search, 'redirect_uri must not carry a query string').toBe('');
   });
 
   test('a signed-in user with neither tripId nor ?new=1 goes to the dashboard', async ({ page }) => {

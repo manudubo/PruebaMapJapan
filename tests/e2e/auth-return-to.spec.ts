@@ -14,7 +14,7 @@ import { mockTrip } from './fixtures/mockTrip';
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test auth-return-to --project=chromium
  */
 
-const REGISTERED = ['dashboard.html', 'profile.html', 'index.html'].map((p) => `/PruebaMapJapan/${p}`);
+const REGISTERED = ['dashboard.html', 'profile.html', 'index.html', 'trip.html', 'trip-edit.html'].map((p) => `/PruebaMapJapan/${p}`);
 
 const isAuthorizeNavigation = (r: Request) =>
   r.isNavigationRequest() && r.frame() === r.frame().page().mainFrame() && r.url().includes('/protocol/openid-connect/auth');
