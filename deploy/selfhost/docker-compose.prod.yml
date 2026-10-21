@@ -29,6 +29,9 @@ x-proxy: &proxy
     PUBLIC_HOST: ${PUBLIC_HOST:-}
     DOMAIN: ${DOMAIN:-}
     ACME_EMAIL: ${ACME_EMAIL:-}
+    # Hash of caddy/generated/kc-admin.caddy (scripts/lib/common.sh): Caddy reads its
+    # snippets only at start, so a changed admin gate must recreate this container.
+    KC_ADMIN_GATE_HASH: ${KC_ADMIN_GATE_HASH:-}
   volumes:
     - ./caddy:/etc/caddy:ro
     - caddy_data:/data
@@ -192,8 +195,11 @@ services:
       KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS: UPDATE_CREDENTIAL,REMOVE_CREDENTIAL
       # Public URL (issuer, login pages, emails), path included.
       KC_HOSTNAME: ${KC_PUBLIC_URL:?run via scripts/compose.sh}
-      # Admin console only via SSH tunnel to the 127.0.0.1 port below.
-      KC_HOSTNAME_ADMIN: http://localhost:${KC_ADMIN_PORT:-28081}/auth
+      # Admin console base URL. Default http://localhost:KC_ADMIN_PORT/auth (OFF); with
+      # KC_ADMIN_VIA_TAILSCALE=true it is the public URL, so the console page, its
+      # login and the 3p-cookies iframe all use ONE origin (OWNER-ADMIN-02).
+      # Scripts keep using the 127.0.0.1 port below.
+      KC_HOSTNAME_ADMIN: ${KC_HOSTNAME_ADMIN_URL:?run via scripts/compose.sh}
       # TLS ends at the proxy; trust its X-Forwarded-* (only the proxy and
       # 127.0.0.1 can reach this container).
       KC_HTTP_ENABLED: "true"
