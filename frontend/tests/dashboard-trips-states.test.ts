@@ -71,7 +71,7 @@ describe('dashboard trip list states', () => {
     api.getMyTrips.mockResolvedValue([]);
     await loadTrips();
     expect(grid().querySelector('#empty-state-create-btn')?.textContent).toBe('Create your first trip');
-    expect(grid().querySelector('#empty-state-demo-link')?.getAttribute('href')).toBe('index.html#demo');
+    expect(grid().querySelector('#empty-state-demo-link')?.getAttribute('href')).toBe('index.html?home#demo');
   });
 
   it('a failing API shows an error with Try again, never an empty dashboard', async () => {

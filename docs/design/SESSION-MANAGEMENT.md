@@ -152,6 +152,21 @@ link; going offline; the user cancelling a login/registration at Keycloak.
 * **G5'** The landing "Go to dashboard" shortcut stayed after a session ended; it now reverts to
   Sign in / Sign up.
 
+* **G9** (fixed) Home bounced to the dashboard in browsers whose iframe check is blind (private/incognito
+  windows block third-party cookies; Safari ITP). Root cause: the load-time recovery (G7) sends
+  `redirect_uri=index.html` (registered pages carry no query), so the page Keycloak returns to has no
+  `?home`; auth puts the remembered address back with `history.replaceState` just before it answers,
+  but `landing.ts` had read `isHomeIntent()` once at page load, so it saw a bare `index.html` and
+  redirected. Reproduced first in `tests/e2e/home-session-recovery.spec.ts` (3 Home-from-page tests and
+  the bookmarked `?home` test ended on the dashboard). Now the marker is read when the answer arrives.
+  **Rule for index.html while signed in:** the bare site URL or a bare `index.html` goes to the dashboard
+  (owner decision); `index.html?home` is always the landing. Every in-app Home action uses `HOME_HREF`
+  (`auth/homeIntent.ts`): the navbar brand, the auth-unavailable "Home" link, the empty dashboard's demo
+  link. The service worker is not involved (navigations are network-first and keyed without the query;
+  offline, the cached `index.html` runs with the `?home` still in the address). There is no 404 or
+  redirect page. Known remainder: `tripDetail.ts` "Back to home" (public trip error panel) still links
+  the bare `index.html` (another owner's file; for a signed-in viewer it goes to the dashboard).
+
 **Open, outside the files this change owns**
 
 * **G6** (resolved, SESS-AUDIT-01) Terraform: `revoke_refresh_token` defaults to on (§3); the realm CI
