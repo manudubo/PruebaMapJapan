@@ -85,4 +85,37 @@ test.describe('Destinations are chronological and never overlap by more than a d
     await expect(page.locator('#dest-add-error')).toContainText('on or after');
     await expect(add).toBeDisabled();
   });
+
+  test('stops with dates offer no drag handle or arrows; stops without dates keep them', async ({ page }) => {
+    await openEditor(page, emptyTrip({
+      start_date: '2026-10-18', end_date: '2026-11-30',
+      destinations: [
+        stop(1, 'Ciudad Autónoma de Buenos Aires', '2026-10-22', '2026-10-24', 0),
+        stop(2, 'Mendoza', '2026-10-18', '2026-10-20', 1),
+        { ...stop(3, 'Salta', '2026-10-25', '2026-10-26', 2), start_date: null, end_date: null },
+        { ...stop(4, 'Jujuy', '2026-10-25', '2026-10-26', 3), start_date: null, end_date: null },
+      ],
+    }));
+    const rows = page.locator('#destinations-list > li');
+    await expect(rows.locator('.te-dest-name')).toHaveText(['Mendoza', 'Ciudad Autónoma de Buenos Aires', 'Salta', 'Jujuy']);
+    for (const i of [0, 1]) {
+      await expect(rows.nth(i).locator('[data-role="grip"], [data-role="up"], [data-role="down"]')).toHaveCount(0);
+    }
+    for (const i of [2, 3]) await expect(rows.nth(i).locator('[data-role="grip"]')).toBeVisible();
+    await expect(rows.nth(2).locator('[data-role="up"]')).toBeDisabled();
+    await expect(rows.nth(3).locator('[data-role="down"]')).toBeDisabled();
+    await rows.nth(3).locator('[data-role="up"]').click();
+    await expect(rows.locator('.te-dest-name')).toHaveText(['Mendoza', 'Ciudad Autónoma de Buenos Aires', 'Jujuy', 'Salta']);
+    await expect(page.locator('#destinations-order-hint')).toContainText('change its dates');
+  });
+
+  test('the Edit days button is an SVG icon with its label, no emoji, and square corners', async ({ page }) => {
+    await openEditor(page, argentina());
+    const btn = page.locator('#destinations-list > li').first().locator('.te-edit-days-btn');
+    await expect(btn.locator('svg')).toHaveCount(1);
+    expect(await btn.evaluate((e) => e.textContent?.trim())).toBe('');
+    await expect(btn).toHaveAttribute('aria-label', 'Edit days for Mendoza');
+    await expect(btn).toHaveAttribute('title', 'Edit days');
+    expect(await btn.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe('0px');
+  });
 });
