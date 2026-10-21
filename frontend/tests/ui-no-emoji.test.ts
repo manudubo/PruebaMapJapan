@@ -16,13 +16,7 @@ const EMOJI = /(?![\u00A9\u00AE\u2122])[\p{Extended_Pictographic}\p{Emoji_Presen
 const EMOJI_G = new RegExp(EMOJI.source, 'gu');
 
 /** file (repo-relative) -> text that may still contain a pictograph, with the reason. Keep tiny. */
-const ALLOWLIST: Array<{ file: string; contains: string; why: string }> = [
-  {
-    file: 'frontend/src/pages/trip-edit/views/routeView.ts',
-    contains: 'te-edit-days-btn',
-    why: 'the edit-days button is being replaced by an SVG icon button in the route-view rework; remove this entry when that lands',
-  },
-];
+const ALLOWLIST: Array<{ file: string; contains: string; why: string }> = [];
 
 const ROOTS = ['frontend/src', 'frontend/public', 'keycloak/themes'];
 const EXT = /\.(ts|html|css|ftl|properties|js|json|svg|webmanifest)$/;
