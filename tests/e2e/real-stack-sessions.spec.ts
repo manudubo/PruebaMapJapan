@@ -647,6 +647,14 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
     const refreshes = trackRefreshes(page);
     const bearer = trackBearer(page);
     const api = trackApi(page);
+    // Evidence for the day this fails: where and when each renewal was asked, and the token's own life.
+    const renewalLog: string[] = [];
+    const t0 = Date.now();
+    page.on('request', (r) => {
+      if (r.url().includes('/protocol/openid-connect/token') && r.postData()?.includes('grant_type=refresh_token')) {
+        renewalLog.push(`+${Date.now() - t0}ms on ${page.url().replace(/^https?:\/\/[^/]+/, '')}`);
+      }
+    });
     try {
       await wrongClock(page, 10 * 60_000);
       await signUpVerified(page, email, kcAdmin.setEmailVerified);
@@ -659,7 +667,15 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
       // keycloak-js corrects for the skew (iat of the token vs the local clock): a five-minute token is fresh, so no
       // renewal is started by three page loads, and no call is refused.
       await stays(() => `${refreshes.length}/${api.length}`, 8);
-      expect(refreshes, 'no renewal').toEqual([]);
+      const life = (() => {
+        try {
+          const c = JSON.parse(Buffer.from(bearer.value.split('.')[1]!, 'base64url').toString()) as { iat: number; exp: number };
+          return `token life ${c.exp - c.iat}s, iat ${c.iat}, local now ${Math.floor(Date.now() / 1000)}`;
+        } catch {
+          return 'token not readable';
+        }
+      })();
+      expect(refreshes, `no renewal; asked: ${renewalLog.join(' | ')}; ${life}`).toEqual([]);
       expect(api.filter((c) => c.status >= 400), JSON.stringify(api)).toEqual([]);
       await expect(page.locator(NOTICE)).toHaveCount(0);
     } finally {

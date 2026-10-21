@@ -107,9 +107,8 @@ provide_kc_dist() {
   [ -x "$KC_HOME/bin/kc.sh" ] && return
   local src="${KC_DIST:-}" tarball="${KC_TARBALL:-}" tmp
   if [ -z "$src" ] && [ -z "$tarball" ]; then
-    for c in "$LRS_DIR/keycloak-$KC_VERSION.tar.gz"; do
-      if [ -d "$c" ]; then src="$c"; break; elif [ -f "$c" ]; then tarball="$c"; break; fi
-    done
+    local c="$LRS_DIR/keycloak-$KC_VERSION.tar.gz"
+    if [ -d "$c" ]; then src="$c"; elif [ -f "$c" ]; then tarball="$c"; fi
   fi
   if [ -z "$src" ] && [ -z "$tarball" ] && [ "${KC_DOWNLOAD:-}" = "1" ]; then
     tarball="$LRS_DIR/keycloak-$KC_VERSION.tar.gz"
@@ -219,7 +218,6 @@ cmd_stop() {
 }
 
 cmd_status() {
-  local s
   s() { if "$@" >/dev/null 2>&1; then echo up; else echo down; fi; }
   echo "keycloak   $(s http_ok "$KC_URL/realms/japan-trip")   $KC_URL"
   echo "postgres   $(s pg_ready)   127.0.0.1:${PG_PORT}"
