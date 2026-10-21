@@ -254,12 +254,12 @@ else bad "reachable on the public URL (expected 403/404): ${blocked[*]}" "the pr
 step "4. Protected API paths"
 forged="$(h forge "$REALM_URL")"
 leaky=()
-for path in "/trips" "/users/me" "/suggestions?lat=1&lng=1" "/place-info?name=x" "/geocode?q=x"; do
+for path in "/trips" "/users/me" "/suggestions?lat=1&lng=1" "/geocode?q=x"; do
   fetch "$API$path";                                      anon="$R_CODE"
   fetch "$API$path" -H "Authorization: Bearer $forged";   bearer="$R_CODE"
   [ "$anon" = 401 ] && [ "$bearer" = 401 ] || leaky+=("$path (no token $anon, forged token $bearer)")
 done
-if [ "${#leaky[@]}" -eq 0 ]; then good "401 without a token and with a forged token: /trips /users/me /suggestions /place-info /geocode"
+if [ "${#leaky[@]}" -eq 0 ]; then good "401 without a token and with a forged token: /trips /users/me /suggestions /geocode"
 else bad "expected 401 but got: ${leaky[*]}" "./scripts/deploy.sh --no-build; if it persists the auth middleware is not active: ./scripts/compose.sh logs --tail=50 backend"; fi
 fetch "$API/health"; h1="$R_CODE"
 fetch "$API/health/ready"; h2="$R_CODE"

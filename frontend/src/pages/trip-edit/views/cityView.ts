@@ -124,16 +124,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     },
   });
 
-  // F6: place-info preview panel
-  const placeInfoPanel = h('div', { class: 'te-place-info', hidden: true, attrs: { 'aria-live': 'polite' } });
-
   const addBox = createPlaceBox({
     label: 'Add a place', placeholder: 'Search a temple, restaurant, station…', search: actSearch, inputId: 'act-search',
-    onPlace: (p) => {
-      addPlace({ name: p.name, lat: p.lat, lng: p.lng });
-      // F6: fire place-info in parallel (fail silently)
-      void loadPlaceInfo(p.name, p.lat, p.lng);
-    },
+    onPlace: (p) => addPlace({ name: p.name, lat: p.lat, lng: p.lng }),
     onLink: (pt, url) => addPlace({ name: placeNameFromMapsUrl(url), lat: pt.lat, lng: pt.lng, maps_url: validateHttpUrl(url) ? null : url }),
     onFreeText: (t) => addPlace({ name: cleanText(t).slice(0, LIMITS.activityName) }),
     freeTextLabel: (t) => `Add “${t}” without a map location`,
@@ -142,7 +135,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const pickHintMsg = h('span', { id: 'pick-hint-text' });
   const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, 'Cancel');
   const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status' } }, pickHintMsg, pickHintCancel);
-  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, placeInfoPanel, h('div', { class: 'te-composer-or' }, h('span', { text: 'or' })), pickBtn, pickHint);
+  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, h('div', { class: 'te-composer-or' }, h('span', { text: 'or' })), pickBtn, pickHint);
 
   // ---- hotel ----------------------------------------------------------------------------
   const hotelHost = h('section', { class: 'te-hotel', id: 'hotel-section', attrs: { 'aria-labelledby': 'hotel-title' } });
@@ -186,29 +179,6 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       window.setTimeout(() => row?.classList.remove('is-new'), 1200);
     });
     addBox.focus();
-  }
-
-  // F6: fetch place info and render preview panel
-  async function loadPlaceInfo(name: string, lat: number, lng: number): Promise<void> {
-    placeInfoPanel.hidden = true;
-    try {
-      const [{ apiUrl }, { getToken }] = await Promise.all([import('@/api/client'), import('@/auth/keycloak')]);
-      const token = await getToken();
-      const url = apiUrl(`/place-info?name=${encodeURIComponent(name)}&lat=${lat}&lng=${lng}`);
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) return;
-      const data = await res.json() as { thumbnail?: string | null; description?: string; wikiUrl?: string | null } | null;
-      if (!data || (!data.description && !data.thumbnail)) return;
-      placeInfoPanel.replaceChildren();
-      const details = h('details', { class: 'te-place-info-inner' },
-        h('summary', { text: name }),
-        data.thumbnail ? h('img', { class: 'te-place-info-img', src: data.thumbnail, alt: name }) : null,
-        data.description ? h('p', { class: 'te-place-info-desc', text: data.description.split(/\.\s/)[0] ?? data.description }) : null,
-        data.wikiUrl?.startsWith('https://') ? h('a', { class: 'te-place-info-link', href: data.wikiUrl, target: '_blank', rel: 'noopener noreferrer', text: 'View on Wikipedia' }) : null,
-      );
-      placeInfoPanel.appendChild(details);
-      placeInfoPanel.hidden = false;
-    } catch { /* fail silently */ }
   }
 
   // F5: load suggestions from backend

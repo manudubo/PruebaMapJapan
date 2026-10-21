@@ -9,8 +9,7 @@ import { expectNoSideScroll } from './fixtures/sideScroll';
 /**
  * The site's visual rules, checked on the rendered pages (hermetic: mocked Keycloak, API, tiles):
  *  - NO rounded corner on any element, any state (computed border radii are all 0), including
- *    Leaflet's own zoom bar / attribution / popup, the today widgets, country pills, suggestion cards
- *    and the place-info panel;
+ *    Leaflet's own zoom bar / attribution / popup, the today widgets, country pills, suggestion cards;
  *  - NO emoji in the rendered text;
  *  - the "today" widgets carry no inline style="", have a sane heading level, a 44px primary action on
  *    touch, a visible focus outline, and never overflow sideways at 320px.
@@ -117,7 +116,7 @@ for (const vp of VIEWPORTS) {
   }
 }
 
-test.describe('editor: country pills, date sub-form, suggestions and place info are square', () => {
+test.describe('editor: country pills, date sub-form, suggestions are square', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('no rounded corner on the trip step, the date sub-form or the city view', async ({ page }, testInfo) => {
@@ -128,7 +127,6 @@ test.describe('editor: country pills, date sub-form, suggestions and place info 
     expect(await roundedElements(page)).toEqual([]);
 
     await page.route(/\/suggestions/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ name: 'Senso-ji', lat: 35.71, lng: 139.79, description: 'Oldest temple in Tokyo' }]) }));
-    await page.route(/\/place-info/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ description: 'A famous temple. More.', thumbnail: null, wikiUrl: 'https://en.wikipedia.org/wiki/Kinkaku-ji' }) }));
 
     await page.goto('trip-edit.html?tripId=1#route');
     await page.locator('#dest-search').fill('Kyoto');
@@ -142,11 +140,7 @@ test.describe('editor: country pills, date sub-form, suggestions and place info 
     await expect(page.locator('.te-suggestion-card').first()).toBeVisible();
     await page.locator('#act-search').fill('Kinkaku');
     await page.locator('#act-search-list .place-option:not(.place-option--free)').first().click();
-    await expect(page.locator('.te-place-info-inner')).toBeVisible();
     expect(await roundedElements(page)).toEqual([]);
-    // The info link is readable (accent text token, not the browser's default blue).
-    const link = await page.locator('.te-place-info-link').evaluate((el) => getComputedStyle(el).color);
-    expect(link).not.toBe('rgb(0, 0, 238)');
-    await expectNoSideScroll(page, testInfo, 'city view with suggestions and place info');
+    await expectNoSideScroll(page, testInfo, 'city view with suggestions');
   });
 });

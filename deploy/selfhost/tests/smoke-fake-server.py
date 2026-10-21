@@ -116,7 +116,7 @@ class H(BaseHTTPRequestHandler):
             if "ready_503" in f:
                 return self.send(503, '{"status":"db_unreachable"}', headers=h)
             return self.send(200, '{"status":"ready"}', headers=h)
-        if path in ("/trips", "/users/me", "/suggestions", "/place-info", "/geocode"):
+        if path in ("/trips", "/users/me", "/suggestions", "/geocode"):
             auth = self.headers.get("Authorization", "")
             with LOCK:
                 valid = auth.startswith("Bearer ") and auth[7:] in STATE["access"]

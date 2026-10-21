@@ -33,6 +33,8 @@ export const GAZETTEER: Array<{ q: RegExp; hits: Array<{ lat: string; lon: strin
 export interface StoreOptions {
   trips?: unknown[];
   geocode?: 'ok' | 'down' | 'empty' | 'slow';
+  /** Candidates GET /suggestions answers (a BARE array, like the real route); default none. */
+  suggestions?: unknown[];
   /** Delay (ms) added to every write — to probe double submit and in-flight states. */
   writeDelayMs?: number;
   /** Probe unmodelled requests on purpose: they still answer 599 and are recorded in `violations`, but do not fail the test. */
@@ -123,12 +125,12 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       return route.fulfill(json(200, { success: true, data: hit ? hit.hits : [] }));
     }
 
-    // The city view's Wikidata suggestions and Wikipedia preview: the real routes answer a BARE array / object (no
-    // envelope), and `[]` / `null` when the upstream has nothing or is unreachable (backend/src/routes/suggestions.ts,
-    // place-info.ts), which is what a hermetic run is.
-    if (path === '/suggestions' || path === '/place-info') {
-      if (method !== 'GET') return unmodelled(`only GET is modelled on ${path}`);
-      return route.fulfill(json(200, path === '/suggestions' ? [] : null));
+    // The city view's Wikidata suggestions: the real route answers a BARE array (no envelope), `[]` when the upstream
+    // has nothing or is unreachable (backend/src/routes/suggestions.ts), which is what a hermetic run is. A spec that
+    // needs candidates passes `suggestions`.
+    if (path === '/suggestions') {
+      if (method !== 'GET') return unmodelled('only GET is modelled on /suggestions');
+      return route.fulfill(json(200, options.suggestions ?? []));
     }
 
     if (method !== 'GET') {
