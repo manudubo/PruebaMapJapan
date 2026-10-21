@@ -122,9 +122,10 @@ describe('destinations', () => {
 
   it('moveDestination renumbers and saves only the rows whose order changed', async () => {
     const { store, calls, queue } = setup();
-    const a = store.addDestination(kyoto);
-    const b = store.addDestination(tokyo);
-    const c = store.addDestination({ ...kyoto, name: 'Osaka' });
+    const nd = { start_date: null, end_date: null };
+    const a = store.addDestination(kyoto, nd);
+    const b = store.addDestination(tokyo, nd);
+    const c = store.addDestination({ ...kyoto, name: 'Osaka' }, nd);
     await queue.idle();
     calls.length = 0;
     store.moveDestination(c._key, 0);
@@ -523,12 +524,20 @@ describe('chronological destinations (Argentina)', () => {
     expect(calls.filter((c) => c.fn === 'updateDestination').some((c) => c.args[1] === '2' && (c.args[2] as { order_index?: number }).order_index === 2)).toBe(true);
   });
 
-  it('undated stops stay last; a reorder among equal dates keeps working', async () => {
-    const { store } = setup(trip({ destinations: [dest(1, 'A', '2026-05-01', '2026-05-01', 0), dest(2, 'B', '2026-05-01', '2026-05-01', 1), { ...dest(3, 'U', '2026-05-01', '2026-05-01', 2), start_date: null, end_date: null }] as never }));
-    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['A', 'B', 'U']);
-    store.moveDestination(store.trip.destinations[0]!._key, 1);
-    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['B', 'A', 'U']);
-    store.addDestination({ ...merlo, name: 'C' }, { start_date: '2026-05-01', end_date: '2026-05-01' });
-    expect(store.trip.destinations.map((d) => d.city_name)).toEqual(['B', 'A', 'C', 'U']);
+  it('undated stops stay last and are the only ones that move by hand', () => {
+    const u = (id: number, name: string, order: number) => ({ ...dest(id, name, '2026-05-01', '2026-05-01', order), start_date: null, end_date: null });
+    const { store } = setup(trip({ destinations: [u(1, 'U1', 0), dest(2, 'A', '2026-05-01', '2026-05-01', 1), dest(3, 'B', '2026-05-01', '2026-05-01', 2), u(4, 'U2', 3)] as never }));
+    const names = () => store.trip.destinations.map((d) => d.city_name);
+    expect(names()).toEqual(['A', 'B', 'U1', 'U2']);
+    const [a, , u1, u2] = store.trip.destinations;
+    store.moveDestination(a!._key, 1); // dated: refused
+    expect(names()).toEqual(['A', 'B', 'U1', 'U2']);
+    store.moveDestination(u2!._key, 0); // clamped to the first undated slot
+    expect(names()).toEqual(['A', 'B', 'U2', 'U1']);
+    store.moveDestination(u1!._key, 3);
+    expect(names()).toEqual(['A', 'B', 'U2', 'U1']);
+    store.addDestination(merlo, { start_date: '2026-05-01', end_date: '2026-05-01' });
+    expect(names()).toEqual(['A', 'B', 'Merlo', 'U2', 'U1']);
+    expect(store.trip.destinations.map((d) => d.order_index)).toEqual([0, 1, 2, 3, 4]);
   });
 });

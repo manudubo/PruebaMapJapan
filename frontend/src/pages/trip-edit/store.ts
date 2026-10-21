@@ -25,6 +25,7 @@ import {
   newTempId,
   nextOrderIndex,
   sortDestinationsChronologically,
+  isUndatedDestination,
   normalizeTrip,
   suggestDestinationDates,
   isTempId,
@@ -346,10 +347,15 @@ export class EditorStore {
     }
   }
 
-  /** Move a destination to `toIndex` in the route (0-based). Renumbers and saves changed order_index values. */
+  /**
+   * Move a destination to `toIndex` in the route (0-based). Renumbers and saves changed order_index
+   * values. Stops with dates are placed by their dates, so only an undated stop moves, and only
+   * among the undated ones (they stay after every dated stop).
+   */
   moveDestination(key: string, toIndex: number): void {
     const from = this.trip.destinations.findIndex((d) => d._key === key);
-    if (from < 0) return;
+    if (from < 0 || !isUndatedDestination(this.trip.destinations[from]!)) return;
+    toIndex = Math.max(toIndex, this.trip.destinations.findIndex(isUndatedDestination));
     const moved = moveItem(this.trip.destinations, from, toIndex);
     if (moved === this.trip.destinations) return;
     // renumber in place: queued ops and views hold row references

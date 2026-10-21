@@ -398,6 +398,10 @@ button.te-num-btn:disabled { cursor: default; }
   gap: 8px;
   padding: 8px 8px 8px 4px;
 }
+/* A stop with dates has no drag handle: keep its number aligned with the stops that do. */
+.te-dest--fixed { padding-left: 12px; }
+.te-order-hint { margin: 8px 0 0; }
+.te-order-hint[hidden] { display: none; }
 .te-dest-open {
   flex: 1;
   min-width: 0;

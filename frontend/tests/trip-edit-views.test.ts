@@ -121,14 +121,43 @@ describe('drop a pin hint is pointer-aware', () => {
 });
 
 describe('route view', () => {
-  it('lists destinations numbered, disables the end arrows and deletes with undo available', () => {
+  it('stops without dates keep a handle and arrows (only among themselves); dated stops lose them when dated', () => {
+    const { store, ctx } = setup();
+    const nd = { start_date: null, end_date: null };
+    const a = store.addDestination({ name: 'Osaka', country: 'Japan', lat: null, lng: null }, nd);
+    const b = store.addDestination({ name: 'Nara', country: 'Japan', lat: null, lng: null }, nd);
+    const view = mountRouteView(ctx);
+    document.body.append(view.el);
+    const rows = [...document.querySelectorAll<HTMLElement>('#destinations-list > li')];
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!.querySelector('[data-role="grip"], [data-role="up"], [data-role="down"]')).toBeNull();
+    expect(rows[1]!.querySelector('[data-role="grip"]')).not.toBeNull();
+    expect((rows[1]!.querySelector('[data-role="up"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((rows[1]!.querySelector('[data-role="down"]') as HTMLButtonElement).disabled).toBe(false);
+    expect((rows[2]!.querySelector('[data-role="down"]') as HTMLButtonElement).disabled).toBe(true);
+    (rows[2]!.querySelector('[data-role="up"]') as HTMLButtonElement).click();
+    view.update({ kind: 'structure' });
+    expect([...document.querySelectorAll('.te-dest-name')].map((e) => e.textContent)).toEqual(['Kyoto', 'Nara', 'Osaka']);
+    // dating a stop takes its handle away
+    store.patchDestination(a._key, { start_date: '2026-02-24', end_date: '2026-02-25' });
+    view.update({ kind: 'structure' });
+    expect(document.querySelectorAll('[data-role="grip"]')).toHaveLength(1);
+    expect(b.order_index).toBe(2);
+    expect(document.getElementById('destinations-order-hint')!.textContent).toContain('without dates');
+    view.destroy();
+  });
+
+  it('lists destinations numbered, offers no reorder for a dated stop and deletes with undo available', () => {
     const { store, ctx } = setup();
     const view = mountRouteView(ctx);
     document.body.append(view.el);
     expect(document.querySelectorAll('#destinations-list > li')).toHaveLength(1);
     expect(document.querySelector('.te-num')!.textContent).toBe('1');
-    expect((document.querySelector('[data-role="up"]') as HTMLButtonElement).disabled).toBe(true);
-    expect((document.querySelector('[data-role="down"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(document.querySelector('[data-role="up"], [data-role="down"], [data-role="grip"]')).toBeNull();
+    expect(document.querySelector('.te-edit-days-btn svg')).not.toBeNull();
+    expect(document.querySelector('.te-edit-days-btn')!.textContent).toBe('');
+    expect(document.querySelector('.te-edit-days-btn')!.getAttribute('aria-label')).toBe('Edit days for Kyoto');
+    expect(document.getElementById('destinations-order-hint')!.textContent).toContain('change its dates');
     const undo = vi.fn();
     store.onUndo(undo);
     (document.querySelector('[data-role="delete"]') as HTMLButtonElement).click();
