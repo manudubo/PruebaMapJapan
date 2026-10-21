@@ -83,9 +83,9 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
     label,
     h('div', { class: 'place-input-wrap' }, icon('search', 18), input, clearBtn),
     hint,
+    notice,
     list,
     status,
-    notice,
   );
 
   const setOpen = (v: boolean): void => {

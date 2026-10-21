@@ -126,7 +126,7 @@ test.describe('editor: country pills, date sub-form, suggestions are square', ()
     await expect(page.locator('.te-country-pill').first()).toBeVisible();
     expect(await roundedElements(page)).toEqual([]);
 
-    await page.route(/\/suggestions/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ name: 'Senso-ji', lat: 35.71, lng: 139.79, description: 'Oldest temple in Tokyo' }]) }));
+    await page.route(/\/suggestions/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ name: 'Meiji Shrine', lat: 35.676, lng: 139.699, description: 'Shinto shrine in Shibuya' }]) }));
 
     await page.goto('trip-edit.html?tripId=1#route');
     await page.locator('#dest-search').fill('Kyoto');
