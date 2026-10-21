@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Unit tests for deploy/selfhost/scripts (no Docker daemon, no network):
 # .env parsing, HOST_MODE/INGRESS derivation, the single mail sender, mail-test.sh
-# and the status e-mail section, backup.sh/restore.sh against a stateful fake docker, gen-secrets.sh, funnel.sh
+# and the status e-mail section, smoke.sh against a fake local stack, backup.sh/restore.sh against a stateful fake docker, gen-secrets.sh, funnel.sh
 # against a stub `tailscale`, and `docker compose config` for every mode when
 # the docker CLI is available.
 #
@@ -232,7 +232,8 @@ expect_has "  and says why" "WEBAUTHN_DISCOVERABLE_CREDENTIAL must be true or fa
 # --- keycloak-apply.sh against stub curl/terraform: tfvars content and the destroy guard ----
 cat > "$WORK/bin/terraform" <<'EOF'
 #!/usr/bin/env bash
-echo "terraform $*" >> "$TF_LOG"
+# Which secrets reached terraform's ENVIRONMENT (never the values), for the owner-admin / reCAPTCHA tests.
+echo "terraform $* [owner_pw=${TF_VAR_owner_admin_password:+set} recaptcha_secret=${TF_VAR_recaptcha_secret_key:+set}]" >> "$TF_LOG"
 case "$1" in
   init) exit 0 ;;
   state) echo keycloak_realm.japan_trip ;;
@@ -336,6 +337,96 @@ events="$(sed -n 's/^ *KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS: *//p' "$HE
 expect_eq "docker-compose.prod.yml: the e-mail listener is limited to credential changes" "UPDATE_CREDENTIAL,REMOVE_CREDENTIAL" "$events"
 grep -q '^SECURITY_NOTICE_EMAILS=true' "$HERE/../.env.example" \
   && t_ok ".env.example documents SECURITY_NOTICE_EMAILS (default true)" || t_fail ".env.example documents SECURITY_NOTICE_EMAILS (default true)"
+
+# --- OWNER-ADMIN-01: the owner's master-realm console account ------------------------------------
+owner_pw='correct-horse-battery-staple'
+apply_stubbed
+expect_eq "owner admin: none unless OWNER_ADMIN_* is set (no key in tfvars, nothing in the environment)" "0 0" \
+  "$(grep -c owner_admin "$tfvars") $(grep -c 'owner_pw=set' "$TF_LOG")"
+: > "$TF_LOG"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$owner_pw"
+expect_eq "owner admin: a valid pair plans" 0 "$rc"
+expect_eq "  the username reaches Terraform through the tfvars file" legion-owner \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["owner_admin_username"])' "$tfvars")"
+expect_eq "  the password reaches terraform only as TF_VAR_owner_admin_password" yes "$(grep -q 'owner_pw=set' "$TF_LOG" && echo yes || echo no)"
+leaks="$(grep -rl -- "$owner_pw" "$WORK/state" "$TF_LOG" 2>/dev/null | tr '\n' ' ')"
+expect_eq "  the password is in no file Terraform reads, no plan, no log" "" "$leaks"
+case "$out" in *"$owner_pw"*) t_fail "  the password is never printed" ;; *) t_ok "  the password is never printed" ;; esac
+expect_has "  the console account is announced (without the password)" "legion-owner" "$out"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$owner_pw" OWNER_ADMIN_EMAIL=me@example.com
+expect_eq "  the optional e-mail reaches the tfvars file" me@example.com \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["owner_admin_email"])' "$tfvars")"
+: > "$TF_LOG"
+apply_stubbed TF_VAR_owner_admin_password=stray-value-from-the-callers-shell
+expect_eq "  a stray TF_VAR_owner_admin_password never creates an account" "0" "$(grep -c 'owner_pw=set' "$TF_LOG")"
+
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner
+expect_eq "owner admin: a username without a password is refused" 1 "$rc"
+expect_has "  and says both are needed" "Set both OWNER_ADMIN_USERNAME and OWNER_ADMIN_PASSWORD" "$out"
+apply_stubbed OWNER_ADMIN_PASSWORD="$owner_pw"
+expect_eq "owner admin: a password without a username is refused" 1 "$rc"
+expect_has "  and says both are needed" "Set both OWNER_ADMIN_USERNAME and OWNER_ADMIN_PASSWORD" "$out"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD=short-pass-13
+expect_eq "owner admin: a password under 14 characters is refused" 1 "$rc"
+expect_has "  and says why" "at least 14 characters" "$out"
+case "$out" in *short-pass-13*) t_fail "  the refused password is not echoed" ;; *) t_ok "  the refused password is not echoed" ;; esac
+apply_stubbed OWNER_ADMIN_USERNAME=admin OWNER_ADMIN_PASSWORD="$owner_pw"
+expect_eq "owner admin: the username 'admin' (the bootstrap account) is refused" 1 "$rc"
+expect_has "  and says why" "must not be 'admin'" "$out"
+for bad_user in 'Owner' 'ab' 'two words' '-owner' 'o@x.com' 'own;er'; do
+  apply_stubbed OWNER_ADMIN_USERNAME="$bad_user" OWNER_ADMIN_PASSWORD="$owner_pw"
+  expect_eq "owner admin: username '$bad_user' refused" 1 "$rc"
+done
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="xx-Legion-Owner-xx"
+expect_eq "owner admin: a password containing the username is refused" 1 "$rc"
+kc_pw="$(sed -n 's/^KC_ADMIN_PASSWORD=//p' "$WORK/.env")"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$kc_pw"
+expect_eq "owner admin: the bootstrap admin's password is refused" 1 "$rc"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$owner_pw" OWNER_ADMIN_EMAIL='not an email'
+expect_eq "owner admin: a malformed e-mail is refused" 1 "$rc"
+apply_stubbed OWNER_ADMIN_EMAIL=me@example.com
+expect_eq "owner admin: an e-mail alone is refused" 1 "$rc"
+
+# The state holds the owner's initial password (and the other managed secrets): the scripts make it owner-only.
+mkdir -p "$WORK/state/terraform/keycloak/.terraform"
+chmod 755 "$WORK/state" "$WORK/state/terraform" "$WORK/state/terraform/keycloak"
+printf '{}' > "$WORK/state/terraform/keycloak/terraform.tfstate"; chmod 644 "$WORK/state/terraform/keycloak/terraform.tfstate"
+printf '{}' > "$WORK/state/terraform/keycloak/terraform.tfstate.backup"; chmod 644 "$WORK/state/terraform/keycloak/terraform.tfstate.backup"
+apply_stubbed OWNER_ADMIN_USERNAME=legion-owner OWNER_ADMIN_PASSWORD="$owner_pw"
+expect_eq "state: directories are 700 and state files 600 after a run" "700 700 700 600 600 600" \
+  "$(stat -c '%a' "$WORK/state" "$WORK/state/terraform" "$WORK/state/terraform/keycloak" \
+       "$WORK/state/terraform/keycloak/terraform.tfstate" "$WORK/state/terraform/keycloak/terraform.tfstate.backup" \
+       "$tfvars" | tr '\n' ' ' | sed 's/ $//')"
+grep -q -- '-e TF_VAR_owner_admin_password' "$SCRIPTS/keycloak-apply.sh" \
+  && ! grep -q 'owner_admin_password"' "$SCRIPTS/keycloak-apply.sh" \
+  && t_ok "keycloak-apply.sh: the owner password is passed to the Terraform image by environment only" \
+  || t_fail "keycloak-apply.sh: the owner password is passed to the Terraform image by environment only"
+for v in OWNER_ADMIN_USERNAME OWNER_ADMIN_PASSWORD OWNER_ADMIN_EMAIL; do
+  grep -q "^$v=\$" "$HERE/../.env.example" \
+    && t_ok ".env.example: $v is documented and empty by default" || t_fail ".env.example: $v is documented and empty by default"
+done
+# The console must stay private: published on loopback only, and never proxied by Caddy.
+# shellcheck disable=SC2016  # the literal ${KC_ADMIN_PORT...} is the compose text
+grep -q '"127.0.0.1:${KC_ADMIN_PORT:-28081}:8080"' "$HERE/../docker-compose.prod.yml" \
+  && t_ok "docker-compose.prod.yml: the admin console port is published on 127.0.0.1 only" \
+  || t_fail "docker-compose.prod.yml: the admin console port is published on 127.0.0.1 only"
+grep -q '@kc_admin path /auth/admin /auth/admin/\* /auth/realms/master /auth/realms/master/\*' "$HERE/../caddy/snippets.caddy" \
+  && t_ok "snippets.caddy: /auth/admin and the master realm are matched and never proxied" \
+  || t_fail "snippets.caddy: /auth/admin and the master realm are matched and never proxied"
+
+# --- Open sign-up WITHOUT reCAPTCHA is a supported setup -----------------------------------------
+: > "$TF_LOG"
+apply_stubbed REGISTRATION_ENABLED=true
+expect_eq "sign-up without reCAPTCHA: REGISTRATION_ENABLED=true plans with no RECAPTCHA_* set" 0 "$rc"
+expect_eq "  registration_allowed is true, the site key empty" "True ''" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["registration_allowed"], repr(d["recaptcha_site_key"]))' "$tfvars")"
+expect_eq "  no captcha secret reaches terraform" "0" "$(grep -c 'recaptcha_secret=set' "$TF_LOG")"
+expect_eq "  nothing in the script makes captcha mandatory (no require_recaptcha)" "0" "$(grep -c require_recaptcha "$SCRIPTS/keycloak-apply.sh")"
+: > "$TF_LOG"
+apply_stubbed REGISTRATION_ENABLED=true RECAPTCHA_SITE_KEY=sitekey RECAPTCHA_SECRET_KEY=secretkey
+expect_eq "sign-up with reCAPTCHA (optional): both keys plan; the secret travels by environment only" "0 yes" \
+  "$rc $(grep -q 'recaptcha_secret=set' "$TF_LOG" && echo yes || echo no)"
+expect_eq "  the secret is in no file" "" "$(grep -rl secretkey "$WORK/state" 2>/dev/null | tr '\n' ' ')"
 
 plan_json keycloak_realm.japan_trip=update keycloak_openid_user_property_protocol_mapper.profile_username=delete,create keycloak_generic_role_mapper.recovery_scope_manage_users[0]=delete
 apply_stubbed
@@ -796,6 +887,132 @@ if [ "${CADDY_VALIDATE:-0}" = 1 ]; then
     expect_has "Caddyfile $c is valid" "Valid configuration" "$out"
   done
 fi
+
+# --- smoke.sh against a fake stack (a local HTTP server plays API, Keycloak and Pages; no network) -------
+REPO="$(cd "$HERE/../../.." && pwd)"
+SM="$WORK/smoke"; mkdir -p "$SM/bin"
+: > "$SM/flags"; rm -f "$SM/port"
+python3 -I "$HERE/smoke-fake-server.py" "$SM/port" "$SM/flags" "$REPO" &
+smoke_srv=$!
+trap 'kill "$smoke_srv" 2>/dev/null; rm -rf "$WORK"' EXIT
+for _ in $(seq 50); do [ -s "$SM/port" ] && break; sleep 0.1; done
+SP="$(cat "$SM/port" 2>/dev/null || echo 1)"
+# A curl shim records every command line, so the tests can prove that no secret is on argv
+# and that every call has a timeout. Real curl does the work.
+real_curl="$(command -v curl)"
+cat > "$SM/bin/curl" <<SHIM
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$SM/curl.log"
+exec "$real_curl" "\$@"
+SHIM
+chmod +x "$SM/bin/curl"
+printf 'HOST_MODE=single-host\nPUBLIC_HOST=smoke.example.test\n' > "$SM/env"; chmod 600 "$SM/env"
+# smoke FLAGS... -- [VAR=value...]: runs smoke.sh (full mode, step 6 on) with the given fake-server flags.
+smoke() {
+  : > "$SM/flags"; : > "$SM/curl.log"
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do printf '%s\n' "$1" >> "$SM/flags"; shift; done
+  [ "${1:-}" != -- ] || shift
+  out="$(env SELFHOST_ENV_FILE="$SM/env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SP" FRONTEND_ORIGIN="http://127.0.0.1:$SP" \
+    PROXY_PORT="$SP" SMOKE_TIMEOUT=5 SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
+}
+smoke_fails() { # name flag expected-text [VAR=value...]
+  local name="$1" flag="$2" want="$3"; shift 3
+  smoke "$flag" -- "$@"
+  expect_eq "smoke: $name exits 1" 1 "$rc"
+  expect_has "  names the problem" "$want" "$out"
+  expect_has "  and prints a fix hint" "fix: " "$out"
+}
+smoke --
+expect_eq "smoke: healthy stack passes (exit 0)" 0 "$rc"
+expect_has "  every redirect page of keycloak.ts is checked" "login page served for 5 of 5 redirect pages: dashboard.html profile.html index.html trip.html trip-edit.html" "$out"
+expect_has "  unregistered redirect_uris are refused" "unregistered redirect_uri refused: evil.example" "$out"
+expect_has "  language follows Accept-Language" "Accept-Language es -> 'Iniciá sesión', no header -> 'Sign in'" "$out"
+expect_has "  sign-up state is reported" "sign-up is closed" "$out"
+expect_has "  step 6 ran: login, API, refresh, logout" "logout: 204, the refresh token is dead afterwards" "$out"
+expect_has "  ends with the passed line" "Smoke test passed: 22 checks, 0 warning(s)." "$out"
+for secret in Sup3r-S3cret-PW FAKE-ACCESS FAKE-REFRESH FAKECODE; do
+  case "$out" in *"$secret"*) t_fail "smoke: output never shows $secret" ;; *) t_ok "smoke: output never shows $secret" ;; esac
+  if grep -q "$secret" "$SM/curl.log"; then t_fail "smoke: $secret never on a curl command line"; else t_ok "smoke: $secret never on a curl command line"; fi
+done
+expect_eq "smoke: every curl call has --max-time" 0 "$(grep -vc -- '--max-time' "$SM/curl.log")"
+expect_eq "smoke: no curl call skips TLS verification" 0 "$(grep -cE -- '(^| )(-k|--insecure)( |$)' "$SM/curl.log")"
+
+smoke_fails "a redirect page missing in Keycloak" missing_page=trip-edit.html "login from trip-edit.html would fail: Keycloak says 'Invalid parameter: redirect_uri'"
+expect_has "  the hint says keycloak-apply" "./scripts/keycloak-apply.sh" "$out"
+sed "s/'trip-edit.html'\]/'trip-edit.html', 'newpage.html']/" "$REPO/frontend/src/auth/keycloak.ts" > "$SM/keycloak.ts"
+smoke_fails "a page added to LOGIN_REDIRECT_PAGES is picked up at run time" none "login from newpage.html would fail" SMOKE_KEYCLOAK_TS="$SM/keycloak.ts"
+smoke_fails "an unreadable page list" none "cannot read LOGIN_REDIRECT_PAGES" SMOKE_KEYCLOAK_TS="$SM/missing.ts"
+smoke_fails "a wildcard redirect in the realm" wildcard "Keycloak ACCEPTS an unregistered redirect_uri"
+smoke_fails "an issuer mismatch" issuer_mismatch "issuer is 'https://other.example/auth/realms/japan-trip'"
+smoke_fails "Spanish login text missing" no_spanish "language: es page NOT Spanish"
+smoke_fails "sign-up open although REGISTRATION_ENABLED=false" reg_open "sign-up is OPEN but REGISTRATION_ENABLED=false" REGISTRATION_ENABLED=false
+smoke_fails "sign-up closed although REGISTRATION_ENABLED=true" none "sign-up is CLOSED but REGISTRATION_ENABLED=true" REGISTRATION_ENABLED=true
+smoke reg_open -- REGISTRATION_ENABLED=true
+expect_has "smoke: sign-up open and wanted is reported" "sign-up is open (REGISTRATION_ENABLED=true)" "$out"
+expect_eq "  and passes" 0 "$rc"
+smoke_fails "the admin console reachable publicly" admin_open "reachable on the public URL (expected 403/404): /auth/admin/=200"
+smoke_fails "a protected path answering without a token" protected_open "expected 401 but got: /trips (no token 200, forged token 200)"
+smoke_fails "API not ready" ready_503 "public http://127.0.0.1:$SP/api/health/ready: 503"
+expect_has "  the local proxy fails too" "local proxy /api/health/ready: 503" "$out"
+smoke_fails "a missing CSP on the Pages" no_csp "CSP missing"
+smoke_fails "unsafe-inline in script-src" csp_inline "CSP unsafe-inline"
+smoke_fails "no HSTS on the API" no_api_hsts "public API is missing: Strict-Transport-Security"
+smoke_fails "no HSTS on the Pages" no_pages_hsts "Pages (http://127.0.0.1:$SP/PruebaMapJapan) sends no Strict-Transport-Security"
+smoke_fails "a wildcard CORS answer" cors_wildcard "CORS preflight from https://evil.example got Access-Control-Allow-Origin '*'"
+expect_has "  also for the real origin (must be exact)" "CORS preflight from http://127.0.0.1:$SP: Access-Control-Allow-Origin '*'" "$out"
+smoke_fails "step 6 with a wrong password" none "step 6: sign-in as the smoke user did not reach the app" SMOKE_PASSWORD=Wr0ng-Passw0rd-XYZ
+case "$out" in *Wr0ng-Passw0rd-XYZ*) t_fail "smoke: a wrong password is never printed" ;; *) t_ok "smoke: a wrong password is never printed" ;; esac
+smoke_fails "token endpoint without CORS" no_token_cors "token endpoint sends no CORS header"
+smoke_fails "logout that does not end the session" logout_noop "logout: HTTP 204, and the refresh token afterwards answered 200"
+
+smoke -- SMOKE_USERNAME= SMOKE_PASSWORD=
+expect_eq "smoke: step 6 unset is skipped, not failed" 0 "$rc"
+expect_has "  says so" "step 6 skipped: SMOKE_USERNAME / SMOKE_PASSWORD not set" "$out"
+# --public-only: no .env at all, only PUBLIC_HOST (here through the SMOKE_PUBLIC_BASE test hook).
+out="$(env SELFHOST_ENV_FILE="$SM/none.env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SP" FRONTEND_ORIGIN="http://127.0.0.1:$SP" \
+  SMOKE_TIMEOUT=5 PUBLIC_HOST=smoke.example.test "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
+expect_eq "smoke --public-only works without a .env" 0 "$rc"
+expect_has "  says which mode" "mode: --public-only" "$out"
+case "$out" in *"local proxy"*) t_fail "  and does not call the local proxy" ;; *) t_ok "  and does not call the local proxy" ;; esac
+out="$(env -u PUBLIC_HOST SELFHOST_ENV_FILE="$SM/none.env" "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
+expect_eq "smoke --public-only without PUBLIC_HOST fails" 1 "$rc"
+expect_has "  and says what to set" "--public-only needs PUBLIC_HOST" "$out"
+# Nothing listens: still ends (timeouts) and fails.
+out="$(env SELFHOST_ENV_FILE="$SM/env" SMOKE_PUBLIC_BASE="http://127.0.0.1:1" FRONTEND_ORIGIN="http://127.0.0.1:1" PROXY_PORT=1 SMOKE_TIMEOUT=2 "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
+expect_eq "smoke: nothing answering fails (exit 1)" 1 "$rc"
+expect_has "  summary is loud" "SMOKE TEST FAILED" "$out"
+expect_has "  and says nothing was rolled back" "Nothing was rolled back" "$out"
+expect_has "smoke: unknown argument is refused" "unknown argument" "$("$SCRIPTS/smoke.sh" --bogus 2>&1)"
+
+# update.sh / deploy.sh hooks, against a copy of the scripts whose heavy steps are stubs.
+UT="$WORK/upd"; mkdir -p "$UT/deploy/selfhost" "$UT/config"
+cp -r "$HERE/../scripts" "$UT/deploy/selfhost/scripts"
+cp "$REPO/config/deploy-defaults.json" "$UT/config/"
+for s in backup deploy keycloak-apply smoke; do
+  # shellcheck disable=SC2016  # the stub script must keep its literal $UPD_LOG
+  printf '#!/usr/bin/env bash\necho "%s $*" >> "$UPD_LOG"\nexit "${STUB_%s_RC:-0}"\n' "$s" "$(echo "$s" | tr '[:lower:]-' '[:upper:]_')" > "$UT/deploy/selfhost/scripts/$s.sh"
+done
+git init -q "$UT" 2>/dev/null
+upd() { : > "$WORK/upd.log"; out="$(env UPD_LOG="$WORK/upd.log" SELFHOST_ENV_FILE="$SM/env" "$@" 2>&1)"; rc=$?; log="$(cat "$WORK/upd.log")"; }
+upd "$UT/deploy/selfhost/scripts/update.sh" --no-pull
+expect_eq "update.sh: passing smoke test -> exit 0" 0 "$rc"
+expect_has "  deploy.sh ran without its own smoke test" "deploy --no-smoke" "$log"
+expect_eq "  smoke ran exactly once" 1 "$(grep -c '^smoke' "$WORK/upd.log")"
+expect_eq "  and right after the Keycloak plan" "keycloak-apply --dry-run" "$(grep -B1 '^smoke' "$WORK/upd.log" | head -1)"
+upd env STUB_SMOKE_RC=1 "$UT/deploy/selfhost/scripts/update.sh" --no-pull
+expect_eq "update.sh: failing smoke test -> exit 1" 1 "$rc"
+expect_has "  loud FAIL line" "UPDATE FINISHED BUT THE LIVE SITE FAILED ITS SMOKE TEST" "$out"
+expect_has "  says nothing was rolled back" "Nothing was rolled back" "$out"
+case "$log" in *checkout*|*restore*) t_fail "  and rolls nothing back" ;; *) t_ok "  and rolls nothing back" ;; esac
+upd "$UT/deploy/selfhost/scripts/update.sh" --no-pull --no-smoke
+expect_eq "update.sh --no-smoke skips it" 0 "$(grep -c '^smoke' "$WORK/upd.log")"
+upd env STUB_SMOKE_RC=1 "$UT/deploy/selfhost/scripts/update.sh" --no-pull --dry-run
+expect_eq "update.sh --dry-run does not run it (exit 0)" 0 "$rc"
+expect_eq "  smoke not called" 0 "$(grep -c '^smoke' "$WORK/upd.log")"
+# deploy.sh itself needs Docker: check the wiring statically.
+# shellcheck disable=SC2016  # literal text of deploy.sh is what is checked
+expect_has "deploy.sh runs smoke.sh and only warns on failure" 'if ! "$SELFHOST_DIR/scripts/smoke.sh"; then' "$(cat "$SCRIPTS/deploy.sh")"
+expect_has "deploy.sh has --no-smoke" "--no-smoke) SMOKE=0" "$(cat "$SCRIPTS/deploy.sh")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

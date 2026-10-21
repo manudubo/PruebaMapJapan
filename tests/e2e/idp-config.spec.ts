@@ -261,11 +261,23 @@ test.describe('Keycloak config invariants (static)', () => {
   test('PROD: Playwright test users and the manage-users worker client are conditional', () => {
     const main = read('terraform/keycloak/main.tf');
     const all = resources(main).filter((r) => r.type === 'keycloak_user');
-    // The owner's own admin account is the one user that exists in production: it is created only
-    // when its credentials are supplied (never a default), with its role grant under the same switch.
+    // The owner's own console account is the one user that exists in production: it is created only
+    // when its credentials are supplied (never a default), in the MASTER realm (the only console that
+    // administers every realm) with the realm role "admin", and its grant is under the same switch.
     const owner = all.find((r) => r.name === 'owner_admin')!;
-    expect(owner.body).toMatch(/count = \(var\.admin_username != null && var\.admin_password != null\) \? 1 : 0/);
-    expect(read('terraform/keycloak/variables.tf')).toMatch(/variable "admin_password" \{[^}]*default\s*=\s*null/);
+    expect(owner.body).toMatch(/count\s*=\s*local\.owner_admin_enabled \? 1 : 0/);
+    expect(owner.body).toMatch(/realm_id\s*=\s*data\.keycloak_realm\.master\[0\]\.id/);
+    expect(owner.body).toMatch(/temporary\s*=\s*false/);
+    expect(main).toMatch(/owner_admin_enabled\s*=\s*nonsensitive\(var\.owner_admin_password != null\) && var\.owner_admin_username != null/);
+    expect(main).toMatch(/data "keycloak_realm" "master" \{[^}]*realm\s*=\s*"master"/);
+    expect(main).toMatch(/data "keycloak_role" "master_admin" \{[^}]*name\s*=\s*"admin"/);
+    const grant = resources(main).find((r) => r.name === 'owner_admin_roles')!;
+    expect(grant.body).toMatch(/count\s*=\s*local\.owner_admin_enabled \? 1 : 0/);
+    expect(grant.body).toMatch(/exhaustive\s*=\s*false/);
+    const vars = read('terraform/keycloak/variables.tf');
+    expect(vars).toMatch(/variable "owner_admin_password" \{[^}]*sensitive\s*=\s*true[^}]*default\s*=\s*null/);
+    expect(vars).toMatch(/variable "owner_admin_username" \{[^}]*default\s*=\s*null/);
+    expect(main).not.toMatch(/var\.admin_(username|password)/); // the old realm-level variables are gone
     const users = all.filter((r) => r.name !== 'owner_admin');
     expect(users.length).toBe(6);
     for (const b of users) {

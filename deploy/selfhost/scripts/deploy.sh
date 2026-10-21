@@ -6,9 +6,13 @@
 #   ./scripts/deploy.sh             # build, migrate, start, wait until ready
 #   ./scripts/deploy.sh --dry-run   # only print what would run
 #   ./scripts/deploy.sh --no-build  # reuse the images already built
+#   ./scripts/deploy.sh --no-smoke  # do not run ./scripts/smoke.sh at the end
 #
 # Steps: config + port checks -> build -> postgres -> db:preflight ->
-#        db:migrate -> start everything -> wait for /api/health/ready
+#        db:migrate -> start everything -> wait for /api/health/ready -> smoke test
+#
+# The final smoke test only warns when it fails (the first deployment needs
+# keycloak-apply.sh and funnel.sh afterwards); update.sh makes it fatal.
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
@@ -16,11 +20,13 @@ set -euo pipefail
 . "$(dirname "$0")/lib/checks.sh"
 
 BUILD=1
+SMOKE=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1; shift ;;
     --no-build) BUILD=0; shift ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --no-smoke) SMOKE=0; shift ;;
+    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
 done
@@ -97,6 +103,13 @@ case "$COMPOSE_PROFILES" in
       die "Backend is ready but the proxy on $(local_proxy_url) does not answer. Logs: ./scripts/compose.sh logs --tail=50 proxy"
     fi ;;
 esac
+
+if [ "$SMOKE" = 1 ]; then
+  step "Smoke test of the live site"
+  if ! "$SELFHOST_DIR/scripts/smoke.sh"; then
+    warn "Smoke test failed (see above). Expected on a first deployment until keycloak-apply.sh and funnel.sh ran; otherwise fix and re-run ./scripts/smoke.sh."
+  fi
+fi
 
 step "Done"
 say "Next steps (first deployment only):"
