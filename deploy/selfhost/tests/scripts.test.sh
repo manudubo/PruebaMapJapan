@@ -301,6 +301,19 @@ expect_eq "REFRESH_TOKEN_MAX_REUSE=0 plans" 0 "$rc"
 expect_eq "tfvars: strict single use reaches Terraform" "True 0" \
   "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["revoke_refresh_token"], d["refresh_token_max_reuse"])' "$tfvars")"
 
+# Terraform refuses a variable set twice in one tfvars file ("Duplicate attribute definition"), but
+# json.load does not: parse the generated file strictly, once with every optional key present.
+apply_stubbed REVOKE_REFRESH_TOKEN=true REFRESH_TOKEN_MAX_REUSE=1 PASSWORD_CHANGE_MAX_AUTH_AGE=120 SSO_SESSION_IDLE_TIMEOUT=30m
+expect_eq "tfvars: no key is written twice (Terraform rejects duplicates)" "ok" \
+  "$(python3 -c '
+import json,sys
+def no_dups(pairs):
+    keys=[k for k,_ in pairs]
+    dup=sorted({k for k in keys if keys.count(k)>1})
+    if dup: print("duplicate keys: "+", ".join(dup)); sys.exit(0)
+    return dict(pairs)
+json.load(open(sys.argv[1]), object_pairs_hook=no_dups); print("ok")' "$tfvars")"
+
 # KC-EVENTS-01: Keycloak's own security notices are on by default for self-hosting and can be turned off.
 expect_eq "tfvars: security notices default to on" True \
   "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["security_notice_emails"])' "$tfvars")"
