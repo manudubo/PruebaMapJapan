@@ -26,8 +26,10 @@ const OK_BODY = [
   { lat: '34.98', lon: '135.75', display_name: 'Kyoto Station' },
 ];
 
-async function geocode(q: string | null, opts: { token?: string | null; env?: Env; headers?: Record<string, string> } = {}) {
-  const url = q === null ? '/api/geocode' : `/api/geocode?q=${encodeURIComponent(q)}`;
+async function geocode(q: string | null, opts: { token?: string | null; env?: Env; headers?: Record<string, string>; params?: Record<string, string> } = {}) {
+  const qs = new URLSearchParams(opts.params ?? {});
+  if (q !== null) qs.set('q', q);
+  const url = qs.size ? `/api/geocode?${qs.toString()}` : '/api/geocode';
   const headers: Record<string, string> = { ...opts.headers };
   const t = opts.token === undefined ? token : opts.token;
   if (t) headers['Authorization'] = `Bearer ${t}`;
@@ -94,6 +96,72 @@ describe('GET /api/geocode', () => {
     expect(url.searchParams.get('q')).toBe('Kyoto');
     expect(url.searchParams.get('format')).toBe('jsonv2');
     expect(url.searchParams.get('limit')).toBe('5');
+  });
+
+  describe('scope: countrycodes and viewbox', () => {
+    it('forwards countrycodes (lower-cased, sorted, deduplicated) so the results stay in the trip countries', async () => {
+      const r = await geocode('Retiro', { params: { countrycodes: 'ES, pt,es' } });
+      expect(r.status).toBe(200);
+      expect(upstream[0]!.url.searchParams.get('countrycodes')).toBe('es,pt');
+    });
+
+    it('forwards a viewbox and bounded=1 only together; a viewbox alone ranks (no bounded)', async () => {
+      await geocode('Toledo', { params: { viewbox: '-8.5,36.7,2.3,44.1', bounded: '1' } });
+      const bounded = upstream[0]!.url.searchParams;
+      expect(bounded.get('viewbox')).toBe('-8.5,36.7,2.3,44.1');
+      expect(bounded.get('bounded')).toBe('1');
+      await geocode('Segovia', { params: { viewbox: '-8.5,36.7,2.3,44.1' } });
+      expect(upstream[1]!.url.searchParams.get('bounded')).toBeNull();
+      await geocode('Avila', { params: { bounded: '1' } });
+      expect(upstream[2]!.url.searchParams.get('bounded')).toBeNull();
+      expect(upstream[2]!.url.searchParams.get('viewbox')).toBeNull();
+    });
+
+    it('no scope sends no countrycodes / viewbox / bounded', async () => {
+      await geocode('Kyoto');
+      for (const k of ['countrycodes', 'viewbox', 'bounded']) expect(upstream[0]!.url.searchParams.has(k)).toBe(false);
+    });
+
+    it('the scope is part of the cache key: scoped, unscoped and differently scoped searches do not share answers', async () => {
+      await geocode('Retiro');
+      await geocode('Retiro', { params: { countrycodes: 'es' } });
+      await geocode('Retiro', { params: { countrycodes: 'ES' } }); // same scope, cached
+      await geocode('Retiro', { params: { countrycodes: 'pt' } });
+      await geocode('Retiro', { params: { countrycodes: 'es', viewbox: '-4,40,-3,41' } });
+      await geocode('Retiro', { params: { countrycodes: 'es', viewbox: '-4,40,-3,41', bounded: '1' } });
+      expect(upstream).toHaveLength(5);
+    });
+
+    it.each([
+      ['a name', { countrycodes: 'Spain' }],
+      ['three letters', { countrycodes: 'esp' }],
+      ['a digit', { countrycodes: 'e1' }],
+      ['an empty member', { countrycodes: 'es,,pt' }],
+      ['31 codes', { countrycodes: Array.from({ length: 31 }, (_, i) => String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26))).join(',') }],
+      ['an injection', { countrycodes: 'es&format=xml' }],
+    ])('countrycodes %s → 400 invalid_countrycodes and no upstream call', async (_l, params) => {
+      const r = await geocode('Retiro', { params });
+      expect(r.status).toBe(400);
+      expect(r.body.error).toBe('invalid_countrycodes');
+      expect(upstream).toHaveLength(0);
+    });
+
+    it.each([
+      ['three numbers', '1,2,3'],
+      ['five numbers', '1,2,3,4,5'],
+      ['words', 'a,b,c,d'],
+      ['out of range longitude', '-181,0,10,10'],
+      ['out of range latitude', '0,-91,10,10'],
+      ['west of east inverted (antimeridian box)', '170,10,-170,20'],
+      ['south above north', '0,20,10,10'],
+      ['exponent notation', '1e1,0,20,10'],
+      ['NaN', 'NaN,0,1,1'],
+    ])('viewbox %s → 400 invalid_viewbox and no upstream call', async (_l, viewbox) => {
+      const r = await geocode('Retiro', { params: { viewbox, bounded: '1' } });
+      expect(r.status).toBe(400);
+      expect(r.body.error).toBe('invalid_viewbox');
+      expect(upstream).toHaveLength(0);
+    });
   });
 
   it('NOMINATIM_USER_AGENT names the deployment in the User-Agent; an unsafe value falls back to the default', async () => {
