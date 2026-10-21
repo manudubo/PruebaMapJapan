@@ -656,28 +656,32 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
       }
     });
     try {
-      await wrongClock(page, 10 * 60_000);
-      await signUpVerified(page, email, kcAdmin.setEmailVerified);
-      const tripId = await createTripViaApi(request, await bearerOf(bearer), 'Clock ahead');
-      for (const where of [`trip.html?tripId=${tripId}`, `trip-edit.html?tripId=${tripId}#trip`, 'dashboard.html']) {
-        await page.goto(where);
-        await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
-      }
-      await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
-      // keycloak-js corrects for the skew (iat of the token vs the local clock): a five-minute token is fresh, so no
-      // renewal is started by three page loads, and no call is refused.
-      await stays(() => `${refreshes.length}/${api.length}`, 8);
-      const life = (() => {
-        try {
-          const c = JSON.parse(Buffer.from(bearer.value.split('.')[1]!, 'base64url').toString()) as { iat: number; exp: number };
-          return `token life ${c.exp - c.iat}s, iat ${c.iat}, local now ${Math.floor(Date.now() / 1000)}`;
-        } catch {
-          return 'token not readable';
+      // The CI realm issues 5-second tokens (so expiry specs are quick); the premise of this journey is the real
+      // five-minute token, whose freshness the skew correction must preserve.
+      await withRealm(request, { accessTokenLifespan: 300 }, async () => {
+        await wrongClock(page, 10 * 60_000);
+        await signUpVerified(page, email, kcAdmin.setEmailVerified);
+        const tripId = await createTripViaApi(request, await bearerOf(bearer), 'Clock ahead');
+        for (const where of [`trip.html?tripId=${tripId}`, `trip-edit.html?tripId=${tripId}#trip`, 'dashboard.html']) {
+          await page.goto(where);
+          await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         }
-      })();
-      expect(refreshes, `no renewal; asked: ${renewalLog.join(' | ')}; ${life}`).toEqual([]);
-      expect(api.filter((c) => c.status >= 400), JSON.stringify(api)).toEqual([]);
-      await expect(page.locator(NOTICE)).toHaveCount(0);
+        await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
+        // keycloak-js corrects for the skew (iat of the token vs the local clock): a five-minute token is fresh, so no
+        // renewal is started by three page loads, and no call is refused.
+        await stays(() => `${refreshes.length}/${api.length}`, 8);
+        const life = (() => {
+          try {
+            const c = JSON.parse(Buffer.from(bearer.value.split('.')[1]!, 'base64url').toString()) as { iat: number; exp: number };
+            return `token life ${c.exp - c.iat}s, iat ${c.iat}, local now ${Math.floor(Date.now() / 1000)}`;
+          } catch {
+            return 'token not readable';
+          }
+        })();
+        expect(refreshes, `no renewal; asked: ${renewalLog.join(' | ')}; ${life}`).toEqual([]);
+        expect(api.filter((c) => c.status >= 400), JSON.stringify(api)).toEqual([]);
+        await expect(page.locator(NOTICE)).toHaveCount(0);
+      });
     } finally {
       await cdp.detach().catch(() => {});
       await kcAdmin.deleteUser(email);

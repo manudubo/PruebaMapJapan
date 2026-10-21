@@ -135,7 +135,11 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
         const asked = Date.now();
         await page.locator('#btn-change-password').click();
         const dialog = page.getByRole('dialog', { name: /password/i });
-        await expect(dialog).toBeVisible();
+        // Say where the page is if the dialog does not open (e.g. a re-authentication redirect instead).
+        await expect(dialog).toBeVisible().catch(async (err) => {
+          const text = await page.locator('body').innerText({ timeout: 2_000 }).catch(() => '(no body)');
+          throw new Error(`password dialog not shown; page at ${page.url()}\n${text.slice(0, 500)}\n${String(err).split('\n')[0]}`);
+        });
         const code = await mailedCode(request, email, /c[oó]digo|code/i, asked - 200);
         const fields = {
           code: page.getByLabel('6-digit code'),
