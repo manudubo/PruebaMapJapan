@@ -62,6 +62,9 @@ function installStandIn(page: Page, scenario: Scenario) {
       const w = window as unknown as Record<string, unknown>;
       const log: { mediation: string | null; hasAllow: boolean; rpId?: string; uv?: string; challenge: number; timeout?: number }[] = [];
       w['__gets'] = log;
+      // order of requests and aborts, to prove a modal and a conditional request never overlap
+      const events: string[] = [];
+      w['__events'] = events;
       const submitted: Record<string, string>[] = [];
       w['__submitted'] = submitted;
       if (!s.noWebAuthn) {
@@ -85,9 +88,15 @@ function installStandIn(page: Page, scenario: Scenario) {
               challenge: options.publicKey.challenge.byteLength,
               timeout: options.publicKey.timeout,
             });
+            events.push(`${options.mediation ?? 'modal'}:start`);
             if (options.mediation === 'conditional') {
               // the autofill request stays open until the page aborts it
-              return new Promise((_resolve, reject) => options.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+              return new Promise((_resolve, reject) =>
+                options.signal?.addEventListener('abort', () => {
+                  events.push('conditional:abort');
+                  reject(new DOMException('aborted', 'AbortError'));
+                }),
+              );
             }
             switch (s.get) {
               case 'dismiss':
@@ -163,6 +172,9 @@ async function open(page: Page, scenario: Scenario = {}, { module = true, framed
 
 type Get = { mediation: string | null; hasAllow: boolean; rpId?: string; uv?: string; challenge: number; timeout?: number };
 const gets = (page: Page) => page.evaluate(() => (window as unknown as { __gets: Get[] }).__gets);
+/** Let pending promise callbacks and timers of the page run (so "nothing happened" is a fact, not a hope). */
+const drain = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+const events = (page: Page) => page.evaluate(() => (window as unknown as { __events: string[] }).__events);
 const modalGets = async (page: Page) => (await gets(page)).filter((g) => g.mediation !== 'conditional');
 const storedMarker = (page: Page) => page.evaluate((k) => localStorage.getItem(k), MARKER_KEY);
 
@@ -389,6 +401,44 @@ test.describe('passkey-first behaviour (rendered page, WebAuthn stand-in)', () =
     expect((await modalGets(page)).length).toBe(2);
     // only the automatic one counted as a miss
     expect(JSON.parse((await storedMarker(page))!)).toMatchObject({ m: 1 });
+  });
+
+  test('autofill: the e-mail field asks for passkeys and password managers (autocomplete "username webauthn")', async ({ page }) => {
+    await open(page, { marker: false, autofill: true });
+    await expect(page.locator('#username')).toHaveAttribute('autocomplete', 'username webauthn');
+    await expect(page.locator('#username')).toHaveAttribute('name', 'username');
+  });
+
+  test('autofill is feature-detected: without isConditionalMediationAvailable no conditional request is made', async ({ page }) => {
+    await open(page, { marker: false, autofill: false });
+    await expect(page.locator('#jp-passkey-button')).toBeVisible();
+    expect(await events(page)).toEqual([]);
+  });
+
+  test('no race: the button aborts the pending conditional request BEFORE the modal one starts, and no conditional runs under it', async ({ page }) => {
+    await open(page, { marker: false, autofill: true, get: 'hang' });
+    await expect.poll(async () => events(page)).toEqual(['conditional:start']);
+    await page.locator('#jp-passkey-button').click();
+    await expect.poll(async () => events(page)).toEqual(['conditional:start', 'conditional:abort', 'modal:start']);
+    // the aborted conditional request's rejection is swallowed: still waiting, no error shown, no restart
+    await drain(page);
+    expect(await events(page)).toEqual(['conditional:start', 'conditional:abort', 'modal:start']);
+    await expect(page.locator('#jp-passkey-alt-status')).toHaveText(/passkey/i);
+  });
+
+  test('after the modal request is cancelled the conditional request starts again (autofill keeps working)', async ({ page }) => {
+    await open(page, { marker: false, autofill: true, get: 'dismiss' });
+    await expect.poll(async () => events(page)).toEqual(['conditional:start']);
+    await page.locator('#jp-passkey-button').click();
+    await expect.poll(async () => events(page)).toEqual(['conditional:start', 'conditional:abort', 'modal:start', 'conditional:start']);
+  });
+
+  test('"Use another account": the modal request is gone before the conditional one starts', async ({ page }) => {
+    await open(page, { marker: {}, autofill: true, get: 'hang' });
+    await expect.poll(async () => events(page)).toEqual(['modal:start']);
+    await page.locator('#jp-passkey-other').click();
+    await expect.poll(async () => events(page)).toEqual(['modal:start', 'conditional:start']);
+    await expect(page.locator('#username')).toHaveAttribute('autocomplete', 'username webauthn');
   });
 
   test('two dismissed automatic prompts in a row drop the marker', async ({ page }) => {

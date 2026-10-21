@@ -149,7 +149,7 @@ for (const scheme of ['light', 'dark'] as const) {
           });
 
           test('every control is at least 44px tall', async ({ page }) => {
-            const small = await page.locator('main.jp-card, .jp-foot').locator('input:not([type=hidden]):not([type=checkbox]), button, a.jp-btn, .jp-foot a, #kc-info a, .jp-user__change, .jp-form__aside a, .jp-form__options a, label.jp-check__label, .checkbox label').evaluateAll((els) =>
+            const small = await page.locator('main.jp-card, .jp-foot').locator('input:not([type=hidden]):not([type=checkbox]):not(.sr-only), button, a.jp-btn, .jp-foot a, #kc-info a, .jp-user__change, .jp-form__aside a, .jp-form__options a, label.jp-check__label, .checkbox label').evaluateAll((els) =>
               els
                 .filter((el) => el.getBoundingClientRect().width > 0)
                 .map((el) => ({ el: `${el.tagName.toLowerCase()}#${el.id}.${el.className}`, h: Math.round(el.getBoundingClientRect().height) }))

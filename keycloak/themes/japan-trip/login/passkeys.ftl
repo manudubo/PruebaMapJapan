@@ -17,7 +17,10 @@
     <#if enableWebAuthnConditionalUI?has_content>
         <#-- A plain sign-in page: no message of any kind (error, expired session, ...). The script never starts a prompt on its own on any other page. -->
         <#assign jpPasskeyAuto = !(message?has_content) && !messagesPerField.existsError('username')>
+        <#-- Keycloak's "unknown passkey" answer (WEBAUTHN_ERROR_USER_NOT_FOUND) shown on this page: js/passkey-signal.js tells the device. -->
+        <#assign jpUnknownCredential = message?has_content && (message.summary)?has_content && message.summary == msg("webauthn-error-user-not-found")>
         <div id="jp-passkey" hidden
+             data-unknown-credential="${jpUnknownCredential?c}"
              data-realm="${realm.name}"
              data-auto="${jpPasskeyAuto?c}"
              data-challenge="${challenge}"
