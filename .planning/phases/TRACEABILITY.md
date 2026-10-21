@@ -477,3 +477,7 @@ Merge hash: `<merge hash>`. OWNER-ADMIN-01: `keycloak_user.owner_admin` in the m
 ### PR (Phase 48), Smoke test of the live self-hosted site
 
 Merge hash: `<merge hash>`. OPS-05: `deploy/selfhost/scripts/smoke.sh`, hooks in `update.sh` (exit 1 on failure, never rolls back) and `deploy.sh` (warns), `deploy/selfhost/tests/smoke-fake-server.py` and the smoke block of `deploy/selfhost/tests/scripts.test.sh`, `docs/SELF-HOSTING.md` "Smoke test". Unverified against the real server: Pages `X-Content-Type-Options`, the real Keycloak 26 error page wording, step 6 with the real realm.
+
+### PR (Phase 49), Keycloak admin console from the tailnet (opt-in)
+
+Merge hash: `<merge hash>`. OWNER-ADMIN-02: `KC_ADMIN_VIA_TAILSCALE` / `KC_ADMIN_TAILSCALE_LOGIN` (default off) validated in `deploy/selfhost/scripts/lib/common.sh`, generated Caddy fragment `caddy/generated/kc-admin.caddy` imported by `caddy/snippets.caddy`, `Tailscale-*` headers stripped on the backend and Keycloak routes, `KC_HOSTNAME_ADMIN` = public URL when on, smoke ON/OFF (`smoke.sh`, fault flags `kc_gated`, `spoof_accepted`, `gate_denies_owner` in `smoke-fake-server.py`), docs/SELF-HOSTING.md "Admin console" rewritten (the SSH tunnel does not work for the browser console; `kcadm.sh` fallback). SETUP.md and the OWNER-ADMIN-01 / BACKLOG-V4 I1 wording corrected. Unverified against a live Tailscale until the owner runs: `KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=<login> PUBLIC_HOST=<host> ./scripts/smoke.sh --public-only` from outside the tailnet.
