@@ -319,3 +319,24 @@ client, which grants full access to the `japan-trip` realm. To apply:
 ```bash
 terraform -chdir=terraform/keycloak apply -var-file=local.tfvars
 ```
+
+---
+
+## Enabling user self-registration (I2)
+
+Registration is **off by default in production** (a plan-time guard enforces this).
+To enable it, add the following to `local.tfvars` along with reCAPTCHA keys — the
+guard requires them to prevent abuse:
+
+```hcl
+# terraform/keycloak/local.tfvars  (gitignored)
+registration_allowed = true
+recaptcha_site_key   = "your-site-key"     # Google reCAPTCHA v2
+recaptcha_secret_key = "your-secret-key"
+```
+
+Get keys at https://www.google.com/recaptcha/admin (choose "reCAPTCHA v2 checkbox").
+
+The Keycloak login page already shows a "Sign up" link when `registrationAllowed = true`
+(the `login.ftl` theme has a `#if realm.registrationAllowed` block). Email-as-username
+is already enabled (`registration_email_as_username = true`).

@@ -52,8 +52,10 @@ locals {
 
   create_test_users    = coalesce(var.create_test_users, !local.production)
   create_worker_client = coalesce(var.create_worker_client, !local.production)
-  # I2: registration is on by default (production included); opt out via var.registration_allowed=false.
-  registration_allowed = coalesce(var.registration_allowed, true)
+  # I2: registration enabled by default in non-production (as before). To turn it on in
+  # production, set registration_allowed = true in local.tfvars AND supply reCAPTCHA keys
+  # (recaptcha_site_key + recaptcha_secret_key) — the guards.tftest.hcl plan guard enforces this.
+  registration_allowed = coalesce(var.registration_allowed, !local.production)
   # REG-04: reCAPTCHA on the registration form only when both keys are provided.
   recaptcha_enabled = var.recaptcha_site_key != "" && var.recaptcha_secret_key != null
   # REG-06: the e-mail recovery client (backend "password campaign"). Default on.
