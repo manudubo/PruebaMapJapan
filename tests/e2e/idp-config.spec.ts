@@ -260,7 +260,13 @@ test.describe('Keycloak config invariants (static)', () => {
 
   test('PROD: Playwright test users and the manage-users worker client are conditional', () => {
     const main = read('terraform/keycloak/main.tf');
-    const users = resources(main).filter((r) => r.type === 'keycloak_user');
+    const all = resources(main).filter((r) => r.type === 'keycloak_user');
+    // The owner's own admin account is the one user that exists in production: it is created only
+    // when its credentials are supplied (never a default), with its role grant under the same switch.
+    const owner = all.find((r) => r.name === 'owner_admin')!;
+    expect(owner.body).toMatch(/count = \(var\.admin_username != null && var\.admin_password != null\) \? 1 : 0/);
+    expect(read('terraform/keycloak/variables.tf')).toMatch(/variable "admin_password" \{[^}]*default\s*=\s*null/);
+    const users = all.filter((r) => r.name !== 'owner_admin');
     expect(users.length).toBe(6);
     for (const b of users) {
       expect(b.body, `keycloak_user.${b.name}`).toMatch(/count = local\.create_test_users \? 1 : 0/);
