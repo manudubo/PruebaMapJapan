@@ -62,6 +62,10 @@ Follow Google Engineering Practices (https://github.com/google/eng-practices) fo
 - Review comments: must-fix vs suggestion vs nit (prefix accordingly)
 - Self-review your own diff before declaring done
 
+## UI standards (owner rules, guarded by tests)
+- Square corners everywhere: `--jp-radius: 0`, never a non-zero `border-radius` (also none on Leaflet controls, Keycloak theme, e-mails). `frontend/tests/ui-square-corners.test.ts`
+- No emojis: use inline SVG icons (24 viewBox, `stroke="currentColor"`) or words; never convey state by glyph or colour alone. `frontend/tests/ui-no-emoji.test.ts`
+
 ## TypeScript rules (tsconfig.json)
 - Strict mode ON — `strict: true`
 - `noUnusedLocals` and `noUnusedParameters` — no dead variables

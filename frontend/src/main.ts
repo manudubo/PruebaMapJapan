@@ -60,7 +60,7 @@ function init(): void {
   
   // Log initialization complete
   if (import.meta.env.DEV) {
-    console.log('🇯🇵 Japan Itinerary 2026 initialized');
+    console.log('Japan Itinerary 2026 initialized');
   }
 }
 

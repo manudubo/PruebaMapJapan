@@ -26,6 +26,7 @@ import {
 import { allMet, checkPassword, MAX_PASSWORD_LENGTH, type PasswordRuleId } from '@/auth/passwordRules';
 import { createCodeInput, type CodeInput } from '@/modules/codeInput';
 import { createCooldown } from '@/modules/cooldown';
+import { ruleIcon } from '@/modules/ruleIcon';
 
 export const RECOVER_REQUEST_COOLDOWN = 'recovery.request';
 export const RECOVER_CONFIRM_COOLDOWN = 'recovery.confirm';
@@ -321,7 +322,7 @@ export function mountRecover(
         if (item.li.dataset['state'] !== next) {
           item.li.dataset['state'] = next;
           item.li.classList.toggle('pw-rule--met', r.met);
-          item.li.firstElementChild!.textContent = r.met ? '✓' : '○';
+          item.li.firstElementChild!.replaceChildren(ruleIcon(r.met));
           item.state.textContent = ` (${t(r.met ? 'ruleMet' : 'ruleUnmet')})`;
         }
       }

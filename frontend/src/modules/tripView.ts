@@ -8,6 +8,7 @@
 
 import type { ApiDestination, ApiRouteStop, ApiTrip } from '@/types';
 import { toCoords } from './tripAdapter';
+import { sortDestinationsChronologically } from './destinationOrder';
 import { cleanParam } from './focusTarget';
 import { daysBetween, formatIsoDate, isIsoDate, toIsoDate } from './dates';
 
@@ -246,9 +247,7 @@ function ordinalVisit(visit: number): string {
 /** Stops of a list row, which carries the route summary but no days or activities. */
 function buildRouteStops(route: ApiRouteStop[]): TripStop[] {
   const seen = new Map<string, number>();
-  return route
-    .slice()
-    .sort((a, b) => a.order_index - b.order_index)
+  return sortDestinationsChronologically(route)
     .map((stop, index) => {
       const name = stop.city_name?.trim() || `Stop ${index + 1}`;
       const visits = (seen.get(name) ?? 0) + 1;
@@ -271,9 +270,7 @@ function buildRouteStops(route: ApiRouteStop[]): TripStop[] {
 export function buildTripStops(trip: ApiTrip): TripStop[] {
   if (!Array.isArray(trip.destinations)) return buildRouteStops(trip.route ?? []);
   const seen = new Map<string, number>();
-  return trip.destinations
-    .slice()
-    .sort((a, b) => a.order_index - b.order_index)
+  return sortDestinationsChronologically(trip.destinations)
     .map((dest, index) => {
       const name = dest.city_name?.trim() || `Stop ${index + 1}`;
       const visits = (seen.get(name) ?? 0) + 1;

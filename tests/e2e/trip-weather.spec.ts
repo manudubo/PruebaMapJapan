@@ -23,6 +23,11 @@ const weatherTrip = trip({ id: 41, name: 'Weather trip' }, [
   city({ name: XSS_CITY, lat: 35, lng: 139, start: isoFromToday(1), end: isoFromToday(2) }),
 ]);
 
+// The viewer lists stops chronologically (undated last), whatever order they were stored in: a stop is addressed by
+// its name, so the specs do not depend on the stored order. Sapporo (2031) comes after the near-term stays.
+const CHRONOLOGICAL = ['Hakone', XSS_CITY, 'Nara', 'Kyoto', 'Sapporo', 'Osaka'];
+const at = (name: string): number => CHRONOLOGICAL.indexOf(name);
+
 async function open(page: Page, behaviour: MeteoBehaviour, url: string) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -43,7 +48,7 @@ const reveal = async (page: Page) => { await section(page).scrollIntoViewIfNeede
 
 test.describe('forecast for the destination', () => {
   test('a stay inside the forecast horizon: its days, same card as the demo', async ({ page }) => {
-    const { meteo, errors } = await open(page, 'ok', 'trip.html?tripId=41&destIndex=0');
+    const { meteo, errors } = await open(page, 'ok', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
     await reveal(page);
     await expect(section(page)).toBeVisible();
     await expect(page.locator('#trip-weather-title')).toHaveText('Weather in Kyoto');
@@ -65,7 +70,7 @@ test.describe('forecast for the destination', () => {
   });
 
   test('the markup is the demo one (reused classes), with an accessible name per part', async ({ page }) => {
-    await open(page, 'ok', 'trip.html?tripId=41&destIndex=0');
+    await open(page, 'ok', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
     await reveal(page);
     await expect(content(page).locator('.weather-current .weather-condition .weather-icon-large')).toBeVisible();
     await expect(content(page).locator('.weather-temp')).toHaveAttribute('role', 'img');
@@ -76,7 +81,7 @@ test.describe('forecast for the destination', () => {
   });
 
   test('no dates: the current weather and the next days, saying why', async ({ page }) => {
-    const { meteo } = await open(page, 'ok', 'trip.html?tripId=41&destIndex=1');
+    const { meteo } = await open(page, 'ok', `trip.html?tripId=41&destIndex=${at('Osaka')}`);
     await reveal(page);
     await expect(content(page).locator('.weather-temp')).toHaveText('12°');
     await expect(content(page).locator('.weather-temp')).toHaveAttribute('aria-label', 'Current temperature 12 degrees');
@@ -87,7 +92,7 @@ test.describe('forecast for the destination', () => {
   });
 
   test('a stay beyond the forecast horizon or already over: the current weather, with the reason', async ({ page }) => {
-    const { meteo } = await open(page, 'ok', 'trip.html?tripId=41&destIndex=3');
+    const { meteo } = await open(page, 'ok', `trip.html?tripId=41&destIndex=${at('Sapporo')}`);
     await reveal(page);
     await expect(content(page).locator('.weather-period')).toContainText('more than two weeks away');
     await page.locator('#dest-tabs a', { hasText: 'Hakone' }).click();
@@ -98,7 +103,7 @@ test.describe('forecast for the destination', () => {
   });
 
   test('a destination without its own coordinates: no card and no request', async ({ page }) => {
-    const { meteo } = await open(page, 'ok', 'trip.html?tripId=41&destIndex=2');
+    const { meteo } = await open(page, 'ok', `trip.html?tripId=41&destIndex=${at('Nara')}`);
     await expect(page.locator('#trip-title')).toHaveText('Nara');
     await expect(page.locator('#map .leaflet-marker-icon').first()).toBeVisible(); // the hotel pin: the map is there
     await expect(section(page)).toBeHidden();
@@ -122,7 +127,7 @@ test.describe('forecast for the destination', () => {
   });
 
   test('a repeat visit is served from the cache: no second request', async ({ page }) => {
-    const { meteo } = await open(page, 'ok', 'trip.html?tripId=41&destIndex=0');
+    const { meteo } = await open(page, 'ok', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
     await reveal(page);
     await expect(content(page).locator('.weather-temp')).toBeVisible();
     expect(meteo.requests).toHaveLength(1);
@@ -134,7 +139,7 @@ test.describe('forecast for the destination', () => {
 
   test('the request waits until the card is near the viewport', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 400 });
-    const { meteo } = await open(page, 'ok', 'trip.html?tripId=41&destIndex=0');
+    const { meteo } = await open(page, 'ok', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
     await expect(page.locator('#legend-grid .legend-item').first()).toBeAttached();
     expect(meteo.requests).toHaveLength(0);
     await reveal(page);
@@ -146,7 +151,7 @@ test.describe('forecast for the destination', () => {
 test.describe('when Open-Meteo misbehaves', () => {
   for (const behaviour of ['http500', 'http429', 'malformed', 'garbage', 'empty', 'no-days'] as const) {
     test(`${behaviour}: a short message and Try again; the itinerary is untouched; Try again recovers`, async ({ page }) => {
-      const { meteo, errors } = await open(page, behaviour, 'trip.html?tripId=41&destIndex=0');
+      const { meteo, errors } = await open(page, behaviour, `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
       await reveal(page);
       await expect(content(page)).toContainText('Weather unavailable right now.');
       await expect(content(page).locator('[role="status"]')).toBeVisible();
@@ -166,7 +171,7 @@ test.describe('when Open-Meteo misbehaves', () => {
   }
 
   test('unreachable (connection fails): the card hides itself, and returns when the browser is back online', async ({ page }) => {
-    const { meteo, errors } = await open(page, 'abort', 'trip.html?tripId=41&destIndex=0');
+    const { meteo, errors } = await open(page, 'abort', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
     await reveal(page);
     await expect.poll(() => section(page).getAttribute('data-state')).toBe('hidden');
     await expect(section(page)).toBeHidden();
@@ -181,7 +186,7 @@ test.describe('when Open-Meteo misbehaves', () => {
 
   test('no answer: loading state first, then the card gives up and hides (the page never waits for it)', async ({ page }) => {
     test.setTimeout(45_000);
-    const { errors } = await open(page, 'hang', 'trip.html?tripId=41&destIndex=0');
+    const { errors } = await open(page, 'hang', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
     await reveal(page);
     await expect(section(page)).toHaveAttribute('data-state', 'loading');
     await expect(content(page).locator('.loader[role="status"]')).toBeVisible();
@@ -194,7 +199,7 @@ test.describe('when Open-Meteo misbehaves', () => {
   });
 
   test('a hostile answer and a markup-like city name are shown as text and never run', async ({ page }) => {
-    const { errors } = await open(page, 'hostile', 'trip.html?tripId=41&destIndex=5');
+    const { errors } = await open(page, 'hostile', `trip.html?tripId=41&destIndex=${at(XSS_CITY)}`);
     await reveal(page);
     await expect(content(page).locator('.weather-temp')).toBeVisible();
     await expect(page.locator('#trip-weather-title')).toHaveText(`Weather in ${XSS_CITY}`);
@@ -210,7 +215,7 @@ test.describe('CSP', () => {
       (window as unknown as { __csp: string[] }).__csp = [];
       document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
     });
-    await open(page, 'ok', 'trip.html?tripId=41&destIndex=0');
+    await open(page, 'ok', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
     await reveal(page);
     await expect(content(page).locator('.weather-temp')).toBeVisible();
 
@@ -225,7 +230,7 @@ test.describe('light and dark', () => {
   for (const scheme of ['light', 'dark'] as const) {
     test(`${scheme}: the card uses the theme tokens and its text stays readable`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await open(page, 'ok', 'trip.html?tripId=41&destIndex=0');
+      await open(page, 'ok', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
       await reveal(page);
       await expect(content(page).locator('.weather-temp')).toBeVisible();
       const c = await page.evaluate(() => {
@@ -246,7 +251,7 @@ test.describe('light and dark', () => {
 test.describe('small screens', () => {
   test('375px: the card fits, the retry button is a 44px target, no sideways scroll', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 });
-    await open(page, 'http500', 'trip.html?tripId=41&destIndex=0');
+    await open(page, 'http500', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
     await reveal(page);
     const retry = page.locator('#trip-weather-retry');
     await expect(retry).toBeVisible();

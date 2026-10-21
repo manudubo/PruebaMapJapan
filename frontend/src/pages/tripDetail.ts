@@ -39,6 +39,7 @@ import {
 } from '@/auth/authStatusUI';
 import { getTrip, getPublicTrip } from '@/api/client';
 import { apiDestinationToCityData, safeHttpUrl, toCoords } from '@/modules/tripAdapter';
+import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import {
   buildTripStops,
   describeCounts,
@@ -789,7 +790,7 @@ function renderTodaySection(t: ApiTrip): void {
   const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
 
   // Find a destination whose date range contains today
-  const sorted = t.destinations.slice().sort((a, b) => a.order_index - b.order_index);
+  const sorted = sortDestinationsChronologically(t.destinations);
   let activeDest: ApiDestination | null = null;
   for (const d of sorted) {
     if (d.start_date && d.end_date && d.start_date <= today && today <= d.end_date) {
@@ -988,7 +989,7 @@ async function loadTrip(): Promise<void> {
 
 function onLoaded(loaded: ApiTrip): void {
   trip = loaded;
-  destinations = loaded.destinations.slice().sort((a, b) => a.order_index - b.order_index);
+  destinations = sortDestinationsChronologically(loaded.destinations);
   stops = buildTripStops(loaded);
   setLoading(false);
   clearProblem();

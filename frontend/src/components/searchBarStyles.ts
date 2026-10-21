@@ -409,7 +409,7 @@ export const SEARCH_BAR_CSS = `
           height: 20px;
           border: 2px solid var(--jp-border-strong, #d1d1d6);
           border-top-color: var(--jp-accent, #0071e3);
-          border-radius: 50%;
+          border-radius: 0;
           animation: search-spin 0.8s linear infinite;
         }
 

@@ -7,6 +7,10 @@
 import type { ApiActivity, ApiDay, ApiDestination, ApiHotel, ApiTrip } from '@/types';
 import { addDays, daysBetween, formatIsoDate, isIsoDate } from '@/modules/dates';
 import { safeHttpUrl, toCoords } from '@/modules/tripAdapter';
+import { sortDestinationsChronologically } from '@/modules/destinationOrder';
+
+// One ordering for the editor and the viewers: modules/destinationOrder.ts.
+export { isUndatedDestination, sortDestinationsChronologically } from '@/modules/destinationOrder';
 
 // ---------------------------------------------------------------------------
 // Editor entity types
@@ -63,8 +67,9 @@ export function normalizeDestination(d: ApiDestination): EDest {
 
 /** Stringify ids, attach client keys, order everything the way the views do. */
 export function normalizeTrip(t: ApiTrip): ETrip {
-  const destinations = (t.destinations ?? []).map(normalizeDestination);
-  destinations.sort((a, b) => a.order_index - b.order_index);
+  // Chronological, not by order_index: a trip saved in another order must still list, number and
+  // tab its stops by date (the store renumbers order_index to match and saves the difference).
+  const destinations = sortDestinationsChronologically((t.destinations ?? []).map(normalizeDestination));
   for (const d of destinations) {
     d.days.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.order_index - b.order_index);
     for (const day of d.days) day.activities.sort((a, b) => a.order_index - b.order_index);
@@ -224,26 +229,91 @@ export function dayChips(dest: Pick<EDest, 'start_date' | 'end_date' | 'days'>):
   return chips;
 }
 
+/** The day a stop ends (its start when it has no end, or an end before its start); null when undated. ISO strings only. */
+function stopLastDay(d: Pick<EDest, 'start_date' | 'end_date'>): string | null {
+  const start = d.start_date && isIsoDate(d.start_date) ? d.start_date : null;
+  const end = d.end_date && isIsoDate(d.end_date) ? d.end_date : null;
+  if (start && end) return end > start ? end : start;
+  return start ?? end;
+}
+
+/** The latest day any stop ends, whatever the order of the list; null when none has a date. */
+export function latestDestinationEnd(existing: ReadonlyArray<Pick<EDest, 'start_date' | 'end_date'>>): string | null {
+  let latest: string | null = null;
+  for (const e of existing) {
+    const day = stopLastDay(e);
+    if (day && (latest === null || day > latest)) latest = day;
+  }
+  return latest;
+}
+
 /**
- * Dates for a destination added after the existing ones: starts the day the
- * previous one ends (you check out and move on the same day) and lasts
- * `nights`, never past the trip's end. Null parts when the trip has no dates.
+ * Dates for a destination added after the existing ones: starts the day the latest-ending stop
+ * ends (you check out and move on the same day, the one day two cities may share) and lasts
+ * `nights`. Stays inside the trip: never before its start, never past its end (a trip that is
+ * already full collapses to its last day, which the form then flags as an overlap). Null parts
+ * when neither the stops nor the trip give a start.
  */
 export function suggestDestinationDates(
   trip: Pick<ETrip, 'start_date' | 'end_date'>,
-  existing: Array<Pick<EDest, 'start_date' | 'end_date'>>,
+  existing: ReadonlyArray<Pick<EDest, 'start_date' | 'end_date'>>,
   nights = 2,
 ): { start_date: string | null; end_date: string | null } {
-  let start: string | null = null;
-  for (let i = existing.length - 1; i >= 0; i--) {
-    const e = existing[i]!;
-    if (e.end_date ?? e.start_date) { start = (e.end_date ?? e.start_date)!; break; }
-  }
-  start = start ?? trip.start_date;
-  if (!start || !isIsoDate(start)) return { start_date: null, end_date: null };
-  let end = addDays(start, nights);
-  if (trip.end_date && end && end > trip.end_date) end = trip.end_date >= start ? trip.end_date : start;
+  const tripStart = trip.start_date && isIsoDate(trip.start_date) ? trip.start_date : null;
+  const tripEnd = trip.end_date && isIsoDate(trip.end_date) ? trip.end_date : null;
+  let start = latestDestinationEnd(existing) ?? tripStart;
+  if (!start) return { start_date: null, end_date: null };
+  if (tripStart && start < tripStart) start = tripStart;
+  if (tripEnd && start > tripEnd && (!tripStart || tripEnd >= tripStart)) start = tripEnd;
+  let end = addDays(start, nights) ?? start;
+  if (tripEnd && end > tripEnd) end = tripEnd >= start ? tripEnd : start;
   return { start_date: start, end_date: end };
+}
+
+/**
+ * The first fully dated sibling the range [start, end] overlaps, or null. Mirrors the database rule
+ * (migration 0008): destinations may only share a boundary day (one's last day can be the next's
+ * first), so [22, 24] and [24, 26] are fine and [22, 24] and [23, 26] are not. Ranges missing a
+ * date are never checked (the API does not either).
+ */
+export function findDestinationOverlap<T extends Pick<EDest, 'start_date' | 'end_date'>>(
+  start: string | null,
+  end: string | null,
+  siblings: readonly T[],
+): T | null {
+  if (!start || !end) return null;
+  for (const s of siblings) {
+    if (s.start_date && s.end_date && s.start_date < end && start < s.end_date) return s;
+  }
+  return null;
+}
+
+/**
+ * Field messages for the dates typed into the "add a destination" sub-form, checked before anything
+ * is added so the API's overlap and trip-bounds refusals never turn up later as a failed save.
+ * Empty object = valid. `siblings` is every stop already on the trip.
+ */
+export function validateNewDestinationDates(
+  start: string,
+  end: string,
+  trip: Pick<ETrip, 'start_date' | 'end_date'>,
+  siblings: ReadonlyArray<Pick<EDest, 'city_name' | 'start_date' | 'end_date'>>,
+): FieldErrors<'start_date' | 'end_date'> {
+  const errors: FieldErrors<'start_date' | 'end_date'> = {};
+  if (!start) errors.start_date = 'Add the arrival date.';
+  else if (!isStorableDate(start)) errors.start_date = 'Enter a valid arrival date.';
+  if (end && !isStorableDate(end)) errors.end_date = 'Enter a valid departure date.';
+  if (errors.start_date || errors.end_date) return errors;
+  if (end && end < start) { errors.end_date = 'Departure must be on or after arrival.'; return errors; }
+  if (trip.start_date && start < trip.start_date) errors.start_date = `Arrival is before the trip starts (${shortRange(trip.start_date, null)}).`;
+  else if (trip.end_date && start > trip.end_date) errors.start_date = `Arrival is after the trip ends (${shortRange(trip.end_date, null)}).`;
+  if (end && trip.end_date && end > trip.end_date) errors.end_date = `Departure is after the trip ends (${shortRange(trip.end_date, null)}).`;
+  if (errors.start_date || errors.end_date) return errors;
+  const clash = findDestinationOverlap(start, end || null, siblings);
+  if (clash) {
+    errors.end_date = `These dates overlap ${clash.city_name} (${shortRange(clash.start_date, clash.end_date)}). Stops can only share their first or last day.`;
+  }
+  return errors;
 }
 
 /** "22 Feb – 1 Mar" (no year), "22 Feb", or '' — the demo's short date range. */

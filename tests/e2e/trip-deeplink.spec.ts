@@ -32,11 +32,12 @@ const tokyoDays = [
     { name: 'Museum', lat: 35.66, lng: 139.81 },
   ]),
 ];
-const kyotoDays = [day(D1, 'Temple day', '#34c759', [{ name: 'Fushimi Inari', lat: 34.97, lng: 135.77 }])];
+const kyotoDays = [day(D2, 'Temple day', '#34c759', [{ name: 'Fushimi Inari', lat: 34.97, lng: 135.77 }])];
 
 const deepTrip = trip({ id: 31, name: 'Deep links' }, [
   city({ name: 'Tokyo', lat: 35.68, lng: 139.65, start: D1, end: D2, days: tokyoDays }),
-  city({ name: 'Kyoto', lat: 35.01, lng: 135.76, start: D1, end: D1, days: kyotoDays }),
+  // Kyoto starts on the day Tokyo ends (stops may share one boundary day), so the chronological order is Tokyo, Kyoto.
+  city({ name: 'Kyoto', lat: 35.01, lng: 135.76, start: D2, end: D2, days: kyotoDays }),
 ]);
 
 type Seed = { id: string | number; name: string };
@@ -154,7 +155,7 @@ test.describe('deep link to an activity', () => {
   test('a link with the id only opens the right city, day and activity', async ({ page }) => {
     await open(page, qs({ tripId: '31', activityId: idOf(1, 0, 'Fushimi Inari') }));
     await expect(page.locator('#trip-title')).toHaveText('Kyoto');
-    await expectFocused(page, 'Fushimi Inari', D1);
+    await expectFocused(page, 'Fushimi Inari', D2);
     expect(searchParams(page)['destIndex']).toBe('1');
   });
 

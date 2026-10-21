@@ -25,6 +25,7 @@ import { registrationEnabled, takeSignUpOutcome, wireSignUpButton } from '@/auth
 import { checkPasskeyCampaign, createPrefsStore, runNewUserOnboarding } from '@/modules/passkeyCampaign';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
+import { escapeHtml } from '@/modules/utils';
 import { extendSearchIndexWithApiTrip } from '@/modules/search';
 import type { ApiTrip, ApiUser } from '@/types';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
@@ -67,14 +68,15 @@ function renderTodayWidget(trips: ApiTrip[]): void {
     );
     const cityName = currentStop?.city_name ?? null;
     const cityLine = cityName
-      ? `<p style="margin:0;font-size:0.9rem;color:var(--jp-text-secondary)">Currently in <strong>${cityName}</strong></p>`
-      : `<p style="margin:0;font-size:0.9rem;color:var(--jp-text-secondary)">Trip in progress</p>`;
+      ? `Currently in <strong>${escapeHtml(cityName)}</strong>`
+      : 'Trip in progress';
 
-    el.innerHTML = `<div class="today-widget">
-      <h2>${active.name} is happening now</h2>
-      ${cityLine}
-      <a href="trip.html?tripId=${encodeURIComponent(active.id)}" class="btn btn-primary btn-small" style="margin-top:0.75rem">Open itinerary</a>
-    </div>`;
+    el.innerHTML = `<section class="today-widget" aria-labelledby="today-widget-title">
+      <p class="today-widget-eyebrow">In progress</p>
+      <h2 class="today-widget-title" id="today-widget-title">${escapeHtml(active.name)} is happening now</h2>
+      <p class="today-widget-line">${cityLine}</p>
+      <a href="trip.html?tripId=${encodeURIComponent(active.id)}" class="btn btn-primary today-widget-cta">Open itinerary</a>
+    </section>`;
     el.removeAttribute('hidden');
     return;
   }
@@ -90,11 +92,12 @@ function renderTodayWidget(trips: ApiTrip[]): void {
     const daysUntil = Math.ceil((startDate.getTime() - todayDate.getTime()) / 86_400_000);
     const label = daysUntil === 1 ? '1 day' : `${daysUntil} days`;
 
-    el.innerHTML = `<div class="today-widget">
-      <h2>Next trip: ${upcoming.name}</h2>
-      <p style="margin:0;font-size:0.9rem;color:var(--jp-text-secondary)">Departing in <strong>${label}</strong> on ${upcoming.start_date}</p>
-      <a href="trip.html?tripId=${encodeURIComponent(upcoming.id)}" class="btn btn-secondary btn-small" style="margin-top:0.75rem">View itinerary</a>
-    </div>`;
+    el.innerHTML = `<section class="today-widget" aria-labelledby="today-widget-title">
+      <p class="today-widget-eyebrow">Upcoming</p>
+      <h2 class="today-widget-title" id="today-widget-title">Next trip: ${escapeHtml(upcoming.name)}</h2>
+      <p class="today-widget-line">Departing in <strong>${label}</strong> on ${escapeHtml(upcoming.start_date)}</p>
+      <a href="trip.html?tripId=${encodeURIComponent(upcoming.id)}" class="btn btn-secondary today-widget-cta">View itinerary</a>
+    </section>`;
     el.removeAttribute('hidden');
     return;
   }
