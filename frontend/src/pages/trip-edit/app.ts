@@ -11,7 +11,8 @@ import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import type { ApiTrip } from '@/types';
 import { EditorStore, type EditorApi, type StoreEvent } from './store';
 import { SaveQueue } from './saveQueue';
-import { PlaceSearch } from './placeSearch';
+import { scopedPlaceSearch, type PlaceSearch } from './placeSearch';
+import type { SearchScope } from '@/modules/placeScope';
 import { pickHintText } from './ui/pickHint';
 import { describeBanner, describeStatus } from './status';
 import { formatHash, parseHash } from './nav';
@@ -36,19 +37,20 @@ export interface EditorDeps {
   api: EditorApi;
   fetchTrip: (id: string) => Promise<ApiTrip>;
   makeTrip: (fields: TripFieldsInput) => Promise<ApiTrip>;
-  createSearch: () => PlaceSearch;
+  /** `scope` (optional) limits what the search may return, see modules/placeScope.ts. */
+  createSearch: (scope?: () => SearchScope) => PlaceSearch;
 }
 
 export const realDeps: EditorDeps = {
   api: realApi,
   fetchTrip: getTrip,
   makeTrip: (f) => createTrip(f),
-  createSearch: () => new PlaceSearch(),
+  createSearch: (scope) => scopedPlaceSearch(scope),
 };
 
 const BLANK_TRIP: ApiTrip = {
   id: '', user_id: '', name: '', description: null, start_date: null, end_date: null,
-  cover_image_url: null, is_public: false, public_slug: null, destinations: [],
+  cover_image_url: null, countries: [], is_public: false, public_slug: null, destinations: [],
 };
 
 const NARROW = '(max-width: 959px)';
@@ -163,7 +165,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const ctx: ViewCtx = {
     get store() { return store; },
     go,
-    createSearch: () => deps.createSearch(),
+    createSearch: (scope) => deps.createSearch(scope),
     pickOnMap(cb) {
       pickCb = cb;
       map.setPickMode(cb !== null);

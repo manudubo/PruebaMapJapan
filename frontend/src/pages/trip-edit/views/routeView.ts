@@ -5,6 +5,7 @@
 
 import { cleanText, dayColor, isUndatedDestination, isValid, placeNameFromMapsUrl, routeStops, shortRange, suggestDestinationDates, validateNewDestinationDates, type EDest } from '../model';
 import { daysBetween } from '@/modules/dates';
+import { describeCountries, tripCountryCodes } from '@/modules/countries';
 import type { Place } from '../model';
 import { createPlaceBox } from '../ui/placeBox';
 import { h, icon, announce } from '../ui/h';
@@ -161,13 +162,25 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     label: 'Add a destination',
     placeholder: 'Search a city, e.g. Kyoto',
     hint: 'Each city becomes a numbered stop on the map, listed by date. You can also paste a Google Maps link.',
-    search: ctx.createSearch(),
+    // Restricted to the trip's countries: the chosen ones, else those of its stops; none known = unrestricted.
+    search: ctx.createSearch(() => ({ center: null, cityName: '', countrycodes: tripCountryCodes(store.trip).codes })),
     inputId: 'dest-search',
     onPlace: (place) => { showDateForm({ kind: 'place', place }); },
     onLink: (pt, url) => { showDateForm({ kind: 'link', pt, url }); },
     onFreeText: (text) => { showDateForm({ kind: 'text', text }); },
     freeTextLabel: (t) => `Add "${t}" without a map location`,
   });
+
+  // Says which countries the search above is limited to (nothing when none are known: then it is not limited).
+  const scopeHint = h('p', { class: 'form-hint te-scope-hint', id: 'dest-scope-hint', hidden: true });
+  function renderScopeHint(): void {
+    const { codes, source } = tripCountryCodes(store.trip);
+    scopeHint.hidden = source === 'none';
+    if (source === 'none') return;
+    scopeHint.textContent = source === 'chosen'
+      ? `Searching in ${describeCountries(codes)}. Change the trip's countries in Trip details.`
+      : `Searching in ${describeCountries(codes)}, the ${codes.length === 1 ? 'country' : 'countries'} of your stops. Choose the trip's countries in Trip details to change this.`;
+  }
 
   const list = h('ul', { class: 'te-dest-list', id: 'destinations-list', attrs: { 'aria-label': 'Destinations in date order', 'aria-describedby': 'destinations-order-hint' } });
   const orderHint = h('p', { class: 'form-hint te-order-hint', id: 'destinations-order-hint' });
@@ -233,6 +246,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
 
   function render(): void {
     // B1: render in chronological order
+    renderScopeHint();
     const dests = getSortedDests();
     const stops = routeStops({ destinations: dests });
     empty.hidden = dests.length > 0;
@@ -295,6 +309,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
   const el = h('div', { class: 'te-view te-route' },
     h('h2', { class: 'te-h2', text: 'Your route' }),
     box.el,
+    scopeHint,
     dateSubForm,
     empty,
     list,

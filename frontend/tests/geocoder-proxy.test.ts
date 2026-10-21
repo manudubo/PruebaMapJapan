@@ -73,3 +73,39 @@ describe('searchNominatim in a demo-only build', () => {
     expect(new Headers(init.headers).has('Authorization')).toBe(false);
   });
 });
+
+describe('searchNominatim scope parameters', () => {
+  it('proxy: forwards countrycodes, viewbox and bounded=1', async () => {
+    const { searchNominatim } = await load('https://api.example.org/api');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{"success":true,"data":[]}', { status: 200 }));
+    await searchNominatim('Retiro', { countrycodes: 'es,pt', viewbox: '-8.5,36.7,2.3,44.1', bounded: true });
+    const u = new URL(fetchSpy.mock.calls[0]![0] as string);
+    expect(u.searchParams.get('countrycodes')).toBe('es,pt');
+    expect(u.searchParams.get('viewbox')).toBe('-8.5,36.7,2.3,44.1');
+    expect(u.searchParams.get('bounded')).toBe('1');
+  });
+
+  it('proxy: a viewbox alone only ranks, bounded without a viewbox is ignored, no scope sends nothing', async () => {
+    const { searchNominatim } = await load('https://api.example.org/api');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{"success":true,"data":[]}', { status: 200 }));
+    await searchNominatim('a1', { viewbox: '-1,-1,1,1' });
+    await searchNominatim('a2', { bounded: true });
+    await searchNominatim('a3');
+    const params = fetchSpy.mock.calls.map(([x]) => new URL(x as string).searchParams);
+    expect(params[0]!.has('bounded')).toBe(false);
+    expect(params[1]!.has('bounded')).toBe(false);
+    expect(params[1]!.has('viewbox')).toBe(false);
+    for (const k of ['countrycodes', 'viewbox', 'bounded']) expect(params[2]!.has(k)).toBe(false);
+  });
+
+  it('demo build: sends bounded=1 for a bounded viewbox and bounded=0 otherwise', async () => {
+    const { searchNominatim } = await load('');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('[]', { status: 200 }));
+    await searchNominatim('x1', { viewbox: '-1,-1,1,1', bounded: true, countrycodes: 'jp' });
+    await searchNominatim('x2', { viewbox: '-1,-1,1,1' });
+    const [a, b] = fetchSpy.mock.calls.map(([x]) => new URL(x as string).searchParams);
+    expect(a!.get('bounded')).toBe('1');
+    expect(a!.get('countrycodes')).toBe('jp');
+    expect(b!.get('bounded')).toBe('0');
+  });
+});

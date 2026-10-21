@@ -17,6 +17,7 @@ import {
   geocoderMode,
   type NominatimResult,
 } from '@/modules/geocoder';
+import { scopedSearch, type SearchOutcome, type SearchScope } from '@/modules/placeScope';
 import { hitToPlace, type Place } from './model';
 
 export type SearchState =
@@ -24,16 +25,25 @@ export type SearchState =
   /** Typed, but too short to search yet. */
   | { status: 'short' }
   | { status: 'loading'; query: string }
-  | { status: 'results'; query: string; places: Place[] }
-  | { status: 'empty'; query: string }
+  /** `notice`: how the scope limited the answer (shown inline), when it did. */
+  | { status: 'results'; query: string; places: Place[]; notice?: string }
+  | { status: 'empty'; query: string; notice?: string }
   | { status: 'error'; query: string; message: string }
   /** A pasted Google Maps link with coordinates in it. */
   | { status: 'link'; query: string; lat: number; lng: number }
   /** A pasted link we could not read coordinates from. */
   | { status: 'badlink'; query: string };
 
+/** A search function may answer plain rows or rows plus an inline notice (see modules/placeScope.ts). */
+export type SearchFn = (q: string) => Promise<NominatimResult[] | SearchOutcome>;
+
 export interface PlaceSearchOptions {
-  search?: (q: string) => Promise<NominatimResult[]>;
+  search?: SearchFn;
+  /**
+   * Identifies the scope the search currently runs in (countries, city). Answers are cached per scope,
+   * so changing the trip's countries or switching city never serves an answer from another scope.
+   */
+  scopeKey?: () => string;
   debounceMs?: number;
   minChars?: number;
   mode?: 'proxy' | 'direct';
@@ -51,8 +61,9 @@ export class PlaceSearch {
   private listeners = new Set<(s: SearchState) => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private seq = 0;
-  private cache = new Map<string, Place[]>();
-  private readonly search: (q: string) => Promise<NominatimResult[]>;
+  private cache = new Map<string, { places: Place[]; notice?: string }>();
+  private readonly search: SearchFn;
+  private readonly scopeKey: () => string;
   private readonly debounceMs: number;
   private readonly minChars: number;
   private readonly mode: 'proxy' | 'direct';
@@ -60,6 +71,7 @@ export class PlaceSearch {
 
   constructor(opts: PlaceSearchOptions = {}) {
     this.search = opts.search ?? searchNominatim;
+    this.scopeKey = opts.scopeKey ?? (() => '');
     this.debounceMs = opts.debounceMs ?? 650;
     this.minChars = opts.minChars ?? 3;
     this.mode = opts.mode ?? geocoderMode();
@@ -92,8 +104,8 @@ export class PlaceSearch {
     if (!q) { this.set({ status: 'idle' }); return; }
     if (isGoogleMapsUrl(q)) { this.resolveLink(q); return; }
     if (q.length < this.minChars) { this.set({ status: 'short' }); return; }
-    const hit = this.cache.get(normalize(q));
-    if (hit) { this.set(hit.length ? { status: 'results', query: q, places: hit } : { status: 'empty', query: q }); return; }
+    const hit = this.cache.get(this.cacheKey(q));
+    if (hit) { this.set(this.answer(q, hit)); return; }
     if (this.mode === 'direct') { this.set({ status: 'short' }); return; }
     this.timer = setTimeout(() => { this.timer = null; void this.run(q); }, this.debounceMs);
   }
@@ -127,32 +139,60 @@ export class PlaceSearch {
     }
   }
 
+  private cacheKey(q: string): string {
+    return `${this.scopeKey()}\u0000${normalize(q)}`;
+  }
+
+  private answer(q: string, a: { places: Place[]; notice?: string }): SearchState {
+    const notice = a.notice ? { notice: a.notice } : {};
+    return a.places.length ? { status: 'results', query: q, places: a.places, ...notice } : { status: 'empty', query: q, ...notice };
+  }
+
   private async run(q: string): Promise<void> {
-    const key = normalize(q);
+    const key = this.cacheKey(q);
     const mine = ++this.seq;
     const cached = this.cache.get(key);
     if (cached) {
-      this.set(cached.length ? { status: 'results', query: q, places: cached } : { status: 'empty', query: q });
+      this.set(this.answer(q, cached));
       return;
     }
     this.set({ status: 'loading', query: q });
     try {
-      const raw = await this.search(q);
+      const out = await this.search(q);
       if (mine !== this.seq) return;
-      const places = (Array.isArray(raw) ? raw : []).map(hitToPlace).filter((p): p is Place => p !== null);
-      this.remember(key, places);
-      this.set(places.length ? { status: 'results', query: q, places } : { status: 'empty', query: q });
+      const rows = Array.isArray(out) ? out : (out?.results ?? []);
+      const notice = Array.isArray(out) ? undefined : out?.notice;
+      const places = (Array.isArray(rows) ? rows : []).map(hitToPlace).filter((p): p is Place => p !== null);
+      const answered = { places, ...(notice ? { notice } : {}) };
+      this.remember(key, answered);
+      this.set(this.answer(q, answered));
     } catch {
       if (mine !== this.seq) return;
       this.set({ status: 'error', query: q, message: SEARCH_ERROR_MESSAGE });
     }
   }
 
-  private remember(key: string, places: Place[]): void {
-    this.cache.set(key, places);
+  private remember(key: string, answered: { places: Place[]; notice?: string }): void {
+    this.cache.set(key, answered);
     if (this.cache.size > this.cacheSize) {
       const oldest = this.cache.keys().next().value;
       if (oldest !== undefined) this.cache.delete(oldest);
     }
   }
+}
+
+/**
+ * The search used in the editor: unrestricted without a scope, otherwise limited by `scope()` as it is
+ * at the moment of each search (the trip's countries can change between two keystrokes). Answers are
+ * cached per scope.
+ */
+export function scopedPlaceSearch(scope?: () => SearchScope): PlaceSearch {
+  if (!scope) return new PlaceSearch();
+  return new PlaceSearch({
+    search: (q) => scopedSearch(q, scope()),
+    scopeKey: () => {
+      const s = scope();
+      return JSON.stringify([s.center ? [s.center.lat, s.center.lng] : null, s.countrycodes]);
+    },
+  });
 }

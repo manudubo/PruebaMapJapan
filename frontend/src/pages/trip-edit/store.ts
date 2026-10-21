@@ -64,7 +64,7 @@ export const DEFAULT_ZOOM = 12;
 
 type ActivityFields = Partial<Pick<EActivity, 'name' | 'time' | 'notes' | 'maps_url' | 'is_optional' | 'is_generic' | 'lat' | 'lng'>>;
 type DestFields = Partial<Pick<EDest, 'city_name' | 'country' | 'start_date' | 'end_date' | 'zoom_level' | 'lat' | 'lng'>>;
-type TripFields = Partial<Pick<ETrip, 'name' | 'description' | 'start_date' | 'end_date' | 'is_public' | 'cover_image_url'>>;
+type TripFields = Partial<Pick<ETrip, 'name' | 'description' | 'start_date' | 'end_date' | 'is_public' | 'cover_image_url' | 'countries'>>;
 type DayFields = Partial<Pick<EDay, 'label' | 'color_hex'>>;
 
 interface Pending {
