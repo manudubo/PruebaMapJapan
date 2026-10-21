@@ -64,7 +64,7 @@ describe('buildCsp', () => {
         "default-src 'none'",
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "img-src 'self' data: https://tile.openstreetmap.org",
+        "img-src 'self' data: https://tile.openstreetmap.org https://upload.wikimedia.org https://commons.wikimedia.org",
         `connect-src 'self' https://api.example.com https://auth.example.com ${STATIC_CONNECT}`,
         "font-src 'self' https://fonts.gstatic.com",
         "frame-src 'self' https://auth.example.com",

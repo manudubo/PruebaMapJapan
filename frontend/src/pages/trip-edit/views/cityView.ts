@@ -205,14 +205,14 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       const url = apiUrl(`/place-info?name=${encodeURIComponent(name)}&lat=${lat}&lng=${lng}`);
       const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) return;
-      const data = await res.json() as { photo?: string; description?: string; wikipedia_url?: string } | null;
-      if (!data || (!data.description && !data.photo)) return;
+      const data = await res.json() as { thumbnail?: string | null; description?: string; wikiUrl?: string | null } | null;
+      if (!data || (!data.description && !data.thumbnail)) return;
       placeInfoPanel.replaceChildren();
       const details = h('details', { class: 'te-place-info-inner' },
         h('summary', { text: name }),
-        data.photo ? h('img', { class: 'te-place-info-img', src: data.photo, alt: name }) : null,
+        data.thumbnail ? h('img', { class: 'te-place-info-img', src: data.thumbnail, alt: name }) : null,
         data.description ? h('p', { class: 'te-place-info-desc', text: data.description.split(/\.\s/)[0] ?? data.description }) : null,
-        data.wikipedia_url ? h('a', { class: 'te-place-info-link', href: data.wikipedia_url, target: '_blank', rel: 'noopener noreferrer', text: 'View on Wikipedia' }) : null,
+        data.wikiUrl?.startsWith('https://') ? h('a', { class: 'te-place-info-link', href: data.wikiUrl, target: '_blank', rel: 'noopener noreferrer', text: 'View on Wikipedia' }) : null,
       );
       placeInfoPanel.appendChild(details);
       placeInfoPanel.hidden = false;
@@ -232,7 +232,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       const url = apiUrl(`/suggestions?lat=${lat}&lng=${lng}&city=${city}`);
       const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) return;
-      const data = await res.json() as Array<{ name: string; lat?: number; lng?: number; description?: string; photo?: string }> | null;
+      const data = await res.json() as Array<{ name: string; lat?: number; lng?: number; description?: string; imageUrl?: string | null }> | null;
       if (!Array.isArray(data) || data.length === 0) return;
       const items = data.slice(0, 3);
       const listEl = h('div', { class: 'te-suggestions-list' });
@@ -243,7 +243,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
           void loadSuggestions();
         });
         const img = h('img', { class: 'te-suggestion-img', alt: item.name }) as HTMLImageElement;
-        if (item.photo) img.src = item.photo;
+        if (item.imageUrl) img.src = item.imageUrl;
         const card = h('div', { class: 'te-suggestion-card' },
           img,
           h('div', { class: 'te-suggestion-body' },
