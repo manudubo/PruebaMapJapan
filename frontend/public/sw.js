@@ -37,7 +37,21 @@ const NETWORK_ONLY_DOMAINS = [
 ];
 
 function isNetworkOnly(url) {
-  return NETWORK_ONLY_DOMAINS.some(domain => url.includes(domain));
+  return NETWORK_ONLY_DOMAINS.some(domain => url.includes(domain)) || isSameOriginBackend(url);
+}
+
+// Same-origin hosting (docs/design/FRONTEND-SAME-ORIGIN.md): the API (/api) and Keycloak (/auth)
+// share the app's origin, and with base "/" this worker's scope covers them. Their pages and
+// responses (login forms with one-time codes, silent check-sso redirects, public API reads) must
+// never be answered from, or stored in, this cache. On GitHub Pages the scope is the app folder
+// and these paths are out of scope, so nothing changes there.
+function isSameOriginBackend(url) {
+  try {
+    const u = new URL(url);
+    return u.origin === new URL(self.location.href).origin && /^\/(?:api|auth)(?:\/|$)/.test(u.pathname);
+  } catch (err) {
+    return false;
+  }
 }
 
 // The offline shell: without these the app cannot open offline at all, so a

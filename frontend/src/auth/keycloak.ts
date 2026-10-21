@@ -1,14 +1,18 @@
 import Keycloak from 'keycloak-js';
 import { createAuthSignals, type AuthSignal, type AuthSignals } from './crossTab';
 import { clearUserStorage } from './clientState';
+import { resolveConfigUrl } from '@/config/configUrl';
 
 // ---------------------------------------------------------------------------
 // Configuration — injected via Vite env vars at build time
 // ---------------------------------------------------------------------------
 
-/** Base URL incl. a relative path in single-host mode (https://host/auth); trailing slashes dropped. */
+/**
+ * Base URL incl. a path in single-host mode (https://host/auth); trailing slashes dropped. A
+ * root-relative value ("/auth", same-origin hosting) is resolved against the page's origin.
+ */
 export function keycloakBaseUrl(raw: string | undefined): string {
-  return (raw ?? 'http://localhost:8080').trim().replace(/\/+$/, '');
+  return resolveConfigUrl(raw ?? 'http://localhost:8080').replace(/\/+$/, '');
 }
 
 export const KEYCLOAK_URL = keycloakBaseUrl(import.meta.env['VITE_KEYCLOAK_URL'] as string | undefined);
@@ -262,6 +266,8 @@ function sameAppPath(raw: string): string | null {
   }
   const base = new URL(appBase());
   if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return null;
+  // Same-origin hosting (base "/"): the API and Keycloak live on this origin too, and are not app pages.
+  if (/^(?:api|auth)(?:\/|$)/.test(url.pathname.slice(base.pathname.length))) return null;
   return url.pathname + url.search + url.hash;
 }
 
