@@ -476,7 +476,7 @@ body {
 }
 
 .te-countries { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
-.te-country-pill { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--jp-accent, #3b82f6); color: #fff; font-size: 0.75rem; font-weight: 500; }
+.te-country-pill { display: inline-block; padding: 0.2rem 0.6rem; border-radius: var(--jp-radius); background: var(--jp-accent-solid); color: var(--jp-white); font-size: 0.75rem; font-weight: 500; }
 
 .form-group--checkbox .form-hint {
   flex-basis: 100%;
@@ -1576,7 +1576,25 @@ html[data-theme="dark"] .leaflet-tile-pane {
   line-height: 1.5;
   opacity: 0.8;
   padding: 2px 6px;
-  border-radius: 4px 0 0 0;
+  border-radius: var(--jp-radius);
+}
+
+/* Square corners on Leaflet's own chrome (site rule --jp-radius: 0). leaflet.css gives the zoom bar
+   4px/2px, the layers control 5px, the tooltip 3px and the popup 12px; !important because
+   leaflet.css is imported after this file. */
+.leaflet-container .leaflet-bar,
+.leaflet-container .leaflet-bar a,
+.leaflet-container .leaflet-control-layers,
+.leaflet-container .leaflet-control-layers-toggle,
+.leaflet-container .leaflet-control-attribution,
+.leaflet-container .leaflet-tooltip,
+.leaflet-container .leaflet-popup-content-wrapper,
+.leaflet-container .leaflet-popup-tip,
+.leaflet-container .leaflet-popup-close-button,
+.leaflet-touch .leaflet-bar,
+.leaflet-touch .leaflet-bar a,
+.leaflet-touch .leaflet-control-layers {
+  border-radius: 0 !important;
 }
 
 .leaflet-container .leaflet-control-attribution a {
@@ -1598,45 +1616,85 @@ html[data-theme="dark"] .leaflet-tile-pane {
   white-space: nowrap;
 }
 
-/* F7 — Today card in the trip detail view */
-.today-card {
-  background: var(--jp-accent-subtle, rgba(0, 113, 227, 0.08));
-  border-left: 4px solid var(--jp-accent, #0071e3);
-  border-radius: 0 8px 8px 0;
-  padding: 1rem 1.25rem;
-  margin-bottom: 1.5rem;
+/* F7 / F8 — "Today" and "next up" cards (trip.html and the dashboard): same card as the trip cards
+   (surface, strong border, square corners), content centred, a 3px accent bar marks "now". */
+.today-card,
+.today-widget {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 24px 16px;
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border-strong);
+  border-top: 3px solid var(--jp-accent);
+  border-radius: var(--jp-radius);
+  text-align: center;
 }
 
-.today-card h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.1rem;
+.today-card {
+  margin: 16px 0 24px;
+}
+
+.today-card h2,
+.today-widget-title {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(18px, 4.5vw, 22px);
+  font-weight: 700;
+  line-height: 1.3;
   color: var(--jp-text);
 }
 
-.today-activities {
+.today-widget-eyebrow {
   margin: 0;
-  padding-left: 1.25rem;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--jp-accent-text);
 }
 
-.today-activities li {
-  margin-bottom: 0.25rem;
-  font-size: 0.9rem;
+.today-widget-line {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--jp-text-secondary);
 }
 
-/* F8 — Today widget on the dashboard */
-.today-widget {
-  background: var(--jp-accent-subtle, rgba(0, 113, 227, 0.08));
-  border: 1px solid color-mix(in srgb, var(--jp-accent, #0071e3) 35%, transparent);
-  border-radius: 10px;
-  padding: 1.25rem;
-  margin-bottom: 1.5rem;
+.today-widget-cta {
+  margin-top: 8px;
 }
 
-.today-widget h2 {
-  margin: 0 0 0.75rem;
-  font-size: 1rem;
-  color: var(--jp-accent, #0071e3);
+/* Aligned with the trip grid below it (same 32px gutter). */
+#today-widget:not([hidden]) {
+  padding: 8px 32px 0;
+}
+
+@media (max-width: 768px) {
+  #today-widget:not([hidden]) {
+    padding: 8px 20px 0;
+  }
+}
+
+.today-activities {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-activities li {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--jp-text-secondary);
 }
 
 /* Shown by baseMap.ts when no tile could load: the map still has markers and links. */
@@ -2776,7 +2834,7 @@ travel-nav:not(:defined) {
 .te-suggestions { margin-top: 1.5rem; }
 .te-suggestions-title { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; color: var(--jp-text-tertiary); }
 .te-suggestions-list { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; }
-.te-suggestion-card { flex: 0 0 180px; border: 1px solid var(--jp-border); border-radius: 8px; overflow: hidden; font-size: 0.85rem; }
+.te-suggestion-card { flex: 0 0 180px; border: 1px solid var(--jp-border); border-radius: var(--jp-radius); overflow: hidden; font-size: 0.85rem; }
 .te-suggestion-img { width: 100%; height: 90px; object-fit: cover; background: var(--jp-surface-subtle); display: block; }
 .te-suggestion-body { padding: 0.5rem; }
 .te-suggestion-name { display: block; font-weight: 600; margin-bottom: 0.2rem; }
@@ -2784,8 +2842,66 @@ travel-nav:not(:defined) {
 
 /* ---- Place info preview (F6) ------------------------------------------------- */
 .te-place-info { margin-top: 0.5rem; }
-.te-place-info-inner { border: 1px solid var(--jp-border); border-radius: 8px; overflow: hidden; font-size: 0.85rem; }
+.te-place-info-inner { border: 1px solid var(--jp-border); border-radius: var(--jp-radius); overflow: hidden; font-size: 0.85rem; }
 .te-place-info-inner summary { padding: 0.5rem 0.75rem; font-weight: 600; cursor: pointer; }
 .te-place-info-img { width: 100%; max-height: 120px; object-fit: cover; display: block; }
 .te-place-info-desc { padding: 0.5rem 0.75rem; margin: 0; color: var(--jp-text-tertiary); }
-.te-place-info-link { display: block; padding: 0.25rem 0.75rem 0.5rem; font-size: 0.8rem; }
+.te-place-info-link { display: block; padding: 0.25rem 0.75rem 0.5rem; font-size: 0.8rem; color: var(--jp-accent-text); }
+.te-place-info-link:focus-visible { outline: 2px solid var(--jp-accent); outline-offset: -2px; }
+
+/* ---- Inline date sub-form of the route view ("Dates for <city>") ------------------------------ */
+.te-add-dates {
+  margin: 12px 0;
+  padding: 16px;
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border-strong);
+  border-radius: var(--jp-radius);
+}
+
+.te-add-dates-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--jp-text-secondary);
+}
+
+.te-add-dates-title strong {
+  color: var(--jp-text);
+  overflow-wrap: anywhere;
+}
+
+.te-date-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.te-date-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--jp-text-secondary);
+}
+
+.te-date-row .input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.te-date-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (min-width: 600px) {
+  /* Two columns, label above its field: arrival | departure. */
+  .te-date-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    column-gap: 12px;
+  }
+}

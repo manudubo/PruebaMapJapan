@@ -41,7 +41,7 @@
   color: var(--jp-text-secondary);
   min-height: 24px;
 }
-.save-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--jp-text-tertiary); flex-shrink: 0; }
+.save-dot { width: 8px; height: 8px; border-radius: var(--jp-radius); background: var(--jp-text-tertiary); flex-shrink: 0; }
 .save-status[data-state="saved"] .save-dot { background: var(--jp-success); }
 .save-status[data-state="saving"] .save-dot { background: var(--jp-accent); }
 .save-status[data-state="error"] { color: var(--jp-danger); }
@@ -265,7 +265,7 @@
   margin: 0;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--jp-radius);
   background: var(--swatch);
   border: 2px solid var(--jp-surface);
   box-shadow: 0 0 0 1px var(--jp-border-strong);

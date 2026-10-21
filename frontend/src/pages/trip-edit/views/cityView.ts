@@ -242,8 +242,13 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
           addPlace({ name: item.name, lat: item.lat, lng: item.lng });
           void loadSuggestions();
         });
-        const img = h('img', { class: 'te-suggestion-img', alt: item.name }) as HTMLImageElement;
-        if (item.imageUrl) img.src = item.imageUrl;
+        // No picture: no <img> (an empty one shows its alt text in a grey box); a broken one is dropped.
+        let img: HTMLImageElement | null = null;
+        if (item.imageUrl) {
+          img = h('img', { class: 'te-suggestion-img', alt: '' }) as HTMLImageElement;
+          img.addEventListener('error', () => img?.remove());
+          img.src = item.imageUrl;
+        }
         const card = h('div', { class: 'te-suggestion-card' },
           img,
           h('div', { class: 'te-suggestion-body' },
