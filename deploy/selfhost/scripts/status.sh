@@ -46,6 +46,13 @@ if [ "$INGRESS" != caddy ]; then
   [ "$code" = 404 ] && ok "admin console blocked on the public side (404)" || bad "admin console answers $code on the public side (expected 404)"
 fi
 
+step "Admin console from the tailnet (KC_ADMIN_VIA_TAILSCALE)"
+case "$KC_ADMIN_GATE_STATE" in
+  on) ok "ON for ${KC_ADMIN_TAILSCALE_LOGIN}; publicly 404. Run the external spoof test from outside the tailnet (docs/SELF-HOSTING.md 'Admin console')" ;;
+  off) ok "OFF (KC_ADMIN_VIA_TAILSCALE=false): the console is closed for everyone" ;;
+  *) kc_admin_gate_warnings ;;
+esac
+
 step "Public URLs (from this server)"
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$API_PUBLIC_URL/health/ready" || true)"
 [ "$code" = 200 ] && ok "$API_PUBLIC_URL/health/ready: 200" || bad "$API_PUBLIC_URL/health/ready: ${code:-000}"

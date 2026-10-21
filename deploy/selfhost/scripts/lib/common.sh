@@ -217,34 +217,68 @@ derive_config() {
 # written into a Caddyfile and sent as an HTTP header value.
 valid_ts_login() { [[ "$1" =~ ^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,128}$ ]]; }
 
-# OWNER-ADMIN-02: opt-in tailnet access to the Keycloak admin console.
-# KC_ADMIN_VIA_TAILSCALE=true + KC_ADMIN_TAILSCALE_LOGIN=a@b,c@d. Validates both (the
-# logins end up inside a Caddyfile, so only a conservative character set is accepted:
-# no whitespace, quotes, braces, '#', '*', backslash or '$') and exports
-# KC_ADMIN_VIA_TAILSCALE (true|false), KC_ADMIN_TAILSCALE_LOGIN and KC_HOSTNAME_ADMIN_URL
-# (what Keycloak builds admin-console URLs from: the public URL when ON, so the page
-# origin and adminBaseUrl agree; the loopback URL when OFF, the historic setting).
-derive_kc_admin_access() {
-  local via="${KC_ADMIN_VIA_TAILSCALE:-false}" logins="${KC_ADMIN_TAILSCALE_LOGIN:-}" item
+# OWNER-ADMIN-02: tailnet access to the Keycloak admin console, ON by default and fail-safe.
+# KC_ADMIN_VIA_TAILSCALE unset or empty = true; false switches it off. Sets KC_ADMIN_GATE_STATE:
+#   on           true + valid KC_ADMIN_TAILSCALE_LOGIN: the generated Caddy gate serves the console to those logins
+#   off          KC_ADMIN_VIA_TAILSCALE=false
+#   no-login     true but no login: console closed for everyone (the historic 404s), no matcher generated
+#   unsupported  true but this host mode is not single-host/funnel (no Tailscale serve headers): off
+#   bad-value / bad-login  a typo: callers decide (derive_config dies, smoke.sh reports a FAIL)
+# Arguments: HOST_MODE and INGRESS ("" = unknown, assumed supported: smoke.sh --public-only on a laptop).
+# The logins end up inside a Caddyfile, so only a conservative character set is accepted (no
+# whitespace, quotes, braces, '#', '*', backslash or '$'). KC_ADMIN_GATE_MSG explains bad-*.
+# Does not modify KC_ADMIN_VIA_TAILSCALE / KC_ADMIN_TAILSCALE_LOGIN (child scripts recompute).
+resolve_kc_admin_gate() {
+  local host_mode="${1:-}" ingress="${2:-}" via="${KC_ADMIN_VIA_TAILSCALE:-}" logins="${KC_ADMIN_TAILSCALE_LOGIN:-}" item
+  [ -n "$via" ] || via=true
+  KC_ADMIN_GATE_MSG=""
   case "$via" in
-    true|false) ;;
-    *) die "KC_ADMIN_VIA_TAILSCALE must be true or false (got '$via')." ;;
+    false) KC_ADMIN_GATE_STATE=off; return 0 ;;
+    true) ;;
+    *) KC_ADMIN_GATE_STATE=bad-value; KC_ADMIN_GATE_MSG="KC_ADMIN_VIA_TAILSCALE must be true or false (got '$via')."; return 0 ;;
   esac
-  if [ "$via" = true ]; then
-    [ "$HOST_MODE" = single-host ] && [ "$INGRESS" = funnel ] \
-      || die "KC_ADMIN_VIA_TAILSCALE=true needs HOST_MODE=single-host with INGRESS=funnel (Tailscale serve adds the identity headers)."
-    [ -n "$logins" ] || die "KC_ADMIN_VIA_TAILSCALE=true needs KC_ADMIN_TAILSCALE_LOGIN (your Tailscale login, e.g. you@example.com; several separated by commas, no spaces)."
-    [[ "$logins" != *,,* && "$logins" != ,* && "$logins" != *, ]] || die "KC_ADMIN_TAILSCALE_LOGIN has an empty entry (stray comma)."
-    while IFS= read -r item; do
-      valid_ts_login "$item" \
-        || die "KC_ADMIN_TAILSCALE_LOGIN entry '$item' is not a Tailscale login (letters, digits . _ + - then @ then a domain; entries separated by single commas, no spaces, quotes or other characters)."
-    done < <(printf '%s\n' "${logins//,/$'\n'}")
+  if { [ -n "$host_mode" ] && [ "$host_mode" != single-host ]; } || { [ -n "$ingress" ] && [ "$ingress" != funnel ]; }; then
+    KC_ADMIN_GATE_STATE=unsupported; return 0
+  fi
+  if [ -z "$logins" ]; then KC_ADMIN_GATE_STATE=no-login; return 0; fi
+  if [[ "$logins" == *,,* || "$logins" == ,* || "$logins" == *, ]]; then
+    KC_ADMIN_GATE_STATE=bad-login; KC_ADMIN_GATE_MSG="KC_ADMIN_TAILSCALE_LOGIN has an empty entry (stray comma)."; return 0
+  fi
+  while IFS= read -r item; do
+    if ! valid_ts_login "$item"; then
+      KC_ADMIN_GATE_STATE=bad-login
+      KC_ADMIN_GATE_MSG="KC_ADMIN_TAILSCALE_LOGIN entry '$item' is not a Tailscale login (letters, digits . _ + - then @ then a domain; entries separated by single commas, no spaces, quotes or other characters)."
+      return 0
+    fi
+  done < <(printf '%s\n' "${logins//,/$'\n'}")
+  KC_ADMIN_GATE_STATE=on
+}
+
+# The [WARN] lines deploy.sh, status.sh and smoke.sh print for the states that need attention.
+# Needs KC_ADMIN_GATE_STATE (resolve_kc_admin_gate / load_config). Prints nothing for on and off.
+kc_admin_gate_warnings() {
+  case "${KC_ADMIN_GATE_STATE:-}" in
+    no-login)
+      warn "Admin console from the tailnet is ON by default but KC_ADMIN_TAILSCALE_LOGIN is empty: the console stays CLOSED for everyone (404, as before). Set your Tailscale login in .env and run ./scripts/deploy.sh --no-build to use it, or set KC_ADMIN_VIA_TAILSCALE=false to silence this." ;;
+    unsupported)
+      warn "Admin console from the tailnet is ON by default but needs HOST_MODE=single-host with INGRESS=funnel (Tailscale serve identity headers): it is OFF here and the console stays closed (404). KC_ADMIN_VIA_TAILSCALE=false silences this." ;;
+  esac
+}
+
+derive_kc_admin_access() {
+  resolve_kc_admin_gate "$HOST_MODE" "$INGRESS"
+  case "$KC_ADMIN_GATE_STATE" in
+    bad-value|bad-login) die "$KC_ADMIN_GATE_MSG" ;;
+    off) [ -z "${KC_ADMIN_TAILSCALE_LOGIN:-}" ] || warn "KC_ADMIN_TAILSCALE_LOGIN is set but KC_ADMIN_VIA_TAILSCALE=false: the admin console stays closed." ;;
+  esac
+  export KC_ADMIN_GATE_STATE
+  # hostname-admin is the public URL only while the gate is on (one origin for page, login and
+  # 3p-cookies iframe); every other state keeps the historic loopback URL.
+  if [ "$KC_ADMIN_GATE_STATE" = on ]; then
     export KC_HOSTNAME_ADMIN_URL="$KC_PUBLIC_URL"
   else
-    [ -z "$logins" ] || warn "KC_ADMIN_TAILSCALE_LOGIN is set but KC_ADMIN_VIA_TAILSCALE is not true: the admin console stays loopback-only."
     export KC_HOSTNAME_ADMIN_URL="http://localhost:${KC_ADMIN_PORT}/auth"
   fi
-  export KC_ADMIN_VIA_TAILSCALE="$via" KC_ADMIN_TAILSCALE_LOGIN="$logins"
 }
 
 # Where the Caddy fragment generated from the settings above lives (mounted into the
@@ -256,8 +290,8 @@ kc_admin_gate_file() { printf '%s' "${KC_ADMIN_GATE_DIR:-$SELFHOST_DIR/caddy/gen
 # the request carries Tailscale-User-Login equal to one of the owner logins (Caddy's
 # header matcher: exact, case-sensitive, values OR-ed; '*' cannot occur, it is refused).
 kc_admin_gate_content() {
-  if [ "${KC_ADMIN_VIA_TAILSCALE:-false}" != true ]; then
-    printf '# KC_ADMIN_VIA_TAILSCALE=false: /auth/admin* and /auth/realms/master* stay 404 (generated by scripts/lib/common.sh)'
+  if [ "${KC_ADMIN_GATE_STATE:-off}" != on ]; then
+    printf '# admin gate %s: /auth/admin* and /auth/realms/master* stay 404 for everyone (generated by scripts/lib/common.sh)' "${KC_ADMIN_GATE_STATE:-off}"
     return
   fi
   # One matcher + handle per login (Caddy's header matcher takes one value per line).

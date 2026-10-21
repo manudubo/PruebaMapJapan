@@ -48,9 +48,11 @@ docker compose version >/dev/null 2>&1 || die "The docker compose plugin is miss
 ok "HOST_MODE=$HOST_MODE INGRESS=$INGRESS"
 ok "API:      $API_PUBLIC_URL"
 ok "Keycloak: $KC_PUBLIC_URL"
-if [ "$KC_ADMIN_VIA_TAILSCALE" = true ]; then
-  ok "Admin console from the tailnet: ON for ${KC_ADMIN_TAILSCALE_LOGIN} (proxy and Keycloak are recreated when this changes)"
-fi
+case "$KC_ADMIN_GATE_STATE" in
+  on) ok "Admin console from the tailnet: ON for ${KC_ADMIN_TAILSCALE_LOGIN} (proxy and Keycloak are recreated when this changes)" ;;
+  off) ok "Admin console from the tailnet: OFF (KC_ADMIN_VIA_TAILSCALE=false)" ;;
+  *) kc_admin_gate_warnings ;;
+esac
 
 conflicts="$(foreign_name_conflicts)"
 [ -z "$conflicts" ] || die "Containers with our names belong to another project: $conflicts. Set COMPOSE_PROJECT_NAME in .env to something else."

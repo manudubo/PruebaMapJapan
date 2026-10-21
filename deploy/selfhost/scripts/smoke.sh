@@ -12,7 +12,7 @@
 # 3 realm sanity (issuer, language, sign-up,   SMOKE_PASSWORD, API calls, refresh, logout
 #   admin/master not public)                 (step 6 is skipped, not failed, when unset)
 #
-# KC_ADMIN_VIA_TAILSCALE=true (OWNER-ADMIN-02) changes the admin/master check of step 3: on the
+# The admin gate (KC_ADMIN_VIA_TAILSCALE, on by default, OWNER-ADMIN-02) changes the admin/master check of step 3: on the
 # server it probes the LOCAL proxy (no header = 404, owner header = served); with --public-only
 # it needs KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=<login> in the environment and
 # must run from OUTSIDE the tailnet: no header = 404 and a forged header = 404.
@@ -244,15 +244,25 @@ case "$reg:$want" in
   *) bad "REGISTRATION_ENABLED='$want' must be true or false" "fix .env" ;;
 esac
 
-# Admin console and master realm (OWNER-ADMIN-02). OFF (default): 403/404 for everyone.
-# ON (KC_ADMIN_VIA_TAILSCALE=true): reachable only with the owner's Tailscale-User-Login header,
-# which `tailscale serve` adds for tailnet users and Funnel traffic must never carry.
+# Admin console and master realm (OWNER-ADMIN-02). Gate state (resolve_kc_admin_gate; ON by default):
+# off / no-login / unsupported: 403/404 for everyone. on: reachable only with the owner's
+# Tailscale-User-Login header, which `tailscale serve` adds for tailnet users and Funnel traffic
+# must never carry.
 ADMIN_PATHS=("/auth/admin/" "/auth/admin/master/console/" "/auth/realms/master")
-admin_via="${KC_ADMIN_VIA_TAILSCALE:-false}"; owner_login="${KC_ADMIN_TAILSCALE_LOGIN:-}"; owner_login="${owner_login%%,*}"
-case "$admin_via" in true|false|'') ;; *) bad "KC_ADMIN_VIA_TAILSCALE='$admin_via' must be true or false" "fix .env"; admin_via=false ;; esac
-if [ "$admin_via" = true ] && ! valid_ts_login "$owner_login"; then
-  bad "KC_ADMIN_VIA_TAILSCALE=true needs a valid KC_ADMIN_TAILSCALE_LOGIN (got '${KC_ADMIN_TAILSCALE_LOGIN:-}')" "set it in .env (or in the environment for --public-only)"
-  admin_via=false
+owner_login="${KC_ADMIN_TAILSCALE_LOGIN:-}"; owner_login="${owner_login%%,*}"
+if [ "$PUBLIC_ONLY" = 1 ]; then resolve_kc_admin_gate "${HOST_MODE:-}" ""; fi   # full mode: load_config did it
+admin_via=false
+case "$KC_ADMIN_GATE_STATE" in
+  on) admin_via=true ;;
+  bad-value|bad-login) bad "$KC_ADMIN_GATE_MSG" "fix .env (or the environment for --public-only)" ;;
+  no-login|unsupported)
+    kc_admin_gate_warnings; warned=$((warned + 1))
+    [ "$PUBLIC_ONLY" = 0 ] || say "  (to test header spoofing from outside, pass KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=<login>)" ;;
+esac
+# While the gate is on this reminder is printed on every run: the smoke test cannot know whether it
+# runs from outside the tailnet, so it never counts the external check as done.
+if [ "$admin_via" = true ]; then
+  note "MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet (phone on mobile data, Tailscale off): KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=$owner_login PUBLIC_HOST=$PUBLIC_HOST ./scripts/smoke.sh --public-only"
 fi
 if [ "$admin_via" != true ]; then
   blocked=()
@@ -265,9 +275,6 @@ if [ "$admin_via" != true ]; then
   done
   if [ "${#blocked[@]}" -eq 0 ]; then good "admin console and master realm are not public (403/404)"
   else bad "reachable on the public URL (expected 403/404): ${blocked[*]}" "the proxy must block them (deploy/selfhost/caddy/snippets.caddy): ./scripts/deploy.sh --no-build, then check the Funnel/tunnel points at the proxy port only"; fi
-  if [ "$PUBLIC_ONLY" = 1 ]; then
-    say "  (if you turned on KC_ADMIN_VIA_TAILSCALE, also pass KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=<login> to test header spoofing)"
-  fi
 elif [ "$PUBLIC_ONLY" = 1 ]; then
   # Run this from OUTSIDE the tailnet (phone on mobile data, Tailscale off): from a tailnet device the
   # public name can legitimately arrive with an identity, and the first probe would then be 200.
@@ -291,7 +298,7 @@ else
   done
   if [ "${#gate[@]}" -eq 0 ]; then good "admin console and master realm on the local proxy: 404 without Tailscale-User-Login, served with the owner's"
   else bad "admin gate on the local proxy: ${gate[*]}" "./scripts/deploy.sh --no-build (Caddy reads the generated gate only at start); check KC_ADMIN_TAILSCALE_LOGIN in .env"; fi
-  note "the PUBLIC side is not proven here. From OUTSIDE the tailnet (phone on mobile data, Tailscale off, or any other network) run: KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=$owner_login PUBLIC_HOST=$PUBLIC_HOST ./scripts/smoke.sh --public-only"
+  say "  the PUBLIC side is not proven by this run (see the MANDATORY reminder above)."
 fi
 
 # ---- 4. Protected API ----------------------------------------------------------
