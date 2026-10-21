@@ -20,12 +20,16 @@ import { PASSKEY_NUDGE_COOKIE_PREFIX, passkeyNudgeCookie } from '@/auth/clientSt
 import { authLocale, authText, type AuthLocale, type AuthMessageKey } from '@/auth/authMessages';
 import { showToast } from '@/modules/toast';
 
-export function checkPasskeyCampaign(userId: string): void {
+export async function checkPasskeyCampaign(userId: string): Promise<void> {
   // WebAuthn capability check (D-12)
   if (typeof PublicKeyCredential === 'undefined') return;
 
   // Per-device cookie check — equals sign prevents prefix collision with longer userIds (D-13)
   if (document.cookie.includes(`${PASSKEY_NUDGE_COOKIE_PREFIX}${userId}=`)) return;
+
+  // Skip if the account already has a passkey: avoid enrolling a duplicate (D-13b)
+  const existing = await countCredentials('webauthn-passwordless');
+  if (existing === null || existing > 0) return;
 
   // Write cookie BEFORE redirect to prevent loop if KC registration fails (D-14)
   // Path = the app, Secure on https only (a Secure cookie cannot be stored on http://localhost).

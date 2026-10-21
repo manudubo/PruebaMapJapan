@@ -229,7 +229,7 @@ function silentCheckSsoRedirectUri(): string {
 // ---------------------------------------------------------------------------
 
 /** Registered redirect pages (silent-check-sso.html is only for the silent iframe). */
-export const LOGIN_REDIRECT_PAGES = ['dashboard.html', 'profile.html', 'index.html'] as const;
+export const LOGIN_REDIRECT_PAGES = ['dashboard.html', 'profile.html', 'index.html', 'trip.html', 'trip-edit.html'] as const;
 const DEFAULT_LANDING_PAGE = 'dashboard.html';
 export const RETURN_TO_KEY = 'travelmap.auth.returnTo';
 /** A remembered target older than this belongs to an abandoned login. */
@@ -351,8 +351,8 @@ function takeReturnToElsewhere(): string | null {
  * for the reload's iframe check answers anonymous again, throwing the restored session away
  * (tokens live in memory only). Returns true when the browser is navigating away.
  */
-function goToReturnTarget(target: string, inPlace: boolean): boolean {
-  if (inPlace && new URL(target, window.location.origin).pathname === window.location.pathname) {
+function goToReturnTarget(target: string): boolean {
+  if (new URL(target, window.location.origin).pathname === window.location.pathname) {
     window.history.replaceState(null, '', target);
     return false;
   }
@@ -361,9 +361,9 @@ function goToReturnTarget(target: string, inPlace: boolean): boolean {
 }
 
 /** After the callback was processed: send the user back to where the login started. */
-function finishLoginRedirect(authenticated: boolean, inPlace: boolean): void {
+function finishLoginRedirect(authenticated: boolean): void {
   const target = takeReturnToElsewhere();
-  if (authenticated && target !== null) goToReturnTarget(target, inPlace);
+  if (authenticated && target !== null) goToReturnTarget(target);
 }
 
 // ---------------------------------------------------------------------------
@@ -427,7 +427,7 @@ function canRecoverSession(logoutPending: boolean): boolean {
 function leaveRecoveryQuietly(): boolean {
   setSessionHint(false);
   const back = takeReturnToElsewhere();
-  return back !== null && goToReturnTarget(back, true);
+  return back !== null && goToReturnTarget(back);
 }
 
 /** Start the one top-level prompt=none request; false when it must not be made. */
@@ -670,7 +670,11 @@ function startAttempt(): Promise<boolean> {
         bounded = Promise.resolve(false);
         return false;
       }
-      if (callback) finishLoginRedirect(authenticated, recovering);
+      if (callback) finishLoginRedirect(authenticated);
+      // Recovery succeeded: let subsequent documents attempt recovery too.
+      if (authenticated && recovering) {
+        try { window.sessionStorage.removeItem(RECOVERY_ATTEMPT_KEY); } catch { /* blocked */ }
+      }
       // A late answer replaces an earlier timeout for every later caller.
       bounded = Promise.resolve(authenticated);
       setStatus(authenticated ? 'authenticated' : 'anonymous');

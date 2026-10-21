@@ -91,7 +91,12 @@ describe('dashboard campaigns after a failed account load', () => {
   });
 
   it('a healthy account on a new device still gets the passkey campaign (unchanged)', async () => {
-    stubApi((path) => (path === '/users/me' ? json(200, { success: true, data: USER }) : json(200, { success: true, data: [] })));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/users/me')) return json(200, { success: true, data: USER });
+      if (url.includes('/account/credentials')) return json(200, [{ type: 'webauthn-passwordless', userCredentialMetadatas: [] }]);
+      return json(200, { success: true, data: [] });
+    }));
     await loadDashboard();
     expect(kc.login).toHaveBeenCalledWith(expect.objectContaining({ action: 'webauthn-register-passwordless' }));
     expect(document.cookie).toContain('pnk_kc-user-1=1');

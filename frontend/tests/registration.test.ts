@@ -85,7 +85,7 @@ describe('signUp', () => {
     void signUp(window.location.href);
     await Promise.resolve();
     const opts = latest().register.mock.calls[0]![0] as { redirectUri: string; scope: string };
-    expect(opts.redirectUri).toBe(`${ORIGIN}${BASE}dashboard.html`);
+    expect(opts.redirectUri).toBe(`${ORIGIN}${BASE}trip.html`);
     expect(new URL(opts.redirectUri).search).toBe('');
     expect(opts.scope).toContain('email');
     expect(JSON.parse(window.sessionStorage.getItem(auth.RETURN_TO_KEY)!).path).toBe(`${BASE}trip.html?tripId=12`);

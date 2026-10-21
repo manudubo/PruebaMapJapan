@@ -27,7 +27,7 @@ locals {
 
   # Exactly the pages keycloak-js redirects back to — no wildcards (a trailing-wildcard redirect
   # URI would let any page under the origin receive authorization codes).
-  redirect_pages = ["dashboard.html", "profile.html", "index.html", "silent-check-sso.html"]
+  redirect_pages = ["dashboard.html", "profile.html", "index.html", "silent-check-sso.html", "trip.html", "trip-edit.html"]
   redirect_uris  = flatten([for o in local.all_origins : [for p in local.redirect_pages : "${o}${local.app_base_path}${p}"]])
   app_home_url   = "${local.production ? local.app_origins[0] : var.local_dev_origins[0]}${local.app_base_path}"
   # Loopback/dev hosts: never acceptable as a production client URL (the "Back to

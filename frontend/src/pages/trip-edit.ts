@@ -61,6 +61,18 @@ export function initTripEdit(
         navigate(dashboardUrl);
         return;
       }
+      // Guard: at most one automatic login per tab session to prevent redirect loops
+      // when the callback navigates back to a new document that loses the in-memory token.
+      const EDITOR_LOGIN_ATTEMPT_KEY = 'travelmap.auth.editorLoginAttempt';
+      let alreadyAttempted = false;
+      try {
+        alreadyAttempted = window.sessionStorage.getItem(EDITOR_LOGIN_ATTEMPT_KEY) !== null;
+        if (!alreadyAttempted) window.sessionStorage.setItem(EDITOR_LOGIN_ATTEMPT_KEY, '1');
+      } catch { /* storage blocked */ }
+      if (alreadyAttempted) {
+        navigate(dashboardUrl);
+        return;
+      }
       login().catch(() => navigate(dashboardUrl));
     },
     unavailable: () => {
