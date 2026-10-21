@@ -1608,13 +1608,8 @@ html[data-theme="dark"] .leaflet-tile-pane {
   outline-offset: 1px;
 }
 
-/* B2 — Destination tabs: truncate long city names with an ellipsis, full name on hover via title attr */
-.dest-tab {
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* B2 — Destination tabs: a long city name wraps inside its tab and is never cut (see trip-view.css; the
+   strip scrolls sideways when the tabs together are wider than the page; the full name is also the title). */
 
 /* F7 / F8 — "Today" and "next up" cards (trip.html and the dashboard): same card as the trip cards
    (surface, strong border, square corners), content centred, a 3px accent bar marks "now". */
