@@ -477,3 +477,7 @@ Merge hash: `<merge hash>`. OWNER-ADMIN-01: `keycloak_user.owner_admin` in the m
 ### PR (Phase 48), Smoke test of the live self-hosted site
 
 Merge hash: `<merge hash>`. OPS-05: `deploy/selfhost/scripts/smoke.sh`, hooks in `update.sh` (exit 1 on failure, never rolls back) and `deploy.sh` (warns), `deploy/selfhost/tests/smoke-fake-server.py` and the smoke block of `deploy/selfhost/tests/scripts.test.sh`, `docs/SELF-HOSTING.md` "Smoke test". Unverified against the real server: Pages `X-Content-Type-Options`, the real Keycloak 26 error page wording, step 6 with the real realm.
+
+### PR (Phase 49), Home after session recovery, quieter session check, architecture decision
+
+Merge hash: `<merge hash>`. UX-HOME-01: `landing.ts` reads `?home` when the auth answer arrives (the prompt=none round trip returns to the bare page and auth restores the marker just before answering), `auth/homeIntent.ts`, demo link of the empty dashboard, rule recorded as G9 in `docs/design/SESSION-MANAGEMENT.md`. UX-SESS-02: `AUTH_PENDING_DELAY_MS` in `authStatusUI.ts`, dashboard placeholders from the session hint, `crossTab.ts` closes the channel on `pagehide`, section 8 of SESSION-MANAGEMENT.md (why the check exists), `authLatencyMs` in `e2e/fixtures/mockSessionIdp.ts`. ARCH-SESS-01: `docs/design/SESSION-ARCHITECTURE-DECISION.md`, proposed. Unverified: real Safari/ITP private window, real Keycloak, real bfcache restore, real-network timings.
