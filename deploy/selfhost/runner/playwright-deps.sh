@@ -68,4 +68,6 @@ done < <(wanted)
 
 [ "${#pkgs[@]}" -gt 0 ] || { echo "[ERR] empty package list" >&2; exit 1; }
 if [ "$PRINT_ONLY" = 1 ]; then printf '%s\n' "${pkgs[@]}"; exit 0; fi
-apt-get install -y --no-install-recommends "${pkgs[@]}"
+# Unattended: a debconf or needrestart question would hang here invisibly (the caller pipes the output).
+DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y --no-install-recommends \
+  -o Dpkg::Options::=--force-confold "${pkgs[@]}" < /dev/null

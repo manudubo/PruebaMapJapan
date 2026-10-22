@@ -134,5 +134,7 @@ BUNDLE
 got="$(PLAYWRIGHT_CORE_PREFIX="$TD/core" APT_CACHE="$TD/apt-cache" PLAYWRIGHT_BROWSERS="chromium webkit" bash "$DIR/playwright-deps.sh" --print 2> /dev/null | tr '\n' ' ' | xargs -n1 | sort | xargs)"
 expect_eq "reads the platform table out of coreBundle.js (and only the chosen browsers)" "fonts-noto-color-emoji libicu78 libnss3 xvfb" "$got"
 
+expect_has "resolver installs unattended (no debconf or needrestart prompt)" "DEBIAN_FRONTEND=noninteractive" "$(cat "$DIR/playwright-deps.sh")"
+
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]
