@@ -89,6 +89,9 @@ install_packages() {
   # package names that were renamed on newer Ubuntu releases).
   run env "PLAYWRIGHT_PLATFORM=$PLAYWRIGHT_PLATFORM" bash "$(dirname "${BASH_SOURCE[0]}")/playwright-deps.sh" \
     || warn "Playwright libraries not fully installed: browser jobs may fail, see docs/SELF-HOSTED-RUNNER.md."
+  # A JDK and pg_dump 16 (GitHub-hosted runners ship both; the backend tests need them).
+  run bash "$(dirname "${BASH_SOURCE[0]}")/ci-tools.sh" \
+    || warn "ci-tools.sh failed: the e-mail rendering and upgrade-path backend tests need java and pg_dump 16."
 }
 
 create_user() {

@@ -71,3 +71,17 @@ ubuntu26.04-x64`, seen on legion-server). The installer therefore sets
 `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64` both for the browser libraries it installs and in the
 runner's service environment, so every job downloads the 24.04 builds. Override with
 `PLAYWRIGHT_PLATFORM=<platform>` when running `install.sh`, or `PLAYWRIGHT_PLATFORM=` to turn it off.
+
+## Tools GitHub-hosted runners ship and this host lacks
+
+Found by the first real runs on legion-server (everything else in the backend suite, 2692 tests, passed):
+
+| Needed by | Missing tool | Handled by |
+|---|---|---|
+| `backend/src/email/email-render.test.ts` (Keycloak e-mail harness) | `java` | `ci-tools.sh`: `default-jdk-headless` |
+| `backend/tests/system/upgrade-path.test.ts` (schema dump compare) | `pg_dump` 16 | `ci-tools.sh`: `postgresql-client-16` from the PostgreSQL apt repository |
+| Lighthouse step of `security.yml` | a system Chrome | the step falls back to the Playwright Chromium (`CHROME_PATH`) |
+
+`ci-tools.sh` verifies the repository key's fingerprint and pins the repository to priority 100, so it supplies
+only packages Ubuntu lacks and never replaces a system one. Remove it with `rm /etc/apt/sources.list.d/pgdg.list
+/etc/apt/preferences.d/pgdg /usr/share/keyrings/pgdg.gpg`.

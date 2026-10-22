@@ -85,6 +85,9 @@ jobs:
       # Lighthouse: accessibility must stay >= 0.95; performance is reported, not gated (A11Y-05)
       - name: Lighthouse
         run: |
+          # Self-hosted runners have no system Chrome (GitHub-hosted ones do): use the Playwright Chromium
+          # installed above.
+          command -v google-chrome > /dev/null || export CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
           npx --yes @lhci/cli@0.14.0 autorun \
             --collect.url=http://localhost:4173/PruebaMapJapan/index.html \
             --collect.url=http://localhost:4173/PruebaMapJapan/tokyo.html \

@@ -10,6 +10,9 @@ DIR="$HERE/../runner"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 export NO_COLOR=1
+# Hermetic: a user that exists on no host. With the default gh-runner, a machine that already runs the
+# runner (the self-hosted CI itself) takes the "already installed" branch and skips what is asserted below.
+export RUNNER_USER=kit-test-user
 pass=0; failn=0
 t_ok() { printf 'ok   %s\n' "$1"; pass=$((pass + 1)); }
 t_fail() { printf 'FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '     %s\n' "$2"; failn=$((failn + 1)); }
@@ -25,7 +28,7 @@ expect_eq "install dry-run exits 0" 0 "$rc"
 expect_not_has "install dry-run never prints the token" "$SECRET" "$out"
 expect_has "dry-run registers on the repository only" "--url https://github.com/manudubo/PruebaMapJapan" "$out"
 expect_has "dry-run pins the checksum-verified download" "actions-runner-linux-x64-" "$out"
-expect_has "dry-run enables lingering for rootless docker" "loginctl enable-linger gh-runner" "$out"
+expect_has "dry-run enables lingering for rootless docker" "loginctl enable-linger kit-test-user" "$out"
 expect_not_has "dry-run unit does not use InaccessiblePaths (ENOSYS on file creation, measured on the server)" "InaccessiblePaths=" "$out"
 expect_not_has "dry-run unit does not set RestrictSUIDSGID (ENOSYS on file creation, bisected on the server)" "RestrictSUIDSGID=" "$out"
 expect_has "dry-run unit kills the whole runner tree on stop" "KillMode=control-group" "$out"
@@ -77,7 +80,7 @@ out="$(DRY_RUN=1 PURGE_USER=1 RUNNER_REMOVE_TOKEN="$SECRET" bash "$DIR/uninstall
 expect_eq "uninstall dry-run exits 0" 0 "$rc"
 expect_not_has "uninstall never prints the token" "$SECRET" "$out"
 expect_has "uninstall stops the service" "systemctl disable --now travelmap-runner.service" "$out"
-expect_has "uninstall can remove the user" "userdel --remove gh-runner" "$out"
+expect_has "uninstall can remove the user" "userdel --remove kit-test-user" "$out"
 o="$(DRY_RUN=1 RUNNER_USER=root bash "$DIR/uninstall.sh" 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ]; then t_ok "uninstall rejects root as the user"; else t_fail "uninstall rejects root as the user" "$o"; fi
 
@@ -135,6 +138,19 @@ got="$(PLAYWRIGHT_CORE_PREFIX="$TD/core" APT_CACHE="$TD/apt-cache" PLAYWRIGHT_BR
 expect_eq "reads the platform table out of coreBundle.js (and only the chosen browsers)" "fonts-noto-color-emoji libicu78 libnss3 xvfb" "$got"
 
 expect_has "resolver installs unattended (no debconf or needrestart prompt)" "DEBIAN_FRONTEND=noninteractive" "$(cat "$DIR/playwright-deps.sh")"
+
+# --- ci-tools.sh: the tools GitHub-hosted runners ship (java, pg_dump 16) ---------------------------
+inst="$(DRY_RUN=1 RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"
+expect_has "install runs the CI tools step" "ci-tools.sh" "$inst"
+tools="$(DRY_RUN=1 CI_TOOLS_CODENAME=resolute bash "$DIR/ci-tools.sh" 2>&1)"; rc=$?
+expect_eq "ci-tools dry-run exits 0" "0" "$rc"
+expect_has "ci-tools pins the repository key's fingerprint" "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8" "$tools"
+expect_has "ci-tools gives the repository a low pin (never replaces system packages)" "Pin-Priority: 100" "$tools"
+expect_has "ci-tools installs pg_dump 16" "postgresql-client-16" "$tools"
+expect_has "ci-tools installs a JDK" "default-jdk-headless" "$tools"
+expect_has "ci-tools uses the host's codename" "resolute-pgdg" "$tools"
+o="$(DRY_RUN=1 CI_TOOLS_CODENAME='x; rm -rf /' bash "$DIR/ci-tools.sh" 2>&1)"; rc=$?
+expect_eq "ci-tools refuses a malformed codename" "1" "$rc"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]
