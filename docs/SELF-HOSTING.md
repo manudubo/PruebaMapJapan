@@ -595,6 +595,91 @@ If one of these misfires, the script's FAIL line says which request answered wha
 
 ---
 
+## Hosting the frontend on this server
+
+HOST-FE-01. Design and security delta: `docs/design/FRONTEND-SAME-ORIGIN.md`.
+
+**Why.** On GitHub Pages the app (`manudubo.github.io`) is cross-origin to Keycloak (your Funnel
+name). keycloak-js `check-sso` runs Keycloak in a hidden iframe, and Safari/ITP and similar browsers
+block the third-party cookies that iframe needs, so every page of a multi-page site re-establishes
+the session ("checking your session") and that caused the mobile login loop in the Codex audit
+(`docs/audits/mobile-session-passkey-2026-10-19.md`). Served from the same origin as `/auth` and
+`/api`, the iframe is first-party, the session cookie is visible, and CORS disappears.
+
+**What it is.** `FRONTEND_MODE=selfhost` in `.env`. `pages` (the default) is today's behaviour and
+changes nothing. In `selfhost` mode (single-host only):
+
+- `deploy.sh` builds the frontend into the proxy image (`deploy/selfhost/frontend/Dockerfile`:
+  Vite, base `/`, `VITE_API_URL=/api`, `VITE_KEYCLOAK_URL=/auth`; no secret and no host name in the
+  bundle) and Caddy serves it at `https://PUBLIC_HOST/` as its last handle, after `/api`, `/auth`
+  (admin block, sign-up gate) and health, which are untouched. `update.sh` rebuilds it when the code
+  changes (a cache hit when `frontend/` did not).
+- Caddy: hashed `/assets/*` are `immutable` for a year; html, `sw.js` and `manifest.json` are
+  revalidated on every load; no SPA fallback (an unknown path is a 404, with `/404.html` if the build
+  has one); gzip/zstd; `nosniff`, `Referrer-Policy`, a minimal `Permissions-Policy`, HSTS (same value
+  the API already sends for this host) and a CSP header with `frame-ancestors 'none'` (the page CSP
+  itself stays the per-page `<meta>`, whose inline-script hashes a header cannot know).
+- Keycloak: `https://PUBLIC_HOST/` becomes the primary frontend (`base_url`, redirect URIs for every
+  page in `LOGIN_REDIRECT_PAGES` plus `silent-check-sso.html`, post-logout URIs, web origin). The old
+  Pages site stays registered (its own base path `/PruebaMapJapan/`) and allowed by CORS while
+  `FRONTEND_PAGES_ALSO=true` (default). `FRONTEND_ORIGIN_EXTRA` registers further frontends: space or
+  comma separated exact https URLs, optionally with a `/path/`, e.g. `https://a.example.org
+  https://b.example.org/app/`. Anything else (wildcard, http, upper case, query, credentials) stops
+  `keycloak-apply.sh` and the plan.
+- `smoke.sh` checks the same-origin pages, the home page (CSP, nosniff, frame-ancestors), a hashed
+  bundle with an immutable cache, `sw.js`/manifest revalidation, `trip-edit.html`, 404s, that the old
+  Pages site still logs in and is allowed by CORS, and has no CORS check for its own origin.
+  `status.sh` has a Frontend section.
+
+### Switching from Pages with no downtime
+
+1. **Register both, still on Pages.** In `.env` set `FRONTEND_ORIGIN_EXTRA=https://<PUBLIC_HOST>`
+   (the server's own name) and run `./scripts/keycloak-apply.sh`. Read the plan: it only adds redirect
+   URIs, post-logout URIs and a web origin. Pages keeps working, nothing else moved.
+2. **Build and start it.** Set `FRONTEND_MODE=selfhost` and run `./scripts/deploy.sh` (first build
+   takes a few minutes; the proxy is recreated for a second). Funnel already points at the proxy. The
+   Pages site is untouched and still logs in.
+3. **Re-apply Keycloak.** `./scripts/keycloak-apply.sh`: the server is now primary and Pages an extra
+   (an empty `FRONTEND_ORIGIN_EXTRA` is fine now).
+4. **Test.** `./scripts/smoke.sh` (and from a laptop: `PUBLIC_HOST=<host> FRONTEND_MODE=selfhost
+   ./scripts/smoke.sh --public-only`). Then open `https://<PUBLIC_HOST>/` on the phone that looped:
+   sign in, move between pages: there should be no "checking your session" each time.
+5. **Flip the users.** Tell people the new address. Optionally turn the Pages site into a redirect
+   page that links to `https://<PUBLIC_HOST>/` (a one-file change in the Pages build; do it only when
+   the server has run well for a while) and update the README and links.
+6. **Retire Pages (optional, later).** `FRONTEND_PAGES_ALSO=false`, then `./scripts/keycloak-apply.sh`
+   and `./scripts/deploy.sh --no-build`: the old origin is removed from Keycloak and CORS.
+
+**Rollback:** `FRONTEND_MODE=pages`, `./scripts/deploy.sh`, `./scripts/keycloak-apply.sh`. The proxy
+goes back to the stock Caddy image and Pages is primary again; it stayed registered as long as
+`FRONTEND_PAGES_ALSO` was `true`, so nothing has to be re-added. Without that, put the Pages URL in
+`FRONTEND_ORIGIN_EXTRA` first.
+
+### What changes for people (two origins are two apps)
+
+A browser keeps `localStorage`, IndexedDB, cookies, the service worker and installed PWAs **per
+origin**. Nothing moves from `manudubo.github.io` to the server:
+
+- **Installed PWA on the old origin** is a different app: install again from the new address (the
+  old icon keeps opening Pages).
+- **Lost on the new origin** (it starts empty): the theme and font choice, trip drafts and unsent
+  edits kept in the browser, the "recent session" hint, the once-per-device passkey nudge (the nudge
+  to create a passkey appears once more), per-account cached data, and the offline cache (filled again
+  on the first visit).
+- **Kept:** trips and accounts (server side), passkeys (bound to the Keycloak host, which does not
+  change) and the Keycloak session cookie. Users sign in once on the new origin.
+
+Tell users to finish edits before the switch; drafts on the old origin are still there if they go
+back to Pages.
+
+### Limits of what is verified
+
+`deploy.sh` is the only thing that proves the Docker build of the proxy image, Funnel in front of the
+real proxy, and the real Keycloak behind `/auth` for the frontend's silent check. The tests prove the
+Caddy rules against a real Caddy with a fake dist (`deploy/selfhost/tests/frontend-static.test.sh`),
+the bundle and service worker against that Caddy (CI job `e2e-selfhost`), and the scripts against
+stubs (`scripts.test.sh`).
+
 ## Passkeys and the host name
 
 Passkeys are tied to the host name of the login page (WebAuthn `rpId`). The kit
