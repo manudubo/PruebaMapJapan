@@ -12,7 +12,8 @@
 # Settings (environment):
 #   RUNNER_REPO_URL   default https://github.com/manudubo/PruebaMapJapan (a repository, never an org)
 #   RUNNER_USER       default gh-runner (created, no sudo, not in the docker group)
-#   RUNNER_LABELS     default travelmap-ci
+#   RUNNER_INSTANCE   empty (default) or a short name, e.g. light, for an additional runner on this host
+#   RUNNER_LABELS     default travelmap-ci (travelmap-<instance> for an instance)
 #   RUNNER_NAME       default <hostname>-travelmap
 #   RUNNER_EPHEMERAL  1 = deregister after one job (see docs/SELF-HOSTED-RUNNER.md)
 #   RUNNER_VERSION / RUNNER_SHA256   runner release and the SHA-256 of its linux-x64 tarball
@@ -27,8 +28,11 @@ set -euo pipefail
 
 RUNNER_REPO_URL="${RUNNER_REPO_URL:-https://github.com/manudubo/PruebaMapJapan}"
 RUNNER_USER="${RUNNER_USER:-gh-runner}"
-RUNNER_LABELS="${RUNNER_LABELS:-travelmap-ci}"
-RUNNER_NAME="${RUNNER_NAME:-$(hostname -s 2>/dev/null || echo host)-travelmap}"
+# A second (third...) runner on the same host, e.g. RUNNER_INSTANCE=light: own directory, service, name and label
+# (travelmap-light), same user and same rootless Docker. Empty = the original single runner.
+RUNNER_INSTANCE="${RUNNER_INSTANCE:-}"
+RUNNER_LABELS="${RUNNER_LABELS:-travelmap-${RUNNER_INSTANCE:-ci}}"
+RUNNER_NAME="${RUNNER_NAME:-$(hostname -s 2>/dev/null || echo host)-travelmap${RUNNER_INSTANCE:+-$RUNNER_INSTANCE}}"
 RUNNER_EPHEMERAL="${RUNNER_EPHEMERAL:-0}"
 # Pinned release. Update both together, taking the hash from the release notes of
 # https://github.com/actions/runner/releases (the "SHA-256 Checksums" section).
@@ -41,7 +45,7 @@ RUNNER_VERSION="${RUNNER_VERSION:-2.338.0}"
 RUNNER_SHA256="${RUNNER_SHA256:-af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32}"
 PROD_DIR="${PROD_DIR:-$SELFHOST_DIR}"
 UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
-SERVICE=travelmap-runner.service
+SERVICE="travelmap-runner${RUNNER_INSTANCE:+-$RUNNER_INSTANCE}.service"
 
 # Fail closed on anything that could end up in a path, a unit file or a shell.
 validate_inputs() {
@@ -49,6 +53,7 @@ validate_inputs() {
   [ "$RUNNER_USER" != root ] || die "RUNNER_USER must not be root."
   [[ "$PLAYWRIGHT_PLATFORM" =~ ^([a-z0-9._-]+)?$ ]] || die "PLAYWRIGHT_PLATFORM must look like ubuntu24.04-x64 (or be empty)."
   [[ "$COMPAT_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "COMPAT_DIR must be a plain absolute path."
+  [[ "$RUNNER_INSTANCE" =~ ^([a-z0-9]+)?$ ]] || die "RUNNER_INSTANCE: lowercase letters and digits only."
   [[ "$RUNNER_LABELS" =~ ^[A-Za-z0-9._,-]+$ ]] || die "RUNNER_LABELS: letters, digits, . _ - and commas only."
   [[ "$RUNNER_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "RUNNER_NAME: letters, digits, . _ - only."
   [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RUNNER_VERSION must look like 2.338.0."
@@ -207,7 +212,7 @@ install_service() {
 main() {
   validate_inputs
   preflight
-  local dir="/home/$RUNNER_USER/actions-runner"
+  local dir="/home/$RUNNER_USER/actions-runner${RUNNER_INSTANCE:+-$RUNNER_INSTANCE}"
   install_packages
   create_user
   check_isolation

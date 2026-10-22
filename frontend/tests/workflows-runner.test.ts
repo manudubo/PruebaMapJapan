@@ -7,6 +7,11 @@ import { parse } from 'yaml';
 
 const WF_DIR = resolve(__dirname, '../../.github/workflows');
 const RUNS_ON = '${{ fromJSON(vars.RUNNER || \'"ubuntu-latest"\') }}';
+const RUNS_ON_LIGHT = '${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || \'"ubuntu-latest"\') }}';
+// The jobs that bind port 5173 (preview server) and, for idp-flow, fixed `--network host` containers: they
+// must never overlap, so they all stay on the one RUNNER. Every other job uses a port of its own (5432 test-backend,
+// 4173 accessibility, 28099/39000 test-scripts) or none, so it may run at the same time on the second runner.
+const HEAVY = new Set(['ci.yml:e2e', 'ci.yml:e2e-webkit', 'ci.yml:e2e-mobile', 'keycloak-flow.yml:idp-flow']);
 const WITH_DEPS = "${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}";
 
 interface Job {
@@ -20,10 +25,13 @@ const SWITCHABLE = ['ci.yml', 'security.yml', 'keycloak-flow.yml'];
 const DEPLOYS = ['deploy-frontend.yml', 'deploy-backend.yml'];
 
 describe('runner switch', () => {
-  it.each(SWITCHABLE)('%s: every job takes runs-on from vars.RUNNER, default GitHub-hosted', (file) => {
+  it.each(SWITCHABLE)('%s: port-sharing jobs take runs-on from vars.RUNNER, the others from vars.RUNNER_LIGHT then vars.RUNNER, default GitHub-hosted', (file) => {
     const jobs = Object.entries(load(file).jobs);
     expect(jobs.length).toBeGreaterThan(0);
-    for (const [name, job] of jobs) expect(job['runs-on'], `${file}:${name}`).toBe(RUNS_ON);
+    for (const [name, job] of jobs) {
+      const want = HEAVY.has(`${file}:${name}`) ? RUNS_ON : RUNS_ON_LIGHT;
+      expect(job['runs-on'], `${file}:${name}`).toBe(want);
+    }
   });
 
   it.each(DEPLOYS)('%s: deploys stay on GitHub-hosted runners (Pages publish, secrets)', (file) => {

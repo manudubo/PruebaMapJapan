@@ -95,3 +95,23 @@ verifies the signatures in a throw-away state; nothing is installed with `dpkg -
 host) and the directory is registered with the dynamic linker (`/etc/ld.so.conf.d/playwright-compat.conf` + `ldconfig`).
 Not through `LD_LIBRARY_PATH`: WebKit's `pw_run.sh` sets its own and hid ours (measured). The sonames differ from the
 system's, so nothing clashes, and no service restart is needed.
+
+## Two lanes: a second runner so jobs overlap
+
+One runner runs one job at a time, so a push cost the sum of every job (about 44 minutes measured). Most jobs do not
+share anything, so a **second runner** on the same host lets them overlap:
+
+| Lane | Jobs | Why they stay together |
+|---|---|---|
+| `RUNNER` (label `travelmap-ci`) | `e2e`, `e2e-webkit`, `e2e-mobile`, `idp-flow` | all bind the preview port 5173; `idp-flow` also starts fixed-name `--network host` containers (8080, 8787, 55432, 8025, 1025) |
+| `RUNNER_LIGHT` (label `travelmap-light`) | `changes`, typechecks, `test-frontend`, `test-backend` (Postgres 5432), `build-backend`, `test-scripts` (28099/39000), `gitleaks`, `accessibility` (4173) | each uses its own port or none |
+
+Install the second runner (same user, same rootless Docker, own directory and service), with a fresh token:
+
+```bash
+sudo env RUNNER_INSTANCE=light RUNNER_TOKEN=<token> bash deploy/selfhost/runner/install.sh
+```
+
+then set the repository variable `RUNNER_LIGHT` to `["self-hosted","linux","x64","travelmap-light"]`. Rollback: delete
+`RUNNER_LIGHT` (light jobs fall back to `RUNNER`) and run `RUNNER_INSTANCE=light uninstall.sh`. Never move an e2e job
+to the light lane without giving it a port of its own first.

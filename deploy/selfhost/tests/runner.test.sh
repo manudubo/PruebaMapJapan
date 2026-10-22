@@ -165,5 +165,19 @@ expect_eq "webkit compat refuses a malformed directory" "1" "$rc"
 o="$(DRY_RUN=1 COMPAT_DIR='relative/dir' RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
 expect_eq "install refuses a relative COMPAT_DIR" "1" "$rc"
 
+# --- RUNNER_INSTANCE: a second runner on the same host ---------------------------------------------
+li="$(DRY_RUN=1 RUNNER_INSTANCE=light RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "instance install dry-run exits 0" "0" "$rc"
+expect_has "instance gets its own label" "labels: travelmap-light" "$li"
+expect_has "instance gets its own service" "travelmap-runner-light.service" "$li"
+expect_has "instance gets its own directory" "actions-runner-light" "$li"
+expect_has "instance gets its own name" "-travelmap-light" "$li"
+expect_not_has "instance never reuses the main service name" "systemd unit travelmap-runner.service" "$li"
+expect_has "the default install keeps the original label" "labels: travelmap-ci" "$inst"
+o="$(DRY_RUN=1 RUNNER_INSTANCE='Bad Name' RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "instance name must be lowercase alphanumeric" "1" "$rc"
+lu="$(DRY_RUN=1 RUNNER_INSTANCE=light RUNNER_REMOVE_TOKEN="$SECRET" bash "$DIR/uninstall.sh" 2>&1)"
+expect_has "uninstall targets the instance's service" "travelmap-runner-light.service" "$lu"
+
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]
