@@ -138,7 +138,7 @@ describe('list states', () => {
     expect(grid.textContent).toContain("You don't have any trips saved yet.");
     grid.querySelector<HTMLButtonElement>('#empty-state-create-btn')!.click();
     expect(create).toHaveBeenCalledTimes(1);
-    expect(grid.querySelector('#empty-state-demo-link')?.getAttribute('href')).toBe('index.html#demo');
+    expect(grid.querySelector('#empty-state-demo-link')?.getAttribute('href')).toBe('index.html?home#demo');
     expect(grid.hasAttribute('aria-busy')).toBe(false);
   });
 
