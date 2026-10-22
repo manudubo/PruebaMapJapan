@@ -87,7 +87,8 @@ install_packages() {
     shellcheck uidmap dbus-user-session slirp4netns
   # Browsers' system libraries (what `playwright install --with-deps` would do as root).
   if command -v npx > /dev/null; then
-    run env "PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=$PLAYWRIGHT_PLATFORM" npx --yes "playwright@${PLAYWRIGHT_VERSION:-1.60.0}" install-deps chromium firefox webkit
+    run env "PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=$PLAYWRIGHT_PLATFORM" npx --yes "playwright@${PLAYWRIGHT_VERSION:-1.60.0}" install-deps chromium firefox webkit \
+      || warn "Playwright install-deps failed (a package of its list may not exist on this release): the unit is installed anyway; browser jobs need those libraries, see docs/SELF-HOSTED-RUNNER.md."
   else
     warn "npx not found: install Node and run 'npx playwright install-deps chromium firefox webkit' as root, or the browser jobs fail."
   fi
