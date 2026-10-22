@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import type { ContextVariables, Env } from '../types';
-import { APP_BASE_PATH } from '../config/deploy-defaults';
+import { appBasePath } from '../config/deploy-defaults';
 import { resolveEnvironment } from '../config/environment';
 import { allowedOrigins } from '../middleware/cors';
 import { clientIp, clientIpConfig } from '../middleware/client-ip';
@@ -57,10 +57,10 @@ export async function __settleSecurityNoticesForTests(): Promise<void> {
  * origin (ALLOWED_ORIGINS, else the Pages origin). Null when no origin is configured or the first
  * one is a development origin in production: the mail then names the page instead of linking it.
  */
-export function recoverPageUrl(env: Pick<Env, 'ENVIRONMENT' | 'ALLOWED_ORIGINS'>): string | null {
+export function recoverPageUrl(env: Pick<Env, 'ENVIRONMENT' | 'ALLOWED_ORIGINS' | 'APP_BASE_PATH'>): string | null {
   const origin = allowedOrigins(resolveEnvironment(env.ENVIRONMENT), env.ALLOWED_ORIGINS)[0];
   if (!origin) return null;
-  return `${origin}${APP_BASE_PATH}recover.html`;
+  return `${origin}${appBasePath(env)}recover.html`;
 }
 
 /**

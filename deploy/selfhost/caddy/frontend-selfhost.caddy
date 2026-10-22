@@ -1,0 +1,75 @@
+# FRONTEND_MODE=selfhost (docs/SELF-HOSTING.md "Hosting the frontend on this server",
+# docs/design/FRONTEND-SAME-ORIGIN.md): this proxy serves the built multi-page site from
+# /srv/frontend (baked into the proxy image by deploy/selfhost/frontend/Dockerfile) at the root of
+# the SAME origin as /api and /auth. It is the LAST handle of the site: /api, /auth (admin block,
+# sign-up gate) and the health routes are matched before it and are not touched by anything here.
+#
+#   - no SPA fallback: each page is its own .html file, so an unknown path is a 404 (the site's
+#     /404.html when the build has one, else a plain "Not found")
+#   - hashed bundles under /assets/ are immutable for a year; html, sw.js and manifest.json are
+#     revalidated on every load (ETag), so a redeploy is picked up on the next visit and the
+#     service worker updates; other static files (icons, hero images) are cached for a day
+#   - headers: the page CSP is a <meta> built per page (inline-script hashes), because a header
+#     cannot know them; the header below adds what a meta policy cannot (frame-ancestors) and
+#     never loosens it, as browsers enforce every policy they are given
+(frontend_routes) {
+	handle {
+		root * /srv/frontend
+
+		encode zstd gzip
+
+		@frame_self path /silent-check-sso.html
+		@hashed path /assets/*
+		@media_files path /icons/* /demo-hero*
+
+		# The specific rules set their value; the general block below only DEFAULTS (the "?" prefix:
+		# set when not already set), so the result does not depend on the order Caddy runs them in.
+		# keycloak-js loads silent-check-sso.html in a hidden iframe of the app itself.
+		header @frame_self {
+			Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+			X-Frame-Options SAMEORIGIN
+		}
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header @media_files Cache-Control "public, max-age=86400"
+		header {
+			# Same value as the API's (backend/src/middleware/security.ts): this host already has this
+			# policy from /api, a different one here would silently replace it in the browser.
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			Permissions-Policy "camera=(), microphone=(), payment=(), usb=(), geolocation=(self)"
+			?Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+			?X-Frame-Options DENY
+			?Cache-Control no-cache
+		}
+
+		file_server {
+			# /index.html must answer 200 in place: it is a registered Keycloak redirect URI, and the
+			# default redirect to "/" would add a hop to every login return.
+			disable_canonical_uris
+			# A build never emits dotfiles; if one ever lands in the image it is not public.
+			hide .*
+		}
+	}
+
+	handle_errors {
+		@missing expression {err.status_code} == 404
+		handle @missing {
+			root * /srv/frontend
+			@has404 file /404.html
+			handle @has404 {
+				rewrite * /404.html
+				header Cache-Control no-cache
+				header X-Content-Type-Options nosniff
+				file_server {
+					status 404
+				}
+			}
+			respond "Not found" 404
+		}
+	}
+}
+
+(site_fallback) {
+	import frontend_routes
+}

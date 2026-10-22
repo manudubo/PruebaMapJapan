@@ -68,6 +68,11 @@ export interface Env {
    * the Pages origin from config/deploy-defaults.json. Empty: none.
    */
   ALLOWED_ORIGINS?: string;
+  /**
+   * Path the frontend is served under, "/" or e.g. "/PruebaMapJapan/" (default: config/deploy-defaults.json
+   * appBasePath). Only used to link the recover page from e-mails: the self-hosted frontend lives at "/".
+   */
+  APP_BASE_PATH?: string;
   /** Proxies in front of the app (default 0 = trust no forwarding header). See middleware/client-ip.ts. */
   TRUSTED_PROXY_HOPS?: string;
   /** Sign-up attempts per address and window the proxy lets through (default 10; 0 = off). See routes/signup-gate.ts. */

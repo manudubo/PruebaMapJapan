@@ -6,6 +6,7 @@
 #   ./scripts/update.sh --dry-run  # show what would happen
 #   ./scripts/update.sh --no-smoke # skip the final ./scripts/smoke.sh
 #
+# With FRONTEND_MODE=selfhost the frontend is part of the update: it is rebuilt and served by the proxy.
 # The smoke test checks the live site end to end. If it fails, this script prints
 # the failures and exits 1; it never rolls back by itself.
 # Rollback: git checkout <previous commit> && ./scripts/deploy.sh. The
@@ -22,13 +23,16 @@ while [ $# -gt 0 ]; do
     --no-pull) PULL=0; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --no-smoke) SMOKE=0; shift ;;
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
 done
 load_config
 extra=()
 [ "$DRY_RUN" = 1 ] && extra+=(--dry-run)
+# FRONTEND_MODE=selfhost: deploy.sh rebuilds the frontend into the proxy image from the pulled code
+# (a cache hit when frontend/ did not change) and recreates the proxy only when the image changed.
+[ "$FRONTEND_MODE" != selfhost ] || say "Frontend: FRONTEND_MODE=selfhost, rebuilt from this checkout by deploy.sh."
 
 step "Backup before updating"
 "$SELFHOST_DIR/scripts/backup.sh" "${extra[@]}"

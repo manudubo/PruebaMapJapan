@@ -18,7 +18,8 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
 | CI cost | GitHub Actions minutes are exhausted and the owner will **not pay**. CI now runs on a **self-hosted runner on legion-server** (`docs/SELF-HOSTED-RUNNER.md`, repo variable `RUNNER`). Cost controls in `docs/CI-COST.md`. |
 | PR #77 | Open (branch `claude/focused-lovelace-cryssy`): Keycloak admin console via Tailscale (ON by default, fail-closed), smoke retries, **plus** the CI cost work and the runner kit (stacked on purpose: it could not get a green CI without the runner). |
 | CI on the runner | Green: typecheck x2, test-frontend, test-backend, test-scripts, build-backend, gitleaks, idp-flow (real Keycloak), e2e chromium. e2e-mobile also green. Pending: e2e-webkit (fix: `webkit-compat-libs.sh`) and Lighthouse (`--no-sandbox`), both fixed in the next push. |
-| Unmerged branches (local, not pushed) | `worktree-agent-ae5f1b911f824827d` (frontend served from the server, `FRONTEND_MODE=pages\|selfhost`); `worktree-agent-a3b590b30d61118f1` (boosted navigation, city pages only). |
+| Frontend on the server | Merged with origin/main (c1a618a) on branch `merge-selfhost-frontend`, merge hash `<merge hash>`, not pushed; PR and CI (job `e2e-selfhost`, on `RUNNER`) pending. |
+| Unmerged branches (local, not pushed) | `worktree-agent-a3b590b30d61118f1` (boosted navigation, city pages only). |
 | Open bugs | CLOCK-SKEW-01 (`test.fixme` in the sessions spec 12a); admin-console tailnet gate unverified against live Tailscale; migration 0014 not yet applied on the server. |
 
 ## 3. Order of work

@@ -17,11 +17,15 @@
 }
 
 import /etc/caddy/snippets.caddy
+# Defines site_fallback: 404 (FRONTEND_MODE=pages, the default) or the built frontend
+# (FRONTEND_MODE=selfhost). The mode is a variable of the proxy container (docker-compose.prod.yml).
+import /etc/caddy/frontend-{$FRONTEND_MODE:pages}.caddy
 
 :80 {
 	import access_log
 	import hide_server
 	import backend_routes {$PUBLIC_HOST}
 	import keycloak_routes {$PUBLIC_HOST}
-	import not_found
+	# Lowest priority: after /api, /auth and health, whatever is left.
+	import site_fallback
 }

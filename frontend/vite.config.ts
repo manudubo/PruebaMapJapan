@@ -3,10 +3,11 @@ import { resolve } from 'path';
 import { swVersionPlugin } from './build/swVersionPlugin';
 import { cspPlugin } from './build/cspPlugin';
 import { signupGatePlugin } from './build/signupGatePlugin';
+import { resolveBase } from './build/basePath';
 
 export default defineConfig({
-  // Base URL para GitHub Pages
-  base: '/PruebaMapJapan/',
+  // GitHub Pages path by default; VITE_BASE=/ for the self-hosted frontend (build/basePath.ts).
+  base: resolveBase(process.env),
   plugins: [cspPlugin(), signupGatePlugin(), swVersionPlugin()],
 
   resolve: {
