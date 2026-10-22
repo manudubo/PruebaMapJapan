@@ -837,6 +837,14 @@
   min-width: 0;
 }
 
+/* Each headline is a link a thumb has to hit: at least 44px tall (the demo's cards keep their own, denser rows). */
+.trip-feed .widget-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+}
+
 .trip-feed .widget-link-title {
   display: block;
   overflow-wrap: anywhere;
