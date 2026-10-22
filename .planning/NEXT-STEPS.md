@@ -14,17 +14,17 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
 
 | Area | State |
 |---|---|
-| main | `d9dfc0a` (PRs #67 to #76 merged). Deploys of #76 to Pages/Workers were skipped while Actions billing was out. |
+| main | `c1a618a` (PRs #67 to #77 merged; #77 = self-hosted runner + CI cost + tailnet admin console, all 15 checks green on the runner). Deploys of #76/#77 to Pages/Workers are pending: the deploy workflows stay on GitHub-hosted runners and those minutes are exhausted (free allowance resets monthly; the real fix is serving the frontend from the server, step 4). |
 | CI cost | GitHub Actions minutes are exhausted and the owner will **not pay**. CI now runs on a **self-hosted runner on legion-server** (`docs/SELF-HOSTED-RUNNER.md`, repo variable `RUNNER`). Cost controls in `docs/CI-COST.md`. |
-| PR #77 | Open (branch `claude/focused-lovelace-cryssy`): Keycloak admin console via Tailscale (ON by default, fail-closed), smoke retries, **plus** the CI cost work and the runner kit (stacked on purpose: it could not get a green CI without the runner). |
-| CI on the runner | Green: typecheck x2, test-frontend, test-backend, test-scripts, build-backend, gitleaks, idp-flow (real Keycloak), e2e chromium. e2e-mobile also green. Pending: e2e-webkit (fix: `webkit-compat-libs.sh`) and Lighthouse (`--no-sandbox`), both fixed in the next push. |
+| Lanes PR | In flight (draft, branch `claude/focused-lovelace-cryssy`): a second runner lane (`RUNNER_INSTANCE=light`, variable `RUNNER_LIGHT`), WebKit libraries via `ldconfig`, Playwright 3 workers. Expected: a push drops from about 44 to about 31 minutes of wall time (heavy browser lane vs light lane in parallel). Owner steps after merge: register the second runner with a fresh token, then create `RUNNER_LIGHT`. Open question for the owner: drop `e2e-webkit`/`e2e-mobile` from every PR push (about 14 more minutes saved, less iPhone coverage per PR). |
+| CI on the runner | All green on the runner for #77: typecheck x2, test-frontend (2713), test-backend (2692+), test-scripts, build-backend, gitleaks, idp-flow (real Keycloak, 11 min), e2e chromium (8), webkit (6), mobile (4), axe on 14 pages, Lighthouse. |
 | Unmerged branches (local, not pushed) | `worktree-agent-ae5f1b911f824827d` (frontend served from the server, `FRONTEND_MODE=pages\|selfhost`); `worktree-agent-a3b590b30d61118f1` (boosted navigation, city pages only). |
 | Open bugs | CLOCK-SKEW-01 (`test.fixme` in the sessions spec 12a); admin-console tailnet gate unverified against live Tailscale; migration 0014 not yet applied on the server. |
 
 ## 3. Order of work
-1. **Close PR #77**: let the e2e-webkit / e2e-mobile jobs finish, push the pending commits (Lighthouse
-   `--no-sandbox`, roadmap E3, this file) in **one** push, wait for green on that commit, squash-merge.
-2. **Re-run CI on main** so the skipped deploys (Pages, Workers) publish #76.
+1. **Lanes PR** (see the table above): push, CI, merge, then the owner registers the second runner.
+   Keep the pending-commit rule: never push while important jobs run (concurrency cancels them).
+2. **Re-run CI on main** (push of #77 triggers it) and check the deploys: they use GitHub-hosted runners, whose minutes are exhausted.
 3. **Server** (owner, or Claude on the server): `update.sh` (applies migration 0014 and everything merged); after
    #77 set `KC_ADMIN_TAILSCALE_LOGIN`, deploy, then the **mandatory external spoof test** from a phone on mobile
    data with Tailscale off (`docs/SELF-HOSTING.md`, "Admin console"). Real sign-up test from mobile data; passkey
@@ -67,7 +67,7 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
   (ENOSYS) so checkout fails; `KillMode=process` left the old Listener alive after restarts (so no unit fix ever
   applied) and is now `control-group`; Playwright 1.60 has no Ubuntu 26.04 build (`PLAYWRIGHT_HOST_PLATFORM_OVERRIDE`
   and renamed apt packages are handled by the kit); Chrome needs `--no-sandbox` (AppArmor user namespaces); the
-  host needs java and pg_dump 16 (`ci-tools.sh`, PostgreSQL apt repo, key fingerprint verified, low pin); WebKit needs ICU 74 and libxml2.so.2 from 24.04 (`webkit-compat-libs.sh`, private dir + `LD_LIBRARY_PATH`).
+  host needs java and pg_dump 16 (`ci-tools.sh`, PostgreSQL apt repo, key fingerprint verified, low pin); WebKit needs ICU 74 and libxml2.so.2 from 24.04 (`webkit-compat-libs.sh`, private dir registered with `ldconfig`; `LD_LIBRARY_PATH` does not work: WebKit's launcher overrides it).
 - Do not `systemctl restart` the runner while a job runs (it cancels the job).
 - GitHub's per-minute charge for self-hosted runners was announced and postponed (see `docs/CI-COST.md`); re-check it.
 

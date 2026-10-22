@@ -154,15 +154,31 @@ expect_eq "ci-tools refuses a malformed codename" "1" "$rc"
 
 # --- webkit-compat-libs.sh: Playwright's WebKit needs ICU 74 and libxml2.so.2 (absent on Ubuntu 26.04) ---
 expect_has "install runs the WebKit compatibility step" "webkit-compat-libs.sh" "$inst"
-expect_has "the unit exposes the private WebKit libraries" "LD_LIBRARY_PATH=/opt/playwright-compat/usr/lib/x86_64-linux-gnu" "$inst"
+expect_not_has "the unit does not rely on LD_LIBRARY_PATH (WebKit launcher overrides it)" "LD_LIBRARY_PATH" "$inst"
 wk="$(DRY_RUN=1 bash "$DIR/webkit-compat-libs.sh" 2>&1)"; rc=$?
 expect_eq "webkit compat dry-run exits 0" "0" "$rc"
 expect_has "webkit compat fetches the two noble packages" "libicu74 libxml2" "$wk"
 expect_has "webkit compat never installs with dpkg -i" "no dpkg -i" "$wk"
+expect_has "webkit compat registers the directory with ldconfig" "ldconfig" "$wk"
 o="$(DRY_RUN=1 COMPAT_DIR='/opt/x; rm -rf /' bash "$DIR/webkit-compat-libs.sh" 2>&1)"; rc=$?
 expect_eq "webkit compat refuses a malformed directory" "1" "$rc"
 o="$(DRY_RUN=1 COMPAT_DIR='relative/dir' RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
 expect_eq "install refuses a relative COMPAT_DIR" "1" "$rc"
+
+# --- RUNNER_INSTANCE: a second runner on the same host ---------------------------------------------
+li="$(DRY_RUN=1 RUNNER_INSTANCE=light RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "instance install dry-run exits 0" "0" "$rc"
+expect_has "instance gets its own label" "labels: travelmap-light" "$li"
+expect_has "instance gets its own service" "travelmap-runner-light.service" "$li"
+expect_has "instance gets its own directory" "actions-runner-light" "$li"
+expect_has "instance gets its own name" "-travelmap-light" "$li"
+expect_not_has "instance never reuses the main service name" "systemd unit travelmap-runner.service" "$li"
+expect_has "instance install names the right repository variable" "variable RUNNER_LIGHT to" "$li"
+expect_has "the default install keeps the original label" "labels: travelmap-ci" "$inst"
+o="$(DRY_RUN=1 RUNNER_INSTANCE='Bad Name' RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "instance name must be lowercase alphanumeric" "1" "$rc"
+lu="$(DRY_RUN=1 RUNNER_INSTANCE=light RUNNER_REMOVE_TOKEN="$SECRET" bash "$DIR/uninstall.sh" 2>&1)"
+expect_has "uninstall targets the instance's service" "travelmap-runner-light.service" "$lu"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

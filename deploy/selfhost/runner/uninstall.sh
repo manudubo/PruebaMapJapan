@@ -15,12 +15,14 @@ set -euo pipefail
 
 RUNNER_USER="${RUNNER_USER:-gh-runner}"
 UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
-SERVICE=travelmap-runner.service
+RUNNER_INSTANCE="${RUNNER_INSTANCE:-}"
+SERVICE="travelmap-runner${RUNNER_INSTANCE:+-$RUNNER_INSTANCE}.service"
 
 main() {
   [[ "$RUNNER_USER" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] && [ "$RUNNER_USER" != root ] || die "RUNNER_USER must be a plain, non-root user name."
   [ "$DRY_RUN" = 1 ] || [ "$(id -u)" = 0 ] || die "Run as root: sudo ./uninstall.sh"
-  local dir="/home/$RUNNER_USER/actions-runner"
+  [[ "$RUNNER_INSTANCE" =~ ^([a-z0-9]+)?$ ]] || die "RUNNER_INSTANCE: lowercase letters and digits only."
+  local dir="/home/$RUNNER_USER/actions-runner${RUNNER_INSTANCE:+-$RUNNER_INSTANCE}"
 
   step "Stop and remove $SERVICE"
   run systemctl disable --now "$SERVICE" || true

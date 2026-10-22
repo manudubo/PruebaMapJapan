@@ -42,7 +42,7 @@ concurrency:
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: |
             package-lock.json
             tests/package-lock.json

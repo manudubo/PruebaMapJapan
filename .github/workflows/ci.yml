@@ -26,7 +26,7 @@ permissions:
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -43,7 +43,7 @@ jobs:
   # shellcheck is preinstalled on ubuntu-latest runners; a self-hosted runner gets it from
   # deploy/selfhost/runner/install.sh (the guard step below fails early and says so).
   test-scripts:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -76,44 +76,44 @@ jobs:
       - run: bash scripts/ci/changed-paths.test.sh
 
   typecheck-frontend:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=frontend
       - run: npm run typecheck --workspace=frontend
 
   typecheck-backend:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=backend
       - run: npx tsc --noEmit
         working-directory: backend
 
   test-frontend:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=frontend
       - run: npm run test:run --workspace=frontend
 
   test-backend:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     # ARCH-06: real Postgres for the backend suite. The suite's globalSetup
     # creates a throwaway database on this server, applies all migrations,
@@ -139,19 +139,19 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=backend
       - run: npm run test --workspace=backend
 
   build-backend:
-    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=backend
       - run: npm run build --workspace=backend
 
@@ -164,7 +164,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm ci
         working-directory: tests
@@ -180,7 +180,7 @@ jobs:
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
       - name: Run E2E tests (chromium only)
-        run: npx playwright test --project=chromium
+        run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=chromium
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
@@ -202,7 +202,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm ci
         working-directory: tests
@@ -218,7 +218,7 @@ jobs:
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
       - name: Run mobile E2E tests (iPhone 13 + Pixel 7 descriptors, Chromium engine)
-        run: npx playwright test --project=mobile --project=mobile-android
+        run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=mobile --project=mobile-android
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
@@ -241,7 +241,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm ci
         working-directory: tests
@@ -257,7 +257,7 @@ jobs:
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
       - name: Run WebKit E2E tests (Desktop Safari + iPhone 13)
-        run: npx playwright test --project=webkit --project=mobile-webkit
+        run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=webkit --project=mobile-webkit
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
