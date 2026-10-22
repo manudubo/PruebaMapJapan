@@ -1,5 +1,5 @@
 import { expect, request as pwRequest, test } from '@playwright/test';
-import type { APIRequestContext, Browser, BrowserContext, CDPSession, Page, Request } from '@playwright/test';
+import type { APIRequestContext, APIResponse, Browser, BrowserContext, CDPSession, Page, Request } from '@playwright/test';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
@@ -51,6 +51,20 @@ export const expOf = (token: string): number => claimsOf(token)['exp'] as number
 // ---------------------------------------------------------------------------
 
 /**
+ * A precondition probe that survives a busy host: up to 3 tries of 5 s, 1 s apart. A single 5 s request failed once in
+ * 35 tests on a loaded CI host (the backend was fine, only the probe timed out); a real outage still fails all three.
+ */
+async function probe(request: APIRequestContext, url: string): Promise<APIResponse | null> {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const res = await request.get(url, { timeout: 5000 }).catch(() => null);
+    if (res?.ok()) return res;
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 1000));
+    else return res;
+  }
+  return null;
+}
+
+/**
  * The beforeEach of every real-stack spec: Chromium only (CDP virtual authenticator); every missing
  * precondition is fixme locally and a failure under CI_KEYCLOAK=1 + CI_BACKEND=1 (keycloak-flow.yml).
  */
@@ -61,9 +75,9 @@ export async function requireRealStack(request: APIRequestContext, browserName: 
   const local = (u: string) => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(new URL(u).hostname);
   const remote = [KEYCLOAK_URL, API_URL, baseURL ?? ''].filter((u) => u !== '' && !local(u));
   expect(remote.length === 0 || process.env['E2E_ALLOW_NON_LOCAL'] === '1', `refusing to run against a non-local server (${remote.join(', ')}): set E2E_ALLOW_NON_LOCAL=1 only for a staging or sandbox stack, never for production data`).toBe(true);
-  const realm = await request.get(`${KEYCLOAK_URL}/realms/${REALM}`, { timeout: 5000 }).catch(() => null);
-  const health = API_URL ? await request.get(`${API_URL}/api/health`, { timeout: 5000 }).catch(() => null) : null;
-  const app = await request.get(`${baseURL}dashboard.html`, { timeout: 5000 }).catch(() => null);
+  const realm = await probe(request, `${KEYCLOAK_URL}/realms/${REALM}`);
+  const health = API_URL ? await probe(request, `${API_URL}/api/health`) : null;
+  const app = await probe(request, `${baseURL}dashboard.html`);
   const up = !!realm?.ok() && !!health?.ok() && !!app?.ok() && HAS_ADMIN && !!MASTER_PW_FILE;
   test.fixme(!up && !(REQUIRE_KC && REQUIRE_BACKEND), 'needs Keycloak, the backend (E2E_API_URL), KC_ADMIN_CLIENT_ID/SECRET, KC_MASTER_ADMIN_PASSWORD_FILE and the built frontend on :5173 (scripts/ci/keycloak-flow.sh + registration-stack.sh, or scripts/ci/local-real-stack.sh)');
   expect(realm?.ok(), `realm ${REALM} at ${KEYCLOAK_URL}`).toBe(true);
