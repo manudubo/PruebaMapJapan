@@ -14,12 +14,12 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
 
 | Area | State |
 |---|---|
-| main | `c1a618a` (PRs #67 to #77 merged; #77 = self-hosted runner + CI cost + tailnet admin console, all 15 checks green on the runner). Deploys of #76/#77 to Pages/Workers are pending: the deploy workflows stay on GitHub-hosted runners and those minutes are exhausted (free allowance resets monthly; the real fix is serving the frontend from the server, step 4). |
+| main | `a0e9cf4` (PRs #67 to #81 merged; #81 = frontend served by the server, #78 = runner lanes; #77 = self-hosted runner + CI cost + tailnet admin console, all 15 checks green on the runner). Deploys of #76/#77 to Pages/Workers are pending: the deploy workflows stay on GitHub-hosted runners and those minutes are exhausted (free allowance resets monthly; the real fix is serving the frontend from the server, step 4). |
 | CI cost | GitHub Actions minutes are exhausted and the owner will **not pay**. CI now runs on a **self-hosted runner on legion-server** (`docs/SELF-HOSTED-RUNNER.md`, repo variable `RUNNER`). Cost controls in `docs/CI-COST.md`. |
 | Lanes | Merged (#78, `ae517d9`): two runners (heavy `RUNNER` label `travelmap-ci`, light `RUNNER_LIGHT` label `travelmap-light`), WebKit libraries via `ldconfig`, 3 Playwright workers, npm cache off on self-hosted. Measured on the server: a full push about 29 min (was about 44); the first pushes after the merge queue behind Dependabot runs on the heavy runner. |
 | CI on the runner | All jobs green on the final commit of #78 (ci, security, keycloak-flow). One intermittent failure seen in `idp-flow` (a single 5 s availability probe timed out); the probes now retry (this PR). |
-| Frontend on the server | In flight (draft PR, branch `claude/focused-lovelace-cryssy`): `FRONTEND_MODE=pages\|selfhost`, Caddy serves the built frontend on the same origin, job `e2e-selfhost` on `RUNNER` (heavy), merge hash `<merge hash>`. Verified: the admin-console gate and Tailscale header stripping still hold with the static frontend (real Caddy tests). |
-| Admin console gate | ON with the owner's login on legion-server (`KC_ADMIN_VIA_TAILSCALE=true`). External forged-header test PASSED from outside the tailnet (404 without the header and with a forged one). Still to do by the owner: open the console from a tailnet device (realm master) and rotate `KC_ADMIN_PASSWORD` (it was printed in a chat by a bad grep). |
+| Frontend on the server | Merged (#81, `a0e9cf4`): `FRONTEND_MODE=pages\|selfhost`, Caddy serves the built frontend on the same origin, job `e2e-selfhost` on the heavy runner; all CI green. **Not yet activated on the server** (default stays `pages`): owner steps in `docs/design/FRONTEND-SAME-ORIGIN.md` (set `FRONTEND_ORIGIN_EXTRA`, `keycloak-apply.sh`, `FRONTEND_MODE=selfhost`, `deploy.sh`, `keycloak-apply.sh`, `smoke.sh`; rollback `FRONTEND_MODE=pages`). |
+| Admin console gate | ON with the owner's login on legion-server (`KC_ADMIN_VIA_TAILSCALE=true`). External forged-header test PASSED from outside the tailnet (404 without the header and with a forged one). Console opened from a tailnet device by the owner (OK) and the admin password was rotated. |
 | Unmerged branches (local, not pushed) | `worktree-agent-a3b590b30d61118f1` (boosted navigation, city pages only). |
 | Open bugs | CLOCK-SKEW-01 (`test.fixme` in the sessions spec 12a); admin-console tailnet gate unverified against live Tailscale; migration 0014 not yet applied on the server. |
 
@@ -31,9 +31,8 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
    #77 set `KC_ADMIN_TAILSCALE_LOGIN`, deploy, then the **mandatory external spoof test** from a phone on mobile
    data with Tailscale off (`docs/SELF-HOSTING.md`, "Admin console"). Real sign-up test from mobile data; passkey
    test on the iPhone.
-4. **Frontend on the server (same origin)**: merge origin/main into the hosting branch, resolve `.planning`,
-   `ci.yml` and kit conflicts, tests, PR, CI, merge. Owner enables it with `FRONTEND_MODE=selfhost`
-   (`docs/design/FRONTEND-SAME-ORIGIN.md`; rollback `FRONTEND_MODE=pages`).
+4. **Frontend on the server (same origin)**: merged (#81). Pending: the owner enables it with `FRONTEND_MODE=selfhost`
+   (`docs/design/FRONTEND-SAME-ORIGIN.md`; rollback `FRONTEND_MODE=pages`), then verifies login and the session check.
 5. **Session validation on every page** (the owner's pain: "checking session" on each navigation). Decide between
    the mountable-views refactor (option B in `docs/design/SESSION-ARCHITECTURE-DECISION.md`) and **E3: evaluate
    Qwik** (spike + go/no-go, see ROADMAP). Decide this **before** starting B to avoid doing the work twice. The
