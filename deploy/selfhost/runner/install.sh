@@ -220,7 +220,9 @@ main() {
   download_runner "$dir"
   register_runner "$dir"
   install_service "$dir"
-  ok "Done. In GitHub set the repository variable RUNNER to: [\"self-hosted\",\"linux\",\"x64\",\"$RUNNER_LABELS\"] (rollback: delete the variable). Read docs/SELF-HOSTED-RUNNER.md first."
+  local var=RUNNER
+  [ -z "$RUNNER_INSTANCE" ] || var="RUNNER_${RUNNER_INSTANCE^^}"
+  ok "Done. In GitHub set the repository variable $var to: [\"self-hosted\",\"linux\",\"x64\",\"$RUNNER_LABELS\"] (rollback: delete the variable). Read docs/SELF-HOSTED-RUNNER.md first."
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi

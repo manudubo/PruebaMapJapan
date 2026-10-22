@@ -40,6 +40,14 @@ describe('runner switch', () => {
     }
   });
 
+  it.each(SWITCHABLE)('%s: the npm cache of setup-node is GitHub-hosted only (self-hosted disks keep ~/.npm)', (file) => {
+    // actions/cache restores and re-uploads the npm cache through GitHub on every job (about 70 s here), while a
+    // self-hosted runner already has it on disk.
+    const lines = raw(file).split('\n').filter((l) => /^\s+cache: /.test(l) && !l.includes('actions/cache'));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) expect(l.trim()).toBe("cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}");
+  });
+
   it.each(SWITCHABLE)('%s: playwright --with-deps (needs root) only on GitHub-hosted runners', (file) => {
     const lines = raw(file).split('\n').filter((l) => l.includes('playwright install'));
     for (const line of lines) {

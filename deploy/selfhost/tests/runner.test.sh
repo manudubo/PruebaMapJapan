@@ -173,6 +173,7 @@ expect_has "instance gets its own service" "travelmap-runner-light.service" "$li
 expect_has "instance gets its own directory" "actions-runner-light" "$li"
 expect_has "instance gets its own name" "-travelmap-light" "$li"
 expect_not_has "instance never reuses the main service name" "systemd unit travelmap-runner.service" "$li"
+expect_has "instance install names the right repository variable" "variable RUNNER_LIGHT to" "$li"
 expect_has "the default install keeps the original label" "labels: travelmap-ci" "$inst"
 o="$(DRY_RUN=1 RUNNER_INSTANCE='Bad Name' RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
 expect_eq "instance name must be lowercase alphanumeric" "1" "$rc"
