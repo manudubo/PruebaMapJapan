@@ -1,5 +1,6 @@
 import type { EditorStore, StoreEvent } from '../store';
 import type { PlaceSearch } from '../placeSearch';
+import type { SearchScope } from '@/modules/placeScope';
 
 /** Internal navigation state (the URL hash is derived from it, see app.ts). */
 export type View =
@@ -14,6 +15,8 @@ export interface TripFieldsInput {
   start_date: string | null;
   end_date: string | null;
   cover_image_url: string | null;
+  /** Countries chosen in the Trip tab; omitted when none. */
+  countries?: string[];
 }
 
 /** What the views may ask of the app shell. */
@@ -21,7 +24,7 @@ export interface ViewCtx {
   store: EditorStore;
   go(view: View): void;
   /** Search box state machines are injectable so tests never touch the network. */
-  createSearch(): PlaceSearch;
+  createSearch(scope?: () => SearchScope): PlaceSearch;
   /** Turn "click the map to drop a pin" on (with a callback) or off (null). */
   pickOnMap(cb: ((lat: number, lng: number) => void) | null): void;
   isPicking(): boolean;

@@ -363,3 +363,28 @@ describe('0013 users.tokens_valid_after (RI-01)', () => {
     expect(row.tokens_valid_after.toISOString()).toBe('2026-01-02T03:04:05.000Z');
   });
 });
+
+describe('0014 trips.countries', () => {
+  it('adds a NOT NULL text[] defaulting to empty: every existing trip keeps its data and reads []', async () => {
+    db = await scratchDbAt('0013_tokens_valid_after');
+    const u = await seedUser('a@example.com');
+    await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Old trip')`, [u]);
+    await db.migrateToLatest();
+    expect(await q('SELECT name, countries FROM trips')).toEqual([{ name: 'Old trip', countries: [] }]);
+    const cols = await q(
+      `SELECT is_nullable, data_type, udt_name FROM information_schema.columns WHERE table_name = 'trips' AND column_name = 'countries'`,
+    );
+    expect(cols).toEqual([{ is_nullable: 'NO', data_type: 'ARRAY', udt_name: '_text' }]);
+  });
+
+  it('is idempotent: the file can run again, and on a database that already has the column (drizzle-kit push)', async () => {
+    db = await scratchDbAt('0013_tokens_valid_after');
+    await q(`ALTER TABLE trips ADD COLUMN countries text[] NOT NULL DEFAULT '{}'`);
+    const u = await seedUser('b@example.com');
+    await q(`INSERT INTO trips (user_id, name, countries) VALUES ($1, 'Spain', '{ES,PT}')`, [u]);
+    await db.migrateToLatest();
+    const file = readFileSync(new URL('./migrations/0014_trip_countries.sql', import.meta.url).pathname, 'utf8');
+    await q(file);
+    expect(await q('SELECT countries FROM trips')).toEqual([{ countries: ['ES', 'PT'] }]);
+  });
+});

@@ -8,6 +8,7 @@ import { daysBetween } from '@/modules/dates';
 import { mapServerIssues, validateTripForm, isValid, LIMITS } from '../model';
 import type { TripPayload } from '../model';
 import { h } from '../ui/h';
+import { createCountryPicker } from '../ui/countryPicker';
 import { field } from '../ui/fields';
 import type { MountedView, ViewCtx } from './types';
 
@@ -29,22 +30,36 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   const formError = h('p', { class: 'field-error', id: 'metadata-error', hidden: true, attrs: { role: 'alert' } });
   const length = h('p', { class: 'te-length form-hint', id: 'trip-length' });
 
-  const countriesSection = h('div', { class: 'te-countries', hidden: true });
+  // The countries the trip is planned in, chosen here. They scope the destination search (routeView) and are
+  // saved with the trip. Left empty, searches use the countries of the destinations (shown below).
+  const picker = createCountryPicker({
+    label: 'Countries of this trip',
+    hint: 'Optional. Searching for a destination only offers places in these countries. Leave it empty to use the countries of your destinations.',
+    selected: t.countries ?? [],
+    inputId: 'trip-countries',
+    onChange: (codes) => {
+      if (ctx.isNew) return; // sent with the trip when it is created
+      store.patchTrip({ countries: codes });
+      renderDerived();
+    },
+  });
 
-  function renderCountries(): void {
+  const derivedSection = h('div', { class: 'te-countries te-derived-countries', id: 'derived-countries', hidden: true });
+
+  /** Nothing chosen: tell which countries the searches fall back to (the destinations' own). */
+  function renderDerived(): void {
     const countries = Array.from(
       new Set(store.trip.destinations.map((d) => d.country).filter((c): c is string => Boolean(c))),
     );
-    if (countries.length === 0) {
-      countriesSection.hidden = true;
+    if (countries.length === 0 || picker.get().length > 0) {
+      derivedSection.hidden = true;
       return;
     }
-    countriesSection.hidden = false;
-    countriesSection.innerHTML = '';
-    for (const country of countries) {
-      const pill = h('span', { class: 'te-country-pill', text: country });
-      countriesSection.append(pill);
-    }
+    derivedSection.hidden = false;
+    derivedSection.replaceChildren(
+      h('span', { class: 'form-hint', text: 'No country chosen. Searches use the countries of your destinations:' }),
+      ...countries.map((country) => h('span', { class: 'te-country-pill', text: country })),
+    );
   }
 
   const submitLabel = ctx.isNew ? 'Create trip and continue' : 'Continue to destinations';
@@ -54,7 +69,8 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     fName.el,
     h('div', { class: 'form-row' }, fStart.el, fEnd.el),
     length,
-    countriesSection,
+    picker.el,
+    derivedSection,
     h('details', { class: 'te-more' },
       h('summary', { text: 'More options' }),
       fDesc.el,
@@ -138,7 +154,8 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     const v = read();
     submit.disabled = true;
     submit.textContent = 'Creating…';
-    ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover_image_url })
+    const chosen = picker.get();
+    ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover_image_url, ...(chosen.length ? { countries: chosen } : {}) })
       .catch((err: unknown) => {
         const e2 = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
         if (e2?.status === 422 && showServerIssues(e2.issues)) return;
@@ -154,7 +171,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
 
   syncBounds();
   validate();
-  renderCountries();
+  renderDerived();
 
   // Only the owner can open this editor (the API answers 404 for anyone else's trip), so the
   // control needs no extra role check; a trip that does not exist yet has nothing to delete.
@@ -180,7 +197,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     el,
     update(event) {
       if (event.kind === 'structure') {
-        renderCountries();
+        renderDerived();
         return;
       }
       if (event.kind !== 'trip') return;
@@ -189,7 +206,8 @@ export function mountTripView(ctx: ViewCtx): MountedView {
       if (active !== name) name.value = store.trip.name;
       if (active !== start) start.value = store.trip.start_date ?? '';
       if (active !== end) end.value = store.trip.end_date ?? '';
-      renderCountries();
+      if (!active || !picker.el.contains(active)) picker.setSelected(store.trip.countries ?? []);
+      renderDerived();
     },
     destroy() { /* listeners die with the nodes */ },
   };

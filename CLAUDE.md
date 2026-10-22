@@ -36,6 +36,10 @@ All pages load `src/main.ts`. The map is identified by `<div id="map" data-city=
 | `src/main.ts` | App bootstrap — initializes theme, countdown, map, widgets |
 | `src/modules/map.ts` | Leaflet map init for city pages and overview |
 | `src/modules/search.ts` | Global search across all itinerary data |
+| `src/modules/countries.ts`, `src/data/countries.ts` | ISO country list, picker search, trip countries (chosen, else derived from stops) |
+| `src/modules/placeScope.ts` | Place search scope: 400 km radius around the stop, trip-country restriction |
+| `src/modules/mapsLink.ts` | `googleMapsPlaceUrl`: free Google Maps search link by name (no Places API) |
+| `src/modules/suggestions.ts` | Suggestion rules: 3 cards, replace on add, never planned places |
 | `src/modules/theme.ts` | Light/dark mode, system preference detection |
 | `src/modules/widgets.ts` | Weather (Open-Meteo API) and news (Google RSS) widgets |
 | `src/modules/countdown.ts` | Trip countdown on index page |

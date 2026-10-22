@@ -1,7 +1,7 @@
 /**
- * Adversarial: GET /api/suggestions (Wikidata) and GET /api/place-info (Wikipedia) through the
- * real app and real JWT verification; only the network edges are faked. Both proxy a third
- * party for any account, so they must answer to the same gates as the Nominatim proxy.
+ * Adversarial: GET /api/suggestions (Wikidata) through the
+ * real app and real JWT verification; only the network edges are faked. It proxies a third
+ * party for any account, so it must answer to the same gates as the Nominatim proxy.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../../src/index';
@@ -111,34 +111,5 @@ describe('GET /api/suggestions', () => {
     let last = 200;
     for (let i = 0; i <= POLICIES.placeLookupPerUser.limit; i++) last = (await call(`/api/suggestions?lat=${i % 80}&lng=0`)).status;
     expect(last).toBe(429);
-  });
-});
-
-describe('GET /api/place-info', () => {
-  it('needs a token; no upstream call without one', async () => {
-    expect((await call('/api/place-info?name=Kyoto', null)).status).toBe(401);
-    expect(upstream).toHaveLength(0);
-  });
-
-  it.each(['', '?name=', '?name=%20%20', `?name=${'a'.repeat(501)}`])('rejects name %s', async (q) => {
-    expect((await call(`/api/place-info${q}`)).status).toBe(400);
-    expect(upstream).toHaveLength(0);
-  });
-
-  it('returns the first sentence, thumbnail and article; the name is encoded into the upstream path', async () => {
-    const r = await call(`/api/place-info?name=${encodeURIComponent('Kyoto/../x?y#z')}`);
-    expect(r.status).toBe(200);
-    expect(r.body).toEqual({ title: 'Kyoto', description: 'City in Japan.', thumbnail: 'https://upload.wikimedia.org/k.jpg', wikiUrl: 'https://en.wikipedia.org/wiki/Kyoto' });
-    expect(upstream[0]!.url.pathname).toBe('/api/rest_v1/page/summary/Kyoto%2F..%2Fx%3Fy%23z');
-    expect(upstream[0]!.headers.get('User-Agent')).toContain('PruebaMapJapan');
-  });
-
-  it('falls back to a search, and answers null (200) when the upstream has nothing or fails', async () => {
-    reply = (u) => (u.pathname.includes('/page/summary/Tokio') ? new Response('', { status: 404 }) : u.pathname.endsWith('/api.php') ? json({ query: { search: [{ title: 'Tokyo' }] } }) : json({ title: 'Tokyo', extract: 'Capital.' }));
-    expect((await call('/api/place-info?name=Tokio')).body).toMatchObject({ title: 'Tokyo', description: 'Capital.', thumbnail: null, wikiUrl: null });
-    reply = () => new Response('down', { status: 500 });
-    const r = await call('/api/place-info?name=Nowhere');
-    expect(r.status).toBe(200);
-    expect(r.body).toBeNull();
   });
 });

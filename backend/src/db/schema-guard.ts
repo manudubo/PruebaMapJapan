@@ -26,6 +26,7 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'column email_otp_codes.purpose', // 0011
   'function otp_issue(purpose)', // 0011 — 6th arg: the OTP purpose
   'column users.tokens_valid_after', // 0013 — security epoch read on every authenticated request
+  'column trips.countries', // 0014 — chosen trip countries, selected and returned with every trip
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -43,6 +44,7 @@ interface CatalogRow extends Record<string, unknown> {
   otp_purpose: boolean;
   otp_issue_purpose: boolean;
   tokens_valid_after: boolean;
+  trip_countries: boolean;
 }
 
 /** One round-trip; returns the names of required objects that are absent. */
@@ -71,7 +73,10 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
       to_regprocedure('otp_issue(integer, text, integer, integer, integer, text)') IS NOT NULL AS otp_issue_purpose,
       EXISTS (SELECT 1 FROM pg_attribute a
                WHERE a.attrelid = to_regclass('users') AND a.attname = 'tokens_valid_after'
-                 AND NOT a.attisdropped) AS tokens_valid_after`);
+                 AND NOT a.attisdropped) AS tokens_valid_after,
+      EXISTS (SELECT 1 FROM pg_attribute a
+               WHERE a.attrelid = to_regclass('trips') AND a.attname = 'countries'
+                 AND NOT a.attisdropped) AS trip_countries`);
   const row = rows[0];
   if (!row) throw new Error('schema guard: catalog query returned no row');
   const present = [
@@ -84,6 +89,7 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.otp_purpose,
     row.otp_issue_purpose,
     row.tokens_valid_after,
+    row.trip_countries,
   ];
   return REQUIRED_SCHEMA_OBJECTS.filter((_, i) => present[i] !== true);
 }

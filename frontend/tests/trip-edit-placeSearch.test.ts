@@ -162,3 +162,45 @@ describe('PlaceSearch', () => {
     expect(s.current.status).toBe('idle');
   });
 });
+
+describe('PlaceSearch scope', () => {
+  it('carries the notice of a scoped answer into the results and empty states', async () => {
+    const search = vi.fn(async () => ({ results: [hit('Toledo')], notice: 'Only places within 400 km of Madrid are shown' }));
+    const s = new PlaceSearch({ search, mode: 'proxy' });
+    await s.submit('Toledo');
+    expect(s.current).toMatchObject({ status: 'results', notice: 'Only places within 400 km of Madrid are shown' });
+    const none = new PlaceSearch({ search: async () => ({ results: [], notice: 'Only searching in Spain' }), mode: 'proxy' });
+    await none.submit('zzz');
+    expect(none.current).toEqual({ status: 'empty', query: 'zzz', notice: 'Only searching in Spain' });
+  });
+
+  it('plain arrays still work and carry no notice', async () => {
+    const s = new PlaceSearch({ search: async () => [hit('Kyoto')], mode: 'proxy' });
+    await s.submit('Kyoto');
+    expect('notice' in s.current).toBe(false);
+  });
+
+  it('serves a cached answer with its notice', async () => {
+    const search = vi.fn(async () => ({ results: [hit('Toledo')], notice: 'n' }));
+    const s = new PlaceSearch({ search, mode: 'proxy' });
+    await s.submit('Toledo');
+    s.input('toledo');
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(s.current).toMatchObject({ status: 'results', notice: 'n' });
+  });
+
+  it('caches per scope: a changed scope (other countries, other city) searches again', async () => {
+    const search = vi.fn(async (q: string) => [hit(q)]);
+    let scope = 'ES';
+    const s = new PlaceSearch({ search, mode: 'proxy', scopeKey: () => scope });
+    await s.submit('Retiro');
+    await s.submit('Retiro');
+    expect(search).toHaveBeenCalledTimes(1);
+    scope = 'PT';
+    await s.submit('Retiro');
+    expect(search).toHaveBeenCalledTimes(2);
+    scope = 'ES';
+    await s.submit('Retiro'); // the first answer is still cached
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+});

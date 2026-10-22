@@ -74,6 +74,8 @@ export const trips = pgTable(
     end_date: date('end_date'),
     cover_image_url: text('cover_image_url'),
     is_public: boolean('is_public').notNull().default(false),
+    // ISO 3166-1 alpha-2 codes chosen by the owner (0014); empty = derive from the destinations.
+    countries: text('countries').array().notNull().default(sql`'{}'::text[]`),
     public_slug: uuid('public_slug').$defaultFn(() => crypto.randomUUID()),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

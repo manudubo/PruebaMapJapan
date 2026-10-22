@@ -159,6 +159,11 @@ export interface ApiTrip {
   start_date: string | null;
   end_date: string | null;
   cover_image_url: string | null;
+  /**
+   * ISO 3166-1 alpha-2 codes the owner chose for the trip (migration 0014). Missing on older backends
+   * and empty on trips that never chose: readers then fall back to the countries of the destinations.
+   */
+  countries?: string[];
   is_public: boolean;
   public_slug: string | null;
   destinations: ApiDestination[];

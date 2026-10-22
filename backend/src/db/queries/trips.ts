@@ -16,6 +16,8 @@ export type CreateTripData = {
   end_date?: string | null;
   cover_image_url?: string | null;
   is_public?: boolean;
+  /** ISO alpha-2 codes, already validated and upper-cased by the route's schema. */
+  countries?: string[];
 };
 
 export type UpdateTripData = Partial<CreateTripData>;
@@ -161,6 +163,7 @@ export async function createTrip(
       end_date: data.end_date ?? null,
       cover_image_url: data.cover_image_url ?? null,
       is_public: data.is_public ?? false,
+      countries: data.countries ?? [],
     })
     .returning();
 

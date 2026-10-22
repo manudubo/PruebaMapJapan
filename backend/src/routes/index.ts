@@ -9,7 +9,6 @@ import recoveryRoute from './recovery';
 import passwordChangeRoute from './password-change';
 import geocodeRoute from './geocode';
 import suggestionsRoute from './suggestions';
-import placeInfoRoute from './place-info';
 
 /**
  * Aggregates all API routes and mounts them under their respective prefixes.
@@ -38,8 +37,5 @@ routes.route('/geocode', geocodeRoute);
 
 // F5: Wikidata-backed tourist attraction suggestions near a coordinate.
 routes.route('/suggestions', suggestionsRoute);
-
-// F6: Wikipedia summary for a named place.
-routes.route('/place-info', placeInfoRoute);
 
 export default routes;

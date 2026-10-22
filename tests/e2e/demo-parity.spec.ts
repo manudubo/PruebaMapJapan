@@ -6,12 +6,13 @@ import { saved } from './fixtures/editorHelpers';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { stubMapThirdParty, TILE_ROUTE } from './fixtures/mockThirdParty';
 import { pixelDiff } from './fixtures/pixelDiff';
+import { googleMapsPlaceUrl } from '../../frontend/src/modules/mapsLink';
 import {
   GeocoderMock, TRIP_NAME, addDestinationInEditor, buildCityInEditor, demoCities, seedCityInStore, tripEnd, tripStart,
   type DemoCity,
 } from './fixtures/demoTrip';
 import {
-  applyGaps, citySnapshot, diffDeep, normalizeCityPair, overviewSnapshot, pointOf, userTimes,
+  applyGaps, citySnapshot, diffDeep, normalizeCityPair, overviewSnapshot, userTimes,
   type CitySnapshot, type ExpectedGap, type OverviewSnapshot,
 } from './fixtures/tripSnapshot';
 
@@ -231,7 +232,7 @@ test.describe.serial('Demo parity: the demo itinerary, rebuilt in the editor, is
       }
       expect(times).toEqual(expectedTimes);
 
-      // "View on Maps" opens the demo's link or the activity's own pin; Directions are identical
+      // "View on Maps" opens the demo's link or the place by name; Directions are identical
       Object.entries(c.data.days).forEach(([date, day], di) => {
         day.activities.forEach((a, i) => {
           const du = userSnap.days[di]!.items[i]!;
@@ -239,11 +240,9 @@ test.describe.serial('Demo parity: the demo itinerary, rebuilt in the editor, is
           const demoMaps = demoSnap.days[di]!.items[i]!.links.maps;
           const href = du.links.maps;
           expect(href, `${date} ${a.name} has a Maps link`).not.toBeNull();
+          // A place added in the editor stores a Google Maps search for "name, city" (opens the PLACE, no Places API).
           if (href !== demoMaps) {
-            const p = pointOf(href);
-            expect(p, `${date} ${a.name}: link ${href} points at the pin`).not.toBeNull();
-            expect(p![0]).toBeCloseTo(a.coords![0], 5);
-            expect(p![1]).toBeCloseTo(a.coords![1], 5);
+            expect(href, `${date} ${a.name}: opens the place by name`).toBe(googleMapsPlaceUrl({ name: a.name, city: c.data.name, lat: a.coords![0], lng: a.coords![1] }));
           }
         });
       });
