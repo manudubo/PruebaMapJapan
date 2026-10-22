@@ -54,6 +54,22 @@ issuer="$(curl -s --max-time 15 "$KC_PUBLIC_URL/realms/$KEYCLOAK_REALM/.well-kno
 [ "$issuer" = "$KC_PUBLIC_URL/realms/$KEYCLOAK_REALM" ] && ok "issuer: $issuer" || bad "issuer: '${issuer:-unreachable}' (expected $KC_PUBLIC_URL/realms/$KEYCLOAK_REALM)"
 say "  (from outside, check with your phone on mobile data, or an uptime monitor on $API_PUBLIC_URL/health/ready)"
 
+step "Frontend (FRONTEND_MODE=$FRONTEND_MODE)"
+if [ "$FRONTEND_MODE" = selfhost ]; then
+  # Through the local proxy (this server's own container), then the public URL (Funnel).
+  code="$(proxy_status "$PUBLIC_HOST" /index.html)"
+  [ "$code" = 200 ] && ok "proxy serves /index.html: 200" || bad "proxy /index.html: $code (the proxy image must carry the build: ./scripts/deploy.sh)"
+  code="$(proxy_status "$PUBLIC_HOST" /trip-edit.html)"
+  [ "$code" = 200 ] && ok "proxy serves /trip-edit.html: 200" || bad "proxy /trip-edit.html: $code"
+  hdrs="$(curl -sI --max-time 15 "https://$PUBLIC_HOST/index.html" 2>/dev/null | tr -d '\r' || true)"
+  case "$hdrs" in HTTP/*" 200"*) ok "https://$PUBLIC_HOST/index.html: 200" ;; *) bad "https://$PUBLIC_HOST/index.html did not answer 200 from this server (Funnel? ./scripts/funnel.sh enable)" ;; esac
+  printf '%s\n' "$hdrs" | grep -qi '^x-content-type-options: nosniff' && ok "nosniff header present" || bad "X-Content-Type-Options: nosniff missing on the home page"
+  printf '%s\n' "$hdrs" | grep -qi '^content-security-policy:.*frame-ancestors' && ok "CSP header with frame-ancestors present" || bad "CSP header (frame-ancestors) missing on the home page"
+  [ -z "${FRONTEND_PAGES_URL:-}" ] || say "  the old Pages site stays registered in Keycloak and CORS (FRONTEND_PAGES_ALSO=true): $FRONTEND_PAGES_URL"
+else
+  say "  GitHub Pages serves the site: $FRONTEND_ORIGIN$FRONTEND_BASE_PATH/ (to host it on this server: docs/SELF-HOSTING.md 'Hosting the frontend on this server')"
+fi
+
 step "E-mail (one sender for Keycloak and the backend)"
 mail_status_report
 

@@ -1,0 +1,6 @@
+# FRONTEND_MODE=pages (default): the frontend lives on GitHub Pages, so on this proxy everything
+# that is not /api or /auth answers 404. Imported by single-host.Caddyfile, which picks this file
+# or frontend-selfhost.caddy by FRONTEND_MODE (the proxy container gets it from compose).
+(site_fallback) {
+	import not_found
+}

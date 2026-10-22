@@ -9,7 +9,8 @@
 #   ./scripts/deploy.sh --no-smoke  # do not run ./scripts/smoke.sh at the end
 #
 # Steps: config + port checks -> build -> postgres -> db:preflight ->
-#        db:migrate -> start everything -> wait for /api/health/ready -> smoke test
+#        db:migrate -> start everything -> wait for /api/health/ready (and, with
+#        FRONTEND_MODE=selfhost, for the frontend the proxy serves) -> smoke test
 #
 # The final smoke test only warns when it fails (the first deployment needs
 # keycloak-apply.sh and funnel.sh afterwards); update.sh makes it fatal.
@@ -26,7 +27,7 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY_RUN=1; shift ;;
     --no-build) BUILD=0; shift ;;
     --no-smoke) SMOKE=0; shift ;;
-    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
 done
@@ -48,6 +49,11 @@ docker compose version >/dev/null 2>&1 || die "The docker compose plugin is miss
 ok "HOST_MODE=$HOST_MODE INGRESS=$INGRESS"
 ok "API:      $API_PUBLIC_URL"
 ok "Keycloak: $KC_PUBLIC_URL"
+if [ "$FRONTEND_MODE" = selfhost ]; then
+  ok "Frontend: served here, https://$PUBLIC_HOST/ (FRONTEND_MODE=selfhost; same origin as API and Keycloak)"
+else
+  ok "Frontend: GitHub Pages ($FRONTEND_ORIGIN${FRONTEND_BASE_PATH}/), FRONTEND_MODE=pages"
+fi
 
 conflicts="$(foreign_name_conflicts)"
 [ -z "$conflicts" ] || die "Containers with our names belong to another project: $conflicts. Set COMPOSE_PROJECT_NAME in .env to something else."
@@ -56,7 +62,11 @@ ok "Ports free: $(planned_host_ports | tr '\n' ' ')(all on 127.0.0.1 unless INGR
 
 if [ "$BUILD" = 1 ]; then
   step "Building images (first time: several minutes)"
-  run compose build backend keycloak migrate
+  images=(backend keycloak migrate)
+  # FRONTEND_MODE=selfhost: the frontend is built into the proxy image (Vite, base /, /api and /auth
+  # relative); an unchanged frontend is a cache hit and the proxy container is not recreated.
+  [ "$FRONTEND_MODE" != selfhost ] || images+=(proxy)
+  run compose build "${images[@]}"
 fi
 
 step "Starting Postgres"
@@ -103,6 +113,14 @@ case "$COMPOSE_PROFILES" in
       die "Backend is ready but the proxy on $(local_proxy_url) does not answer. Logs: ./scripts/compose.sh logs --tail=50 proxy"
     fi ;;
 esac
+if [ "$FRONTEND_MODE" = selfhost ]; then
+  # The proxy answers /api, so check its last handle too: the build is in the image and served.
+  if wait_for_ready "$PUBLIC_HOST" /index.html 60 && [ "$(proxy_status "$PUBLIC_HOST" /trip-edit.html)" = 200 ]; then
+    ok "Frontend served by the proxy: /index.html and /trip-edit.html -> 200"
+  else
+    die "The proxy does not serve the frontend (/index.html, /trip-edit.html). Is the proxy image the one with the build? ./scripts/compose.sh ps; ./scripts/compose.sh logs --tail=50 proxy"
+  fi
+fi
 
 if [ "$SMOKE" = 1 ]; then
   step "Smoke test of the live site"

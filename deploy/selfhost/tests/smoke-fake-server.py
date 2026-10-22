@@ -7,7 +7,13 @@ public API, Keycloak and the GitHub Pages frontend. Never touches the network.
 Healthy by default. FLAGS_FILE (read on every request) holds one flag per line to
 break one thing at a time: missing_page=<page>, wildcard, issuer_mismatch,
 admin_open, protected_open, no_csp, csp_inline, no_api_hsts, no_pages_hsts, cors_wildcard,
-ready_503, no_spanish, reg_open, no_token_cors, logout_noop.
+ready_503, no_spanish, reg_open, no_token_cors, logout_noop, no_nosniff.
+
+FAKE_SELFHOST=1 plays the kit's own frontend (FRONTEND_MODE=selfhost): the pages are served at the
+root of the same origin as /api and /auth, with the proxy's cache and security headers. Extra
+flags then: no_immutable, no_frame_ancestors, spa_fallback, sw_cached, missing_extra,
+no_extra_cors. FAKE_EXTRA_URLS (space separated, "https://host/path/") are the other frontends
+registered in the realm and allowed by CORS (the old Pages site).
 Login: user smoke@example.test, password Sup3r-S3cret-PW. Writes its port to PORT_FILE.
 """
 import base64, hashlib, html, json, os, re, sys, threading
@@ -19,7 +25,9 @@ REALM = "japan-trip"
 USER, PASSWORD = "smoke@example.test", "Sup3r-S3cret-PW"
 KEYCLOAK_TS = os.environ.get("FAKE_KEYCLOAK_TS", os.path.join(REPO, "frontend/src/auth/keycloak.ts"))
 MSG = os.path.join(REPO, "keycloak/themes/japan-trip/login/messages")
-BASE_PATH = "/PruebaMapJapan"
+SELFHOST = os.environ.get("FAKE_SELFHOST") == "1"
+EXTRA_URLS = os.environ.get("FAKE_EXTRA_URLS", "").split()
+BASE_PATH = "" if SELFHOST else "/PruebaMapJapan"
 STATE = {"challenge": "", "state": "", "redirect": "", "codes": {}, "refresh": {}, "revoked": set(), "access": set(), "n": 0}
 LOCK = threading.Lock()
 
@@ -80,7 +88,7 @@ class H(BaseHTTPRequestHandler):
         o = self.headers.get("Origin")
         if "cors_wildcard" in f:
             h["Access-Control-Allow-Origin"] = "*"
-        elif o and o == self.origin():
+        elif o and (o == self.origin() or (o in {re.match(r"https://[^/]+", u).group(0) for u in EXTRA_URLS} and "no_extra_cors" not in f)):
             h["Access-Control-Allow-Origin"] = o
         return h
 
@@ -102,7 +110,7 @@ class H(BaseHTTPRequestHandler):
         if path.startswith("/auth/"):
             return self.kc(method, path[5:], q, f)
         if path.startswith(BASE_PATH + "/"):
-            return self.pages(path[len(BASE_PATH) + 1:], f)
+            return self.pages(path[len(BASE_PATH) + 1:] or "index.html", f)
         self.send(404, "Not found", "text/plain")
 
     def api(self, method, path, f):
@@ -170,6 +178,8 @@ class H(BaseHTTPRequestHandler):
     def authorize(self, q, f):
         ru = q.get("redirect_uri", "")
         ok = ru in {f"{self.origin()}{BASE_PATH}/{p}" for p in pages() if f"missing_page={p}" not in f}
+        if "missing_extra" not in f:
+            ok = ok or ru in {u + p for u in EXTRA_URLS for p in pages()}
         if "wildcard" in f and ru.startswith(self.origin()) or "wildcard" in f and ru.startswith("https://evil.example"):
             ok = True
         if q.get("client_id") != "japan-trip-frontend" or q.get("code_challenge_method") != "S256" or not q.get("state"):
@@ -224,7 +234,10 @@ class H(BaseHTTPRequestHandler):
         h = {}
         if "no_pages_hsts" not in f:
             h["Strict-Transport-Security"] = "max-age=31556952"
-        h["X-Content-Type-Options"] = "nosniff"
+        if "no_nosniff" not in f:
+            h["X-Content-Type-Options"] = "nosniff"
+        if SELFHOST:
+            return self.selfhost_page(page, f, h)
         if page not in pages() and page != "index.html":
             return self.send(404, "Not found", "text/html", h)
         csp = "default-src 'none'; script-src 'self' 'sha256-abc'; style-src 'self'"
@@ -232,6 +245,27 @@ class H(BaseHTTPRequestHandler):
             csp = "default-src 'none'; script-src 'self' 'unsafe-inline'"
         meta = "" if "no_csp" in f else f'<meta http-equiv="Content-Security-Policy" content="{html.escape(csp)}">'
         self.send(200, f"<!doctype html><html><head>{meta}<title>{page}</title></head><body></body></html>", "text/html", h)
+
+    def selfhost_page(self, page, f, h):
+        """The kit's proxy: html and sw/manifest revalidated, hashed assets immutable, no SPA fallback."""
+        if page == "assets/index-abc123.js":
+            h["Cache-Control"] = "no-cache" if "no_immutable" in f else "public, max-age=31536000, immutable"
+            return self.send(200, "export const x = 1;", "text/javascript; charset=utf-8", h)
+        if page in ("sw.js", "manifest.json"):
+            h["Cache-Control"] = "public, max-age=86400" if "sw_cached" in f else "no-cache"
+            return self.send(200, "{}" if page.endswith("json") else "//sw", "application/json" if page.endswith("json") else "text/javascript", h)
+        if page not in pages() and page != "index.html" and page != "silent-check-sso.html":
+            if "spa_fallback" not in f:
+                return self.send(404, "Not found", "text/plain", h)
+            page = "index.html"
+        h["Cache-Control"] = "no-cache"
+        if "no_frame_ancestors" not in f:
+            h["Content-Security-Policy"] = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        csp = "default-src 'none'; script-src 'self' 'sha256-abc'; style-src 'self'"
+        if "csp_inline" in f:
+            csp = "default-src 'none'; script-src 'self' 'unsafe-inline'"
+        meta = "" if "no_csp" in f else f'<meta http-equiv="Content-Security-Policy" content="{html.escape(csp)}">'
+        self.send(200, f'<!doctype html><html><head>{meta}<title>{page}</title><script type="module" crossorigin src="/assets/index-abc123.js"></script></head><body></body></html>', "text/html", h)
 
 
 srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
