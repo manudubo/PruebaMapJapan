@@ -4,3 +4,4 @@
 !.env.example
 backups/
 state/
+caddy/generated/

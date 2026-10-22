@@ -67,6 +67,7 @@ load_config() {
   load_env_file "$ENV_FILE"
   derive_config
   resolve_mail_sender
+  render_kc_admin_gate
 }
 
 check_env_permissions() {
@@ -209,6 +210,114 @@ derive_config() {
   # Passkeys (WebAuthn) are bound to the host the Keycloak login page runs on.
   export PASSKEY_RP_ID="${PASSKEY_RP_ID:-$AUTH_HOST}"
   export ALLOWED_ORIGINS="${ALLOWED_ORIGINS:-$FRONTEND_ORIGIN}"
+  derive_kc_admin_access
+}
+
+# One Tailscale login (you@example.com, you@github): conservative on purpose, it is
+# written into a Caddyfile and sent as an HTTP header value.
+valid_ts_login() { [[ "$1" =~ ^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,128}$ ]]; }
+
+# OWNER-ADMIN-02: tailnet access to the Keycloak admin console, ON by default and fail-safe.
+# KC_ADMIN_VIA_TAILSCALE unset or empty = true; false switches it off. Sets KC_ADMIN_GATE_STATE:
+#   on           true + valid KC_ADMIN_TAILSCALE_LOGIN: the generated Caddy gate serves the console to those logins
+#   off          KC_ADMIN_VIA_TAILSCALE=false
+#   no-login     true but no login: console closed for everyone (the historic 404s), no matcher generated
+#   unsupported  true but this host mode is not single-host/funnel (no Tailscale serve headers): off
+#   bad-value / bad-login  a typo: callers decide (derive_config dies, smoke.sh reports a FAIL)
+# Arguments: HOST_MODE and INGRESS ("" = unknown, assumed supported: smoke.sh --public-only on a laptop).
+# The logins end up inside a Caddyfile, so only a conservative character set is accepted (no
+# whitespace, quotes, braces, '#', '*', backslash or '$'). KC_ADMIN_GATE_MSG explains bad-*.
+# Does not modify KC_ADMIN_VIA_TAILSCALE / KC_ADMIN_TAILSCALE_LOGIN (child scripts recompute).
+resolve_kc_admin_gate() {
+  local host_mode="${1:-}" ingress="${2:-}" via="${KC_ADMIN_VIA_TAILSCALE:-}" logins="${KC_ADMIN_TAILSCALE_LOGIN:-}" item
+  [ -n "$via" ] || via=true
+  KC_ADMIN_GATE_MSG=""
+  case "$via" in
+    false) KC_ADMIN_GATE_STATE=off; return 0 ;;
+    true) ;;
+    *) KC_ADMIN_GATE_STATE=bad-value; KC_ADMIN_GATE_MSG="KC_ADMIN_VIA_TAILSCALE must be true or false (got '$via')."; return 0 ;;
+  esac
+  if { [ -n "$host_mode" ] && [ "$host_mode" != single-host ]; } || { [ -n "$ingress" ] && [ "$ingress" != funnel ]; }; then
+    KC_ADMIN_GATE_STATE=unsupported; return 0
+  fi
+  if [ -z "$logins" ]; then KC_ADMIN_GATE_STATE=no-login; return 0; fi
+  if [[ "$logins" == *,,* || "$logins" == ,* || "$logins" == *, ]]; then
+    KC_ADMIN_GATE_STATE=bad-login; KC_ADMIN_GATE_MSG="KC_ADMIN_TAILSCALE_LOGIN has an empty entry (stray comma)."; return 0
+  fi
+  while IFS= read -r item; do
+    if ! valid_ts_login "$item"; then
+      KC_ADMIN_GATE_STATE=bad-login
+      KC_ADMIN_GATE_MSG="KC_ADMIN_TAILSCALE_LOGIN entry '$item' is not a Tailscale login (letters, digits . _ + - then @ then a domain; entries separated by single commas, no spaces, quotes or other characters)."
+      return 0
+    fi
+  done < <(printf '%s\n' "${logins//,/$'\n'}")
+  KC_ADMIN_GATE_STATE=on
+}
+
+# The [WARN] lines deploy.sh, status.sh and smoke.sh print for the states that need attention.
+# Needs KC_ADMIN_GATE_STATE (resolve_kc_admin_gate / load_config). Prints nothing for on and off.
+kc_admin_gate_warnings() {
+  case "${KC_ADMIN_GATE_STATE:-}" in
+    no-login)
+      warn "Admin console from the tailnet is ON by default but KC_ADMIN_TAILSCALE_LOGIN is empty: the console stays CLOSED for everyone (404, as before). Set your Tailscale login in .env and run ./scripts/deploy.sh --no-build to use it, or set KC_ADMIN_VIA_TAILSCALE=false to silence this." ;;
+    unsupported)
+      warn "Admin console from the tailnet is ON by default but needs HOST_MODE=single-host with INGRESS=funnel (Tailscale serve identity headers): it is OFF here and the console stays closed (404). KC_ADMIN_VIA_TAILSCALE=false silences this." ;;
+  esac
+}
+
+derive_kc_admin_access() {
+  resolve_kc_admin_gate "$HOST_MODE" "$INGRESS"
+  case "$KC_ADMIN_GATE_STATE" in
+    bad-value|bad-login) die "$KC_ADMIN_GATE_MSG" ;;
+    off) [ -z "${KC_ADMIN_TAILSCALE_LOGIN:-}" ] || warn "KC_ADMIN_TAILSCALE_LOGIN is set but KC_ADMIN_VIA_TAILSCALE=false: the admin console stays closed." ;;
+  esac
+  export KC_ADMIN_GATE_STATE
+  # hostname-admin is the public URL only while the gate is on (one origin for page, login and
+  # 3p-cookies iframe); every other state keeps the historic loopback URL.
+  if [ "$KC_ADMIN_GATE_STATE" = on ]; then
+    export KC_HOSTNAME_ADMIN_URL="$KC_PUBLIC_URL"
+  else
+    export KC_HOSTNAME_ADMIN_URL="http://localhost:${KC_ADMIN_PORT}/auth"
+  fi
+}
+
+# Where the Caddy fragment generated from the settings above lives (mounted into the
+# proxy container by docker-compose.prod.yml; git-ignored). Tests override the dir.
+kc_admin_gate_file() { printf '%s' "${KC_ADMIN_GATE_DIR:-$SELFHOST_DIR/caddy/generated}/kc-admin.caddy"; }
+
+# The fragment snippets.caddy imports inside keycloak_routes, BEFORE the @kc_admin 404.
+# OFF: a comment only (the 404 stays). ON: the same paths, answered by Keycloak only when
+# the request carries Tailscale-User-Login equal to one of the owner logins (Caddy's
+# header matcher: exact, case-sensitive, values OR-ed; '*' cannot occur, it is refused).
+kc_admin_gate_content() {
+  if [ "${KC_ADMIN_GATE_STATE:-off}" != on ]; then
+    printf '# admin gate %s: /auth/admin* and /auth/realms/master* stay 404 for everyone (generated by scripts/lib/common.sh)' "${KC_ADMIN_GATE_STATE:-off}"
+    return
+  fi
+  # One matcher + handle per login (Caddy's header matcher takes one value per line).
+  local login n=0
+  printf '%s\n' '# KC_ADMIN_VIA_TAILSCALE=true (generated by scripts/lib/common.sh; do not edit)'
+  while IFS= read -r login; do
+    n=$((n + 1))
+    printf '@kc_admin_tailnet_%s {\n\tpath /auth/admin /auth/admin/* /auth/realms/master /auth/realms/master/*\n\theader Tailscale-User-Login %s\n}\n' "$n" "$login"
+    # shellcheck disable=SC2016  # {$PUBLIC_HOST} is Caddy placeholder text, not shell
+    printf 'handle @kc_admin_tailnet_%s {\n\timport keycloak_proxy {$PUBLIC_HOST}\n}\n' "$n"
+  done < <(printf '%s\n' "${KC_ADMIN_TAILSCALE_LOGIN//,/$'\n'}")
+}
+
+# Write the fragment (only when it changed) and export KC_ADMIN_GATE_HASH: it goes into
+# the proxy container's environment, so a changed gate RECREATES the container (Caddy
+# reads its snippets only at start; a bind-mount change alone would not be noticed).
+render_kc_admin_gate() {
+  local file content
+  file="$(kc_admin_gate_file)"
+  content="$(kc_admin_gate_content)"
+  mkdir -p "$(dirname "$file")" 2>/dev/null || die "cannot create $(dirname "$file")"
+  if [ ! -f "$file" ] || [ "$(cat "$file")" != "$content" ]; then
+    printf '%s\n' "$content" > "$file" || die "cannot write $file"
+  fi
+  KC_ADMIN_GATE_HASH="$(printf '%s' "$content" | sha256sum | cut -c1-16)"
+  export KC_ADMIN_GATE_HASH
 }
 
 # Fail when required secrets are missing or still placeholders.

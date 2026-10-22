@@ -1,0 +1,44 @@
+# Installed by deploy/selfhost/runner/install.sh (placeholders filled in).
+# Runs the GitHub Actions runner as an unprivileged user with its own rootless Docker daemon.
+[Unit]
+Description=TravelMap CI runner (GitHub Actions, self-hosted)
+After=network-online.target user@@UID@.service
+Wants=network-online.target user@@UID@.service
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@RUNNER_DIR@
+# Rootless Docker (the user's own daemon, no access to the host's docker.sock).
+Environment=DOCKER_HOST=unix:///run/user/@UID@/docker.sock
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+Environment=NO_COLOR=1
+# Playwright has no builds for this Ubuntu release: use the previous LTS ones (empty value = off).
+Environment=PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=@PW_PLATFORM@
+# WebKit's ICU 74 / libxml2.so.2 from Ubuntu 24.04 (webkit-compat-libs.sh); other sonames, so no clash.
+Environment=LD_LIBRARY_PATH=@COMPAT_LIBS@
+# Every start begins with an empty workspace: no files from a previous job.
+ExecStartPre=/bin/sh -c 'rm -rf @RUNNER_DIR@/_work/* @RUNNER_DIR@/_diag/*'
+ExecStart=@RUNNER_DIR@/run.sh
+Restart=on-failure
+RestartSec=10
+# control-group: a stop/restart must end the whole runner tree. With the old process kill mode the Listener kept
+# running with the previous unit's restrictions and went on taking jobs after every restart.
+KillMode=control-group
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+
+# Hardening. NoNewPrivileges is safe: rootless Docker runs as its own user service.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+# No RestrictSUIDSGID: on legion-server (systemd 259, kernel 7.0) its seccomp filter made tar and mkdir
+# fail with ENOSYS during checkout (bisected with systemd-run, one property at a time).
+# The production stack is kept out of reach by file permissions (the installer verifies the runner
+# user cannot read .env). Do NOT add an InaccessiblePaths directive: on legion-server (systemd 259, kernel 7.0)
+# it made every file creation in _work fail with ENOSYS, so no job could even check out.
+
+[Install]
+WantedBy=multi-user.target

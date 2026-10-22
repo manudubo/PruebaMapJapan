@@ -1,5 +1,7 @@
 # Roadmap: TravelMap
 
+> **Resuming from any session? Start with [`NEXT-STEPS.md`](NEXT-STEPS.md)**: current status, order of work, owner decisions and working lessons.
+
 ## Milestones
 
 - ✅ **v2.0 Auth Infrastructure & Hardening** — Phases 1–9 (shipped 2026-05-28)
@@ -131,6 +133,7 @@ Items reported by the owner on 2026-10-16. Not yet scheduled into phases. Groupe
 #### Exploratory / research
 - [ ] **E1 — Leaflet attribution**: OSM ODbL requires visible credit; attribution cannot be removed. Options: restyle it to blend with the UI (`attributionControl` CSS), or accept it as-is. Low priority.
 - [ ] **E2 — Google Maps evaluation**: free tier $200/month credit (~28k map loads); benefits include Places API, better tiles. Recommendation: implement F5/F6 with open sources first; revisit if data quality is insufficient.
+- [ ] **E3 — Evaluate Qwik (https://qwik.dev/) for the frontend** (owner request, 2026-10-22): analyse whether and how to adopt it. Questions to answer before any code: (1) does resumability (no hydration, lazy-loaded by interaction) fix the per-navigation session cost better than the planned mountable views / same-origin hosting (see `docs/design/SESSION-ARCHITECTURE-DECISION.md`, options A2, B, C)? (2) Qwik City routing and `keycloak-js` token handling: tokens in memory across navigations, silent check-sso, the auth-callback URLs; (3) can the current look stay pixel-identical (`main.css`, square corners, no emojis, tests `ui-square-corners` / `ui-no-emoji`), and Leaflet (client-only, `useVisibleTask$`) plus the Web Components (`Navbar`, `SearchBar`); (4) cost of porting 9 city pages, the editor and the dashboard against the 2.7k frontend tests and the Playwright specs (they navigate by URL); (5) PWA/service worker, GitHub Pages vs same-origin hosting on the server (static export vs a Node/edge adapter), CSP without `unsafe-inline`; (6) bundle size, build time, Node 22 and Vite compatibility, and maintenance risk. Deliverable: a short decision doc with a spike (one city page + login) and a go/no-go; no migration without the owner's OK.
 
 Dependencies: UX-TRIP-01 and UX-TRIP-02 share the trip data adapters (API shape to editor/view model); UX-SEARCH-01 depends on the API client; UX-KC-01..03 touch the Keycloak theme and Terraform/deploy config only; UX-NAV-01 is independent.
 

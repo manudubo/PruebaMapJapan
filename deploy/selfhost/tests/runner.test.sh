@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Tests for deploy/selfhost/runner/{install,uninstall}.sh: input validation, checksum
+# verification, token hygiene, unit hardening. Dry-run and sourced functions only: no root,
+# no systemd, no network.
+#
+#   bash deploy/selfhost/tests/runner.test.sh
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+DIR="$HERE/../runner"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+export NO_COLOR=1
+# Hermetic: a user that exists on no host. With the default gh-runner, a machine that already runs the
+# runner (the self-hosted CI itself) takes the "already installed" branch and skips what is asserted below.
+export RUNNER_USER=kit-test-user
+pass=0; failn=0
+t_ok() { printf 'ok   %s\n' "$1"; pass=$((pass + 1)); }
+t_fail() { printf 'FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '     %s\n' "$2"; failn=$((failn + 1)); }
+expect_eq() { if [ "$2" = "$3" ]; then t_ok "$1"; else t_fail "$1" "expected '$2', got '$3'"; fi; }
+expect_has() { case "$3" in *"$2"*) t_ok "$1" ;; *) t_fail "$1" "missing '$2' in: $3" ;; esac; }
+expect_not_has() { case "$3" in *"$2"*) t_fail "$1" "unexpected '$2' in: $3" ;; *) t_ok "$1" ;; esac; }
+
+SECRET='AABBCC-registration-token-DO-NOT-PRINT'
+
+# --- dry run: prints the plan, never the token, exits 0 without root ----------
+out="$(DRY_RUN=1 RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "install dry-run exits 0" 0 "$rc"
+expect_not_has "install dry-run never prints the token" "$SECRET" "$out"
+expect_has "dry-run registers on the repository only" "--url https://github.com/manudubo/PruebaMapJapan" "$out"
+expect_has "dry-run pins the checksum-verified download" "actions-runner-linux-x64-" "$out"
+expect_has "dry-run enables lingering for rootless docker" "loginctl enable-linger kit-test-user" "$out"
+expect_not_has "dry-run unit does not use InaccessiblePaths (ENOSYS on file creation, measured on the server)" "InaccessiblePaths=" "$out"
+expect_not_has "dry-run unit does not set RestrictSUIDSGID (ENOSYS on file creation, bisected on the server)" "RestrictSUIDSGID=" "$out"
+expect_has "dry-run unit kills the whole runner tree on stop" "KillMode=control-group" "$out"
+expect_not_has "dry-run unit must not leave the listener behind (KillMode=process)" "KillMode=process" "$out"
+expect_has "dry-run unit maps Playwright to the previous LTS builds" "PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64" "$out"
+expect_has "dry-run installs browser libs through the renamed-package resolver" "playwright-deps.sh" "$out"
+expect_has "dry-run unit sets NoNewPrivileges" "NoNewPrivileges=yes" "$out"
+expect_has "dry-run unit points at the user's own docker socket" "DOCKER_HOST=unix:///run/user/" "$out"
+expect_not_has "dry-run never uses the host docker socket" "/var/run/docker.sock" "$(sed -n '/\[Service\]/,$p' <<< "$out")"
+
+out="$(DRY_RUN=1 RUNNER_EPHEMERAL=1 RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"
+expect_has "ephemeral flag is passed to the runner" "--ephemeral" "$out"
+
+# --- input validation ---------------------------------------------------------
+bad() { # name VAR value
+  local o rc
+  o="$(env DRY_RUN=1 "$2=$3" bash "$DIR/install.sh" 2>&1)"; rc=$?
+  if [ "$rc" -ne 0 ]; then t_ok "rejects $1"; else t_fail "rejects $1" "$o"; fi
+}
+bad "root as runner user" RUNNER_USER root
+bad "a user name with a path" RUNNER_USER '../x'
+bad "an organisation URL" RUNNER_REPO_URL https://github.com/some-org
+bad "a non-GitHub URL" RUNNER_REPO_URL https://evil.example/owner/repo
+bad "a label with a space" RUNNER_LABELS 'a b'
+bad "a malformed checksum" RUNNER_SHA256 abc
+bad "a malformed version" RUNNER_VERSION '2.0; rm -rf /'
+bad "a bad ephemeral flag" RUNNER_EPHEMERAL yes
+
+if [ "$(id -u)" != 0 ]; then  # never run the real install from a test as root
+  o="$(DRY_RUN=0 bash "$DIR/install.sh" 2>&1)"; rc=$?
+  if [ "$rc" -ne 0 ]; then expect_has "refuses to run without root" "Run as root" "$o"
+  else t_fail "refuses to run without root" "$o"; fi
+fi
+
+# --- checksum verification (functions sourced, nothing executed) --------------
+# shellcheck source=/dev/null
+. "$DIR/install.sh"
+set +e  # the sourced script sets -e
+printf 'payload' > "$WORK/runner.tar.gz"
+good="$(sha256sum "$WORK/runner.tar.gz" | cut -d' ' -f1)"
+( verify_sha256 "$WORK/runner.tar.gz" "$good" ) > /dev/null 2>&1; rc=$?
+expect_eq "matching checksum passes" 0 "$rc"
+( verify_sha256 "$WORK/runner.tar.gz" "$(printf '0%.0s' {1..64})" ) > /dev/null 2>&1; rc=$?
+if [ "$rc" -ne 0 ]; then t_ok "wrong checksum aborts"; else t_fail "wrong checksum aborts"; fi
+[ ! -e "$WORK/runner.tar.gz" ] && t_ok "wrong checksum deletes the download" || t_fail "wrong checksum deletes the download"
+
+# --- uninstall ----------------------------------------------------------------
+out="$(DRY_RUN=1 PURGE_USER=1 RUNNER_REMOVE_TOKEN="$SECRET" bash "$DIR/uninstall.sh" 2>&1)"; rc=$?
+expect_eq "uninstall dry-run exits 0" 0 "$rc"
+expect_not_has "uninstall never prints the token" "$SECRET" "$out"
+expect_has "uninstall stops the service" "systemctl disable --now travelmap-runner.service" "$out"
+expect_has "uninstall can remove the user" "userdel --remove kit-test-user" "$out"
+o="$(DRY_RUN=1 RUNNER_USER=root bash "$DIR/uninstall.sh" 2>&1)"; rc=$?
+if [ "$rc" -ne 0 ]; then t_ok "uninstall rejects root as the user"; else t_fail "uninstall rejects root as the user" "$o"; fi
+
+# --- static guards: the token is never traced, stored or put on a command line ----
+src="$(cat "$DIR/install.sh" "$DIR/uninstall.sh")"
+expect_not_has "no --token on any command line" "--token" "$src"
+if grep -Eq 'set -[a-z]*x|xtrace' "$DIR/install.sh" "$DIR/uninstall.sh"; then t_fail "no shell tracing"; else t_ok "no shell tracing"; fi
+expect_has "token goes through ACTIONS_RUNNER_INPUT_TOKEN" "ACTIONS_RUNNER_INPUT_TOKEN" "$src"
+expect_not_has "no sudo group for the runner" "usermod -aG docker" "$src"
+
+# --- playwright-deps.sh: renamed packages resolve to their newest family member -------------------
+TD="$WORK/pw"; mkdir -p "$TD"
+printf '%s\n' libasound2t64 libicu74 libavcodec60 libvpx9 libx264-164 libxml2 libgone7 > "$TD/want"
+cat > "$TD/apt-cache" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in
+  policy) case "$2" in
+    libnss3|xvfb|fonts-noto-color-emoji|libasound2t64|libicu78|libavcodec62|libvpx12|libx264-165|libxml2-16) printf '%s:\n  Installed: (none)\n  Candidate: 1.0\n' "$2" ;;
+    # known only by reference: apt prints the stanza with no candidate (and `show` would succeed)
+    libavcodec60|libxml2) printf '%s:\n  Installed: (none)\n  Candidate: (none)\n' "$2" ;;
+    *) ;;
+    esac; exit 0 ;;
+  show) exit 0 ;;
+  search) re="${3}"
+    for n in libicu78 libavcodec62 libavcodec-extra62 libvpx12 libx264-165 libxml2-16 libxml2-dev libxml2-utils; do
+      [[ "$n" =~ $re ]] && echo "$n - fake"
+    done; exit 0 ;;
+esac
+FAKE
+chmod +x "$TD/apt-cache"
+got="$(PLAYWRIGHT_DEPS_FILE="$TD/want" APT_CACHE="$TD/apt-cache" bash "$DIR/playwright-deps.sh" --print 2> "$TD/err")"
+expect_eq "resolver keeps a package that exists and renames the others" "libasound2t64 libavcodec62 libicu78 libvpx12 libx264-165 libxml2-16" "$(tr '\n' ' ' <<< "$got" | xargs -n1 | sort | xargs)"
+expect_has "resolver reports each mapping" "[MAP] libicu74 -> libicu78" "$(cat "$TD/err")"
+expect_has "resolver warns about a package with no family" "no package for libgone7" "$(cat "$TD/err")"
+expect_not_has "resolver never picks -dev or -extra variants" "libxml2-dev" "$got"
+PLAYWRIGHT_DEPS_FILE=/dev/null APT_CACHE="$TD/apt-cache" bash "$DIR/playwright-deps.sh" --print > /dev/null 2>&1; rc=$?
+expect_eq "an empty list is an error, not a silent no-op" "1" "$rc"
+
+# The 1.60 layout: the table lives inside coreBundle.js (nested braces included).
+mkdir -p "$TD/core/node_modules/playwright-core/lib"
+cat > "$TD/core/node_modules/playwright-core/lib/coreBundle.js" <<'BUNDLE'
+var other = { "ubuntu22.04-x64": { tools: ["old"], chromium: ["libold"] } };
+var deps = {
+  "ubuntu24.04-x64": {
+    tools: ["xvfb", "fonts-noto-color-emoji"],
+    chromium: ["libnss3"],
+    firefox: ["libgtk-3-0t64"],
+    webkit: ["libicu74"],
+    lib2package: { "libnss3.so": "libnss3", "x": { "y": "z" } }
+  },
+  "ubuntu26.04-x64": { tools: ["new"] }
+};
+BUNDLE
+got="$(PLAYWRIGHT_CORE_PREFIX="$TD/core" APT_CACHE="$TD/apt-cache" PLAYWRIGHT_BROWSERS="chromium webkit" bash "$DIR/playwright-deps.sh" --print 2> /dev/null | tr '\n' ' ' | xargs -n1 | sort | xargs)"
+expect_eq "reads the platform table out of coreBundle.js (and only the chosen browsers)" "fonts-noto-color-emoji libicu78 libnss3 xvfb" "$got"
+
+expect_has "resolver installs unattended (no debconf or needrestart prompt)" "DEBIAN_FRONTEND=noninteractive" "$(cat "$DIR/playwright-deps.sh")"
+
+# --- ci-tools.sh: the tools GitHub-hosted runners ship (java, pg_dump 16) ---------------------------
+inst="$(DRY_RUN=1 RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"
+expect_has "install runs the CI tools step" "ci-tools.sh" "$inst"
+tools="$(DRY_RUN=1 CI_TOOLS_CODENAME=resolute bash "$DIR/ci-tools.sh" 2>&1)"; rc=$?
+expect_eq "ci-tools dry-run exits 0" "0" "$rc"
+expect_has "ci-tools pins the repository key's fingerprint" "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8" "$tools"
+expect_has "ci-tools gives the repository a low pin (never replaces system packages)" "Pin-Priority: 100" "$tools"
+expect_has "ci-tools installs pg_dump 16" "postgresql-client-16" "$tools"
+expect_has "ci-tools installs a JDK" "default-jdk-headless" "$tools"
+expect_has "ci-tools uses the host's codename" "resolute-pgdg" "$tools"
+o="$(DRY_RUN=1 CI_TOOLS_CODENAME='x; rm -rf /' bash "$DIR/ci-tools.sh" 2>&1)"; rc=$?
+expect_eq "ci-tools refuses a malformed codename" "1" "$rc"
+
+# --- webkit-compat-libs.sh: Playwright's WebKit needs ICU 74 and libxml2.so.2 (absent on Ubuntu 26.04) ---
+expect_has "install runs the WebKit compatibility step" "webkit-compat-libs.sh" "$inst"
+expect_has "the unit exposes the private WebKit libraries" "LD_LIBRARY_PATH=/opt/playwright-compat/usr/lib/x86_64-linux-gnu" "$inst"
+wk="$(DRY_RUN=1 bash "$DIR/webkit-compat-libs.sh" 2>&1)"; rc=$?
+expect_eq "webkit compat dry-run exits 0" "0" "$rc"
+expect_has "webkit compat fetches the two noble packages" "libicu74 libxml2" "$wk"
+expect_has "webkit compat never installs with dpkg -i" "no dpkg -i" "$wk"
+o="$(DRY_RUN=1 COMPAT_DIR='/opt/x; rm -rf /' bash "$DIR/webkit-compat-libs.sh" 2>&1)"; rc=$?
+expect_eq "webkit compat refuses a malformed directory" "1" "$rc"
+o="$(DRY_RUN=1 COMPAT_DIR='relative/dir' RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "install refuses a relative COMPAT_DIR" "1" "$rc"
+
+printf '\n%d passed, %d failed\n' "$pass" "$failn"
+[ "$failn" -eq 0 ]

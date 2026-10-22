@@ -8,6 +8,13 @@ Healthy by default. FLAGS_FILE (read on every request) holds one flag per line t
 break one thing at a time: missing_page=<page>, wildcard, issuer_mismatch,
 admin_open, protected_open, no_csp, csp_inline, no_api_hsts, no_pages_hsts, cors_wildcard,
 ready_503, no_spanish, reg_open, no_token_cors, logout_noop.
+Transient network failure: transient=N drops (closes without answering) the first N requests to
+/api/health/ready, then answers normally; N=99 never answers. GET /__reset clears the counters and
+GET /__hits?p=<path> answers how many requests that path got (to prove which ones were retried).
+Admin gate (KC_ADMIN_VIA_TAILSCALE=true): kc_gated = a healthy gated proxy (requests that look like the
+local proxy, i.e. carry X-Forwarded-Proto, get the admin paths with Tailscale-User-Login: owner@example.test,
+everything else 404); faults: spoof_accepted (a forged header works from the "public" side),
+gate_denies_owner (the owner header is refused on the local proxy). admin_open also covers it.
 Login: user smoke@example.test, password Sup3r-S3cret-PW. Writes its port to PORT_FILE.
 """
 import base64, hashlib, html, json, os, re, sys, threading
@@ -20,7 +27,7 @@ USER, PASSWORD = "smoke@example.test", "Sup3r-S3cret-PW"
 KEYCLOAK_TS = os.environ.get("FAKE_KEYCLOAK_TS", os.path.join(REPO, "frontend/src/auth/keycloak.ts"))
 MSG = os.path.join(REPO, "keycloak/themes/japan-trip/login/messages")
 BASE_PATH = "/PruebaMapJapan"
-STATE = {"challenge": "", "state": "", "redirect": "", "codes": {}, "refresh": {}, "revoked": set(), "access": set(), "n": 0}
+STATE = {"hits": {}, "dropped": 0, "challenge": "", "state": "", "redirect": "", "codes": {}, "refresh": {}, "revoked": set(), "access": set(), "n": 0}
 LOCK = threading.Lock()
 
 
@@ -97,6 +104,22 @@ class H(BaseHTTPRequestHandler):
     def route(self, method):
         f, u = flags(), urlparse(self.path)
         path, q = u.path, {k: v[0] for k, v in parse_qs(u.query).items()}
+        if path == "/__reset":
+            with LOCK:
+                STATE["hits"].clear(); STATE["dropped"] = 0
+            return self.send(200, "ok", "text/plain")
+        if path == "/__hits":
+            with LOCK:
+                return self.send(200, str(STATE["hits"].get(q.get("p", ""), 0)), "text/plain")
+        with LOCK:
+            STATE["hits"][path] = STATE["hits"].get(path, 0) + 1
+            limit = max([int(x.split("=", 1)[1]) for x in f if x.startswith("transient=")] or [0])
+            drop = path == "/api/health/ready" and STATE["dropped"] < limit
+            if drop:
+                STATE["dropped"] += 1
+        if drop:  # close without an answer: curl reports "empty reply" (exit 52, code 000)
+            self.close_connection = True
+            return
         if path.startswith("/api/"):
             return self.api(method, path[4:], f)
         if path.startswith("/auth/"):
@@ -139,6 +162,10 @@ class H(BaseHTTPRequestHandler):
     def kc(self, method, path, q, f):
         realm = f"/realms/{REALM}"
         if path == "/admin/" or path.startswith("/admin/") or path.startswith("/realms/master"):
+            owner = self.headers.get("Tailscale-User-Login") == "owner@example.test"
+            local = self.headers.get("X-Forwarded-Proto") is not None
+            if owner and (("kc_gated" in f and local and "gate_denies_owner" not in f) or "spoof_accepted" in f):
+                return self.send(200, "<html>Keycloak admin console</html>", "text/html")
             if "admin_open" in f and path.startswith("/admin/"):
                 return self.send(200, "<html>Keycloak admin console</html>", "text/html")
             return self.send(404, "Not found", "text/plain")

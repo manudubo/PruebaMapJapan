@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# Install a GitHub Actions self-hosted runner for this repository on the server, isolated from
+# the production stack. Idempotent: run it again to upgrade or to re-register.
+#
+#   sudo RUNNER_TOKEN=<registration token> ./install.sh
+#
+# Get the token in GitHub: repository Settings > Actions > Runners > New self-hosted runner
+# (valid one hour). It is read from the environment only: it is never printed, never written
+# to a file and never put on a command line (the runner reads ACTIONS_RUNNER_INPUT_TOKEN).
+# Without RUNNER_TOKEN the runner is installed but not (re-)registered.
+#
+# Settings (environment):
+#   RUNNER_REPO_URL   default https://github.com/manudubo/PruebaMapJapan (a repository, never an org)
+#   RUNNER_USER       default gh-runner (created, no sudo, not in the docker group)
+#   RUNNER_LABELS     default travelmap-ci
+#   RUNNER_NAME       default <hostname>-travelmap
+#   RUNNER_EPHEMERAL  1 = deregister after one job (see docs/SELF-HOSTED-RUNNER.md)
+#   RUNNER_VERSION / RUNNER_SHA256   runner release and the SHA-256 of its linux-x64 tarball
+#   PROD_DIR          production kit folder to hide from the runner (default: this kit's folder)
+#   DRY_RUN=1         print what would be done
+#
+# Playwright browsers need system libraries (root, apt); they are installed here, once, so the
+# workflows never need sudo.
+set -euo pipefail
+# shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/common.sh"
+
+RUNNER_REPO_URL="${RUNNER_REPO_URL:-https://github.com/manudubo/PruebaMapJapan}"
+RUNNER_USER="${RUNNER_USER:-gh-runner}"
+RUNNER_LABELS="${RUNNER_LABELS:-travelmap-ci}"
+RUNNER_NAME="${RUNNER_NAME:-$(hostname -s 2>/dev/null || echo host)-travelmap}"
+RUNNER_EPHEMERAL="${RUNNER_EPHEMERAL:-0}"
+# Pinned release. Update both together, taking the hash from the release notes of
+# https://github.com/actions/runner/releases (the "SHA-256 Checksums" section).
+# Playwright ships no browser builds for the newest Ubuntu releases (26.04: "does not support chromium on
+# ubuntu26.04-x64"); the previous LTS builds run there. Set to empty to use the host's own platform.
+PLAYWRIGHT_PLATFORM="${PLAYWRIGHT_PLATFORM-ubuntu24.04-x64}"
+# Private directory with the Ubuntu 24.04 ICU 74 / libxml2.so.2 that Playwright's WebKit links against.
+COMPAT_DIR="${COMPAT_DIR:-/opt/playwright-compat}"
+RUNNER_VERSION="${RUNNER_VERSION:-2.338.0}"
+RUNNER_SHA256="${RUNNER_SHA256:-af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32}"
+PROD_DIR="${PROD_DIR:-$SELFHOST_DIR}"
+UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+SERVICE=travelmap-runner.service
+
+# Fail closed on anything that could end up in a path, a unit file or a shell.
+validate_inputs() {
+  [[ "$RUNNER_USER" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || die "RUNNER_USER must be a plain user name."
+  [ "$RUNNER_USER" != root ] || die "RUNNER_USER must not be root."
+  [[ "$PLAYWRIGHT_PLATFORM" =~ ^([a-z0-9._-]+)?$ ]] || die "PLAYWRIGHT_PLATFORM must look like ubuntu24.04-x64 (or be empty)."
+  [[ "$COMPAT_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "COMPAT_DIR must be a plain absolute path."
+  [[ "$RUNNER_LABELS" =~ ^[A-Za-z0-9._,-]+$ ]] || die "RUNNER_LABELS: letters, digits, . _ - and commas only."
+  [[ "$RUNNER_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "RUNNER_NAME: letters, digits, . _ - only."
+  [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RUNNER_VERSION must look like 2.338.0."
+  [[ "$RUNNER_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "RUNNER_SHA256 must be 64 lowercase hex digits."
+  [[ "$RUNNER_REPO_URL" =~ ^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] \
+    || die "RUNNER_REPO_URL must be https://github.com/<owner>/<repo>: a runner registered on an org or enterprise would serve every repository."
+  case "$RUNNER_EPHEMERAL" in 0|1) ;; *) die "RUNNER_EPHEMERAL must be 0 or 1." ;; esac
+}
+
+# verify_sha256 FILE EXPECTED: die (and delete the file) when it does not match.
+verify_sha256() {
+  local file="$1" expected="$2" actual
+  actual="$(sha256sum "$file" | cut -d' ' -f1)"
+  if [ "$actual" != "$expected" ]; then
+    rm -f "$file"
+    die "Checksum mismatch for $(basename "$file"): expected $expected, got $actual. Nothing was installed."
+  fi
+}
+
+# Render the unit (the production folder is protected by permissions, see the unit's comment).
+render_unit() {
+  local uid="$1" dir="$2"
+  sed -e "s#@COMPAT_LIBS@#$COMPAT_DIR/usr/lib/x86_64-linux-gnu#g" -e "s#@PW_PLATFORM@#$PLAYWRIGHT_PLATFORM#g" -e "s#@UID@#$uid#g" -e "s#@USER@#$RUNNER_USER#g" -e "s#@RUNNER_DIR@#$dir#g" \
+      "$(dirname "${BASH_SOURCE[0]}")/travelmap-runner.service"
+}
+
+preflight() {
+  [ "$DRY_RUN" = 1 ] || [ "$(id -u)" = 0 ] || die "Run as root: sudo ./install.sh"
+  [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || die "Only linux x86_64 is supported here."
+  command -v systemctl > /dev/null || die "systemd is required."
+  command -v dockerd-rootless-setuptool.sh > /dev/null || [ "$DRY_RUN" = 1 ] \
+    || die "Rootless Docker is missing. Install the docker-ce-rootless-extras package (Docker's apt repository), then run again."
+}
+
+install_packages() {
+  step "System packages (build tools the workflows expect, rootless Docker prerequisites)"
+  run apt-get update
+  run apt-get install -y --no-install-recommends curl ca-certificates git jq unzip xz-utils \
+    shellcheck uidmap dbus-user-session slirp4netns
+  # Browsers' system libraries (what `playwright install --with-deps` would do as root, but resolving the
+  # package names that were renamed on newer Ubuntu releases).
+  run env "PLAYWRIGHT_PLATFORM=$PLAYWRIGHT_PLATFORM" bash "$(dirname "${BASH_SOURCE[0]}")/playwright-deps.sh" \
+    || warn "Playwright libraries not fully installed: browser jobs may fail, see docs/SELF-HOSTED-RUNNER.md."
+  # A JDK and pg_dump 16 (GitHub-hosted runners ship both; the backend tests need them).
+  run bash "$(dirname "${BASH_SOURCE[0]}")/ci-tools.sh" \
+    || warn "ci-tools.sh failed: the e-mail rendering and upgrade-path backend tests need java and pg_dump 16."
+  # WebKit's own ICU 74 / libxml2.so.2 (not in Ubuntu 26.04), kept in a private directory.
+  run env "COMPAT_DIR=$COMPAT_DIR" bash "$(dirname "${BASH_SOURCE[0]}")/webkit-compat-libs.sh" \
+    || warn "webkit-compat-libs.sh failed: the e2e-webkit job needs those libraries."
+}
+
+create_user() {
+  step "Unprivileged user $RUNNER_USER"
+  if id "$RUNNER_USER" > /dev/null 2>&1; then
+    ok "$RUNNER_USER exists"
+  else
+    run useradd --create-home --shell /bin/bash --user-group "$RUNNER_USER"
+    run passwd --lock "$RUNNER_USER"
+  fi
+  # No sudo and no docker group: the docker group is root on the host.
+  if [ "$DRY_RUN" != 1 ]; then
+    ! id -nG "$RUNNER_USER" | tr ' ' '\n' | grep -Eqx 'docker|sudo|wheel|adm' \
+      || die "$RUNNER_USER is in the docker/sudo/wheel/adm group: it could read the production stack. Remove it."
+  fi
+}
+
+# The production .env must be unreadable for the runner user (checked, not assumed).
+check_isolation() {
+  step "Isolation check"
+  [ "$DRY_RUN" = 1 ] && return 0
+  local f
+  for f in "$PROD_DIR/.env" /var/run/docker.sock; do
+    [ -e "$f" ] || continue
+    if runuser -u "$RUNNER_USER" -- test -r "$f"; then
+      die "$RUNNER_USER can read $f. Fix: chmod 600 the file, and keep the user out of the docker group."
+    fi
+  done
+  ok "$RUNNER_USER cannot read $PROD_DIR/.env or the host Docker socket"
+}
+
+setup_rootless_docker() {
+  step "Rootless Docker for $RUNNER_USER (own daemon, own networks, not the production one)"
+  run loginctl enable-linger "$RUNNER_USER"
+  [ "$DRY_RUN" = 1 ] && return 0
+  local uid rt
+  uid="$(id -u "$RUNNER_USER")"
+  rt="/run/user/$uid"
+  local i=0
+  while [ ! -d "$rt" ] && [ "$i" -lt 30 ]; do sleep 1; i=$((i + 1)); done
+  [ -d "$rt" ] || die "$rt did not appear (systemd --user for $RUNNER_USER)."
+  runuser -u "$RUNNER_USER" -- env XDG_RUNTIME_DIR="$rt" DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
+    dockerd-rootless-setuptool.sh install
+}
+
+download_runner() {
+  local dir="$1" tmp tgz
+  step "GitHub Actions runner $RUNNER_VERSION"
+  if [ -x "$dir/run.sh" ] && [ "$(cat "$dir/.runner-version" 2> /dev/null)" = "$RUNNER_VERSION" ]; then
+    ok "already at $RUNNER_VERSION"
+    return 0
+  fi
+  [ "$DRY_RUN" = 1 ] && { run curl -fsSL -o runner.tar.gz "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-x64-$RUNNER_VERSION.tar.gz"; return 0; }
+  tmp="$(mktemp -d)"
+  tgz="$tmp/runner.tar.gz"
+  # shellcheck disable=SC2064  # expand now: $tmp is a local
+  trap "rm -rf '$tmp'" RETURN
+  curl -fsSL -o "$tgz" "https://github.com/actions/runner/releases/download/v$RUNNER_VERSION/actions-runner-linux-x64-$RUNNER_VERSION.tar.gz"
+  verify_sha256 "$tgz" "$RUNNER_SHA256"
+  install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 700 "$dir"
+  tar -xzf "$tgz" -C "$dir"
+  chown -R "$RUNNER_USER:$RUNNER_USER" "$dir"
+  printf '%s\n' "$RUNNER_VERSION" > "$dir/.runner-version"
+}
+
+register_runner() {
+  local dir="$1" ephemeral=()
+  step "Registering with $RUNNER_REPO_URL (labels: $RUNNER_LABELS)"
+  if [ -z "${RUNNER_TOKEN:-}" ]; then
+    warn "RUNNER_TOKEN not set: not registering."
+    return 0
+  fi
+  [ "$RUNNER_EPHEMERAL" = 1 ] && ephemeral=(--ephemeral)
+  if [ "$DRY_RUN" = 1 ]; then
+    say "[dry-run] $dir/config.sh --unattended --replace --url $RUNNER_REPO_URL --labels $RUNNER_LABELS --name $RUNNER_NAME ${ephemeral[*]:-} (token from the environment)"
+    return 0
+  fi
+  # The token reaches config.sh through the environment (runuser -m keeps it), not through argv.
+  ACTIONS_RUNNER_INPUT_TOKEN="$RUNNER_TOKEN" HOME="/home/$RUNNER_USER" \
+    runuser -m -u "$RUNNER_USER" -- "$dir/config.sh" --unattended --replace \
+      --url "$RUNNER_REPO_URL" --labels "$RUNNER_LABELS" --name "$RUNNER_NAME" \
+      --work _work "${ephemeral[@]}" > /dev/null
+  unset RUNNER_TOKEN
+  ok "registered as $RUNNER_NAME"
+}
+
+install_service() {
+  local dir="$1" uid unit
+  step "systemd unit $SERVICE"
+  if [ "$DRY_RUN" = 1 ]; then
+    uid=0
+    say "--- $UNIT_DIR/$SERVICE"; render_unit "$uid" "$dir"
+    return 0
+  fi
+  uid="$(id -u "$RUNNER_USER")"
+  unit="$UNIT_DIR/$SERVICE"
+  render_unit "$uid" "$dir" > "$unit"
+  chmod 644 "$unit"
+  systemctl daemon-reload
+  if [ -f "$dir/.runner" ]; then
+    systemctl enable --now "$SERVICE"
+  else
+    warn "Not registered yet: the service is installed but not started. Run again with RUNNER_TOKEN."
+  fi
+}
+
+main() {
+  validate_inputs
+  preflight
+  local dir="/home/$RUNNER_USER/actions-runner"
+  install_packages
+  create_user
+  check_isolation
+  setup_rootless_docker
+  download_runner "$dir"
+  register_runner "$dir"
+  install_service "$dir"
+  ok "Done. In GitHub set the repository variable RUNNER to: [\"self-hosted\",\"linux\",\"x64\",\"$RUNNER_LABELS\"] (rollback: delete the variable). Read docs/SELF-HOSTED-RUNNER.md first."
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi

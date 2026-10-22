@@ -12,12 +12,21 @@
 # 3 realm sanity (issuer, language, sign-up,   SMOKE_PASSWORD, API calls, refresh, logout
 #   admin/master not public)                 (step 6 is skipped, not failed, when unset)
 #
+# The admin gate (KC_ADMIN_VIA_TAILSCALE, on by default, OWNER-ADMIN-02) changes the admin/master check of step 3: on the
+# server it probes the LOCAL proxy (no header = 404, owner header = served); with --public-only
+# it needs KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=<login> in the environment and
+# must run from OUTSIDE the tailnet: no header = 404 and a forged header = 404.
+#
 # Creates nothing except short-lived Keycloak login sessions; step 6 signs in as
 # the dedicated smoke user (docs/SELF-HOSTING.md "Smoke test"). Never prints
 # tokens, passwords or codes, and never puts them on a command line.
 # Exit code 0 = every check passed (warnings allowed), 1 = at least one FAIL.
+# Connection failures (curl exit != 0 or HTTP 000, e.g. a Funnel/tunnel blip right after a restart) are
+# retried up to 2 more times, SMOKE_RETRY_WAIT seconds apart (default 3), at most SMOKE_MAX_RETRIES
+# (default 12) retries per run. A real HTTP status (404, 401, 403, 5xx...) is final and never retried.
+# A check that passes after retrying shows "(after N retries)" and counts as a warning, not a failure.
 # Test hooks: SMOKE_PUBLIC_BASE (replaces https://PUBLIC_HOST), SMOKE_TIMEOUT (seconds),
-# SMOKE_KEYCLOAK_TS and SMOKE_MESSAGES_DIR (where the page list and theme texts are read).
+# SMOKE_RETRY_WAIT (tests use 0), SMOKE_KEYCLOAK_TS and SMOKE_MESSAGES_DIR (where the page list and theme texts are read).
 set -uo pipefail
 # shellcheck source=SCRIPTDIR/lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
@@ -26,7 +35,7 @@ PUBLIC_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --public-only) PUBLIC_ONLY=1; shift ;;
-    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
 done
@@ -67,9 +76,22 @@ T="$(mktemp -d)"; chmod 700 "$T"
 trap 'rm -rf "$T"' EXIT
 
 passed=0; warned=0; FAILS=()
-good() { ok "$*"; passed=$((passed + 1)); }
+R_CODE=""; R_ATTEMPTS=0
+RETRY_WAIT="${SMOKE_RETRY_WAIT:-3}"; MAX_RETRIES="${SMOKE_MAX_RETRIES:-12}"
+TOTAL_RETRIES=0   # retries spent in this run (the cap)
+CHECK_RETRIES=0   # retries spent since the last good/bad (what the next result reports)
+good() {
+  if [ "$CHECK_RETRIES" -gt 0 ]; then
+    ok "$* (after $CHECK_RETRIES retries)"; warned=$((warned + 1))   # informational: the link was flaky
+  else ok "$*"; fi
+  CHECK_RETRIES=0; passed=$((passed + 1))
+}
 # bad "what failed" "how to fix it": the hint is repeated in the final summary.
-bad()  { fail "$1"; FAILS+=("$1"$'\t'"${2:-see docs/SELF-HOSTING.md 'Troubleshooting'}"); }
+bad()  {
+  local msg="$1"
+  [ "$R_CODE" != 000 ] || [ "${R_ATTEMPTS:-1}" -le 1 ] || msg="$msg; connection failed after $R_ATTEMPTS attempts"
+  fail "$msg"; FAILS+=("$msg"$'\t'"${2:-see docs/SELF-HOSTING.md 'Troubleshooting'}"); CHECK_RETRIES=0
+}
 note() { warn "$*"; warned=$((warned + 1)); }
 
 # ---- helpers ---------------------------------------------------------------
@@ -138,9 +160,26 @@ h() { python3 -I "$T/h.py" "$@"; }
 # fetch_cfg [curl options] < config: like fetch, but url/credentials come from a curl
 # config on stdin, so no secret is ever on a command line.
 _curl() {
-  : > "$T/b"; : > "$T/h.out"
-  R_CODE="$(curl -s --max-time "$TIMEOUT" --connect-timeout 8 -o "$T/b" -D "$T/h.out" -w '%{http_code}' "$@" 2>/dev/null)"
-  [ -n "$R_CODE" ] || R_CODE=000
+  # A curl config on stdin (fetch_cfg) is read once and replayed on a retry; it never reaches a command line.
+  local cfg="" use_cfg=0 rc
+  if [ "${1:-}" = --config ]; then use_cfg=1; cfg="$(cat)"; fi
+  R_ATTEMPTS=0
+  while :; do
+    R_ATTEMPTS=$((R_ATTEMPTS + 1))
+    : > "$T/b"; : > "$T/h.out"
+    if [ "$use_cfg" = 1 ]; then
+      R_CODE="$(printf '%s\n' "$cfg" | curl -s --max-time "$TIMEOUT" --connect-timeout 8 -o "$T/b" -D "$T/h.out" -w '%{http_code}' "$@" 2>/dev/null)"; rc=$?
+    else
+      R_CODE="$(curl -s --max-time "$TIMEOUT" --connect-timeout 8 -o "$T/b" -D "$T/h.out" -w '%{http_code}' "$@" 2>/dev/null </dev/null)"; rc=$?
+    fi
+    [ -n "$R_CODE" ] || R_CODE=000
+    # Only a failed connection is retried; any HTTP status is a definitive answer.
+    { [ "$rc" -ne 0 ] || [ "$R_CODE" = 000 ]; } || break
+    [ "$R_CODE" = 000 ] || R_CODE=000
+    [ "$R_ATTEMPTS" -lt 3 ] && [ "$TOTAL_RETRIES" -lt "$MAX_RETRIES" ] || break
+    TOTAL_RETRIES=$((TOTAL_RETRIES + 1)); CHECK_RETRIES=$((CHECK_RETRIES + 1))
+    sleep "$RETRY_WAIT"
+  done
 }
 fetch() { _curl "$@"; }
 fetch_cfg() { _curl --config - "$@"; }
@@ -239,16 +278,62 @@ case "$reg:$want" in
   *) bad "REGISTRATION_ENABLED='$want' must be true or false" "fix .env" ;;
 esac
 
-blocked=()
-for path in "/auth/admin/" "/auth/admin/master/console/" "/auth/realms/master"; do
-  fetch "$PUBLIC_BASE$path"
-  case "$R_CODE" in
-    403|404) ;;
-    *) blocked+=("$path=$R_CODE") ;;
-  esac
-done
-if [ "${#blocked[@]}" -eq 0 ]; then good "admin console and master realm are not public (403/404)"
-else bad "reachable on the public URL (expected 403/404): ${blocked[*]}" "the proxy must block them (deploy/selfhost/caddy/snippets.caddy): ./scripts/deploy.sh --no-build, then check the Funnel/tunnel points at the proxy port only"; fi
+# Admin console and master realm (OWNER-ADMIN-02). Gate state (resolve_kc_admin_gate; ON by default):
+# off / no-login / unsupported: 403/404 for everyone. on: reachable only with the owner's
+# Tailscale-User-Login header, which `tailscale serve` adds for tailnet users and Funnel traffic
+# must never carry.
+ADMIN_PATHS=("/auth/admin/" "/auth/admin/master/console/" "/auth/realms/master")
+owner_login="${KC_ADMIN_TAILSCALE_LOGIN:-}"; owner_login="${owner_login%%,*}"
+if [ "$PUBLIC_ONLY" = 1 ]; then resolve_kc_admin_gate "${HOST_MODE:-}" ""; fi   # full mode: load_config did it
+admin_via=false
+case "$KC_ADMIN_GATE_STATE" in
+  on) admin_via=true ;;
+  bad-value|bad-login) bad "$KC_ADMIN_GATE_MSG" "fix .env (or the environment for --public-only)" ;;
+  no-login|unsupported)
+    kc_admin_gate_warnings; warned=$((warned + 1))
+    [ "$PUBLIC_ONLY" = 0 ] || say "  (to test header spoofing from outside, pass KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=<login>)" ;;
+esac
+# While the gate is on this reminder is printed on every run: the smoke test cannot know whether it
+# runs from outside the tailnet, so it never counts the external check as done.
+if [ "$admin_via" = true ]; then
+  note "MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet (phone on mobile data, Tailscale off): KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=$owner_login PUBLIC_HOST=$PUBLIC_HOST ./scripts/smoke.sh --public-only"
+fi
+if [ "$admin_via" != true ]; then
+  blocked=()
+  for path in "${ADMIN_PATHS[@]}"; do
+    fetch "$PUBLIC_BASE$path"
+    case "$R_CODE" in
+      403|404) ;;
+      *) blocked+=("$path=$R_CODE") ;;
+    esac
+  done
+  if [ "${#blocked[@]}" -eq 0 ]; then good "admin console and master realm are not public (403/404)"
+  else bad "reachable on the public URL (expected 403/404): ${blocked[*]}" "the proxy must block them (deploy/selfhost/caddy/snippets.caddy): ./scripts/deploy.sh --no-build, then check the Funnel/tunnel points at the proxy port only"; fi
+elif [ "$PUBLIC_ONLY" = 1 ]; then
+  # Run this from OUTSIDE the tailnet (phone on mobile data, Tailscale off): from a tailnet device the
+  # public name can legitimately arrive with an identity, and the first probe would then be 200.
+  leaks=()
+  for path in "${ADMIN_PATHS[@]}"; do
+    fetch "$PUBLIC_BASE$path";                                          [ "$R_CODE" = 403 ] || [ "$R_CODE" = 404 ] || leaks+=("$path without header=$R_CODE")
+    fetch "$PUBLIC_BASE$path" -H "Tailscale-User-Login: $owner_login";  [ "$R_CODE" = 403 ] || [ "$R_CODE" = 404 ] || leaks+=("$path with FORGED header=$R_CODE")
+  done
+  if [ "${#leaks[@]}" -eq 0 ]; then good "admin console and master realm: 404 on the public URL without the header AND with a forged Tailscale-User-Login (run from outside the tailnet)"
+  else bad "admin console reachable from the public URL: ${leaks[*]}" "if you ran this from a tailnet device or the server itself, repeat from OUTSIDE the tailnet (phone on mobile data, Tailscale off). If it still fails the identity header can be forged: set KC_ADMIN_VIA_TAILSCALE=false, ./scripts/deploy.sh and report it"; fi
+else
+  # On the server a request to the public name goes through the tailnet and may legitimately carry an
+  # identity, so the header-required behaviour is checked on the local proxy, where Funnel is not involved.
+  say "  KC_ADMIN_VIA_TAILSCALE=true: checking the LOCAL proxy $(local_proxy_url) (the public name is not a valid probe from the server)"
+  gate=()
+  for path in "${ADMIN_PATHS[@]}"; do
+    fetch "$(local_proxy_url)$path" -H "Host: $API_HOST" -H 'X-Forwarded-Proto: https'
+    case "$R_CODE" in 403|404) ;; *) gate+=("$path without header=$R_CODE (expected 404)") ;; esac
+    fetch "$(local_proxy_url)$path" -H "Host: $API_HOST" -H 'X-Forwarded-Proto: https' -H "Tailscale-User-Login: $owner_login"
+    case "$R_CODE" in 200|301|302|303) ;; *) gate+=("$path with the owner header=$R_CODE (expected 200 or a redirect)") ;; esac
+  done
+  if [ "${#gate[@]}" -eq 0 ]; then good "admin console and master realm on the local proxy: 404 without Tailscale-User-Login, served with the owner's"
+  else bad "admin gate on the local proxy: ${gate[*]}" "./scripts/deploy.sh --no-build (Caddy reads the generated gate only at start); check KC_ADMIN_TAILSCALE_LOGIN in .env"; fi
+  say "  the PUBLIC side is not proven by this run (see the MANDATORY reminder above)."
+fi
 
 # ---- 4. Protected API ----------------------------------------------------------
 step "4. Protected API paths"

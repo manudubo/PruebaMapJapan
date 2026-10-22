@@ -50,8 +50,8 @@ Default mode, **single-host** with Tailscale Funnel (no domain, no router ports)
                          │                      │  /auth/* → keycloak:8080
                          └──────────────────────┘  /auth/admin, master realm → 404
                               │            │
-                        backend (Node)   Keycloak ◄── 127.0.0.1:28081 (admin console,
-                              │            │            SSH tunnel only)
+                        backend (Node)   Keycloak ◄── 127.0.0.1:28081 (scripts;
+                              │            │            not a browser console)
                          ─────┴────────────┴─────  Docker network "db" (no internet)
                                  Postgres 16
                           databases: travelmap, keycloak
@@ -462,9 +462,117 @@ only go forward; if an update damaged data, restore the backup it took.
 
 The console (`/auth/admin`) is the one place that can do **anything** in Keycloak. It is never
 public: Caddy answers 404 for `/auth/admin*` and `/auth/realms/master*` (`caddy/snippets.caddy`), and
-Keycloak's admin port is published only on `127.0.0.1:28081` (`KC_ADMIN_PORT`). The only way in is an
-SSH tunnel to the server, and you reach the server over **Tailscale** (the VPN), so you can open the
-console only while your device is on the server's tailnet.
+Keycloak's own port is published only on `127.0.0.1:28081` (`KC_ADMIN_PORT`).
+
+**Why an SSH tunnel does NOT give a working console (measured).** Through
+`ssh -L 28081:127.0.0.1:28081`, `http://127.0.0.1:28081/auth/admin/master/console/` loads, but its
+embedded settings mix two origins: `authUrl` / `adminBaseUrl` are `http://localhost:28081/auth` (from
+`KC_HOSTNAME_ADMIN`) while `authServerUrl` / `serverBaseUrl` are the PUBLIC URL
+`https://<PUBLIC_HOST>/auth` (from `KC_HOSTNAME`). `keycloak-js` therefore loads the "3p-cookies" iframe and
+runs the OIDC login against the public URL, where Caddy answers 404 for `/auth/realms/master*`
+(public `.../auth/realms/master/protocol/openid-connect/3p-cookies/step1.html` = 404, the same path on the
+tunnel = 200). The browser ends with `Timeout when waiting for 3rd party check iframe message`. The tunnel
+is fine for `curl` and the scripts, not for the browser console. Two ways in:
+
+1. **From a device on your tailnet, through the normal public name** (option A, below): ON by default, active once you set your login.
+2. **`kcadm.sh` inside the container**: always available, needs no setting (below).
+
+### Option A: console from your tailnet (`KC_ADMIN_VIA_TAILSCALE`)
+
+`tailscale serve` (the same listener Funnel uses) adds the headers `Tailscale-User-Login` and
+`Tailscale-User-Name` to requests that come from a user on your tailnet. When the setting is on, Caddy
+serves `/auth/admin*` and `/auth/realms/master*` only to requests whose `Tailscale-User-Login` equals your
+login; everything else still gets the same 404, and the public internet (Funnel) has no such header.
+Caddy also deletes every `Tailscale-*` header from what it forwards to the backend and Keycloak, on all routes.
+
+**Default and fail-safe behaviour.** `KC_ADMIN_VIA_TAILSCALE` unset (or empty) means `true`. What happens then:
+
+| Situation | Result |
+|---|---|
+| `true` (or unset) and `KC_ADMIN_TAILSCALE_LOGIN` set | gate ON: tailnet user with that login gets the console, everyone else 404 |
+| `true` (or unset) and the login empty | nothing aborts (`deploy.sh`, `update.sh`, `keycloak-apply.sh` keep working); the console stays closed for everyone, the same 404s as before, no login matcher is generated; `deploy.sh`, `status.sh` and `smoke.sh` print a `[WARN]` that the login is missing |
+| `true` (or unset) with `HOST_MODE=subdomains` | not applicable (needs Tailscale serve): treated as off, with a `[WARN]` |
+| `false` | off: 404 for everyone, `KC_HOSTNAME_ADMIN` stays `http://localhost:28081/auth` |
+| a typo (`yes`, a malformed login) | refused with a message naming the setting |
+
+While the gate is ON, every `smoke.sh` run (on the server and with `--public-only`) prints a fixed
+`[WARN] MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet ...` with the exact
+command. The smoke test cannot know whether it runs from outside the tailnet, so the reminder never goes away on
+its own: it is yours to stop running the check once the external test passed (or to turn the gate off).
+
+**Enable** (single-host / Funnel only):
+
+```bash
+# 1. Your login exactly as the Tailscale admin console (Machines / Users) shows it,
+#    e.g. you@example.com. Several: a@example.com,b@example.com (no spaces).
+# 2. In deploy/selfhost/.env (the first line is the default; it may stay unset):
+KC_ADMIN_VIA_TAILSCALE=true
+KC_ADMIN_TAILSCALE_LOGIN=you@example.com
+# 3. Apply (recreates the proxy, because Caddy reads its snippets only at start, and Keycloak):
+./scripts/deploy.sh --no-build
+# 4. On the SERVER: the header-required behaviour on the local proxy (no header = 404, owner header = served)
+./scripts/smoke.sh
+# 5. Prove spoofing does not work: from OUTSIDE the tailnet (phone on mobile data, Tailscale OFF, or any
+#    other network) - it must pass with 404 for "no header" and for a forged header:
+KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=you@example.com PUBLIC_HOST=<PUBLIC_HOST> ./scripts/smoke.sh --public-only
+# 6. Only then: on a device with Tailscale ON open https://<PUBLIC_HOST>/auth/admin/ (realm master,
+#    your OWNER_ADMIN_* account). No SSH tunnel.
+```
+
+On a laptop without `.env`, the command in step 5 is all it needs (`curl`, `python3`). If it prints `FAIL`
+for "FORGED header", turn the feature off (below) and treat it as a security problem.
+
+**Why the server's own check differs.** On the server (or any tailnet device) a request to
+`https://<PUBLIC_HOST>` goes through the tailnet and can legitimately carry your identity, so `smoke.sh`
+there probes the local proxy `127.0.0.1:28080` instead (no header = 404, header = 200/redirect) and prints the
+external command above. The public side is proven only by step 5.
+
+**Turn off**: `KC_ADMIN_VIA_TAILSCALE=false` (deleting the lines is NOT enough: unset means true), then
+`./scripts/deploy.sh --no-build`. Behaviour is then identical to before this feature: 404 for everyone, `KC_HOSTNAME_ADMIN` back to
+`http://localhost:28081/auth`.
+
+**What changes in Keycloak.** With the setting on, `KC_HOSTNAME_ADMIN` becomes the public URL
+(`https://<PUBLIC_HOST>/auth`), so the console page, its login and the 3p-cookies iframe share one origin
+and match the Caddy rule. The scripts (`keycloak-apply.sh`, `backup.sh`, `status.sh`, `add-user.sh`,
+`smoke.sh`) keep talking to `127.0.0.1:28081` and do not use `hostname-admin`.
+
+**Verified vs assumed (read before relying on it).**
+
+- Verified in this repository (stubs and a real Caddy 2.10 binary, no Docker, no Tailscale): login validation,
+  the generated Caddy fragment adapts and routes as described (no header 404, owner header 200, other login or
+  extension of it 404, `Tailscale-*` never reaches Keycloak or the backend), compose rendering, `smoke.sh` ON/OFF
+  including the "forged header accepted" failure.
+- From the Tailscale documentation (kb/1312 Serve, read while writing this): Serve adds the identity headers for
+  tailnet traffic, removes client-sent copies "to avoid header spoofing", and Funnel traffic "does not include
+  identity headers". Funnel's page (kb/1223) says nothing about headers, and neither page says what a
+  client-sent `Tailscale-User-Login` does on a Funnel request. **Assumed, not verified**: that tailscaled
+  strips/overwrites it for Funnel traffic (the documented Serve behaviour). Caddy itself does NOT protect
+  here (it sees only what tailscaled forwards); that is why step 5 exists. Not run against a live Tailscale yet.
+- Also **assumed**: a device on the tailnet resolves `<PUBLIC_HOST>` to the server's tailnet address (MagicDNS),
+  so its requests reach `tailscale serve` with an identity. The Funnel page only describes public DNS. If your
+  device reaches the Funnel relay instead, you get 404; check `tailscale ping <PUBLIC_HOST>`.
+- Tags: Serve does not populate the headers for traffic from tagged devices; use an untagged, user-owned device.
+- Keycloak (hostname v2, keycloak.org/server/hostname, read while writing this): `hostname-admin` sets the
+  console's base URL and the console uses it for its API calls; it "does not prevent accessing the Administration
+  REST API endpoints via the frontend URL", and with `hostname` set `hostname-strict` is ignored. Not verified on
+  a live server: that the console then logs in end to end, and that the scripts still work with
+  `KC_HOSTNAME_ADMIN` public (expected: they already reach Keycloak with a Host that differs from `KC_HOSTNAME`
+  and only call the token and admin REST endpoints). Run `./scripts/keycloak-apply.sh --dry-run` and
+  `./scripts/status.sh` right after enabling.
+- Matching is exact and case-sensitive (Caddy `header` matcher); copy the login as Tailscale shows it.
+
+### Always available: `kcadm.sh` in the container
+
+```bash
+docker exec -it travelmap-keycloak /opt/keycloak/bin/kcadm.sh config credentials \
+  --server http://localhost:8080/auth --realm master --user <OWNER_ADMIN_USERNAME>   # prompts for the password
+docker exec travelmap-keycloak /opt/keycloak/bin/kcadm.sh get users -r japan-trip --fields username,email,enabled
+docker exec travelmap-keycloak /opt/keycloak/bin/kcadm.sh get realms --fields realm,enabled
+docker exec travelmap-keycloak /opt/keycloak/bin/kcadm.sh update users/<id> -r japan-trip -s enabled=false
+```
+
+(The container name is `<COMPOSE_PROJECT_NAME>-keycloak`, `travelmap-keycloak` by default. Realm settings
+belong in Terraform, as below.)
 
 **Your account (managed by Terraform).** In `.env` choose your own login:
 
@@ -483,18 +591,10 @@ created later (create/delete realms, clients, users, flows, events, server info.
 realm-level variant was replaced. Empty `OWNER_ADMIN_*` = no account (only the bootstrap `admin`).
 Setting only one of the two stops `keycloak-apply.sh` with a message.
 
-**Sign in**
-
-```bash
-# on a device that is on your Tailscale network:
-ssh -L 28081:127.0.0.1:28081 you@legion-server     # the Tailscale name; leave it open
-# browser: http://localhost:28081/auth/admin/
-#   realm: master (the default login page of the console); user: OWNER_ADMIN_USERNAME; password: yours
-```
-
-(Termius: *Port Forwarding → Local*, local 28081 → 127.0.0.1:28081.) The realm picker at the top left
-switches to `japan-trip`. Plain `http` is fine here: the traffic never leaves the SSH tunnel.
-If the first sign-in asks you to complete a profile, fill it in (no mail is sent).
+**Sign in** (option A on): `https://<PUBLIC_HOST>/auth/admin/` from a device on your tailnet; user
+`OWNER_ADMIN_USERNAME`, password yours (master realm). The realm picker at the top left switches to
+`japan-trip`. If the first sign-in asks you to complete a profile, fill it in (no mail is sent).
+Without option A use `kcadm.sh` (above).
 
 **Where the password lives (read this once).** `initial_password` is applied only when the user is
 *created*. It is also written, in clear text, to Terraform state (`deploy/selfhost/state/terraform/keycloak`;
@@ -507,7 +607,7 @@ so keep backups private). Whoever can read that state or `.env` has the password
   value in `.env`, change it in the console right after the first apply, and then the state holds only that
   throw-away value. Do not store the real password anywhere in the repo.
 - **Add a second factor** in the account console for that user (`/auth/realms/master/account`, same
-  tunnel) if you want more than the password; the console itself is already tunnel-only.
+  tailnet-only route) if you want more than the password.
 - If a user with that name already exists in master (made by hand), the apply fails with 409: rename it
   in the console or choose another `OWNER_ADMIN_USERNAME`.
 
@@ -516,12 +616,12 @@ creates the user `admin` on first start, and **`keycloak-apply.sh` logs in with 
 it automatically. Do not disable, delete or rename it, nor change its password without updating
 `KC_ADMIN_PASSWORD` in `.env`, or every later apply fails. Disabling it is a manual step you may take only
 after you also change `keycloak-apply.sh` to use another admin; until then its strength (generated) and the
-loopback-only port are the protection. Never create accounts named `admin`/`administrator` with a guessable password
+gate on the console (404 publicly; tailnet-only when option A is on) are the protection. Never create accounts named `admin`/`administrator` with a guessable password
 (the Terraform variable refuses the name `admin`).
 
 **What NOT to do**
 
-- Do not publish the console: no Funnel/Cloudflare/Caddy route to `/auth/admin` or the master realm, no
+- Do not publish the console: no Funnel/Cloudflare/Caddy route to `/auth/admin` or the master realm other than the header-gated one of option A, no
   `KC_ADMIN_PORT` bound to `0.0.0.0`, no `ports: "28081:8080"` without `127.0.0.1:` (a shell test pins the
   compose line and the Caddy rule). From outside, `https://<host>/auth/admin/` must answer 404.
 - Do not change realm settings (flows, session lengths, clients, password policy) in the console: the next
@@ -531,10 +631,10 @@ loopback-only port are the protection. Never create accounts named `admin`/`admi
   (the apply stops until you read the plan and pass `ALLOW_DESTROY=1`). To remove the account on purpose, do exactly that.
 - Do not put the password in a Terraform var file, a commit, a chat or a screenshot; do not run
   `terraform` by hand with it on the command line.
-- Do not leave the SSH tunnel open on a shared computer.
+- Do not set `KC_ADMIN_TAILSCALE_LOGIN` and then skip the external spoof test (step 5): the gate is on by default.
 
 **Optional hardening of the tailnet side**: make SSH reachable only from Tailscale
-(`ufw allow in on tailscale0 to any port 22` and deny it elsewhere, or use Tailscale SSH), and turn on
+(`ufw allow in on tailscale0 to any port 22` and deny it elsewhere, or use Tailscale SSH), restrict who is on the tailnet (the gate trusts every device of the listed login), and turn on
 *Brute force detection* for the master realm (Realm settings → Security defenses) in the console; the kit
 manages only the `japan-trip` realm, so master settings are yours.
 
@@ -572,6 +672,17 @@ like `status.sh`. If anything fails the last lines repeat each failure with a
 `fix:` line (for example `./scripts/keycloak-apply.sh`). A skipped step 6 is a
 warning, never a failure. Tokens, the password and codes are never printed and
 never put on a command line (`curl --config` on stdin).
+
+**Transient connection failures are retried.** Right after the containers restart, the Funnel/tunnel can
+drop a connection for a few seconds (seen on the real server: three public checks failed with `HTTP 000`
+while the local proxy answered 200). Every HTTP check therefore retries **only failed connections**
+(curl exit code other than 0, or status `000`) up to 2 more times, 3 seconds apart, with a cap of 12 retries
+per run. A real HTTP answer (404, 401, 403, 5xx, even an unexpected 200) is final and never retried. A check
+that passes after retrying prints `[ OK ] ... (after N retries)` and counts as a warning (the link was flaky),
+not a failure. One that still gets `000` fails with the usual message plus `connection failed after 3
+attempts`. Every attempt keeps its own `--max-time`, and the credentials of step 6 are replayed from memory, never
+put on a command line. Tuning (rarely needed): `SMOKE_RETRY_WAIT` (seconds between attempts, default 3; the tests
+use 0) and `SMOKE_MAX_RETRIES`.
 
 **Create the smoke user (once, to enable step 6).** Use a dedicated account, not
 yours, with an address you can read (a plus address works: `you+smoke@gmail.com`).
@@ -777,7 +888,7 @@ stops above 50 candidates (`--max`). The timer runs it hourly; logs:
 registration endpoint answers "Registration not allowed". Existing accounts keep
 working. Leave the purge timer installed until the last unverified sign-ups are
 gone, then `./scripts/purge-timer.sh remove`. To remove a specific account:
-admin console (SSH tunnel) → Users.
+admin console (option A) or `kcadm.sh` → Users.
 
 **Rotating the recovery secret.** Admin console → Clients →
 `travelmap-recovery` → Credentials → Regenerate, then `./scripts/keycloak-apply.sh`
@@ -1117,7 +1228,7 @@ and delete users and trips (with the Keycloak admin API), and some of them chang
 - [ ] `.env` is mode 600, not in git, and backups (which contain it) are private / encrypted off-site.
 - [ ] Only 127.0.0.1 ports are published (`./scripts/status.sh` "Conflicts" section; `docker ps` shows `127.0.0.1:` for travelmap containers).
 - [ ] `https://<host>/auth/admin/` and `https://<host>/auth/realms/master` answer 404 from outside.
-- [ ] Keycloak admin password is the generated one (64 hex chars) and only used through the SSH tunnel; your own console account (`OWNER_ADMIN_*`) works there and `state/` is mode 700 ([Admin console](#admin-console)).
+- [ ] Keycloak admin password is the generated one (64 hex chars) and only used by the scripts; your own console account (`OWNER_ADMIN_*`) works there and `state/` is mode 700 ([Admin console](#admin-console)).
 - [ ] No test users in the realm (production profile; Terraform refuses otherwise). Registration off, or on deliberately with the purge timer installed ([Open sign-up](#open-sign-up)).
 - [ ] `KEYCLOAK_RECOVERY_CLIENT_SECRET` only in `.env`; no `japan-trip-worker` client in the realm.
 - [ ] SSH: key login only (`PasswordAuthentication no`), consider `./scripts/bootstrap.sh --fail2ban`.
