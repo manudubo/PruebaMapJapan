@@ -144,6 +144,7 @@ describe('dependabot configuration (CI-03)', () => {
     directories?: string[];
     schedule: { interval: string };
     'open-pull-requests-limit'?: number;
+    'rebase-strategy'?: string;
     groups?: Record<string, unknown>;
     ignore?: { 'dependency-name': string; 'update-types'?: string[] }[];
   }
@@ -187,9 +188,12 @@ describe('dependabot configuration (CI-03)', () => {
     expect(dirs(by('docker'))).toEqual(expect.arrayContaining(['/keycloak', '/deploy/selfhost/keycloak']));
   });
 
-  it.each(['npm', 'github-actions', 'docker', 'docker-compose'])('%s is weekly, grouped and has a small PR cap', (eco) => {
+  it.each(['npm', 'github-actions', 'docker', 'docker-compose'])('%s is monthly, grouped, never re-based and has a small PR cap', (eco) => {
     const u = by(eco);
-    expect(u.schedule.interval).toBe('weekly');
+    // Cost: every update PR (and every automatic re-base of an open one) runs the whole CI (about 47 minutes
+    // of the private repository's Actions allowance). Security updates are not tied to this schedule.
+    expect(u.schedule.interval).toBe('monthly');
+    expect(u['rebase-strategy']).toBe('disabled');
     expect(Object.keys(u.groups ?? {}).length).toBeGreaterThan(0);
     expect(u['open-pull-requests-limit']).toBeGreaterThan(0);
     expect(u['open-pull-requests-limit']).toBeLessThanOrEqual(5);
@@ -674,5 +678,81 @@ describe('ci: test-scripts job', () => {
     const src = readFileSync(resolve(__dirname, '../../deploy/selfhost/tests/scripts.test.sh'), 'utf8');
     expect(src).toContain('docker-pull-retry.sh');
     expect(src).toContain('docker run --rm --pull never');
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// CI cost: the heavy jobs run only when a change needs them (scripts/ci/changed-paths.sh).
+// The private repository's Actions minutes ran out after ~80 runs of ~47 minutes in a week.
+// ---------------------------------------------------------------------------
+describe('CI cost controls', () => {
+  type Job = { needs?: string[] | string; if?: string; steps?: Array<{ run?: string }> };
+  const jobs = (file: string) => load(file).jobs as unknown as Record<string, Job>;
+  const needsOf = (j: Job) => (Array.isArray(j.needs) ? j.needs : j.needs ? [j.needs] : []);
+  const HEAVY: Array<[string, string, 'ui' | 'stack']> = [
+    ['ci.yml', 'e2e', 'ui'],
+    ['ci.yml', 'e2e-webkit', 'ui'],
+    ['ci.yml', 'e2e-mobile', 'ui'],
+    ['security.yml', 'accessibility', 'ui'],
+    ['keycloak-flow.yml', 'idp-flow', 'stack'],
+  ];
+
+  it.each(['ci.yml', 'security.yml', 'keycloak-flow.yml'])('%s has a cheap changes job that calls changed-paths.sh and persists no token', (file) => {
+    const c = jobs(file)['changes']!;
+    expect(c).toBeTruthy();
+    const steps = c.steps as unknown as Array<{ uses?: string; with?: Record<string, unknown>; run?: string }>;
+    expect(steps.some((s) => (s.run ?? '').includes('scripts/ci/changed-paths.sh'))).toBe(true);
+    const checkout = steps.find((s) => (s.uses ?? '').startsWith('actions/checkout@'))!;
+    expect(checkout.with?.['fetch-depth']).toBe(2); // HEAD^1..HEAD is the pull request on the merge commit
+    expect(checkout.with?.['persist-credentials']).toBe(false);
+  });
+
+  it.each(HEAVY)('%s: %s needs the changes job and only runs when its output says so', (file, job, kind) => {
+    const j = jobs(file)[job]!;
+    expect(needsOf(j)).toContain('changes');
+    expect(j.if).toBe(`needs.changes.outputs.${kind} == 'true'`);
+  });
+
+  it('browser suites depend on the type check as before (no regression in ordering)', () => {
+    for (const job of ['e2e', 'e2e-webkit', 'e2e-mobile']) expect(needsOf(jobs('ci.yml')[job]!)).toContain('typecheck-frontend');
+  });
+
+  it.each(['ci.yml', 'security.yml'])('%s: draft pull requests run nothing and the unit jobs still run on push', (file) => {
+    const wf = load(file);
+    const on = wf.on as unknown as { pull_request: { types: string[] } };
+    expect(on.pull_request.types).toEqual(expect.arrayContaining(['opened', 'synchronize', 'reopened', 'ready_for_review']));
+    const unit = file === 'ci.yml' ? ['test-scripts', 'typecheck-frontend', 'typecheck-backend', 'test-frontend', 'test-backend', 'build-backend'] : ['gitleaks'];
+    for (const name of unit) {
+      expect(jobs(file)[name]!.if, name).toContain('!github.event.pull_request.draft');
+      expect(jobs(file)[name]!.if, name).toContain("github.event_name != 'pull_request'"); // pushes always run them
+    }
+  });
+
+  it('a newer commit cancels a superseded pull request run, but a push to main is never cancelled', () => {
+    for (const file of ['ci.yml', 'security.yml']) {
+      const c = (load(file) as unknown as { concurrency: { group: string; 'cancel-in-progress': string } }).concurrency;
+      expect(c['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}");
+      expect(c.group).toContain('github.event.pull_request.number');
+    }
+  });
+
+  it.each(['ci.yml', 'security.yml', 'keycloak-flow.yml'])('%s runs in full once a week on main, and on demand', (file) => {
+    const on = load(file).on as unknown as { schedule: Array<{ cron: string }>; workflow_dispatch: unknown };
+    expect(on.schedule).toHaveLength(1);
+    expect(on.schedule[0]!.cron).toMatch(/^\d+ \d+ \* \* 1$/);
+    expect(on).toHaveProperty('workflow_dispatch');
+  });
+
+  it('the deploy workflows still follow only pushes to main, never the scheduled run', () => {
+    for (const file of ['deploy-frontend.yml', 'deploy-backend.yml']) {
+      const raw = readFileSync(join(WF_DIR, file), 'utf8');
+      expect(raw).toContain("github.event.workflow_run.event == 'push'");
+    }
+  });
+
+  it('the test-scripts job runs the changed-paths tests', () => {
+    const steps = jobs('ci.yml')['test-scripts']!.steps!;
+    expect(steps.some((s) => (s.run ?? '').includes('scripts/ci/changed-paths.test.sh'))).toBe(true);
   });
 });

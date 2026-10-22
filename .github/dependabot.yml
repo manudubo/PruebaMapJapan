@@ -19,9 +19,11 @@ updates:
       - /
       - /tests
     schedule:
-      interval: weekly
+      interval: monthly
       day: monday
     open-pull-requests-limit: 3
+    # No automatic re-base: every re-base of an open PR re-runs the whole CI (about 47 minutes).
+    rebase-strategy: disabled
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
@@ -35,9 +37,11 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
       day: monday
     open-pull-requests-limit: 2
+    # No automatic re-base: every re-base of an open PR re-runs the whole CI (about 47 minutes).
+    rebase-strategy: disabled
     groups:
       github-actions:
         patterns: ['*']
@@ -56,9 +60,11 @@ updates:
       - /deploy/selfhost/keycloak
       - /deploy/selfhost/backend
     schedule:
-      interval: weekly
+      interval: monthly
       day: monday
     open-pull-requests-limit: 2
+    # No automatic re-base: every re-base of an open PR re-runs the whole CI (about 47 minutes).
+    rebase-strategy: disabled
     groups:
       docker:
         patterns: ['*']
@@ -77,9 +83,11 @@ updates:
       - /deploy/selfhost
       - /deploy/selfhost/tests
     schedule:
-      interval: weekly
+      interval: monthly
       day: monday
     open-pull-requests-limit: 2
+    # No automatic re-base: every re-base of an open PR re-runs the whole CI (about 47 minutes).
+    rebase-strategy: disabled
     groups:
       docker-compose:
         patterns: ['*']
