@@ -1,5 +1,7 @@
 # Roadmap: TravelMap
 
+> **Resuming from any session? Start with [`NEXT-STEPS.md`](NEXT-STEPS.md)**: current status, order of work, owner decisions and working lessons.
+
 ## Milestones
 
 - ✅ **v2.0 Auth Infrastructure & Hardening** — Phases 1–9 (shipped 2026-05-28)
