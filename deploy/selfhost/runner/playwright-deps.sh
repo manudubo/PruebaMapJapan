@@ -7,6 +7,7 @@
 # usage: playwright-deps.sh [--print]     --print: show the resolved packages, install nothing.
 # env:   PLAYWRIGHT_VERSION (1.60.0), PLAYWRIGHT_PLATFORM (ubuntu24.04-x64), PLAYWRIGHT_BROWSERS,
 #        PLAYWRIGHT_DEPS_FILE (a list of package names, one per line: skips the npm download; tests),
+#        PLAYWRIGHT_CORE_PREFIX (a dir that already holds node_modules/playwright-core; tests),
 #        APT_CACHE (apt-cache binary; tests).
 set -euo pipefail
 
@@ -19,12 +20,26 @@ PRINT_ONLY=0
 
 wanted() {
   if [ -n "${PLAYWRIGHT_DEPS_FILE:-}" ]; then cat "$PLAYWRIGHT_DEPS_FILE"; return; fi
-  local tmp; tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' RETURN
-  npm install --prefix "$tmp" --no-audit --no-fund --silent "playwright-core@$VERSION" >&2
+  local tmp="${PLAYWRIGHT_CORE_PREFIX:-}"
+  if [ -z "$tmp" ]; then
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' RETURN
+    npm install --prefix "$tmp" --no-audit --no-fund --silent "playwright-core@$VERSION" >&2
+  fi
   P="$PLATFORM" B="$BROWSERS" node -e '
-    const { deps } = require(process.argv[1] + "/node_modules/playwright-core/lib/server/registry/nativeDeps.js");
-    const d = deps[process.env.P];
+    const fs = require("fs"), root = process.argv[1] + "/node_modules/playwright-core/lib/";
+    let table;
+    try { table = require(root + "server/registry/nativeDeps.js").deps; } catch (e) { /* bundled since 1.60 */ }
+    if (!table) {
+      // The table is an object literal keyed by platform inside coreBundle.js: cut that literal out.
+      const src = fs.readFileSync(root + "coreBundle.js", "utf8");
+      const at = src.indexOf("\"" + process.env.P + "\": {");
+      if (at < 0) { console.error("no dependency list for " + process.env.P); process.exit(2); }
+      let i = src.indexOf("{", at), depth = 0, j = i;
+      for (; j < src.length; j++) { if (src[j] === "{") depth++; else if (src[j] === "}" && --depth === 0) break; }
+      table = { [process.env.P]: new Function("return " + src.slice(i, j + 1))() };
+    }
+    const d = table[process.env.P];
     if (!d) { console.error("no dependency list for " + process.env.P); process.exit(2); }
     const names = new Set(d.tools);
     for (const b of process.env.B.split(" ")) for (const p of d[b] || []) names.add(p);

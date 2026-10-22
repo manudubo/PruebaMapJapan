@@ -94,7 +94,7 @@ printf '%s\n' libasound2t64 libicu74 libavcodec60 libvpx9 libx264-164 libxml2 li
 cat > "$TD/apt-cache" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in
-  show) case "$2" in libasound2t64|libicu78|libavcodec62|libvpx12|libx264-165|libxml2-16) exit 0 ;; *) exit 100 ;; esac ;;
+  show) case "$2" in libnss3|xvfb|fonts-noto-color-emoji|libasound2t64|libicu78|libavcodec62|libvpx12|libx264-165|libxml2-16) exit 0 ;; *) exit 100 ;; esac ;;
   search) re="${3}"
     for n in libicu78 libavcodec62 libavcodec-extra62 libvpx12 libx264-165 libxml2-16 libxml2-dev libxml2-utils; do
       [[ "$n" =~ $re ]] && echo "$n - fake"
@@ -109,6 +109,24 @@ expect_has "resolver warns about a package with no family" "no package for libgo
 expect_not_has "resolver never picks -dev or -extra variants" "libxml2-dev" "$got"
 PLAYWRIGHT_DEPS_FILE=/dev/null APT_CACHE="$TD/apt-cache" bash "$DIR/playwright-deps.sh" --print > /dev/null 2>&1; rc=$?
 expect_eq "an empty list is an error, not a silent no-op" "1" "$rc"
+
+# The 1.60 layout: the table lives inside coreBundle.js (nested braces included).
+mkdir -p "$TD/core/node_modules/playwright-core/lib"
+cat > "$TD/core/node_modules/playwright-core/lib/coreBundle.js" <<'BUNDLE'
+var other = { "ubuntu22.04-x64": { tools: ["old"], chromium: ["libold"] } };
+var deps = {
+  "ubuntu24.04-x64": {
+    tools: ["xvfb", "fonts-noto-color-emoji"],
+    chromium: ["libnss3"],
+    firefox: ["libgtk-3-0t64"],
+    webkit: ["libicu74"],
+    lib2package: { "libnss3.so": "libnss3", "x": { "y": "z" } }
+  },
+  "ubuntu26.04-x64": { tools: ["new"] }
+};
+BUNDLE
+got="$(PLAYWRIGHT_CORE_PREFIX="$TD/core" APT_CACHE="$TD/apt-cache" PLAYWRIGHT_BROWSERS="chromium webkit" bash "$DIR/playwright-deps.sh" --print 2> /dev/null | tr '\n' ' ' | xargs -n1 | sort | xargs)"
+expect_eq "reads the platform table out of coreBundle.js (and only the chosen browsers)" "fonts-noto-color-emoji libicu78 libnss3 xvfb" "$got"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]
