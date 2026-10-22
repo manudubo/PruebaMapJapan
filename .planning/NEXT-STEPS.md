@@ -17,7 +17,7 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
 | main | `d9dfc0a` (PRs #67 to #76 merged). Deploys of #76 to Pages/Workers were skipped while Actions billing was out. |
 | CI cost | GitHub Actions minutes are exhausted and the owner will **not pay**. CI now runs on a **self-hosted runner on legion-server** (`docs/SELF-HOSTED-RUNNER.md`, repo variable `RUNNER`). Cost controls in `docs/CI-COST.md`. |
 | PR #77 | Open (branch `claude/focused-lovelace-cryssy`): Keycloak admin console via Tailscale (ON by default, fail-closed), smoke retries, **plus** the CI cost work and the runner kit (stacked on purpose: it could not get a green CI without the runner). |
-| CI on the runner | Green: typecheck x2, test-frontend, test-backend, test-scripts, build-backend, gitleaks, idp-flow (real Keycloak), e2e chromium. Pending: e2e-webkit, e2e-mobile, Lighthouse (fix committed locally: `--no-sandbox`). |
+| CI on the runner | Green: typecheck x2, test-frontend, test-backend, test-scripts, build-backend, gitleaks, idp-flow (real Keycloak), e2e chromium. e2e-mobile also green. Pending: e2e-webkit (fix: `webkit-compat-libs.sh`) and Lighthouse (`--no-sandbox`), both fixed in the next push. |
 | Unmerged branches (local, not pushed) | `worktree-agent-ae5f1b911f824827d` (frontend served from the server, `FRONTEND_MODE=pages\|selfhost`); `worktree-agent-a3b590b30d61118f1` (boosted navigation, city pages only). |
 | Open bugs | CLOCK-SKEW-01 (`test.fixme` in the sessions spec 12a); admin-console tailnet gate unverified against live Tailscale; migration 0014 not yet applied on the server. |
 
@@ -67,7 +67,7 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
   (ENOSYS) so checkout fails; `KillMode=process` left the old Listener alive after restarts (so no unit fix ever
   applied) and is now `control-group`; Playwright 1.60 has no Ubuntu 26.04 build (`PLAYWRIGHT_HOST_PLATFORM_OVERRIDE`
   and renamed apt packages are handled by the kit); Chrome needs `--no-sandbox` (AppArmor user namespaces); the
-  host needs java and pg_dump 16 (`ci-tools.sh`, PostgreSQL apt repo, key fingerprint verified, low pin).
+  host needs java and pg_dump 16 (`ci-tools.sh`, PostgreSQL apt repo, key fingerprint verified, low pin); WebKit needs ICU 74 and libxml2.so.2 from 24.04 (`webkit-compat-libs.sh`, private dir + `LD_LIBRARY_PATH`).
 - Do not `systemctl restart` the runner while a job runs (it cancels the job).
 - GitHub's per-minute charge for self-hosted runners was announced and postponed (see `docs/CI-COST.md`); re-check it.
 

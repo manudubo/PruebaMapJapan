@@ -15,6 +15,8 @@ Environment=XDG_RUNTIME_DIR=/run/user/@UID@
 Environment=NO_COLOR=1
 # Playwright has no builds for this Ubuntu release: use the previous LTS ones (empty value = off).
 Environment=PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=@PW_PLATFORM@
+# WebKit's ICU 74 / libxml2.so.2 from Ubuntu 24.04 (webkit-compat-libs.sh); other sonames, so no clash.
+Environment=LD_LIBRARY_PATH=@COMPAT_LIBS@
 # Every start begins with an empty workspace: no files from a previous job.
 ExecStartPre=/bin/sh -c 'rm -rf @RUNNER_DIR@/_work/* @RUNNER_DIR@/_diag/*'
 ExecStart=@RUNNER_DIR@/run.sh

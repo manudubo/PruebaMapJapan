@@ -35,6 +35,8 @@ RUNNER_EPHEMERAL="${RUNNER_EPHEMERAL:-0}"
 # Playwright ships no browser builds for the newest Ubuntu releases (26.04: "does not support chromium on
 # ubuntu26.04-x64"); the previous LTS builds run there. Set to empty to use the host's own platform.
 PLAYWRIGHT_PLATFORM="${PLAYWRIGHT_PLATFORM-ubuntu24.04-x64}"
+# Private directory with the Ubuntu 24.04 ICU 74 / libxml2.so.2 that Playwright's WebKit links against.
+COMPAT_DIR="${COMPAT_DIR:-/opt/playwright-compat}"
 RUNNER_VERSION="${RUNNER_VERSION:-2.338.0}"
 RUNNER_SHA256="${RUNNER_SHA256:-af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32}"
 PROD_DIR="${PROD_DIR:-$SELFHOST_DIR}"
@@ -46,6 +48,7 @@ validate_inputs() {
   [[ "$RUNNER_USER" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || die "RUNNER_USER must be a plain user name."
   [ "$RUNNER_USER" != root ] || die "RUNNER_USER must not be root."
   [[ "$PLAYWRIGHT_PLATFORM" =~ ^([a-z0-9._-]+)?$ ]] || die "PLAYWRIGHT_PLATFORM must look like ubuntu24.04-x64 (or be empty)."
+  [[ "$COMPAT_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "COMPAT_DIR must be a plain absolute path."
   [[ "$RUNNER_LABELS" =~ ^[A-Za-z0-9._,-]+$ ]] || die "RUNNER_LABELS: letters, digits, . _ - and commas only."
   [[ "$RUNNER_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "RUNNER_NAME: letters, digits, . _ - only."
   [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RUNNER_VERSION must look like 2.338.0."
@@ -68,7 +71,7 @@ verify_sha256() {
 # Render the unit (the production folder is protected by permissions, see the unit's comment).
 render_unit() {
   local uid="$1" dir="$2"
-  sed -e "s#@PW_PLATFORM@#$PLAYWRIGHT_PLATFORM#g" -e "s#@UID@#$uid#g" -e "s#@USER@#$RUNNER_USER#g" -e "s#@RUNNER_DIR@#$dir#g" \
+  sed -e "s#@COMPAT_LIBS@#$COMPAT_DIR/usr/lib/x86_64-linux-gnu#g" -e "s#@PW_PLATFORM@#$PLAYWRIGHT_PLATFORM#g" -e "s#@UID@#$uid#g" -e "s#@USER@#$RUNNER_USER#g" -e "s#@RUNNER_DIR@#$dir#g" \
       "$(dirname "${BASH_SOURCE[0]}")/travelmap-runner.service"
 }
 
@@ -92,6 +95,9 @@ install_packages() {
   # A JDK and pg_dump 16 (GitHub-hosted runners ship both; the backend tests need them).
   run bash "$(dirname "${BASH_SOURCE[0]}")/ci-tools.sh" \
     || warn "ci-tools.sh failed: the e-mail rendering and upgrade-path backend tests need java and pg_dump 16."
+  # WebKit's own ICU 74 / libxml2.so.2 (not in Ubuntu 26.04), kept in a private directory.
+  run env "COMPAT_DIR=$COMPAT_DIR" bash "$(dirname "${BASH_SOURCE[0]}")/webkit-compat-libs.sh" \
+    || warn "webkit-compat-libs.sh failed: the e2e-webkit job needs those libraries."
 }
 
 create_user() {

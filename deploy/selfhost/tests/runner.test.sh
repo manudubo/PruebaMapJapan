@@ -152,5 +152,17 @@ expect_has "ci-tools uses the host's codename" "resolute-pgdg" "$tools"
 o="$(DRY_RUN=1 CI_TOOLS_CODENAME='x; rm -rf /' bash "$DIR/ci-tools.sh" 2>&1)"; rc=$?
 expect_eq "ci-tools refuses a malformed codename" "1" "$rc"
 
+# --- webkit-compat-libs.sh: Playwright's WebKit needs ICU 74 and libxml2.so.2 (absent on Ubuntu 26.04) ---
+expect_has "install runs the WebKit compatibility step" "webkit-compat-libs.sh" "$inst"
+expect_has "the unit exposes the private WebKit libraries" "LD_LIBRARY_PATH=/opt/playwright-compat/usr/lib/x86_64-linux-gnu" "$inst"
+wk="$(DRY_RUN=1 bash "$DIR/webkit-compat-libs.sh" 2>&1)"; rc=$?
+expect_eq "webkit compat dry-run exits 0" "0" "$rc"
+expect_has "webkit compat fetches the two noble packages" "libicu74 libxml2" "$wk"
+expect_has "webkit compat never installs with dpkg -i" "no dpkg -i" "$wk"
+o="$(DRY_RUN=1 COMPAT_DIR='/opt/x; rm -rf /' bash "$DIR/webkit-compat-libs.sh" 2>&1)"; rc=$?
+expect_eq "webkit compat refuses a malformed directory" "1" "$rc"
+o="$(DRY_RUN=1 COMPAT_DIR='relative/dir' RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "install refuses a relative COMPAT_DIR" "1" "$rc"
+
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

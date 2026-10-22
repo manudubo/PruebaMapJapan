@@ -85,3 +85,12 @@ Found by the first real runs on legion-server (everything else in the backend su
 `ci-tools.sh` verifies the repository key's fingerprint and pins the repository to priority 100, so it supplies
 only packages Ubuntu lacks and never replaces a system one. Remove it with `rm /etc/apt/sources.list.d/pgdg.list
 /etc/apt/preferences.d/pgdg /usr/share/keyrings/pgdg.gpg`.
+
+## WebKit on Ubuntu 26.04
+
+Playwright's WebKit is built for Ubuntu 24.04 and links ICU 74 and `libxml2.so.2`; 26.04 has ICU 78 and
+`libxml2.so.16`, so `e2e-webkit` died at launch with "Host system is missing dependencies (libicu74, libxml2)".
+`webkit-compat-libs.sh` fetches exactly those two packages from Ubuntu 24.04 into `/opt/playwright-compat` (apt
+verifies the signatures in a throw-away state; nothing is installed with `dpkg -i`, no noble source is added to the
+host) and the unit puts that directory on `LD_LIBRARY_PATH`. The sonames differ from the system's, so nothing clashes.
+Changing the unit's environment needs a service restart, which cancels running jobs: do it while the runner is idle.
