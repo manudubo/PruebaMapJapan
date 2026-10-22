@@ -39,6 +39,11 @@ function load(name: string): Workflow {
   return parse(readFileSync(join(WF_DIR, name), 'utf8')) as Workflow;
 }
 
+// Self-hosted switch: repo variable RUNNER holds a JSON runs-on value; unset means GitHub-hosted.
+const RUNS_ON = '${{ fromJSON(vars.RUNNER || \'"ubuntu-latest"\') }}';
+// `--with-deps` needs root (apt): only on GitHub-hosted runners; the self-hosted installer does it.
+const WITH_DEPS = "${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}";
+
 const ALL = readdirSync(WF_DIR).filter((f) => f.endsWith('.yml'));
 const DEPLOYS = ['deploy-frontend.yml', 'deploy-backend.yml'];
 
@@ -395,7 +400,7 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
 
   it('has the idp-flow job on a time-bounded ubuntu runner', () => {
     expect(job).toBeDefined();
-    expect(job['runs-on']).toBe('ubuntu-latest');
+    expect(job['runs-on']).toBe(RUNS_ON);
     expect(job['timeout-minutes']).toBeGreaterThan(0);
     expect(job['timeout-minutes']).toBeLessThanOrEqual(30);
   });
@@ -650,7 +655,7 @@ describe('ci: WebKit e2e job (E2E-03)', () => {
   it('installs only WebKit and runs the scoped webkit projects', () => {
     expect(job).toBeDefined();
     const runs = job!.steps.map((s) => s.run ?? '');
-    expect(runs).toContain('npx playwright install --with-deps webkit');
+    expect(runs).toContain(`npx playwright install ${WITH_DEPS}webkit`);
     expect(runs.some((r) => r.includes('--project=webkit') && r.includes('--project=mobile-webkit'))).toBe(true);
   });
 

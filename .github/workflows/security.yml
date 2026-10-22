@@ -23,7 +23,7 @@ concurrency:
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -37,7 +37,7 @@ jobs:
         run: scripts/ci/changed-paths.sh "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
 
   gitleaks:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -58,7 +58,7 @@ jobs:
         run: ./gitleaks detect --source . --redact --no-banner --verbose
 
   accessibility:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     needs: [changes]
     if: needs.changes.outputs.ui == 'true'
     steps:
@@ -69,7 +69,7 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm i --no-save axe-core@4.12.1
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
       - run: npm run build --workspace=frontend
         env:
           VITE_API_URL: http://localhost:8787

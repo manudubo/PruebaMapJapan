@@ -26,7 +26,7 @@ permissions:
 jobs:
   # Cheap (seconds): decides which heavy jobs this change needs (scripts/ci/changed-paths.sh).
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
@@ -40,12 +40,18 @@ jobs:
         run: scripts/ci/changed-paths.sh "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
 
   # Review S5: terraform/keycloak/import.sh failure paths, against stub curl/terraform.
-  # shellcheck is preinstalled on ubuntu-latest runners.
+  # shellcheck is preinstalled on ubuntu-latest runners; a self-hosted runner gets it from
+  # deploy/selfhost/runner/install.sh (the guard step below fails early and says so).
   test-scripts:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Require shellcheck and docker on the runner
+        run: |
+          for tool in shellcheck docker; do
+            command -v "$tool" > /dev/null || { echo "::error::$tool is missing on this runner (see docs/SELF-HOSTED-RUNNER.md)"; exit 1; }
+          done
       - run: shellcheck terraform/keycloak/import.sh terraform/keycloak/tests/import.test.sh scripts/ci/*.sh
       - run: bash terraform/keycloak/tests/import.test.sh
       # Retry helper used for every CI image pull (registry rate limits), against a stub docker.
@@ -68,7 +74,7 @@ jobs:
       - run: bash scripts/ci/changed-paths.test.sh
 
   typecheck-frontend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -80,7 +86,7 @@ jobs:
       - run: npm run typecheck --workspace=frontend
 
   typecheck-backend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -93,7 +99,7 @@ jobs:
         working-directory: backend
 
   test-frontend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -105,7 +111,7 @@ jobs:
       - run: npm run test:run --workspace=frontend
 
   test-backend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     # ARCH-06: real Postgres for the backend suite. The suite's globalSetup
     # creates a throwaway database on this server, applies all migrations,
@@ -136,7 +142,7 @@ jobs:
       - run: npm run test --workspace=backend
 
   build-backend:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -148,7 +154,7 @@ jobs:
       - run: npm run build --workspace=backend
 
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     needs: [changes, typecheck-frontend]
     if: needs.changes.outputs.ui == 'true'
     steps:
@@ -160,7 +166,7 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: tests
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests
       # The preview server is started by Playwright's `webServer` (tests/playwright.config.ts).
       - name: Build frontend
@@ -186,7 +192,7 @@ jobs:
   # Phone viewports + touch input (docs/design/MOBILE-COVERAGE.md). A separate job so it runs in
   # parallel with `e2e` and adds no wall-clock time to the pipeline.
   e2e-mobile:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     needs: [changes, typecheck-frontend]
     if: needs.changes.outputs.ui == 'true'
     steps:
@@ -198,7 +204,7 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: tests
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
         working-directory: tests
       # The preview server is started by Playwright's `webServer` (tests/playwright.config.ts).
       - name: Build frontend
@@ -225,7 +231,7 @@ jobs:
   # mobile specs on an iPhone 13 profile, both on WebKit (scope: tests/playwright.config.ts). Parallel
   # with the other e2e jobs. Passkey specs stay on Chromium (CDP-only virtual authenticator).
   e2e-webkit:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     needs: [changes, typecheck-frontend]
     if: needs.changes.outputs.ui == 'true'
     steps:
@@ -237,7 +243,7 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: tests
-      - run: npx playwright install --with-deps webkit
+      - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}webkit
         working-directory: tests
       # The preview server is started by Playwright's `webServer` (tests/playwright.config.ts).
       - name: Build frontend
