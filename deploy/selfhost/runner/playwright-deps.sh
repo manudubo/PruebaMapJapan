@@ -48,8 +48,11 @@ wanted() {
 
 # Echoes the package to install for $1, or nothing when no family member exists.
 resolve() {
-  local p="$1" stem
-  if "$APT_CACHE" show "$p" > /dev/null 2>&1; then echo "$p"; return; fi
+  local p="$1" stem cand
+  # `apt-cache show` succeeds for names apt only knows by reference (libavcodec60, libxml2 on 26.04):
+  # installable means a real Candidate version.
+  cand="$("$APT_CACHE" policy "$p" 2> /dev/null | sed -n 's/^ *Candidate: //p')"
+  if [ -n "$cand" ] && [ "$cand" != "(none)" ]; then echo "$p"; return; fi
   stem="$(sed -E 's/-?[0-9]+$//' <<< "$p")"
   "$APT_CACHE" search --names-only "^${stem}[0-9.-]*\$" | cut -d' ' -f1 | sort -V | tail -1
 }

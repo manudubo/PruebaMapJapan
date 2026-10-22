@@ -94,7 +94,13 @@ printf '%s\n' libasound2t64 libicu74 libavcodec60 libvpx9 libx264-164 libxml2 li
 cat > "$TD/apt-cache" <<'FAKE'
 #!/usr/bin/env bash
 case "$1" in
-  show) case "$2" in libnss3|xvfb|fonts-noto-color-emoji|libasound2t64|libicu78|libavcodec62|libvpx12|libx264-165|libxml2-16) exit 0 ;; *) exit 100 ;; esac ;;
+  policy) case "$2" in
+    libnss3|xvfb|fonts-noto-color-emoji|libasound2t64|libicu78|libavcodec62|libvpx12|libx264-165|libxml2-16) printf '%s:\n  Installed: (none)\n  Candidate: 1.0\n' "$2" ;;
+    # known only by reference: apt prints the stanza with no candidate (and `show` would succeed)
+    libavcodec60|libxml2) printf '%s:\n  Installed: (none)\n  Candidate: (none)\n' "$2" ;;
+    *) ;;
+    esac; exit 0 ;;
+  show) exit 0 ;;
   search) re="${3}"
     for n in libicu78 libavcodec62 libavcodec-extra62 libvpx12 libx264-165 libxml2-16 libxml2-dev libxml2-utils; do
       [[ "$n" =~ $re ]] && echo "$n - fake"
