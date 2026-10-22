@@ -493,7 +493,7 @@ Merge hash: `<merge hash>`. UX-FEED-01. What the demo does: `frontend/src/module
 
 ### PR (Phase 49), Frontend on the same origin as the API and Keycloak
 
-Merge hash: `<merge hash>`. Owner decision: move the frontend from GitHub Pages to the server so the session check is first-party (Safari/ITP). Phase 1 only (hosting); no backend-for-frontend, tokens stay in memory. Design and security delta: `docs/design/FRONTEND-SAME-ORIGIN.md`; operator section: `docs/SELF-HOSTING.md` "Hosting the frontend on this server". Next step, not built: the real-stack sessions specs on one origin (`scripts/ci/local-real-stack.sh` and `keycloak-flow.sh` run Keycloak at `/` on its own port and the frontend on `:5173`; they need Keycloak under `/auth` behind the same Caddy, with the realm applied for that origin).
+Merge hash: `a0e9cf4`. Owner decision: move the frontend from GitHub Pages to the server so the session check is first-party (Safari/ITP). Phase 1 only (hosting); no backend-for-frontend, tokens stay in memory. Design and security delta: `docs/design/FRONTEND-SAME-ORIGIN.md`; operator section: `docs/SELF-HOSTING.md` "Hosting the frontend on this server". Next step, not built: the real-stack sessions specs on one origin (`scripts/ci/local-real-stack.sh` and `keycloak-flow.sh` run Keycloak at `/` on its own port and the frontend on `:5173`; they need Keycloak under `/auth` behind the same Caddy, with the realm applied for that origin).
 
 | ID | Status | Phase | Tests | Summary |
 |----|--------|-------|-------|---------|
