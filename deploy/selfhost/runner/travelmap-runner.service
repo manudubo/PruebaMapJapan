@@ -1,0 +1,36 @@
+# Installed by deploy/selfhost/runner/install.sh (placeholders filled in).
+# Runs the GitHub Actions runner as an unprivileged user with its own rootless Docker daemon.
+[Unit]
+Description=TravelMap CI runner (GitHub Actions, self-hosted)
+After=network-online.target user@@UID@.service
+Wants=network-online.target user@@UID@.service
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@RUNNER_DIR@
+# Rootless Docker (the user's own daemon, no access to the host's docker.sock).
+Environment=DOCKER_HOST=unix:///run/user/@UID@/docker.sock
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+Environment=NO_COLOR=1
+# Every start begins with an empty workspace: no files from a previous job.
+ExecStartPre=/bin/sh -c 'rm -rf @RUNNER_DIR@/_work/* @RUNNER_DIR@/_diag/*'
+ExecStart=@RUNNER_DIR@/run.sh
+Restart=on-failure
+RestartSec=10
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+
+# Hardening. NoNewPrivileges is safe: rootless Docker runs as its own user service.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+# The production stack (secrets in .env, backups) is invisible to the runner.
+@INACCESSIBLE@
+
+[Install]
+WantedBy=multi-user.target

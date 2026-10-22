@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Tests for deploy/selfhost/runner/{install,uninstall}.sh: input validation, checksum
+# verification, token hygiene, unit hardening. Dry-run and sourced functions only: no root,
+# no systemd, no network.
+#
+#   bash deploy/selfhost/tests/runner.test.sh
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+DIR="$HERE/../runner"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+export NO_COLOR=1
+pass=0; failn=0
+t_ok() { printf 'ok   %s\n' "$1"; pass=$((pass + 1)); }
+t_fail() { printf 'FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '     %s\n' "$2"; failn=$((failn + 1)); }
+expect_eq() { if [ "$2" = "$3" ]; then t_ok "$1"; else t_fail "$1" "expected '$2', got '$3'"; fi; }
+expect_has() { case "$3" in *"$2"*) t_ok "$1" ;; *) t_fail "$1" "missing '$2' in: $3" ;; esac; }
+expect_not_has() { case "$3" in *"$2"*) t_fail "$1" "unexpected '$2' in: $3" ;; *) t_ok "$1" ;; esac; }
+
+SECRET='AABBCC-registration-token-DO-NOT-PRINT'
+
+# --- dry run: prints the plan, never the token, exits 0 without root ----------
+out="$(DRY_RUN=1 RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "install dry-run exits 0" 0 "$rc"
+expect_not_has "install dry-run never prints the token" "$SECRET" "$out"
+expect_has "dry-run registers on the repository only" "--url https://github.com/manudubo/PruebaMapJapan" "$out"
+expect_has "dry-run pins the checksum-verified download" "actions-runner-linux-x64-" "$out"
+expect_has "dry-run enables lingering for rootless docker" "loginctl enable-linger gh-runner" "$out"
+expect_has "dry-run unit hides the production folder" "InaccessiblePaths=" "$out"
+expect_has "dry-run unit sets NoNewPrivileges" "NoNewPrivileges=yes" "$out"
+expect_has "dry-run unit points at the user's own docker socket" "DOCKER_HOST=unix:///run/user/" "$out"
+expect_not_has "dry-run never uses the host docker socket" "/var/run/docker.sock" "$(sed -n '/\[Service\]/,$p' <<< "$out")"
+
+out="$(DRY_RUN=1 RUNNER_EPHEMERAL=1 RUNNER_TOKEN="$SECRET" bash "$DIR/install.sh" 2>&1)"
+expect_has "ephemeral flag is passed to the runner" "--ephemeral" "$out"
+
+# --- input validation ---------------------------------------------------------
+bad() { # name VAR value
+  local o rc
+  o="$(env DRY_RUN=1 "$2=$3" bash "$DIR/install.sh" 2>&1)"; rc=$?
+  if [ "$rc" -ne 0 ]; then t_ok "rejects $1"; else t_fail "rejects $1" "$o"; fi
+}
+bad "root as runner user" RUNNER_USER root
+bad "a user name with a path" RUNNER_USER '../x'
+bad "an organisation URL" RUNNER_REPO_URL https://github.com/some-org
+bad "a non-GitHub URL" RUNNER_REPO_URL https://evil.example/owner/repo
+bad "a label with a space" RUNNER_LABELS 'a b'
+bad "a malformed checksum" RUNNER_SHA256 abc
+bad "a malformed version" RUNNER_VERSION '2.0; rm -rf /'
+bad "a bad ephemeral flag" RUNNER_EPHEMERAL yes
+
+if [ "$(id -u)" != 0 ]; then  # never run the real install from a test as root
+  o="$(DRY_RUN=0 bash "$DIR/install.sh" 2>&1)"; rc=$?
+  if [ "$rc" -ne 0 ]; then expect_has "refuses to run without root" "Run as root" "$o"
+  else t_fail "refuses to run without root" "$o"; fi
+fi
+
+# --- checksum verification (functions sourced, nothing executed) --------------
+# shellcheck source=/dev/null
+. "$DIR/install.sh"
+set +e  # the sourced script sets -e
+printf 'payload' > "$WORK/runner.tar.gz"
+good="$(sha256sum "$WORK/runner.tar.gz" | cut -d' ' -f1)"
+( verify_sha256 "$WORK/runner.tar.gz" "$good" ) > /dev/null 2>&1; rc=$?
+expect_eq "matching checksum passes" 0 "$rc"
+( verify_sha256 "$WORK/runner.tar.gz" "$(printf '0%.0s' {1..64})" ) > /dev/null 2>&1; rc=$?
+if [ "$rc" -ne 0 ]; then t_ok "wrong checksum aborts"; else t_fail "wrong checksum aborts"; fi
+[ ! -e "$WORK/runner.tar.gz" ] && t_ok "wrong checksum deletes the download" || t_fail "wrong checksum deletes the download"
+
+# --- uninstall ----------------------------------------------------------------
+out="$(DRY_RUN=1 PURGE_USER=1 RUNNER_REMOVE_TOKEN="$SECRET" bash "$DIR/uninstall.sh" 2>&1)"; rc=$?
+expect_eq "uninstall dry-run exits 0" 0 "$rc"
+expect_not_has "uninstall never prints the token" "$SECRET" "$out"
+expect_has "uninstall stops the service" "systemctl disable --now travelmap-runner.service" "$out"
+expect_has "uninstall can remove the user" "userdel --remove gh-runner" "$out"
+o="$(DRY_RUN=1 RUNNER_USER=root bash "$DIR/uninstall.sh" 2>&1)"; rc=$?
+if [ "$rc" -ne 0 ]; then t_ok "uninstall rejects root as the user"; else t_fail "uninstall rejects root as the user" "$o"; fi
+
+# --- static guards: the token is never traced, stored or put on a command line ----
+src="$(cat "$DIR/install.sh" "$DIR/uninstall.sh")"
+expect_not_has "no --token on any command line" "--token" "$src"
+if grep -Eq 'set -[a-z]*x|xtrace' "$DIR/install.sh" "$DIR/uninstall.sh"; then t_fail "no shell tracing"; else t_ok "no shell tracing"; fi
+expect_has "token goes through ACTIONS_RUNNER_INPUT_TOKEN" "ACTIONS_RUNNER_INPUT_TOKEN" "$src"
+expect_not_has "no sudo group for the runner" "usermod -aG docker" "$src"
+
+printf '\n%d passed, %d failed\n' "$pass" "$failn"
+[ "$failn" -eq 0 ]
