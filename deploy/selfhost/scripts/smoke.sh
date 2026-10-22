@@ -20,6 +20,9 @@
 # Creates nothing except short-lived Keycloak login sessions; step 6 signs in as
 # the dedicated smoke user (docs/SELF-HOSTING.md "Smoke test"). Never prints
 # tokens, passwords or codes, and never puts them on a command line.
+# With FRONTEND_MODE=selfhost (the kit serves the frontend) step 2 uses the same-origin pages, step 5
+# also checks the home page (CSP, nosniff, frame-ancestors), an immutable hashed bundle, revalidated
+# sw.js/manifest, trip-edit.html and 404s, and has no CORS check for its own origin.
 # Exit code 0 = every check passed (warnings allowed), 1 = at least one FAIL.
 # Connection failures (curl exit != 0 or HTTP 000, e.g. a Funnel/tunnel blip right after a restart) are
 # retried up to 2 more times, SMOKE_RETRY_WAIT seconds apart (default 3), at most SMOKE_MAX_RETRIES
@@ -35,7 +38,7 @@ PUBLIC_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --public-only) PUBLIC_ONLY=1; shift ;;
-    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
 done
@@ -54,11 +57,18 @@ if [ "$PUBLIC_ONLY" = 1 ]; then
   FRONTEND_BASE_PATH="${FRONTEND_BASE_PATH:-$(deploy_default appBasePath)}" || exit 1
   FRONTEND_BASE_PATH="${FRONTEND_BASE_PATH%/}"
   API_HOST="$PUBLIC_HOST"; INGRESS=""
+  # FRONTEND_MODE / FRONTEND_PAGES_ALSO / FRONTEND_ORIGIN_EXTRA from the environment or .env, same rules as the kit.
+  PUBLIC_HOST="${PUBLIC_HOST:-${SMOKE_PUBLIC_BASE:-}}"; PUBLIC_HOST="${PUBLIC_HOST#*://}"
+  derive_frontend
 else
   load_config
 fi
 case "$FRONTEND_ORIGIN" in http://*|https://*) ;; *) die "FRONTEND_ORIGIN '$FRONTEND_ORIGIN' must start with https://" ;; esac
 PUBLIC_BASE="${SMOKE_PUBLIC_BASE:-https://$PUBLIC_HOST}"; PUBLIC_BASE="${PUBLIC_BASE%/}"
+# Hosted by the kit (FRONTEND_MODE=selfhost): the frontend IS the public base, same origin as /api and /auth.
+# (SMOKE_PUBLIC_BASE replaces https://PUBLIC_HOST everywhere, so it replaces the derived origin too.)
+SELFHOST_FE=0
+if [ "${FRONTEND_MODE:-pages}" = selfhost ]; then SELFHOST_FE=1; FRONTEND_ORIGIN="$PUBLIC_BASE"; fi
 API="$PUBLIC_BASE/api"
 KC="$PUBLIC_BASE/auth"
 REALM_URL="$KC/realms/$KEYCLOAK_REALM"
@@ -144,14 +154,20 @@ elif cmd == "csp":      # <html file> <headers file> -> ok | missing | no-script
     for line in read(args[1]).splitlines():
         if line.lower().startswith("content-security-policy:"): policies.append(line.split(":", 1)[1])
     verdict = "ok" if policies else "missing"
+    restricts = False
+    # Browsers enforce every policy they get (the page's <meta> and, with FRONTEND_MODE=selfhost, the
+    # proxy's header), so one that says nothing about scripts (frame-ancestors only) loosens nothing:
+    # what counts is that some policy restricts scripts and none of them allows 'unsafe-inline'.
     for pol in policies:
         d = {}
         for part in pol.split(";"):
             bits = part.split()
             if bits: d.setdefault(bits[0].lower(), bits[1:])
         eff = d.get("script-src", d.get("default-src"))
-        if eff is None: verdict = "no-script-src"; break
+        if eff is None: continue
         if "'unsafe-inline'" in eff: verdict = "unsafe-inline"; break
+        restricts = True
+    if verdict == "ok" and not restricts: verdict = "no-script-src"
     print(verdict)
 PY
 h() { python3 -I "$T/h.py" "$@"; }
@@ -240,6 +256,14 @@ for probe in "https://evil.example/PruebaMapJapan/dashboard.html" "$PAGES_BASE/_
   else
     bad "Keycloak ACCEPTS an unregistered redirect_uri ($probe -> HTTP $R_CODE): a wildcard or too broad redirect is configured" "./scripts/keycloak-apply.sh; never put '*' in valid_redirect_uris"
   fi
+done
+
+# HOST-FE-01: every extra frontend (the old Pages site while FRONTEND_PAGES_ALSO=true, FRONTEND_ORIGIN_EXTRA)
+# must be accepted too, with its own base path, or switching back (or the other way) would break login.
+for url in ${FRONTEND_EXTRA_URLS:-}; do
+  authorize "$url${PAGES[0]}"
+  if [ "$R_CODE" = 200 ] && has_login_form; then good "login also accepted from the extra frontend ${url}${PAGES[0]}"
+  else bad "login from the extra frontend ${url}${PAGES[0]} would fail (HTTP $R_CODE): not registered in Keycloak" "./scripts/keycloak-apply.sh (FRONTEND_ORIGIN_EXTRA and the old Pages site go to extra_app_urls); or drop it: FRONTEND_PAGES_ALSO=false"; fi
 done
 
 # ---- 3. Realm sanity (public endpoints only) --------------------------------------
@@ -361,30 +385,89 @@ missing=()
 if [ "${#missing[@]}" -eq 0 ]; then good "API headers: HSTS, nosniff, Content-Security-Policy"
 else bad "public API is missing: ${missing[*]}" "./scripts/deploy.sh --no-build; HSTS needs the proxy to send X-Forwarded-Proto: https and TRUSTED_PROXY_HOPS right"; fi
 
-csp_bad=(); page_hdr_checked=0; page_fail=0
+if [ "$SELFHOST_FE" = 1 ]; then
+  FE_LABEL=Frontend
+  FE_HSTS_FIX="the proxy sets it (deploy/selfhost/caddy/frontend-selfhost.caddy): ./scripts/deploy.sh --no-build and check that FRONTEND_MODE=selfhost reached it (./scripts/compose.sh ps)"
+  FE_PAGES_FIX="FRONTEND_MODE=selfhost but the proxy does not serve the build: ./scripts/deploy.sh (rebuilds the proxy image), then ./scripts/status.sh"
+else
+  FE_LABEL=Pages
+  FE_HSTS_FIX="GitHub repo Settings > Pages > enable 'Enforce HTTPS'"
+  FE_PAGES_FIX="Pages not deployed or FRONTEND_BASE_PATH wrong: re-run the Pages deploy workflow, or rebuild the frontend (cspPlugin) and re-run it"
+fi
+csp_bad=(); page_hdr_checked=0
 for page in "${PAGES[@]}"; do
   fetch "$PAGES_BASE/$page"
-  if [ "$R_CODE" != 200 ]; then csp_bad+=("$page: HTTP $R_CODE"); page_fail=1; continue; fi
+  if [ "$R_CODE" != 200 ]; then csp_bad+=("$page: HTTP $R_CODE"); continue; fi
   verdict="$(h csp "$T/b" "$T/h.out")"
   [ "$verdict" = ok ] || csp_bad+=("$page: CSP $verdict")
   if [ "$page_hdr_checked" = 0 ]; then
     page_hdr_checked=1
-    if [ -n "$(hdr strict-transport-security)" ]; then good "Pages: Strict-Transport-Security present"
-    else bad "Pages ($PAGES_BASE) sends no Strict-Transport-Security" "GitHub repo Settings > Pages > enable 'Enforce HTTPS'"; fi
-    if [ "$(hdr x-content-type-options | tr '[:upper:]' '[:lower:]')" = nosniff ]; then good "Pages: X-Content-Type-Options nosniff"
+    if [ -n "$(hdr strict-transport-security)" ]; then good "$FE_LABEL: Strict-Transport-Security present"
+    else bad "$FE_LABEL ($PAGES_BASE) sends no Strict-Transport-Security" "$FE_HSTS_FIX"; fi
+    if [ "$(hdr x-content-type-options | tr '[:upper:]' '[:lower:]')" = nosniff ]; then good "$FE_LABEL: X-Content-Type-Options nosniff"
+    elif [ "$SELFHOST_FE" = 1 ]; then bad "$FE_LABEL ($PAGES_BASE) sends no X-Content-Type-Options: nosniff" "deploy/selfhost/caddy/frontend-selfhost.caddy sets it: ./scripts/deploy.sh --no-build, and check FRONTEND_MODE=selfhost reached the proxy (./scripts/compose.sh ps)"
     else note "Pages sends no X-Content-Type-Options (GitHub Pages controls its headers; not fixable here)"; fi
   fi
 done
-if [ "${#csp_bad[@]}" -eq 0 ]; then good "Pages: CSP without 'unsafe-inline' in script-src on ${#PAGES[@]} pages"
-else bad "Pages: ${csp_bad[*]}" "$([ "$page_fail" = 1 ] && echo "Pages not deployed or FRONTEND_BASE_PATH wrong: re-run the Pages deploy workflow" || echo "rebuild the frontend (cspPlugin) and re-run the Pages deploy workflow")"; fi
+if [ "${#csp_bad[@]}" -eq 0 ]; then good "$FE_LABEL: CSP without 'unsafe-inline' in script-src on ${#PAGES[@]} pages"
+else bad "$FE_LABEL: ${csp_bad[*]}" "$FE_PAGES_FIX"; fi
 
+# FRONTEND_MODE=selfhost: what only the kit's own proxy can get wrong (caching, headers, 404s).
+if [ "$SELFHOST_FE" = 1 ]; then
+  fe_bad=()
+  fetch "$PUBLIC_BASE/"
+  if [ "$R_CODE" != 200 ] || ! body_has '<title>'; then fe_bad+=("/ is not the home page (HTTP $R_CODE)"); fi
+  [ "$(hdr x-content-type-options | tr '[:upper:]' '[:lower:]')" = nosniff ] || fe_bad+=("/ without nosniff")
+  hdr content-security-policy | grep -q "frame-ancestors 'none'" || fe_bad+=("/ without CSP frame-ancestors 'none' (clickjacking)")
+  hdr cache-control | grep -qiE 'no-cache|no-store|max-age=0' || fe_bad+=("/ cacheable without revalidation ('$(hdr cache-control)'): a redeploy would not reach users")
+  asset="$(sed -n 's/.*\(\(src\|href\)="\)\(\/assets\/[^"]*\)".*/\3/p' "$T/b" | head -n 1)"
+  if [ -z "$asset" ]; then
+    fe_bad+=("the home page links no /assets/ bundle (is this the Vite build?)")
+  else
+    fetch "$PUBLIC_BASE$asset"
+    if [ "$R_CODE" != 200 ]; then fe_bad+=("$asset: HTTP $R_CODE")
+    else
+      case "$(hdr cache-control)" in *immutable*max-age=31536000*|*max-age=31536000*immutable*) ;; *) fe_bad+=("$asset: Cache-Control '$(hdr cache-control)' (expected one year, immutable)") ;; esac
+    fi
+  fi
+  for f in sw.js manifest.json; do
+    fetch "$PUBLIC_BASE/$f"
+    if [ "$R_CODE" != 200 ]; then fe_bad+=("/$f: HTTP $R_CODE")
+    elif ! hdr cache-control | grep -qiE 'no-cache|no-store|max-age=0'; then fe_bad+=("/$f cacheable without revalidation ('$(hdr cache-control)'): the service worker would not update")
+    fi
+  done
+  fetch "$PUBLIC_BASE/trip-edit.html"
+  if [ "$R_CODE" != 200 ] || ! hdr content-type | grep -qi 'text/html'; then fe_bad+=("/trip-edit.html is not served as html (HTTP $R_CODE)"); fi
+  fetch "$PUBLIC_BASE/__smoke_no_such_page__"
+  [ "$R_CODE" = 404 ] || fe_bad+=("an unknown path answers HTTP $R_CODE instead of 404 (an SPA fallback would hide broken links)")
+  if [ "${#fe_bad[@]}" -eq 0 ]; then good "Frontend (self-hosted): home page, hashed bundle ($asset), sw.js, manifest, trip-edit.html and 404 behave"
+  else bad "Frontend (self-hosted): ${fe_bad[*]}" "./scripts/deploy.sh (rebuilds the proxy image with the frontend); rules: deploy/selfhost/caddy/frontend-selfhost.caddy"; fi
+fi
+
+ALLOWED_ORIGINS_HINT="${FRONTEND_ALLOWED_ORIGINS:-$FRONTEND_ORIGIN}"
 pre() { fetch "$API/trips" -X OPTIONS -H "Origin: $1" -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: authorization,content-type'; hdr access-control-allow-origin; }
-acao="$(pre "$FRONTEND_ORIGIN")"
-if [ "$acao" = "$FRONTEND_ORIGIN" ]; then good "CORS preflight from $FRONTEND_ORIGIN allowed"
-else bad "CORS preflight from $FRONTEND_ORIGIN: Access-Control-Allow-Origin '${acao:-absent}' (expected exactly the origin)" "FRONTEND_ORIGIN in .env must be exactly the Pages origin (no path, no slash); ./scripts/deploy.sh --no-build"; fi
+if [ "$SELFHOST_FE" = 1 ]; then
+  # Same origin as the API: the browser sends no CORS preflight to its own origin, so there is nothing
+  # to allow. Only the old Pages site (a different origin) still needs it while it is registered.
+  cors_origins=""
+  if [ -n "${FRONTEND_PAGES_URL:-}" ]; then [[ "$FRONTEND_PAGES_URL" =~ ^(https://[^/]+) ]] && cors_origins="${BASH_REMATCH[1]}"; fi
+  for url in ${FRONTEND_EXTRA_URLS:-}; do
+    [[ "$url" =~ ^(https://[^/]+) ]] || continue
+    case " $cors_origins " in *" ${BASH_REMATCH[1]} "*) ;; *) cors_origins="${cors_origins:+$cors_origins }${BASH_REMATCH[1]}" ;; esac
+  done
+  for o in $cors_origins; do
+    acao="$(pre "$o")"
+    if [ "$acao" = "$o" ]; then good "CORS preflight from the other frontend $o allowed"
+    else bad "CORS preflight from the other frontend $o: Access-Control-Allow-Origin '${acao:-absent}' (expected exactly the origin)" "it is registered as an extra frontend, so ALLOWED_ORIGINS must list it: ./scripts/deploy.sh --no-build (or FRONTEND_PAGES_ALSO=false to drop the old Pages site)"; fi
+  done
+else
+  acao="$(pre "$FRONTEND_ORIGIN")"
+  if [ "$acao" = "$FRONTEND_ORIGIN" ]; then good "CORS preflight from $FRONTEND_ORIGIN allowed"
+  else bad "CORS preflight from $FRONTEND_ORIGIN: Access-Control-Allow-Origin '${acao:-absent}' (expected exactly the origin)" "FRONTEND_ORIGIN in .env must be exactly the Pages origin (no path, no slash); ./scripts/deploy.sh --no-build"; fi
+fi
 acao="$(pre https://evil.example)"
 if [ -z "$acao" ]; then good "CORS preflight from https://evil.example refused"
-else bad "CORS preflight from https://evil.example got Access-Control-Allow-Origin '$acao'" "ALLOWED_ORIGINS must list only $FRONTEND_ORIGIN: fix .env, ./scripts/deploy.sh --no-build"; fi
+else bad "CORS preflight from https://evil.example got Access-Control-Allow-Origin '$acao'" "ALLOWED_ORIGINS must list only the registered frontends ($ALLOWED_ORIGINS_HINT): fix .env, ./scripts/deploy.sh --no-build"; fi
 
 # ---- 6. Optional authenticated check -------------------------------------------------
 step "6. Sign-in with the smoke user (optional)"

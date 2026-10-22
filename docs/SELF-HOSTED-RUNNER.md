@@ -103,7 +103,7 @@ share anything, so a **second runner** on the same host lets them overlap:
 
 | Lane | Jobs | Why they stay together |
 |---|---|---|
-| `RUNNER` (label `travelmap-ci`) | `e2e`, `e2e-webkit`, `e2e-mobile`, `idp-flow` | all bind the preview port 5173; `idp-flow` also starts fixed-name `--network host` containers (8080, 8787, 55432, 8025, 1025) |
+| `RUNNER` (label `travelmap-ci`) | `e2e`, `e2e-webkit`, `e2e-mobile`, `e2e-selfhost`, `idp-flow` | all bind the preview port 5173; `idp-flow` also starts fixed-name `--network host` containers (8080, 8787, 55432, 8025, 1025) |
 | `RUNNER_LIGHT` (label `travelmap-light`) | `changes`, typechecks, `test-frontend`, `test-backend` (Postgres 5432), `build-backend`, `test-scripts` (28099/39000), `gitleaks`, `accessibility` (4173) | each uses its own port or none |
 
 Install the second runner (same user, same rootless Docker, own directory and service), with a fresh token:

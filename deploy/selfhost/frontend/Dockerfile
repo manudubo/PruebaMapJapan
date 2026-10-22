@@ -1,0 +1,57 @@
+# syntax=docker/dockerfile:1.7
+# TravelMap frontend for self-hosting (FRONTEND_MODE=selfhost, docs/SELF-HOSTING.md "Hosting the
+# frontend on this server"). Build context: the repository root.
+#   docker build -f deploy/selfhost/frontend/Dockerfile --target proxy .
+#
+# Targets:
+#   dist  - the Vite build output only (what `docker build --output` or a test can copy out)
+#   proxy - the Caddy image the kit already uses, with the build at /srv/frontend. This is what
+#           docker-compose.frontend.yml runs as the `proxy` service, so a new build means a new
+#           proxy image and a recreated container: no volume to sync, nothing half-updated.
+#
+# The bundle holds no secret and no host name: the API and Keycloak are root-relative (/api, /auth)
+# and resolved against the page's origin at run time (frontend/src/config/configUrl.ts), so the
+# same image works under any PUBLIC_HOST. The build args come from the kit's .env through
+# docker-compose.frontend.yml; the defaults below are the same-origin values.
+#
+# Images come from public.ecr.aws (official Docker library mirror), like the other Dockerfiles.
+ARG NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine
+ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.10-alpine
+
+FROM ${NODE_IMAGE} AS deps
+WORKDIR /app
+# npm ci in a workspace repo needs the root manifest/lockfile and every workspace's package.json;
+# only the frontend's dependencies are installed.
+COPY package.json package-lock.json ./
+COPY frontend/package.json frontend/
+COPY backend/package.json backend/
+# Optional extra CA (build-time only, e.g. behind a TLS-intercepting proxy):
+#   docker build --secret id=extra_ca,src=/path/ca.crt ...
+RUN --mount=type=cache,target=/root/.npm \
+    --mount=type=secret,id=extra_ca,required=false \
+    if [ -f /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    npm ci --workspace=frontend --include-workspace-root=false --no-audit --no-fund
+
+FROM deps AS build
+COPY frontend/ frontend/
+ARG VITE_BASE=/
+ARG VITE_API_URL=/api
+ARG VITE_KEYCLOAK_URL=/auth
+ARG VITE_KEYCLOAK_REALM=japan-trip
+ARG VITE_KEYCLOAK_CLIENT_ID=japan-trip-frontend
+ARG VITE_REGISTRATION_ENABLED=
+ENV VITE_BASE=${VITE_BASE} \
+    VITE_API_URL=${VITE_API_URL} \
+    VITE_KEYCLOAK_URL=${VITE_KEYCLOAK_URL} \
+    VITE_KEYCLOAK_REALM=${VITE_KEYCLOAK_REALM} \
+    VITE_KEYCLOAK_CLIENT_ID=${VITE_KEYCLOAK_CLIENT_ID} \
+    VITE_REGISTRATION_ENABLED=${VITE_REGISTRATION_ENABLED}
+# vite build only: `npm run build` also runs tsc over the tests, which CI already did.
+# The CSP plugin fails the build on a missing or malformed origin; the base path is validated too.
+RUN npm exec --workspace=frontend -- vite build
+
+FROM scratch AS dist
+COPY --from=build /app/frontend/dist /
+
+FROM ${CADDY_IMAGE} AS proxy
+COPY --from=build --chown=root:root /app/frontend/dist /srv/frontend

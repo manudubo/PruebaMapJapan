@@ -1,0 +1,28 @@
+# Added to docker-compose.prod.yml by scripts/lib/common.sh `compose()` ONLY when
+# FRONTEND_MODE=selfhost (docs/SELF-HOSTING.md "Hosting the frontend on this server"). In the
+# default mode (pages) this file is never read and the stack is exactly what it was.
+#
+# The frontend is baked into the proxy image (deploy/selfhost/frontend/Dockerfile, target proxy):
+# the proxy service gets a build instead of the stock Caddy image, plus the FRONTEND_MODE the
+# Caddyfile reads. Single-host mode only (derive_config refuses selfhost elsewhere), so only the
+# local `proxy` service is touched.
+services:
+  proxy:
+    build:
+      context: ../..
+      dockerfile: deploy/selfhost/frontend/Dockerfile
+      target: proxy
+      args:
+        CADDY_IMAGE: ${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.10-alpine}
+        # Same-origin: nothing here depends on PUBLIC_HOST, so the bundle has no host name in it.
+        VITE_BASE: /
+        VITE_API_URL: /api
+        VITE_KEYCLOAK_URL: /auth
+        VITE_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-japan-trip}
+        VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+        # Hide "Sign up" in the UI when the realm has registration off (the realm decides; this
+        # only avoids a button that leads to "Registration not allowed").
+        VITE_REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
+    image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
+    environment:
+      FRONTEND_MODE: selfhost

@@ -10,6 +10,7 @@
  */
 import { parseDbDriver, type DbDriver, type PgPoolOptions } from '../db';
 import { resolveEnvironment, type AppEnvironment } from '../config/environment';
+import { isAppBasePath } from '../config/deploy-defaults';
 import { assertEmailConfig, OtpEmailConfigError } from '../auth/otp-email';
 import { CLIENT_IP_HEADERS, MAX_TRUSTED_PROXY_HOPS } from '../middleware/client-ip';
 import { normaliseConfiguredOrigin } from '../middleware/cors';
@@ -31,7 +32,7 @@ export const SERVER_ENV_CONTRACT = [
   'KC_ADMIN_CLIENT_ID', 'KC_ADMIN_CLIENT_SECRET',
   'OTP_SECRET', 'EMAIL_PROVIDER', 'MAIL_FROM', 'MAIL_FROM_NAME', 'EMAIL_FROM', 'SMTP_FROM', 'RESEND_API_KEY',
   'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS',
-  'ALLOWED_ORIGINS', 'TRUSTED_PROXY_HOPS', 'CLIENT_IP_HEADER',
+  'ALLOWED_ORIGINS', 'APP_BASE_PATH', 'TRUSTED_PROXY_HOPS', 'CLIENT_IP_HEADER',
   'REQUIRE_VERIFIED_EMAIL', 'SIGNUP_THROTTLE_LIMIT', 'SIGNUP_THROTTLE_WINDOW_MIN',
   'KEYCLOAK_ADMIN_URL', 'KEYCLOAK_RECOVERY_CLIENT_ID', 'KEYCLOAK_RECOVERY_CLIENT_SECRET',
   'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT',
@@ -237,6 +238,12 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
           '(scheme://host, no path or trailing slash; http only for localhost in development)',
       );
     }
+  }
+
+  // Where the frontend lives (links in e-mails). Empty = the default of config/deploy-defaults.json.
+  const appBasePath = trimmed(raw, 'APP_BASE_PATH');
+  if (appBasePath !== '' && !isAppBasePath(appBasePath)) {
+    problems.push(`APP_BASE_PATH must be "/" or a path that starts and ends with "/" like /PruebaMapJapan/ (got "${appBasePath}")`);
   }
 
   // Log threshold for the app's structured logger.

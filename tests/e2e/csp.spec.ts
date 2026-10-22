@@ -12,8 +12,10 @@ import { mockTrip } from './fixtures/mockTrip';
 // policy has allowed the request. Any securitypolicyviolation, or a console report of a
 // blocked request or an ignored/invalid source, fails the test.
 
-const API_ORIGIN = new URL(process.env.VITE_API_URL ?? 'http://localhost:8787/api').origin;
-const KEYCLOAK_ORIGIN = new URL(process.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8080').origin;
+// Root-relative values mean the same-origin selfhost build (SELFHOST_SAME_ORIGIN=1 or VITE_API_URL=/api).
+const SAME_ORIGIN = (process.env.VITE_API_URL ?? '').startsWith('/') || process.env.SELFHOST_SAME_ORIGIN === '1';
+const API_ORIGIN = SAME_ORIGIN ? '' : new URL(process.env.VITE_API_URL ?? 'http://localhost:8787/api').origin;
+const KEYCLOAK_ORIGIN = SAME_ORIGIN ? '' : new URL(process.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8080').origin;
 
 const CITY_PAGES = ['tokyo', 'nagoya', 'takayama', 'kyoto', 'osaka', 'naoshima', 'hakone', 'tokyo2'];
 const AUTH_PAGES = ['dashboard', 'profile', 'trip', 'trip-edit'];
@@ -59,6 +61,13 @@ async function expectPolicyInPage(page: Page): Promise<void> {
   const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   expect(csp).toContain("default-src 'none'");
   const connectSrc = csp!.split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src ')) ?? '';
+  // Same-origin build (VITE_API_URL=/api, VITE_KEYCLOAK_URL=/auth, HOST-FE-01): 'self' covers both, so no
+  // origin of ours may be listed (and no localhost default may leak in).
+  if (SAME_ORIGIN) {
+    expect(connectSrc.split(' ')).toContain("'self'");
+    expect(connectSrc).not.toMatch(/localhost|127\.0\.0\.1/);
+    return;
+  }
   expect(connectSrc.split(' ')).toContain(API_ORIGIN);
   expect(connectSrc.split(' ')).toContain(KEYCLOAK_ORIGIN);
 }
@@ -145,7 +154,8 @@ test.describe('Content-Security-Policy is enforced without violations', () => {
     const probe = await armPage(page, 'out');
     await page.goto('index.html');
     const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
-    expect(scope).toMatch(/\/PruebaMapJapan\/$/);
+    // The scope is the app's base path: /PruebaMapJapan/ on Pages, / when served by the kit (E2E_BASE_PATH).
+    expect(new URL(scope).pathname).toBe(process.env.E2E_BASE_PATH ?? '/PruebaMapJapan/');
     expect(await probe.violations()).toEqual([]);
   });
 });

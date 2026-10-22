@@ -229,8 +229,9 @@ describe('deploy-frontend: demo-only CSP opt-out (N6)', () => {
     const builds = steps.filter((s) => /npm run build(:frontend| --workspace=frontend)/.test(s.run ?? ''));
     expect(builds.length).toBeGreaterThan(0);
     for (const b of builds) {
-      expect(b.env?.['VITE_API_URL']).toMatch(/^https?:\/\//);
-      expect(b.env?.['VITE_KEYCLOAK_URL']).toMatch(/^https?:\/\//);
+      // Absolute origins, or the root-relative same-origin pair of the selfhost build (HOST-FE-01).
+      expect(b.env?.['VITE_API_URL']).toMatch(/^(https?:\/\/|\/api$)/);
+      expect(b.env?.['VITE_KEYCLOAK_URL']).toMatch(/^(https?:\/\/|\/auth$)/);
       expect(b.env?.['CSP_ALLOW_MISSING_ORIGINS']).toBeUndefined();
     }
   });
@@ -699,6 +700,7 @@ describe('CI cost controls', () => {
     ['ci.yml', 'e2e', 'ui'],
     ['ci.yml', 'e2e-webkit', 'ui'],
     ['ci.yml', 'e2e-mobile', 'ui'],
+    ['ci.yml', 'e2e-selfhost', 'ui'],
     ['security.yml', 'accessibility', 'ui'],
     ['keycloak-flow.yml', 'idp-flow', 'stack'],
   ];
@@ -720,7 +722,7 @@ describe('CI cost controls', () => {
   });
 
   it('browser suites depend on the type check as before (no regression in ordering)', () => {
-    for (const job of ['e2e', 'e2e-webkit', 'e2e-mobile']) expect(needsOf(jobs('ci.yml')[job]!)).toContain('typecheck-frontend');
+    for (const job of ['e2e', 'e2e-webkit', 'e2e-mobile', 'e2e-selfhost']) expect(needsOf(jobs('ci.yml')[job]!)).toContain('typecheck-frontend');
   });
 
   it.each(['ci.yml', 'security.yml'])('%s: draft pull requests run nothing and the unit jobs still run on push', (file) => {
@@ -759,5 +761,61 @@ describe('CI cost controls', () => {
   it('the test-scripts job runs the changed-paths tests', () => {
     const steps = jobs('ci.yml')['test-scripts']!.steps!;
     expect(steps.some((s) => (s.run ?? '').includes('scripts/ci/changed-paths.test.sh'))).toBe(true);
+  });
+});
+
+describe('ci: self-hosted frontend (HOST-FE-01)', () => {
+  const ci = load('ci.yml');
+  const job = ci.jobs['e2e-selfhost'];
+  const runs = (job?.steps ?? []).map((s) => s.run ?? '');
+
+  it('builds with base / and root-relative API and Keycloak, no CSP opt-out', () => {
+    expect(job).toBeDefined();
+    const build = job!.steps.find((s) => s.run === 'npm run build:frontend')!;
+    expect(build.env?.['VITE_BASE']).toBe('/');
+    expect(build.env?.['VITE_API_URL']).toBe('/api');
+    expect(build.env?.['VITE_KEYCLOAK_URL']).toBe('/auth');
+    expect(build.env?.['CSP_ALLOW_MISSING_ORIGINS']).toBeUndefined();
+  });
+
+  it('serves the build through the real Caddy config on its own port before the specs run', () => {
+    const serve = runs.findIndex((r) => r.includes('scripts/ci/serve-selfhost-dist.sh frontend/dist 5198'));
+    const specs = runs.findIndex((r) => r.startsWith('npx playwright test'));
+    expect(serve).toBeGreaterThan(-1);
+    expect(specs).toBeGreaterThan(serve);
+  });
+
+  it('runs the routing, auth and PWA specs against that origin', () => {
+    const step = job!.steps.find((s) => (s.run ?? '').startsWith('npx playwright test'))!;
+    for (const spec of ['csp.spec.ts', 'auth.spec.ts', 'auth-return-to.spec.ts', 'pwa.spec.ts', 'qa-sw.spec.ts']) {
+      expect(step.run).toContain(`e2e/${spec}`);
+    }
+    expect(step.env?.['E2E_BASE_URL']).toBe('http://localhost:5198/');
+    expect(step.env?.['E2E_BASE_PATH']).toBe('/');
+    expect(step.env?.['PW_NO_WEBSERVER']).toBe('1');
+  });
+
+  it('downloads Caddy from the official release against a pinned hash (both jobs that need it)', () => {
+    for (const name of ['e2e-selfhost', 'test-scripts']) {
+      const install = ci.jobs[name]!.steps.find((s) => s.name === 'Install Caddy');
+      expect(install, name).toBeDefined();
+      expect(install!.run).toContain('sha256sum -c -');
+      expect(install!.run).toContain('github.com/caddyserver/caddy/releases/download/');
+      expect(install!.env?.['CADDY_SHA256']).toMatch(/^[0-9a-f]{64}$/);
+      expect(install!.env?.['CADDY_VERSION']).toMatch(/^2\.10\.\d+$/);
+    }
+  });
+
+  it('test-scripts runs the real-Caddy static tests and requires the binary', () => {
+    const step = ci.jobs['test-scripts']!.steps.find((s) => s.run === 'bash deploy/selfhost/tests/frontend-static.test.sh');
+    expect(step).toBeDefined();
+    expect(step!.env?.['REQUIRE_CADDY']).toBe('1');
+    expect(step!.env?.['CADDY_BIN']).toBeTruthy();
+  });
+
+  it('is part of the shellchecked scripts (serve script under scripts/ci, tests under deploy/selfhost/tests)', () => {
+    const steps = ci.jobs['test-scripts']!.steps;
+    expect(steps.some((s) => /^shellcheck .*scripts\/ci\/\*\.sh/.test(s.run ?? ''))).toBe(true);
+    expect(steps.some((s) => /^shellcheck -x deploy\/selfhost\/scripts\/\*\.sh .*deploy\/selfhost\/tests\/\*\.sh/.test(s.run ?? ''))).toBe(true);
   });
 });
