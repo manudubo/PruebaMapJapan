@@ -61,11 +61,11 @@ verify_sha256() {
   fi
 }
 
-# Render the unit; INACCESSIBLE hides the production folder from the runner.
+# Render the unit (the production folder is protected by permissions, see the unit's comment).
 render_unit() {
-  local uid="$1" dir="$2" hidden="InaccessiblePaths=$PROD_DIR"
+  local uid="$1" dir="$2"
   sed -e "s#@UID@#$uid#g" -e "s#@USER@#$RUNNER_USER#g" -e "s#@RUNNER_DIR@#$dir#g" \
-      -e "s#@INACCESSIBLE@#$hidden#g" "$(dirname "${BASH_SOURCE[0]}")/travelmap-runner.service"
+      "$(dirname "${BASH_SOURCE[0]}")/travelmap-runner.service"
 }
 
 preflight() {

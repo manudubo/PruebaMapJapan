@@ -33,7 +33,7 @@ are exhausted when you roll back, jobs will not start: raise the spending limit 
 | Risk | Control |
 |---|---|
 | Pull request code runs on your server | Private repository, runner registered to this **repository only** (an org URL is rejected), fork PRs need approval or are off; no `pull_request_target` and no `sudo` in any workflow (tested) |
-| Reading production secrets | Dedicated user `gh-runner`, not in `docker`, `sudo`, `adm`; the installer checks it cannot read `deploy/selfhost/.env` or `/var/run/docker.sock`; the unit adds `InaccessiblePaths=` on the kit folder |
+| Reading production secrets | Dedicated user `gh-runner`, not in `docker`, `sudo`, `adm`; the installer checks it cannot read `deploy/selfhost/.env` or `/var/run/docker.sock`; no `InaccessiblePaths=` (measured on the server: it breaks file creation with ENOSYS) |
 | Docker is root | Rootless Docker owned by `gh-runner`: its own daemon, socket and networks, not the production stack's; jobs never touch the host daemon |
 | Tampered runner download | Pinned version, SHA-256 verified before extraction (mismatch deletes it and aborts) |
 | Leftovers between jobs | The unit empties `_work` on every start; `--ephemeral` (below) removes the runner after one job |

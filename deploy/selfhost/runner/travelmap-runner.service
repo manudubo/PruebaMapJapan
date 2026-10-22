@@ -29,8 +29,9 @@ ProtectSystem=full
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
-# The production stack (secrets in .env, backups) is invisible to the runner.
-@INACCESSIBLE@
+# The production stack is kept out of reach by file permissions (the installer verifies the runner
+# user cannot read .env). Do NOT add an InaccessiblePaths directive: on legion-server (systemd 259, kernel 7.0)
+# it made every file creation in _work fail with ENOSYS, so no job could even check out.
 
 [Install]
 WantedBy=multi-user.target
