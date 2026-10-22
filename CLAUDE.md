@@ -82,7 +82,7 @@ Always run `npm run typecheck && npm run test:run` before committing.
 
 ## Deployment
 - GitHub Actions deploys `dist/` to GitHub Pages on push to `main`
-- Base URL must stay `/PruebaMapJapan/` in `vite.config.ts`
+- Base URL default must stay `/PruebaMapJapan/` (`DEFAULT_BASE` in `frontend/build/basePath.ts`); `VITE_BASE=/` is only for the self-hosted frontend (`FRONTEND_MODE=selfhost`, docs/design/FRONTEND-SAME-ORIGIN.md)
 - Node 22 required (see `engines` in package.json)
 
 ## External APIs (no keys required)
