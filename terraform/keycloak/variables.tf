@@ -81,7 +81,7 @@ variable "extra_app_urls" {
     condition = alltrue([
       for u in var.extra_app_urls : can(regex("^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?(/([A-Za-z0-9._-]+/)*)?$", u))
     ])
-    error_message = "extra_app_urls entries must be lower-case https URLs: an exact host, optionally followed by /path/ segments ending with / (no query, no wildcard), e.g. https://box.tailnet.ts.net or https://user.github.io/PruebaMapJapan/."
+    error_message = "extra_app_urls entries must be lower-case https URLs: an exact host, optionally followed by /path/ segments ending with / (no query, no wildcard), e.g. https://box.tailnet.ts.net or https://example.org/site/."
   }
 
   validation {
