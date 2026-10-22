@@ -32,8 +32,8 @@ RUNNER_NAME="${RUNNER_NAME:-$(hostname -s 2>/dev/null || echo host)-travelmap}"
 RUNNER_EPHEMERAL="${RUNNER_EPHEMERAL:-0}"
 # Pinned release. Update both together, taking the hash from the release notes of
 # https://github.com/actions/runner/releases (the "SHA-256 Checksums" section).
-RUNNER_VERSION="${RUNNER_VERSION:-2.328.0}"
-RUNNER_SHA256="${RUNNER_SHA256:-01066fad3a2893e63e6ca880ae3a1fad5bf9329d60e77ee15f2b97c148c3cd4e}"
+RUNNER_VERSION="${RUNNER_VERSION:-2.338.0}"
+RUNNER_SHA256="${RUNNER_SHA256:-af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32}"
 PROD_DIR="${PROD_DIR:-$SELFHOST_DIR}"
 UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 SERVICE=travelmap-runner.service
@@ -44,7 +44,7 @@ validate_inputs() {
   [ "$RUNNER_USER" != root ] || die "RUNNER_USER must not be root."
   [[ "$RUNNER_LABELS" =~ ^[A-Za-z0-9._,-]+$ ]] || die "RUNNER_LABELS: letters, digits, . _ - and commas only."
   [[ "$RUNNER_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "RUNNER_NAME: letters, digits, . _ - only."
-  [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RUNNER_VERSION must look like 2.328.0."
+  [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RUNNER_VERSION must look like 2.338.0."
   [[ "$RUNNER_SHA256" =~ ^[0-9a-f]{64}$ ]] || die "RUNNER_SHA256 must be 64 lowercase hex digits."
   [[ "$RUNNER_REPO_URL" =~ ^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] \
     || die "RUNNER_REPO_URL must be https://github.com/<owner>/<repo>: a runner registered on an org or enterprise would serve every repository."
