@@ -1016,22 +1016,24 @@ compose_args() { # KEY=VAL... -> the arguments `compose ps` runs docker with
 expect_not_has() { case "$3" in *"$2"*) t_fail "$1" "unexpected '$2' in: $3" ;; *) t_ok "$1" ;; esac; }
 expect_not_has "pages mode never reads docker-compose.frontend.yml" "docker-compose.frontend.yml" "$(compose_args)"
 expect_has "selfhost mode adds docker-compose.frontend.yml after the base file" "docker-compose.prod.yml -f $SELFHOST_ROOT/docker-compose.frontend.yml ps" "$(compose_args FRONTEND_MODE=selfhost)"
+# deploy.sh checks that its ports are free. The CI host may be the production server itself (the self-hosted runner),
+# where 28080/28081 are taken by the real stack: these dry runs use ports of their own.
 dry() { # script args... with extra env via DRY_ENV array; stub docker first in PATH
   out="$(env PATH="$WORK/fbin:$PATH" SELFHOST_ENV_FILE="$WORK/.env" "$@" 2>&1)"; rc=$?
 }
 base_env
 "$SCRIPTS/gen-secrets.sh" >/dev/null 2>&1
 printf 'NOMINATIM_CONTACT=me@example.com\nSMTP_HOST=smtp.gmail.com\nSMTP_USER=u@gmail.com\nSMTP_PASS=x\n' >> "$WORK/.env"
-dry "$SCRIPTS/deploy.sh" --dry-run --no-smoke
+dry env PROXY_PORT=39180 KC_ADMIN_PORT=39181 "$SCRIPTS/deploy.sh" --dry-run --no-smoke
 expect_eq "deploy.sh --dry-run (pages) runs" 0 "$rc"
 expect_has "  builds the three images it always did" "build backend keycloak migrate" "$out"
 expect_not_has "  and not the proxy" "migrate proxy" "$out"
 expect_has "  says GitHub Pages serves the frontend" "Frontend: GitHub Pages" "$out"
-dry env FRONTEND_MODE=selfhost "$SCRIPTS/deploy.sh" --dry-run --no-smoke
+dry env PROXY_PORT=39180 KC_ADMIN_PORT=39181 FRONTEND_MODE=selfhost "$SCRIPTS/deploy.sh" --dry-run --no-smoke
 expect_eq "deploy.sh --dry-run (selfhost) runs" 0 "$rc"
 expect_has "  also builds the proxy image (it carries the frontend)" "build backend keycloak migrate proxy" "$out"
 expect_has "  says the kit serves the frontend" "Frontend: served here, https://legion-server.tailad4a36.ts.net/" "$out"
-dry env FRONTEND_MODE=selfhost "$SCRIPTS/deploy.sh" --dry-run --no-build --no-smoke
+dry env PROXY_PORT=39180 KC_ADMIN_PORT=39181 FRONTEND_MODE=selfhost "$SCRIPTS/deploy.sh" --dry-run --no-build --no-smoke
 expect_not_has "  --no-build builds nothing, frontend included" " build " "$out"
 dry env FRONTEND_MODE=selfhost HOST_MODE=subdomains DOMAIN=example.com CLOUDFLARE_TUNNEL_TOKEN=t "$SCRIPTS/deploy.sh" --dry-run --no-smoke
 expect_eq "deploy.sh refuses selfhost with subdomains" 1 "$rc"
@@ -1237,7 +1239,8 @@ PY
       KC_ADMIN_GATE_DIR="$CG/gen" bash -c '. "$1/lib/common.sh"; load_config >/dev/null 2>&1' _ "$SCRIPTS"
     fi
     sed -e "s#/etc/caddy/generated#$CG/gen#" -e "s#keycloak:8080#127.0.0.1:$KCP#" -e "s#backend:8787#127.0.0.1:$BEP#g" "$HERE/../caddy/snippets.caddy" > "$CG/snippets.caddy"
-    sed -e "s#/etc/caddy/snippets.caddy#$CG/snippets.caddy#" -e "s#^:80 {#:$LP {#" "$HERE/../caddy/single-host.Caddyfile" > "$CG/Caddyfile"
+    cp "$HERE/../caddy/frontend-pages.caddy" "$CG/frontend-pages.caddy"
+    sed -e "s#/etc/caddy/snippets.caddy#$CG/snippets.caddy#" -e "s#/etc/caddy/frontend-#$CG/frontend-#" -e "s#^:80 {#:$LP {#" "$HERE/../caddy/single-host.Caddyfile" > "$CG/Caddyfile"
     PUBLIC_HOST=x.ts.net "$cb" adapt --config "$CG/Caddyfile" --adapter caddyfile >/dev/null 2>"$CG/adapt.err" \
       && t_ok "caddy adapt ($mode): snippets + generated gate parse" || t_fail "caddy adapt ($mode)" "$(head -3 "$CG/adapt.err")"
     PUBLIC_HOST=x.ts.net "$cb" run --config "$CG/Caddyfile" --adapter caddyfile >"$CG/caddy.log" 2>&1 & caddy_pid=$!
