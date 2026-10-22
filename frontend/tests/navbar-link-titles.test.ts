@@ -1,0 +1,43 @@
+// City links sit in a horizontally scrolling row and can be cut off: each carries a title (tooltip)
+// with its full text, and the title is escaped because city names are user input.
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('@/auth/keycloak', () => ({
+  initKeycloak: vi.fn(() => Promise.resolve(false)),
+  isAuthenticated: vi.fn(() => false),
+  getUserInfo: vi.fn(() => null),
+  login: vi.fn(),
+  logout: vi.fn(),
+  HOME_HREF: 'index.html?home',
+  onAuthStatusChange: vi.fn(() => () => {}),
+}));
+
+describe('travel-nav link titles', () => {
+  async function mount(): Promise<ShadowRoot> {
+    await import('@/components/Navbar');
+    const nav = document.createElement('travel-nav') as HTMLElement & {
+      setDestinations(d: Array<{ id: number; label: string; tripId: number; index: number }>): void;
+    };
+    document.body.prepend(nav);
+    nav.setDestinations([
+      { id: 1, label: 'Tokyo', tripId: 7, index: 0 },
+      { id: 2, label: 'Kyoto "old" & <b>Nara</b>', tripId: 7, index: 1 },
+    ]);
+    return nav.shadowRoot!;
+  }
+
+  it('every nav link has a title equal to its visible text', async () => {
+    const root = await mount();
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('ul.top-nav a.nav-link')];
+    expect(links).toHaveLength(3);
+    for (const a of links) expect(a.title).toBe(a.textContent);
+    expect(links[0]!.title).toBe('My Trips');
+  });
+
+  it('a label with markup or quotes is kept whole in the title, without breaking the attribute', async () => {
+    const root = await mount();
+    const link = root.querySelectorAll<HTMLAnchorElement>('ul.top-nav a.nav-link')[2]!;
+    expect(link.title).toBe('Kyoto "old" & <b>Nara</b>');
+    expect(link.getAttributeNames().sort()).toEqual(['class', 'href', 'title']);
+  });
+});

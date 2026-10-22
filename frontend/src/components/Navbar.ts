@@ -414,7 +414,7 @@ class TravelNav extends HTMLElement {
     const dashboardActive = currentPage === 'dashboard';
 
     let links = '';
-    links += `<li><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''}>My Trips</a></li>`;
+    links += `<li><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''} title="My Trips">My Trips</a></li>`;
 
     // Dynamic destination links
     if (this.destinations.length > 0) {
@@ -430,7 +430,7 @@ class TravelNav extends HTMLElement {
           currentPage === 'trip' &&
           currentTripId === String(dest.tripId) &&
           currentDestIndex === idx;
-        links += `<li><a href="${href}" class="nav-link${isActive ? ' is-active' : ''}" ${isActive ? 'aria-current="page"' : ''}>${escapeHtml(dest.label)}</a></li>`;
+        links += `<li><a href="${href}" class="nav-link${isActive ? ' is-active' : ''}" ${isActive ? 'aria-current="page"' : ''} title="${escapeHtml(dest.label)}">${escapeHtml(dest.label)}</a></li>`;
       }
     }
 
