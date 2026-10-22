@@ -28,7 +28,8 @@ PrivateTmp=yes
 ProtectSystem=full
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
-RestrictSUIDSGID=yes
+# No RestrictSUIDSGID: on legion-server (systemd 259, kernel 7.0) its seccomp filter made tar and mkdir
+# fail with ENOSYS during checkout (bisected with systemd-run, one property at a time).
 # The production stack is kept out of reach by file permissions (the installer verifies the runner
 # user cannot read .env). Do NOT add an InaccessiblePaths directive: on legion-server (systemd 259, kernel 7.0)
 # it made every file creation in _work fail with ENOSYS, so no job could even check out.

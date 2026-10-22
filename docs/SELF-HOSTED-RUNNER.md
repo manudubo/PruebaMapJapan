@@ -38,7 +38,7 @@ are exhausted when you roll back, jobs will not start: raise the spending limit 
 | Tampered runner download | Pinned version, SHA-256 verified before extraction (mismatch deletes it and aborts) |
 | Leftovers between jobs | The unit empties `_work` on every start; `--ephemeral` (below) removes the runner after one job |
 | Token leaks | `ACTIONS_RUNNER_INPUT_TOKEN` environment variable, no shell tracing (tested) |
-| Privilege escalation in the unit | `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=full`, `RestrictSUIDSGID` |
+| Privilege escalation in the unit | `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=full` (not `RestrictSUIDSGID` nor `InaccessiblePaths`: both broke file creation with ENOSYS on the server) |
 
 Installed on the host by root: the apt packages (curl, git, jq, unzip, shellcheck, uidmap, slirp4netns,
 dbus-user-session) and Playwright's browser libraries, because `--with-deps` needs root and is

@@ -27,6 +27,7 @@ expect_has "dry-run registers on the repository only" "--url https://github.com/
 expect_has "dry-run pins the checksum-verified download" "actions-runner-linux-x64-" "$out"
 expect_has "dry-run enables lingering for rootless docker" "loginctl enable-linger gh-runner" "$out"
 expect_not_has "dry-run unit does not use InaccessiblePaths (ENOSYS on file creation, measured on the server)" "InaccessiblePaths=" "$out"
+expect_not_has "dry-run unit does not set RestrictSUIDSGID (ENOSYS on file creation, bisected on the server)" "RestrictSUIDSGID=" "$out"
 expect_has "dry-run unit sets NoNewPrivileges" "NoNewPrivileges=yes" "$out"
 expect_has "dry-run unit points at the user's own docker socket" "DOCKER_HOST=unix:///run/user/" "$out"
 expect_not_has "dry-run never uses the host docker socket" "/var/run/docker.sock" "$(sed -n '/\[Service\]/,$p' <<< "$out")"
