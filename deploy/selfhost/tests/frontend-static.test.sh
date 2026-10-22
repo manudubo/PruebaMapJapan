@@ -1,0 +1,285 @@
+#!/usr/bin/env bash
+# HOST-FE-01: the production Caddy config serving the built frontend, tested against a REAL Caddy
+# with a tiny fake dist and fake upstreams (no Docker, no network, loopback only):
+# deploy/selfhost/caddy/{single-host.Caddyfile,snippets.caddy,frontend-*.caddy}, rendered with only
+# the upstream addresses, the listen port and the /srv/frontend root pointed at local things.
+#
+#   CADDY_BIN=/path/to/caddy bash deploy/selfhost/tests/frontend-static.test.sh
+#   REQUIRE_CADDY=1 ...   fail instead of skipping when there is no caddy binary (CI)
+#
+# What it proves: MIME types, cache headers (immutable hashed bundles, revalidated html/sw/manifest),
+# compression, security headers, no SPA fallback, the site's 404 page, and that /api and /auth
+# (admin block, sign-up gate, trusted-proxy handling) are routed exactly as before and never
+# answered by the frontend. What only a real deploy proves: the Docker image build, Funnel in front.
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$HERE/../../.." && pwd)"
+WORK="$(mktemp -d)"
+pids=()
+cleanup() { for p in "${pids[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; rm -rf "$WORK"; }
+trap cleanup EXIT
+pass=0; failn=0
+t_ok() { printf 'ok   %s\n' "$1"; pass=$((pass + 1)); }
+t_fail() { printf 'FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '     %s\n' "$2"; failn=$((failn + 1)); }
+expect_eq() { if [ "$2" = "$3" ]; then t_ok "$1"; else t_fail "$1" "expected '$2', got '$3'"; fi; }
+expect_has() { case "$3" in *"$2"*) t_ok "$1" ;; *) t_fail "$1" "missing '$2' in: $3" ;; esac; }
+expect_not() { case "$3" in *"$2"*) t_fail "$1" "unexpected '$2' in: $3" ;; *) t_ok "$1" ;; esac; }
+
+CADDY="${CADDY_BIN:-$(command -v caddy || true)}"
+if [ -z "$CADDY" ]; then
+  if [ "${REQUIRE_CADDY:-0}" = 1 ]; then echo "FAIL no caddy binary (set CADDY_BIN)"; exit 1; fi
+  echo "skip frontend-static tests (no caddy binary; set CADDY_BIN)"; exit 0
+fi
+command -v curl >/dev/null || { echo "FAIL curl is required"; exit 1; }
+command -v python3 >/dev/null || { echo "FAIL python3 is required"; exit 1; }
+
+free_port() { python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+
+# --- a tiny fake dist: what the Vite build emits (hashed assets/, html pages, sw.js, manifest, icons)
+DIST="$WORK/dist"; mkdir -p "$DIST/assets" "$DIST/icons"
+for page in index dashboard profile trip trip-edit recover tokyo; do
+  printf '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \x27none\x27; script-src \x27self\x27"><title>%s</title>\n' "$page" > "$DIST/$page.html"
+done
+printf '<html><body><script>parent.postMessage(location.href, location.origin);</script></body></html>\n' > "$DIST/silent-check-sso.html"
+python3 -I -c 'print("export const x = \"" + "a" * 4000 + "\";")' > "$DIST/assets/index-Ab12Cd34.js"
+python3 -I -c 'print("body{color:red}" * 400)' > "$DIST/assets/index-Ef56Gh78.css"
+printf "self.addEventListener('fetch',()=>{});\n" > "$DIST/sw.js"
+printf '{"name":"Japan 2026","start_url":"./index.html","scope":"./"}\n' > "$DIST/manifest.json"
+printf '\x89PNG\r\n' > "$DIST/icons/icon-192.png"
+printf 'RIFFxxxxWEBPVP8 ' > "$DIST/demo-hero-640.webp"
+printf 'xxxxftypavifxxxx' > "$DIST/demo-hero-640.avif"
+printf 'SECRET=1\n' > "$DIST/.env"
+
+# --- fake upstreams
+for n in backend keycloak; do
+  python3 -I "$HERE/frontend-fake-upstream.py" "$n" "$WORK/$n.port" "$WORK/gate.log" &
+  pids+=("$!")
+done
+for _ in $(seq 50); do [ -s "$WORK/backend.port" ] && [ -s "$WORK/keycloak.port" ] && break; sleep 0.1; done
+BP="$(cat "$WORK/backend.port" 2>/dev/null || echo 1)"; KP="$(cat "$WORK/keycloak.port" 2>/dev/null || echo 1)"
+: > "$WORK/gate.log"
+
+# --- the real Caddy files, with only addresses and paths pointed at local things
+render() { # <port> -> $WORK/caddy-<port>/single-host.Caddyfile
+  local port="$1" d="$WORK/caddy-$1"
+  mkdir -p "$d"
+  # The generated admin gate (OWNER-ADMIN-02) is imported from /etc/caddy/generated: point it at this dir too
+  # (no file there = Caddy only warns, the historic 404 for the admin paths).
+  sed -e "s#backend:8787#127.0.0.1:$BP#g" -e "s#keycloak:8080#127.0.0.1:$KP#g" -e "s#/etc/caddy/generated#$d/generated#g" "$REPO/deploy/selfhost/caddy/snippets.caddy" > "$d/snippets.caddy"
+  for f in "$REPO"/deploy/selfhost/caddy/frontend-*.caddy; do sed "s#/srv/frontend#$DIST#g" "$f" > "$d/$(basename "$f")"; done
+  sed -e "s#/etc/caddy/#$d/#g" -e "s#^:80 {#:$port {#" "$REPO/deploy/selfhost/caddy/single-host.Caddyfile" > "$d/single-host.Caddyfile"
+}
+start_caddy() { # <port> <FRONTEND_MODE or empty> [admin gate login: renders the real generated gate]
+  local port="$1" mode="$2"
+  render "$port"
+  if [ -n "${3:-}" ]; then
+    mkdir -p "$WORK/caddy-$port/generated"
+    KC_ADMIN_GATE_STATE=on KC_ADMIN_TAILSCALE_LOGIN="$3" bash -c '. "$1/deploy/selfhost/scripts/lib/common.sh" && kc_admin_gate_content' _ "$REPO" > "$WORK/caddy-$port/generated/kc-admin.caddy"
+  fi
+  ( cd "$WORK" && exec env ${mode:+FRONTEND_MODE="$mode"} PUBLIC_HOST=box.example.ts.net XDG_DATA_HOME="$WORK/xdg" XDG_CONFIG_HOME="$WORK/xdgc" \
+      "$CADDY" run --config "$WORK/caddy-$port/single-host.Caddyfile" --adapter caddyfile >"$WORK/caddy-$port.log" 2>&1 ) &
+  pids+=("$!")
+  for _ in $(seq 60); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/__ready" || true)" != 000 ] && return 0
+    sleep 0.2
+  done
+  cat "$WORK/caddy-$port.log"; echo "FAIL caddy did not start"; exit 1
+}
+
+PORT="$(free_port)"; start_caddy "$PORT" selfhost
+P="http://127.0.0.1:$PORT"
+# get <path> [curl args]: headers (lower-cased names kept as sent) in $H, body in $B, status in $S
+get() { local path="$1"; shift; S="$(curl -s --path-as-is -D "$WORK/h" -o "$WORK/b" -w '%{http_code}' "$@" "$P$path")"; H="$(tr -d '\r' < "$WORK/h")"; B="$(tr -d '\000' < "$WORK/b")"; }
+hv() { printf '%s\n' "$H" | sed -n "s/^$1:[[:space:]]*//Ip" | tail -n 1; }
+
+# --- pages
+get /
+expect_eq "/ serves index.html" 200 "$S"
+expect_has "  as html" "text/html" "$(hv content-type)"
+expect_has "  index.html is the page" "<title>index</title>" "$B"
+expect_eq "  html is revalidated, not cached blindly" "no-cache" "$(hv cache-control)"
+expect_eq "  nosniff" "nosniff" "$(hv x-content-type-options)"
+expect_eq "  HSTS equals the API's (max-age one year, includeSubDomains)" "max-age=31536000; includeSubDomains" "$(hv strict-transport-security)"
+expect_eq "  Referrer-Policy" "strict-origin-when-cross-origin" "$(hv referrer-policy)"
+expect_has "  Permissions-Policy is minimal (camera, microphone off)" "camera=(), microphone=()" "$(hv permissions-policy)"
+expect_has "  header CSP forbids framing" "frame-ancestors 'none'" "$(hv content-security-policy)"
+expect_has "  and pins base-uri / form-action" "base-uri 'self'; form-action 'self'" "$(hv content-security-policy)"
+expect_eq "  X-Frame-Options DENY" "DENY" "$(hv x-frame-options)"
+expect_eq "  carries an ETag" 1 "$(printf '%s\n' "$H" | grep -ci '^etag:')"
+expect_eq "  no Server header" 0 "$(printf '%s\n' "$H" | grep -ci '^server:')"
+get /index.html
+expect_eq "/index.html answers in place (no redirect: it is a Keycloak redirect URI)" 200 "$S"
+for page in dashboard profile trip trip-edit recover tokyo; do
+  get "/$page.html"
+  if [ "$S" = 200 ] && [ "$(hv cache-control)" = no-cache ]; then t_ok "/$page.html: 200, no-cache"; else t_fail "/$page.html: 200, no-cache" "status $S, cache-control '$(hv cache-control)'"; fi
+done
+get '/trip-edit.html?tripId=12'
+expect_eq "a page with a query string is the same static page" 200 "$S"
+get /silent-check-sso.html
+expect_eq "silent-check-sso.html: 200" 200 "$S"
+expect_has "  may be framed by the app itself only" "frame-ancestors 'self'" "$(hv content-security-policy)"
+expect_eq "  X-Frame-Options SAMEORIGIN" "SAMEORIGIN" "$(hv x-frame-options)"
+expect_not "  no 'none' left over from the default" "frame-ancestors 'none'" "$(hv content-security-policy)"
+
+# --- assets, MIME types, caching, compression
+get /assets/index-Ab12Cd34.js -H 'Accept-Encoding: gzip'
+expect_eq "hashed js: 200" 200 "$S"
+expect_has "  javascript MIME" "javascript" "$(hv content-type)"
+expect_eq "  one year, immutable" "public, max-age=31536000, immutable" "$(hv cache-control)"
+expect_eq "  gzip when asked" "gzip" "$(hv content-encoding)"
+expect_has "  Vary: Accept-Encoding" "Accept-Encoding" "$(hv vary)"
+expect_eq "  nosniff on assets too" "nosniff" "$(hv x-content-type-options)"
+get /assets/index-Ab12Cd34.js
+expect_eq "  not compressed when not asked" "" "$(hv content-encoding)"
+get /assets/index-Ef56Gh78.css -H 'Accept-Encoding: zstd, gzip'
+expect_has "hashed css: text/css" "text/css" "$(hv content-type)"
+expect_eq "  immutable" "public, max-age=31536000, immutable" "$(hv cache-control)"
+get /sw.js
+expect_has "sw.js: javascript MIME" "javascript" "$(hv content-type)"
+expect_eq "  revalidated on every load (a redeploy must reach the service worker)" "no-cache" "$(hv cache-control)"
+get /manifest.json
+expect_has "manifest.json: json MIME" "json" "$(hv content-type)"
+expect_eq "  revalidated" "no-cache" "$(hv cache-control)"
+get /icons/icon-192.png
+expect_eq "icons: image/png" "image/png" "$(hv content-type)"
+expect_eq "  cached for a day (not hashed, so not immutable)" "public, max-age=86400" "$(hv cache-control)"
+get /demo-hero-640.webp
+expect_eq "hero webp: image/webp" "image/webp" "$(hv content-type)"
+expect_eq "  cached for a day" "public, max-age=86400" "$(hv cache-control)"
+get /demo-hero-640.avif
+expect_eq "hero avif: image/avif" "image/avif" "$(hv content-type)"
+get /assets/index-Ab12Cd34.js
+etag="$(hv etag)"
+get /assets/index-Ab12Cd34.js -H "If-None-Match: $etag"
+expect_eq "conditional GET with the ETag: 304" 304 "$S"
+get / -I
+expect_eq "HEAD / works" 200 "$S"
+
+# --- no SPA fallback, nothing else exposed
+get /nope
+expect_eq "unknown path: 404 (no SPA fallback)" 404 "$S"
+expect_eq "  plain text body when the build has no 404.html" "Not found" "$B"
+get /dashboard
+expect_eq "a page name without .html is 404, not index.html" 404 "$S"
+get /nope.html
+expect_eq "unknown .html: 404" 404 "$S"
+get /assets/
+expect_eq "no directory listing for /assets/" 404 "$S"
+get /icons/
+expect_eq "no directory listing for /icons/" 404 "$S"
+get /.env
+expect_eq "dotfiles are not served" 404 "$S"
+get /../../etc/passwd
+case "$S" in 400|404) t_ok "path traversal refused ($S)" ;; *) t_fail "path traversal refused" "status $S" ;; esac
+get /%2e%2e/%2e%2e/etc/passwd
+case "$S" in 400|404) t_ok "encoded path traversal refused ($S)" ;; *) t_fail "encoded path traversal refused" "status $S" ;; esac
+get / -X POST
+case "$S" in 200|404|405) t_ok "POST / does not crash the server ($S)" ;; *) t_fail "POST /" "status $S" ;; esac
+
+# --- the site's own 404 page, when the build has one
+printf '<!doctype html><title>Page not found</title>\n' > "$DIST/404.html"
+get /nope
+expect_eq "with a 404.html in the build: unknown path is still 404" 404 "$S"
+expect_has "  and shows the site's page" "Page not found" "$B"
+expect_has "  as html" "text/html" "$(hv content-type)"
+expect_eq "  nosniff" "nosniff" "$(hv x-content-type-options)"
+get /api/missing
+expect_eq "an upstream 404 reaches the client untouched (status)" 404 "$S"
+expect_has "  and its own body (not the 404 page)" '"upstream": "backend"' "$B"
+rm -f "$DIST/404.html"
+
+# --- /api and /auth are routed exactly as before and never answered by the frontend
+get /api/health
+expect_eq "/api/health reaches the backend" 200 "$S"
+expect_eq "  upstream is the backend" "backend" "$(hv x-upstream)"
+expect_has "  it sees the original path" '"path": "/api/health"' "$B"
+expect_has "  and X-Forwarded-Proto https" '"xfp": "https"' "$B"
+expect_not "  no frontend CSP header on API responses" "frame-ancestors" "$H"
+expect_not "  no frontend cache policy on API responses" "no-cache" "$H"
+get /api
+expect_eq "/api (no slash) reaches the backend" "backend" "$(hv x-upstream)"
+get /auth/realms/japan-trip/.well-known/openid-configuration
+expect_eq "/auth reaches Keycloak" "keycloak" "$(hv x-upstream)"
+expect_has "  Keycloak sees https and the public host" '"xfp": "https"' "$B"
+expect_has "  and X-Forwarded-Host" '"xfh": "box.example.ts.net"' "$B"
+expect_not "  no frontend headers on Keycloak responses" "frame-ancestors" "$H"
+get /auth/realms/japan-trip/protocol/openid-connect/auth -H 'X-Forwarded-For: 198.51.100.7'
+expect_has "  Keycloak gets only the client IP Caddy resolved (private peer: X-Forwarded-For is trusted)" '"xff": "198.51.100.7"' "$B"
+get /auth/realms/japan-trip/protocol/openid-connect/auth -H 'X-Forwarded-For: 203.0.113.9, 198.51.100.7'
+expect_has "  and not the client-chosen leftmost entry" '"xff": "198.51.100.7"' "$B"
+for path in /auth/admin /auth/admin/ /auth/admin/master/console/ /auth/realms/master /auth/realms/master/protocol/openid-connect/token; do
+  get "$path"
+  if [ "$S" = 404 ] && [ -z "$(hv x-upstream)" ]; then t_ok "$path: 404 from the proxy, never proxied"; else t_fail "$path: 404 from the proxy" "status $S, upstream '$(hv x-upstream)'"; fi
+done
+: > "$WORK/gate.log"
+get /auth/realms/japan-trip/login-actions/registration -X POST
+expect_eq "sign-up POST: asked the backend's gate first" "gate 127.0.0.1" "$(head -n 1 "$WORK/gate.log")"
+expect_eq "  then reached Keycloak" "keycloak" "$(hv x-upstream)"
+get /internal/signup-gate
+expect_eq "/internal/signup-gate is not published (404 from the frontend handle, not the gate)" 404 "$S"
+expect_eq "  and nothing was asked of the gate" 1 "$(wc -l < "$WORK/gate.log" | tr -d ' ')"
+
+# --- OWNER-ADMIN-02 with FRONTEND_MODE=selfhost: the admin gate (the real generated fragment) still
+# decides /auth/admin* and /auth/realms/master*, the static frontend never answers them, and no
+# route forwards a Tailscale-* header (a client-sent one is dropped on /api, /auth and the gate itself).
+PORT4="$(free_port)"; start_caddy "$PORT4" selfhost owner@example.com
+P="http://127.0.0.1:$PORT4"
+TS='Tailscale-User-Login: owner@example.com'
+get /auth/admin/
+expect_eq "gate on + selfhost: /auth/admin without the owner header is 404" 404 "$S"
+expect_eq "  and never proxied" "" "$(hv x-upstream)"
+get /auth/admin/ -H 'Tailscale-User-Login: intruder@example.com'
+expect_eq "  another login is 404" 404 "$S"
+get /auth/realms/master/protocol/openid-connect/token -H 'Tailscale-User-Login: intruder@example.com'
+expect_eq "  master realm for another login is 404" 404 "$S"
+get /auth/admin/master/console/ -H "$TS"
+expect_eq "  the owner login reaches Keycloak" "keycloak" "$(hv x-upstream)"
+expect_has "  which never sees the Tailscale header" '"tsl": ""' "$B"
+get /auth/realms/master -H "$TS"
+expect_eq "  master realm for the owner reaches Keycloak" "keycloak" "$(hv x-upstream)"
+get /auth/realms/japan-trip -H "$TS"
+expect_has "  a normal /auth route strips the header" '"tsl": ""' "$B"
+get /api/health -H "$TS"
+expect_has "  /api strips the header" '"tsl": ""' "$B"
+expect_eq "  /api is still the backend" "backend" "$(hv x-upstream)"
+get /index.html -H "$TS"
+expect_eq "  the static frontend is unaffected by the gate" 200 "$S"
+get /dashboard.html -H 'Tailscale-User-Login: intruder@example.com'
+expect_eq "  and ignores the header" 200 "$S"
+PORT5="$(free_port)"; start_caddy "$PORT5" pages owner@example.com
+P="http://127.0.0.1:$PORT5"
+get /auth/admin/
+expect_eq "gate on + pages: no header is 404" 404 "$S"
+get /auth/admin/ -H "$TS"
+expect_eq "  owner login reaches Keycloak (same as before the frontend mode existed)" "keycloak" "$(hv x-upstream)"
+get /index.html -H "$TS"
+expect_eq "  mode pages: the proxy still serves no page" 404 "$S"
+P="http://127.0.0.1:$PORT"
+
+# --- an upstream that is down is a 502, never turned into a frontend page
+kill "${pids[0]}" 2>/dev/null
+sleep 0.5
+get /api/health
+expect_eq "backend down: /api answers 502 (not a 404 page, not a stale page)" 502 "$S"
+get /dashboard.html
+expect_eq "backend down: the static frontend keeps working" 200 "$S"
+
+# --- FRONTEND_MODE=pages (the default) and an unset mode serve nothing but /api and /auth
+PORT2="$(free_port)"; start_caddy "$PORT2" pages
+P="http://127.0.0.1:$PORT2"
+get /
+expect_eq "mode pages: / is 404 (GitHub Pages serves the site)" 404 "$S"
+expect_eq "  plain body" "Not found" "$B"
+get /dashboard.html
+expect_eq "mode pages: no page is served from this proxy" 404 "$S"
+get /auth/realms/japan-trip
+expect_eq "mode pages: /auth is still proxied" "keycloak" "$(hv x-upstream)"
+get /auth/admin/
+expect_eq "mode pages: the admin console is still blocked" 404 "$S"
+PORT3="$(free_port)"; start_caddy "$PORT3" ""
+P="http://127.0.0.1:$PORT3"
+get /index.html
+expect_eq "no FRONTEND_MODE at all behaves as pages (an old compose file keeps working)" 404 "$S"
+
+printf '\n%d passed, %d failed\n' "$pass" "$failn"
+[ "$failn" -eq 0 ]

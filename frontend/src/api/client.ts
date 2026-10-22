@@ -9,6 +9,7 @@ import { getToken, isAuthenticated, revalidateSession } from '@/auth/keycloak';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
+import { resolveConfigUrl } from '@/config/configUrl';
 
 export { EMAIL_NOT_VERIFIED_EVENT };
 import type {
@@ -24,12 +25,15 @@ import type {
 // Configuration
 // ---------------------------------------------------------------------------
 
-const API_URL: string =
-  (import.meta.env['VITE_API_URL'] as string | undefined) ?? 'http://localhost:8787/api';
+const API_URL: string = resolveConfigUrl(
+  (import.meta.env['VITE_API_URL'] as string | undefined) ?? 'http://localhost:8787/api',
+);
 
 /**
  * Absolute URL of a backend endpoint (`path` relative to the API base, e.g. '/auth/otp-request').
- * Never fetch a root-relative '/api/...' path: on GitHub Pages that hits Pages, not the backend.
+ * Never fetch a root-relative '/api/...' path by hand: on GitHub Pages that hits Pages, not the
+ * backend. A root-relative VITE_API_URL ("/api", same-origin hosting) is resolved against the
+ * page's origin here, so this stays the one place that knows.
  */
 export function apiUrl(path: string): string {
   return `${API_URL}${path}`;

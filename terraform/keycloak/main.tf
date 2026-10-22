@@ -23,17 +23,33 @@ locals {
   app_origins   = coalesce(var.app_origins, [local.deploy_defaults.pagesOrigin])
   app_base_path = coalesce(var.app_base_path, local.deploy_defaults.appBasePath)
   # Local profile adds the Vite dev origins; production never lists localhost.
-  all_origins = local.production ? local.app_origins : concat(local.app_origins, var.local_dev_origins)
+  primary_origins = local.production ? local.app_origins : concat(local.app_origins, var.local_dev_origins)
+
+  # HOST-FE-01: further frontends, each an exact origin with its OWN base path (GitHub Pages serves
+  # under /PruebaMapJapan/, the self-hosted frontend at /): the two sites are registered side by
+  # side while the owner moves from one to the other. var.extra_app_urls is validated: https,
+  # exact host, optional /segment/ path, no wildcards.
+  extra_apps = [for u in var.extra_app_urls : {
+    origin    = regex("^(https://[^/]+)", u)[0]
+    base_path = length(regexall("^https://[^/]+(/.*)$", u)) > 0 ? regex("^https://[^/]+(/.*)$", u)[0] : "/"
+  }]
+  all_origins = distinct(concat(local.primary_origins, [for e in local.extra_apps : e.origin]))
 
   # Exactly the pages keycloak-js redirects back to — no wildcards (a trailing-wildcard redirect
   # URI would let any page under the origin receive authorization codes).
   redirect_pages = ["dashboard.html", "profile.html", "index.html", "silent-check-sso.html", "trip.html", "trip-edit.html"]
-  redirect_uris  = flatten([for o in local.all_origins : [for p in local.redirect_pages : "${o}${local.app_base_path}${p}"]])
-  app_home_url   = "${local.production ? local.app_origins[0] : var.local_dev_origins[0]}${local.app_base_path}"
+  redirect_uris = distinct(concat(
+    flatten([for o in local.primary_origins : [for p in local.redirect_pages : "${o}${local.app_base_path}${p}"]]),
+    flatten([for e in local.extra_apps : [for p in local.redirect_pages : "${e.origin}${e.base_path}${p}"]]),
+  ))
+  app_home_url = "${local.production ? local.app_origins[0] : var.local_dev_origins[0]}${local.app_base_path}"
   # Loopback/dev hosts: never acceptable as a production client URL (the "Back to
   # application" link of Keycloak's pages comes from the client's base URL).
-  loopback_re      = "^https?://(localhost|127\\.0\\.0\\.1|\\[::1\\]|0\\.0\\.0\\.0)([:/]|$)"
-  post_logout_uris = flatten([for o in local.all_origins : ["${o}${local.app_base_path}index.html", "${o}/"]])
+  loopback_re = "^https?://(localhost|127\\.0\\.0\\.1|\\[::1\\]|0\\.0\\.0\\.0)([:/]|$)"
+  post_logout_uris = distinct(concat(
+    flatten([for o in local.primary_origins : ["${o}${local.app_base_path}index.html", "${o}/"]]),
+    flatten([for e in local.extra_apps : ["${e.origin}${e.base_path}index.html", "${e.origin}/"]]),
+  ))
 
   # Session lifetimes in seconds (variables.tf only admits <n>s|m|h), for the checks below.
   unit_seconds = { s = 1, m = 60, h = 3600 }

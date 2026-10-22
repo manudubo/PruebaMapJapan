@@ -6,6 +6,11 @@
 # the docker CLI is available.
 #
 #   bash deploy/selfhost/tests/scripts.test.sh
+#
+# HOST-FE-01 (FRONTEND_MODE=selfhost) is covered here too: mode and extra-origin validation, the realm
+# registration, compose/build wiring against a stub docker, update/deploy hooks, smoke.sh against a fake
+# frontend, Caddy adapt, and (with a caddy binary) tests/frontend-static.test.sh against a real Caddy.
+# shellcheck disable=SC2030,SC2031  # PATH is put in front of stubs inside subshells on purpose
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPTS="$HERE/../scripts"
@@ -836,6 +841,27 @@ c = json.load(sys.stdin)
 print(" ".join(sorted("%s:%s" % (p.get("host_ip") or "0.0.0.0", p["published"]) for s in c["services"].values() for p in s.get("ports", []))))'
   )"
   expect_eq "single-host publishes only on 127.0.0.1" "127.0.0.1:28080 127.0.0.1:28081" "$published"
+  # HOST-FE-01: with FRONTEND_MODE=selfhost the proxy is BUILT from the frontend Dockerfile (same services,
+  # same ports); in pages mode it stays the stock Caddy image.
+  check_compose "single-host selfhost" "backend keycloak postgres proxy " FRONTEND_MODE=selfhost
+  proxy_json() { # KEY=VAL... -> "<build target>|<image>|<FRONTEND_MODE env>|<VITE_API_URL>|<VITE_BASE>|<ports>"
+    (
+      for kv in "$@"; do export "${kv?}"; done
+      # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+      . "$SCRIPTS/lib/common.sh"; load_config >/dev/null
+      compose config --format json | python3 -c '
+import json, sys
+p = json.load(sys.stdin)["services"]["proxy"]
+b = p.get("build") or {}
+a = b.get("args") or {}
+print("|".join([b.get("target", "-"), p["image"], (p.get("environment") or {}).get("FRONTEND_MODE", "-"), a.get("VITE_API_URL", "-"), a.get("VITE_BASE", "-"),
+  ",".join(sorted("%s:%s" % (x.get("host_ip") or "0.0.0.0", x["published"]) for x in p.get("ports", [])))]))'
+    )
+  }
+  expect_eq "compose (selfhost): proxy builds target proxy, tagged by project, same-origin args, still 127.0.0.1 only" \
+    "proxy|travelmap-proxy:local|selfhost|/api|/|127.0.0.1:28080" "$(proxy_json FRONTEND_MODE=selfhost)"
+  expect_eq "compose (pages): proxy is the stock Caddy image, nothing built, no FRONTEND_MODE" \
+    "-|public.ecr.aws/docker/library/caddy:2.10-alpine|-|-|-|127.0.0.1:28080" "$(proxy_json)"
 else
   printf 'skip docker compose checks (no docker compose CLI)\n'
 fi
@@ -865,9 +891,9 @@ expect_has "SELF-HOSTING.md documents the sign-up throttle" "SIGNUP_THROTTLE_LIM
 caddy_bin="${CADDY_BIN:-$(command -v caddy || true)}"
 if [ -n "$caddy_bin" ]; then
   mkdir -p "$WORK/caddyrender"
-  cp "$HERE/../caddy/snippets.caddy" "$WORK/caddyrender/snippets.caddy"
+  cp "$HERE"/../caddy/*.caddy "$WORK/caddyrender/"
   for c in single-host subdomains-tunnel subdomains-https; do
-    sed "s#/etc/caddy/snippets.caddy#$WORK/caddyrender/snippets.caddy#" "$HERE/../caddy/$c.Caddyfile" > "$WORK/caddyrender/$c.Caddyfile"
+    sed "s#/etc/caddy/#$WORK/caddyrender/#g" "$HERE/../caddy/$c.Caddyfile" > "$WORK/caddyrender/$c.Caddyfile"
     out="$(PUBLIC_HOST=x.ts.net DOMAIN=example.com ACME_EMAIL=a@example.com "$caddy_bin" adapt --config "$WORK/caddyrender/$c.Caddyfile" --adapter caddyfile 2>&1)"
     expect_has "Caddyfile $c adapts and contains the sign-up gate" "/internal/signup-gate" "$out"
     expect_has "Caddyfile $c: the gate precedes the Keycloak proxy of that route (forward_auth handler)" "handle_response" "$out"
@@ -887,6 +913,192 @@ if [ "${CADDY_VALIDATE:-0}" = 1 ]; then
       caddy validate --config "/etc/caddy/$c.Caddyfile" --adapter caddyfile 2>&1)"
     expect_has "Caddyfile $c is valid" "Valid configuration" "$out"
   done
+  # HOST-FE-01: the same file with the frontend served (the image Caddy, not a downloaded binary).
+  out="$(docker run --rm --pull never -e PUBLIC_HOST=x.ts.net -e FRONTEND_MODE=selfhost \
+    -v "$HERE/../caddy:/etc/caddy:ro" "$caddy_image" \
+    caddy validate --config /etc/caddy/single-host.Caddyfile --adapter caddyfile 2>&1)"
+  expect_has "Caddyfile single-host with FRONTEND_MODE=selfhost is valid" "Valid configuration" "$out"
+fi
+
+# --- HOST-FE-01: FRONTEND_MODE=pages|selfhost (the kit serves the frontend on the same origin) ------------
+base_env
+"$SCRIPTS/gen-secrets.sh" >/dev/null 2>&1
+fe() { # KEY=VAL... -> mode|origin|base|extra urls|pages url|ALLOWED_ORIGINS|APP_BASE_PATH|profiles
+  (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    load_config >/dev/null
+    printf '%s|%s|%s|%s|%s|%s|%s|%s\n' "$FRONTEND_MODE" "$FRONTEND_ORIGIN" "$FRONTEND_BASE_PATH" "$FRONTEND_EXTRA_URLS" \
+      "$FRONTEND_PAGES_URL" "$ALLOWED_ORIGINS" "${APP_BASE_PATH:-}" "$COMPOSE_PROFILES"
+  ) 2>&1
+}
+SELF=https://legion-server.tailad4a36.ts.net
+PAGES=https://manudubo.github.io
+SELFHOST_ROOT="$(cd "$HERE/.." && pwd)"
+expect_eq "FRONTEND_MODE defaults to pages: nothing about the frontend changes" \
+  "pages|$PAGES|/PruebaMapJapan|||$PAGES||local-proxy" "$(fe)"
+expect_eq "selfhost: the server is primary at /, the old Pages site stays registered and CORS-allowed" \
+  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe FRONTEND_MODE=selfhost)"
+expect_eq "selfhost + FRONTEND_PAGES_ALSO=false: only the server" \
+  "selfhost|$SELF||||$SELF|/|local-proxy" "$(fe FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=false)"
+expect_eq "selfhost with FRONTEND_ORIGIN already the server: no duplicate extra" \
+  "selfhost|$SELF||||$SELF|/|local-proxy" "$(fe FRONTEND_MODE=selfhost FRONTEND_ORIGIN=$SELF FRONTEND_BASE_PATH=/)"
+expect_eq "selfhost uses a custom old Pages site from FRONTEND_ORIGIN / FRONTEND_BASE_PATH" \
+  "selfhost|$SELF||https://u.github.io/site/|https://u.github.io/site/|$SELF,https://u.github.io|/|local-proxy" \
+  "$(fe FRONTEND_MODE=selfhost FRONTEND_ORIGIN=https://u.github.io FRONTEND_BASE_PATH=/site)"
+expect_eq "pages + FRONTEND_ORIGIN_EXTRA registers the server before the switch (served at /)" \
+  "pages|$PAGES|/PruebaMapJapan|$SELF/||$PAGES,$SELF||local-proxy" "$(fe FRONTEND_ORIGIN_EXTRA=$SELF)"
+expect_eq "extras: commas or spaces, paths kept, duplicates and the primary dropped, CORS origins listed once" \
+  "pages|$PAGES|/PruebaMapJapan|$SELF/ https://b.example.org/app/||$PAGES,$SELF,https://b.example.org||local-proxy" \
+  "$(fe "FRONTEND_ORIGIN_EXTRA=$SELF, https://b.example.org/app/ $SELF/ $PAGES/PruebaMapJapan/")"
+expect_eq "an explicit ALLOWED_ORIGINS still wins" "https://only.example.org" \
+  "$(fe FRONTEND_MODE=selfhost ALLOWED_ORIGINS=https://only.example.org | cut -d'|' -f6)"
+for bad in 'https://*.example.org' 'https://*' 'http://box.example.org' 'https://Box.example.org' 'https://box.example.org/app' \
+    'https://box.example.org/?x=1' 'https://box.example.org/#x' 'https://box.example.org/a/../b/' 'https://u:p@box.example.org' \
+    'https://localhost' 'https://box' 'box.example.org' 'https://box.example.org/*' '*'; do
+  out="$(fe "FRONTEND_ORIGIN_EXTRA=$bad")"
+  expect_has "FRONTEND_ORIGIN_EXTRA '$bad' is refused" "FRONTEND_ORIGIN_EXTRA entry" "$out"
+done
+expect_has "one bad entry refuses the list" "FRONTEND_ORIGIN_EXTRA entry 'http://x.example.org'" "$(fe "FRONTEND_ORIGIN_EXTRA=$SELF http://x.example.org")"
+expect_has "FRONTEND_MODE must be pages or selfhost" "FRONTEND_MODE must be pages or selfhost (got 'both')" "$(fe FRONTEND_MODE=both)"
+expect_has "FRONTEND_PAGES_ALSO must be true or false" "FRONTEND_PAGES_ALSO must be true or false" "$(fe FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=yes)"
+expect_has "selfhost needs single-host (one origin)" "FRONTEND_MODE=selfhost needs HOST_MODE=single-host" \
+  "$(fe FRONTEND_MODE=selfhost HOST_MODE=subdomains DOMAIN=example.com CLOUDFLARE_TUNNEL_TOKEN=t)"
+expect_eq "subdomains + pages is untouched" "pages|$PAGES|/PruebaMapJapan|||$PAGES||local-proxy,cloudflared" \
+  "$(fe HOST_MODE=subdomains DOMAIN=example.com CLOUDFLARE_TUNNEL_TOKEN=t)"
+
+# Keycloak registration: the realm gets both sites, each with its own base path.
+plan_json keycloak_realm.japan_trip=update
+apply_stubbed FRONTEND_MODE=selfhost
+expect_eq "keycloak-apply.sh in selfhost mode plans" 0 "$rc"
+expect_eq "tfvars: the server is primary at / and Pages is an extra with its own base path" \
+  "$SELF /|$PAGES/PruebaMapJapan/" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["app_origins"][0], d["app_base_path"] + "|" + ",".join(d["extra_app_urls"]))' "$tfvars")"
+apply_stubbed FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=false
+expect_eq "tfvars: FRONTEND_PAGES_ALSO=false leaves no extra" "[]" \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["extra_app_urls"])' "$tfvars")"
+apply_stubbed FRONTEND_ORIGIN_EXTRA="$SELF https://b.example.org/app/"
+expect_eq "tfvars: pages mode + FRONTEND_ORIGIN_EXTRA keeps Pages primary and lists the extras" \
+  "$PAGES /PruebaMapJapan/|$SELF/,https://b.example.org/app/" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["app_origins"][0], d["app_base_path"] + "|" + ",".join(d["extra_app_urls"]))' "$tfvars")"
+apply_stubbed
+expect_eq "tfvars: default has no extra frontends (today's realm)" "[]" \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["extra_app_urls"])' "$tfvars")"
+apply_stubbed FRONTEND_ORIGIN_EXTRA=http://x.example.org
+expect_eq "keycloak-apply.sh refuses an unsafe extra before contacting Terraform" 1 "$rc"
+expect_has "  and says which setting" "FRONTEND_ORIGIN_EXTRA entry" "$out"
+
+# compose / build / hooks, against a stub docker that records its arguments.
+mkdir -p "$WORK/fbin"
+cat > "$WORK/fbin/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*" >> "$DOCKER_LOG"
+case "$1 $2" in
+  "compose version") echo "Docker Compose version v2.0.0" ;;
+esac
+exit 0
+EOF
+chmod +x "$WORK/fbin/docker"
+export DOCKER_LOG="$WORK/docker.log"
+compose_args() { # KEY=VAL... -> the arguments `compose ps` runs docker with
+  : > "$DOCKER_LOG"
+  (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    PATH="$WORK/fbin:$PATH"
+    load_config >/dev/null
+    compose ps
+  ) >/dev/null 2>&1
+  cat "$DOCKER_LOG"
+}
+expect_not_has() { case "$3" in *"$2"*) t_fail "$1" "unexpected '$2' in: $3" ;; *) t_ok "$1" ;; esac; }
+expect_not_has "pages mode never reads docker-compose.frontend.yml" "docker-compose.frontend.yml" "$(compose_args)"
+expect_has "selfhost mode adds docker-compose.frontend.yml after the base file" "docker-compose.prod.yml -f $SELFHOST_ROOT/docker-compose.frontend.yml ps" "$(compose_args FRONTEND_MODE=selfhost)"
+# deploy.sh checks that its ports are free. The CI host may be the production server itself (the self-hosted runner),
+# where 28080/28081 are taken by the real stack: these dry runs use ports of their own.
+dry() { # script args... with extra env via DRY_ENV array; stub docker first in PATH
+  out="$(env PATH="$WORK/fbin:$PATH" SELFHOST_ENV_FILE="$WORK/.env" "$@" 2>&1)"; rc=$?
+}
+base_env
+"$SCRIPTS/gen-secrets.sh" >/dev/null 2>&1
+printf 'NOMINATIM_CONTACT=me@example.com\nSMTP_HOST=smtp.gmail.com\nSMTP_USER=u@gmail.com\nSMTP_PASS=x\n' >> "$WORK/.env"
+dry env PROXY_PORT=39180 KC_ADMIN_PORT=39181 "$SCRIPTS/deploy.sh" --dry-run --no-smoke
+expect_eq "deploy.sh --dry-run (pages) runs" 0 "$rc"
+expect_has "  builds the three images it always did" "build backend keycloak migrate" "$out"
+expect_not_has "  and not the proxy" "migrate proxy" "$out"
+expect_has "  says GitHub Pages serves the frontend" "Frontend: GitHub Pages" "$out"
+dry env PROXY_PORT=39180 KC_ADMIN_PORT=39181 FRONTEND_MODE=selfhost "$SCRIPTS/deploy.sh" --dry-run --no-smoke
+expect_eq "deploy.sh --dry-run (selfhost) runs" 0 "$rc"
+expect_has "  also builds the proxy image (it carries the frontend)" "build backend keycloak migrate proxy" "$out"
+expect_has "  says the kit serves the frontend" "Frontend: served here, https://legion-server.tailad4a36.ts.net/" "$out"
+dry env PROXY_PORT=39180 KC_ADMIN_PORT=39181 FRONTEND_MODE=selfhost "$SCRIPTS/deploy.sh" --dry-run --no-build --no-smoke
+expect_not_has "  --no-build builds nothing, frontend included" " build " "$out"
+dry env FRONTEND_MODE=selfhost HOST_MODE=subdomains DOMAIN=example.com CLOUDFLARE_TUNNEL_TOKEN=t "$SCRIPTS/deploy.sh" --dry-run --no-smoke
+expect_eq "deploy.sh refuses selfhost with subdomains" 1 "$rc"
+expect_has "  and says why" "needs HOST_MODE=single-host" "$out"
+deploy_txt="$(cat "$SCRIPTS/deploy.sh")"
+# shellcheck disable=SC2016  # literal text of deploy.sh is what is checked
+expect_has "deploy.sh checks the frontend through the proxy in selfhost mode" 'wait_for_ready "$PUBLIC_HOST" /index.html' "$deploy_txt"
+# shellcheck disable=SC2016  # literal text of status.sh is what is checked
+expect_has "status.sh reports the frontend" 'Frontend (FRONTEND_MODE=$FRONTEND_MODE)' "$(cat "$SCRIPTS/status.sh")"
+
+# update.sh / deploy hooks: the frontend rides along with an update in selfhost mode only.
+UF="$WORK/updfe"; mkdir -p "$UF/deploy/selfhost" "$UF/config"
+cp -r "$HERE/../scripts" "$UF/deploy/selfhost/scripts"
+cp "$HERE/../../../config/deploy-defaults.json" "$UF/config/"
+for s in backup deploy keycloak-apply smoke; do
+  # shellcheck disable=SC2016  # the stub script must keep its literal $UPD_LOG
+  printf '#!/usr/bin/env bash\necho "%s $*" >> "$UPD_LOG"\nexit 0\n' "$s" > "$UF/deploy/selfhost/scripts/$s.sh"
+done
+: > "$WORK/upd.log"
+out="$(env UPD_LOG="$WORK/upd.log" SELFHOST_ENV_FILE="$WORK/.env" FRONTEND_MODE=selfhost "$UF/deploy/selfhost/scripts/update.sh" --no-pull --no-smoke 2>&1)"; rc=$?
+expect_eq "update.sh (selfhost) runs" 0 "$rc"
+expect_has "  says the frontend is rebuilt from this checkout" "Frontend: FRONTEND_MODE=selfhost, rebuilt from this checkout" "$out"
+expect_has "  and still goes through deploy.sh (which builds it)" "deploy --no-smoke" "$(cat "$WORK/upd.log")"
+out="$(env UPD_LOG="$WORK/upd.log" SELFHOST_ENV_FILE="$WORK/.env" "$UF/deploy/selfhost/scripts/update.sh" --no-pull --no-smoke 2>&1)"
+expect_not_has "update.sh (pages) says nothing about the frontend" "Frontend:" "$out"
+
+# The build is the kit's: relative same-origin URLs, no secret, no host name, a context that excludes .env.
+fe_files="$(cat "$HERE/../frontend/Dockerfile" "$HERE/../docker-compose.frontend.yml")"
+expect_has "frontend build: base /" "VITE_BASE: /" "$fe_files"
+expect_has "frontend build: same-origin API" "VITE_API_URL: /api" "$fe_files"
+expect_has "frontend build: same-origin Keycloak" "VITE_KEYCLOAK_URL: /auth" "$fe_files"
+expect_has "frontend build: the proxy stage carries the dist" "COPY --from=build --chown=root:root /app/frontend/dist /srv/frontend" "$fe_files"
+if printf '%s' "$fe_files" | grep -iE 'PASSWORD|_SECRET|TOKEN|PUBLIC_HOST|\.ts\.net|github\.io' | grep -v '^\s*#' | grep -q .; then
+  t_fail "frontend build files carry no secret or host name"
+else
+  t_ok "frontend build files carry no secret or host name"
+fi
+expect_has "frontend build context excludes everything but the sources (no .env)" "$(printf '*\n!package.json')" "$(cat "$HERE/../frontend/Dockerfile.dockerignore")"
+expect_not_has "  and never re-includes an env file" "!.env" "$(cat "$HERE/../frontend/Dockerfile.dockerignore")"
+cp "$WORK/.env.before-backup-tests" "$WORK/.env"
+
+# Caddy: both modes adapt and validate (needs a caddy binary; the real behaviour: tests/frontend-static.test.sh).
+caddy_bin="${CADDY_BIN:-$(command -v caddy || true)}"
+if [ -n "$caddy_bin" ]; then
+  mkdir -p "$WORK/caddyfe"
+  cp "$HERE"/../caddy/*.caddy "$WORK/caddyfe/"
+  sed "s#/etc/caddy/#$WORK/caddyfe/#g" "$HERE/../caddy/single-host.Caddyfile" > "$WORK/caddyfe/single-host.Caddyfile"
+  out="$(PUBLIC_HOST=x.ts.net FRONTEND_MODE=selfhost "$caddy_bin" adapt --config "$WORK/caddyfe/single-host.Caddyfile" --adapter caddyfile 2>&1)"
+  expect_has "Caddyfile single-host (selfhost) adapts and serves /srv/frontend" '"root":"/srv/frontend"' "$out"
+  expect_has "  with file_server and no SPA fallback" '"handler":"file_server"' "$out"
+  expect_not_has "  and no rewrite to index.html (no SPA fallback)" '"uri":"/index.html"' "$out"
+  expect_has "  and still has the sign-up gate" "/internal/signup-gate" "$out"
+  expect_has "  and the admin block" '"/auth/admin/*"' "$out"
+  out="$(PUBLIC_HOST=x.ts.net FRONTEND_MODE=pages "$caddy_bin" adapt --config "$WORK/caddyfe/single-host.Caddyfile" --adapter caddyfile 2>&1)"
+  expect_not_has "Caddyfile single-host (pages) serves no files" "file_server" "$out"
+  out="$(PUBLIC_HOST=x.ts.net "$caddy_bin" adapt --config "$WORK/caddyfe/single-host.Caddyfile" --adapter caddyfile 2>&1)"
+  expect_not_has "Caddyfile single-host (no FRONTEND_MODE) defaults to pages" "file_server" "$out"
+else
+  printf 'skip frontend caddy adapt checks (no caddy binary; set CADDY_BIN)\n'
+fi
+# Real Caddy against a fake dist and fake upstreams.
+if [ -n "${caddy_bin:-}" ]; then
+  out="$(CADDY_BIN="$caddy_bin" bash "$HERE/frontend-static.test.sh" 2>&1)"; rc=$?
+  expect_eq "frontend-static.test.sh (real Caddy) passes" 0 "$rc"
+  expect_has "  and ran its checks" " passed, 0 failed" "$out"
 fi
 
 # --- OWNER-ADMIN-02: KC_ADMIN_VIA_TAILSCALE / KC_ADMIN_TAILSCALE_LOGIN ---------------------------------
@@ -1027,7 +1239,8 @@ PY
       KC_ADMIN_GATE_DIR="$CG/gen" bash -c '. "$1/lib/common.sh"; load_config >/dev/null 2>&1' _ "$SCRIPTS"
     fi
     sed -e "s#/etc/caddy/generated#$CG/gen#" -e "s#keycloak:8080#127.0.0.1:$KCP#" -e "s#backend:8787#127.0.0.1:$BEP#g" "$HERE/../caddy/snippets.caddy" > "$CG/snippets.caddy"
-    sed -e "s#/etc/caddy/snippets.caddy#$CG/snippets.caddy#" -e "s#^:80 {#:$LP {#" "$HERE/../caddy/single-host.Caddyfile" > "$CG/Caddyfile"
+    cp "$HERE/../caddy/frontend-pages.caddy" "$CG/frontend-pages.caddy"
+    sed -e "s#/etc/caddy/snippets.caddy#$CG/snippets.caddy#" -e "s#/etc/caddy/frontend-#$CG/frontend-#" -e "s#^:80 {#:$LP {#" "$HERE/../caddy/single-host.Caddyfile" > "$CG/Caddyfile"
     PUBLIC_HOST=x.ts.net "$cb" adapt --config "$CG/Caddyfile" --adapter caddyfile >/dev/null 2>"$CG/adapt.err" \
       && t_ok "caddy adapt ($mode): snippets + generated gate parse" || t_fail "caddy adapt ($mode)" "$(head -3 "$CG/adapt.err")"
     PUBLIC_HOST=x.ts.net "$cb" run --config "$CG/Caddyfile" --adapter caddyfile >"$CG/caddy.log" 2>&1 & caddy_pid=$!
@@ -1238,6 +1451,66 @@ expect_eq "smoke: nothing answering fails (exit 1)" 1 "$rc"
 expect_has "  summary is loud" "SMOKE TEST FAILED" "$out"
 expect_has "  and says nothing was rolled back" "Nothing was rolled back" "$out"
 expect_has "smoke: unknown argument is refused" "unknown argument" "$("$SCRIPTS/smoke.sh" --bogus 2>&1)"
+
+# FRONTEND_MODE=selfhost: the same checks against a fake that plays the kit's own frontend at the root
+# of the API/Keycloak origin, with the old Pages site registered as an extra frontend.
+SF="$WORK/smokefe"; mkdir -p "$SF"; : > "$SF/flags"; rm -f "$SF/port"
+FAKE_SELFHOST=1 FAKE_EXTRA_URLS="https://old.example.org/PruebaMapJapan/" python3 -I "$HERE/smoke-fake-server.py" "$SF/port" "$SF/flags" "$REPO" &
+smoke_fe_srv=$!
+trap 'kill "$smoke_srv" "$smoke_fe_srv" 2>/dev/null; rm -rf "$WORK"' EXIT
+for _ in $(seq 50); do [ -s "$SF/port" ] && break; sleep 0.1; done
+SFP="$(cat "$SF/port" 2>/dev/null || echo 1)"
+smoke_fe() { # FLAGS... -- [VAR=value...]
+  : > "$SF/flags"
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do printf '%s\n' "$1" >> "$SF/flags"; shift; done
+  [ "${1:-}" != -- ] || shift
+  out="$(env SELFHOST_ENV_FILE="$SM/env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SFP" FRONTEND_MODE=selfhost \
+    FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/PruebaMapJapan PROXY_PORT="$SFP" SMOKE_TIMEOUT=5 \
+    SMOKE_USERNAME=smoke@example.test SMOKE_PASSWORD=Sup3r-S3cret-PW "$@" "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
+}
+smoke_fe_fails() { # name flag expected-text [VAR=value...]
+  local name="$1" flag="$2" want="$3"; shift 3
+  smoke_fe "$flag" -- "$@"
+  expect_eq "smoke (selfhost): $name exits 1" 1 "$rc"
+  expect_has "  names the problem" "$want" "$out"
+  expect_has "  and prints a fix hint" "fix: " "$out"
+}
+smoke_fe --
+expect_eq "smoke (selfhost): healthy stack passes (exit 0)" 0 "$rc"
+expect_has "  the login redirect check uses the same-origin pages" "login page served for 5 of 5 redirect pages: dashboard.html profile.html index.html trip.html trip-edit.html" "$out"
+expect_has "  the old Pages site is accepted too, with its own base path" "login also accepted from the extra frontend https://old.example.org/PruebaMapJapan/dashboard.html" "$out"
+expect_has "  frontend headers are checked as the frontend's" "Frontend: Strict-Transport-Security present" "$out"
+expect_has "  nosniff is required, not just noted" "Frontend: X-Content-Type-Options nosniff" "$out"
+expect_has "  home page, hashed bundle, sw.js, manifest, trip-edit.html and 404 are checked" "Frontend (self-hosted): home page, hashed bundle (/assets/index-abc123.js), sw.js, manifest, trip-edit.html and 404 behave" "$out"
+expect_has "  CORS is only checked for the OTHER frontend" "CORS preflight from the other frontend https://old.example.org allowed" "$out"
+expect_not_has "  no CORS check for its own origin" "CORS preflight from http://127.0.0.1:$SFP" "$out"
+expect_has "  evil origins are still refused" "CORS preflight from https://evil.example refused" "$out"
+expect_has "  step 6 works on the same-origin pages" "logout: 204, the refresh token is dead afterwards" "$out"
+smoke_fe -- FRONTEND_PAGES_ALSO=false
+expect_eq "smoke (selfhost, Pages retired): passes" 0 "$rc"
+expect_not_has "  and no longer expects the old site" "extra frontend" "$out"
+expect_not_has "  nor its CORS" "other frontend" "$out"
+smoke_fe_fails "an immutable bundle that is not immutable" no_immutable "Cache-Control 'no-cache' (expected one year, immutable)"
+smoke_fe_fails "a service worker the browser may cache" sw_cached "/sw.js cacheable without revalidation"
+smoke_fe_fails "an SPA fallback (unknown paths answer 200)" spa_fallback "an unknown path answers HTTP 200 instead of 404"
+smoke_fe_fails "no clickjacking protection" no_frame_ancestors "without CSP frame-ancestors 'none'"
+smoke_fe_fails "no nosniff" no_nosniff "Frontend (http://127.0.0.1:$SFP) sends no X-Content-Type-Options: nosniff"
+smoke_fe_fails "no page CSP" no_csp "Frontend: "
+smoke_fe_fails "the old Pages site missing from Keycloak" missing_extra "login from the extra frontend https://old.example.org/PruebaMapJapan/dashboard.html would fail"
+smoke_fe_fails "the old Pages site missing from CORS" no_extra_cors "CORS preflight from the other frontend https://old.example.org"
+smoke_fe_fails "no HSTS on the frontend" no_pages_hsts "Frontend (http://127.0.0.1:$SFP) sends no Strict-Transport-Security"
+smoke_fe_fails "a redirect page missing in Keycloak" missing_page=trip-edit.html "login from trip-edit.html would fail"
+# --public-only: the mode comes from the environment, no .env needed.
+: > "$SF/flags"
+out="$(env SELFHOST_ENV_FILE="$SM/none.env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SFP" FRONTEND_MODE=selfhost FRONTEND_ORIGIN=https://old.example.org FRONTEND_BASE_PATH=/PruebaMapJapan \
+  SMOKE_TIMEOUT=5 PUBLIC_HOST=smoke.example.test "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
+expect_eq "smoke --public-only (selfhost) passes" 0 "$rc"
+expect_has "  and checks the self-hosted frontend" "Frontend (self-hosted):" "$out"
+out="$(env SELFHOST_ENV_FILE="$SM/none.env" PATH="$SM/bin:$PATH" SMOKE_PUBLIC_BASE="http://127.0.0.1:$SFP" FRONTEND_MODE=nope PUBLIC_HOST=smoke.example.test "$SCRIPTS/smoke.sh" --public-only 2>&1)"; rc=$?
+expect_eq "smoke refuses an unknown FRONTEND_MODE" 1 "$rc"
+expect_has "  and says so" "FRONTEND_MODE must be pages or selfhost" "$out"
+# The default (pages) mode is the very same checks as before this feature.
+expect_has "smoke (pages): no self-hosted frontend section" "Smoke test passed: 22 checks" "$(smoke -- >/dev/null; echo "$out")"
 
 # update.sh / deploy.sh hooks, against a copy of the scripts whose heavy steps are stubs.
 UT="$WORK/upd"; mkdir -p "$UT/deploy/selfhost" "$UT/config"

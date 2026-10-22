@@ -155,6 +155,87 @@ is_fqdn() {
   [[ "$1" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]]
 }
 
+# HOST-FE-01: an extra frontend URL for the Keycloak realm. Exactly what terraform/keycloak
+# (variable extra_app_urls) accepts: lower-case https, an exact dotted host with an optional
+# port, optionally followed by /segment/ path parts ending in "/". No wildcard, query, fragment,
+# credentials or dot segments.
+is_frontend_url() {
+  local u="$1"
+  [[ "$u" =~ ^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?(:[0-9]{1,5})?(/([A-Za-z0-9._-]+/)*)?$ ]] || return 1
+  case "$u" in */./*|*/../*) return 1 ;; esac
+}
+
+# FRONTEND_MODE=pages (default: GitHub Pages serves the site, nothing below changes anything) or
+# selfhost (the kit serves the built frontend at https://PUBLIC_HOST/, same origin as /api and /auth;
+# docs/design/FRONTEND-SAME-ORIGIN.md). Pure: reads and exports variables only (unit tested).
+# Needs FRONTEND_ORIGIN, FRONTEND_BASE_PATH (no trailing slash) and, for selfhost, PUBLIC_HOST.
+#
+# In selfhost mode the primary frontend becomes https://PUBLIC_HOST with base path "" (= "/"). The
+# FRONTEND_ORIGIN / FRONTEND_BASE_PATH of .env then name the OLD Pages site: it stays registered in
+# Keycloak (and allowed by CORS) until FRONTEND_PAGES_ALSO=false, so the move has no flag day and
+# FRONTEND_MODE=pages is a working rollback. FRONTEND_ORIGIN_EXTRA lists further frontends
+# (space or comma separated https URLs, validated, no wildcards), e.g. to register the server
+# BEFORE the switch while still in pages mode.
+#
+# Exports: FRONTEND_MODE, FRONTEND_ORIGIN, FRONTEND_BASE_PATH, FRONTEND_EXTRA_URLS (space separated,
+# each "https://host/" or "https://host/path/"), FRONTEND_PAGES_URL (the old Pages site while it is
+# kept registered, else empty), FRONTEND_ALLOWED_ORIGINS (CORS default: primary + extras) and, for
+# selfhost, APP_BASE_PATH=/ (backend e-mail links).
+derive_frontend() {
+  FRONTEND_MODE="${FRONTEND_MODE:-pages}"
+  case "$FRONTEND_MODE" in
+    pages|selfhost) ;;
+    *) die "FRONTEND_MODE must be pages or selfhost (got '$FRONTEND_MODE')." ;;
+  esac
+  local also="${FRONTEND_PAGES_ALSO:-true}"
+  case "$also" in
+    true|false) ;;
+    *) die "FRONTEND_PAGES_ALSO must be true or false (got '$also')." ;;
+  esac
+  local extras=() url norm known e origins
+  FRONTEND_PAGES_URL=""
+  if [ "$FRONTEND_MODE" = selfhost ]; then
+    [ "${HOST_MODE:-single-host}" = single-host ] \
+      || die "FRONTEND_MODE=selfhost needs HOST_MODE=single-host: the frontend, /api and /auth must share ONE origin (with subdomains they cannot)."
+    [ -n "${PUBLIC_HOST:-}" ] || die "FRONTEND_MODE=selfhost needs PUBLIC_HOST in .env."
+    local old_site="${FRONTEND_ORIGIN}${FRONTEND_BASE_PATH%/}/"
+    local old_origin="$FRONTEND_ORIGIN"
+    FRONTEND_ORIGIN="https://$PUBLIC_HOST"
+    FRONTEND_BASE_PATH=""
+    export APP_BASE_PATH=/
+    if [ "$also" = true ] && [ "$old_origin" != "$FRONTEND_ORIGIN" ]; then
+      extras+=("$old_site")
+      FRONTEND_PAGES_URL="$old_site"
+    fi
+  fi
+  local list="${FRONTEND_ORIGIN_EXTRA:-}"
+  list="${list//,/ }"
+  set -f   # the list below is split into words; a '*' in it must stay a literal (and is then refused)
+  for url in $list; do
+    if ! is_frontend_url "$url"; then
+      set +f
+      die "FRONTEND_ORIGIN_EXTRA entry '$url' is not allowed: use an exact lower-case https origin, optionally with a /path/ ending in / (no wildcard, query or credentials), e.g. https://box.tailnet.ts.net or https://site.example.org/app/."
+    fi
+    extras+=("$url")
+  done
+  set +f
+  norm=""
+  origins="$FRONTEND_ORIGIN"
+  for url in "${extras[@]}"; do
+    [[ "$url" =~ ^https://[^/]+$ ]] && url="$url/"
+    known=0
+    for e in $norm "${FRONTEND_ORIGIN}${FRONTEND_BASE_PATH%/}/"; do [ "$e" = "$url" ] && known=1; done
+    [ "$known" = 0 ] || continue
+    norm="${norm:+$norm }$url"
+    [[ "$url" =~ ^(https://[^/]+) ]]
+    e="${BASH_REMATCH[1]}"
+    case ",$origins," in *",$e,"*) ;; *) origins="$origins,$e" ;; esac
+  done
+  FRONTEND_EXTRA_URLS="$norm"
+  FRONTEND_ALLOWED_ORIGINS="$origins"
+  export FRONTEND_MODE FRONTEND_ORIGIN FRONTEND_BASE_PATH FRONTEND_EXTRA_URLS FRONTEND_PAGES_URL FRONTEND_ALLOWED_ORIGINS
+}
+
 # Validate HOST_MODE/INGRESS and export the derived URLs, proxy binding and
 # compose profiles. Pure: reads and exports variables only (unit tested).
 derive_config() {
@@ -204,12 +285,14 @@ derive_config() {
     *) die "HOST_MODE must be single-host or subdomains (got '$HOST_MODE')." ;;
   esac
   export HOST_MODE INGRESS PUBLIC_HOST="${PUBLIC_HOST:-}" DOMAIN="${DOMAIN:-}"
+  derive_frontend
   export TRUSTED_PROXY_HOPS="${TRUSTED_PROXY_HOPS:-$default_hops}"
   export KC_PUBLIC_URL="https://${AUTH_HOST}${KC_RELATIVE_PATH}"
   export API_PUBLIC_URL="https://${API_HOST}/api"
   # Passkeys (WebAuthn) are bound to the host the Keycloak login page runs on.
   export PASSKEY_RP_ID="${PASSKEY_RP_ID:-$AUTH_HOST}"
-  export ALLOWED_ORIGINS="${ALLOWED_ORIGINS:-$FRONTEND_ORIGIN}"
+  # CORS: the primary frontend plus every registered extra (just FRONTEND_ORIGIN when there are none).
+  export ALLOWED_ORIGINS="${ALLOWED_ORIGINS:-$FRONTEND_ALLOWED_ORIGINS}"
   derive_kc_admin_access
 }
 
@@ -332,6 +415,10 @@ require_secrets() {
 # docker compose with the right file, project and profiles.
 compose() {
   local files=(-f "$COMPOSE_FILE_PATH")
+  # FRONTEND_MODE=selfhost: the proxy image carries the built frontend (docker-compose.frontend.yml).
+  if [ "${FRONTEND_MODE:-pages}" = selfhost ]; then
+    files+=(-f "$SELFHOST_DIR/docker-compose.frontend.yml")
+  fi
   # Test harnesses add files here (deploy/selfhost/tests); not for production.
   if [ -n "${SELFHOST_COMPOSE_OVERRIDE:-}" ]; then
     files+=(-f "$SELFHOST_COMPOSE_OVERRIDE")

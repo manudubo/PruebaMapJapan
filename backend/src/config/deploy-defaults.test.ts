@@ -40,9 +40,11 @@ describe('Pages origin: single source of truth', () => {
     expect(APP_BASE_PATH).toBe('/PruebaMapJapan/');
   });
 
-  it('vite base path matches APP_BASE_PATH', () => {
+  it('vite default base path matches APP_BASE_PATH (VITE_BASE overrides it: frontend/build/basePath.ts)', () => {
     const vite = readFileSync(join(REPO, 'frontend/vite.config.ts'), 'utf8');
-    expect(vite).toContain(`base: '${APP_BASE_PATH}'`);
+    expect(vite).toContain('base: resolveBase(process.env)');
+    const basePath = readFileSync(join(REPO, 'frontend/build/basePath.ts'), 'utf8');
+    expect(basePath).toContain(`DEFAULT_BASE = '${APP_BASE_PATH}'`);
   });
 
   it('backend production CORS default comes from it', () => {

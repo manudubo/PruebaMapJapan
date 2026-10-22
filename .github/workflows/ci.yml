@@ -64,10 +64,28 @@ jobs:
         with:
           path: ${{ runner.temp }}/docker-images
           key: docker-images-${{ runner.os }}-${{ hashFiles('deploy/selfhost/tests/scripts.test.sh') }}
+      # HOST-FE-01: the real Caddy (official release, pinned hash) serves a fake dist and fake upstreams in
+      # deploy/selfhost/tests/frontend-static.test.sh (MIME, cache headers, 404, security headers, /api and /auth
+      # untouched); scripts.test.sh runs it and adapts the Caddyfiles with the same binary.
+      - name: Install Caddy
+        env:
+          CADDY_VERSION: 2.10.2
+          CADDY_SHA256: 5c218bc34c9197369263da7e9317a83acdbd80ef45d94dca5eff76e727c67cdd
+        run: |
+          tgz="$RUNNER_TEMP/caddy.tgz"
+          curl -fsSL -o "$tgz" "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz"
+          echo "${CADDY_SHA256}  ${tgz}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$tgz" -C "$RUNNER_TEMP/bin" caddy
       - run: bash deploy/selfhost/tests/scripts.test.sh
         env:
           CADDY_VALIDATE: '1'
+          CADDY_BIN: ${{ runner.temp }}/bin/caddy
           DOCKER_IMAGE_CACHE_DIR: ${{ runner.temp }}/docker-images
+      - run: bash deploy/selfhost/tests/frontend-static.test.sh
+        env:
+          REQUIRE_CADDY: '1'
+          CADDY_BIN: ${{ runner.temp }}/bin/caddy
       # Open sign-up: purge of never-verified accounts, stub Keycloak and database.
       - run: bash deploy/selfhost/tests/purge-unverified.test.sh
       # Self-hosted CI runner kit (docs/SELF-HOSTED-RUNNER.md): dry run, validation, checksum, token hygiene.
@@ -188,6 +206,70 @@ jobs:
         if: failure()
         with:
           name: playwright-report
+          path: tests/playwright-report/
+          retention-days: 7
+
+  # HOST-FE-01 (docs/design/FRONTEND-SAME-ORIGIN.md): the frontend built the way the kit builds it for
+  # FRONTEND_MODE=selfhost (base /, root-relative /api and /auth) and served by the kit's REAL Caddy config
+  # (scripts/ci/serve-selfhost-dist.sh, fake upstreams), then the mocked specs that exercise routing, auth
+  # and the PWA/service worker against that origin: CSP enforced, sign-in redirects, return-to, SW scope and
+  # offline. It proves the bundle and Caddy rules work on one origin; it does not prove Keycloak behind it
+  # (that is the real stack, see .planning/ HOST-FE-01 next step). The session-* specs fake the IdP on
+  # localhost:8080 and need a cross-origin build, so they stay in `e2e`.
+  # Heavy (binds 5198 and the Playwright browser): stays on RUNNER, gated like the other browser suites,
+  # and runs one at a time with them on the single runner. No containers, so no container names to clash.
+  e2e-selfhost:
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    needs: [changes, typecheck-frontend]
+    if: needs.changes.outputs.ui == 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+      - run: npm ci
+      - run: npm ci
+        working-directory: tests
+      - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
+        working-directory: tests
+      - name: Install Caddy
+        env:
+          CADDY_VERSION: 2.10.2
+          CADDY_SHA256: 5c218bc34c9197369263da7e9317a83acdbd80ef45d94dca5eff76e727c67cdd
+        run: |
+          tgz="$RUNNER_TEMP/caddy.tgz"
+          curl -fsSL -o "$tgz" "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz"
+          echo "${CADDY_SHA256}  ${tgz}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$tgz" -C "$RUNNER_TEMP/bin" caddy
+      - name: Build frontend (selfhost settings)
+        run: npm run build:frontend
+        env:
+          VITE_BASE: /
+          VITE_API_URL: /api
+          VITE_KEYCLOAK_URL: /auth
+          VITE_KEYCLOAK_REALM: japan-trip
+          VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+      - name: Serve the build through the real Caddy config
+        run: |
+          CADDY_BIN="$RUNNER_TEMP/bin/caddy" scripts/ci/serve-selfhost-dist.sh frontend/dist 5198 > "$RUNNER_TEMP/caddy-selfhost.log" 2>&1 &
+          for _ in $(seq 30); do curl -fsS -o /dev/null http://localhost:5198/index.html && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/caddy-selfhost.log"; exit 1
+      - name: Run mocked routing, auth and PWA specs against it (chromium)
+        run: npx playwright test --project=chromium e2e/csp.spec.ts e2e/auth.spec.ts e2e/auth-return-to.spec.ts e2e/pwa.spec.ts e2e/qa-sw.spec.ts
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          PW_NO_WEBSERVER: '1'
+          E2E_BASE_URL: http://localhost:5198/
+          E2E_BASE_PATH: /
+          SELFHOST_SAME_ORIGIN: '1'
+          VITE_API_URL: /api
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: playwright-report-selfhost
           path: tests/playwright-report/
           retention-days: 7
 

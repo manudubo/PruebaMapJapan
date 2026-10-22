@@ -254,8 +254,13 @@ test.describe('Keycloak config invariants (static)', () => {
     expect(attr(client.body, 'pkce_code_challenge_method')).toBe('S256');
     expect(main).not.toMatch(/web_origins\s*=\s*\[\s*"[+*]"/);
     expect(main).not.toMatch(/"[^"\n]*\*"/); // no wildcard redirect/origin string anywhere
-    // Production never lists the Vite dev origins.
-    expect(main).toMatch(/all_origins\s*=\s*local\.production \? local\.app_origins : concat\(local\.app_origins, var\.local_dev_origins\)/);
+    // Production never lists the Vite dev origins: they enter only through primary_origins, and only when the
+    // profile is not production; every origin the client registers is primary_origins plus the exact extra
+    // frontends (HOST-FE-01), nothing else.
+    expect(main).toMatch(/primary_origins\s*=\s*local\.production \? local\.app_origins : concat\(local\.app_origins, var\.local_dev_origins\)/);
+    expect(main).toMatch(/all_origins\s*=\s*distinct\(concat\(local\.primary_origins, \[for e in local\.extra_apps : e\.origin\]\)\)/);
+    const devUses = (main.match(/var\.local_dev_origins/g) ?? []).length;
+    expect(devUses, 'var.local_dev_origins may only feed primary_origins and the non-production app_home_url').toBe(2);
   });
 
   test('PROD: Playwright test users and the manage-users worker client are conditional', () => {

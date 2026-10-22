@@ -67,6 +67,29 @@ variable "app_origins" {
   }
 }
 
+# HOST-FE-01: additional frontends registered next to app_origins[0] + app_base_path, each with its
+# own path: "https://<host>" (served at /) or "https://<host>/<path>/" (trailing slash). Used while
+# moving the site between GitHub Pages (https://<user>.github.io/PruebaMapJapan/) and the server
+# (https://<host>/). They get exact redirect URIs for every login page, post-logout URIs and a web
+# origin, nothing wider. The kit fills it from FRONTEND_ORIGIN_EXTRA / FRONTEND_PAGES_ALSO.
+variable "extra_app_urls" {
+  description = "Extra frontends: exact https origin with an optional /path/ (no wildcards)"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for u in var.extra_app_urls : can(regex("^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?(/([A-Za-z0-9._-]+/)*)?$", u))
+    ])
+    error_message = "extra_app_urls entries must be lower-case https URLs: an exact host, optionally followed by /path/ segments ending with / (no query, no wildcard), e.g. https://box.tailnet.ts.net or https://example.org/site/."
+  }
+
+  validation {
+    condition     = alltrue([for u in var.extra_app_urls : !can(regex("/\\.\\.?/", u))])
+    error_message = "extra_app_urls entries must not contain . or .. path segments."
+  }
+}
+
 variable "app_base_path" {
   description = "Path the SPA is served under (default: config/deploy-defaults.json appBasePath)"
   type        = string

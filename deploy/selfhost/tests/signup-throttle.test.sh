@@ -49,7 +49,8 @@ sed -e "s#keycloak:8080#$kc_host#" -e "s#backend:8787#127.0.0.1:$API_PORT#g" \
 if [ "${KC_STRIP_AUTH:-0}" = 1 ]; then
   sed -i "s#^\treverse_proxy $kc_host {#\turi strip_prefix /auth\n\treverse_proxy $kc_host {#" "$WORK/caddy/snippets.caddy"
 fi
-sed -e "s#/etc/caddy/snippets.caddy#$WORK/caddy/snippets.caddy#" -e "s#^:80 {#:$PROXY_PORT {#" \
+cp "$REPO/deploy/selfhost/caddy/frontend-pages.caddy" "$WORK/caddy/frontend-pages.caddy"
+sed -e "s#/etc/caddy/snippets.caddy#$WORK/caddy/snippets.caddy#" -e "s#/etc/caddy/frontend-#$WORK/caddy/frontend-#" -e "s#^:80 {#:$PROXY_PORT {#" \
     "$REPO/deploy/selfhost/caddy/single-host.Caddyfile" > "$WORK/caddy/single-host.Caddyfile"
 PUBLIC_HOST=signup-test.example.ts.net "$CADDY" validate --config "$WORK/caddy/single-host.Caddyfile" --adapter caddyfile >"$WORK/validate.log" 2>&1 \
   || { cat "$WORK/validate.log"; die "the rendered Caddyfile does not validate"; }

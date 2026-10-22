@@ -11,7 +11,9 @@
 # Values passed from .env (everything else is the production profile:
 # brute-force lockouts, password policy, no test users):
 #   - app_origins [FRONTEND_ORIGIN], app_base_path FRONTEND_BASE_PATH/ (exact
-#     redirect pages, no wildcards)
+#     redirect pages, no wildcards); with FRONTEND_MODE=selfhost the primary is https://PUBLIC_HOST/
+#     and the old Pages site goes to extra_app_urls (also FRONTEND_ORIGIN_EXTRA): every login page
+#     is registered on each site with its own base path (docs/SELF-HOSTING.md "Hosting the frontend")
 #   - ssl_required = all, webauthn_rp_id = the Keycloak host name
 #   - Keycloak emails through SMTP_* and the one sender MAIL_FROM / MAIL_FROM_NAME from .env
 #     (EMAIL_FROM / SMTP_FROM are old aliases; all must agree)
@@ -254,6 +256,11 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   printf '  "ssl_required": "all",\n'
   printf '  "app_origins": [%s],\n' "$(json_str "$FRONTEND_ORIGIN")"
   printf '  "app_base_path": %s,\n' "$(json_str "$base_path")"
+  # HOST-FE-01: further frontends, exact URLs with their own base path (FRONTEND_MODE=selfhost keeps
+  # the old Pages site here; FRONTEND_ORIGIN_EXTRA adds more). Validated in derive_frontend.
+  extra_json=""
+  for extra_url in ${FRONTEND_EXTRA_URLS:-}; do extra_json="${extra_json:+$extra_json, }$(json_str "$extra_url")"; done
+  printf '  "extra_app_urls": [%s],\n' "$extra_json"
   printf '  "webauthn_rp_id": %s,\n' "$(json_str "$PASSKEY_RP_ID")"
   printf '  "smtp_host": %s,\n' "$(json_str "$smtp_host")"
   printf '  "smtp_port": %s,\n' "$smtp_port"

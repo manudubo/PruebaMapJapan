@@ -1,0 +1,13 @@
+# Context is the repo root; send only what the frontend build needs.
+*
+!package.json
+!package-lock.json
+!backend/package.json
+!frontend/package.json
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/*.html
+!frontend/build/**
+!frontend/public/**
+!frontend/src/**
+frontend/src/**/*.test.ts

@@ -14,7 +14,9 @@ import { mockTrip } from './fixtures/mockTrip';
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test auth-return-to --project=chromium
  */
 
-const REGISTERED = ['dashboard.html', 'profile.html', 'index.html', 'trip.html', 'trip-edit.html'].map((p) => `/PruebaMapJapan/${p}`);
+// E2E_BASE_PATH: the selfhost build is served at / (HOST-FE-01).
+const BASE = process.env.E2E_BASE_PATH ?? '/PruebaMapJapan/';
+const REGISTERED = ['dashboard.html', 'profile.html', 'index.html', 'trip.html', 'trip-edit.html'].map((p) => `${BASE}${p}`);
 
 const isAuthorizeNavigation = (r: Request) =>
   r.isNavigationRequest() && r.frame() === r.frame().page().mainFrame() && r.url().includes('/protocol/openid-connect/auth');
@@ -42,7 +44,7 @@ test.describe('@qa-noauth sign-in returns to the page it started from', () => {
     await completeMockLogin(page, authorizeUrl);
 
     // the editor adds its own #step hash once it has loaded, so accept it but require the query
-    await expect(page).toHaveURL(/\/PruebaMapJapan\/trip-edit\.html\?tripId=42(#.*)?$/);
+    await expect(page).toHaveURL(new RegExp(BASE + 'trip-edit\\.html\\?tripId=42(#.*)?$'));
     await expect(page.locator('#te-workspace')).toBeVisible();
   });
 
@@ -60,7 +62,7 @@ test.describe('@qa-noauth sign-in returns to the page it started from', () => {
     expect(REGISTERED).toContain(redirectUri.pathname);
 
     await completeMockLogin(page, authorizeUrl);
-    await expect(page).toHaveURL(/\/PruebaMapJapan\/trip\.html\?tripId=42/);
+    await expect(page).toHaveURL(new RegExp(BASE + 'trip\\.html\\?tripId=42'));
     await expect(page.locator('#main-content')).not.toContainText('No trip specified');
     await expect(page.locator('#trip-card, #trip-title, h1').first()).toBeVisible();
   });
@@ -72,7 +74,7 @@ test.describe('@qa-noauth sign-in returns to the page it started from', () => {
     const authorize = page.waitForRequest(isAuthorizeNavigation);
     await page.locator('#auth-login-prompt-btn').click();
     const redirectUri = new URL(new URL((await authorize).url()).searchParams.get('redirect_uri')!);
-    expect(redirectUri.pathname).toBe('/PruebaMapJapan/dashboard.html');
+    expect(redirectUri.pathname).toBe(BASE + 'dashboard.html');
     expect(redirectUri.search).toBe('');
     expect(await page.evaluate(() => sessionStorage.getItem('travelmap.auth.returnTo'))).toBeNull();
   });
