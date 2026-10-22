@@ -13,6 +13,8 @@ WorkingDirectory=@RUNNER_DIR@
 Environment=DOCKER_HOST=unix:///run/user/@UID@/docker.sock
 Environment=XDG_RUNTIME_DIR=/run/user/@UID@
 Environment=NO_COLOR=1
+# Playwright has no builds for this Ubuntu release: use the previous LTS ones (empty value = off).
+Environment=PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=@PW_PLATFORM@
 # Every start begins with an empty workspace: no files from a previous job.
 ExecStartPre=/bin/sh -c 'rm -rf @RUNNER_DIR@/_work/* @RUNNER_DIR@/_diag/*'
 ExecStart=@RUNNER_DIR@/run.sh

@@ -63,3 +63,11 @@ therefore skipped on self-hosted runners (`runner.environment`).
 - **Availability.** If the server or the runner is down, CI queues until it returns; roll back by deleting
   the variable.
 - The installer was exercised with dry runs and unit tests only, not on a real host.
+
+## Playwright on a very new Ubuntu
+
+Playwright 1.60 has no browser builds for Ubuntu 26.04 (`Playwright does not support chromium on
+ubuntu26.04-x64`, seen on legion-server). The installer therefore sets
+`PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64` both for the browser libraries it installs and in the
+runner's service environment, so every job downloads the 24.04 builds. Override with
+`PLAYWRIGHT_PLATFORM=<platform>` when running `install.sh`, or `PLAYWRIGHT_PLATFORM=` to turn it off.

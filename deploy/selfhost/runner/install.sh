@@ -32,6 +32,9 @@ RUNNER_NAME="${RUNNER_NAME:-$(hostname -s 2>/dev/null || echo host)-travelmap}"
 RUNNER_EPHEMERAL="${RUNNER_EPHEMERAL:-0}"
 # Pinned release. Update both together, taking the hash from the release notes of
 # https://github.com/actions/runner/releases (the "SHA-256 Checksums" section).
+# Playwright ships no browser builds for the newest Ubuntu releases (26.04: "does not support chromium on
+# ubuntu26.04-x64"); the previous LTS builds run there. Set to empty to use the host's own platform.
+PLAYWRIGHT_PLATFORM="${PLAYWRIGHT_PLATFORM-ubuntu24.04-x64}"
 RUNNER_VERSION="${RUNNER_VERSION:-2.338.0}"
 RUNNER_SHA256="${RUNNER_SHA256:-af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32}"
 PROD_DIR="${PROD_DIR:-$SELFHOST_DIR}"
@@ -42,6 +45,7 @@ SERVICE=travelmap-runner.service
 validate_inputs() {
   [[ "$RUNNER_USER" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || die "RUNNER_USER must be a plain user name."
   [ "$RUNNER_USER" != root ] || die "RUNNER_USER must not be root."
+  [[ "$PLAYWRIGHT_PLATFORM" =~ ^([a-z0-9._-]+)?$ ]] || die "PLAYWRIGHT_PLATFORM must look like ubuntu24.04-x64 (or be empty)."
   [[ "$RUNNER_LABELS" =~ ^[A-Za-z0-9._,-]+$ ]] || die "RUNNER_LABELS: letters, digits, . _ - and commas only."
   [[ "$RUNNER_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "RUNNER_NAME: letters, digits, . _ - only."
   [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "RUNNER_VERSION must look like 2.338.0."
@@ -64,7 +68,7 @@ verify_sha256() {
 # Render the unit (the production folder is protected by permissions, see the unit's comment).
 render_unit() {
   local uid="$1" dir="$2"
-  sed -e "s#@UID@#$uid#g" -e "s#@USER@#$RUNNER_USER#g" -e "s#@RUNNER_DIR@#$dir#g" \
+  sed -e "s#@PW_PLATFORM@#$PLAYWRIGHT_PLATFORM#g" -e "s#@UID@#$uid#g" -e "s#@USER@#$RUNNER_USER#g" -e "s#@RUNNER_DIR@#$dir#g" \
       "$(dirname "${BASH_SOURCE[0]}")/travelmap-runner.service"
 }
 
@@ -83,7 +87,7 @@ install_packages() {
     shellcheck uidmap dbus-user-session slirp4netns
   # Browsers' system libraries (what `playwright install --with-deps` would do as root).
   if command -v npx > /dev/null; then
-    run npx --yes "playwright@${PLAYWRIGHT_VERSION:-1.60.0}" install-deps chromium firefox webkit
+    run env "PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=$PLAYWRIGHT_PLATFORM" npx --yes "playwright@${PLAYWRIGHT_VERSION:-1.60.0}" install-deps chromium firefox webkit
   else
     warn "npx not found: install Node and run 'npx playwright install-deps chromium firefox webkit' as root, or the browser jobs fail."
   fi
