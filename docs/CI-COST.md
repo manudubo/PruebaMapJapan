@@ -36,6 +36,24 @@ open one after a merge, used to cost a full run. Security updates are not tied t
 
 - Move `e2e-webkit` and `e2e-mobile` to the weekly run only (about 13 minutes per pull request).
 - Run `idp-flow` only when `keycloak/`, `terraform/` or the auth code changed.
-- A self-hosted runner removes the limit, but it would execute pull request code next to the
-  production stack (the Docker socket and the `.env` files). Not recommended on `legion-server`
-  without isolating it in its own VM or user.
+- Run CI on the server's own self-hosted runner: see the next section and
+  [SELF-HOSTED-RUNNER.md](SELF-HOSTED-RUNNER.md).
+
+## Does GitHub charge for self-hosted runner minutes? (checked 2026-10-22)
+
+**No, not today.** In December 2025 GitHub announced a platform charge of $0.002 per minute for
+self-hosted runner usage in private repositories, to start in March 2026. It was postponed within a day
+("We're postponing the announced billing change for self-hosted GitHub Actions to take time to
+re-evaluate our approach"; sources differ on 15 or 17 December 2025). Pages dated August to October
+2026 report that it has never been billed and that no new date is announced: postponed, not
+cancelled, so it could return in a revised form. Separately, GitHub-hosted minutes got up to 39%
+cheaper on 2026-01-01 (Linux 2-core $0.006/min). Self-hosted usage does not draw on the plan's
+allowance in the meantime.
+
+Caveat: this came from a web search over secondary sources (vendor blogs), not from GitHub's
+changelog, which could not be fetched. Before relying on it, read the current text at
+<https://docs.github.com/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions>
+and the GitHub changelog entry "Pricing changes for GitHub Actions". Sources:
+<https://tenki.cloud/blog/github-actions-runner-pricing-2026>,
+<https://www.crosstecch.com/blog/self-hosted-github-actions-runners-real-cost>,
+<https://prodevs.in/tutorials/self-hosted-github-runners-cost-2026/>.

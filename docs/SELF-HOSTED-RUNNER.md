@@ -1,0 +1,65 @@
+# Self-hosted CI runner on legion-server
+
+Why: GitHub-hosted minutes ran out (see [CI-COST.md](CI-COST.md)); a self-hosted runner costs no
+Actions minutes today (the announced per-minute platform charge is postponed, details there).
+The kit is `deploy/selfhost/runner/`; the switch is one repository variable.
+
+## Turn it on
+
+1. Prerequisites on the server: Docker with the `docker-ce-rootless-extras` package, systemd, and
+   `chmod 600 deploy/selfhost/.env` (the installer refuses to continue if the runner user can read it).
+2. GitHub, repository **Settings > Actions > Runners > New self-hosted runner**: copy the registration
+   token (valid one hour). In **Settings > Actions > General** set "Fork pull request workflows" to
+   require approval for all outside collaborators (or leave forks off: the repository is private).
+3. On the server:
+   ```bash
+   sudo RUNNER_TOKEN=<token> deploy/selfhost/runner/install.sh      # DRY_RUN=1 to preview
+   ```
+   The token is read from the environment only; it is not printed, stored or put on a command line.
+4. Settings > Secrets and variables > Actions > **Variables**: create `RUNNER` with the value
+   `["self-hosted","linux","x64","travelmap-ci"]`. From the next run, `ci.yml`, `security.yml` and
+   `keycloak-flow.yml` use the server. The deploy workflows stay on GitHub-hosted runners (they publish
+   to Pages and hold deploy secrets).
+
+## Roll back
+
+Delete the variable `RUNNER`: the next run is GitHub-hosted again. To remove the runner:
+`sudo RUNNER_REMOVE_TOKEN=<token> PURGE_USER=1 deploy/selfhost/runner/uninstall.sh` (token from the
+runner's Remove button; without it, delete the offline runner in Settings by hand). If the minutes
+are exhausted when you roll back, jobs will not start: raise the spending limit or run CI locally.
+
+## What the installer does and why
+
+| Risk | Control |
+|---|---|
+| Pull request code runs on your server | Private repository, runner registered to this **repository only** (an org URL is rejected), fork PRs need approval or are off; no `pull_request_target` and no `sudo` in any workflow (tested) |
+| Reading production secrets | Dedicated user `gh-runner`, not in `docker`, `sudo`, `adm`; the installer checks it cannot read `deploy/selfhost/.env` or `/var/run/docker.sock`; the unit adds `InaccessiblePaths=` on the kit folder |
+| Docker is root | Rootless Docker owned by `gh-runner`: its own daemon, socket and networks, not the production stack's; jobs never touch the host daemon |
+| Tampered runner download | Pinned version, SHA-256 verified before extraction (mismatch deletes it and aborts) |
+| Leftovers between jobs | The unit empties `_work` on every start; `--ephemeral` (below) removes the runner after one job |
+| Token leaks | `ACTIONS_RUNNER_INPUT_TOKEN` environment variable, no shell tracing (tested) |
+| Privilege escalation in the unit | `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=full`, `RestrictSUIDSGID` |
+
+Installed on the host by root: the apt packages (curl, git, jq, unzip, shellcheck, uidmap, slirp4netns,
+dbus-user-session) and Playwright's browser libraries, because `--with-deps` needs root and is
+therefore skipped on self-hosted runners (`runner.environment`).
+
+## Residual risks (read before enabling)
+
+- **Not a VM.** A malicious workflow can still use the CPU, disk, memory and network of the server,
+  reach the Tailscale network and anything the host routes, and attack the kernel through rootless
+  containers. Only run code you trust: merge your own branches, never approve outside PRs. For stronger
+  isolation put the runner in its own VM.
+- **Ports.** The real-stack job publishes Postgres/Keycloak/backend on 5432, 8080, 8787 and 5173 of the
+  rootless network namespace; it conflicts with nothing in the production stack unless that publishes the
+  same ports on the same user, which it does not (different daemon).
+- **Persistent runner by default.** The registration token is single-use for registering, but the runner
+  then stays registered and picks up jobs until removed. `RUNNER_EPHEMERAL=1` makes it exit after one
+  job, but then a fresh registration token (or a JIT config via an API credential, deliberately not
+  stored here) is needed per job, so it is only practical with your own re-registration wrapper.
+- **Runner version.** The pinned release will age; GitHub refuses very old runners. Bump
+  `RUNNER_VERSION` and `RUNNER_SHA256` together (hash from the release notes) and re-run the installer.
+- **Billing.** The $0.002/min self-hosted charge is postponed, not cancelled ([CI-COST.md](CI-COST.md)).
+- **Availability.** If the server or the runner is down, CI queues until it returns; roll back by deleting
+  the variable.
+- The installer was exercised with dry runs and unit tests only, not on a real host.
