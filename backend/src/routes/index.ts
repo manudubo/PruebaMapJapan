@@ -9,6 +9,7 @@ import recoveryRoute from './recovery';
 import passwordChangeRoute from './password-change';
 import geocodeRoute from './geocode';
 import suggestionsRoute from './suggestions';
+import cityFeedRoute from './city-feed';
 
 /**
  * Aggregates all API routes and mounts them under their respective prefixes.
@@ -37,5 +38,8 @@ routes.route('/geocode', geocodeRoute);
 
 // F5: Wikidata-backed tourist attraction suggestions near a coordinate.
 routes.route('/suggestions', suggestionsRoute);
+
+// News and events headlines for a trip city (Google News RSS, fetched server-side).
+routes.route('/city-feed', cityFeedRoute);
 
 export default routes;

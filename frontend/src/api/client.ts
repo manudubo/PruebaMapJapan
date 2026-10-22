@@ -43,6 +43,8 @@ interface RequestOptions {
   method?: string;
   body?: unknown;
   auth?: boolean;
+  /** Cancels the request (navigation away, timeout). */
+  signal?: AbortSignal;
 }
 
 async function buildHeaders(auth: boolean): Promise<HeadersInit> {
@@ -134,7 +136,7 @@ function endSession(): never {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
-  const { method = 'GET', body, auth = true } = options;
+  const { method = 'GET', body, auth = true, signal } = options;
 
   const headers = await buildHeaders(auth);
 
@@ -142,6 +144,7 @@ async function request<T>(path: string, options: RequestOptions = {}, retried = 
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
   });
 
   if (response.status === 401) {
@@ -436,4 +439,26 @@ export async function updateMe(
   data: Partial<Omit<ApiUser, 'id' | 'keycloak_id'>>
 ): Promise<ApiUser> {
   return request<ApiUser>('/users/me', { method: 'PATCH', body: data, auth: true });
+}
+
+// ---------------------------------------------------------------------------
+// City feed (news and events headlines)
+// ---------------------------------------------------------------------------
+
+/** Raw answer of GET /city-feed (validated by modules/cityFeed.ts before it is shown). */
+export interface CityFeedResponse {
+  kind: 'news' | 'events';
+  items: unknown;
+}
+
+/** Headlines for a trip city (Google News RSS through the backend). */
+export async function getCityFeed(
+  kind: 'news' | 'events',
+  params: { city: string; country?: string; lang?: string },
+  signal?: AbortSignal,
+): Promise<CityFeedResponse> {
+  const qs = new URLSearchParams({ kind, city: params.city });
+  if (params.country) qs.set('country', params.country);
+  if (params.lang) qs.set('lang', params.lang);
+  return request<CityFeedResponse>(`/city-feed?${qs}`, { auth: true, signal });
 }
