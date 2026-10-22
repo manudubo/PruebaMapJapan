@@ -25,6 +25,7 @@ import {
   tabIdOf,
 } from './passkey-device.js';
 import { createLastCredential, lacksUserHandle, toAllowCredential } from './passkey-last.js';
+import { createPostedAssertion, signalIfRejected } from './passkey-signal.js';
 import { assertionToFields, buildRequestOptions, readServerParams } from './passkey-webauthn.js';
 
 const FIELD_IDS = ['clientDataJSON', 'authenticatorData', 'signature', 'credentialId', 'userHandle'];
@@ -48,7 +49,10 @@ export function init(env) {
 
   const last = createLastCredential({ storage, realm: doc.body?.dataset?.realm, now: env.now });
 
-  hookMarker(doc, memory, last);
+  const posted = createPostedAssertion(sessionStore);
+
+  hookMarker(doc, memory, last, posted);
+  reportUnknownCredential(doc, win, posted);
 
   const data = doc.getElementById('jp-passkey');
   if (!data) return;
@@ -62,12 +66,14 @@ export function init(env) {
 }
 
 /** The one place that says "this browser has a passkey for this realm". */
-function hookMarker(doc, memory, last) {
+function hookMarker(doc, memory, last, posted) {
   const value = (id) => doc.getElementById(id)?.value ?? '';
   doc.getElementById('webauth')?.addEventListener('submit', () => {
     if (value('credentialId') && !value('error')) {
       memory.remember();
       last.remember(value('credentialId'));
+      // Kept for one page: if the server answers "unknown passkey", the device is told (passkey-signal.js).
+      posted.remember(value('credentialId'), doc.getElementById('jp-passkey')?.dataset?.rpId);
     }
   });
   doc.getElementById('register')?.addEventListener('submit', () => {
@@ -76,6 +82,27 @@ function hookMarker(doc, memory, last) {
       last.remember(value('publicKeyCredentialId'), value('transports'));
     }
   });
+}
+
+/**
+ * The server just refused the passkey this tab posted because it does not know it (Keycloak's
+ * "webauthn-error-user-not-found": the credential was deleted from the account). The templates
+ * say so with data-unknown-credential="true" on #jp-passkey-error (the passkey error page) or
+ * #jp-passkey (the username page). Tell the device (Signal API), best effort, never blocking.
+ */
+function reportUnknownCredential(doc, win, posted) {
+  try {
+    const page = doc.getElementById('jp-passkey-error') ?? doc.getElementById('jp-passkey');
+    signalIfRejected({
+      unknown: page?.dataset?.unknownCredential === 'true',
+      posted,
+      PublicKeyCredential: win.PublicKeyCredential,
+      hostname: win.location?.hostname,
+      rpId: page?.dataset?.rpId,
+    });
+  } catch {
+    // a signal is a courtesy to the device; the page must not depend on it
+  }
 }
 
 function revealForm(doc) {

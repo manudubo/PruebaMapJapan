@@ -126,6 +126,7 @@ card test asserts the counts again.
 | `mockApi` | 500 `{error:'Internal server error',code:'internal_error'}` | `backend/src/middleware/errors.test.ts` only (a healthy stack never answers it) | |
 | `mockAuthFlows` (`/auth/email-verify/*`, `/auth/recovery/*`) | statuses and bodies of the cases in `contracts/auth-flows.json` | backend `auth-flows-contract.test.ts` (unit, real routes) + `registration-integration.spec.ts` / `idp-registration.spec.ts` "with the backend" (full stack, real mail) | the code is a fixed `123456` and the attempt cap is not modelled; the real flow needs Mailpit |
 | `mockTripStore` `/geocode` | Nominatim proxy answers (`{success,data:[{lat,lon,display_name}]}`) | none | `GET /api/geocode` calls Nominatim over the internet; not exercised by the stack job (gap) |
+| `mockApi` / `mockTripStore` `/city-feed` | Google News proxy answers (`{success,data:{kind,items:[{title,url,source,publishedAt}]}}`, 400 per bad parameter, 502 `feed_unavailable`, 429) from `fixtures/mockCityFeed.ts` | `backend/tests/adversarial/city-feed.test.ts` (faked fetch with a real feed shape) | `GET /api/city-feed` calls news.google.com over the internet; not exercised by the stack job (gap) |
 | CORS of the fakes | `fakeApi` reflects the origin | not pinned (the real backend allows `ALLOWED_ORIGINS` only: `backend/src/middleware/cors*.test.ts`) | |
 
 ### Third parties

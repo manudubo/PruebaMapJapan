@@ -7,6 +7,10 @@
         <div id="kc-form">
             <div id="kc-form-wrapper">
                 <form id="kc-form-login" class="${properties.kcFormClass!}" data-jp-once action="${url.loginAction}" method="post">
+                    <#-- Split sign-in: the account is chosen on the previous page. Password managers want the username in the same form as the password to fill and to save/update the right entry (web.dev sign-in form best practices), so it is repeated here, out of sight and out of the tab order. It has no name: it is never submitted. -->
+                    <#if (auth.attemptedUsername)?has_content>
+                        <input type="text" id="username-hint" class="sr-only" value="${auth.attemptedUsername}" autocomplete="username" readonly tabindex="-1" aria-hidden="true" dir="ltr"/>
+                    </#if>
                     <div class="${properties.kcFormGroupClass!}">
                         <label for="password" class="${properties.kcLabelClass!}">${msg("password")}</label>
                         <div class="${properties.kcInputGroup!}" dir="ltr">

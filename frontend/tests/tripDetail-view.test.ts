@@ -34,8 +34,13 @@ describe('resolveActivityMapsUrl (BIZ-03)', () => {
     expect(resolveActivityMapsUrl(view({ name: 'Minoh Falls' }))).toBe('https://maps.app.goo.gl/cRcu4xrQstb44Xdy5');
   });
 
-  it('derives a pin search from coordinates for user-created activities', () => {
-    expect(resolveActivityMapsUrl(view())).toBe('https://www.google.com/maps/search/?api=1&query=35.1,139.2');
+  it('opens the PLACE for user-created activities: a text search for "name, city", not raw coordinates', () => {
+    expect(resolveActivityMapsUrl(view())).toBe('https://www.google.com/maps/search/?api=1&query=My%20custom%20place');
+    expect(resolveActivityMapsUrl(view({ name: 'Tapas' }), 'Madrid')).toBe('https://www.google.com/maps/search/?api=1&query=Tapas%2C%20Madrid');
+  });
+
+  it('uses the coordinates only when the name says nothing a search could find', () => {
+    expect(resolveActivityMapsUrl(view({ name: 'Pinned place' }), 'Madrid')).toBe('https://www.google.com/maps/search/?api=1&query=35.1%2C139.2');
   });
 
   it('is null with no link, no demo match and no coordinates', () => {
@@ -107,10 +112,10 @@ describe('buildLegendItem shows time and the stored link (BIZ-03/04)', () => {
   it('uses the stored link, and a derived pin when there is none', () => {
     const stored = buildLegendItem(view({ mapsUrl: 'https://maps.app.goo.gl/mine' }), 0, day);
     expect(stored.querySelector('a.legend-action-btn')?.getAttribute('href')).toBe('https://maps.app.goo.gl/mine');
-    const derived = buildLegendItem(view(), 0, day);
-    expect(derived.querySelector('a.legend-action-btn')?.getAttribute('href')).toBe(
-      'https://www.google.com/maps/search/?api=1&query=35.1,139.2',
-    );
+    const derived = buildLegendItem(view({ name: 'Tapas', coords: [40.41, -3.7] }), 0, day, 'Madrid');
+    const btn = derived.querySelector('a.legend-action-btn');
+    expect(btn?.getAttribute('href')).toBe('https://www.google.com/maps/search/?api=1&query=Tapas%2C%20Madrid');
+    expect(btn?.getAttribute('title')).toBe('View Tapas on Google Maps');
   });
 
   it('no links for an activity without coordinates', () => {
@@ -143,7 +148,7 @@ describe('API row → view (combined)', () => {
     const li = buildLegendItem(d.activities[0], 0, d);
     const hrefs = Array.from(li.querySelectorAll('a')).map((a) => a.getAttribute('href'));
     expect(hrefs.some((h) => /javascript:/i.test(h ?? ''))).toBe(false);
-    expect(hrefs[0]).toBe('https://www.google.com/maps/search/?api=1&query=35.1,139.2');
+    expect(hrefs[0]).toBe('https://www.google.com/maps/search/?api=1&query=Place');
   });
 
   it('optional + generic + time + link survive to the legend', () => {

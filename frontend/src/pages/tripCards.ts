@@ -5,6 +5,7 @@
  * (name, description, city names, cover URL) is inserted as text or through a validated URL.
  */
 
+import { HOME_HREF } from '@/auth/homeIntent';
 import type { ApiTrip } from '@/types';
 import { setStyle, setText } from '@/modules/dom';
 import { safeHttpUrl } from '@/modules/tripAdapter';
@@ -226,7 +227,7 @@ export function showSlowNotice(grid: HTMLElement, onRetry: () => void): void {
   grid.prepend(notice);
 }
 
-export function renderEmptyState(grid: HTMLElement, onCreate: () => void, demoHref = 'index.html#demo'): void {
+export function renderEmptyState(grid: HTMLElement, onCreate: () => void, demoHref = `${HOME_HREF}#demo`): void {
   grid.innerHTML = '';
   grid.removeAttribute('aria-busy');
   const empty = document.createElement('div');

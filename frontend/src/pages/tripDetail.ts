@@ -58,8 +58,11 @@ import {
 import { selectDayAndFocusActivity, type FocusResult } from '@/modules/activityFocus';
 import { findDestinationOfActivity, isEmptyRequest, type FocusRequest } from '@/modules/focusTarget';
 import { mountTripWeather } from '@/modules/tripWeather';
+import { mountCityFeed } from '@/modules/cityFeed';
 import { getMapsUrl } from '@/data/maps';
-import { createDirectionsUrl, createPlaceUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
+import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
+import { googleMapsPlaceUrl } from '@/modules/mapsLink';
+import { tripCountryLabels } from '@/modules/countries';
 import type { ApiDestination, ApiHotel, ApiTrip, CityData, Activity, Day, Hotel } from '@/types';
 import DOMPurify from 'dompurify';
 import { setText, setStyle } from '@/modules/dom';
@@ -81,14 +84,18 @@ const ARROW_ICON =
 
 /**
  * "View on Maps" target for an activity (BIZ-03): the link saved in the
- * editor, else the demo's static per-name table, else a pin search on the
- * activity's coordinates. Null when there is nothing to link to.
+ * editor, else the demo's static per-name table, else a Google Maps text search
+ * for "name, city" (modules/mapsLink.ts: opens the place, free, no Places API;
+ * the coordinates only when the name is unusable). Null when the activity has no
+ * location, since the legend and popup offer both links together.
  */
-export function resolveActivityMapsUrl(activity: Activity): string | null {
+export function resolveActivityMapsUrl(activity: Activity, city?: string): string | null {
   return (
     activity.mapsUrl ??
     getMapsUrl(activity.name) ??
-    (activity.coords ? createPlaceUrl(activity.coords) : null)
+    (activity.coords
+      ? googleMapsPlaceUrl({ name: activity.name, city, lat: activity.coords[0], lng: activity.coords[1] })
+      : null)
   );
 }
 
@@ -136,11 +143,11 @@ function buildActions(mapsUrl: string, coords: [number, number], subject: string
   return actions;
 }
 
-export function buildLegendItem(activity: Activity, idx: number, day: Day): HTMLElement {
+export function buildLegendItem(activity: Activity, idx: number, day: Day, city?: string): HTMLElement {
   const isOptional = !!activity.optional;
   const markerLabel = isOptional ? activity.optional! : idx + 1;
   const markerColor = isOptional ? '#af52de' : day.color;
-  const mapsUrl = resolveActivityMapsUrl(activity);
+  const mapsUrl = resolveActivityMapsUrl(activity, city);
   const item = document.createElement('li');
   item.className = 'legend-item' + (isOptional ? ' is-optional' : '');
   // Lets a search deep link find the row to highlight (see selectDayAndFocusActivity in map.ts).
@@ -199,6 +206,7 @@ let cityMap: L.Map | null = null;
 let cityTileLayer: L.TileLayer | null = null;
 let stopCountdown: (() => void) | null = null;
 let stopWeather: (() => void) | null = null;
+let stopFeed: (() => void) | null = null;
 
 let loadSeq = 0;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
@@ -215,7 +223,10 @@ function teardownMaps(): void {
   stopCountdown = null;
   stopWeather?.();
   stopWeather = null;
+  stopFeed?.();
+  stopFeed = null;
   byId('trip-weather')?.setAttribute('hidden', '');
+  byId('trip-feed')?.setAttribute('hidden', '');
 }
 
 function mountMapElement(slot: HTMLElement, label: string, describedBy?: string): HTMLElement {
@@ -246,6 +257,8 @@ function setNote(id: string, text: string | null): void {
 interface HeaderContent {
   title: string;
   subtitle: string;
+  /** Country names of the trip; shown under the dates. */
+  countries?: string[];
   chip?: string;
   chipPhase?: string;
   description?: string | null;
@@ -263,6 +276,13 @@ function renderHeader(h: HeaderContent): void {
   if (subtitle) {
     setText(subtitle, h.subtitle);
     subtitle.hidden = !h.subtitle;
+  }
+
+  const countries = byId('trip-countries');
+  if (countries) {
+    const list = h.countries ?? [];
+    countries.hidden = list.length === 0;
+    setText(countries, list.length ? `${list.length === 1 ? 'Country' : 'Countries'}: ${list.join(', ')}` : '');
   }
 
   const chip = byId('trip-chip');
@@ -367,6 +387,7 @@ function renderOverview(): void {
   renderHeader({
     title: trip.name,
     subtitle: sum.dateRange || 'Dates not set yet',
+    countries: tripCountryLabels(trip),
     chip: chipParts.join(' · '),
     chipPhase: sum.phase,
     description: trip.description,
@@ -473,10 +494,11 @@ function createHotelIcon(): L.DivIcon {
   });
 }
 
-function hotelView(hotel: ApiHotel): { hotel: Hotel; mapsUrl: string | null } {
+function hotelView(hotel: ApiHotel, city?: string): { hotel: Hotel; mapsUrl: string | null } {
   const coords = toCoords(hotel.lat, hotel.lng);
   const view: Hotel = { name: hotel.name, coords };
-  const mapsUrl = safeHttpUrl(hotel.url) ?? getMapsUrl(hotel.name) ?? (coords ? createPlaceUrl(coords) : null);
+  const mapsUrl = safeHttpUrl(hotel.url) ?? getMapsUrl(hotel.name)
+    ?? (coords ? googleMapsPlaceUrl({ name: hotel.name, city, lat: coords[0], lng: coords[1] }) : null);
   return { hotel: view, mapsUrl };
 }
 
@@ -500,7 +522,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   byId('view-city')!.hidden = false;
   buildCityTabs(index);
 
-  const hotelInfo = dest.hotel ? hotelView(dest.hotel) : null;
+  const hotelInfo = dest.hotel ? hotelView(dest.hotel, dest.city_name) : null;
   const hasLocation =
     destinationCoords(dest) !== null ||
     Object.values(data.days).some((d) => d.activities.some((a) => a.coords));
@@ -515,6 +537,13 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   if (weather) {
     setText(byId('trip-weather-title')!, `Weather in ${stop.name}`);
     stopWeather = mountTripWeather(weather, { lat: dest.lat, lng: dest.lng, start: dest.start_date, end: dest.end_date });
+  }
+
+  // News and events for the city (needs only its name; hidden for a signed-out viewer of a shared link).
+  const feed = byId('trip-feed');
+  if (feed) {
+    setText(byId('trip-feed-title')!, `News and events in ${stop.name}`);
+    stopFeed = mountCityFeed(feed, { city: dest.city_name, country: dest.country });
   }
 
   if (!hasLocation) {
@@ -558,7 +587,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
         icon: createMarkerIcon(isOptional ? activity.optional! : idx + 1, isOptional ? '#af52de' : day.color, isOptional),
         alt: activity.name,
       });
-      marker.bindPopup(buildPopup(activity, day, resolveActivityMapsUrl(activity)));
+      marker.bindPopup(buildPopup(activity, day, resolveActivityMapsUrl(activity, data.name)));
       markersByDay[dateKey]!.push(marker);
       allMarkers.push(marker);
     });
@@ -744,7 +773,7 @@ function generateLegend(data: CityData, hotelInfo: { hotel: Hotel; mapsUrl: stri
       none.textContent = 'Nothing planned for this day yet.';
       list.appendChild(none);
     }
-    day.activities.forEach((act, idx) => list.appendChild(buildLegendItem(act, idx, day)));
+    day.activities.forEach((act, idx) => list.appendChild(buildLegendItem(act, idx, day, data.name)));
     dayGroup.appendChild(list);
     legendGrid.appendChild(dayGroup);
   });

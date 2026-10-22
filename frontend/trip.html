@@ -55,6 +55,7 @@
           <p class="trip-chip" id="trip-chip" hidden></p>
           <h1 id="trip-title">Loading trip…</h1>
           <p id="trip-subtitle"></p>
+          <p class="trip-countries" id="trip-countries" hidden></p>
           <p class="trip-description" id="trip-description" hidden></p>
           <ul class="trip-stats" id="trip-stats" aria-label="Trip at a glance" hidden></ul>
           <div class="trip-actions">
@@ -126,6 +127,22 @@
             <div class="widgets-grid">
               <article class="widget-card" id="widget-weather" aria-labelledby="weather-title">
                 <div class="widget-header"><h4 id="weather-title">Weather &amp; Forecast</h4></div>
+                <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+              </article>
+            </div>
+          </section>
+
+          <!-- News and events for the city, same cards as the demo's (filled by modules/cityFeed.ts; hidden for a signed-out viewer) -->
+          <section class="widgets-section trip-feed" id="trip-feed" aria-labelledby="trip-feed-title" hidden>
+            <h3 class="widgets-title" id="trip-feed-title">News and events</h3>
+            <p class="trip-feed-note">Headlines from Google News. Events are news items about events, festivals and concerts, not a calendar, and a small town may have none.</p>
+            <div class="widgets-grid">
+              <article class="widget-card" id="widget-news" aria-labelledby="news-title">
+                <div class="widget-header"><h4 id="news-title">News</h4></div>
+                <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+              </article>
+              <article class="widget-card" id="widget-events" aria-labelledby="events-title">
+                <div class="widget-header"><h4 id="events-title">Events</h4></div>
                 <div class="widget-content" aria-busy="true" aria-live="polite"></div>
               </article>
             </div>

@@ -128,6 +128,8 @@ Backend: new `GET /api/suggestions?lat=…&lng=…&city=…` endpoint that queri
 Frontend: render as a horizontal scroll of 3 cards with photo, name, and "+ Add" button.
 
 ### F6 — Place info preview when adding an activity
+
+> **DROPPED by owner decision (Phase 49).** The Wikipedia preview was ugly and of little use (a disambiguation line and a link), and the richer alternative, Google Places photos and ratings, needs a billing account. The panel, its CSS, `/api/place-info` and the tests were removed; `/api/suggestions` (F5) stays. "View on Maps" now opens the place by name through the free Maps URL (`docs/design/PLACE-SCOPE-AND-LINKS.md`). The text below is kept as history.
 **Files:** `frontend/src/pages/trip-edit/placeSearch.ts`, `cityView.ts`, new backend endpoint
 
 When a place is selected in "Add a place", show an inline preview panel before confirming:

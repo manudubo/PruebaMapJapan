@@ -18,20 +18,10 @@ import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
 import { buildActivityRow, updateActivityRow } from './activityRow';
 import type { MountedView, ViewCtx } from './types';
-import { countriesToCodes, searchNominatim } from '@/modules/geocoder';
-import { PlaceSearch } from '../placeSearch';
-
-// ---------------------------------------------------------------------------
-// Helpers (no DOM, no network)
-// ---------------------------------------------------------------------------
-
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLng = (lng2 - lng1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
+import { tripCountryCodes } from '@/modules/countries';
+import { googleMapsPlaceUrl } from '@/modules/mapsLink';
+import type { SearchScope } from '@/modules/placeScope';
+import { fetchSuggestionCandidates, pickSuggestions, type SuggestionCandidate } from '@/modules/suggestions';
 
 export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string | null): MountedView {
   const { store } = ctx;
@@ -98,42 +88,22 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     h('h3', { text: 'Nothing planned for this day yet' }),
     h('p', { text: 'Search for a place below, paste a Google Maps link, or drop a pin on the map. Each one gets a numbered marker in the day’s colour.' }));
 
-  // F4: scoped place search with viewbox + countrycodes (F3)
-  const actSearch = new PlaceSearch({
-    search: async (q) => {
-      const cityLat = Number(dest?.lat ?? 0);
-      const cityLng = Number(dest?.lng ?? 0);
-      const viewbox = cityLat !== 0 || cityLng !== 0
-        ? `${cityLng - 1.5},${cityLat - 1.5},${cityLng + 1.5},${cityLat + 1.5}`
-        : undefined;
-      const countrycodes = countriesToCodes(
-        store.trip.destinations.map((d) => d.country).filter(Boolean),
-      );
-      const results = await searchNominatim(q, { countrycodes: countrycodes || undefined, viewbox });
-      // F4: annotate results far from city center with distance label
-      if (cityLat !== 0 || cityLng !== 0) {
-        return results.map((r) => {
-          const km = haversineKm(cityLat, cityLng, parseFloat(r.lat), parseFloat(r.lon));
-          if (km > 30) {
-            return { ...r, display_name: `${r.display_name} · ${Math.round(km)} km from ${dest?.city_name ?? 'city'}` };
-          }
-          return r;
-        });
-      }
-      return results;
-    },
-  });
-
-  // F6: place-info preview panel
-  const placeInfoPanel = h('div', { class: 'te-place-info', hidden: true, attrs: { 'aria-live': 'polite' } });
+  // The "add a place" search never reaches further than MAX_PLACE_DISTANCE_KM from this stop's city
+  // (modules/placeScope.ts); a stop with no coordinates falls back to the trip's countries.
+  const actScope = (): SearchScope => {
+    const c = dest ? toCoords(dest.lat, dest.lng) : undefined;
+    return {
+      center: c ? { lat: c[0], lng: c[1] } : null,
+      cityName: dest?.city_name ?? '',
+      countrycodes: tripCountryCodes(store.trip).codes,
+    };
+  };
+  const actSearch = ctx.createSearch(actScope);
 
   const addBox = createPlaceBox({
     label: 'Add a place', placeholder: 'Search a temple, restaurant, station…', search: actSearch, inputId: 'act-search',
-    onPlace: (p) => {
-      addPlace({ name: p.name, lat: p.lat, lng: p.lng });
-      // F6: fire place-info in parallel (fail silently)
-      void loadPlaceInfo(p.name, p.lat, p.lng);
-    },
+    onPlace: (p) => addPlace({ name: p.name, lat: p.lat, lng: p.lng }),
+    // A link the owner pasted is the link they want: it wins over the one built from the name.
     onLink: (pt, url) => addPlace({ name: placeNameFromMapsUrl(url), lat: pt.lat, lng: pt.lng, maps_url: validateHttpUrl(url) ? null : url }),
     onFreeText: (t) => addPlace({ name: cleanText(t).slice(0, LIMITS.activityName) }),
     freeTextLabel: (t) => `Add “${t}” without a map location`,
@@ -142,12 +112,12 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const pickHintMsg = h('span', { id: 'pick-hint-text' });
   const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, 'Cancel');
   const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status' } }, pickHintMsg, pickHintCancel);
-  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, placeInfoPanel, h('div', { class: 'te-composer-or' }, h('span', { text: 'or' })), pickBtn, pickHint);
+  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, h('div', { class: 'te-composer-or' }, h('span', { text: 'or' })), pickBtn, pickHint);
 
   // ---- hotel ----------------------------------------------------------------------------
   const hotelHost = h('section', { class: 'te-hotel', id: 'hotel-section', attrs: { 'aria-labelledby': 'hotel-title' } });
 
-  // ---- suggestions (F5) ---------------------------------------------------------------
+  // ---- suggestions ---------------------------------------------------------------------
   const suggestionsSection = h('div', { class: 'te-suggestions', hidden: true });
 
   const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayTitle, dayOptions, emptyDay, list, composer);
@@ -176,7 +146,10 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
   function addPlace(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }): void {
     if (!date) return;
-    const act = store.addActivity(destKey, date, { name: a.name, lat: a.lat ?? null, lng: a.lng ?? null, maps_url: a.maps_url ?? null });
+    // maps_url: what the owner pasted, else a Google Maps search for "name, city" so "View on Maps" opens the
+    // PLACE (free, no Places API; modules/mapsLink.ts). Null only when the name says nothing a search could find.
+    const maps_url = a.maps_url ?? googleMapsPlaceUrl({ name: a.name, city: dest?.city_name, country: dest?.country, lat: a.lat, lng: a.lng });
+    const act = store.addActivity(destKey, date, { name: a.name, lat: a.lat ?? null, lng: a.lng ?? null, maps_url });
     if (!act) return;
     announce(`Added ${a.name} to ${chipOf(date)?.label ?? 'this day'}`);
     requestAnimationFrame(() => {
@@ -188,72 +161,54 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     addBox.focus();
   }
 
-  // F6: fetch place info and render preview panel
-  async function loadPlaceInfo(name: string, lat: number, lng: number): Promise<void> {
-    placeInfoPanel.hidden = true;
-    try {
-      const [{ apiUrl }, { getToken }] = await Promise.all([import('@/api/client'), import('@/auth/keycloak')]);
-      const token = await getToken();
-      const url = apiUrl(`/place-info?name=${encodeURIComponent(name)}&lat=${lat}&lng=${lng}`);
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) return;
-      const data = await res.json() as { thumbnail?: string | null; description?: string; wikiUrl?: string | null } | null;
-      if (!data || (!data.description && !data.thumbnail)) return;
-      placeInfoPanel.replaceChildren();
-      const details = h('details', { class: 'te-place-info-inner' },
-        h('summary', { text: name }),
-        data.thumbnail ? h('img', { class: 'te-place-info-img', src: data.thumbnail, alt: name }) : null,
-        data.description ? h('p', { class: 'te-place-info-desc', text: data.description.split(/\.\s/)[0] ?? data.description }) : null,
-        data.wikiUrl?.startsWith('https://') ? h('a', { class: 'te-place-info-link', href: data.wikiUrl, target: '_blank', rel: 'noopener noreferrer', text: 'View on Wikipedia' }) : null,
-      );
-      placeInfoPanel.appendChild(details);
-      placeInfoPanel.hidden = false;
-    } catch { /* fail silently */ }
+  // ---- suggestions -----------------------------------------------------------------------------
+  // The candidates are fetched once per visit; what is shown is re-picked from them on every change, so an
+  // added place is replaced by the next candidate and a place that is already planned is never offered.
+  let candidates: SuggestionCandidate[] | null = null;
+  let shownKey = '';
+  let destroyed = false;
+
+  function renderSuggestions(): void {
+    const shown = candidates && dest && date ? pickSuggestions(candidates, dest.days.flatMap((d) => d.activities.map((x) => {
+      const c = toCoords(x.lat, x.lng);
+      return { name: x.name, lat: c?.[0], lng: c?.[1] };
+    }))) : [];
+    if (shown.length === 0) { suggestionsSection.hidden = true; suggestionsSection.replaceChildren(); shownKey = ''; return; }
+    const key = shown.map((s) => s.name).join('\u0000');
+    if (key === shownKey && !suggestionsSection.hidden) return; // unchanged: keep the cards (and their pictures) as they are
+    shownKey = key;
+    const listEl = h('div', { class: 'te-suggestions-list' });
+    for (const item of shown) {
+      const addBtn = h('button', { type: 'button', class: 'btn btn-sm te-suggestion-add', text: '+ Add', attrs: { 'aria-label': `Add ${item.name} to this day` } });
+      addBtn.addEventListener('click', () => addPlace({ name: item.name, lat: item.lat, lng: item.lng }));
+      // No picture: no <img> (an empty one shows its alt text in a grey box); a broken one is dropped.
+      let img: HTMLImageElement | null = null;
+      if (item.imageUrl) {
+        img = h('img', { class: 'te-suggestion-img', alt: '' }) as HTMLImageElement;
+        img.addEventListener('error', () => img?.remove());
+        img.src = item.imageUrl;
+      }
+      listEl.appendChild(h('div', { class: 'te-suggestion-card' },
+        img,
+        h('div', { class: 'te-suggestion-body' },
+          h('strong', { class: 'te-suggestion-name', text: item.name }),
+          h('p', { class: 'te-suggestion-desc', text: item.description ?? '' }),
+          addBtn,
+        ),
+      ));
+    }
+    suggestionsSection.replaceChildren(h('h3', { class: 'te-suggestions-title', text: 'Suggested places' }), listEl);
+    suggestionsSection.hidden = false;
   }
 
-  // F5: load suggestions from backend
   async function loadSuggestions(): Promise<void> {
     if (!dest) return;
     suggestionsSection.hidden = true;
-    try {
-      const [{ apiUrl }, { getToken }] = await Promise.all([import('@/api/client'), import('@/auth/keycloak')]);
-      const token = await getToken();
-      const lat = Number(dest.lat ?? 0);
-      const lng = Number(dest.lng ?? 0);
-      const city = encodeURIComponent(dest.city_name);
-      const url = apiUrl(`/suggestions?lat=${lat}&lng=${lng}&city=${city}`);
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) return;
-      const data = await res.json() as Array<{ name: string; lat?: number; lng?: number; description?: string; imageUrl?: string | null }> | null;
-      if (!Array.isArray(data) || data.length === 0) return;
-      const items = data.slice(0, 3);
-      const listEl = h('div', { class: 'te-suggestions-list' });
-      for (const item of items) {
-        const addBtn = h('button', { type: 'button', class: 'btn btn-sm te-suggestion-add', text: '+ Add' });
-        addBtn.addEventListener('click', () => {
-          addPlace({ name: item.name, lat: item.lat, lng: item.lng });
-          void loadSuggestions();
-        });
-        // No picture: no <img> (an empty one shows its alt text in a grey box); a broken one is dropped.
-        let img: HTMLImageElement | null = null;
-        if (item.imageUrl) {
-          img = h('img', { class: 'te-suggestion-img', alt: '' }) as HTMLImageElement;
-          img.addEventListener('error', () => img?.remove());
-          img.src = item.imageUrl;
-        }
-        const card = h('div', { class: 'te-suggestion-card' },
-          img,
-          h('div', { class: 'te-suggestion-body' },
-            h('strong', { class: 'te-suggestion-name', text: item.name }),
-            h('p', { class: 'te-suggestion-desc', text: item.description ?? '' }),
-            addBtn,
-          ),
-        );
-        listEl.appendChild(card);
-      }
-      suggestionsSection.replaceChildren(h('h3', { class: 'te-suggestions-title', text: 'Suggested places' }), listEl);
-      suggestionsSection.hidden = false;
-    } catch { /* fail silently */ }
+    const c = toCoords(dest.lat, dest.lng);
+    const got = await fetchSuggestionCandidates({ lat: c?.[0] ?? null, lng: c?.[1] ?? null, city: dest.city_name });
+    if (destroyed) return;
+    candidates = got; // null (a failed request) keeps the panel hidden
+    renderSuggestions();
   }
 
   function onPin(lat: number, lng: number): void {
@@ -477,6 +432,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     addBox.el.querySelector('label')!.textContent = label;
     syncPick();
     renderHotel();
+    renderSuggestions();
   }
 
   render();
@@ -491,6 +447,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       render();
     },
     destroy() {
+      destroyed = true;
       stopSort();
       document.removeEventListener('keydown', onKey);
       ctx.pickOnMap(null);

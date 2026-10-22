@@ -5,7 +5,8 @@
 
 import { toCoords, optionLabel, safeHttpUrl, DEFAULT_ZOOM as ADAPTER_ZOOM } from '@/modules/tripAdapter';
 import { createDirectionsUrl } from '@/modules/utils';
-import { dayChips, googleMapsPointUrl, type DayChip, type EDest } from './model';
+import { googleMapsPlaceUrl } from '@/modules/mapsLink';
+import { dayChips, type DayChip, type EDest } from './model';
 
 export type LatLng = [number, number];
 
@@ -67,7 +68,7 @@ export function cityPreview(dest: EDest): CityPreview {
       const optional = a.is_optional;
       const label = labels[idx]!;
       const stored = safeHttpUrl(a.maps_url) ?? null;
-      const pinned = coords && !a.is_generic ? googleMapsPointUrl(coords[0], coords[1]) : null;
+      const pinned = coords && !a.is_generic ? googleMapsPlaceUrl({ name: a.name, city: dest.city_name, country: dest.country, lat: coords[0], lng: coords[1] }) : null;
       return {
         key: a._key,
         name: a.name,
@@ -105,7 +106,7 @@ export function cityPreview(dest: EDest): CityPreview {
       ? {
           name: dest.hotel.name,
           coords: hotelCoords,
-          mapsUrl: hotelCoords ? googleMapsPointUrl(hotelCoords[0], hotelCoords[1]) : null,
+          mapsUrl: hotelCoords ? googleMapsPlaceUrl({ name: dest.hotel.name, city: dest.city_name, country: dest.country, lat: hotelCoords[0], lng: hotelCoords[1] }) : null,
           directionsUrl: hotelCoords ? createDirectionsUrl(hotelCoords) : null,
         }
       : null,

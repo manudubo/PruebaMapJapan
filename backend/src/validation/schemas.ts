@@ -164,6 +164,26 @@ function dateOrder<K extends string>(startKey: K, endKey: K) {
 // Trip schemas
 // ---------------------------------------------------------------------------
 
+/** Most countries a trip may list (a rail pass across Europe is well under this). */
+export const MAX_TRIP_COUNTRIES = 30;
+
+/**
+ * The countries the owner picked for a trip: ISO 3166-1 alpha-2 codes. Input is trimmed and
+ * upper-cased ("jp" -> "JP"), each must be exactly two ASCII letters, duplicates collapse (order of
+ * first appearance is kept) and at most MAX_TRIP_COUNTRIES are accepted. The code list itself is
+ * not enforced here: a code the server does not know is harmless text, and the client picks from
+ * the ISO list.
+ */
+export const tripCountries = z
+  .array(
+    z
+      .string()
+      .transform((c) => c.trim().toUpperCase())
+      .pipe(z.string().regex(/^[A-Z]{2}$/, 'must be an ISO 3166-1 alpha-2 country code (two letters)')),
+  )
+  .max(MAX_TRIP_COUNTRIES, `at most ${MAX_TRIP_COUNTRIES} countries`)
+  .transform((codes) => [...new Set(codes)]);
+
 const TripFields = z.object({
   name: text().min(1).max(255),
   description: text().nullable().optional(),
@@ -171,6 +191,7 @@ const TripFields = z.object({
   end_date: isoDate().nullable().optional(),
   cover_image_url: httpUrl.nullable().optional(),
   is_public: z.boolean().optional().default(false),
+  countries: tripCountries.optional(),
 });
 
 const tripDateOrder = dateOrder('start_date', 'end_date');

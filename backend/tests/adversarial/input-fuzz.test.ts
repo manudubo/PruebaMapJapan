@@ -273,6 +273,32 @@ it.each([
   });
 
   // -------------------------------------------------------------------------
+  describe('trip countries (migration 0014)', () => {
+    it.each([
+      ['SQL in a code', ["JP'); DROP TABLE trips;--"]],
+      ['a Postgres array literal', ['{JP,ES}']],
+      ['a NUL', ['J\u0000']],
+      ['a 5000-element list', Array(5000).fill('JP')],
+      ['a nested list', [['JP']]],
+      ['an object instead of a list', { JP: true }],
+    ])('rejects %s with 422 and stores nothing', async (_l, countries) => {
+      const before = (await sql(dbUrl, 'select count(*)::int as n from trips'))[0]!.n;
+      const res = await req('POST', '/api/trips', { token: user.token, body: { name: 'c', countries } });
+      expect(res.status, res.text).toBe(422);
+      const patch = await req('PATCH', `/api/trips/${tree.tripId}`, { token: user.token, body: { countries } });
+      expect(patch.status, patch.text).toBe(422);
+      expect((await sql(dbUrl, 'select count(*)::int as n from trips'))[0]!.n).toBe(before);
+    });
+
+    it('stores normalised codes as a real text[] and returns them', async () => {
+      const res = await req('PATCH', `/api/trips/${tree.tripId}`, { token: user.token, body: { countries: ['jp', 'ES', 'jp'] } });
+      expect(res.status, res.text).toBe(200);
+      expect(res.body.data.countries).toEqual(['JP', 'ES']);
+      expect((await sql(dbUrl, 'select countries from trips where id = $1', [tree.tripId]))[0]!.countries).toEqual(['JP', 'ES']);
+    });
+  });
+
+  // -------------------------------------------------------------------------
   describe('URLs', () => {
 it.each([
       ['javascript:', 'javascript:alert(document.domain)'],

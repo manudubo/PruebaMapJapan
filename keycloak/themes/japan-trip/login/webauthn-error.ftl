@@ -26,11 +26,13 @@
 <#elseif jpSummary?contains('NotAllowedError')>
     <#assign jpKind = 'cancelled'>
 </#if>
+<#-- The server does not know the passkey that was just posted (Keycloak WEBAUTHN_ERROR_USER_NOT_FOUND), compared in the page's own locale. js/passkey-signal.js then tells the device. -->
+<#assign jpUnknownCredential = jpSummary?has_content && jpSummary == msg("webauthn-error-user-not-found")>
 <@layout.registrationLayout displayMessage=false; section>
     <#if section = "header">
         ${kcSanitize(msg("webauthn-error-title"))?no_esc}
     <#elseif section = "form">
-        <div id="jp-passkey-error" data-error-kind="${jpKind}">
+        <div id="jp-passkey-error" data-error-kind="${jpKind}" data-unknown-credential="${jpUnknownCredential?c}">
         <#if message?has_content>
             <div class="alert-${message.type} ${properties.kcAlertClass!} jp-alert--${message.type}" role="alert">
                 <span class="${properties['kcFeedback' + message.type?cap_first + 'Icon']!}" aria-hidden="true"></span>

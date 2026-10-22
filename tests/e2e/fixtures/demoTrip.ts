@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { ITINERARY } from '../../../frontend/src/data/itinerary';
+import { googleMapsPlaceUrl } from '../../../frontend/src/modules/mapsLink';
 import type { Activity, CityData } from '../../../frontend/src/types';
 import type { TripStore } from './mockTripStore';
 import { saved, confirmDestDates } from './editorHelpers';
@@ -219,7 +220,7 @@ export function seedCityInStore(store: TripStore, destIndex: number, city: DemoC
         lat: a.coords![0],
         lng: a.coords![1],
         notes: a.notes,
-        maps_url: `https://www.google.com/maps/search/?api=1&query=${a.coords![0]}%2C${a.coords![1]}`,
+        maps_url: googleMapsPlaceUrl({ name: a.name, city: city.data.name, lat: a.coords![0], lng: a.coords![1] }),
         is_optional: !!a.optional,
         is_generic: !!a.isGeneric,
         order_index: i,
