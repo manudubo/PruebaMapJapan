@@ -88,7 +88,11 @@ jobs:
           # Self-hosted runners have no system Chrome (GitHub-hosted ones do): use the Playwright Chromium
           # installed above.
           command -v google-chrome > /dev/null || export CHROME_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
-          npx --yes @lhci/cli@0.14.0 autorun \
+          # Ubuntu 23.10+ blocks unprivileged user namespaces (AppArmor), so Chrome's own sandbox cannot start on
+          # a self-hosted host ("No usable sandbox"); Playwright already passes --no-sandbox for the axe scan.
+          sandbox_flag=""
+          [ "$RUNNER_ENVIRONMENT" = "github-hosted" ] || sandbox_flag="--collect.settings.chromeFlags=--no-sandbox"
+          npx --yes @lhci/cli@0.14.0 autorun $sandbox_flag \
             --collect.url=http://localhost:4173/PruebaMapJapan/index.html \
             --collect.url=http://localhost:4173/PruebaMapJapan/tokyo.html \
             --collect.numberOfRuns=1 \
