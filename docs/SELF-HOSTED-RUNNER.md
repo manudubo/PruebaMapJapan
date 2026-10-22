@@ -115,3 +115,7 @@ sudo env RUNNER_INSTANCE=light RUNNER_TOKEN=<token> bash deploy/selfhost/runner/
 then set the repository variable `RUNNER_LIGHT` to `["self-hosted","linux","x64","travelmap-light"]`. Rollback: delete
 `RUNNER_LIGHT` (light jobs fall back to `RUNNER`) and run `RUNNER_INSTANCE=light uninstall.sh`. Never move an e2e job
 to the light lane without giving it a port of its own first.
+
+Playwright workers: `tests/playwright.config.ts` reads `PW_WORKERS` (default 2). The e2e jobs pass 3 on self-hosted
+runners (12 cores, 15 GB RAM shared with the production stack, about 6 GB free): watch memory before raising it,
+two lanes plus Keycloak and the browsers add up.

@@ -37,7 +37,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: 2,
+  // PW_WORKERS: the self-hosted runner has 12 cores (GitHub-hosted ones 2); see .github/workflows/ci.yml.
+  workers: Number(process.env.PW_WORKERS) || 2,
   reporter: [
     ['html'],
     ...(process.env.CI ? [['github'] as ['github']] : []),

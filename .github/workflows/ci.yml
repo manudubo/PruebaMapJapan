@@ -180,7 +180,7 @@ jobs:
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
       - name: Run E2E tests (chromium only)
-        run: npx playwright test --project=chromium
+        run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=chromium
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
@@ -218,7 +218,7 @@ jobs:
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
       - name: Run mobile E2E tests (iPhone 13 + Pixel 7 descriptors, Chromium engine)
-        run: npx playwright test --project=mobile --project=mobile-android
+        run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=mobile --project=mobile-android
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
@@ -257,7 +257,7 @@ jobs:
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
       - name: Run WebKit E2E tests (Desktop Safari + iPhone 13)
-        run: npx playwright test --project=webkit --project=mobile-webkit
+        run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=webkit --project=mobile-webkit
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
