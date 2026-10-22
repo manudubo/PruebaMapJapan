@@ -285,6 +285,52 @@ describe('trips CRUD (owner)', () => {
     expect(await count('trips', 'user_id = $1', [owner.id])).toBe(3);
   });
 
+  it('POST /api/trips without countries stores an empty list; with countries they are normalised', async () => {
+    await world();
+    const plain = await call('POST', '/api/trips', { sub: 'owner', body: { name: 'Old style' } });
+    expect((plain.body['data'] as { countries: string[] }).countries).toEqual([]);
+    const picked = await call('POST', '/api/trips', { sub: 'owner', body: { name: 'Spain', countries: ['es', 'PT', 'ES'] } });
+    expect(picked.status).toBe(201);
+    expect((picked.body['data'] as { countries: string[] }).countries).toEqual(['ES', 'PT']);
+  });
+
+  it('PATCH /api/trips/:id sets, returns, lists and clears countries; other fields leave them alone', async () => {
+    const { A } = await world();
+    const set = await call('PATCH', T(A as Ids), { sub: 'owner', body: { countries: ['jp', 'KR'] } });
+    expect(set.status).toBe(200);
+    expect((set.body['data'] as { countries: string[] }).countries).toEqual(['JP', 'KR']);
+    await call('PATCH', T(A as Ids), { sub: 'owner', body: { name: 'Renamed' } });
+    const detail = await call('GET', T(A as Ids), { sub: 'owner' });
+    expect((detail.body['data'] as { countries: string[] }).countries).toEqual(['JP', 'KR']);
+    const list = await call('GET', '/api/trips', { sub: 'owner' });
+    const row = (list.body['data'] as { id: number; countries: string[] }[]).find((t) => t.id === Number(A.trip));
+    expect(row?.countries).toEqual(['JP', 'KR']);
+    const cleared = await call('PATCH', T(A as Ids), { sub: 'owner', body: { countries: [] } });
+    expect((cleared.body['data'] as { countries: string[] }).countries).toEqual([]);
+  });
+
+  it.each([
+    ['a code too long', ['jpn']],
+    ['a non-code', ['Japan']],
+    ['31 codes', Array(31).fill('JP')],
+    ['a string', 'JP'],
+  ])('PATCH countries with %s → 422 and nothing changes', async (_l, countries) => {
+    const { A } = await world();
+    await call('PATCH', T(A as Ids), { sub: 'owner', body: { countries: ['ES'] } });
+    const before = await snapshotDb();
+    const res = await call('PATCH', T(A as Ids), { sub: 'owner', body: { countries } });
+    expect(res.status).toBe(422);
+    expect(res.body['code']).toBe('validation_error');
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it('a trip row written before 0014 (no countries given) reads back as an empty list', async () => {
+    const { owner } = await world();
+    const { rows } = await testPool().query(`INSERT INTO trips (user_id, name) VALUES ($1, 'legacy') RETURNING id`, [owner.id]);
+    const res = await call('GET', `/api/trips/${rows[0].id}`, { sub: 'owner' });
+    expect((res.body['data'] as { countries: string[] }).countries).toEqual([]);
+  });
+
   it.each([
     ['missing name', {}],
     ['empty name', { name: '' }],

@@ -74,7 +74,7 @@ export function normalizeTrip(t: ApiTrip): ETrip {
     d.days.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.order_index - b.order_index);
     for (const day of d.days) day.activities.sort((a, b) => a.order_index - b.order_index);
   }
-  return { ...t, id: str(t.id), user_id: str(t.user_id), destinations };
+  return { ...t, id: str(t.id), user_id: str(t.user_id), countries: [...(t.countries ?? [])], destinations };
 }
 
 // ---------------------------------------------------------------------------

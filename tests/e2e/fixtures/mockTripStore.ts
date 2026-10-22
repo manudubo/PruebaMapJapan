@@ -13,7 +13,22 @@ import { activityRow, dayRow, destinationRow, hotelRow, slugFor, tripDetail, tri
  * Also answers /geocode from a small gazetteer, with switchable failure modes.
  */
 
-export interface ApiCall { method: string; path: string; body: unknown }
+export interface ApiCall { method: string; path: string; body: unknown; /** Query string as the app sent it (the geocoder's q / countrycodes / viewbox). */ query?: Record<string, string> }
+
+/**
+ * What the real route does with `countries` (backend/src/validation/schemas.ts, tripCountries): trimmed and
+ * upper-cased ISO alpha-2 codes, deduplicated, at most 30; null = the request is a 422.
+ */
+export function normaliseCountries(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length > 30) return null;
+  const out: string[] = [];
+  for (const c of raw) {
+    const code = typeof c === 'string' ? c.trim().toUpperCase() : '';
+    if (!/^[A-Z]{2}$/.test(code)) return null;
+    if (!out.includes(code)) out.push(code);
+  }
+  return out;
+}
 
 type Row = Record<string, unknown> & { id: number };
 interface Activity extends Row { order_index: number }
@@ -21,19 +36,37 @@ interface Day extends Row { activities: Activity[]; order_index: number }
 interface Dest extends Row { days: Day[]; hotel: Row | null; order_index: number }
 interface Trip extends Row { destinations: Dest[] }
 
-export const GAZETTEER: Array<{ q: RegExp; hits: Array<{ lat: string; lon: string; display_name: string }> }> = [
-  { q: /tokyo|tokio/i, hits: [{ lat: '35.6768', lon: '139.7638', display_name: 'Tokyo, Japan' }] },
-  { q: /kyoto/i, hits: [{ lat: '35.0116', lon: '135.7681', display_name: 'Kyoto, Kyoto Prefecture, Japan' }] },
-  { q: /osaka/i, hits: [{ lat: '34.6937', lon: '135.5023', display_name: 'Osaka, Osaka Prefecture, Japan' }] },
-  { q: /merlo/i, hits: [{ lat: '-32.3453', lon: '-65.0172', display_name: 'Merlo, San Luis, Argentina' }] },
-  { q: /kinkaku|golden/i, hits: [{ lat: '35.0394', lon: '135.7292', display_name: 'Kinkaku-ji, Kita Ward, Kyoto, Japan' }] },
-  { q: /fushimi/i, hits: [{ lat: '34.9671', lon: '135.7727', display_name: 'Fushimi Inari Taisha, Fushimi Ward, Kyoto, Japan' }] },
-  { q: /granvia/i, hits: [{ lat: '34.9858', lon: '135.7588', display_name: 'Hotel Granvia Kyoto, Shimogyo Ward, Kyoto, Japan' }] },
+/** A geocoder row; `cc` (ISO alpha-2, lower case) is what the fake filters `countrycodes` by, like Nominatim, and is not sent. */
+type GazetteerHit = { lat: string; lon: string; display_name: string; cc: string };
+
+export const GAZETTEER: Array<{ q: RegExp; hits: GazetteerHit[] }> = [
+  { q: /tokyo|tokio/i, hits: [{ lat: '35.6768', lon: '139.7638', display_name: 'Tokyo, Japan', cc: 'jp' }] },
+  { q: /kyoto/i, hits: [{ lat: '35.0116', lon: '135.7681', display_name: 'Kyoto, Kyoto Prefecture, Japan', cc: 'jp' }] },
+  { q: /osaka/i, hits: [{ lat: '34.6937', lon: '135.5023', display_name: 'Osaka, Osaka Prefecture, Japan', cc: 'jp' }] },
+  { q: /merlo/i, hits: [{ lat: '-32.3453', lon: '-65.0172', display_name: 'Merlo, San Luis, Argentina', cc: 'ar' }] },
+  { q: /kinkaku|golden/i, hits: [{ lat: '35.0394', lon: '135.7292', display_name: 'Kinkaku-ji, Kita Ward, Kyoto, Japan', cc: 'jp' }] },
+  { q: /fushimi/i, hits: [{ lat: '34.9671', lon: '135.7727', display_name: 'Fushimi Inari Taisha, Fushimi Ward, Kyoto, Japan', cc: 'jp' }] },
+  { q: /granvia/i, hits: [{ lat: '34.9858', lon: '135.7588', display_name: 'Hotel Granvia Kyoto, Shimogyo Ward, Kyoto, Japan', cc: 'jp' }] },
+  // Spain, and the homonyms that sent the owner to the wrong country: a "Retiro" in Lima, one in Buenos Aires.
+  { q: /madrid/i, hits: [{ lat: '40.4168', lon: '-3.7038', display_name: 'Madrid, Comunidad de Madrid, España', cc: 'es' }] },
+  { q: /toledo/i, hits: [{ lat: '39.8628', lon: '-4.0273', display_name: 'Toledo, Castilla-La Mancha, España', cc: 'es' }] },
+  { q: /barcelona/i, hits: [{ lat: '41.3874', lon: '2.1686', display_name: 'Barcelona, Cataluña, España', cc: 'es' }] },
+  {
+    q: /retiro/i,
+    hits: [
+      { lat: '40.4153', lon: '-3.6844', display_name: 'Parque del Retiro, Madrid, España', cc: 'es' },
+      { lat: '-12.0464', lon: '-77.0428', display_name: 'Retiro, Lima, Perú', cc: 'pe' },
+      { lat: '-34.5875', lon: '-58.3744', display_name: 'Retiro, Buenos Aires, Argentina', cc: 'ar' },
+      { lat: '41.3874', lon: '2.1686', display_name: 'Retiro del Cid, Barcelona, España', cc: 'es' },
+    ],
+  },
 ];
 
 export interface StoreOptions {
   trips?: unknown[];
   geocode?: 'ok' | 'down' | 'empty' | 'slow';
+  /** Candidates GET /suggestions answers (a BARE array, like the real route); default none; 'down' = the route fails. */
+  suggestions?: unknown[] | 'down';
   /** Delay (ms) added to every write — to probe double submit and in-flight states. */
   writeDelayMs?: number;
   /** Probe unmodelled requests on purpose: they still answer 599 and are recorded in `violations`, but do not fail the test. */
@@ -105,7 +138,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     let body: Record<string, unknown> = {};
     const raw = req.postData();
     if (raw) { try { body = JSON.parse(raw) as Record<string, unknown>; } catch { body = {}; } }
-    calls.push({ method, path, body });
+    calls.push({ method, path, body, query: Object.fromEntries(url.searchParams) });
 
     if (method === 'OPTIONS') return route.fulfill({ status: 204 });
     const unmodelled = (reason: string) => rejectUnmodelled(route, violations, { method, path, reason }, options.allowUnmodelled);
@@ -129,15 +162,20 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       if (geocode === 'slow') await new Promise((r) => setTimeout(r, 1500));
       const q = url.searchParams.get('q') ?? '';
       const hit = GAZETTEER.find((g) => g.q.test(q));
-      return route.fulfill(json(200, { success: true, data: hit ? hit.hits : [] }));
+      // Like Nominatim: `countrycodes` restricts the rows to those countries. `bounded` is NOT honoured here on
+      // purpose: the app must filter by distance itself (a bound is a request, not a guarantee).
+      const codes = (url.searchParams.get('countrycodes') ?? '').split(',').filter(Boolean);
+      const rows = (hit ? hit.hits : []).filter((g) => codes.length === 0 || codes.includes(g.cc));
+      return route.fulfill(json(200, { success: true, data: rows.map(({ cc: _cc, ...row }) => row) }));
     }
 
-    // The city view's Wikidata suggestions and Wikipedia preview: the real routes answer a BARE array / object (no
-    // envelope), and `[]` / `null` when the upstream has nothing or is unreachable (backend/src/routes/suggestions.ts,
-    // place-info.ts), which is what a hermetic run is.
-    if (path === '/suggestions' || path === '/place-info') {
-      if (method !== 'GET') return unmodelled(`only GET is modelled on ${path}`);
-      return route.fulfill(json(200, path === '/suggestions' ? [] : null));
+    // The city view's Wikidata suggestions: the real route answers a BARE array (no envelope), `[]` when the upstream
+    // has nothing or is unreachable (backend/src/routes/suggestions.ts), which is what a hermetic run is. A spec that
+    // needs candidates passes `suggestions`.
+    if (path === '/suggestions') {
+      if (method !== 'GET') return unmodelled('only GET is modelled on /suggestions');
+      if (options.suggestions === 'down') return route.fulfill(json(502, { error: 'bad_gateway' }));
+      return route.fulfill(json(200, options.suggestions ?? []));
     }
 
     if (method !== 'GET') {
@@ -171,6 +209,11 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       if (method === 'POST') {
         const name = body['name'];
         if (typeof name !== 'string' || !name.trim() || name.length > 255) return route.fulfill(validationFailure([{ path: 'name', message: 'String must contain at least 1 character(s)' }]));
+        if ('countries' in body) {
+          const countries = normaliseCountries(body['countries']);
+          if (!countries) return route.fulfill(validationFailure([{ path: 'countries', message: 'must be ISO 3166-1 alpha-2 codes' }]));
+          body = { ...body, countries };
+        }
         const id = nextId++;
         const t = { ...tripRow({ id, ...body }), destinations: [] } as unknown as Trip;
         trips.push(t);
@@ -183,6 +226,11 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     if (parts.length === 2) {
       if (method === 'GET') return ok(view(trip));
       if (method === 'PATCH') {
+        if ('countries' in body) {
+          const countries = normaliseCountries(body['countries']);
+          if (!countries) return route.fulfill(validationFailure([{ path: 'countries', message: 'must be ISO 3166-1 alpha-2 codes' }]));
+          body = { ...body, countries };
+        }
         Object.assign(trip, body);
         if (trip.is_public && !trip.public_slug) trip.public_slug = slugFor(trip.id);
         return ok(bare(view(trip), 'destinations'));

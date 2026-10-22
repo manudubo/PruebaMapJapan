@@ -21,7 +21,12 @@ import type { ContextVariables, Env } from '../types';
  *  - a process-wide 1 req/s gate to the upstream; callers wait for a slot up
  *    to MAX_QUEUE_WAIT_MS, then get 429 geocoder_busy;
  *  - normalised query cache (24 h, bounded LRU) — repeated lookups cost nothing;
- *  - the upstream answer is reduced to {lat, lon, display_name}.
+ *  - the upstream answer is reduced to {lat, lon, display_name};
+ *  - optional scope, forwarded to Nominatim: `countrycodes=jp,es` (ISO alpha-2, restricts the
+ *    results to those countries) and `viewbox=minLng,minLat,maxLng,maxLat` with `bounded=1`
+ *    (restricts them to the box; without `bounded` the box only ranks). Both are part of the cache
+ *    key, so a scoped search never answers an unscoped one. A malformed scope is a 400, never
+ *    silently dropped: ignoring it would show the owner places from other countries.
  *
  * Config: NOMINATIM_CONTACT (email or URL, required outside development),
  * NOMINATIM_URL (default the public instance; https only outside development),
@@ -55,6 +60,34 @@ export function __resetGeocoderForTests(opts: { now?: () => number; sleep?: (ms:
   nextSlotAt = 0;
   clock = opts.now ?? (() => Date.now());
   sleep = opts.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
+}
+
+const MAX_COUNTRYCODES = 30;
+
+/**
+ * `countrycodes` as Nominatim wants it (lower-case alpha-2, comma separated), sorted and
+ * deduplicated so equivalent scopes share a cache entry. '' = no restriction; null = malformed.
+ */
+export function normaliseCountrycodes(raw: string | undefined): string | null {
+  if (raw === undefined || raw.trim() === '') return '';
+  const codes = raw.split(',').map((c) => c.trim().toLowerCase());
+  if (codes.length > MAX_COUNTRYCODES || codes.some((c) => !/^[a-z]{2}$/.test(c))) return null;
+  return [...new Set(codes)].sort().join(',');
+}
+
+/**
+ * `viewbox` as "minLng,minLat,maxLng,maxLat": four plain decimals inside the world, west < east and
+ * south < north. A box over the antimeridian or a pole is not representable here, the client sends
+ * none and filters by distance instead. '' = none; null = malformed.
+ */
+export function normaliseViewbox(raw: string | undefined): string | null {
+  if (raw === undefined || raw.trim() === '') return '';
+  const parts = raw.split(',').map((p) => p.trim());
+  if (parts.length !== 4 || parts.some((p) => !/^-?\d{1,3}(\.\d{1,7})?$/.test(p))) return null;
+  const [minLng, minLat, maxLng, maxLat] = parts.map(Number) as [number, number, number, number];
+  if (Math.abs(minLng) > 180 || Math.abs(maxLng) > 180 || Math.abs(minLat) > 90 || Math.abs(maxLat) > 90) return null;
+  if (minLng >= maxLng || minLat >= maxLat) return null;
+  return [minLng, minLat, maxLng, maxLat].join(',');
 }
 
 // eslint-disable-next-line no-control-regex
@@ -134,6 +167,12 @@ geocode.get('/', async (c) => {
   const q = normaliseQuery(c.req.query('q'));
   if (!q) return c.json({ success: false, error: 'invalid_query' }, 400);
 
+  const countrycodes = normaliseCountrycodes(c.req.query('countrycodes'));
+  if (countrycodes === null) return c.json({ success: false, error: 'invalid_countrycodes' }, 400);
+  const viewbox = normaliseViewbox(c.req.query('viewbox'));
+  if (viewbox === null) return c.json({ success: false, error: 'invalid_viewbox' }, 400);
+  const bounded = viewbox !== '' && c.req.query('bounded') === '1';
+
   const contact = c.env.NOMINATIM_CONTACT?.trim() || (isDevelopment(c.env) ? 'development@localhost' : '');
   const upstream = upstreamUrl(c.env);
   if (!contact || !upstream) {
@@ -142,7 +181,7 @@ geocode.get('/', async (c) => {
   }
 
   const lang = acceptLanguage(c.req.header('accept-language'));
-  const key = `${lang}|${q.toLowerCase()}`;
+  const key = `${lang}|${countrycodes}|${viewbox}|${bounded ? 'b' : ''}|${q.toLowerCase()}`;
   const hit = cache.get(key);
   if (hit && clock() - hit.at < CACHE_TTL_MS) {
     cache.delete(key); // refresh LRU position
@@ -160,6 +199,11 @@ geocode.get('/', async (c) => {
   url.searchParams.set('q', q);
   url.searchParams.set('format', 'jsonv2');
   url.searchParams.set('limit', String(MAX_RESULTS));
+  if (countrycodes) url.searchParams.set('countrycodes', countrycodes);
+  if (viewbox) {
+    url.searchParams.set('viewbox', viewbox);
+    if (bounded) url.searchParams.set('bounded', '1');
+  }
   let results: GeocodeResult[] | null = null;
   try {
     const res = await fetch(url.href, {

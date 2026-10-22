@@ -118,7 +118,7 @@ Items reported by the owner on 2026-10-16. Not yet scheduled into phases. Groupe
 
 #### Discovery
 - [ ] **F5 — Iconic-place suggestions per city**: always show 3 suggestions below the day list; adding one replaces it with the next (never suggest what's already in the itinerary). Data source TBD: Wikidata SPARQL preferred (free, no key). (`cityView.ts`, new backend endpoint)
-- [ ] **F6 — Place info preview when adding an activity**: show description + cover photo in an inline panel before confirming. Start with Wikipedia/Wikimedia Commons (free); evaluate Google Places API if richer data is needed. (`placeSearch.ts`, `cityView.ts`)
+- [x] **F6 — Place info preview when adding an activity** (DROPPED by owner decision, Phase 49: Wikipedia preview judged ugly and useless, Google Places costs money; code removed): show description + cover photo in an inline panel before confirming. Start with Wikipedia/Wikimedia Commons (free); evaluate Google Places API if richer data is needed. (`placeSearch.ts`, `cityView.ts`)
 
 #### Trip viewer
 - [ ] **F7 — "Today" section in trip.html when trip is active**: if `start_date ≤ today ≤ end_date`, show today's activities prominently; if trip hasn't started, show countdown + next city. (`tripDetail.ts`, `trip.html`)

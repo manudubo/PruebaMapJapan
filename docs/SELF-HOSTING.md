@@ -563,7 +563,7 @@ PUBLIC_HOST=legion-server.tailad4a36.ts.net ./scripts/smoke.sh --public-only   #
 | 1 API | `/api/health/ready` = 200 `ready` through the local proxy and through the public URL |
 | 2 Login pages | For **every** page in `LOGIN_REDIRECT_PAGES` (read from `frontend/src/auth/keycloak.ts` at run time, so it cannot drift) Keycloak serves the login form; an unregistered redirect (other host, or an unlisted page under the app path) is refused. Catches *Invalid parameter: redirect_uri* before a user does |
 | 3 Realm | issuer is `https://<host>/auth/realms/japan-trip`; `Accept-Language: es` gets the Spanish login text and no header gets English (texts read from the theme `messages_*.properties`); sign-up is open only if `REGISTRATION_ENABLED=true` (it reports which; with `--public-only` and no `.env` it only reports); `/auth/admin/` and `/auth/realms/master` answer 403/404 publicly |
-| 4 Protected API | `/trips`, `/users/me`, `/suggestions`, `/place-info`, `/geocode` answer 401 without a token and with a forged token; `/health` stays public |
+| 4 Protected API | `/trips`, `/users/me`, `/suggestions`, `/geocode` answer 401 without a token and with a forged token; `/health` stays public |
 | 5 Headers and CORS | API: HSTS, `nosniff`, a Content-Security-Policy. Pages: HSTS (FAIL), `nosniff` (only a warning: GitHub controls it), a CSP on each login page without `'unsafe-inline'` in `script-src`. Preflight from `FRONTEND_ORIGIN` allowed (exact origin, not `*`), from `https://evil.example` refused |
 | 6 Sign-in (optional) | Needs `SMOKE_USERNAME` and `SMOKE_PASSWORD`: real code + PKCE login, token endpoint CORS, `GET /users/me` and `GET /trips` with the token (200), a refresh-token round trip, logout (the refresh token is dead afterwards) |
 

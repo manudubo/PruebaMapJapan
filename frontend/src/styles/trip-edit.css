@@ -345,6 +345,45 @@
 .place-status { margin: 0; font-size: 13px; color: var(--jp-text-secondary); min-height: 0; }
 .place-status:empty { display: none; }
 .place-status.is-error { color: var(--jp-danger); }
+/* How the scope limited an answer ("Only places within 400 km of Madrid are shown"): always words. */
+.place-notice { margin: 0; font-size: 13px; color: var(--jp-text-secondary); padding-left: 8px; border-left: 3px solid var(--jp-border-strong); }
+.place-notice[hidden] { display: none; }
+.te-scope-hint { margin: 0 0 8px; }
+
+/* ---- Chosen countries (Trip tab) -------------------------------------------------------------------- */
+.te-country-picker { margin-bottom: 12px; }
+.te-chips { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.te-chips[hidden] { display: none; }
+.te-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 0 0 0 10px;
+  border: 1px solid var(--jp-border-strong);
+  border-radius: var(--jp-radius);
+  background: var(--jp-surface);
+  font-size: 14px;
+}
+.te-chip-text { overflow-wrap: anywhere; }
+.te-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 34px;
+  border: 0;
+  border-left: 1px solid var(--jp-border);
+  border-radius: var(--jp-radius);
+  background: transparent;
+  color: var(--jp-text-secondary);
+  cursor: pointer;
+}
+.te-chip-remove:hover { background: var(--jp-accent-subtle); color: var(--jp-text); }
+.te-chip-remove:focus-visible { outline: 2px solid var(--jp-accent); outline-offset: -2px; }
+.te-country-picker .place-box { position: relative; }
+.te-country-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; margin-top: 2px; }
+.te-derived-countries { margin: 0 0 12px; }
 
 /* ---- Rows: destinations and places ----------------------------------------------------------------- */
 .te-dest-list, .te-acts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -663,3 +702,8 @@ button.te-num-btn:disabled { cursor: default; }
 .te-danger .te-h3 { margin: 0; color: var(--jp-danger); }
 .te-danger-text { margin: 0; font-size: 14px; color: var(--jp-text-secondary); overflow-wrap: anywhere; }
 .te-danger-btn { min-height: 44px; }
+
+@media (pointer: coarse) {
+  .te-chip { min-height: 44px; }
+  .te-chip-remove { width: 44px; height: 42px; }
+}

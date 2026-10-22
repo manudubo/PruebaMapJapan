@@ -75,12 +75,15 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
   const clearBtn = h('button', { type: 'button', class: 'place-clear', hidden: true, title: 'Clear', attrs: { 'aria-label': 'Clear search' } }, icon('close', 16));
   const list = h('ul', { id: listId, class: 'place-results', hidden: true, attrs: { role: 'listbox', 'aria-label': `${opts.label} suggestions` } });
   const status = h('p', { id: statusId, class: 'place-status', attrs: { role: 'status' } });
+  // How the search scope limited the answer ("Only places within 400 km of Madrid are shown"); empty = hidden.
+  const notice = h('p', { class: 'place-notice', hidden: true });
   const label = h('label', { class: opts.labelHidden ? 'sr-only' : 'place-label', htmlFor: inputId, text: opts.label });
   const hint = opts.hint ? h('p', { class: 'form-hint', text: opts.hint }) : null;
   const root = h('div', { class: 'place-box' },
     label,
     h('div', { class: 'place-input-wrap' }, icon('search', 18), input, clearBtn),
     hint,
+    notice,
     list,
     status,
   );
@@ -174,6 +177,9 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
       );
     }
 
+    const note = s.status === 'results' || s.status === 'empty' ? s.notice ?? '' : '';
+    notice.textContent = note;
+    notice.hidden = note === '';
     list.setAttribute('aria-busy', String(s.status === 'loading'));
     status.textContent = message;
     status.classList.toggle('is-error', s.status === 'error' || s.status === 'badlink');

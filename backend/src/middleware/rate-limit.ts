@@ -238,7 +238,7 @@ export const POLICIES = {
   tripCreatePerUser: { name: 'trip-create-user', limit: 30, windowMs: HOUR, key: byUser },
   geocodePerIp: { name: 'geocode-ip', limit: 30, windowMs: MIN, key: byIp },
   geocodePerUser: { name: 'geocode-user', limit: 20, windowMs: MIN, key: byUser },
-  // Wikidata suggestions and Wikipedia place summaries: third-party upstreams like Nominatim.
+  // Wikidata suggestions: a third-party upstream like Nominatim.
   placeLookupPerIp: { name: 'place-lookup-ip', limit: 30, windowMs: MIN, key: byIp },
   placeLookupPerUser: { name: 'place-lookup-user', limit: 20, windowMs: MIN, key: byUser },
   // Google News RSS searches for the trip city view (news and events): third-party like the lookups above.
