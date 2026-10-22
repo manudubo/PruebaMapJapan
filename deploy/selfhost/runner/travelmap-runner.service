@@ -18,7 +18,9 @@ ExecStartPre=/bin/sh -c 'rm -rf @RUNNER_DIR@/_work/* @RUNNER_DIR@/_diag/*'
 ExecStart=@RUNNER_DIR@/run.sh
 Restart=on-failure
 RestartSec=10
-KillMode=process
+# control-group: a stop/restart must end the whole runner tree. With the old process kill mode the Listener kept
+# running with the previous unit's restrictions and went on taking jobs after every restart.
+KillMode=control-group
 KillSignal=SIGTERM
 TimeoutStopSec=5min
 
