@@ -71,7 +71,7 @@ verify_sha256() {
 # Render the unit (the production folder is protected by permissions, see the unit's comment).
 render_unit() {
   local uid="$1" dir="$2"
-  sed -e "s#@COMPAT_LIBS@#$COMPAT_DIR/usr/lib/x86_64-linux-gnu#g" -e "s#@PW_PLATFORM@#$PLAYWRIGHT_PLATFORM#g" -e "s#@UID@#$uid#g" -e "s#@USER@#$RUNNER_USER#g" -e "s#@RUNNER_DIR@#$dir#g" \
+  sed -e "s#@PW_PLATFORM@#$PLAYWRIGHT_PLATFORM#g" -e "s#@UID@#$uid#g" -e "s#@USER@#$RUNNER_USER#g" -e "s#@RUNNER_DIR@#$dir#g" \
       "$(dirname "${BASH_SOURCE[0]}")/travelmap-runner.service"
 }
 

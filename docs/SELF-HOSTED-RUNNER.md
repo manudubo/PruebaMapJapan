@@ -92,5 +92,6 @@ Playwright's WebKit is built for Ubuntu 24.04 and links ICU 74 and `libxml2.so.2
 `libxml2.so.16`, so `e2e-webkit` died at launch with "Host system is missing dependencies (libicu74, libxml2)".
 `webkit-compat-libs.sh` fetches exactly those two packages from Ubuntu 24.04 into `/opt/playwright-compat` (apt
 verifies the signatures in a throw-away state; nothing is installed with `dpkg -i`, no noble source is added to the
-host) and the unit puts that directory on `LD_LIBRARY_PATH`. The sonames differ from the system's, so nothing clashes.
-Changing the unit's environment needs a service restart, which cancels running jobs: do it while the runner is idle.
+host) and the directory is registered with the dynamic linker (`/etc/ld.so.conf.d/playwright-compat.conf` + `ldconfig`).
+Not through `LD_LIBRARY_PATH`: WebKit's `pw_run.sh` sets its own and hid ours (measured). The sonames differ from the
+system's, so nothing clashes, and no service restart is needed.
