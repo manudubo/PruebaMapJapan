@@ -31,7 +31,7 @@ expect_not_has "dry-run unit does not set RestrictSUIDSGID (ENOSYS on file creat
 expect_has "dry-run unit kills the whole runner tree on stop" "KillMode=control-group" "$out"
 expect_not_has "dry-run unit must not leave the listener behind (KillMode=process)" "KillMode=process" "$out"
 expect_has "dry-run unit maps Playwright to the previous LTS builds" "PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64" "$out"
-expect_has "dry-run installs browser libs with the same override" "PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 npx" "$out"
+expect_has "dry-run installs browser libs through the renamed-package resolver" "playwright-deps.sh" "$out"
 expect_has "dry-run unit sets NoNewPrivileges" "NoNewPrivileges=yes" "$out"
 expect_has "dry-run unit points at the user's own docker socket" "DOCKER_HOST=unix:///run/user/" "$out"
 expect_not_has "dry-run never uses the host docker socket" "/var/run/docker.sock" "$(sed -n '/\[Service\]/,$p' <<< "$out")"
@@ -87,6 +87,28 @@ expect_not_has "no --token on any command line" "--token" "$src"
 if grep -Eq 'set -[a-z]*x|xtrace' "$DIR/install.sh" "$DIR/uninstall.sh"; then t_fail "no shell tracing"; else t_ok "no shell tracing"; fi
 expect_has "token goes through ACTIONS_RUNNER_INPUT_TOKEN" "ACTIONS_RUNNER_INPUT_TOKEN" "$src"
 expect_not_has "no sudo group for the runner" "usermod -aG docker" "$src"
+
+# --- playwright-deps.sh: renamed packages resolve to their newest family member -------------------
+TD="$WORK/pw"; mkdir -p "$TD"
+printf '%s\n' libasound2t64 libicu74 libavcodec60 libvpx9 libx264-164 libxml2 libgone7 > "$TD/want"
+cat > "$TD/apt-cache" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in
+  show) case "$2" in libasound2t64|libicu78|libavcodec62|libvpx12|libx264-165|libxml2-16) exit 0 ;; *) exit 100 ;; esac ;;
+  search) re="${3}"
+    for n in libicu78 libavcodec62 libavcodec-extra62 libvpx12 libx264-165 libxml2-16 libxml2-dev libxml2-utils; do
+      [[ "$n" =~ $re ]] && echo "$n - fake"
+    done; exit 0 ;;
+esac
+FAKE
+chmod +x "$TD/apt-cache"
+got="$(PLAYWRIGHT_DEPS_FILE="$TD/want" APT_CACHE="$TD/apt-cache" bash "$DIR/playwright-deps.sh" --print 2> "$TD/err")"
+expect_eq "resolver keeps a package that exists and renames the others" "libasound2t64 libavcodec62 libicu78 libvpx12 libx264-165 libxml2-16" "$(tr '\n' ' ' <<< "$got" | xargs -n1 | sort | xargs)"
+expect_has "resolver reports each mapping" "[MAP] libicu74 -> libicu78" "$(cat "$TD/err")"
+expect_has "resolver warns about a package with no family" "no package for libgone7" "$(cat "$TD/err")"
+expect_not_has "resolver never picks -dev or -extra variants" "libxml2-dev" "$got"
+PLAYWRIGHT_DEPS_FILE=/dev/null APT_CACHE="$TD/apt-cache" bash "$DIR/playwright-deps.sh" --print > /dev/null 2>&1; rc=$?
+expect_eq "an empty list is an error, not a silent no-op" "1" "$rc"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]
