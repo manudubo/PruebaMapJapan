@@ -43,7 +43,8 @@ export default defineConfig({
     ...(process.env.CI ? [['github'] as ['github']] : []),
   ],
   use: {
-    baseURL: 'http://localhost:5173/PruebaMapJapan/',
+    // E2E_BASE_URL (trailing slash): the selfhost job serves the base-/ build through Caddy elsewhere.
+    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5173/PruebaMapJapan/',
     screenshot: 'only-on-failure',
     video: 'on-first-retry',
     trace: 'on-first-retry',
