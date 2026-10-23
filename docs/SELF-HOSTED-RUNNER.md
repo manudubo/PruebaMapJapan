@@ -44,6 +44,26 @@ Installed on the host by root: the apt packages (curl, git, jq, unzip, shellchec
 dbus-user-session) and Playwright's browser libraries, because `--with-deps` needs root and is
 therefore skipped on self-hosted runners (`runner.environment`).
 
+## Automatic updates and reboots on the host
+
+Measured on the server on 2026-10-23: `unattended-upgrade` (timer `apt-daily-upgrade`, fixed at 05:10 UTC)
+upgraded `zlib1g`, `needrestart` then restarted every service that uses it, `travelmap-runner` and
+`travelmap-runner-light` included (05:10:13 and 05:10:17), and the job running at that moment died with
+"The runner has received a shutdown signal".
+
+- The installer writes `/etc/needrestart/conf.d/50-travelmap-runner.conf` (`override_rc` for `^travelmap-runner`)
+  when needrestart is installed: the packages are still upgraded, the runners are not restarted behind a job.
+  Restart them by hand while idle: `sudo systemctl restart 'travelmap-runner*'`. Uninstalling leaves the file
+  (harmless without units). Whether the file prevents the restart is verified by the first upgrade of a
+  library the runners use (check `/var/log/apt/history.log` and `journalctl -u 'travelmap-runner*'`).
+- Not handled by the kit: this host's own `unattended-upgrades` drop-in can set `Automatic-Reboot "true"` at
+  05:30 (it overrides `50-unattended-upgrades`). The next kernel update will reboot the server and kill any job
+  running then. It is the owner's policy for the whole host; if CI matters more, set the reboot time to an idle
+  hour or `Automatic-Reboot "false"` and reboot by hand.
+- `docker-ce`, `containerd.io` and `tailscale` are upgraded automatically too. Production survives
+  (`live-restore` is on, the runner's rootless Docker is a different daemon); a `tailscaled` restart cuts the
+  Funnel for a few seconds.
+
 ## Residual risks (read before enabling)
 
 - **Not a VM.** A malicious workflow can still use the CPU, disk, memory and network of the server,
