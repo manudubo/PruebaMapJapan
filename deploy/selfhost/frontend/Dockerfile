@@ -16,7 +16,7 @@
 #
 # Images come from public.ecr.aws (official Docker library mirror), like the other Dockerfiles.
 ARG NODE_IMAGE=public.ecr.aws/docker/library/node:22-alpine
-ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.10-alpine
+ARG CADDY_IMAGE=public.ecr.aws/docker/library/caddy:2.11-alpine
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app

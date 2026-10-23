@@ -796,13 +796,17 @@ describe('ci: self-hosted frontend (HOST-FE-01)', () => {
   });
 
   it('downloads Caddy from the official release against a pinned hash (both jobs that need it)', () => {
+    const prodCaddyMinor = /library\/caddy:(\d+\.\d+)-alpine/.exec(
+      readFileSync(resolve(WF_DIR, '../../deploy/selfhost/docker-compose.prod.yml'), 'utf8'),
+    )![1]!;
     for (const name of ['e2e-selfhost', 'test-scripts']) {
       const install = ci.jobs[name]!.steps.find((s) => s.name === 'Install Caddy');
       expect(install, name).toBeDefined();
       expect(install!.run).toContain('sha256sum -c -');
       expect(install!.run).toContain('github.com/caddyserver/caddy/releases/download/');
       expect(install!.env?.['CADDY_SHA256']).toMatch(/^[0-9a-f]{64}$/);
-      expect(install!.env?.['CADDY_VERSION']).toMatch(/^2\.10\.\d+$/);
+      // The tests run the same Caddy minor as the production proxy image (docker-compose.prod.yml).
+      expect(install!.env?.['CADDY_VERSION'], name).toMatch(new RegExp(`^${prodCaddyMinor.replace('.', '\\.')}\\.\\d+$`));
     }
   });
 

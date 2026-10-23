@@ -131,7 +131,7 @@ for phase in "${PHASES[@]}"; do
       net="${COMPOSE_PROJECT_NAME}_edge"
       docker stop "$COMPOSE_PROJECT_NAME-backend" >/dev/null
       docker run -d --rm --name "$COMPOSE_PROJECT_NAME-xff-echo" --network "$net" --network-alias backend \
-        "${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.10-alpine}" \
+        "${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine}" \
         caddy respond --listen :8787 'xff={http.request.header.X-Forwarded-For} proto={http.request.header.X-Forwarded-Proto}' >/dev/null
       sleep 2
       seen="$("${CURL[@]}" -H 'X-Forwarded-For: 6.6.6.6' "$API/health")"
