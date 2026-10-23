@@ -1633,6 +1633,11 @@ html[data-theme="dark"] .leaflet-tile-pane {
   margin: 16px 0 24px;
 }
 
+.today-card-icon {
+  flex: none;
+  color: var(--jp-accent-text);
+}
+
 .today-card h2,
 .today-widget-title {
   margin: 0;
