@@ -93,7 +93,7 @@ Owner-reported on 2026-10-08, after the registration batch (PR #25) merged. Requ
 - [ ] **Phase 43: Session Audit and Remaining Backlog** — independent audit of session management against OAuth/OIDC/OWASP/NIST (SESS-AUDIT-*), Keycloak upgrade study (INFRA-KC-UPGRADE-01), sign-up throttle and unverified registration items (REG-06, REG-01, REG-07, QA-01), password-changed notifications and Keycloak credential events (PWD-NOTIFY-01, KC-EVENTS-01) — owner request 2026-10-15; in progress. Dropped by the owner: PWD-OTP-02b, filing the Playwright WebKit upstream repro (the stub-IdP workaround from E2E-04 stays)
 - [ ] **Phase 44: Codex Audit Triage** — verify and close the findings of the independent audit in `docs/audits/` (see REQUIREMENTS.md): identity (email change, recovery, exp), restore safety, CSP, service worker, UX dialogs, mocks that fabricate green; deferred items listed with reasons — owner request 2026-10-15; in progress
 
-**Backlog (not scheduled):** INFRA-KC-UPGRADE-01, upgrade Keycloak 26.6.1 to the latest stable (needed for `discoverable_credential`; review release notes for new features) (`REQUIREMENTS.md`, section "Platform").
+**Backlog (not scheduled):** none open. INFRA-KC-UPGRADE-01 (Keycloak 26.6.1 to 26.8.1) is merged (PR #51, `00c13a1`; runbook in `docs/SELF-HOSTING.md`); whether the server runs 26.8.1 is the owner's `update.sh` step (see `NEXT-STEPS.md`).
 
 ---
 
@@ -134,7 +134,7 @@ Status checked 2026-10-23 against `phases/TRACEABILITY.md`, `REQUIREMENTS.md` an
 
 #### Exploratory / research
 - [x] **E1 — Leaflet attribution**: OSM ODbL requires visible credit; attribution cannot be removed. Options: restyle it to blend with the UI (`attributionControl` CSS), or accept it as-is. Low priority. Delivered: attribution restyled with the theme tokens, visible and square (`main.css`, "Tile attribution"); `frontend/tests/tile-provider.test.ts` pins the required text and `css-tokens.test.ts` its contrast tokens.
-- [x] **E2 — Google Maps evaluation**: free tier $200/month credit (~28k map loads); benefits include Places API, better tiles. Recommendation: implement F5/F6 with open sources first; revisit if data quality is insufficient. Closed by owner decision (Google Places dropped for cost, no billing account); the evaluation and the free "View on Maps" link are in `docs/design/PLACE-SCOPE-AND-LINKS.md`.
+- [x] **E2 — Google Maps evaluation**: free tier $200/month credit (~28k map loads); benefits include Places API, better tiles. Recommendation: implement F5/F6 with open sources first; revisit if data quality is insufficient. Superseded: the Places API part of the recommendation was dropped by the owner (cost, no billing account), so this is closed; the evaluation and the free "View on Maps" link are in `docs/design/PLACE-SCOPE-AND-LINKS.md`.
 - [ ] **E3 — Evaluate Qwik (https://qwik.dev/) for the frontend** (owner request, 2026-10-22): analyse whether and how to adopt it. Not started: no decision doc and no spike exist (it is only mentioned in `NEXT-STEPS.md` and here). Questions to answer before any code: (1) does resumability (no hydration, lazy-loaded by interaction) fix the per-navigation session cost better than the planned mountable views / same-origin hosting (see `docs/design/SESSION-ARCHITECTURE-DECISION.md`, options A2, B, C)? (2) Qwik City routing and `keycloak-js` token handling: tokens in memory across navigations, silent check-sso, the auth-callback URLs; (3) can the current look stay pixel-identical (`main.css`, square corners, no emojis, tests `ui-square-corners` / `ui-no-emoji`), and Leaflet (client-only, `useVisibleTask$`) plus the Web Components (`Navbar`, `SearchBar`); (4) cost of porting 9 city pages, the editor and the dashboard against the 2.7k frontend tests and the Playwright specs (they navigate by URL); (5) PWA/service worker, GitHub Pages vs same-origin hosting on the server (static export vs a Node/edge adapter), CSP without `unsafe-inline`; (6) bundle size, build time, Node 22 and Vite compatibility, and maintenance risk. Deliverable: a short decision doc with a spike (one city page + login) and a go/no-go; no migration without the owner's OK.
 
 Dependencies: UX-TRIP-01 and UX-TRIP-02 share the trip data adapters (API shape to editor/view model); UX-SEARCH-01 depends on the API client; UX-KC-01..03 touch the Keycloak theme and Terraform/deploy config only; UX-NAV-01 is independent.
@@ -325,7 +325,7 @@ PR #24 is in `main` as `d2dd404`; this batch is 53 commits on the same branch (`
 
 Unvalidated: GitHub Actions run of the extended `keycloak-flow.yml`; real Funnel, Gmail and passkeys on the `.ts.net` rpId; reCAPTCHA with real keys; the registration UI in a browser against the self-host stack; Firefox/WebKit. Open risk: no per-IP sign-up throttle.
 
-Next: owner actions in `STATE.md`, then run `stack-e2e.sh` against the real host, then decide whether the Keycloak flow job becomes a required check (after about 10 green runs).
+Historical note (batch written 2026-10-08): the next steps were owner actions, `stack-e2e.sh` against the real host and the Keycloak flow job as a required check. They are done or superseded; what is open now is in `NEXT-STEPS.md` section 3.
 
 *Full v2.0 phase details in `.planning/milestones/v2.0-ROADMAP.md`*
 *Full v3.0 phase details in `.planning/milestones/v3.0-ROADMAP.md`*

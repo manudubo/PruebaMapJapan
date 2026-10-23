@@ -32,6 +32,10 @@ open one after a merge, used to cost a full run. Security updates are not tied t
    the jobs it needs.
 4. To run everything on demand: Actions, the workflow, "Run workflow".
 
+Exception, on purpose: a **docs-only** pull request (`.planning/`, `docs/`, markdown) is opened ready for review, not
+as a draft. The change gating then runs only the light jobs (about 11 minutes), once; a draft would need a full manual
+dispatch (about 44 minutes) to get the same checks. The draft-first rule is for changes that need the browser suites.
+
 ## Knobs if it is still too much
 
 - Move `e2e-webkit` and `e2e-mobile` to the weekly run only (about 13 minutes per pull request).
