@@ -3,7 +3,8 @@
 This guide runs the backend, Keycloak (login) and Postgres on your own Ubuntu
 machine with Docker, reachable from the internet over HTTPS. The website itself
 stays on GitHub Pages (`https://manudubo.github.io/PruebaMapJapan/`) and calls
-your server.
+your server in the default `FRONTEND_MODE=pages`; with `FRONTEND_MODE=selfhost` this server serves it too (same
+origin, see "Hosting the frontend on this server"). The diagram below shows the `pages` mode.
 
 Everything is copy-paste. Each step ends with **Verify**: do not go on until
 it passes. All commands run on the server over SSH, which works from a phone

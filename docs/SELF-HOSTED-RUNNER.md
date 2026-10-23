@@ -18,12 +18,12 @@ The kit is `deploy/selfhost/runner/`; the switch is one repository variable.
    The token is read from the environment only; it is not printed, stored or put on a command line.
 4. Settings > Secrets and variables > Actions > **Variables**: create `RUNNER` with the value
    `["self-hosted","linux","x64","travelmap-ci"]`. From the next run, `ci.yml`, `security.yml` and
-   `keycloak-flow.yml` use the server. The deploy workflows stay on GitHub-hosted runners (they publish
+   `keycloak-flow.yml` use the server (a second runner and the `RUNNER_LIGHT` variable are described under "Two lanes"). The deploy workflows stay on GitHub-hosted runners (they publish
    to Pages and hold deploy secrets).
 
 ## Roll back
 
-Delete the variable `RUNNER`: the next run is GitHub-hosted again. To remove the runner:
+Delete the variables `RUNNER` and `RUNNER_LIGHT` (see "Two lanes" below): the next run is GitHub-hosted again. To remove the runner:
 `sudo RUNNER_REMOVE_TOKEN=<token> PURGE_USER=1 deploy/selfhost/runner/uninstall.sh` (token from the
 runner's Remove button; without it, delete the offline runner in Settings by hand). If the minutes
 are exhausted when you roll back, jobs will not start: raise the spending limit or run CI locally.
@@ -228,7 +228,7 @@ remove the two units, the script and the keep list. Removed images come back wit
 - **Billing.** The $0.002/min self-hosted charge is postponed, not cancelled ([CI-COST.md](CI-COST.md)).
 - **Availability.** If the server or the runner is down, CI queues until it returns; roll back by deleting
   the variable.
-- The installer was exercised with dry runs and unit tests only, not on a real host.
+- The installer first ran as dry runs and unit tests; since 2026-10-22 it is installed and in use on legion-server (both runners, the maintenance units below), where it was corrected by the traps measured there.
 
 ## Playwright on a very new Ubuntu
 

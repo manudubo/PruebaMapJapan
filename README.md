@@ -19,11 +19,11 @@ Includes a pre-loaded demo for a 30-day Japan 2026 itinerary.
 | Layer | Technology |
 |-------|-----------|
 | Frontend | Vite 5 + TypeScript, Leaflet, Keycloak.js |
-| Backend | Hono (Node.js / Cloudflare Workers), Drizzle ORM |
-| Database | PostgreSQL (local Docker / Neon in production) |
-| Auth | Keycloak 26 (local Docker / Railway in production) |
+| Backend | Hono (Node.js on the owner's server; a Cloudflare Workers build also exists), Drizzle ORM |
+| Database | PostgreSQL 16 (Docker locally and on the owner's server) |
+| Auth | Keycloak 26 (Docker locally and on the owner's server) |
 | Testing | Vitest (unit), Playwright (E2E + integration) |
-| Deployment | GitHub Pages (frontend), Cloudflare Workers (backend) |
+| Deployment | Owner's server (`deploy/selfhost`: frontend, backend, Keycloak, Postgres behind Caddy and Tailscale Funnel); GitHub Pages is the fallback frontend. CI runs on self-hosted runners (`docs/CI-COST.md`) |
 
 ## Prerequisites
 
@@ -115,7 +115,7 @@ npm run test:all
 
 ## Deployment
 
-Production deployment instructions are not yet documented (post-v3.0 scope — Cloudflare Workers + Neon + Railway).
+Production runs on the owner's server: see [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md) (kit in `deploy/selfhost/`, frontend on the same origin with `FRONTEND_MODE=selfhost`). The Cloudflare Workers + Neon + Railway route is not the production route (its deploy workflows still exist and need GitHub-hosted minutes).
 
 ## License
 

@@ -1,6 +1,6 @@
 # Session architecture decision
 
-**Status: partly decided by the owner (2026-10-21): move the frontend to the owner's server so it shares one origin with the API and Keycloak (option A2 below, "HOST-FE-01", phase 1 in progress). The BFF (C) and SPA (B) options remain proposed, to be revisited with real-device data after A2.** Nothing in this document is implemented, and no
+**Status: partly decided by the owner (2026-10-21): move the frontend to the owner's server so it shares one origin with the API and Keycloak (option A2 below, "HOST-FE-01", phase 1). Phase 1 is merged (PR #81, `a0e9cf4`, `FRONTEND_MODE=selfhost`) and the owner activated it on 2026-10-23, so the "GitHub Pages" wording in section 1 describes the `pages` mode, now the fallback. Note that it is same-origin hosting on the Funnel host, not the domain-based A2 written below. The BFF (C) and SPA (B) options remain proposed, to be revisited with real-device data.** Nothing else in this document is implemented, and no
 migration is authorised by it. It is the decision record that
 `docs/audits/mobile-session-passkey-2026-10-19.md` asked for ("register an architecture decision when
 one option is chosen; this report does not authorise or implement the migration"). Date: 2026-10-21.
