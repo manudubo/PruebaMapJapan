@@ -129,9 +129,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Everything else (hashed, immutable assets): cache-first.
+  // Everything else (hashed, immutable assets): cache-first. ignoreVary: the precache stores
+  // these via cache.add(url), a request without an Origin header, while module scripts are
+  // requested with one. A host that answers `Vary: Origin` (vite preview, many CDNs) would
+  // make every module a cache miss and break the offline shell. Hashed files never vary.
   event.respondWith(
-    caches.match(request).then(cached => {
+    caches.match(request, { ignoreVary: true }).then(cached => {
       if (cached) return cached;
       return fetch(request).then(response => {
         if (response.ok && response.type === 'basic') {
