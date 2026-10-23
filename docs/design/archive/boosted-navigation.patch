@@ -1,0 +1,2118 @@
+From 8a5416f78bdef5e301d830717fd3d2a89ebbde4d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 22 Oct 2026 12:42:12 +0000
+Subject: [PATCH 1/4] Release the map, widgets and gestures a city page owns
+
+A page that is replaced in place (next commits) must not leave a Leaflet
+map, its window resize listener, the deep-link timer, the widgets
+IntersectionObserver or the gesture listeners behind. destroyCityMap
+removes the map, initWidgets returns a disposer, and the gestures are
+destroyed with their map.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01TJDPpQb83Y2f7zzxSsVmU1
+---
+ frontend/src/modules/baseMap.ts |  3 ++-
+ frontend/src/modules/map.ts     | 13 ++++++++++++-
+ frontend/src/modules/widgets.ts |  9 ++++++---
+ 3 files changed, 20 insertions(+), 5 deletions(-)
+
+diff --git a/frontend/src/modules/baseMap.ts b/frontend/src/modules/baseMap.ts
+index ab16582..e33d277 100644
+--- a/frontend/src/modules/baseMap.ts
++++ b/frontend/src/modules/baseMap.ts
+@@ -63,7 +63,8 @@ export function createBaseMap(
+   // Always-visible +/- buttons (localised titles): the single-pointer alternative to wheel/pinch.
+   if (options.zoomControl !== false) L.control.zoom(zoomTitles()).addTo(map);
+   // Page scroll wins; Ctrl/Cmd + wheel and two fingers drive the map (docs/design/MAP-INTERACTION.md).
+-  installMapGestures(map, { manageDragging: options.dragging === undefined });
++  const gestures = installMapGestures(map, { manageDragging: options.dragging === undefined });
++  map.on('unload', () => gestures.destroy());
+   // Keep the Leaflet credit but drop its decorative flag SVG; the OSM credit comes from the layer.
+   map.attributionControl?.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+   const tileLayer = createTileLayer();
+diff --git a/frontend/src/modules/map.ts b/frontend/src/modules/map.ts
+index c18fe7a..cdfe48e 100644
+--- a/frontend/src/modules/map.ts
++++ b/frontend/src/modules/map.ts
+@@ -13,6 +13,7 @@ import { selectDayAndFocusActivity } from './activityFocus';
+ export { selectDayAndFocusActivity, legendItemFor, type FocusOptions, type FocusResult } from './activityFocus';
+ 
+ let currentTileLayer: L.TileLayer | null = null;
++let deepLinkTimer: ReturnType<typeof setTimeout> | undefined;
+ 
+ export { centerNavOnActive } from './nav';
+ 
+@@ -139,7 +140,7 @@ export function initCityMap(city: string): L.Map | null {
+ 
+   if (dayParam && activityParam) {
+     // Wait for map to be fully initialized
+-    setTimeout(() => {
++    deepLinkTimer = setTimeout(() => {
+       selectDayAndFocusActivity(dayParam, activityParam, daySelector, map, data, markersByDay, {
+         activityId: urlParams.get('activityId'),
+       });
+@@ -325,6 +326,16 @@ function updateHotelInfo(hotel: Hotel): void {
+   }
+ }
+ 
++/** Remove the city map (its listeners, tiles and timers) so the page can be replaced. */
++export function destroyCityMap(): void {
++  clearTimeout(deepLinkTimer);
++  deepLinkTimer = undefined;
++  window.currentMap?.remove();
++  window.currentMap = null;
++  window.currentTileLayer = null;
++  currentTileLayer = null;
++}
++
+ export function updateMapTheme(): void {
+   if (!window.currentMap || !window.currentTileLayer) return;
+   window.currentTileLayer = switchBaseMapTheme(window.currentTileLayer);
+diff --git a/frontend/src/modules/widgets.ts b/frontend/src/modules/widgets.ts
+index 5647752..46e087e 100644
+--- a/frontend/src/modules/widgets.ts
++++ b/frontend/src/modules/widgets.ts
+@@ -7,12 +7,14 @@ import { getWeatherCondition, getWeatherIcon } from './weatherIcons';
+ 
+ const MAX_ITEMS = 4;
+ 
+-export function initWidgets(cityKey: string): void {
++/** Adds the widgets section and loads it when it scrolls into view. Returns a function that cancels the pending load. */
++export function initWidgets(cityKey: string): () => void {
++  const none = (): void => {};
+   const cityData = ITINERARY[cityKey];
+-  if (!cityData?.center) return;
++  if (!cityData?.center) return none;
+ 
+   const pageCard = document.querySelector('.page-card');
+-  if (!pageCard || pageCard.querySelector('.widgets-section')) return;
++  if (!pageCard || pageCard.querySelector('.widgets-section')) return none;
+ 
+   const section = createWidgetsSection(cityData.name);
+   pageCard.appendChild(section);
+@@ -29,6 +31,7 @@ export function initWidgets(cityKey: string): void {
+     { rootMargin: '100px' }
+   );
+   observer.observe(section);
++  return () => observer.disconnect();
+ }
+ 
+ function createWidgetsSection(cityName: string): HTMLElement {
+-- 
+2.43.0
+
+
+From e8fe810c9f11cf6d4a3f0c6a5541b248fb044b70 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 22 Oct 2026 12:42:12 +0000
+Subject: [PATCH 2/4] Swap city pages in place instead of reloading the
+ document
+
+Every navigation reloaded the JS and paid the Keycloak session check
+again (the "Checking your session" delay). Same-origin links between
+city pages, and search results, now fetch the target HTML and swap main,
+title and description, keeping the runtime and the in-memory token.
+
+Any failure falls back to a normal navigation; modified clicks, target,
+download, hash-only, cross-origin, auth callbacks and pages outside the
+set are left to the browser. History uses pushState/popstate with the
+scroll position restored once the lazy map is built. main.ts mounts and
+unmounts what a page owns; the Navbar follows boost:navigated.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01TJDPpQb83Y2f7zzxSsVmU1
+---
+ frontend/src/components/Navbar.ts      |   9 +
+ frontend/src/components/SearchBar.ts   |   3 +-
+ frontend/src/main.ts                   | 103 +++-
+ frontend/src/modules/boost.ts          | 381 +++++++++++++
+ frontend/tests/boost-lifecycle.test.ts | 180 +++++++
+ frontend/tests/boost.test.ts           | 720 +++++++++++++++++++++++++
+ 6 files changed, 1373 insertions(+), 23 deletions(-)
+ create mode 100644 frontend/src/modules/boost.ts
+ create mode 100644 frontend/tests/boost-lifecycle.test.ts
+ create mode 100644 frontend/tests/boost.test.ts
+
+diff --git a/frontend/src/components/Navbar.ts b/frontend/src/components/Navbar.ts
+index 4a894a2..f4e6bae 100644
+--- a/frontend/src/components/Navbar.ts
++++ b/frontend/src/components/Navbar.ts
+@@ -3,6 +3,7 @@ import { escapeHtml } from '@/modules/utils';
+ import { initKeycloak, isAuthenticated, getUserInfo, login, logout, HOME_HREF, onAuthStatusChange } from '@/auth/keycloak';
+ import { registrationEnabled, wireSignUpButton } from '@/auth/registration';
+ import { showSignUpNotice } from '@/auth/authStatusUI';
++import { BOOST_NAVIGATED } from '@/modules/boost';
+ 
+ export interface NavDestination {
+   id: string | number;
+@@ -15,6 +16,12 @@ class TravelNav extends HTMLElement {
+   private shadow: ShadowRoot;
+   private destinations: NavDestination[] = [];
+   private offAuth: (() => void) | null = null;
++  /** A boosted navigation changed the URL under this (kept) element: the active link follows it. */
++  private readonly onPageChange = (): void => {
++    this.render();
++    this.setupEventListeners();
++    this.updateAuthUI();
++  };
+ 
+   constructor() {
+     super();
+@@ -34,6 +41,7 @@ class TravelNav extends HTMLElement {
+ 
+     this.render();
+     this.setupEventListeners();
++    document.addEventListener(BOOST_NAVIGATED, this.onPageChange);
+ 
+     // Silently check auth state and update nav auth UI; also on late answers / retries.
+     this.offAuth?.();
+@@ -48,6 +56,7 @@ class TravelNav extends HTMLElement {
+   }
+ 
+   disconnectedCallback(): void {
++    document.removeEventListener(BOOST_NAVIGATED, this.onPageChange);
+     this.offAuth?.();
+     this.offAuth = null;
+   }
+diff --git a/frontend/src/components/SearchBar.ts b/frontend/src/components/SearchBar.ts
+index 957e990..38c9115 100644
+--- a/frontend/src/components/SearchBar.ts
++++ b/frontend/src/components/SearchBar.ts
+@@ -1,6 +1,7 @@
+ import { search, searchEntries, buildSearchIndex, getTypeIcon, getSuggestions } from '@/modules/search';
+ import type { SearchResult } from '@/modules/search';
+ import { highlightMatch } from '@/modules/highlight';
++import { navigateTo } from '@/modules/boost';
+ import {
+   currentTripIdFromLocation,
+   pageKindFromPath,
+@@ -622,7 +623,7 @@ class SearchBar extends HTMLElement {
+ 
+   private handleResultClick(result: SearchResult): void {
+     // The URL is complete (page, trip, destination, day and activity parameters).
+-    window.location.href = result.url;
++    navigateTo(result.url);
+   }
+ 
+   private handleKeydown(e: KeyboardEvent): void {
+diff --git a/frontend/src/main.ts b/frontend/src/main.ts
+index 2758142..8687a16 100644
+--- a/frontend/src/main.ts
++++ b/frontend/src/main.ts
+@@ -25,6 +25,7 @@ import { initCountdown } from '@/modules/countdown';
+ import { initWidgets } from '@/modules/widgets';
+ import { centerNavOnActive } from '@/modules/nav';
+ import { observeOverviewMap } from '@/modules/overviewLazy';
++import { startBoost } from '@/modules/boost';
+ 
+ // ============================================
+ // Application Initialization
+@@ -36,17 +37,17 @@ import { observeOverviewMap } from '@/modules/overviewLazy';
+ // Leaflet-backed map code, loaded lazily so the landing hero never waits for it.
+ let mapModule: typeof import('@/modules/map') | null = null;
+ 
++/** What the page being shown owns; released by unmountPage before another page replaces it. */
++let disposers: Array<() => void> = [];
++/** Bumped on every mount and unmount, so a lazy import that settles late can tell its page is gone. */
++let mountGen = 0;
++
++/** Pages that may be swapped in place (see modules/boost.ts): the city pages of the itinerary. */
++const BOOSTED_PAGES: ReadonlySet<string> = new Set(Object.keys(ITINERARY));
++
+ function init(): void {
+   // Initialize theme first for smooth loading
+   initTheme();
+-  
+-  // Initialize countdown on index page
+-  initCountdown();
+-  
+-  // Center navigation on active item
+-  requestAnimationFrame(() => {
+-    setTimeout(centerNavOnActive, 100);
+-  });
+ 
+   // Register PWA Service Worker
+   registerServiceWorker();
+@@ -55,15 +56,50 @@ function init(): void {
+   // Leaflet is loaded on demand (see initializeMap): only retheme once it is there.
+   window.addEventListener('theme-changed', () => mapModule?.updateMapTheme());
+ 
+-  // Initialize map based on current page
+-  initializeMap();
+-  
++  void mountPage();
++
++  // Same-origin links between city pages swap the content instead of reloading the document, so the
++  // keycloak session check and the JS runtime are paid once. Pages outside the set stay normal loads.
++  if (isBoostedPage()) startBoost({ hooks: { mount: mountPage, unmount: unmountPage }, pages: BOOSTED_PAGES });
++
+   // Log initialization complete
+   if (import.meta.env.DEV) {
+     console.log('Japan Itinerary 2026 initialized');
+   }
+ }
+ 
++function isBoostedPage(): boolean {
++  const city = document.getElementById('map')?.dataset.city;
++  return !!city && BOOSTED_PAGES.has(city);
++}
++
++/** Everything that belongs to the page in the document right now. */
++function mountPage(): Promise<void> {
++  unmountPage();
++  disposers.push(initCountdown());
++
++  // Center navigation on active item
++  let centerTimer: ReturnType<typeof setTimeout> | undefined;
++  const frame = requestAnimationFrame(() => {
++    centerTimer = setTimeout(centerNavOnActive, 100);
++  });
++  disposers.push(() => {
++    cancelAnimationFrame(frame);
++    clearTimeout(centerTimer);
++  });
++
++  const map = initializeMap();
++  disposers.push(map.dispose);
++  return map.ready;
++}
++
++function unmountPage(): void {
++  mountGen++;
++  const pending = disposers;
++  disposers = [];
++  pending.forEach((dispose) => dispose());
++}
++
+ /**
+  * Register Service Worker for PWA functionality
+  */
+@@ -84,32 +120,55 @@ function registerServiceWorker(): void {
+   }
+ }
+ 
++interface MapHandle {
++  /** Tears the map and the widgets down. */
++  dispose: () => void;
++  /** Settles when the lazy map chunk has been loaded and the map built (or given up on). */
++  ready: Promise<void>;
++}
++
+ /**
+- * Initialize the appropriate map for the current page
++ * Initialize the appropriate map for the current page.
+  */
+-function initializeMap(): void {
++function initializeMap(): MapHandle {
++  const none: MapHandle = { dispose: () => {}, ready: Promise.resolve() };
+   const mapEl = document.getElementById('map');
+-  if (!mapEl) return;
++  if (!mapEl) return none;
+ 
+   const page = mapEl.dataset.city;
+-  
++  const gen = mountGen;
++  // The page may be replaced while a lazy chunk is still loading: then there is nothing to build.
++  const current = (): boolean => gen === mountGen && mapEl.isConnected;
++
+   if (page === 'overview') {
+     // Landing demo: below the fold, so it must not compete with the hero (LCP).
+     observeOverviewMap(mapEl, () => {
+-      void loadMapWithRetry(mapEl, () => import('@/modules/overviewMap'), (m) =>
+-        m.initOverviewMap(mapEl, document.getElementById('overview-cities')),
+-      );
++      if (!current()) return;
++      void loadMapWithRetry(mapEl, () => import('@/modules/overviewMap'), (m) => {
++        if (current()) m.initOverviewMap(mapEl, document.getElementById('overview-cities'));
++      });
+     });
+-    return;
++    return none;
+   }
+-  
++
+   if (page && page in ITINERARY) {
+-    initWidgets(page);
+-    void loadMapWithRetry(mapEl, () => import('@/modules/map'), (m) => {
++    const disposeWidgets = initWidgets(page);
++    let built = false;
++    const ready = loadMapWithRetry(mapEl, () => import('@/modules/map'), (m) => {
++      if (!current()) return;
+       mapModule = m;
+       m.initCityMap(page);
++      built = true;
+     });
++    return {
++      dispose: () => {
++        disposeWidgets();
++        if (built) mapModule?.destroyCityMap();
++      },
++      ready,
++    };
+   }
++  return none;
+ }
+ 
+ // ============================================
+diff --git a/frontend/src/modules/boost.ts b/frontend/src/modules/boost.ts
+new file mode 100644
+index 0000000..7a6dd69
+--- /dev/null
++++ b/frontend/src/modules/boost.ts
+@@ -0,0 +1,381 @@
++/**
++ * Boosted navigation ("SPA-lite") for the multi-page set.
++ *
++ * Every page is still its own HTML file with its own URL, and without JavaScript the links are plain
++ * links. With JavaScript, a click on an internal link to another page of the set fetches that page's
++ * HTML and swaps `<main id="main-content">` and the title in place. The JS runtime therefore survives
++ * the navigation: the keycloak-js instance, its in-memory token and the one-time session check
++ * (docs/design/SESSION-ARCHITECTURE-DECISION.md, "Checking your session") are paid once per full
++ * document load, not once per page.
++ *
++ * Rules (each one is a test in tests/boost.test.ts):
++ *  - Only pages that name a city of the itinerary are boosted, and only between pages that load the
++ *    same module scripts. Anything else (dashboard, trip, profile, the landing, auth callbacks,
++ *    other origins, other folders) is a normal navigation.
++ *  - Modified clicks, other mouse buttons, target other than _self, downloads, hash-only changes,
++ *    links to the page being shown and `data-no-boost` are left to the browser.
++ *  - Any failure (network, timeout, HTTP error, redirect out of the set, a page that does not look
++ *    like the current one, an exception while mounting) falls back to a normal navigation.
++ *  - The latest click wins: a slower earlier fetch is aborted and discarded.
++ *  - Per-page state is torn down (`hooks.unmount`) before the swap and rebuilt (`hooks.mount`) after.
++ *  - History: pushState on a click, popstate swaps back with the saved scroll position.
++ */
++
++export const BOOST_FETCH_TIMEOUT_MS = 8000;
++export const BOOST_MOUNT_WAIT_MS = 3000;
++export const MAIN_SELECTOR = 'main#main-content';
++export const BOOST_BEFORE_SWAP = 'boost:before-swap';
++export const BOOST_NAVIGATED = 'boost:navigated';
++
++export interface BoostHooks {
++  /**
++   * Build everything the shown page owns (map, widgets, timers). Runs once per page shown. It may
++   * return a promise for the parts that finish later (a lazy map chunk): the saved scroll position is
++   * restored when it settles, because the page only has its final height then.
++   */
++  mount(): void | Promise<void>;
++  /** Release it all. Runs before the page content is replaced, and before a fallback navigation. */
++  unmount(): void;
++}
++
++export interface BoostConfig {
++  hooks: BoostHooks;
++  /** Page names (file name without `.html`) that may be boosted. */
++  pages: ReadonlySet<string>;
++  fetchFn?: typeof fetch;
++  /** Full-document navigation, used as the fallback. */
++  navigate?: (url: string) => void;
++  /** Full reload, used when the URL changed under a page that cannot be swapped. */
++  reload?: () => void;
++  timeoutMs?: number;
++  /** Longest wait for the promise `mount` returns before the scroll position is restored anyway. */
++  mountWaitMs?: number;
++}
++
++/** Query or fragment parameters an OAuth/OIDC redirect lands with: never intercepted. */
++const AUTH_PARAMS = ['state', 'code', 'session_state', 'error', 'error_description', 'iss', 'access_token', 'id_token'];
++
++/** `kyoto.html` -> `kyoto`; a folder URL -> `index`. */
++export function pageName(pathname: string): string {
++  const last = pathname.split('/').pop() ?? '';
++  return last.replace(/\.html$/, '') || 'index';
++}
++
++function folderOf(pathname: string): string {
++  return pathname.slice(0, pathname.lastIndexOf('/') + 1);
++}
++
++export function isAuthCallbackUrl(url: URL): boolean {
++  const fragment = new URLSearchParams(url.hash.replace(/^#\/?/, ''));
++  if (AUTH_PARAMS.some((p) => fragment.has(p))) return true;
++  for (const key of url.searchParams.keys()) {
++    if (AUTH_PARAMS.includes(key) || key.startsWith('kc_')) return true;
++  }
++  return false;
++}
++
++/**
++ * The URL a click on `href` should be boosted to, or null when the browser must handle it.
++ * `base` is the page being shown.
++ */
++export function boostTarget(href: string, base: URL, pages: ReadonlySet<string>): URL | null {
++  let url: URL;
++  try {
++    url = new URL(href, base.href);
++  } catch {
++    return null;
++  }
++  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
++  if (url.origin !== base.origin) return null;
++  if (folderOf(url.pathname) !== folderOf(base.pathname)) return null;
++  if (!url.pathname.endsWith('.html') || !pages.has(pageName(url.pathname))) return null;
++  if (isAuthCallbackUrl(url)) return null;
++  // Same document (a hash jump) or the same page again: the browser's own behaviour is right.
++  if (url.pathname === base.pathname && url.search === base.search) return null;
++  return url;
++}
++
++/** Sorted, resolved `src` of every module script: two pages with the same value run the same code. */
++export function moduleScriptSignature(doc: Document, baseHref: string): string {
++  return Array.from(doc.querySelectorAll<HTMLScriptElement>('script[type="module"][src]'))
++    .map((s) => new URL(s.getAttribute('src') ?? '', baseHref).href)
++    .sort()
++    .join('\n');
++}
++
++function cityOf(doc: Document): string | null {
++  return doc.querySelector<HTMLElement>('#map')?.dataset['city'] ?? null;
++}
++
++/** Whether a fetched document is something this runtime can show by swapping `<main>`. */
++export function isSwappable(
++  doc: Document,
++  url: URL,
++  current: { signature: string },
++  pages: ReadonlySet<string>,
++): boolean {
++  if (!doc.querySelector(MAIN_SELECTOR)) return false;
++  const city = cityOf(doc);
++  if (!city || !pages.has(city)) return false;
++  return moduleScriptSignature(doc, url.href) === current.signature;
++}
++
++function anchorFromEvent(e: Event): HTMLAnchorElement | null {
++  // composedPath crosses the open shadow root of <travel-nav>, where the page links live.
++  for (const node of e.composedPath()) {
++    if (node instanceof HTMLAnchorElement) return node;
++    if (node === document) break;
++  }
++  return null;
++}
++
++function newId(): string {
++  return `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
++}
++
++interface Running {
++  stop(): void;
++  visit(url: string): Promise<boolean>;
++}
++
++let running: Running | null = null;
++let activePages: ReadonlySet<string> = new Set();
++
++/**
++ * Start boosting. Returns a stop function (listeners removed, scroll restoration put back).
++ * Calling it again replaces the previous instance.
++ */
++export function startBoost(config: BoostConfig): () => void {
++  running?.stop();
++
++  const { hooks, pages } = config;
++  const fetchFn = config.fetchFn ?? ((input, init) => fetch(input, init));
++  const navigate = config.navigate ?? ((u: string) => window.location.assign(u));
++  const reload = config.reload ?? (() => window.location.reload());
++  const timeoutMs = config.timeoutMs ?? BOOST_FETCH_TIMEOUT_MS;
++  const mountWaitMs = config.mountWaitMs ?? BOOST_MOUNT_WAIT_MS;
++
++  const signature = moduleScriptSignature(document, window.location.href);
++  /** Scroll position per history entry id, and per URL for entries whose state another script replaced. */
++  const scrolls = new Map<string, number>();
++  const scrollsByUrl = new Map<string, number>();
++  let seq = 0;
++  let controller: AbortController | null = null;
++  let boosted = false;
++  let shown = window.location.pathname + window.location.search;
++  let entryId = ensureEntryId();
++
++  function ensureEntryId(): string {
++    const state = (history.state ?? {}) as Record<string, unknown>;
++    const existing = state['boostId'];
++    if (typeof existing === 'string') return existing;
++    const id = newId();
++    try {
++      history.replaceState({ ...state, boostId: id }, '');
++    } catch { /* a sandboxed frame may refuse; scroll restore then degrades to the top */ }
++    return id;
++  }
++
++  const idOf = (state: unknown): string | null => {
++    const id = (state as { boostId?: unknown } | null)?.boostId;
++    return typeof id === 'string' ? id : null;
++  };
++
++  function useManualScroll(): void {
++    if (boosted || !('scrollRestoration' in history)) return;
++    boosted = true;
++    history.scrollRestoration = 'manual';
++  }
++  // Leaving the document for a normal navigation: hand scroll restoration back to the browser.
++  const onPageHide = (): void => {
++    if (boosted && 'scrollRestoration' in history) history.scrollRestoration = 'auto';
++  };
++  const onPageShow = (e: PageTransitionEvent): void => {
++    if (e.persisted && boosted && 'scrollRestoration' in history) history.scrollRestoration = 'manual';
++  };
++
++  function fallback(url: URL, mode: 'push' | 'pop'): void {
++    try { hooks.unmount(); } catch { /* the page is about to be discarded */ }
++    if (mode === 'pop') reload();
++    else navigate(url.href);
++  }
++
++  async function load(url: URL, token: number): Promise<{ doc: Document; finalUrl: URL } | null> {
++    controller?.abort();
++    const ctl = new AbortController();
++    controller = ctl;
++    const timer = setTimeout(() => ctl.abort(), timeoutMs);
++    try {
++      const res = await fetchFn(url.href, {
++        credentials: 'same-origin',
++        headers: { Accept: 'text/html' },
++        signal: ctl.signal,
++      });
++      if (token !== seq) return null;
++      if (!res.ok) throw new Error(`HTTP ${res.status}`);
++      if (!(res.headers.get('content-type') ?? '').includes('text/html')) throw new Error('not html');
++      // A redirect must land on another page of the set; anywhere else the browser should take over.
++      const landed = res.url ? new URL(res.url) : url;
++      const finalUrl = new URL(landed.href);
++      finalUrl.hash = url.hash;
++      if (landed.origin !== url.origin || isAuthCallbackUrl(landed)) throw new Error('redirected out of the set');
++      if (!pages.has(pageName(landed.pathname)) || folderOf(landed.pathname) !== folderOf(url.pathname)) {
++        throw new Error('redirected out of the set');
++      }
++      const text = await res.text();
++      if (token !== seq) return null;
++      const doc = new DOMParser().parseFromString(text, 'text/html');
++      if (!isSwappable(doc, landed, { signature }, pages)) throw new Error('page cannot be swapped');
++      return { doc, finalUrl };
++    } finally {
++      clearTimeout(timer);
++      if (controller === ctl) controller = null;
++    }
++  }
++
++  function swap(doc: Document): HTMLElement {
++    const next = document.importNode(doc.querySelector(MAIN_SELECTOR)!, true) as HTMLElement;
++    // Scripts of a fetched page never run: the runtime already has all the code it needs.
++    next.querySelectorAll('script').forEach((s) => s.remove());
++    const current = document.querySelector(MAIN_SELECTOR)!;
++    current.replaceWith(next);
++    if (doc.title) document.title = doc.title;
++    const description = doc.querySelector('meta[name="description"]')?.getAttribute('content');
++    const meta = document.querySelector('meta[name="description"]');
++    if (description !== null && description !== undefined && meta) meta.setAttribute('content', description);
++    return next;
++  }
++
++  function placeFocus(main: HTMLElement): void {
++    main.setAttribute('tabindex', '-1');
++    main.style.outline = 'none';
++    main.addEventListener('blur', () => { main.removeAttribute('tabindex'); main.style.outline = ''; }, { once: true });
++    main.focus({ preventScroll: true });
++  }
++
++  function restoreScroll(mode: 'push' | 'pop', url: URL): void {
++    if (mode === 'pop') {
++      window.scrollTo(0, scrolls.get(entryId) ?? scrollsByUrl.get(shown) ?? 0);
++      return;
++    }
++    const id = decodeURIComponent(url.hash.slice(1));
++    const target = id ? document.getElementById(id) : null;
++    if (target) target.scrollIntoView();
++    else window.scrollTo(0, 0);
++  }
++
++  async function visit(url: URL, mode: 'push' | 'pop', popId: string | null = null): Promise<boolean> {
++    const token = ++seq;
++    let loaded: { doc: Document; finalUrl: URL } | null;
++    try {
++      loaded = await load(url, token);
++    } catch {
++      if (token === seq) fallback(url, mode);
++      return false;
++    }
++    if (!loaded || token !== seq) return false;
++
++    const { doc, finalUrl } = loaded;
++    // Where the page being left is scrolled to, taken before anything changes (a swap clamps the scroll).
++    scrolls.set(entryId, window.scrollY);
++    scrollsByUrl.set(shown, window.scrollY);
++    try {
++      document.dispatchEvent(new CustomEvent(BOOST_BEFORE_SWAP));
++      hooks.unmount();
++      const main = swap(doc);
++      if (mode === 'push') {
++        entryId = newId();
++        history.pushState({ boostId: entryId }, '', finalUrl.href);
++      } else {
++        entryId = popId ?? newId();
++      }
++      shown = window.location.pathname + window.location.search;
++      useManualScroll();
++      const ready = Promise.resolve(hooks.mount()).catch(() => undefined);
++      if (mode === 'push' && !finalUrl.hash) window.scrollTo(0, 0);
++      placeFocus(main);
++      document.dispatchEvent(new CustomEvent(BOOST_NAVIGATED, { detail: { url: window.location.href } }));
++      // The page reaches its final height only once its lazy parts are in; restore the position then.
++      let wait: ReturnType<typeof setTimeout> | undefined;
++      await Promise.race([ready, new Promise<void>((resolve) => { wait = setTimeout(resolve, mountWaitMs); })]);
++      clearTimeout(wait);
++      if (token === seq) restoreScroll(mode, finalUrl);
++      return true;
++    } catch {
++      fallback(finalUrl, mode);
++      return false;
++    }
++  }
++
++  const onClick = (e: MouseEvent): void => {
++    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
++    const a = anchorFromEvent(e);
++    if (!a) return;
++    if (a.target && a.target !== '_self') return;
++    if (a.hasAttribute('download') || a.hasAttribute('data-no-boost')) return;
++    if (/\bexternal\b/.test(a.getAttribute('rel') ?? '')) return;
++    const href = a.getAttribute('href');
++    if (!href) return;
++    const url = boostTarget(href, new URL(window.location.href), pages);
++    if (!url) return;
++    e.preventDefault();
++    void visit(url, 'push');
++  };
++
++  const onPopState = (e: PopStateEvent): void => {
++    const here = window.location.pathname + window.location.search;
++    // A hash change inside the shown page, or an entry already shown: nothing to swap.
++    if (here === shown) {
++      const id = idOf(e.state);
++      if (id) entryId = id;
++      return;
++    }
++    const url = new URL(window.location.href);
++    const swappable = pages.has(pageName(url.pathname)) && !isAuthCallbackUrl(url);
++    const id = idOf(e.state);
++    if (!swappable) {
++      reload();
++      return;
++    }
++    void visit(url, 'pop', id);
++  };
++
++  window.addEventListener('pagehide', onPageHide);
++  window.addEventListener('pageshow', onPageShow);
++  window.addEventListener('popstate', onPopState);
++  document.addEventListener('click', onClick);
++
++  activePages = pages;
++  const instance: Running = {
++    stop() {
++      seq++;
++      controller?.abort();
++      window.removeEventListener('pagehide', onPageHide);
++      window.removeEventListener('pageshow', onPageShow);
++      window.removeEventListener('popstate', onPopState);
++      document.removeEventListener('click', onClick);
++      if (boosted && 'scrollRestoration' in history) history.scrollRestoration = 'auto';
++      if (running === instance) running = null;
++    },
++    visit: (u) => visit(new URL(u, window.location.href), 'push'),
++  };
++  running = instance;
++  return () => instance.stop();
++}
++
++/**
++ * Go to `href` the way a click would: boosted when the page allows it, otherwise a normal
++ * navigation. For code that navigates from script (search results).
++ */
++export function navigateTo(href: string): void {
++  const url = running ? boostTarget(href, new URL(window.location.href), activePages) : null;
++  if (running && url) void running.visit(url.href);
++  else window.location.href = href;
++}
++
++/** Test-only: forget the running instance without touching the DOM. */
++export function __resetBoostForTests(): void {
++  running?.stop();
++  running = null;
++  activePages = new Set();
++}
+diff --git a/frontend/tests/boost-lifecycle.test.ts b/frontend/tests/boost-lifecycle.test.ts
+new file mode 100644
+index 0000000..f36aabb
+--- /dev/null
++++ b/frontend/tests/boost-lifecycle.test.ts
+@@ -0,0 +1,180 @@
++// main.ts + boost.ts together: what is torn down and rebuilt when a city page is swapped for another,
++// and that nothing a page owns outlives it.
++import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
++
++const SCRIPT = '/PruebaMapJapan/assets/main-abc.js';
++
++const page = (city: string): string =>
++  `<!doctype html><html><head><title>${city}</title></head><body><main id="main-content"><div class="page-card"><h1>${city}</h1><div id="map" data-city="${city}"></div></div></main><script type="module" src="${SCRIPT}"></script></body></html>`;
++
++const htmlResponse = (html: string): Response =>
++  new Response(html, { status: 200, headers: { 'content-type': 'text/html' } });
++
++/** Each test loads its own copy of the modules; their document/window listeners must not leak into the next test. */
++const resets: Array<() => void> = [];
++async function trackBoost(): Promise<void> {
++  const boost = await import('@/modules/boost');
++  resets.push(boost.__resetBoostForTests);
++}
++
++interface Probes {
++  initCityMap: ReturnType<typeof vi.fn>;
++  destroyCityMap: ReturnType<typeof vi.fn>;
++  updateMapTheme: ReturnType<typeof vi.fn>;
++  disposeWidgets: ReturnType<typeof vi.fn>;
++  initWidgets: ReturnType<typeof vi.fn>;
++  stopCountdown: ReturnType<typeof vi.fn>;
++  initCountdown: ReturnType<typeof vi.fn>;
++  initTheme: ReturnType<typeof vi.fn>;
++}
++
++async function boot(city: string, fetchFn: typeof fetch, mapImport?: Promise<void>): Promise<Probes> {
++  vi.resetModules();
++  history.replaceState(null, '', `/PruebaMapJapan/${city}.html`);
++  document.head.innerHTML = `<title>${city}</title>`;
++  document.body.innerHTML = `<main id="main-content"><div class="page-card"><h1>${city}</h1><div id="map" data-city="${city}"></div></div><a id="go" href="osaka.html">Osaka</a></main><script type="module" src="${SCRIPT}"></script>`;
++  vi.stubGlobal('fetch', fetchFn);
++
++  const probes: Probes = {
++    initCityMap: vi.fn(),
++    destroyCityMap: vi.fn(),
++    updateMapTheme: vi.fn(),
++    disposeWidgets: vi.fn(),
++    initWidgets: vi.fn(),
++    stopCountdown: vi.fn(),
++    initCountdown: vi.fn(),
++    initTheme: vi.fn(),
++  };
++  probes.initWidgets.mockImplementation(() => probes.disposeWidgets);
++  probes.initCountdown.mockImplementation(() => probes.stopCountdown);
++
++  vi.doMock('@/modules/map', () => ({
++    initCityMap: probes.initCityMap, destroyCityMap: probes.destroyCityMap, updateMapTheme: probes.updateMapTheme,
++  }));
++  if (mapImport) {
++    // The lazy map chunk is "still loading" until the test releases it.
++    vi.doMock('@/modules/mapLoadError', () => ({
++      loadMapWithRetry: async (_host: HTMLElement, load: () => Promise<unknown>, ready: (m: unknown) => void) => {
++        const loaded = load();
++        await mapImport;
++        ready(await loaded);
++      },
++    }));
++  } else {
++    vi.doUnmock('@/modules/mapLoadError');
++  }
++  vi.doMock('@/modules/widgets', () => ({ initWidgets: probes.initWidgets }));
++  vi.doMock('@/modules/countdown', () => ({ initCountdown: probes.initCountdown }));
++  vi.doMock('@/modules/theme', () => ({ initTheme: probes.initTheme }));
++  vi.doMock('@/components/Navbar', () => ({}));
++  vi.doMock('@/components/SearchBar', () => ({}));
++
++  await import('@/main');
++  await trackBoost();
++  return probes;
++}
++
++describe('page lifecycle under boosted navigation', () => {
++  beforeEach(() => {
++    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
++  });
++  afterEach(() => {
++    resets.splice(0).forEach((r) => r());
++    vi.doUnmock('@/modules/map');
++    vi.doUnmock('@/modules/mapLoadError');
++    vi.unstubAllGlobals();
++  });
++
++  it('builds the map and widgets once, then tears them down and rebuilds for the next city', async () => {
++    const fetchFn = vi.fn(async () => htmlResponse(page('osaka'))) as unknown as typeof fetch;
++    const p = await boot('kyoto', fetchFn);
++    await vi.waitFor(() => expect(p.initCityMap).toHaveBeenCalledWith('kyoto'));
++    expect(p.initTheme).toHaveBeenCalledTimes(1);
++    expect(p.initCountdown).toHaveBeenCalledTimes(1);
++    expect(p.initWidgets).toHaveBeenCalledWith('kyoto');
++
++    (document.getElementById('go') as HTMLAnchorElement).dispatchEvent(
++      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
++    );
++    await vi.waitFor(() => expect(p.initCityMap).toHaveBeenCalledWith('osaka'));
++
++    expect(p.destroyCityMap).toHaveBeenCalledTimes(1);
++    expect(p.disposeWidgets).toHaveBeenCalledTimes(1);
++    expect(p.stopCountdown).toHaveBeenCalledTimes(1);
++    expect(p.initCityMap).toHaveBeenCalledTimes(2);
++    expect(p.initWidgets).toHaveBeenLastCalledWith('osaka');
++    // Once-per-document setup is not repeated.
++    expect(p.initTheme).toHaveBeenCalledTimes(1);
++    expect(fetchFn).toHaveBeenCalledTimes(1);
++    expect(window.location.pathname).toBe('/PruebaMapJapan/osaka.html');
++  });
++
++  it('the theme-changed listener is registered once, however many pages are shown', async () => {
++    const fetchFn = vi.fn(async () => htmlResponse(page('osaka'))) as unknown as typeof fetch;
++    const p = await boot('kyoto', fetchFn);
++    await vi.waitFor(() => expect(p.initCityMap).toHaveBeenCalled());
++    (document.getElementById('go') as HTMLAnchorElement).dispatchEvent(
++      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
++    );
++    await vi.waitFor(() => expect(p.initCityMap).toHaveBeenCalledTimes(2));
++    window.dispatchEvent(new CustomEvent('theme-changed'));
++    expect(p.updateMapTheme).toHaveBeenCalledTimes(1);
++  });
++
++  it('a map chunk that settles after the page was replaced does not build a map on the new page', async () => {
++    let releaseChunk!: () => void;
++    const chunk = new Promise<void>((r) => { releaseChunk = r; });
++    const fetchFn = vi.fn(async () => htmlResponse(page('osaka'))) as unknown as typeof fetch;
++    const p = await boot('kyoto', fetchFn, chunk);
++
++    (document.getElementById('go') as HTMLAnchorElement).dispatchEvent(
++      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
++    );
++    await vi.waitFor(() => expect(p.initWidgets).toHaveBeenCalledWith('osaka'));
++    expect(p.initCityMap).not.toHaveBeenCalled();
++
++    releaseChunk();
++    // Only the current page (osaka) may build; the stale kyoto callback must stay silent.
++    await vi.waitFor(() => expect(p.initCityMap).toHaveBeenCalledWith('osaka'));
++    expect(p.initCityMap).not.toHaveBeenCalledWith('kyoto');
++    expect(p.initCityMap).toHaveBeenCalledTimes(1);
++  });
++
++  it('a failed swap leaves the page as it was and does not rebuild it', async () => {
++    const fetchFn = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
++    const p = await boot('kyoto', fetchFn);
++    await vi.waitFor(() => expect(p.initCityMap).toHaveBeenCalledTimes(1));
++    const assign = vi.fn();
++    const original = window.location;
++    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, assign, href: original.href, pathname: original.pathname, search: original.search, hash: original.hash, origin: original.origin } });
++    try {
++      (document.getElementById('go') as HTMLAnchorElement).dispatchEvent(
++        new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
++      );
++      await vi.waitFor(() => expect(assign).toHaveBeenCalled());
++    } finally {
++      Object.defineProperty(window, 'location', { configurable: true, value: original });
++    }
++    expect(document.querySelector('h1')!.textContent).toBe('kyoto');
++    expect(p.initCityMap).toHaveBeenCalledTimes(1);
++  });
++
++  it('does not boost from a page that is not a city page (landing keeps normal navigation)', async () => {
++    const fetchFn = vi.fn(async () => htmlResponse(page('osaka'))) as unknown as typeof fetch;
++    vi.resetModules();
++    history.replaceState(null, '', '/PruebaMapJapan/index.html');
++    document.body.innerHTML = '<main id="main-content"><div id="map" data-city="overview"></div><a id="go" href="osaka.html">Osaka</a></main>';
++    vi.stubGlobal('fetch', fetchFn);
++    vi.doMock('@/components/Navbar', () => ({}));
++    vi.doMock('@/components/SearchBar', () => ({}));
++    vi.doMock('@/modules/overviewLazy', () => ({ observeOverviewMap: vi.fn() }));
++    await import('@/main');
++    await trackBoost();
++    let taken = true;
++    const last = (e: Event): void => { taken = e.defaultPrevented; e.preventDefault(); };
++    window.addEventListener('click', last, { once: true });
++    document.getElementById('go')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
++    expect(taken).toBe(false);
++    expect(fetchFn).not.toHaveBeenCalled();
++  });
++});
+diff --git a/frontend/tests/boost.test.ts b/frontend/tests/boost.test.ts
+new file mode 100644
+index 0000000..ad76ef5
+--- /dev/null
++++ b/frontend/tests/boost.test.ts
+@@ -0,0 +1,720 @@
++// Boosted navigation (modules/boost.ts): link classification, fetch/swap/fallback and history.
++import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
++import {
++  BOOST_BEFORE_SWAP,
++  BOOST_NAVIGATED,
++  __resetBoostForTests,
++  boostTarget,
++  isAuthCallbackUrl,
++  isSwappable,
++  moduleScriptSignature,
++  navigateTo,
++  pageName,
++  startBoost,
++} from '@/modules/boost';
++
++const PAGES = new Set(['kyoto', 'tokyo', 'osaka']);
++const BASE = new URL('https://example.test/PruebaMapJapan/kyoto.html');
++const SCRIPT = '/PruebaMapJapan/assets/main-abc.js';
++
++function pageHtml(city: string, opts: { scripts?: string[]; title?: string; body?: string; noMain?: boolean } = {}): string {
++  const scripts = (opts.scripts ?? [SCRIPT]).map((s) => `<script type="module" src="${s}"></script>`).join('');
++  const main = opts.noMain
++    ? '<div>no main</div>'
++    : `<main id="main-content"><h1>${city}</h1><div id="map" data-city="${city}"></div>${opts.body ?? ''}<script>window.__ran = 1</script></main>`;
++  return `<!doctype html><html><head><title>${opts.title ?? `${city} title`}</title><meta name="description" content="${city} description"></head><body>${main}${scripts}</body></html>`;
++}
++
++const htmlResponse = (html: string, init: ResponseInit = {}): Response =>
++  new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, ...init });
++
++function withUrl(res: Response, url: string): Response {
++  Object.defineProperty(res, 'url', { value: url });
++  return res;
++}
++
++function mountShell(city = 'kyoto'): void {
++  history.replaceState(null, '', `/PruebaMapJapan/${city}.html`);
++  document.head.innerHTML = `<title>${city} title</title><meta name="description" content="${city} description">`;
++  document.body.innerHTML = `<a id="skip" href="#main-content">Skip</a>
++    <travel-nav-stub></travel-nav-stub>
++    <main id="main-content"><h1>${city}</h1><div id="map" data-city="${city}"></div>
++      <a id="to-tokyo" href="tokyo.html">Tokyo</a></main>
++    <script type="module" src="${SCRIPT}"></script>`;
++}
++
++const click = (el: Element, init: MouseEventInit = {}): MouseEvent => {
++  const ev = new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, button: 0, ...init });
++  el.dispatchEvent(ev);
++  return ev;
++};
++
++/** Dispatch a click and report whether boosting took it. The default action is cancelled afterwards (jsdom cannot navigate). */
++function clickTaken(el: Element, init: MouseEventInit = {}): boolean {
++  let taken = false;
++  const last = (e: Event): void => { taken = e.defaultPrevented; e.preventDefault(); };
++  window.addEventListener('click', last, { once: true });
++  click(el, init);
++  window.removeEventListener('click', last);
++  return taken;
++}
++
++describe('pageName', () => {
++  it.each([
++    ['/PruebaMapJapan/kyoto.html', 'kyoto'],
++    ['/PruebaMapJapan/', 'index'],
++    ['/', 'index'],
++    ['/PruebaMapJapan/trip-edit.html', 'trip-edit'],
++    ['/a/b/tokyo2.html', 'tokyo2'],
++  ])('%s -> %s', (path, name) => expect(pageName(path)).toBe(name));
++});
++
++describe('isAuthCallbackUrl', () => {
++  it.each([
++    'https://x.test/p/a.html#state=1&code=2',
++    'https://x.test/p/a.html#code=abc',
++    'https://x.test/p/a.html#session_state=1',
++    'https://x.test/p/a.html#error=login_required',
++    'https://x.test/p/a.html#/state=1',
++    'https://x.test/p/a.html?code=1&state=2',
++    'https://x.test/p/a.html?error=access_denied',
++    'https://x.test/p/a.html?iss=https%3A%2F%2Fkc',
++    'https://x.test/p/a.html?kc_action=UPDATE_PASSWORD',
++    'https://x.test/p/a.html#access_token=abc',
++  ])('flags %s', (u) => expect(isAuthCallbackUrl(new URL(u))).toBe(true));
++
++  it.each([
++    'https://x.test/p/a.html',
++    'https://x.test/p/a.html#main-content',
++    'https://x.test/p/a.html?day=1&activity=Fushimi',
++    'https://x.test/p/a.html#day-2',
++  ])('does not flag %s', (u) => expect(isAuthCallbackUrl(new URL(u))).toBe(false));
++});
++
++describe('boostTarget', () => {
++  const t = (href: string, base: URL = BASE) => boostTarget(href, base, PAGES)?.href ?? null;
++
++  it('accepts relative, absolute-path and absolute same-origin links to a page of the set', () => {
++    expect(t('tokyo.html')).toBe('https://example.test/PruebaMapJapan/tokyo.html');
++    expect(t('./osaka.html?day=2')).toBe('https://example.test/PruebaMapJapan/osaka.html?day=2');
++    expect(t('/PruebaMapJapan/tokyo.html')).toBe('https://example.test/PruebaMapJapan/tokyo.html');
++    expect(t('https://example.test/PruebaMapJapan/tokyo.html#day-1')).toBe('https://example.test/PruebaMapJapan/tokyo.html#day-1');
++  });
++
++  it('keeps deep-link parameters', () => {
++    expect(t('tokyo.html?day=2026-03-01&activity=Senso-ji&activityId=a1')).toContain('?day=2026-03-01&activity=Senso-ji&activityId=a1');
++  });
++
++  it.each([
++    ['cross-origin', 'https://other.test/PruebaMapJapan/tokyo.html'],
++    ['other scheme', 'mailto:me@example.test'],
++    ['javascript:', 'javascript:void(0)'],
++    ['tel:', 'tel:+8100'],
++    ['data:', 'data:text/html,hi'],
++    ['page outside the set', 'dashboard.html'],
++    ['landing', 'index.html'],
++    ['folder URL', './'],
++    ['not an html file', 'manifest.json'],
++    ['another folder', '/other/tokyo.html'],
++    ['parent folder', '../tokyo.html'],
++    ['a page name without extension', 'tokyo'],
++    ['auth callback in the hash', 'tokyo.html#state=a&code=b'],
++    ['auth callback in the query', 'tokyo.html?code=a&state=b'],
++    ['same page', 'kyoto.html'],
++    ['same page, hash only', 'kyoto.html#legend'],
++    ['hash only', '#main-content'],
++    ['empty href', ''],
++    ['protocol-relative to another host', '//other.test/PruebaMapJapan/tokyo.html'],
++    ['malformed', 'http://'],
++  ])('rejects %s', (_label, href) => expect(t(href)).toBeNull());
++
++  it('is not fooled by a lookalike name', () => {
++    expect(t('tokyo.html.evil')).toBeNull();
++    expect(t('xtokyo.html')).toBeNull();
++    expect(t('tokyo2.html')).toBeNull(); // tokyo2 is not in this test's set
++  });
++
++  it('treats the same page with another query as a different page', () => {
++    expect(t('kyoto.html?day=2')).toBe('https://example.test/PruebaMapJapan/kyoto.html?day=2');
++  });
++
++  it('is not case-folded: the file names are lower case', () => {
++    expect(t('Tokyo.html')).toBeNull();
++  });
++});
++
++describe('moduleScriptSignature and isSwappable', () => {
++  const parse = (h: string): Document => new DOMParser().parseFromString(h, 'text/html');
++  const url = new URL('https://example.test/PruebaMapJapan/tokyo.html');
++  const sig = moduleScriptSignature(parse(pageHtml('kyoto')), BASE.href);
++
++  it('resolves relative script URLs against the page and ignores order', () => {
++    const a = parse('<script type="module" src="a.js"></script><script type="module" src="b.js"></script>');
++    const b = parse('<script type="module" src="b.js"></script><script type="module" src="a.js"></script>');
++    expect(moduleScriptSignature(a, BASE.href)).toBe(moduleScriptSignature(b, BASE.href));
++  });
++
++  it('ignores inline and classic scripts', () => {
++    const d = parse('<script>1</script><script src="x.js"></script><script type="module" src="a.js"></script>');
++    expect(moduleScriptSignature(d, BASE.href)).toBe('https://example.test/PruebaMapJapan/a.js');
++  });
++
++  it('accepts a city page with the same scripts', () => {
++    expect(isSwappable(parse(pageHtml('tokyo')), url, { signature: sig }, PAGES)).toBe(true);
++  });
++
++  it('refuses a different set of scripts (another deploy, or a page with its own entry)', () => {
++    expect(isSwappable(parse(pageHtml('tokyo', { scripts: [SCRIPT, '/PruebaMapJapan/assets/landing.js'] })), url, { signature: sig }, PAGES)).toBe(false);
++    expect(isSwappable(parse(pageHtml('tokyo', { scripts: ['/PruebaMapJapan/assets/main-NEW.js'] })), url, { signature: sig }, PAGES)).toBe(false);
++  });
++
++  it('refuses a page without main, without a map, with the overview map or an unknown city', () => {
++    expect(isSwappable(parse(pageHtml('tokyo', { noMain: true })), url, { signature: sig }, PAGES)).toBe(false);
++    expect(isSwappable(parse(pageHtml('overview')), url, { signature: sig }, PAGES)).toBe(false);
++    expect(isSwappable(parse(pageHtml('atlantis')), url, { signature: sig }, PAGES)).toBe(false);
++    expect(isSwappable(parse(`<main id="main-content"></main><script type="module" src="${SCRIPT}"></script>`), url, { signature: sig }, PAGES)).toBe(false);
++  });
++});
++
++describe('startBoost', () => {
++  let fetchFn: ReturnType<typeof vi.fn>;
++  let navigate: ReturnType<typeof vi.fn>;
++  let reload: ReturnType<typeof vi.fn>;
++  let calls: string[];
++  let mount: ReturnType<typeof vi.fn>;
++  let unmount: ReturnType<typeof vi.fn>;
++  let scrollTo: ReturnType<typeof vi.fn>;
++  let stop: () => void;
++
++  const start = (extra: Partial<Parameters<typeof startBoost>[0]> = {}): void => {
++    stop = startBoost({
++      hooks: { mount: mount as () => void, unmount: unmount as () => void },
++      pages: PAGES,
++      fetchFn: fetchFn as unknown as typeof fetch,
++      navigate: navigate as unknown as (u: string) => void,
++      reload: reload as unknown as () => void,
++      ...extra,
++    });
++  };
++  const settled = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
++
++  beforeEach(() => {
++    mountShell('kyoto');
++    calls = [];
++    fetchFn = vi.fn(async (url: string) => htmlResponse(pageHtml(new URL(url).pathname.split('/').pop()!.replace('.html', ''))));
++    navigate = vi.fn();
++    reload = vi.fn();
++    mount = vi.fn(() => calls.push('mount'));
++    unmount = vi.fn(() => calls.push('unmount'));
++    scrollTo = vi.fn();
++    window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
++    window.HTMLElement.prototype.scrollIntoView = vi.fn();
++  });
++
++  afterEach(() => {
++    stop?.();
++    __resetBoostForTests();
++    vi.useRealTimers();
++  });
++
++  it('swaps main and title, pushes the URL, and tears down before building', async () => {
++    start();
++    document.addEventListener(BOOST_BEFORE_SWAP, () => calls.push('before-swap'));
++    document.addEventListener(BOOST_NAVIGATED, () => calls.push('navigated'));
++    const ev = click(document.getElementById('to-tokyo')!);
++    expect(ev.defaultPrevented).toBe(true);
++    await vi.waitFor(() => expect(document.querySelector('h1')!.textContent).toBe('tokyo'));
++    expect(fetchFn).toHaveBeenCalledTimes(1);
++    expect(fetchFn.mock.calls[0]![0]).toBe('http://localhost:3000/PruebaMapJapan/tokyo.html');
++    expect(fetchFn.mock.calls[0]![1]).toMatchObject({ credentials: 'same-origin' });
++    expect(window.location.pathname).toBe('/PruebaMapJapan/tokyo.html');
++    expect(document.title).toBe('tokyo title');
++    expect(document.querySelector('meta[name="description"]')!.getAttribute('content')).toBe('tokyo description');
++    expect(document.querySelector('#map')!.getAttribute('data-city')).toBe('tokyo');
++    expect(calls).toEqual(['before-swap', 'unmount', 'mount', 'navigated']);
++    expect(navigate).not.toHaveBeenCalled();
++    expect(reload).not.toHaveBeenCalled();
++  });
++
++  it('never runs scripts of the fetched page and keeps the persistent shell nodes', async () => {
++    const shell = document.querySelector('travel-nav-stub');
++    (window as unknown as { __ran?: number }).__ran = 0;
++    start();
++    click(document.getElementById('to-tokyo')!);
++    await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++    expect(document.querySelectorAll('main script')).toHaveLength(0);
++    expect((window as unknown as { __ran?: number }).__ran).toBe(0);
++    expect(document.querySelector('travel-nav-stub')).toBe(shell);
++    expect(document.querySelectorAll('main#main-content')).toHaveLength(1);
++  });
++
++  it('scrolls to the fragment when the link has one', async () => {
++    start();
++    document.body.insertAdjacentHTML('beforeend', '<a id="frag" href="tokyo.html#day-2">x</a>');
++    fetchFn.mockImplementation(async () => htmlResponse(pageHtml('tokyo', { body: '<div id="day-2">d2</div>' })));
++    click(document.getElementById('frag')!);
++    await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++    expect(window.HTMLElement.prototype.scrollIntoView).toHaveBeenCalled();
++    expect(window.location.hash).toBe('#day-2');
++  });
++
++  it('scrolls to the top on a new page', async () => {
++    start();
++    click(document.getElementById('to-tokyo')!);
++    await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++    expect(scrollTo).toHaveBeenCalledWith(0, 0);
++  });
++
++  it('moves focus to the new main so keyboard and screen-reader users land on the content', async () => {
++    start();
++    click(document.getElementById('to-tokyo')!);
++    await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++    expect(document.activeElement).toBe(document.querySelector('main#main-content'));
++  });
++
++  it('follows links that live in an open shadow root (the navbar)', async () => {
++    const host = document.querySelector('travel-nav-stub')!;
++    const root = host.attachShadow({ mode: 'open' });
++    root.innerHTML = '<a id="shadow-link" href="osaka.html">Osaka</a>';
++    start();
++    const ev = click(root.getElementById('shadow-link')!);
++    expect(ev.defaultPrevented).toBe(true);
++    await vi.waitFor(() => expect(document.querySelector('h1')!.textContent).toBe('osaka'));
++  });
++
++  it('follows a click on an element inside the link', async () => {
++    document.getElementById('to-tokyo')!.innerHTML = '<span id="inner">Tokyo</span>';
++    start();
++    const ev = click(document.getElementById('inner')!);
++    expect(ev.defaultPrevented).toBe(true);
++    await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++  });
++
++  describe('clicks it must leave to the browser', () => {
++    const cases: Array<[string, (a: HTMLAnchorElement) => void, MouseEventInit?]> = [
++      ['ctrl', () => {}, { ctrlKey: true }],
++      ['meta', () => {}, { metaKey: true }],
++      ['shift', () => {}, { shiftKey: true }],
++      ['alt', () => {}, { altKey: true }],
++      ['middle button', () => {}, { button: 1 }],
++      ['right button', () => {}, { button: 2 }],
++      ['target=_blank', (a) => a.setAttribute('target', '_blank')],
++      ['target=_top', (a) => a.setAttribute('target', '_top')],
++      ['download', (a) => a.setAttribute('download', '')],
++      ['data-no-boost', (a) => a.setAttribute('data-no-boost', '')],
++      ['rel=external', (a) => a.setAttribute('rel', 'noopener external')],
++      ['no href', (a) => a.removeAttribute('href')],
++      ['cross-origin', (a) => a.setAttribute('href', 'https://other.test/PruebaMapJapan/tokyo.html')],
++      ['page outside the set', (a) => a.setAttribute('href', 'dashboard.html')],
++      ['hash only', (a) => a.setAttribute('href', '#legend')],
++      ['auth callback', (a) => a.setAttribute('href', 'tokyo.html#state=a&code=b')],
++    ];
++    it.each(cases)('%s', async (_label, tweak, init) => {
++      start();
++      const a = document.getElementById('to-tokyo') as HTMLAnchorElement;
++      tweak(a);
++      const taken = clickTaken(a, init);
++      await settled();
++      expect(taken).toBe(false);
++      expect(fetchFn).not.toHaveBeenCalled();
++      expect(mount).not.toHaveBeenCalled();
++    });
++
++    it('a click another handler already cancelled', async () => {
++      start();
++      const a = document.getElementById('to-tokyo')!;
++      a.addEventListener('click', (e) => e.preventDefault());
++      clickTaken(a);
++      await settled();
++      expect(fetchFn).not.toHaveBeenCalled();
++    });
++
++    it('a click that is not on a link', async () => {
++      start();
++      clickTaken(document.querySelector('h1')!);
++      await settled();
++      expect(fetchFn).not.toHaveBeenCalled();
++    });
++  });
++
++  describe('failures fall back to a normal navigation', () => {
++    const expectFallback = async (): Promise<void> => {
++      await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('http://localhost:3000/PruebaMapJapan/tokyo.html'));
++      expect(mount).not.toHaveBeenCalled();
++      expect(window.location.pathname).toBe('/PruebaMapJapan/kyoto.html');
++      expect(document.querySelector('h1')!.textContent).toBe('kyoto');
++    };
++
++    it('network error', async () => {
++      fetchFn.mockRejectedValue(new TypeError('Failed to fetch'));
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await expectFallback();
++    });
++
++    it.each([404, 500, 503])('HTTP %i', async (status) => {
++      fetchFn.mockResolvedValue(htmlResponse('x', { status }));
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await expectFallback();
++    });
++
++    it('a response that is not HTML', async () => {
++      fetchFn.mockResolvedValue(new Response('{}', { headers: { 'content-type': 'application/json' } }));
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await expectFallback();
++    });
++
++    it('a body that fails while reading', async () => {
++      const res = htmlResponse('x');
++      vi.spyOn(res, 'text').mockRejectedValue(new Error('stream died'));
++      fetchFn.mockResolvedValue(res);
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await expectFallback();
++    });
++
++    it('a page that does not run the same scripts (a new deploy, a page with its own entry)', async () => {
++      fetchFn.mockResolvedValue(htmlResponse(pageHtml('tokyo', { scripts: ['/PruebaMapJapan/assets/main-NEWDEPLOY.js'] })));
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await expectFallback();
++    });
++
++    it('a page without main (for example a cached offline page)', async () => {
++      fetchFn.mockResolvedValue(htmlResponse(pageHtml('tokyo', { noMain: true })));
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await expectFallback();
++    });
++
++    it.each([
++      ['another origin', 'https://login.example.org/PruebaMapJapan/tokyo.html'],
++      ['a page outside the set', 'http://localhost:3000/PruebaMapJapan/dashboard.html'],
++      ['an auth callback', 'http://localhost:3000/PruebaMapJapan/tokyo.html?code=1&state=2'],
++      ['another folder', 'http://localhost:3000/other/tokyo.html'],
++    ])('a redirect to %s', async (_l, to) => {
++      fetchFn.mockResolvedValue(withUrl(htmlResponse(pageHtml('tokyo')), to));
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await expectFallback();
++    });
++
++    it('the time budget running out', async () => {
++      fetchFn.mockImplementation((_u: string, init: RequestInit) => new Promise((_res, rej) => {
++        init.signal!.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')));
++      }));
++      start({ timeoutMs: 20 });
++      click(document.getElementById('to-tokyo')!);
++      await expectFallback();
++    });
++
++    it('an exception while building the new page: the new page is loaded for real', async () => {
++      mount.mockImplementation(() => { throw new Error('boom'); });
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
++      expect(navigate.mock.calls[0]![0]).toContain('/tokyo.html');
++    });
++
++    it('an exception while tearing down the old page', async () => {
++      unmount.mockImplementation(() => { throw new Error('boom'); });
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await vi.waitFor(() => expect(navigate).toHaveBeenCalled());
++      expect(document.querySelector('h1')!.textContent).toBe('kyoto');
++    });
++  });
++
++  it('a redirect inside the set pushes the URL it landed on', async () => {
++    fetchFn.mockResolvedValue(withUrl(htmlResponse(pageHtml('osaka')), 'http://localhost:3000/PruebaMapJapan/osaka.html'));
++    start();
++    click(document.getElementById('to-tokyo')!);
++    await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++    expect(window.location.pathname).toBe('/PruebaMapJapan/osaka.html');
++  });
++
++  it('the latest click wins; a slower earlier answer is discarded', async () => {
++    let releaseFirst!: (r: Response) => void;
++    fetchFn
++      .mockImplementationOnce(() => new Promise<Response>((res) => { releaseFirst = res; }))
++      .mockImplementationOnce(async () => htmlResponse(pageHtml('osaka')));
++    start();
++    document.body.insertAdjacentHTML('beforeend', '<a id="to-osaka" href="osaka.html">o</a>');
++    click(document.getElementById('to-tokyo')!);
++    click(document.getElementById('to-osaka')!);
++    await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
++    releaseFirst(htmlResponse(pageHtml('tokyo')));
++    await settled();
++    expect(mount).toHaveBeenCalledTimes(1);
++    expect(document.querySelector('h1')!.textContent).toBe('osaka');
++    expect(window.location.pathname).toBe('/PruebaMapJapan/osaka.html');
++    expect(navigate).not.toHaveBeenCalled();
++  });
++
++  it('a superseded fetch that fails does not trigger a fallback', async () => {
++    let failFirst!: (e: Error) => void;
++    fetchFn
++      .mockImplementationOnce(() => new Promise<Response>((_r, rej) => { failFirst = rej; }))
++      .mockImplementationOnce(async () => htmlResponse(pageHtml('osaka')));
++    start();
++    document.body.insertAdjacentHTML('beforeend', '<a id="to-osaka" href="osaka.html">o</a>');
++    click(document.getElementById('to-tokyo')!);
++    click(document.getElementById('to-osaka')!);
++    await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
++    failFirst(new Error('late'));
++    await settled();
++    expect(navigate).not.toHaveBeenCalled();
++  });
++
++  describe('back and forward', () => {
++    const pop = (state: unknown): void => {
++      window.dispatchEvent(new PopStateEvent('popstate', { state }));
++    };
++
++    it('swaps the page back for the URL the browser went to, and restores the saved scroll', async () => {
++      start();
++      Object.defineProperty(window, 'scrollY', { value: 480, configurable: true });
++      const firstId = (history.state as { boostId: string }).boostId;
++      click(document.getElementById('to-tokyo')!);
++      await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
++      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
++      scrollTo.mockClear();
++      fetchFn.mockImplementation(async () => htmlResponse(pageHtml('kyoto')));
++      history.replaceState({ boostId: firstId }, '', '/PruebaMapJapan/kyoto.html');
++      pop({ boostId: firstId });
++      await vi.waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 480));
++      expect(mount).toHaveBeenCalledTimes(2);
++      expect(document.querySelector('h1')!.textContent).toBe('kyoto');
++      expect(window.location.pathname).toBe('/PruebaMapJapan/kyoto.html');
++    });
++
++    it('restores the position by URL when another script replaced the entry state (no id any more)', async () => {
++      start();
++      Object.defineProperty(window, 'scrollY', { value: 222, configurable: true });
++      click(document.getElementById('to-tokyo')!);
++      await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
++      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
++      scrollTo.mockClear();
++      history.replaceState(null, '', '/PruebaMapJapan/kyoto.html');
++      pop(null);
++      await vi.waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 222));
++    });
++
++    it('does not push a new entry when going back', async () => {
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
++      const spy = vi.spyOn(history, 'pushState');
++      history.replaceState({ boostId: 'old' }, '', '/PruebaMapJapan/kyoto.html');
++      pop({ boostId: 'old' });
++      await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(2));
++      expect(spy).not.toHaveBeenCalled();
++    });
++
++    it('goes to the top when the entry has no saved position', async () => {
++      start();
++      history.replaceState(null, '', '/PruebaMapJapan/tokyo.html');
++      pop(null);
++      await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++      await vi.waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 0));
++    });
++
++    it('waits for the lazy parts of the page (mount promise) before restoring the position', async () => {
++      start();
++      Object.defineProperty(window, 'scrollY', { value: 300, configurable: true });
++      const firstId = (history.state as { boostId: string }).boostId;
++      click(document.getElementById('to-tokyo')!);
++      await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
++      let finish!: () => void;
++      mount.mockImplementation(() => new Promise<void>((r) => { finish = r; }));
++      scrollTo.mockClear();
++      history.replaceState({ boostId: firstId }, '', '/PruebaMapJapan/kyoto.html');
++      pop({ boostId: firstId });
++      await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(2));
++      await settled();
++      expect(scrollTo).not.toHaveBeenCalled();
++      finish();
++      await vi.waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 300));
++    });
++
++    it('restores the position anyway when the lazy parts never finish', async () => {
++      mount.mockImplementation(() => new Promise<void>(() => {}));
++      start({ mountWaitMs: 20 });
++      history.replaceState(null, '', '/PruebaMapJapan/tokyo.html');
++      pop(null);
++      await vi.waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 0));
++    });
++
++    it('a mount promise that rejects does not break the navigation', async () => {
++      mount.mockImplementation(() => Promise.reject(new Error('chunk')));
++      start();
++      click(document.getElementById('to-tokyo')!);
++      await vi.waitFor(() => expect(scrollTo).toHaveBeenCalled());
++      expect(navigate).not.toHaveBeenCalled();
++      expect(document.querySelector('h1')!.textContent).toBe('tokyo');
++    });
++
++    it('a newer click while the page is still building cancels the pending scroll restore', async () => {
++      start();
++      Object.defineProperty(window, 'scrollY', { value: 300, configurable: true });
++      const firstId = (history.state as { boostId: string }).boostId;
++      click(document.getElementById('to-tokyo')!);
++      await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(1));
++      let finish!: () => void;
++      mount.mockImplementationOnce(() => new Promise<void>((r) => { finish = r; }));
++      history.replaceState({ boostId: firstId }, '', '/PruebaMapJapan/kyoto.html');
++      pop({ boostId: firstId });
++      await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(2));
++      document.body.insertAdjacentHTML('beforeend', '<a id="to-osaka" href="osaka.html">o</a>');
++      click(document.getElementById('to-osaka')!);
++      await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(3));
++      scrollTo.mockClear();
++      finish();
++      await settled();
++      expect(scrollTo).not.toHaveBeenCalledWith(0, 300);
++    });
++
++    it('ignores a pop that only changed the hash', async () => {
++      start();
++      history.replaceState(null, '', '/PruebaMapJapan/kyoto.html#legend');
++      pop(null);
++      await settled();
++      expect(fetchFn).not.toHaveBeenCalled();
++      expect(mount).not.toHaveBeenCalled();
++      expect(reload).not.toHaveBeenCalled();
++    });
++
++    it('reloads when the entry is a page this runtime cannot swap', async () => {
++      start();
++      history.replaceState(null, '', '/PruebaMapJapan/dashboard.html');
++      pop(null);
++      await settled();
++      expect(reload).toHaveBeenCalledTimes(1);
++      expect(fetchFn).not.toHaveBeenCalled();
++    });
++
++    it('reloads instead of swapping an auth callback entry', async () => {
++      start();
++      history.replaceState(null, '', '/PruebaMapJapan/tokyo.html?code=1&state=2');
++      pop(null);
++      await settled();
++      expect(reload).toHaveBeenCalledTimes(1);
++    });
++
++    it('reloads (not navigates) when the swap fails on a pop', async () => {
++      start();
++      fetchFn.mockRejectedValue(new Error('offline'));
++      history.replaceState(null, '', '/PruebaMapJapan/tokyo.html');
++      pop(null);
++      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
++      expect(navigate).not.toHaveBeenCalled();
++    });
++  });
++
++  describe('scroll restoration', () => {
++    it('is manual after the first boosted navigation and handed back on pagehide and stop', async () => {
++      history.scrollRestoration = 'auto';
++      start();
++      expect(history.scrollRestoration).toBe('auto');
++      click(document.getElementById('to-tokyo')!);
++      await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++      expect(history.scrollRestoration).toBe('manual');
++      window.dispatchEvent(new Event('pagehide'));
++      expect(history.scrollRestoration).toBe('auto');
++      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
++      expect(history.scrollRestoration).toBe('manual');
++      stop();
++      expect(history.scrollRestoration).toBe('auto');
++    });
++
++    it('leaves it alone when nothing was boosted', () => {
++      history.scrollRestoration = 'manual';
++      start();
++      stop();
++      expect(history.scrollRestoration).toBe('manual');
++    });
++  });
++
++  it('gives the first entry an id without losing the state other code stored', () => {
++    history.replaceState({ other: 1 }, '', '/PruebaMapJapan/kyoto.html');
++    start();
++    expect(history.state).toMatchObject({ other: 1 });
++    expect(typeof (history.state as { boostId: string }).boostId).toBe('string');
++  });
++
++  it('keeps an id that is already there (reload of a boosted entry)', () => {
++    history.replaceState({ boostId: 'keep' }, '', '/PruebaMapJapan/kyoto.html');
++    start();
++    expect((history.state as { boostId: string }).boostId).toBe('keep');
++  });
++
++  it('stop() removes every listener', async () => {
++    start();
++    stop();
++    expect(clickTaken(document.getElementById('to-tokyo')!)).toBe(false);
++    history.replaceState(null, '', '/PruebaMapJapan/tokyo.html');
++    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
++    await settled();
++    expect(fetchFn).not.toHaveBeenCalled();
++    expect(reload).not.toHaveBeenCalled();
++  });
++
++  it('stop() abandons a visit in flight', async () => {
++    let release!: (r: Response) => void;
++    fetchFn.mockImplementation(() => new Promise<Response>((res) => { release = res; }));
++    start();
++    click(document.getElementById('to-tokyo')!);
++    stop();
++    release(htmlResponse(pageHtml('tokyo')));
++    await settled();
++    expect(mount).not.toHaveBeenCalled();
++    expect(document.querySelector('h1')!.textContent).toBe('kyoto');
++  });
++
++  it('starting again replaces the previous instance (no double handling)', async () => {
++    start();
++    start();
++    click(document.getElementById('to-tokyo')!);
++    await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++    expect(fetchFn).toHaveBeenCalledTimes(1);
++    expect(mount).toHaveBeenCalledTimes(1);
++  });
++
++  it('several navigations in a row keep exactly one main and one mount per page', async () => {
++    start();
++    for (const city of ['tokyo', 'osaka', 'tokyo']) {
++      document.querySelector('main')!.insertAdjacentHTML('beforeend', `<a class="go" href="${city}.html">${city}</a>`);
++      const links = document.querySelectorAll('main .go');
++      click(links[links.length - 1]!);
++      await vi.waitFor(() => expect(document.querySelector('h1')!.textContent).toBe(city));
++    }
++    expect(mount).toHaveBeenCalledTimes(3);
++    expect(unmount).toHaveBeenCalledTimes(3);
++    expect(document.querySelectorAll('main#main-content')).toHaveLength(1);
++    expect(document.querySelectorAll('#map')).toHaveLength(1);
++  });
++
++  describe('navigateTo (script navigation, e.g. search results)', () => {
++    it('is boosted when it can be', async () => {
++      start();
++      navigateTo('tokyo.html?day=2');
++      await vi.waitFor(() => expect(mount).toHaveBeenCalled());
++      expect(window.location.search).toBe('?day=2');
++    });
++
++    it('goes through the browser when the target is outside the set', () => {
++      start();
++      navigateTo('#elsewhere');
++      expect(fetchFn).not.toHaveBeenCalled();
++      expect(window.location.hash).toBe('#elsewhere');
++    });
++
++    it('goes through the browser when boosting is not running', () => {
++      __resetBoostForTests();
++      navigateTo('#plain');
++      expect(window.location.hash).toBe('#plain');
++    });
++  });
++});
+-- 
+2.43.0
+
+
+From 311b58f5b50e69b105cbaf4ea057b078e5cd55e8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 22 Oct 2026 12:42:12 +0000
+Subject: [PATCH 3/4] Prove boosted navigation in a browser
+
+Covers: window marker survives, no new authorize/token request after the
+first check (with a full-load control), back/forward and scroll
+restoration, map re-init with the old Leaflet instance unloaded,
+fallbacks (HTTP error, dropped request, foreign HTML), and the clicks
+left to the browser. Hermetic: fake IdP, no fixed sleeps.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01TJDPpQb83Y2f7zzxSsVmU1
+---
+ tests/e2e/boosted-navigation.spec.ts | 366 +++++++++++++++++++++++++++
+ 1 file changed, 366 insertions(+)
+ create mode 100644 tests/e2e/boosted-navigation.spec.ts
+
+diff --git a/tests/e2e/boosted-navigation.spec.ts b/tests/e2e/boosted-navigation.spec.ts
+new file mode 100644
+index 0000000..a6f9404
+--- /dev/null
++++ b/tests/e2e/boosted-navigation.spec.ts
+@@ -0,0 +1,366 @@
++import { test, expect, type Page } from '@playwright/test';
++import { mockSessionIdp, type SessionIdp } from './fixtures/mockSessionIdp';
++import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
++
++/**
++ * @qa-noauth: boosted navigation (frontend/src/modules/boost.ts, docs/design/SESSION-ARCHITECTURE-DECISION.md).
++ * A click on a link to another city page swaps the page content in the same document, so the JS runtime
++ * and the keycloak session stay alive: the session check is paid once per full document load, not once
++ * per page. Anything that goes wrong falls back to a normal navigation.
++ *
++ *   cd tests && SKIP_REAL_AUTH=1 npx playwright test boosted-navigation --project=chromium
++ *
++ * The service worker is blocked so that page.route sees every request (the SW is a cache layer that does
++ * not change what boosting does: it answers the same fetch() the browser would make for the page).
++ */
++
++test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block', viewport: { width: 1000, height: 500 } });
++
++const MARKER = '__boostMarker';
++
++type Win = Window & { [MARKER]?: string; currentMap?: { __tag?: string; on(type: string, fn: () => void): void } | null; __oldUnloaded?: boolean };
++
++interface Traffic {
++  /** Requests to the (fake) Keycloak authorize endpoint: the silent session check. */
++  authorize: number;
++  /** Requests to the token endpoint. */
++  token: number;
++  /** Top-level document requests (a real navigation or reload). */
++  documents: string[];
++}
++
++function watchTraffic(page: Page): Traffic {
++  const t: Traffic = { authorize: 0, token: 0, documents: [] };
++  page.on('request', (r) => {
++    const u = r.url();
++    if (/:8080\/.*\/openid-connect\/auth\b/.test(u)) t.authorize++;
++    if (/:8080\/.*\/openid-connect\/token\b/.test(u)) t.token++;
++    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) t.documents.push(new URL(u).pathname.split('/').pop() ?? '');
++  });
++  return t;
++}
++
++const signedIn = (page: Page) => page.locator('travel-nav').getByRole('button', { name: 'Sign out' });
++const cityMap = (page: Page, city: string) => page.locator(`#map.leaflet-container[data-city="${city}"]`);
++const markerAlive = (page: Page) => page.evaluate((k) => (window as Win)[k as typeof MARKER], MARKER);
++
++/** Add a plain link inside <main> (the city pages link to each other only through search). */
++async function addLink(page: Page, href: string, id = 'boost-link'): Promise<void> {
++  await page.evaluate(([h, i]) => {
++    const a = document.createElement('a');
++    a.href = h!;
++    a.id = i!;
++    a.textContent = `go ${h}`;
++    document.querySelector('main#main-content')!.prepend(a);
++  }, [href, id]);
++}
++
++let idp: SessionIdp;
++
++test.beforeEach(async ({ page, context }) => {
++  await context.addCookies([{ name: 'pnk_session-user-1', value: '1', domain: 'localhost', path: '/' }]);
++  idp = await mockSessionIdp(context, { alive: true });
++  await stubMapThirdParty(page);
++  await stubWidgetApis(page);
++});
++
++test.describe('@qa-noauth boosted navigation between city pages', () => {
++  test('swaps the page without reloading: the window marker survives, the URL and title follow', async ({ page }) => {
++    const traffic = watchTraffic(page);
++    await page.goto('kyoto.html');
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await page.evaluate((k) => { (window as Win)[k as typeof MARKER] = 'alive'; }, MARKER);
++    const documentsBefore = traffic.documents.length;
++
++    await addLink(page, 'tokyo.html');
++    await page.locator('#boost-link').click();
++
++    await expect(page).toHaveURL(/\/tokyo\.html$/);
++    await expect(page).toHaveTitle(/Tokyo/);
++    await expect(page.locator('h1')).toHaveText('Tokyo');
++    await expect(cityMap(page, 'tokyo')).toBeVisible();
++    expect(await markerAlive(page)).toBe('alive');
++    expect(traffic.documents.length).toBe(documentsBefore);
++    await expect(page.locator('main#main-content')).toHaveCount(1);
++    await expect(page.locator('#map')).toHaveCount(1);
++    expect(idp.navigations).toEqual([]);
++  });
++
++  test('the session is checked once per document load, not once per page', async ({ page }) => {
++    const traffic = watchTraffic(page);
++    await page.goto('kyoto.html');
++    await expect(signedIn(page)).toBeVisible({ timeout: 15_000 });
++    const checkedOnLoad = { authorize: traffic.authorize, token: traffic.token };
++    expect(checkedOnLoad.authorize).toBeGreaterThanOrEqual(1);
++    expect(checkedOnLoad.token).toBeGreaterThanOrEqual(1);
++
++    // Two boosted hops: no new authorize or token request, and the signed-in navbar never flickers out.
++    for (const city of ['tokyo', 'osaka']) {
++      await addLink(page, `${city}.html`);
++      await page.locator('#boost-link').click();
++      await expect(cityMap(page, city)).toBeVisible();
++      await expect(signedIn(page)).toBeVisible();
++    }
++    expect({ authorize: traffic.authorize, token: traffic.token }).toEqual(checkedOnLoad);
++
++    // Control: a full load of the same page does pay the check again (the measurement is not vacuous).
++    await page.goto('kyoto.html');
++    await expect(signedIn(page)).toBeVisible({ timeout: 15_000 });
++    expect(traffic.authorize).toBeGreaterThan(checkedOnLoad.authorize);
++  });
++
++  test('re-initialises the map: the old Leaflet instance is removed, the new one has its markers and day filter', async ({ page }) => {
++    await page.goto('kyoto.html');
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await page.evaluate(() => {
++      const map = (window as Win).currentMap!;
++      map.__tag = 'kyoto';
++      map.on('unload', () => { (window as Win).__oldUnloaded = true; });
++    });
++    const kyotoMarkers = await page.locator('#map .leaflet-marker-icon').count();
++    expect(kyotoMarkers).toBeGreaterThan(0);
++
++    await addLink(page, 'tokyo.html');
++    await page.locator('#boost-link').click();
++    await expect(cityMap(page, 'tokyo')).toBeVisible();
++    await expect(page.locator('#map .leaflet-marker-icon').first()).toBeVisible();
++
++    expect(await page.evaluate(() => (window as Win).__oldUnloaded)).toBe(true); // map.remove() ran on the old map
++    expect(await page.evaluate(() => (window as Win).currentMap!.__tag)).toBeUndefined(); // a different instance
++    await expect(page.locator('.leaflet-container')).toHaveCount(1);
++    await expect(page.locator('#day-selector .day-btn').first()).toBeVisible();
++    await expect(page.locator('#legend-grid')).not.toBeEmpty();
++    await expect(page.locator('.widgets-section')).toHaveCount(1);
++    await expect(page.locator('#map .map-load-error')).toHaveCount(0);
++
++    // The new map is interactive: the hotel button recentres it, the day filter selects a day.
++    await page.locator('#day-selector .day-btn').first().click();
++    await expect(page.locator('#day-selector .day-btn').first()).toHaveAttribute('aria-selected', 'true');
++  });
++
++  test('back and forward walk the swapped pages, rebuilding each map, in the same document', async ({ page }) => {
++    const traffic = watchTraffic(page);
++    await page.goto('kyoto.html');
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await page.evaluate((k) => { (window as Win)[k as typeof MARKER] = 'alive'; }, MARKER);
++    const documentsBefore = traffic.documents.length;
++
++    await addLink(page, 'tokyo.html');
++    await page.locator('#boost-link').click();
++    await expect(cityMap(page, 'tokyo')).toBeVisible();
++
++    await page.goBack();
++    await expect(page).toHaveURL(/\/kyoto\.html$/);
++    await expect(page.locator('h1')).toHaveText('Kyoto');
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await expect(page.locator('.leaflet-container')).toHaveCount(1);
++
++    await page.goForward();
++    await expect(page).toHaveURL(/\/tokyo\.html$/);
++    await expect(page.locator('h1')).toHaveText('Tokyo');
++    await expect(cityMap(page, 'tokyo')).toBeVisible();
++    await expect(page.locator('.leaflet-container')).toHaveCount(1);
++
++    expect(await markerAlive(page)).toBe('alive');
++    expect(traffic.documents.length).toBe(documentsBefore);
++  });
++
++  test('back restores the scroll position of the page that was left', async ({ page }) => {
++    await page.goto('kyoto.html');
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await page.evaluate(() => window.scrollTo(0, 260));
++    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(260);
++
++    await addLink(page, 'tokyo.html');
++    // Fixed, so that clicking it does not scroll the page first.
++    await page.evaluate(() => Object.assign(document.getElementById('boost-link')!.style, { position: 'fixed', top: '0', left: '0', zIndex: '9999' }));
++    await page.locator('#boost-link').click();
++    await expect(cityMap(page, 'tokyo')).toBeVisible();
++    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
++
++    await page.goBack();
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(260);
++  });
++
++  test('a deep link keeps working: the day and activity of the target URL are focused after the swap', async ({ page }) => {
++    await page.goto('kyoto.html');
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await addLink(page, 'tokyo.html?day=2026-02-24&activity=TeamLab%20Planets');
++    await page.locator('#boost-link').click();
++    await expect(page).toHaveURL(/tokyo\.html\?day=2026-02-24&activity=TeamLab%20Planets$/);
++    await expect(cityMap(page, 'tokyo')).toBeVisible();
++    await expect(page.locator('#day-selector .day-btn[aria-selected="true"]')).toHaveCount(1);
++  });
++
++  test('a link in the search results is boosted too', async ({ page }) => {
++    const traffic = watchTraffic(page);
++    await page.goto('kyoto.html');
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await page.evaluate((k) => { (window as Win)[k as typeof MARKER] = 'alive'; }, MARKER);
++    const documentsBefore = traffic.documents.length;
++
++    await page.locator('search-bar input.search-input').fill('Osaka');
++    await expect(page.locator('search-bar .keyboard-hint')).toBeVisible();
++    await page.locator('search-bar [role="option"]').first().click();
++
++    await expect(page).toHaveURL(/osaka\.html/);
++    await expect(cityMap(page, 'osaka')).toBeVisible();
++    expect(await markerAlive(page)).toBe('alive');
++    expect(traffic.documents.length).toBe(documentsBefore);
++  });
++
++  test.describe('falls back to a normal navigation', () => {
++    test('when the page request fails: the target is loaded for real', async ({ page }) => {
++      const traffic = watchTraffic(page);
++      await page.route('**/PruebaMapJapan/tokyo.html', (route) =>
++        route.request().resourceType() === 'fetch' ? route.fulfill({ status: 500, body: 'boom' }) : route.continue(),
++      );
++      await page.goto('kyoto.html');
++      await expect(cityMap(page, 'kyoto')).toBeVisible();
++      await page.evaluate((k) => { (window as Win)[k as typeof MARKER] = 'alive'; }, MARKER);
++
++      await addLink(page, 'tokyo.html');
++      await page.locator('#boost-link').click();
++
++      await expect(page).toHaveURL(/\/tokyo\.html$/);
++      await expect(cityMap(page, 'tokyo')).toBeVisible();
++      expect(await markerAlive(page)).toBeUndefined(); // a new document: the runtime was replaced
++      expect(traffic.documents).toContain('tokyo.html');
++    });
++
++    test('when the network drops the request', async ({ page }) => {
++      await page.route('**/PruebaMapJapan/tokyo.html', (route) =>
++        route.request().resourceType() === 'fetch' ? route.abort('connectionreset') : route.continue(),
++      );
++      await page.goto('kyoto.html');
++      await expect(cityMap(page, 'kyoto')).toBeVisible();
++      await addLink(page, 'tokyo.html');
++      await page.locator('#boost-link').click();
++      await expect(page).toHaveURL(/\/tokyo\.html$/);
++      await expect(cityMap(page, 'tokyo')).toBeVisible();
++    });
++
++    test('when the answer is not a page of this app (an HTML error shell without the scripts)', async ({ page }) => {
++      await page.route('**/PruebaMapJapan/tokyo.html', (route) =>
++        route.request().resourceType() === 'fetch'
++          ? route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Captive portal</title><main id="main-content"><p>Sign in to the Wi-Fi</p></main>' })
++          : route.continue(),
++      );
++      await page.goto('kyoto.html');
++      await expect(cityMap(page, 'kyoto')).toBeVisible();
++      await addLink(page, 'tokyo.html');
++      await page.locator('#boost-link').click();
++      await expect(page).toHaveURL(/\/tokyo\.html$/);
++      await expect(page.locator('h1')).toHaveText('Tokyo');
++      await expect(cityMap(page, 'tokyo')).toBeVisible();
++    });
++
++    test('back after a failed swap still lands on the right page', async ({ page }) => {
++      await page.goto('kyoto.html');
++      await expect(cityMap(page, 'kyoto')).toBeVisible();
++      await addLink(page, 'tokyo.html');
++      await page.locator('#boost-link').click();
++      await expect(cityMap(page, 'tokyo')).toBeVisible();
++      // The network goes away, then the user goes back: the swap cannot fetch, the page reloads.
++      await page.route('**/PruebaMapJapan/kyoto.html', (route) =>
++        route.request().resourceType() === 'fetch' ? route.abort('connectionreset') : route.continue(),
++      );
++      await page.goBack();
++      await expect(page).toHaveURL(/\/kyoto\.html$/);
++      await expect(cityMap(page, 'kyoto')).toBeVisible();
++    });
++  });
++
++  test.describe('left to the browser', () => {
++    test('ctrl+click opens a new tab and leaves this one alone', async ({ page, context }) => {
++      await page.goto('kyoto.html');
++      await expect(cityMap(page, 'kyoto')).toBeVisible();
++      await addLink(page, 'tokyo.html');
++      const opened = context.waitForEvent('page');
++      await page.locator('#boost-link').click({ modifiers: ['Control'] });
++      const tab = await opened;
++      await tab.waitForLoadState('domcontentloaded');
++      await expect(tab).toHaveURL(/\/tokyo\.html$/);
++      await expect(page).toHaveURL(/\/kyoto\.html$/);
++      await expect(page.locator('h1')).toHaveText('Kyoto');
++    });
++
++    test('target=_blank opens a new tab', async ({ page, context }) => {
++      await page.goto('kyoto.html');
++      await expect(cityMap(page, 'kyoto')).toBeVisible();
++      await addLink(page, 'tokyo.html');
++      await page.evaluate(() => document.getElementById('boost-link')!.setAttribute('target', '_blank'));
++      const opened = context.waitForEvent('page');
++      await page.locator('#boost-link').click();
++      const tab = await opened;
++      await expect(tab).toHaveURL(/\/tokyo\.html$/);
++      await expect(page).toHaveURL(/\/kyoto\.html$/);
++    });
++
++    test('a link to a page outside the set (the dashboard) is a normal load', async ({ page }) => {
++      const traffic = watchTraffic(page);
++      await page.route('**/PruebaMapJapan/dashboard.html', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Dashboard stub</title><h1>Dashboard stub</h1>' }));
++      await page.goto('kyoto.html');
++      await expect(cityMap(page, 'kyoto')).toBeVisible();
++      await addLink(page, 'dashboard.html');
++      await page.locator('#boost-link').click();
++      await expect(page).toHaveURL(/\/dashboard\.html$/);
++      await expect(page.locator('h1')).toHaveText('Dashboard stub');
++      expect(traffic.documents).toContain('dashboard.html');
++    });
++
++    test('a hash-only link scrolls within the page without swapping anything', async ({ page }) => {
++      const traffic = watchTraffic(page);
++      await page.goto('kyoto.html');
++      await expect(cityMap(page, 'kyoto')).toBeVisible();
++      const before = traffic.documents.length;
++      await addLink(page, '#legend-grid');
++      await page.locator('#boost-link').click();
++      await expect(page).toHaveURL(/kyoto\.html#legend-grid$/);
++      expect(traffic.documents.length).toBe(before);
++      await expect(page.locator('h1')).toHaveText('Kyoto');
++    });
++  });
++
++  test('the page looks the same either way: a boosted Tokyo equals a directly loaded Tokyo', async ({ page }) => {
++    await page.goto('tokyo.html');
++    await expect(cityMap(page, 'tokyo')).toBeVisible();
++    const direct = await page.evaluate(() => ({
++      title: document.title,
++      heading: document.querySelector('h1')!.textContent,
++      days: Array.from(document.querySelectorAll('#day-selector .day-btn')).map((b) => b.textContent),
++      legend: document.querySelectorAll('#legend-grid > *').length,
++      lang: document.documentElement.lang,
++      theme: document.documentElement.getAttribute('data-theme'),
++    }));
++
++    await page.goto('kyoto.html');
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await addLink(page, 'tokyo.html');
++    await page.locator('#boost-link').click();
++    await expect(cityMap(page, 'tokyo')).toBeVisible();
++    await expect(page.locator('#legend-grid > *').first()).toBeVisible();
++    const boosted = await page.evaluate(() => ({
++      title: document.title,
++      heading: document.querySelector('h1')!.textContent,
++      days: Array.from(document.querySelectorAll('#day-selector .day-btn')).map((b) => b.textContent),
++      legend: document.querySelectorAll('#legend-grid > *').length,
++      lang: document.documentElement.lang,
++      theme: document.documentElement.getAttribute('data-theme'),
++    }));
++    expect(boosted).toEqual(direct);
++  });
++
++  test('the theme chosen before a swap is still applied after it', async ({ page }) => {
++    await page.goto('kyoto.html');
++    await expect(cityMap(page, 'kyoto')).toBeVisible();
++    await page.locator('travel-nav .theme-toggle').click();
++    const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
++    expect(['light', 'dark']).toContain(theme);
++    await addLink(page, 'tokyo.html');
++    await page.locator('#boost-link').click();
++    await expect(cityMap(page, 'tokyo')).toBeVisible();
++    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(theme);
++  });
++});
+-- 
+2.43.0
+
+
+From 7f0b0a503c218d6b10e87affd1508195fc2f6925 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 22 Oct 2026 12:42:12 +0000
+Subject: [PATCH 4/4] Record boosted navigation in the session decision and
+ planning
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01TJDPpQb83Y2f7zzxSsVmU1
+---
+ .planning/phases/TRACEABILITY.md             |  3 +++
+ CLAUDE.md                                    |  1 +
+ docs/design/SESSION-ARCHITECTURE-DECISION.md | 13 +++++++++++++
+ 3 files changed, 17 insertions(+)
+
+diff --git a/.planning/phases/TRACEABILITY.md b/.planning/phases/TRACEABILITY.md
+index ecdcfc7..9a1231d 100644
+--- a/.planning/phases/TRACEABILITY.md
++++ b/.planning/phases/TRACEABILITY.md
+@@ -499,3 +499,6 @@ Merge hash: `<merge hash>`. UX-HOME-01: `landing.ts` reads `?home` when the auth
+ 
+ Merge hash: `<merge hash>`. TRIP-CTRY-01: migration `backend/src/db/migrations/0014_trip_countries.sql` (`trips.countries text[] NOT NULL DEFAULT '{}'`), `schema.ts`, `schema-guard.ts` (`column trips.countries`), `tripCountries` in `backend/src/validation/schemas.ts`, `contracts/api-fidelity.json`, `frontend/src/data/countries.ts`, `frontend/src/modules/countries.ts`, `frontend/src/pages/trip-edit/ui/countryPicker.ts`, `views/tripView.ts`, `trip.html`. SEARCH-SCOPE-01: `backend/src/routes/geocode.ts` (`countrycodes`, `viewbox`, `bounded`), `frontend/src/modules/placeScope.ts`, `geocoder.ts`, `pages/trip-edit/placeSearch.ts`, `views/routeView.ts`, `views/cityView.ts`. SUGG-01: `frontend/src/modules/suggestions.ts`, `views/cityView.ts`. MAPS-LINK-01: `frontend/src/modules/mapsLink.ts`, `pages/tripDetail.ts`, `pages/trip-edit/previewModel.ts`. F6 dropped by owner decision: `/api/place-info`, its panel, CSS and tests removed; `/api/suggestions` kept (cost of Google Places, poor value of Wikipedia). Tests: `backend/src/routes/trips.test.ts`, `backend/src/validation/schemas.test.ts`, `backend/src/db/{migrations,schema-guard}.test.ts`, `backend/tests/adversarial/{geocode,input-fuzz,place-lookups}.test.ts`, `frontend/tests/{countries,placeScope,suggestions,mapsLink,trip-edit-countryPicker,trip-edit-scope-views}.test.ts`, `tests/e2e/trip-edit-scope.spec.ts`. Design and the Places API cost note: `docs/design/PLACE-SCOPE-AND-LINKS.md`. Not verified here: migration 0014 on the production database, real Nominatim and Wikidata answers, WebKit and a real phone.
+ 
++### PR (Phase 49), Boosted navigation between city pages
++
++Merge hash: `<merge hash>`. UX-SESS-03: same-origin links between city pages (and search results) swap `<main>`, title and description in the running document instead of reloading it, so the Keycloak session is checked once per document load (`frontend/src/modules/boost.ts`; `main.ts` mounts and unmounts the page-owned parts: countdown, widgets observer, Leaflet map, timers; `Navbar.ts` re-renders its active link on `boost:navigated`; `SearchBar.ts` navigates through `navigateTo`). Falls back to a normal navigation on network error, timeout, HTTP error, non-HTML, redirect out of the set, a page that does not run the same module scripts, or an exception while mounting; ignores modified clicks, `target`, `download`, `data-no-boost`, hash-only, cross-origin, other folders, auth callback URLs and pages outside the city set; pushState and popstate with scroll restoration (taken before the swap, restored after the lazy map is built). Teardown fixes in the same change: `destroyCityMap` (map.remove, deep-link timer), `initWidgets` returns a disposer, map gestures are destroyed with the map. Tests: `frontend/tests/boost.test.ts`, `boost-lifecycle.test.ts`, `tests/e2e/boosted-navigation.spec.ts`. Decision record: `docs/design/SESSION-ARCHITECTURE-DECISION.md` section 4b. Not done: dashboard, trip, trip-edit, profile and the landing still load as documents (they need mountable views, option B); the city pages link to each other only through search, so the gain today is search-to-city and any future city links; Firefox/WebKit, a real phone and the service worker path (the e2e spec blocks the SW) were not exercised.
+diff --git a/CLAUDE.md b/CLAUDE.md
+index a6671c6..c57da48 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -40,6 +40,7 @@ All pages load `src/main.ts`. The map is identified by `<div id="map" data-city=
+ | `src/modules/placeScope.ts` | Place search scope: 400 km radius around the stop, trip-country restriction |
+ | `src/modules/mapsLink.ts` | `googleMapsPlaceUrl`: free Google Maps search link by name (no Places API) |
+ | `src/modules/suggestions.ts` | Suggestion rules: 3 cards, replace on add, never planned places |
++| `src/modules/boost.ts` | Boosted navigation: same-origin links between city pages swap `<main>` in place (keeps the JS runtime and the Keycloak session), fall back to a normal load on any failure. `main.ts` supplies mount/unmount |
+ | `src/modules/theme.ts` | Light/dark mode, system preference detection |
+ | `src/modules/widgets.ts` | Weather (Open-Meteo API) and news (Google RSS) widgets |
+ | `src/modules/countdown.ts` | Trip countdown on index page |
+diff --git a/docs/design/SESSION-ARCHITECTURE-DECISION.md b/docs/design/SESSION-ARCHITECTURE-DECISION.md
+index aabfe01..9dfb43d 100644
+--- a/docs/design/SESSION-ARCHITECTURE-DECISION.md
++++ b/docs/design/SESSION-ARCHITECTURE-DECISION.md
+@@ -114,6 +114,19 @@ blocking) at the lowest effort and leaves the token model untouched.
+ If a migration is ever chosen, prefer **B before C**, and only choose C together with an explicit
+ decision to move hosting.
+ 
++## 4b. Boosted navigation (added 2026-10-22, option A with a cheaper cut of B)
++
++`frontend/src/modules/boost.ts` keeps the multi-page build and the URLs, and removes the per-navigation
++document load where it is cheap to do so: a click (or a search result) that leads from one city page to
++another fetches the target HTML and swaps `<main id="main-content">`, the title and the description in
++place. The JS runtime survives, so the keycloak-js instance, its in-memory token and the one session
++check are paid once per full document load. Scope is deliberately the city pages (they share one entry
++module, `main.ts`); `dashboard`, `trip`, `trip-edit`, `profile`, `recover` and the landing keep their own
++entries with top-level side effects and stay normal navigations until they become mountable views (the
++real cost of option B). Safety: both pages must run the same module scripts (a new deploy or a page with
++its own entry falls back to a normal load), any failure falls back to a normal navigation, auth callback
++URLs are never intercepted, the session is still validated once per document and never persisted.
++
+ ## 5. Triggers to revisit
+ 
+ Revisit this decision (and ask the owner) when any of these happens:
+-- 
+2.43.0
+
