@@ -96,4 +96,4 @@ cases, no fixed `waitForTimeout`, strict fakes answer 599 `mock_unmodelled`. Alw
 `CLAUDE.md` rules; `docs/CI-COST.md`, `docs/SELF-HOSTED-RUNNER.md`, `docs/SELF-HOSTING.md`, `docs/design/*`;
 `scripts/ci/` (changed-paths gating, registration/keycloak flow scripts); `deploy/selfhost/` (kit, tests, runner);
 `.github/workflows/` (ci, security, keycloak-flow, deploys); `.planning/` (this file, ROADMAP, REQUIREMENTS,
-phases/TRACEABILITY with `<merge hash>` placeholders to fill at merge).
+phases/TRACEABILITY, where each PR section carries its squash-merge hash).
