@@ -139,6 +139,46 @@ Status checked 2026-10-23 against `phases/TRACEABILITY.md`, `REQUIREMENTS.md` an
 
 Dependencies: UX-TRIP-01 and UX-TRIP-02 share the trip data adapters (API shape to editor/view model); UX-SEARCH-01 depends on the API client; UX-KC-01..03 touch the Keycloak theme and Terraform/deploy config only; UX-NAV-01 is independent.
 
+### v4.1 Identity, account lifecycle and observability (proposed 2026-10-24)
+
+Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not used; UX/UI, logging and measurement), plus owner requests of 2026-10-24. **Proposed, not yet scheduled by the owner.** Both audits were static reads: nothing was run against the real server, realm or browsers, and each item lists what is unverified. Effort S (hours), M (days), L (weeks). Order inside each block is the recommended order. Owner rules apply to all of them: no emojis, square corners, no paid services, host policies only on an explicit order.
+
+#### Quick and low risk (do first)
+- [ ] **OBS-01 — Caddy access log without the query and with a declared retention** (S). The query can carry the OIDC `code`/`state` and the share `public_slug`, and the IP is kept in the clear. Unverified: a real log line and the effective retention.
+- [ ] **OBS-02 — `scripts/logs-report.sh`** (S): jq summary of the existing JSON logs (5xx, 429, `auth.jwt_rejected`, slow routes), called from `status.sh`.
+- [ ] **KC-EV-01 — Keycloak user and admin events with retention, metrics only behind Tailscale** (S, Terraform `keycloak_realm_events`). Today only credential changes are stored and admin events are off. Unverified: exact listener name for metrics, `org.keycloak.events` logging syntax on 26.8.1.
+- [ ] **PRIV-01 — Self-hosted fonts and a short `privacy.html`** (S). Google Fonts is loaded on every page and in the Keycloak theme (sends IP and Referer to Google); CSP in `cspPlugin.ts` changes with it.
+- [ ] **OBS-03 — Timer that runs `status.sh` and alerts (e-mail or ntfy) on failure, login-error spikes or lockouts** (S/M). Needs an owner order for the host timer.
+
+#### Identity (Keycloak, all in Terraform)
+- [ ] **KC-MASTER-01 — Native passkey login and registration for the master realm, in Terraform** (owner request 2026-10-24). Today master is only read (`data "keycloak_realm" "master"`). Additive, behind a variable that is off by default, bootstrap password login kept (no lockout), relying party id = the public `.ts.net` host. Managing the policy needs the master realm imported into Terraform (risk: every attribute must be mirrored). Implemented and tested locally (commit `aeaee30` on the sandbox branch `worktree-agent-a78fb5e57e5e75e06`, not yet a PR): variable `master_passkeys_enabled` / `MASTER_PASSKEYS_ENABLED`, master imported with every other attribute under `ignore_changes`, flow `master-browser-passkey`, rollback in `docs/SELF-HOSTING.md`. Unverified: needs a real Keycloak (the dry-run plan is the check); apply only on the owner's order.
+- [ ] **KC-UP-01 — Verify and fix the ghost claims, then enrich the User Profile** (M). `avatar_url` and `preferences` are mapped from attributes the profile does not declare; with unmanaged attributes off they probably come out empty (unverified against the live realm). Declare them, add `locale`, set the unmanaged policy explicitly, add es labels (`keycloak_realm_user_profile`, `keycloak_realm_localization`).
+- [ ] **KC-POL-01 — Client policies (PKCE S256, secure session) and a dedicated scope for the frontend** (M), removing `full_scope_allowed = true` (deprecation warning today).
+- [ ] **KC-BF-01 — Escalating brute-force lockout and session limits** (S, `max_temporary_lockouts` above 0; `user-session-limits` in the flow).
+- [ ] **KC-STEPUP-01 — Step-up authentication (ACR/LoA) for sensitive actions** (M); the backend must require `acr`. Unverified: `acr.loa.map` attributes via Terraform.
+- [ ] **KC-CLIENTS-01 — Client set**: keep `frontend` (public, PKCE), `api` (bearer-only), `travelmap-recovery` (service); fold or remove `worker`; add `admin-tooling` (confidential, passkey-only flow through `authentication_flow_binding_overrides`) only if the console login is used; create `mobile` and `reporting` only when a real consumer exists. Each client gets a `.tftest.hcl`.
+
+#### Account lifecycle and product bugs
+- [ ] **ACC-01 — Account deletion and export** (L, high risk: Keycloak, database and backups; REG-08). Today deletion is by hand in Keycloak (`docs/SELF-HOSTING.md`). Includes the required action for self-deletion and erasing the actor from `app_events`. Closes **F1** (re-sign-up returns `409 email_conflict`, dashboard stuck on "We couldn't load your trips") together with an honest message.
+- [ ] **F2 — Keep the editor draft across re-login** (M; `trip-edit/saveQueue.ts`, `app.ts`): save before jumping to Keycloak.
+- [ ] **F8 — Revoke a share link** (M; `views/shareView.ts`): re-share republishes the same `public_slug`; also preview what is published (DP-02).
+- [ ] **ID-D05 — Enforce "register another passkey first" on the server side** (S/M): a direct `kc_action=delete_credential` removes the last passkey of a passkey-only account.
+
+#### Measurement and product events
+- [ ] **APPEV-01 — `app_events` table** (M, migration 0015): closed enum (`signup_verified`, `trip_created`, `trip_shared`, `trip_deleted`, `otp_failed`, `ratelimit`), actor as HMAC or null, 90 days retention with purge.
+- [ ] **STATS-01 — Owner statistics only through Tailscale** (M), using the admin-console pattern.
+- [ ] **CLIENTERR-01 — `POST /api/client-errors`** (M): rate limited, closed schema, for `onerror` and `unhandledrejection`.
+- [ ] **CI-METRICS-01 — Weekly failure rate per job through `gh api`** (S), starting with `idp-flow`.
+
+#### UX/UI
+- [ ] **SESSION-MEASURE-01 — Measure the "checking session" time on real devices** (S; iPhone and a browser that blocks third-party cookies), then decide option B of `docs/design/SESSION-ARCHITECTURE-DECISION.md` (M/L, 2 to 4 weeks, start with the dashboard route). Threshold used here: a habitual check above about 700 ms. The archived boosted-navigation patch is only worth merging together with B.
+- [ ] **I18N-01 — Spanish for the app pages** (M/L): `dashboard.ts`, `profile.ts`, `tripDetail.ts` and the pages are English-only while login and e-mails are en/es.
+- [ ] **PERF-01 — Performance budget** (S/M): Lighthouse performance only reports today (`security.yml`), no bundle budget, LCP on real mobile never measured.
+- [ ] **OFFLINE-01 — Offline banner with text and reason on every page** (S); only the editor says it today.
+- [ ] **A11Y-02 — Widen the axe job** (S): it covers 7 signed-out URLs, not `trip-edit`, `recover`, open dialogs or the Keycloak pages. `checkPasskeyCampaign` also redirects without a prior dialog, unlike new-user onboarding.
+
+Not planned (reasons in the audits): Organizations (single tenant), user federation, social login (clashes with passkey-first and duplicates accounts), token exchange, CIBA, Qwik migration (E3).
+
 ## Phase Details
 
 ### Phase 20: Critical Security
