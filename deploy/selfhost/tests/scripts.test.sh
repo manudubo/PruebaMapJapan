@@ -861,7 +861,7 @@ print("|".join([b.get("target", "-"), p["image"], (p.get("environment") or {}).g
   expect_eq "compose (selfhost): proxy builds target proxy, tagged by project, same-origin args, still 127.0.0.1 only" \
     "proxy|travelmap-proxy:local|selfhost|/api|/|127.0.0.1:28080" "$(proxy_json FRONTEND_MODE=selfhost)"
   expect_eq "compose (pages): proxy is the stock Caddy image, nothing built, no FRONTEND_MODE" \
-    "-|public.ecr.aws/docker/library/caddy:2.10-alpine|-|-|-|127.0.0.1:28080" "$(proxy_json)"
+    "-|public.ecr.aws/docker/library/caddy:2.11-alpine|-|-|-|127.0.0.1:28080" "$(proxy_json)"
 else
   printf 'skip docker compose checks (no docker compose CLI)\n'
 fi
@@ -904,7 +904,7 @@ fi
 
 # --- Caddyfiles parse (needs a Docker daemon; opt-in: CADDY_VALIDATE=1) -----------------------
 if [ "${CADDY_VALIDATE:-0}" = 1 ]; then
-  caddy_image="${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.10-alpine}"
+  caddy_image="${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine}"
   # Pull with retries first (registry rate limits fail CI at random); docker run then never pulls.
   "$HERE/../../../scripts/ci/docker-pull-retry.sh" "$caddy_image" || t_fail "pull $caddy_image"
   for c in single-host subdomains-tunnel subdomains-https; do

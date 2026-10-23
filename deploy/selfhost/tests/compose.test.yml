@@ -54,7 +54,7 @@ services:
       - "127.0.0.1:${TEST_MAILPIT_PORT:-38025}:8025"
 
   tls-front:
-    image: ${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.10-alpine}
+    image: ${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine}
     container_name: ${COMPOSE_PROJECT_NAME}-tls-front
     network_mode: host
     profiles: [local-proxy]

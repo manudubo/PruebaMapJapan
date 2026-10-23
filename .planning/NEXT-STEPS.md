@@ -78,7 +78,7 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
   it **without** `return_content`, take `logs_url`, `curl` it into the scratchpad and `grep` (works from this sandbox).
 
 **Sandbox quirks**
-- No Docker daemon; real Caddy 2.10 binary for shell tests; Postgres via `service postgresql start`
+- No Docker daemon; real Caddy 2.11 binary for shell tests; Postgres via `service postgresql start`
   (postgres/postgres). `pkill -f` with a pattern that appears in your own command kills your shell. Playwright
   locally reuses whatever listens on 5173: use a unique port. No SSH to the server from here: server steps are given
   to the owner as copy-paste blocks (or a prompt for Claude running on the server).

@@ -69,8 +69,8 @@ jobs:
       # untouched); scripts.test.sh runs it and adapts the Caddyfiles with the same binary.
       - name: Install Caddy
         env:
-          CADDY_VERSION: 2.10.2
-          CADDY_SHA256: 5c218bc34c9197369263da7e9317a83acdbd80ef45d94dca5eff76e727c67cdd
+          CADDY_VERSION: 2.11.6
+          CADDY_SHA256: 22c84f8d2d4e4e0e2d422f8049fdd0fc1ed8d5665d0fe166f506c7fd863b4555
         run: |
           tgz="$RUNNER_TEMP/caddy.tgz"
           curl -fsSL -o "$tgz" "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz"
@@ -235,8 +235,8 @@ jobs:
         working-directory: tests
       - name: Install Caddy
         env:
-          CADDY_VERSION: 2.10.2
-          CADDY_SHA256: 5c218bc34c9197369263da7e9317a83acdbd80ef45d94dca5eff76e727c67cdd
+          CADDY_VERSION: 2.11.6
+          CADDY_SHA256: 22c84f8d2d4e4e0e2d422f8049fdd0fc1ed8d5665d0fe166f506c7fd863b4555
         run: |
           tgz="$RUNNER_TEMP/caddy.tgz"
           curl -fsSL -o "$tgz" "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz"

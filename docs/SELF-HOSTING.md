@@ -538,7 +538,7 @@ and match the Caddy rule. The scripts (`keycloak-apply.sh`, `backup.sh`, `status
 
 **Verified vs assumed (read before relying on it).**
 
-- Verified in this repository (stubs and a real Caddy 2.10 binary, no Docker, no Tailscale): login validation,
+- Verified in this repository (stubs and a real Caddy 2.11 binary, no Docker, no Tailscale): login validation,
   the generated Caddy fragment adapts and routes as described (no header 404, owner header 200, other login or
   extension of it 404, `Tailscale-*` never reaches Keycloak or the backend), compose rendering, `smoke.sh` ON/OFF
   including the "forged header accepted" failure.

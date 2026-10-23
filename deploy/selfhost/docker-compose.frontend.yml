@@ -13,7 +13,7 @@ services:
       dockerfile: deploy/selfhost/frontend/Dockerfile
       target: proxy
       args:
-        CADDY_IMAGE: ${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.10-alpine}
+        CADDY_IMAGE: ${CADDY_IMAGE:-public.ecr.aws/docker/library/caddy:2.11-alpine}
         # Same-origin: nothing here depends on PUBLIC_HOST, so the bundle has no host name in it.
         VITE_BASE: /
         VITE_API_URL: /api
