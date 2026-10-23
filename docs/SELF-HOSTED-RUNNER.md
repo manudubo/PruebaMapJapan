@@ -74,14 +74,21 @@ passkey" instead of "not available") and the automatic sign-in (no code issued).
 CDP handling or the Chromium it ships causes it, and which release between 1.61 and 1.64 introduced it.
 `.github/dependabot.yml` skips `@playwright/test >= 1.61.0` until that spec passes on a newer version.
 
+## Installed by the kit besides the runner
+
+`install.sh` also writes these on every run (idempotent) so the runner stays usable after a reboot or a restart of the host:
+
+- `/etc/systemd/system/travelmap-runner<-instance>.service.d/10-wait-rootless-docker.conf`: an `ExecStartPre` that
+  waits up to 60 s for the `gh-runner` rootless Docker socket (a `systemd --user` service that starts inside
+  `user@UID.service`, a little after the unit), so a runner started right after a boot does not race it. If the socket
+  never appears the unit fails and `Restart=on-failure` tries again. It takes effect at the unit's next start.
+  `uninstall.sh` removes it with the unit.
+
 ## Maintained on legion-server by hand (not by the kit)
 
 Applied on 2026-10-23, none of it touches the host's own policies (unattended-upgrades, the 05:30 automatic reboot,
 apt, timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, production):
 
-- `/etc/systemd/system/travelmap-runner{,-light}.service.d/10-wait-rootless-docker.conf`: an `ExecStartPre` that
-  waits up to 60 s for the `gh-runner` rootless Docker socket, so a runner started right after a boot does not
-  race it. Revert: remove both `.service.d` directories and `systemctl daemon-reload`.
 - User timer `diag-keep` of `gh-runner`: every 10 minutes it copies `~/actions-runner*/_diag/*.log` to `~/diag-keep`
   (7 days), because a restart of the runner empties what `_diag` shows (the logs of the failures of 2026-10-23
   morning were lost that way). Revert: `systemctl --user disable --now diag-keep.timer`, remove

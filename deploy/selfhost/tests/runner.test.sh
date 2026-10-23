@@ -70,10 +70,42 @@ o="$(env DRY_RUN=1 NEEDRESTART_CONF_DIR='/etc/x; rm -rf /' bash "$DIR/install.sh
 expect_eq "a needrestart directory with shell metacharacters is refused" 1 "$rc"
 expect_has "and says why" "NEEDRESTART_CONF_DIR must be a plain absolute path" "$o"
 
+# --- reboot: the runner waits for the rootless Docker socket ---------------------------------------
+expect_has "dry-run writes the wait-for-socket drop-in next to the unit" "travelmap-runner.service.d/10-wait-rootless-docker.conf" "$out"
+expect_has "the drop-in waits at most 60 s for the user's own socket" "ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until [ -S /run/user/" "$out"
+
 # --- checksum verification (functions sourced, nothing executed) --------------
 # shellcheck source=/dev/null
 . "$DIR/install.sh"
 set +e  # the sourced script sets -e
+
+# wait-for-socket drop-in: the exact text that runs on the server, rendered per user and uid, written once per instance
+expect_eq "the drop-in is the file that runs on legion-server" "[Service]
+# Wait for gh-runner's rootless Docker socket after a reboot (user service inside user@1002.service).
+ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until [ -S /run/user/1002/docker.sock ]; do sleep 1; done'" "$(RUNNER_USER=gh-runner render_wait_dropin 1002)"
+# its ExecStartPre, run for real against a sandbox socket: returns at once when the socket exists, fails when it never does
+sock="$WORK/rt/docker.sock"; mkdir -p "$WORK/rt"
+cmd="$(RUNNER_USER=gh-runner render_wait_dropin 1002 | sed -n "s/^ExecStartPre=//p" | sed -e "s#/run/user/1002#$WORK/rt#" -e 's#timeout 60#timeout 2#')"
+perl -MIO::Socket::UNIX -e 'IO::Socket::UNIX->new(Local => $ARGV[0], Listen => 1) or die' "$sock"
+eval "$cmd" > /dev/null 2>&1; rc=$?
+expect_eq "the wait returns at once when the socket exists" 0 "$rc"
+rm -f "$sock"
+eval "$cmd" > /dev/null 2>&1; rc=$?
+expect_eq "the wait gives up (so the unit fails and is retried) when the socket never appears" 124 "$rc"
+# written per instance, idempotent, world-readable
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+DRY_RUN=0
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+UNIT_DIR="$WORK/units"
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+SERVICE=travelmap-runner-light.service
+# shellcheck disable=SC2329  # called by install_wait_dropin: the test user does not exist on the test host
+id() { echo 1002; }
+install_wait_dropin > /dev/null 2>&1; install_wait_dropin > /dev/null 2>&1
+dd="$WORK/units/travelmap-runner-light.service.d/10-wait-rootless-docker.conf"
+expect_eq "the drop-in lands next to the instance's unit (and rewriting it changes nothing)" 1 "$(grep -c 'user@1002.service' "$dd" 2> /dev/null || echo 0)"
+expect_eq "the drop-in is world-readable, not writable" "644" "$(stat -c %a "$dd" 2> /dev/null)"
+unset -f id
 
 # needrestart file: written when needrestart exists (its directory), idempotent, skipped otherwise
 # shellcheck disable=SC2034  # read by the sourced install.sh functions
@@ -108,6 +140,7 @@ expect_eq "uninstall dry-run exits 0" 0 "$rc"
 expect_not_has "uninstall never prints the token" "$SECRET" "$out"
 expect_has "uninstall stops the service" "systemctl disable --now travelmap-runner.service" "$out"
 expect_has "uninstall can remove the user" "userdel --remove kit-test-user" "$out"
+expect_has "uninstall removes the wait-for-socket drop-in" "10-wait-rootless-docker.conf" "$out"
 o="$(DRY_RUN=1 RUNNER_USER=root bash "$DIR/uninstall.sh" 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ]; then t_ok "uninstall rejects root as the user"; else t_fail "uninstall rejects root as the user" "$o"; fi
 

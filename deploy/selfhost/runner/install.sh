@@ -220,6 +220,33 @@ protect_from_needrestart() {
   ok "$file written"
 }
 
+# After a reboot the unit can start before the user's own Docker (a systemd --user service inside user@UID.service)
+# has created its socket, and the first jobs would find no Docker. This drop-in waits for the socket, 60 s at most
+# (if it never shows up the unit fails and Restart=on-failure tries again). It lives next to the instance's unit.
+render_wait_dropin() {
+  local uid="$1"
+  cat <<EOF
+[Service]
+# Wait for $RUNNER_USER's rootless Docker socket after a reboot (user service inside user@$uid.service).
+ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until [ -S /run/user/$uid/docker.sock ]; do sleep 1; done'
+EOF
+}
+
+install_wait_dropin() {
+  local uid=0 dir="$UNIT_DIR/$SERVICE.d" file
+  file="$dir/10-wait-rootless-docker.conf"
+  step "systemd drop-in: $SERVICE waits for the rootless Docker socket"
+  if [ "$DRY_RUN" = 1 ]; then
+    say "--- $file"; render_wait_dropin "$uid"
+    return 0
+  fi
+  uid="$(id -u "$RUNNER_USER")"
+  mkdir -p "$dir"
+  render_wait_dropin "$uid" > "$file"
+  chmod 644 "$file"
+  ok "$file written"
+}
+
 install_service() {
   local dir="$1" uid unit
   step "systemd unit $SERVICE"
@@ -250,6 +277,7 @@ main() {
   setup_rootless_docker
   download_runner "$dir"
   register_runner "$dir"
+  install_wait_dropin
   install_service "$dir"
   protect_from_needrestart
   local var=RUNNER

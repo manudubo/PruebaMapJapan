@@ -27,6 +27,8 @@ main() {
   step "Stop and remove $SERVICE"
   run systemctl disable --now "$SERVICE" || true
   run rm -f "$UNIT_DIR/$SERVICE"
+  run rm -f "$UNIT_DIR/$SERVICE.d/10-wait-rootless-docker.conf"
+  run rmdir "$UNIT_DIR/$SERVICE.d" || true
   run systemctl daemon-reload
 
   step "Deregister from GitHub"
