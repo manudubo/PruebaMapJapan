@@ -105,8 +105,9 @@ CDP handling or the Chromium it ships causes it, and which release between 1.61 
 
 ## Maintained on legion-server by hand (not by the kit)
 
-Applied on 2026-10-23, none of it touches the host's own policies (unattended-upgrades, the 05:30 automatic reboot,
-apt, timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, production):
+Applied on 2026-10-23. Except for the last two items (policy changes the owner approved explicitly), none of it
+touches the host's own policies (unattended-upgrades, apt, timers, journald, firewall, Tailscale/Funnel, the Docker
+daemon, production):
 
 - `~/bin/ci-snapshot.sh` (manu, read-only on the system): run it by hand right after a CI failure; it saves load,
   memory, pressure, listeners, runner and container state, the journal of the runners and of apt, and the recent
