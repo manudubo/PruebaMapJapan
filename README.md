@@ -115,7 +115,7 @@ npm run test:all
 
 ## Deployment
 
-Production runs on the owner's server: see [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md) (kit in `deploy/selfhost/`, frontend on the same origin with `FRONTEND_MODE=selfhost`). The Cloudflare Workers + Neon + Railway route is not used.
+Production runs on the owner's server: see [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md) (kit in `deploy/selfhost/`, frontend on the same origin with `FRONTEND_MODE=selfhost`). The Cloudflare Workers + Neon + Railway route is not the production route (its deploy workflows still exist and need GitHub-hosted minutes).
 
 ## License
 
