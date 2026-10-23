@@ -151,7 +151,7 @@ describe('dependabot configuration (CI-03)', () => {
     'open-pull-requests-limit'?: number;
     'rebase-strategy'?: string;
     groups?: Record<string, unknown>;
-    ignore?: { 'dependency-name': string; 'update-types'?: string[] }[];
+    ignore?: { 'dependency-name': string; 'update-types'?: string[]; versions?: string[] }[];
   }
   const cfg = parse(readFileSync(resolve(WF_DIR, '../dependabot.yml'), 'utf8')) as { version: number; updates: Update[] };
   const dirs = (u: Update) => u.directories ?? [u.directory!];
@@ -173,6 +173,12 @@ describe('dependabot configuration (CI-03)', () => {
     const u = by('npm');
     expect(u.ignore).toContainEqual({ 'dependency-name': '*', 'update-types': ['version-update:semver-major'] });
     expect(u.groups).toEqual({ 'npm-minor-patch': { 'update-types': ['minor', 'patch'] } });
+  });
+
+  it('npm holds @playwright/test below 1.61 until idp-passkey-last passes on a newer version', () => {
+    // Measured on the CI host: 1.64.1 fails that spec every time, 1.60.0 passes. Remove this rule (and the
+    // docs note) together with the fix, not before.
+    expect(by('npm').ignore).toContainEqual({ 'dependency-name': '@playwright/test', versions: ['>= 1.61.0'] });
   });
 
   it.each(['docker', 'docker-compose'])('%s never proposes a Keycloak or Postgres major', (eco) => {
