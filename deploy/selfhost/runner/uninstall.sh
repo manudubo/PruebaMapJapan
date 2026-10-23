@@ -27,6 +27,8 @@ main() {
   step "Stop and remove $SERVICE"
   run systemctl disable --now "$SERVICE" || true
   run rm -f "$UNIT_DIR/$SERVICE"
+  run rm -f "$UNIT_DIR/$SERVICE.d/10-wait-rootless-docker.conf"
+  run rmdir "$UNIT_DIR/$SERVICE.d" || true
   run systemctl daemon-reload
 
   step "Deregister from GitHub"
@@ -47,6 +49,7 @@ main() {
 
   if [ "${PURGE_USER:-0}" = 1 ] && { [ "$DRY_RUN" = 1 ] || id "$RUNNER_USER" > /dev/null 2>&1; }; then
     step "Remove user $RUNNER_USER and its rootless Docker data"
+    run runuser -u "$RUNNER_USER" -- env "XDG_RUNTIME_DIR=/run/user/$(id -u "$RUNNER_USER" 2> /dev/null || echo 0)" systemctl --user disable --now diag-keep.timer docker-tidy.timer || true
     run loginctl disable-linger "$RUNNER_USER"
     run loginctl terminate-user "$RUNNER_USER" || true
     run userdel --remove "$RUNNER_USER"

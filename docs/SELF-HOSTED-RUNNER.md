@@ -56,10 +56,11 @@ upgraded `zlib1g`, `needrestart` then restarted every service that uses it, `tra
   Restart them by hand while idle: `sudo systemctl restart 'travelmap-runner*'`. Uninstalling leaves the file
   (harmless without units). Whether the file prevents the restart is verified by the first upgrade of a
   library the runners use (check `/var/log/apt/history.log` and `journalctl -u 'travelmap-runner*'`).
-- Not handled by the kit: this host's own `unattended-upgrades` drop-in can set `Automatic-Reboot "true"` at
-  05:30 UTC (it overrides `50-unattended-upgrades`); on 2026-10-23 the owner moved it to 09:30 UTC. The next kernel update will reboot the server and kill any job
-  running then. It is the owner's policy for the whole host; if CI matters more, set the reboot time to an idle
-  hour or `Automatic-Reboot "false"` and reboot by hand.
+- Not handled by the kit: this host's own `unattended-upgrades` drop-in sets `Automatic-Reboot "true"` (it overrides
+  `50-unattended-upgrades`), so a kernel update reboots the server and kills any job running then. The owner moved
+  the reboot from 05:30 to **09:30 UTC** (06:30 in Argentina) on 2026-10-23: of the 300 workflow runs since 2026-10-21
+  none started between 09:00 and 11:00 UTC, and the longest CI chain took 35 minutes. Check the hour against your own
+  history (`gh run list --json createdAt`) before copying it. Both runners come back by themselves after a reboot.
 - `docker-ce`, `containerd.io` and `tailscale` are upgraded automatically too. Production survives
   (`live-restore` is on, the runner's rootless Docker is a different daemon); a `tailscaled` restart cuts the
   Funnel for a few seconds.
@@ -74,33 +75,140 @@ passkey" instead of "not available") and the automatic sign-in (no code issued).
 CDP handling or the Chromium it ships causes it, and which release between 1.61 and 1.64 introduced it.
 `.github/dependabot.yml` skips `@playwright/test >= 1.61.0` until that spec passes on a newer version.
 
+## Installed by the kit besides the runner
+
+`install.sh` also writes these on every run (idempotent) so the runner stays usable after a reboot or a restart of the host:
+
+- `/etc/systemd/system/travelmap-runner<-instance>.service.d/10-wait-rootless-docker.conf`: an `ExecStartPre` that
+  waits up to 60 s for the `gh-runner` rootless Docker socket (a `systemd --user` service that starts inside
+  `user@UID.service`, a little after the unit), so a runner started right after a boot does not race it. If the socket
+  never appears the unit fails and `Restart=on-failure` tries again. It takes effect at the unit's next start.
+  `uninstall.sh` removes it with the unit.
+
+- User timer `diag-keep` of `gh-runner` (`~/.config/systemd/user/diag-keep.{service,timer}`, from
+  `deploy/selfhost/runner/user-units/`): every 10 minutes it copies `~/actions-runner*/_diag/*.log` to
+  `~/diag-keep/<runner>/` and deletes copies older than 7 days there, nothing anywhere else. The runner units empty
+  `_diag` on every start, so a restart used to wipe the logs of the failure just before it (the failures of
+  2026-10-23 morning were lost that way). The unit names the two runners (`actions-runner`, `actions-runner-light`);
+  an instance with another name needs its own entry. `uninstall.sh` stops the timer only with `PURGE_USER=1`
+  (the home goes with the user); otherwise `systemctl --user disable --now diag-keep.timer` as the runner user.
+
+- User timer `docker-tidy` of `gh-runner` (same directory): the real-stack job leaves unused volumes in the rootless
+  Docker (58 volumes, 2.9 GB in one day). The timer fires hourly and the service acts only when **no `Runner.Worker`
+  is running** and **at most once a week** (a stamp in `~/.local/state/docker-tidy/`): the CI is busy most of the
+  working day, so a fixed weekly time never found it idle (the first version also never could, see below). It runs
+  `docker volume prune -f`, `docker image prune -f` (dangling only, never `-a`) and `docker builder prune -f` against
+  the runner user's own Docker, never the host's. `pgrep -f '[R]unner.Worker'` carries the brackets on purpose: inside
+  `sh -c`, a plain pattern finds the shell that holds it in its own command line and the service reported "job
+  running" forever; the test shows both. Run it by hand with `systemctl --user start docker-tidy.service` as the
+  runner user (it skips by itself while a job runs or within the week; delete the stamp to force it).
+
 ## Maintained on legion-server by hand (not by the kit)
 
-Applied on 2026-10-23, none of it touches the host's own policies (unattended-upgrades, the automatic reboot,
-apt, timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, production):
+Applied on 2026-10-23. Except for the last two items (policy changes the owner approved explicitly), none of it
+touches the host's own policies (unattended-upgrades, apt, timers, journald, firewall, Tailscale/Funnel, the Docker
+daemon, production):
 
-- `/etc/systemd/system/travelmap-runner{,-light}.service.d/10-wait-rootless-docker.conf`: an `ExecStartPre` that
-  waits up to 60 s for the `gh-runner` rootless Docker socket, so a runner started right after a boot does not
-  race it. Revert: remove both `.service.d` directories and `systemctl daemon-reload`.
-- User timer `diag-keep` of `gh-runner`: every 10 minutes it copies `~/actions-runner*/_diag/*.log` to `~/diag-keep`
-  (7 days), because a restart of the runner empties what `_diag` shows (the logs of the failures of 2026-10-23
-  morning were lost that way). Revert: `systemctl --user disable --now diag-keep.timer`, remove
-  `~/.config/systemd/user/diag-keep.*` and `~/diag-keep`.
 - `~/bin/ci-snapshot.sh` (manu, read-only on the system): run it by hand right after a CI failure; it saves load,
   memory, pressure, listeners, runner and container state, the journal of the runners and of apt, and the recent
   runner logs to `~/ci-snapshots/<UTC date>/`.
-- Cleanup, when no job runs: `docker volume prune -f` as `gh-runner` (the rootless Docker accumulated 58 empty
-  volumes, 2.9 GB) and `docker builder prune -f` as root (build cache only, 9 GB recovered; images, containers and
-  volumes untouched).
-- Weekly timers (Sundays, 07:30 UTC), also by hand: `docker-tidy` purges the rootless Docker of `gh-runner` when CI is
-  idle (its first real run is still to be seen after Sunday 2026-10-25) and `docker-image-tidy` deletes unused
-  registry images older than 30 days from the root Docker, never the `:local` ones nor those on its exception list
-  (its first run removed 15 images, 10.85 GB). Check that the exception list covers the rollback images of the
-  production stack (postgres, keycloak, caddy, backend) before relying on a rollback after a month.
-- Host policy changes approved by the owner on 2026-10-23: the automatic reboot at 09:30 UTC and sysstat sampling
-  every minute.
-- After a kernel update the server reboots at 09:30 UTC (the host's own policy, moved from 05:30 on 2026-10-23): both runners come back by
+- One-off cleanup done by hand on 2026-10-23: `docker volume prune -f` as `gh-runner` (58 empty volumes, 2.9 GB;
+  `docker-tidy` now repeats that) and `docker builder prune -f` as root (build cache only, 9 GB recovered; images,
+  containers and volumes untouched).
+- After a kernel update the server reboots at 09:30 UTC (the host's own policy): both runners come back by
   themselves (enabled, `Restart=on-failure`, linger on for `gh-runner`), and the job running then is lost.
+- `sysstat` samples every minute and keeps 14 days (`sysstat-collect.timer.d/10-1min.conf`, `HISTORY=14`): the ten-minute
+  default hid short load peaks around the CI failures. `~/bin/post-window-check.sh` (read-only) appends to
+  `~/propuestas/verif-<UTC date>.txt` what the nightly window did: runner restarts, whether needrestart respected the
+  override, apt upgrades, reboot state, `diag-keep` and `status.sh`.
+
+## Old images in the host's Docker (documented, not installed by the kit)
+
+The host's Docker (root, production and the other services) keeps every image it ever pulled: 54 GB on legion-server,
+35 GB of it unused, because services run pinned versions while `:latest` and old digests stay. The kit does not touch
+that daemon. What runs there, as a root timer of its own (`docker-image-tidy.timer`, Sundays 08:30 UTC, nothing else
+of the host's timers modified), is `/usr/local/sbin/docker-image-tidy.sh`, with these rules:
+
+- never an image used by a container, running or stopped (`docker ps -a`); Docker also refuses it;
+- never the **newest image of its repository** (tags and digests alike), so there is always something to go back to,
+  and never an image younger than 30 days;
+- never a `:local` image (built by hand, nothing to pull it from again: `travelmap-*:local`, `jira-tracker`,
+  `legion-linkedin-applier`) or one that matches `/etc/docker-image-tidy.keep` (one `grep -E` per line: the bases of
+  the TravelMap stack `keycloak|caddy|postgres`, `travelmap`, and the images of periodic `docker run --rm` jobs such
+  as `aquasec/trivy`, `itzg/mc-backup`, `python`, `alpine`, `hashicorp/terraform`);
+- no `image prune -a`, no volumes, no containers. `DRY_RUN=1` lists what it would remove.
+
+The first run removed 15 stale images (10.85 GB), such as `grafana/grafana:latest` and old `immich` tags, all of
+them superseded by the pinned versions the containers run. Rollback of a `:local` image is a rebuild from the
+checkout (`deploy.sh` builds them; the registry bases are pulled again), because Docker keeps only the newest build
+of a tag and the host's weekly cleanup removes the dangling ones. The script:
+
+```bash
+#!/usr/bin/env bash
+# Borra imágenes Docker sin contenedor, de más de 30 días, no ":local", fuera de la lista de excepciones y que
+# NO sean la más reciente de su repositorio (siempre queda una para volver atrás). DRY_RUN=1 solo lista.
+# Docker rechaza borrar imágenes en uso (no se usa -f); además se excluyen a mano las de cualquier contenedor,
+# parado o en marcha.
+set -uo pipefail
+KEEP=/etc/docker-image-tidy.keep
+MAX_AGE_DAYS="${MAX_AGE_DAYS:-30}"
+cut_ts=$(date -u -d "-${MAX_AGE_DAYS} days" +%s)
+keep_re=$(grep -vE '^\s*(#|$)' "$KEEP" 2>/dev/null | paste -sd'|' -)
+
+# Imágenes usadas por algún contenedor (parado o en marcha).
+mapfile -t in_use < <(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u)
+
+# La imagen más reciente de cada repositorio (tags y digests): nunca se borra, es el punto de retorno.
+declare -A newest_ts newest_id
+mapfile -t all_ids < <(docker images -aq --no-trunc | sort -u)
+for id in "${all_ids[@]}"; do
+  ts=$(date -u -d "$(docker image inspect -f '{{.Created}}' "$id")" +%s 2>/dev/null) || continue
+  for ref in $(docker image inspect -f '{{range .RepoTags}}{{.}} {{end}}{{range .RepoDigests}}{{.}} {{end}}' "$id"); do
+    repo="${ref%%@*}"
+    case "${repo##*/}" in *:*) repo="${repo%:*}" ;; esac
+    if [ "$ts" -gt "${newest_ts["$repo"]:-0}" ]; then newest_ts["$repo"]="$ts"; newest_id["$repo"]="$id"; fi
+  done
+done
+
+freed=0; n=0
+for id in "${all_ids[@]}"; do
+  printf '%s\n' "${in_use[@]:-}" | grep -qxF "$id" && continue
+  created=$(docker image inspect -f '{{.Created}}' "$id") || continue
+  [ "$(date -u -d "$created" +%s)" -lt "$cut_ts" ] || continue
+  mapfile -t tags < <(docker image inspect -f '{{range .RepoTags}}{{.}}{{"\n"}}{{end}}' "$id" | grep -v '^$')
+  skip=0
+  for t in "${tags[@]:-}"; do
+    case "$t" in *:local) skip=1 ;; esac
+    [ -n "$keep_re" ] && printf '%s\n' "$t" | grep -qE "$keep_re" && skip=1
+  done
+  [ "$skip" = 1 ] && continue
+  # La más reciente de su repositorio (incluye el caso de ser la única): se conserva como punto de retorno.
+  latest=0
+  for ref in $(docker image inspect -f '{{range .RepoTags}}{{.}} {{end}}{{range .RepoDigests}}{{.}} {{end}}' "$id"); do
+    repo="${ref%%@*}"
+    case "${repo##*/}" in *:*) repo="${repo%:*}" ;; esac
+    [ "${newest_id["$repo"]:-}" = "$id" ] && latest=1
+  done
+  if [ "$latest" = 1 ]; then
+    echo "conservada ${tags[*]:-$id} (la más reciente de su repositorio: punto de retorno)"
+    continue
+  fi
+  size=$(docker image inspect -f '{{.Size}}' "$id")
+  target=("${tags[@]}"); [ "${#tags[@]}" -eq 0 ] && target=("$id")
+  if [ "${DRY_RUN:-0}" = 1 ]; then
+    echo "[dry-run] borraría ${target[*]} ($((size / 1048576)) MB, creada $created)"
+  elif docker image rm "${target[@]}" >/dev/null 2>&1; then
+    echo "borrada ${target[*]} ($((size / 1048576)) MB)"; freed=$((freed + size)); n=$((n + 1))
+  else
+    echo "omitida ${target[*]}: Docker la rechazó (en uso)"
+  fi
+done
+[ "${DRY_RUN:-0}" = 1 ] || { echo "imágenes borradas: $n, ~$((freed / 1048576)) MB"; docker builder prune -f --filter "until=168h" | tail -1; }
+```
+
+The service is a `Type=oneshot` running that script with `Nice=19` and `IOSchedulingClass=idle`; the timer is
+`OnCalendar=Sun *-*-* 08:30:00 UTC`, `Persistent=true`. Revert: `systemctl disable --now docker-image-tidy.timer` and
+remove the two units, the script and the keep list. Removed images come back with `docker pull`.
 
 ## Residual risks (read before enabling)
 

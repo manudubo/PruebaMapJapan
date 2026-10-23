@@ -1542,5 +1542,12 @@ expect_eq "  smoke not called" 0 "$(grep -c '^smoke' "$WORK/upd.log")"
 expect_has "deploy.sh runs smoke.sh and only warns on failure" 'if ! "$SELFHOST_DIR/scripts/smoke.sh"; then' "$(cat "$SCRIPTS/deploy.sh")"
 expect_has "deploy.sh has --no-smoke" "--no-smoke) SMOKE=0" "$(cat "$SCRIPTS/deploy.sh")"
 
+# smoke.sh is meant to run from a laptop (--public-only) and macOS ships bash 3.2: nothing it sources may need bash 4+.
+for f in smoke.sh lib/common.sh lib/checks.sh; do
+  # shellcheck disable=SC2016  # the patterns are literal text of the scripts
+  bash4="$(grep -nE 'mapfile|readarray|declare -A|local -A|\$\{[A-Za-z_]+(,,|\^\^)\}' "$SCRIPTS/$f" || true)"
+  expect_eq "$f uses no bash 4+ feature (macOS has bash 3.2)" "" "$bash4"
+done
+
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

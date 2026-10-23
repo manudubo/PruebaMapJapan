@@ -70,10 +70,112 @@ o="$(env DRY_RUN=1 NEEDRESTART_CONF_DIR='/etc/x; rm -rf /' bash "$DIR/install.sh
 expect_eq "a needrestart directory with shell metacharacters is refused" 1 "$rc"
 expect_has "and says why" "NEEDRESTART_CONF_DIR must be a plain absolute path" "$o"
 
+# --- reboot: the runner waits for the rootless Docker socket ---------------------------------------
+expect_has "dry-run writes the wait-for-socket drop-in next to the unit" "travelmap-runner.service.d/10-wait-rootless-docker.conf" "$out"
+expect_has "the drop-in waits at most 60 s for the user's own socket" "ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until [ -S /run/user/" "$out"
+
+# --- the user's own timers: keep the runner logs the restarts wipe --------------------------------------
+expect_has "dry-run installs the diag-keep timer for the runner user" "/home/kit-test-user/.config/systemd/user/diag-keep.timer" "$out"
+expect_has "dry-run installs the docker-tidy timer for the runner user" "/home/kit-test-user/.config/systemd/user/docker-tidy.timer" "$out"
+expect_has "dry-run enables nothing as root: the user's own systemd does it" "systemd --user timers of kit-test-user (diag-keep.timer docker-tidy.timer)" "$out"
+o="$(env DRY_RUN=1 USER_UNIT_DIR='/x; rm -rf /' bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "a user unit directory with shell metacharacters is refused" 1 "$rc"
+
 # --- checksum verification (functions sourced, nothing executed) --------------
 # shellcheck source=/dev/null
 . "$DIR/install.sh"
 set +e  # the sourced script sets -e
+
+# wait-for-socket drop-in: the exact text that runs on the server, rendered per user and uid, written once per instance
+expect_eq "the drop-in is the file that runs on legion-server" "[Service]
+# Wait for gh-runner's rootless Docker socket after a reboot (user service inside user@1002.service).
+ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until [ -S /run/user/1002/docker.sock ]; do sleep 1; done'" "$(RUNNER_USER=gh-runner render_wait_dropin 1002)"
+# its ExecStartPre, run for real against a sandbox socket: returns at once when the socket exists, fails when it never does
+sock="$WORK/rt/docker.sock"; mkdir -p "$WORK/rt"
+cmd="$(RUNNER_USER=gh-runner render_wait_dropin 1002 | sed -n "s/^ExecStartPre=//p" | sed -e "s#/run/user/1002#$WORK/rt#" -e 's#timeout 60#timeout 2#')"
+perl -MIO::Socket::UNIX -e 'IO::Socket::UNIX->new(Local => $ARGV[0], Listen => 1) or die' "$sock"
+eval "$cmd" > /dev/null 2>&1; rc=$?
+expect_eq "the wait returns at once when the socket exists" 0 "$rc"
+rm -f "$sock"
+eval "$cmd" > /dev/null 2>&1; rc=$?
+expect_eq "the wait gives up (so the unit fails and is retried) when the socket never appears" 124 "$rc"
+# written per instance, idempotent, world-readable
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+DRY_RUN=0
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+UNIT_DIR="$WORK/units"
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+SERVICE=travelmap-runner-light.service
+# shellcheck disable=SC2329  # called by install_wait_dropin: the test user does not exist on the test host
+id() { echo 1002; }
+install_wait_dropin > /dev/null 2>&1; install_wait_dropin > /dev/null 2>&1
+dd="$WORK/units/travelmap-runner-light.service.d/10-wait-rootless-docker.conf"
+expect_eq "the drop-in lands next to the instance's unit (and rewriting it changes nothing)" 1 "$(grep -c 'user@1002.service' "$dd" 2> /dev/null || echo 0)"
+expect_eq "the drop-in is world-readable, not writable" "644" "$(stat -c %a "$dd" 2> /dev/null)"
+unset -f id
+
+# user units: rendered into a sandbox, no placeholder left, world-readable
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+USER_UNITS_SRC="$DIR/user-units"
+write_user_units 1002 "$WORK/uu" > /dev/null 2>&1; write_user_units 1002 "$WORK/uu" > /dev/null 2>&1
+expect_eq "the four user units are written" "diag-keep.service diag-keep.timer docker-tidy.service docker-tidy.timer" "$(find "$WORK/uu" -type f -printf '%f\n' 2> /dev/null | sort | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "no placeholder is left in the rendered units" 0 "$(cat "$WORK"/uu/* 2> /dev/null | grep -c '@')"
+expect_eq "the units are world-readable, not writable" "644" "$(stat -c %a "$WORK/uu/diag-keep.timer" 2> /dev/null)"
+expect_has "the timer runs every 10 minutes, 2 minutes after boot" "OnUnitActiveSec=10min" "$(cat "$WORK/uu/diag-keep.timer")"
+# diag-keep.service, run for real on a sandbox home: copies the _diag logs of every runner, keeps their dates,
+# deletes only copies older than 7 days INSIDE diag-keep and nothing anywhere else
+H="$WORK/home"
+mkdir -p "$H/actions-runner/_diag" "$H/actions-runner-light/_diag" "$H/actions-runner/_work" "$H/diag-keep/actions-runner"
+echo a > "$H/actions-runner/_diag/Worker_a.log"; echo b > "$H/actions-runner-light/_diag/Worker_b.log"
+echo old > "$H/diag-keep/actions-runner/Worker_old.log"; touch -d '10 days ago' "$H/diag-keep/actions-runner/Worker_old.log"
+echo outside > "$H/old-but-outside.log"; touch -d '10 days ago' "$H/old-but-outside.log"
+echo work > "$H/actions-runner/_work/old-job.log"; touch -d '10 days ago' "$H/actions-runner/_work/old-job.log"
+touch -d '2 days ago' "$H/actions-runner/_diag/Worker_a.log"
+cmd="$(sed -n "s/^ExecStart=\/bin\/sh -c '\(.*\)'\$/\1/p" "$WORK/uu/diag-keep.service" | sed "s#%h#$H#g")"
+sh -c "$cmd"; rc=$?
+expect_eq "diag-keep exits 0" 0 "$rc"
+expect_eq "it copies the _diag logs of the main runner" "a" "$(cat "$H/diag-keep/actions-runner/Worker_a.log" 2> /dev/null)"
+expect_eq "it copies the _diag logs of the light runner" "b" "$(cat "$H/diag-keep/actions-runner-light/Worker_b.log" 2> /dev/null)"
+expect_eq "the copy keeps the log's date (cp -p)" "$(stat -c %Y "$H/actions-runner/_diag/Worker_a.log")" "$(stat -c %Y "$H/diag-keep/actions-runner/Worker_a.log" 2> /dev/null)"
+[ ! -e "$H/diag-keep/actions-runner/Worker_old.log" ] && t_ok "copies older than 7 days are deleted" || t_fail "copies older than 7 days are deleted"
+[ -e "$H/old-but-outside.log" ] && [ -e "$H/actions-runner/_work/old-job.log" ] && t_ok "nothing outside ~/diag-keep is deleted (not the home, not _work)" || t_fail "nothing outside ~/diag-keep is deleted"
+sh -c "$cmd"; rc=$?
+expect_eq "running it again is harmless (idempotent)" 0 "$rc"
+
+# docker-tidy: it points at the user's own Docker, and its ExecStart is run for real against a fake docker and pgrep
+expect_has "docker-tidy talks to the runner user's own Docker socket" "DOCKER_HOST=unix:///run/user/1002/docker.sock" "$(cat "$WORK/uu/docker-tidy.service")"
+expect_not_has "docker-tidy never uses the host's Docker socket" "/var/run/docker.sock" "$(cat "$WORK/uu/docker-tidy.service")"
+expect_has "docker-tidy only prunes: no -a, no system prune" "docker volume prune -f && docker image prune -f && docker builder prune -f" "$(cat "$WORK/uu/docker-tidy.service")"
+expect_not_has "docker-tidy never prunes images in use or the host" "system prune" "$(cat "$WORK/uu/docker-tidy.service")"
+expect_has "docker-tidy hourly timer" "OnCalendar=hourly" "$(cat "$WORK/uu/docker-tidy.timer")"
+TB="$WORK/tidy"; mkdir -p "$TB/bin" "$TB/state/docker-tidy"
+printf '#!/bin/sh\necho "$*" >> "%s/calls.log"\n' "$TB" > "$TB/bin/docker"
+# shellcheck disable=SC2016  # the fake's own text, expanded when the fake runs
+printf '#!/bin/sh\n[ "$FAKE_BUSY" = 1 ]\n' > "$TB/bin/pgrep"
+chmod +x "$TB/bin/docker" "$TB/bin/pgrep"
+# what systemd passes to sh: %S expanded, $$ turned into $
+tcmd="$(sed -n "s/^ExecStart=\/bin\/sh -c '\(.*\)'\$/\1/p" "$WORK/uu/docker-tidy.service" | sed -e 's/\$\$/$/g' -e "s#%S#$TB/state#g")"
+tidy() { : > "$TB/calls.log"; env PATH="$TB/bin:$PATH" FAKE_BUSY="$1" sh -c "$tcmd" 2> /dev/null; }
+rm -f "$TB/state/docker-tidy/stamp"; o="$(tidy 1)"
+expect_has "docker-tidy skips while a job runs" "CI job running: skipped" "$o"
+expect_eq "  and calls docker not at all" 0 "$(grep -c . "$TB/calls.log")"
+o="$(tidy 0)"
+expect_eq "docker-tidy prunes volumes, images and build cache when no job runs" "volume prune -f|image prune -f|builder prune -f|system df" "$(paste -sd'|' "$TB/calls.log")"
+[ -e "$TB/state/docker-tidy/stamp" ] && t_ok "  and leaves the weekly stamp" || t_fail "  and leaves the weekly stamp"
+o="$(tidy 0)"
+expect_has "docker-tidy does not repeat within the week" "tidied less than 6 days ago: skipped" "$o"
+expect_eq "  and calls docker not at all" 0 "$(grep -c . "$TB/calls.log")"
+touch -d '8 days ago' "$TB/state/docker-tidy/stamp"; tidy 0 > /dev/null
+expect_eq "docker-tidy runs again once the stamp is a week old" 4 "$(grep -c . "$TB/calls.log")"
+# why the unit says "[R]unner.Worker": inside sh -c, pgrep -f finds the shell that carries the pattern in its own
+# command line (the first version never saw the CI idle for that reason)
+# (the token is made up now and travels in the environment: no command line anywhere contains it)
+cat > "$TB/selfmatch.sh" << 'SELF'
+sh -c "pgrep -f '$TOK' > /dev/null; echo \$?"
+sh -c "pgrep -f '$TOKB' > /dev/null; echo \$?"
+SELF
+tok="tidyprobe-$$-$RANDOM"
+expect_eq "a plain pgrep -f pattern matches its own sh -c; the bracketed one does not" "0 1" "$(TOK="$tok" TOKB="[${tok:0:1}]${tok:1}" bash "$TB/selfmatch.sh" | paste -sd' ')"
 
 # needrestart file: written when needrestart exists (its directory), idempotent, skipped otherwise
 # shellcheck disable=SC2034  # read by the sourced install.sh functions
@@ -108,6 +210,8 @@ expect_eq "uninstall dry-run exits 0" 0 "$rc"
 expect_not_has "uninstall never prints the token" "$SECRET" "$out"
 expect_has "uninstall stops the service" "systemctl disable --now travelmap-runner.service" "$out"
 expect_has "uninstall can remove the user" "userdel --remove kit-test-user" "$out"
+expect_has "uninstall removes the wait-for-socket drop-in" "10-wait-rootless-docker.conf" "$out"
+expect_has "uninstall with PURGE_USER stops the user's timers before removing it" "systemctl --user disable --now diag-keep.timer" "$out"
 o="$(DRY_RUN=1 RUNNER_USER=root bash "$DIR/uninstall.sh" 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ]; then t_ok "uninstall rejects root as the user"; else t_fail "uninstall rejects root as the user" "$o"; fi
 

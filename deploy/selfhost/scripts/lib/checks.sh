@@ -133,7 +133,7 @@ mail_status_report() {
     esac
     case "$(printf %s "${SMTP_HOST:-}" | tr '[:upper:]' '[:lower:]')" in
       smtp.gmail.com|smtp.googlemail.com)
-        if [ -n "${SMTP_USER:-}" ] && [ "${SMTP_USER,,}" != "${MAIL_FROM_ADDRESS,,}" ]; then
+        if [ -n "${SMTP_USER:-}" ] && [ "$(printf '%s' "$SMTP_USER" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$MAIL_FROM_ADDRESS" | tr '[:upper:]' '[:lower:]')" ]; then
           bad "Gmail rewrites From to the account address: the mail will show $SMTP_USER, not $MAIL_FROM_ADDRESS. Set MAIL_FROM=$SMTP_USER"
         fi
         say "  Gmail notes (from Google's docs as last known, to be verified): an app password needs 2-step verification on the account;"

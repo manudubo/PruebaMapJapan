@@ -1,0 +1,6 @@
+[Unit]
+Description=Keep runner _diag logs (copied out of the dirs the runner units empty on start)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for d in actions-runner actions-runner-light; do mkdir -p "%h/diag-keep/$d"; cp -p -u "%h/$d"/_diag/*.log "%h/diag-keep/$d/" 2>/dev/null; done; find "%h/diag-keep" -type f -mtime +7 -delete; exit 0'
