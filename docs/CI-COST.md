@@ -39,6 +39,37 @@ open one after a merge, used to cost a full run. Security updates are not tied t
 - Run CI on the server's own self-hosted runner: see the next section and
   [SELF-HOSTED-RUNNER.md](SELF-HOSTED-RUNNER.md).
 
+## Which runner runs CI: switching by variable
+
+The jobs read two repository variables (Settings > Secrets and variables > Actions > **Variables**; no code change,
+effective from the next run): `RUNNER` (heavy lane: `e2e*`, `idp-flow`) and `RUNNER_LIGHT` (everything else).
+Light jobs use `RUNNER_LIGHT`, else `RUNNER`, else GitHub-hosted (`fromJSON(vars.RUNNER_LIGHT || vars.RUNNER ||
+'"ubuntu-latest"')`); heavy jobs use `RUNNER`, else GitHub-hosted.
+
+| Goal | Variables |
+|---|---|
+| Everything on the server (today) | `RUNNER` = `["self-hosted","linux","x64","travelmap-ci"]`, `RUNNER_LIGHT` = `["self-hosted","linux","x64","travelmap-light"]` |
+| Everything on GitHub-hosted (free minutes available again) | delete both |
+| Light lane on GitHub, heavy lane on the server | keep `RUNNER`, set `RUNNER_LIGHT` = `"ubuntu-latest"` (with the quotes: it is JSON) |
+
+With `gh` (needs repository admin): `gh variable set RUNNER_LIGHT --body '"ubuntu-latest"'`, `gh variable delete
+RUNNER_LIGHT`, `gh variable set RUNNER --body '["self-hosted","linux","x64","travelmap-ci"]'`.
+
+Things to know before switching:
+
+- The deploy workflows always use GitHub-hosted runners (they publish to Pages and Workers and hold the deploy
+  secrets); they need free minutes whatever these variables say.
+- A full push costs about 44 minutes on GitHub-hosted runners (CI 32, Keycloak flow 10, scans 5), so the free 2000
+  minutes of a private repository are about 45 full pushes a month. The light lane alone is much less (an estimate
+  from its durations on the server: about 12 minutes), which makes the third row last roughly four times longer.
+- When the free minutes are exhausted GitHub-hosted jobs do not start: put the variables back to the server.
+- GitHub-hosted runners run Ubuntu 24.04, the server Ubuntu 26.04 (kit workarounds in SELF-HOSTED-RUNNER.md): a test
+  can pass on one and fail on the other.
+- GitHub has no automatic fallback between runners (no "use the server when the minutes run out", no "use GitHub
+  when the server is down"; the request is open in the community). Automating the switch needs a personal access
+  token stored as a secret and the billing API, which is in beta and not checked for this account. Decision of
+  2026-10-23: no automation, the variables above are changed by hand when the monthly allowance resets or runs out.
+
 ## Does GitHub charge for self-hosted runner minutes? (checked 2026-10-22)
 
 **No, not today.** In December 2025 GitHub announced a platform charge of $0.002 per minute for
