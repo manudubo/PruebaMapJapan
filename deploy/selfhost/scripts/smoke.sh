@@ -213,7 +213,9 @@ authorize() { # redirect_uri [extra curl args]; Keycloak-style authorize request
 has_login_form() { body_has 'id="kc-form-login"|name="username"'; }
 
 # ---- pages from the repository ---------------------------------------------
-mapfile -t PAGES < <(h pages "$KEYCLOAK_TS" 2>/dev/null)
+# Plain read loop: the array builtin of bash 4+ is not available on macOS (bash 3.2).
+PAGES=()
+while IFS= read -r _page || [ -n "$_page" ]; do PAGES+=("$_page"); done < <(h pages "$KEYCLOAK_TS" 2>/dev/null)
 if [ "${#PAGES[@]}" -eq 0 ]; then
   bad "cannot read LOGIN_REDIRECT_PAGES from $KEYCLOAK_TS" "restore the checkout (git status); the list is the source of truth for the redirect pages"
   PAGES=(dashboard.html)
@@ -236,7 +238,7 @@ else bad "public $API/health/ready: $R_CODE (expected 200 ready)" "if the local 
 # ---- 2. Keycloak redirect pages ----------------------------------------------
 step "2. Keycloak login redirect pages"
 okpages=()
-for page in "${PAGES[@]}"; do
+for page in ${PAGES[@]+"${PAGES[@]}"}; do
   ru="$PAGES_BASE/$page"
   authorize "$ru"
   if [ "$R_CODE" = 200 ] && has_login_form; then okpages+=("$page")
@@ -395,7 +397,7 @@ else
   FE_PAGES_FIX="Pages not deployed or FRONTEND_BASE_PATH wrong: re-run the Pages deploy workflow, or rebuild the frontend (cspPlugin) and re-run it"
 fi
 csp_bad=(); page_hdr_checked=0
-for page in "${PAGES[@]}"; do
+for page in ${PAGES[@]+"${PAGES[@]}"}; do
   fetch "$PAGES_BASE/$page"
   if [ "$R_CODE" != 200 ]; then csp_bad+=("$page: HTTP $R_CODE"); continue; fi
   verdict="$(h csp "$T/b" "$T/h.out")"
@@ -556,7 +558,7 @@ if [ "${#FAILS[@]}" -eq 0 ]; then
   exit 0
 fi
 fail "SMOKE TEST FAILED: ${#FAILS[@]} of $total checks failed. The site may be broken for users. Nothing was rolled back."
-for f in "${FAILS[@]}"; do
+for f in ${FAILS[@]+"${FAILS[@]}"}; do
   fail "${f%%$'\t'*}"
   say "         fix: ${f#*$'\t'}"
 done

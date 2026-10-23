@@ -26,6 +26,7 @@ ok()   { printf '%s[ OK ]%s %s\n' "$C_OK" "$C_OFF" "$*"; }
 warn() { printf '%s[WARN]%s %s\n' "$C_WARN" "$C_OFF" "$*" >&2; }
 fail() { printf '%s[FAIL]%s %s\n' "$C_ERR" "$C_OFF" "$*" >&2; }
 die()  { fail "$*"; exit 1; }
+lc()  { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }  # lower case without a bash 4+ expansion (macOS has 3.2)
 
 # Run a command, or only print it with --dry-run.
 run() {
@@ -125,7 +126,7 @@ resolve_mail_sender() {
     fi
     [[ "$a" =~ ^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$ ]] \
       || die "$setting is not a valid address (use you@example.com or \"Name <you@example.com>\")."
-    if [ "$found" = 1 ] && [ "${a,,}" != "${addr,,}" ]; then
+    if [ "$found" = 1 ] && [ "$(lc "$a")" != "$(lc "$addr")" ]; then
       die "$addr_from and $setting name different sender addresses. Set MAIL_FROM only (EMAIL_FROM and SMTP_FROM are old aliases), or make them equal."
     fi
     if [ "$found" = 0 ]; then addr="$a"; addr_from="$setting"; found=1; fi
@@ -221,7 +222,7 @@ derive_frontend() {
   set +f
   norm=""
   origins="$FRONTEND_ORIGIN"
-  for url in "${extras[@]}"; do
+  for url in ${extras[@]+"${extras[@]}"}; do
     [[ "$url" =~ ^https://[^/]+$ ]] && url="$url/"
     known=0
     for e in $norm "${FRONTEND_ORIGIN}${FRONTEND_BASE_PATH%/}/"; do [ "$e" = "$url" ] && known=1; done
