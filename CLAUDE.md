@@ -3,7 +3,7 @@
 ## What this is
 Multi-page PWA travel itinerary for a 30-day Japan trip (Feb–Mar 2026).
 One HTML file per city, all sharing a single TypeScript entry point via Vite.
-Deployed to GitHub Pages at `/PruebaMapJapan/`.
+Served from the owner's server (`FRONTEND_MODE=selfhost`); GitHub Pages at `/PruebaMapJapan/` is the fallback.
 
 ## Commands
 ```bash
@@ -77,15 +77,12 @@ Follow Google Engineering Practices (https://github.com/google/eng-practices) fo
 - Path alias: `@/` → `src/`
 
 ## Testing
-Vitest + jsdom. Tests live in `tests/`:
-- `utils.test.ts` — pure utility functions
-- `search.test.ts` — search module logic
-- `modules.test.ts` — module initialization
+Vitest + jsdom. Unit tests live in `frontend/tests/` (for example `utils.test.ts`, `search.test.ts`, `modules.test.ts`); backend tests in `backend/`; Playwright specs in `tests/e2e/`.
 
 Always run `npm run typecheck && npm run test:run` before committing.
 
 ## Deployment
-- GitHub Actions deploys `dist/` to GitHub Pages on push to `main`
+- GitHub Actions deploys `dist/` to GitHub Pages on push to `main` (fallback host); CI runs on self-hosted runners chosen by the `RUNNER` / `RUNNER_LIGHT` variables (`docs/CI-COST.md`)
 - Base URL default must stay `/PruebaMapJapan/` (`DEFAULT_BASE` in `frontend/build/basePath.ts`); `VITE_BASE=/` is only for the self-hosted frontend (`FRONTEND_MODE=selfhost`, docs/design/FRONTEND-SAME-ORIGIN.md)
 - Node 22 required (see `engines` in package.json)
 
