@@ -74,7 +74,13 @@ cmd_start() {
       docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -p "$PG_PORT" -U postgres >/dev/null 2>&1 && break
       sleep 1
     done
-    docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -p "$PG_PORT" -U postgres >/dev/null || die "Postgres did not start"
+    if ! docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -p "$PG_PORT" -U postgres >/dev/null; then
+      # Say why: a container that exited (OOM, port taken, initdb) reads very differently from a slow start.
+      echo "--- $PG_CONTAINER after 40 s" >&2
+      docker inspect --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} error={{.State.Error}}' "$PG_CONTAINER" >&2 || true
+      docker logs --tail 30 "$PG_CONTAINER" >&2 || true
+      die "Postgres did not start"
+    fi
     db_url="postgresql://postgres:${pg_pass}@127.0.0.1:${PG_PORT}/postgres"
   fi
   otp_secret="$(openssl rand -hex 32)"
