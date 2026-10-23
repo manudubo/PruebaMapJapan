@@ -74,6 +74,12 @@ expect_has "and says why" "NEEDRESTART_CONF_DIR must be a plain absolute path" "
 expect_has "dry-run writes the wait-for-socket drop-in next to the unit" "travelmap-runner.service.d/10-wait-rootless-docker.conf" "$out"
 expect_has "the drop-in waits at most 60 s for the user's own socket" "ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until [ -S /run/user/" "$out"
 
+# --- the user's own timers: keep the runner logs the restarts wipe --------------------------------------
+expect_has "dry-run installs the diag-keep timer for the runner user" "/home/kit-test-user/.config/systemd/user/diag-keep.timer" "$out"
+expect_has "dry-run enables nothing as root: the user's own systemd does it" "systemd --user timers of kit-test-user (diag-keep.timer)" "$out"
+o="$(env DRY_RUN=1 USER_UNIT_DIR='/x; rm -rf /' bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "a user unit directory with shell metacharacters is refused" 1 "$rc"
+
 # --- checksum verification (functions sourced, nothing executed) --------------
 # shellcheck source=/dev/null
 . "$DIR/install.sh"
@@ -106,6 +112,34 @@ dd="$WORK/units/travelmap-runner-light.service.d/10-wait-rootless-docker.conf"
 expect_eq "the drop-in lands next to the instance's unit (and rewriting it changes nothing)" 1 "$(grep -c 'user@1002.service' "$dd" 2> /dev/null || echo 0)"
 expect_eq "the drop-in is world-readable, not writable" "644" "$(stat -c %a "$dd" 2> /dev/null)"
 unset -f id
+
+# user units: rendered into a sandbox, no placeholder left, world-readable
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+USER_UNITS_SRC="$DIR/user-units"
+write_user_units 1002 "$WORK/uu" > /dev/null 2>&1; write_user_units 1002 "$WORK/uu" > /dev/null 2>&1
+expect_eq "both diag-keep units are written" "diag-keep.service diag-keep.timer" "$(find "$WORK/uu" -type f -printf '%f\n' 2> /dev/null | sort | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "no placeholder is left in the rendered units" 0 "$(cat "$WORK"/uu/* 2> /dev/null | grep -c '@')"
+expect_eq "the units are world-readable, not writable" "644" "$(stat -c %a "$WORK/uu/diag-keep.timer" 2> /dev/null)"
+expect_has "the timer runs every 10 minutes, 2 minutes after boot" "OnUnitActiveSec=10min" "$(cat "$WORK/uu/diag-keep.timer")"
+# diag-keep.service, run for real on a sandbox home: copies the _diag logs of every runner, keeps their dates,
+# deletes only copies older than 7 days INSIDE diag-keep and nothing anywhere else
+H="$WORK/home"
+mkdir -p "$H/actions-runner/_diag" "$H/actions-runner-light/_diag" "$H/actions-runner/_work" "$H/diag-keep/actions-runner"
+echo a > "$H/actions-runner/_diag/Worker_a.log"; echo b > "$H/actions-runner-light/_diag/Worker_b.log"
+echo old > "$H/diag-keep/actions-runner/Worker_old.log"; touch -d '10 days ago' "$H/diag-keep/actions-runner/Worker_old.log"
+echo outside > "$H/old-but-outside.log"; touch -d '10 days ago' "$H/old-but-outside.log"
+echo work > "$H/actions-runner/_work/old-job.log"; touch -d '10 days ago' "$H/actions-runner/_work/old-job.log"
+touch -d '2 days ago' "$H/actions-runner/_diag/Worker_a.log"
+cmd="$(sed -n "s/^ExecStart=\/bin\/sh -c '\(.*\)'\$/\1/p" "$WORK/uu/diag-keep.service" | sed "s#%h#$H#g")"
+sh -c "$cmd"; rc=$?
+expect_eq "diag-keep exits 0" 0 "$rc"
+expect_eq "it copies the _diag logs of the main runner" "a" "$(cat "$H/diag-keep/actions-runner/Worker_a.log" 2> /dev/null)"
+expect_eq "it copies the _diag logs of the light runner" "b" "$(cat "$H/diag-keep/actions-runner-light/Worker_b.log" 2> /dev/null)"
+expect_eq "the copy keeps the log's date (cp -p)" "$(stat -c %Y "$H/actions-runner/_diag/Worker_a.log")" "$(stat -c %Y "$H/diag-keep/actions-runner/Worker_a.log" 2> /dev/null)"
+[ ! -e "$H/diag-keep/actions-runner/Worker_old.log" ] && t_ok "copies older than 7 days are deleted" || t_fail "copies older than 7 days are deleted"
+[ -e "$H/old-but-outside.log" ] && [ -e "$H/actions-runner/_work/old-job.log" ] && t_ok "nothing outside ~/diag-keep is deleted (not the home, not _work)" || t_fail "nothing outside ~/diag-keep is deleted"
+sh -c "$cmd"; rc=$?
+expect_eq "running it again is harmless (idempotent)" 0 "$rc"
 
 # needrestart file: written when needrestart exists (its directory), idempotent, skipped otherwise
 # shellcheck disable=SC2034  # read by the sourced install.sh functions
@@ -141,6 +175,7 @@ expect_not_has "uninstall never prints the token" "$SECRET" "$out"
 expect_has "uninstall stops the service" "systemctl disable --now travelmap-runner.service" "$out"
 expect_has "uninstall can remove the user" "userdel --remove kit-test-user" "$out"
 expect_has "uninstall removes the wait-for-socket drop-in" "10-wait-rootless-docker.conf" "$out"
+expect_has "uninstall with PURGE_USER stops the user's timers before removing it" "systemctl --user disable --now diag-keep.timer" "$out"
 o="$(DRY_RUN=1 RUNNER_USER=root bash "$DIR/uninstall.sh" 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ]; then t_ok "uninstall rejects root as the user"; else t_fail "uninstall rejects root as the user" "$o"; fi
 

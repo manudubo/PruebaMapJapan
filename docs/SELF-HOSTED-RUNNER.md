@@ -84,15 +84,19 @@ CDP handling or the Chromium it ships causes it, and which release between 1.61 
   never appears the unit fails and `Restart=on-failure` tries again. It takes effect at the unit's next start.
   `uninstall.sh` removes it with the unit.
 
+- User timer `diag-keep` of `gh-runner` (`~/.config/systemd/user/diag-keep.{service,timer}`, from
+  `deploy/selfhost/runner/user-units/`): every 10 minutes it copies `~/actions-runner*/_diag/*.log` to
+  `~/diag-keep/<runner>/` and deletes copies older than 7 days there, nothing anywhere else. The runner units empty
+  `_diag` on every start, so a restart used to wipe the logs of the failure just before it (the failures of
+  2026-10-23 morning were lost that way). The unit names the two runners (`actions-runner`, `actions-runner-light`);
+  an instance with another name needs its own entry. `uninstall.sh` stops the timer only with `PURGE_USER=1`
+  (the home goes with the user); otherwise `systemctl --user disable --now diag-keep.timer` as the runner user.
+
 ## Maintained on legion-server by hand (not by the kit)
 
 Applied on 2026-10-23, none of it touches the host's own policies (unattended-upgrades, the 05:30 automatic reboot,
 apt, timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, production):
 
-- User timer `diag-keep` of `gh-runner`: every 10 minutes it copies `~/actions-runner*/_diag/*.log` to `~/diag-keep`
-  (7 days), because a restart of the runner empties what `_diag` shows (the logs of the failures of 2026-10-23
-  morning were lost that way). Revert: `systemctl --user disable --now diag-keep.timer`, remove
-  `~/.config/systemd/user/diag-keep.*` and `~/diag-keep`.
 - `~/bin/ci-snapshot.sh` (manu, read-only on the system): run it by hand right after a CI failure; it saves load,
   memory, pressure, listeners, runner and container state, the journal of the runners and of apt, and the recent
   runner logs to `~/ci-snapshots/<UTC date>/`.

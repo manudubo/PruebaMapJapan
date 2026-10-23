@@ -46,6 +46,11 @@ RUNNER_SHA256="${RUNNER_SHA256:-af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c
 PROD_DIR="${PROD_DIR:-$SELFHOST_DIR}"
 UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 NEEDRESTART_CONF_DIR="${NEEDRESTART_CONF_DIR:-/etc/needrestart/conf.d}"
+# Units for the runner user's own systemd (--user): copied from user-units/, @UID@ filled in.
+USER_UNITS_SRC="$(dirname "${BASH_SOURCE[0]}")/user-units"
+USER_UNITS=(diag-keep.service diag-keep.timer)
+USER_TIMERS=(diag-keep.timer)
+USER_UNIT_DIR="${USER_UNIT_DIR:-}"  # default /home/$RUNNER_USER/.config/systemd/user
 SERVICE="travelmap-runner${RUNNER_INSTANCE:+-$RUNNER_INSTANCE}.service"
 
 # Fail closed on anything that could end up in a path, a unit file or a shell.
@@ -55,6 +60,7 @@ validate_inputs() {
   [[ "$PLAYWRIGHT_PLATFORM" =~ ^([a-z0-9._-]+)?$ ]] || die "PLAYWRIGHT_PLATFORM must look like ubuntu24.04-x64 (or be empty)."
   [[ "$COMPAT_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "COMPAT_DIR must be a plain absolute path."
   [[ "$NEEDRESTART_CONF_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "NEEDRESTART_CONF_DIR must be a plain absolute path."
+  [[ "$USER_UNIT_DIR" =~ ^(/[A-Za-z0-9._/-]+)?$ ]] || die "USER_UNIT_DIR must be a plain absolute path."
   [[ "$RUNNER_INSTANCE" =~ ^([a-z0-9]+)?$ ]] || die "RUNNER_INSTANCE: lowercase letters and digits only."
   [[ "$RUNNER_LABELS" =~ ^[A-Za-z0-9._,-]+$ ]] || die "RUNNER_LABELS: letters, digits, . _ - and commas only."
   [[ "$RUNNER_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "RUNNER_NAME: letters, digits, . _ - only."
@@ -247,6 +253,39 @@ install_wait_dropin() {
   ok "$file written"
 }
 
+# The unit empties _work and _diag on every start (ExecStartPre), so a restart of the runner wipes the logs of the
+# job that failed just before it (the failures of 2026-10-23 morning were lost that way). A timer of the runner user
+# (systemd --user, lingering is already on for rootless Docker) copies the _diag logs to ~/diag-keep every 10 minutes
+# and deletes copies older than 7 days there; it touches nothing outside ~/diag-keep.
+render_user_unit() { sed -e "s#@UID@#$2#g" "$USER_UNITS_SRC/$1"; }
+
+# write_user_units UID DEST [OWNER]: every unit of USER_UNITS, rendered, mode 644.
+write_user_units() {
+  local uid="$1" dest="$2" owner="${3:-}" f
+  if [ -n "$owner" ]; then install -d -o "$owner" -g "$owner" -m 755 "$dest"; else install -d -m 755 "$dest"; fi
+  for f in "${USER_UNITS[@]}"; do
+    render_user_unit "$f" "$uid" > "$dest/$f"
+    chmod 644 "$dest/$f"
+    if [ -n "$owner" ]; then chown "$owner:$owner" "$dest/$f"; fi
+  done
+}
+
+install_user_timers() {
+  local uid home="/home/$RUNNER_USER" dest f
+  dest="${USER_UNIT_DIR:-$home/.config/systemd/user}"
+  step "systemd --user timers of $RUNNER_USER (${USER_TIMERS[*]})"
+  if [ "$DRY_RUN" = 1 ]; then
+    for f in "${USER_UNITS[@]}"; do say "--- $dest/$f"; render_user_unit "$f" 0; done
+    return 0
+  fi
+  uid="$(id -u "$RUNNER_USER")"
+  install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 755 "$home/.config" "$home/.config/systemd"
+  write_user_units "$uid" "$dest" "$RUNNER_USER"
+  runuser -u "$RUNNER_USER" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user daemon-reload
+  runuser -u "$RUNNER_USER" -- env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user enable --now "${USER_TIMERS[@]}"
+  ok "${USER_TIMERS[*]} enabled for $RUNNER_USER"
+}
+
 install_service() {
   local dir="$1" uid unit
   step "systemd unit $SERVICE"
@@ -279,6 +318,7 @@ main() {
   register_runner "$dir"
   install_wait_dropin
   install_service "$dir"
+  install_user_timers
   protect_from_needrestart
   local var=RUNNER
   [ -z "$RUNNER_INSTANCE" ] || var="RUNNER_${RUNNER_INSTANCE^^}"
