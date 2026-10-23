@@ -32,6 +32,11 @@ updates:
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
+      # Playwright 1.64.1 fails tests/e2e/idp-passkey-last.spec.ts (Chromium virtual authenticator) every time
+      # on the CI host (0 of 3 runs, 1.60.0 passes 3 of 3, low load). Lift this only after that spec passes on the
+      # new version: docs/SELF-HOSTED-RUNNER.md, "Playwright 1.64".
+      - dependency-name: '@playwright/test'
+        versions: ['>= 1.61.0']
     labels: [dependencies]
 
   - package-ecosystem: github-actions

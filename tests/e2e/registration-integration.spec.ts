@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { probe } from './fixtures/probe';
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
 import crypto from 'node:crypto';
 
@@ -86,8 +87,8 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
 
   test.beforeEach(async ({ request, browserName }) => {
     test.fixme(browserName !== 'chromium', 'CDP virtual authenticator is Chromium-only');
-    const health = API_URL ? await request.get(`${API_URL}/api/health`, { timeout: 5000 }).catch(() => null) : null;
-    const app = await request.get('http://localhost:5173/PruebaMapJapan/dashboard.html', { timeout: 5000 }).catch(() => null);
+    const health = API_URL ? await probe(request, `${API_URL}/api/health`) : null;
+    const app = await probe(request, 'http://localhost:5173/PruebaMapJapan/dashboard.html');
     const up = !!health?.ok() && !!app?.ok();
     test.fixme(!up && !REQUIRE_BACKEND, 'needs the backend (E2E_API_URL) and the built frontend on :5173 (scripts/ci/registration-stack.sh)');
     expect(health?.ok(), `backend at ${API_URL || '(E2E_API_URL unset)'}`).toBe(true);

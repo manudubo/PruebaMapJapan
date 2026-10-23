@@ -64,6 +64,37 @@ upgraded `zlib1g`, `needrestart` then restarted every service that uses it, `tra
   (`live-restore` is on, the runner's rootless Docker is a different daemon); a `tailscaled` restart cuts the
   Funnel for a few seconds.
 
+## Playwright 1.64
+
+On the CI host, `tests/e2e/idp-passkey-last.spec.ts` (Chromium, virtual authenticator, fresh Keycloak 26.8.1 per run)
+fails with `@playwright/test` 1.64.1 and passes with 1.60.0: 0 of 3 against 3 of 3, run as `gh-runner` with the CI
+environment under `systemd-run --scope -p MemoryMax=3G -p CPUQuota=400%`, load average 0.9 to 3.4. The failing tests:
+enrolment (`waitForEvent("framenavigated")` times out), the missing-credential message ("We could not use your
+passkey" instead of "not available") and the automatic sign-in (no code issued). Not established: whether Playwright's
+CDP handling or the Chromium it ships causes it, and which release between 1.61 and 1.64 introduced it.
+`.github/dependabot.yml` skips `@playwright/test >= 1.61.0` until that spec passes on a newer version.
+
+## Maintained on legion-server by hand (not by the kit)
+
+Applied on 2026-10-23, none of it touches the host's own policies (unattended-upgrades, the 05:30 automatic reboot,
+apt, timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, production):
+
+- `/etc/systemd/system/travelmap-runner{,-light}.service.d/10-wait-rootless-docker.conf`: an `ExecStartPre` that
+  waits up to 60 s for the `gh-runner` rootless Docker socket, so a runner started right after a boot does not
+  race it. Revert: remove both `.service.d` directories and `systemctl daemon-reload`.
+- User timer `diag-keep` of `gh-runner`: every 10 minutes it copies `~/actions-runner*/_diag/*.log` to `~/diag-keep`
+  (7 days), because a restart of the runner empties what `_diag` shows (the logs of the failures of 2026-10-23
+  morning were lost that way). Revert: `systemctl --user disable --now diag-keep.timer`, remove
+  `~/.config/systemd/user/diag-keep.*` and `~/diag-keep`.
+- `~/bin/ci-snapshot.sh` (manu, read-only on the system): run it by hand right after a CI failure; it saves load,
+  memory, pressure, listeners, runner and container state, the journal of the runners and of apt, and the recent
+  runner logs to `~/ci-snapshots/<UTC date>/`.
+- Cleanup, when no job runs: `docker volume prune -f` as `gh-runner` (the rootless Docker accumulated 58 empty
+  volumes, 2.9 GB) and `docker builder prune -f` as root (build cache only, 9 GB recovered; images, containers and
+  volumes untouched).
+- After a kernel update the server reboots at 05:30 UTC (the host's own policy): both runners come back by
+  themselves (enabled, `Restart=on-failure`, linger on for `gh-runner`), and the job running then is lost.
+
 ## Residual risks (read before enabling)
 
 - **Not a VM.** A malicious workflow can still use the CPU, disk, memory and network of the server,
