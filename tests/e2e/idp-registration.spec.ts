@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { probe } from './fixtures/probe';
 import type { APIRequestContext, BrowserContext, CDPSession, Page } from '@playwright/test';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -159,6 +160,13 @@ async function mailCount(request: APIRequestContext, email: string): Promise<num
 }
 
 /** Mailpit: the 6-digit code in the latest message to `email` (polls, no sleeps). */
+/** POST /auth/email-verify/request; on failure the assertion says which status and body came back (a 429 cooldown
+ *  after the app's own request reads very differently from a 5xx). */
+async function requestVerifyCode(request: APIRequestContext, auth: Record<string, string>): Promise<void> {
+  const res = await request.post(`${API_URL}/api/auth/email-verify/request`, { headers: auth });
+  expect(res.ok(), `email-verify/request -> ${res.status()} ${(await res.text()).slice(0, 200)}`).toBe(true);
+}
+
 async function latestCode(request: APIRequestContext, email: string, subject?: RegExp): Promise<string> {
   let code = '';
   await expect
@@ -383,7 +391,7 @@ test.describe('Self-registration (REG-01..07)', () => {
 
   test.describe('with the backend (e-mail code + recovery)', () => {
     test.beforeEach(async ({ request }) => {
-      const health = API_URL ? await request.get(`${API_URL}/api/health`, { timeout: 5000 }).catch(() => null) : null;
+      const health = API_URL ? await probe(request, `${API_URL}/api/health`) : null;
       const up = !!health?.ok();
       test.fixme(!up && !REQUIRE_BACKEND, 'needs the backend with /api/auth/email-verify and /api/auth/recovery (E2E_API_URL); keycloak-flow.yml runs Keycloak only');
       expect(up, `backend at ${API_URL || '(E2E_API_URL unset)'}`).toBe(true);
@@ -414,7 +422,7 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect(trips.status()).toBe(403);
         expect(JSON.stringify(await trips.json())).toContain('email_not_verified');
 
-        expect((await request.post(`${API_URL}/api/auth/email-verify/request`, { headers: auth })).ok()).toBe(true);
+        await requestVerifyCode(request, auth);
         const code = await latestCode(request, email, /confirm|confirmar/i);
         const confirm = await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers: auth, data: { code } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
@@ -458,7 +466,7 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect((await request.get(`${API_URL}/api/users/me`, { headers: auth })).ok()).toBe(true);
         // They proved the address on the phone first (otherwise recovery treats the account as a
         // possible squat and removes the passkey: see the squatting test below).
-        expect((await request.post(`${API_URL}/api/auth/email-verify/request`, { headers: auth })).ok()).toBe(true);
+        await requestVerifyCode(request, auth);
         const verifyCode = await latestCode(request, email, /confirm|confirmar/i);
         expect((await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers: auth, data: { code: verifyCode } })).ok()).toBe(true);
         expect(await kcAdmin.credentialTypes(email)).toEqual(['webauthn-passwordless']);
@@ -528,7 +536,7 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect((await request.get(`${API_URL}/api/users/me`, { headers: auth })).ok()).toBe(true);
         expect((await request.get(`${API_URL}/api/trips`, { headers: auth })).status()).toBe(403);
         // They cannot read the owner's mailbox: a guess is refused.
-        expect((await request.post(`${API_URL}/api/auth/email-verify/request`, { headers: auth })).ok()).toBe(true);
+        await requestVerifyCode(request, auth);
         const guess = await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers: auth, data: { code: '000000' } });
         expect(guess.status()).toBe(400);
         expect(await kcAdmin.credentialTypes(email)).toEqual(['webauthn-passwordless']);
