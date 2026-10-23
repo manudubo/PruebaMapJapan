@@ -48,8 +48,8 @@ UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 NEEDRESTART_CONF_DIR="${NEEDRESTART_CONF_DIR:-/etc/needrestart/conf.d}"
 # Units for the runner user's own systemd (--user): copied from user-units/, @UID@ filled in.
 USER_UNITS_SRC="$(dirname "${BASH_SOURCE[0]}")/user-units"
-USER_UNITS=(diag-keep.service diag-keep.timer)
-USER_TIMERS=(diag-keep.timer)
+USER_UNITS=(diag-keep.service diag-keep.timer docker-tidy.service docker-tidy.timer)
+USER_TIMERS=(diag-keep.timer docker-tidy.timer)
 USER_UNIT_DIR="${USER_UNIT_DIR:-}"  # default /home/$RUNNER_USER/.config/systemd/user
 SERVICE="travelmap-runner${RUNNER_INSTANCE:+-$RUNNER_INSTANCE}.service"
 
@@ -257,6 +257,12 @@ install_wait_dropin() {
 # job that failed just before it (the failures of 2026-10-23 morning were lost that way). A timer of the runner user
 # (systemd --user, lingering is already on for rootless Docker) copies the _diag logs to ~/diag-keep every 10 minutes
 # and deletes copies older than 7 days there; it touches nothing outside ~/diag-keep.
+#
+# The CI also leaves things behind in the rootless Docker (the real-stack job: 58 empty volumes, 2.9 GB in one day).
+# docker-tidy runs hourly but acts only when no job is running (no Runner.Worker; the bracket in the pattern keeps
+# pgrep from matching its own sh -c) and at most once a week (a stamp in its state directory): the CI is busy most of
+# the working day, so a fixed time of the week never found it idle. It prunes unused volumes, dangling images and the
+# build cache of that daemon only, never images in use and never the host's Docker.
 render_user_unit() { sed -e "s#@UID@#$2#g" "$USER_UNITS_SRC/$1"; }
 
 # write_user_units UID DEST [OWNER]: every unit of USER_UNITS, rendered, mode 644.

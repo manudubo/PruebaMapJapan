@@ -1,0 +1,8 @@
+[Unit]
+Description=Tidy gh-runner's rootless Docker (unused volumes, dangling images, build cache) when no CI job runs, at most once a week
+
+[Service]
+Type=oneshot
+StateDirectory=docker-tidy
+Environment=DOCKER_HOST=unix:///run/user/@UID@/docker.sock
+ExecStart=/bin/sh -c 'if pgrep -f "[R]unner.Worker" >/dev/null; then echo "CI job running: skipped"; exit 0; fi; if [ -n "$$(find "%S/docker-tidy/stamp" -mtime -6 2>/dev/null)" ]; then echo "tidied less than 6 days ago: skipped"; exit 0; fi; docker volume prune -f && docker image prune -f && docker builder prune -f && docker system df && touch "%S/docker-tidy/stamp"'

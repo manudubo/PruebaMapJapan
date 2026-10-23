@@ -1,0 +1,9 @@
+[Unit]
+Description=Hourly check for a quiet moment to tidy gh-runner's rootless Docker (the service itself limits it to once a week)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

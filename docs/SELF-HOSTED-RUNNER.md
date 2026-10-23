@@ -92,6 +92,16 @@ CDP handling or the Chromium it ships causes it, and which release between 1.61 
   an instance with another name needs its own entry. `uninstall.sh` stops the timer only with `PURGE_USER=1`
   (the home goes with the user); otherwise `systemctl --user disable --now diag-keep.timer` as the runner user.
 
+- User timer `docker-tidy` of `gh-runner` (same directory): the real-stack job leaves unused volumes in the rootless
+  Docker (58 volumes, 2.9 GB in one day). The timer fires hourly and the service acts only when **no `Runner.Worker`
+  is running** and **at most once a week** (a stamp in `~/.local/state/docker-tidy/`): the CI is busy most of the
+  working day, so a fixed weekly time never found it idle (the first version also never could, see below). It runs
+  `docker volume prune -f`, `docker image prune -f` (dangling only, never `-a`) and `docker builder prune -f` against
+  the runner user's own Docker, never the host's. `pgrep -f '[R]unner.Worker'` carries the brackets on purpose: inside
+  `sh -c`, a plain pattern finds the shell that holds it in its own command line and the service reported "job
+  running" forever; the test shows both. Run it by hand with `systemctl --user start docker-tidy.service` as the
+  runner user (it skips by itself while a job runs or within the week; delete the stamp to force it).
+
 ## Maintained on legion-server by hand (not by the kit)
 
 Applied on 2026-10-23, none of it touches the host's own policies (unattended-upgrades, the 05:30 automatic reboot,
@@ -100,9 +110,9 @@ apt, timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, produ
 - `~/bin/ci-snapshot.sh` (manu, read-only on the system): run it by hand right after a CI failure; it saves load,
   memory, pressure, listeners, runner and container state, the journal of the runners and of apt, and the recent
   runner logs to `~/ci-snapshots/<UTC date>/`.
-- Cleanup, when no job runs: `docker volume prune -f` as `gh-runner` (the rootless Docker accumulated 58 empty
-  volumes, 2.9 GB) and `docker builder prune -f` as root (build cache only, 9 GB recovered; images, containers and
-  volumes untouched).
+- One-off cleanup done by hand on 2026-10-23: `docker volume prune -f` as `gh-runner` (58 empty volumes, 2.9 GB;
+  `docker-tidy` now repeats that) and `docker builder prune -f` as root (build cache only, 9 GB recovered; images,
+  containers and volumes untouched).
 - After a kernel update the server reboots at 05:30 UTC (the host's own policy): both runners come back by
   themselves (enabled, `Restart=on-failure`, linger on for `gh-runner`), and the job running then is lost.
 
