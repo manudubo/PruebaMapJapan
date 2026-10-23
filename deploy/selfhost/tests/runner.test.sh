@@ -63,10 +63,37 @@ if [ "$(id -u)" != 0 ]; then  # never run the real install from a test as root
   else t_fail "refuses to run without root" "$o"; fi
 fi
 
+# --- needrestart: the nightly upgrade must not restart a runner behind a running job ------------------
+expect_has "dry-run writes the needrestart override" 'override_rc}{qr(^travelmap-runner)} = 0;' "$out"
+expect_has "dry-run names the needrestart file" "50-travelmap-runner.conf" "$out"
+o="$(env DRY_RUN=1 NEEDRESTART_CONF_DIR='/etc/x; rm -rf /' bash "$DIR/install.sh" 2>&1)"; rc=$?
+expect_eq "a needrestart directory with shell metacharacters is refused" 1 "$rc"
+expect_has "and says why" "NEEDRESTART_CONF_DIR must be a plain absolute path" "$o"
+
 # --- checksum verification (functions sourced, nothing executed) --------------
 # shellcheck source=/dev/null
 . "$DIR/install.sh"
 set +e  # the sourced script sets -e
+
+# needrestart file: written when needrestart exists (its directory), idempotent, skipped otherwise
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+DRY_RUN=0
+mkdir -p "$WORK/etc-nr"
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+NEEDRESTART_CONF_DIR="$WORK/etc-nr/conf.d"
+protect_from_needrestart > /dev/null 2>&1; protect_from_needrestart > /dev/null 2>&1
+nr="$WORK/etc-nr/conf.d/50-travelmap-runner.conf"
+expect_eq "the needrestart file is written (and rewriting it changes nothing)" 1 "$(grep -c 'override_rc' "$nr" 2> /dev/null || echo 0)"
+expect_eq "the needrestart file is world-readable, not writable" "644" "$(stat -c %a "$nr" 2> /dev/null)"
+# shellcheck disable=SC2034  # read by the sourced install.sh functions
+NEEDRESTART_CONF_DIR="$WORK/no-needrestart/conf.d"
+protect_from_needrestart > /dev/null 2>&1
+[ -e "$WORK/no-needrestart" ] && t_fail "no needrestart installed: nothing is created" || t_ok "no needrestart installed: nothing is created"
+# the pattern matches both runner units and nothing else
+for u in travelmap-runner.service travelmap-runner-light.service; do
+  perl -e 'exit(($ARGV[0] =~ qr(^travelmap-runner)) ? 0 : 1)' "$u" && t_ok "pattern matches $u" || t_fail "pattern matches $u"
+done
+perl -e 'exit(($ARGV[0] =~ qr(^travelmap-runner)) ? 1 : 0)' docker.service && t_ok "pattern leaves docker.service alone" || t_fail "pattern leaves docker.service alone"
 printf 'payload' > "$WORK/runner.tar.gz"
 good="$(sha256sum "$WORK/runner.tar.gz" | cut -d' ' -f1)"
 ( verify_sha256 "$WORK/runner.tar.gz" "$good" ) > /dev/null 2>&1; rc=$?

@@ -45,6 +45,7 @@ RUNNER_VERSION="${RUNNER_VERSION:-2.338.0}"
 RUNNER_SHA256="${RUNNER_SHA256:-af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32}"
 PROD_DIR="${PROD_DIR:-$SELFHOST_DIR}"
 UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+NEEDRESTART_CONF_DIR="${NEEDRESTART_CONF_DIR:-/etc/needrestart/conf.d}"
 SERVICE="travelmap-runner${RUNNER_INSTANCE:+-$RUNNER_INSTANCE}.service"
 
 # Fail closed on anything that could end up in a path, a unit file or a shell.
@@ -53,6 +54,7 @@ validate_inputs() {
   [ "$RUNNER_USER" != root ] || die "RUNNER_USER must not be root."
   [[ "$PLAYWRIGHT_PLATFORM" =~ ^([a-z0-9._-]+)?$ ]] || die "PLAYWRIGHT_PLATFORM must look like ubuntu24.04-x64 (or be empty)."
   [[ "$COMPAT_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "COMPAT_DIR must be a plain absolute path."
+  [[ "$NEEDRESTART_CONF_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "NEEDRESTART_CONF_DIR must be a plain absolute path."
   [[ "$RUNNER_INSTANCE" =~ ^([a-z0-9]+)?$ ]] || die "RUNNER_INSTANCE: lowercase letters and digits only."
   [[ "$RUNNER_LABELS" =~ ^[A-Za-z0-9._,-]+$ ]] || die "RUNNER_LABELS: letters, digits, . _ - and commas only."
   [[ "$RUNNER_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "RUNNER_NAME: letters, digits, . _ - only."
@@ -189,6 +191,35 @@ register_runner() {
   ok "registered as $RUNNER_NAME"
 }
 
+# The nightly unattended-upgrade runs needrestart, which restarts every service that uses an upgraded library,
+# the runner units included, and a restart kills the job that is running (seen on 2026-10-23 05:10 UTC after a
+# zlib update: test-scripts died with "The runner has received a shutdown signal"). The runners are restarted by
+# hand while idle instead; the packages themselves are still upgraded.
+render_needrestart_conf() {
+  cat <<'EOF'
+# TravelMap CI runners (deploy/selfhost/runner/install.sh): never restart them automatically, a restart kills
+# the job that is running. Restart by hand while idle: systemctl restart 'travelmap-runner*'
+$nrconf{override_rc}{qr(^travelmap-runner)} = 0;
+EOF
+}
+
+protect_from_needrestart() {
+  local file="$NEEDRESTART_CONF_DIR/50-travelmap-runner.conf"
+  step "needrestart: keep the runners out of the automatic restarts"
+  if [ "$DRY_RUN" = 1 ]; then
+    say "--- $file"; render_needrestart_conf
+    return 0
+  fi
+  if [ ! -d "$(dirname "$NEEDRESTART_CONF_DIR")" ]; then
+    ok "needrestart is not installed: nothing to configure"
+    return 0
+  fi
+  mkdir -p "$NEEDRESTART_CONF_DIR"
+  render_needrestart_conf > "$file"
+  chmod 644 "$file"
+  ok "$file written"
+}
+
 install_service() {
   local dir="$1" uid unit
   step "systemd unit $SERVICE"
@@ -220,6 +251,7 @@ main() {
   download_runner "$dir"
   register_runner "$dir"
   install_service "$dir"
+  protect_from_needrestart
   local var=RUNNER
   [ -z "$RUNNER_INSTANCE" ] || var="RUNNER_${RUNNER_INSTANCE^^}"
   ok "Done. In GitHub set the repository variable $var to: [\"self-hosted\",\"linux\",\"x64\",\"$RUNNER_LABELS\"] (rollback: delete the variable). Read docs/SELF-HOSTED-RUNNER.md first."
