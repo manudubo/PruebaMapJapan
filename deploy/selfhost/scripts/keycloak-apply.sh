@@ -27,6 +27,8 @@
 #   - opt-in "Remember me" and session lengths: REMEMBER_ME, SSO_SESSION_IDLE_TIMEOUT,
 #     SSO_SESSION_MAX_LIFESPAN, SSO_SESSION_IDLE_REMEMBER_ME, SSO_SESSION_MAX_REMEMBER_ME
 #     (empty = unchanged defaults; see .env.example)
+#   - MASTER_PASSKEYS_ENABLED=true (default false): passkeys for the master realm / admin console,
+#     additive to the password login (docs/SELF-HOSTING.md "Passkey for the console")
 #   - WEBAUTHN_DISCOVERABLE_CREDENTIAL=true only after upgrading Keycloak to >= 26.7.0
 #   - refresh-token rotation (on by default): REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
 #   - PASSWORD_CHANGE_MAX_AUTH_AGE (seconds, default 120): kc_action=UPDATE_PASSWORD asks for a
@@ -173,6 +175,16 @@ case "$discoverable_credential" in
   *) die "WEBAUTHN_DISCOVERABLE_CREDENTIAL must be true or false (got '$discoverable_credential')." ;;
 esac
 
+# MASTER-PASSKEY-01: opt-in passkeys for the master realm (admin console). Default false: the master
+# realm is not touched. Needs the one-time import described in docs/SELF-HOSTING.md "Passkey for the
+# console"; the rp id is the same host as PASSKEY_RP_ID. The bootstrap admin keeps its password login
+# and this script keeps using the admin-cli password grant (the direct-grant flow, never edited here).
+master_passkeys="${MASTER_PASSKEYS_ENABLED:-false}"
+case "$master_passkeys" in
+  true|false) ;;
+  *) die "MASTER_PASSKEYS_ENABLED must be true or false (got '$master_passkeys')." ;;
+esac
+
 # --- Client URLs: the production realm must never point at localhost -----------------
 # The client's base URL feeds Keycloak's "Back to application" link (e.g. on the
 # "Registration not allowed" page) and the login footer.
@@ -280,6 +292,7 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   [ -z "$owner_admin_user" ] || printf '  "owner_admin_username": %s,\n' "$(json_str "$owner_admin_user")"
   [ -z "$owner_admin_email" ] || printf '  "owner_admin_email": %s,\n' "$(json_str "$owner_admin_email")"
   printf '  "webauthn_discoverable_credential": %s,\n' "$discoverable_credential"
+  printf '  "master_passkeys_enabled": %s,\n' "$master_passkeys"
   printf '  "revoke_refresh_token": %s,\n' "$revoke_refresh_token"
   printf '  "security_notice_emails": %s,\n' "$security_notice_emails"
   [ -z "${REFRESH_TOKEN_MAX_REUSE:-}" ] || printf '  "refresh_token_max_reuse": %s,\n' "$REFRESH_TOKEN_MAX_REUSE"

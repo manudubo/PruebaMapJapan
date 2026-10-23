@@ -78,6 +78,8 @@ locals {
   # OWNER-ADMIN-01: nonsensitive() only on the "is it set" boolean, never on the value, because
   # count may not depend on a sensitive value.
   owner_admin_enabled = nonsensitive(var.owner_admin_password != null) && var.owner_admin_username != null
+  # MASTER-PASSKEY-01: opt-in; false keeps every master-realm passkey resource out of the plan.
+  master_passkeys_enabled = var.master_passkeys_enabled
   # REG-06: the e-mail recovery client (backend "password campaign"). Default on.
   create_recovery_client = coalesce(var.create_recovery_client, true)
   # Minimum length in the effective password policy, 0 when the policy has none.

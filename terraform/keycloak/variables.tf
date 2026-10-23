@@ -512,3 +512,17 @@ variable "owner_admin_email" {
     error_message = "owner_admin_email must look like an e-mail address."
   }
 }
+
+# MASTER-PASSKEY-01: opt-in passkey sign-in for the MASTER realm (the Keycloak admin console).
+# Off by default: nothing about the master realm is managed unless this is true. When on, Terraform
+# (a) imports the master realm and changes ONLY its passwordless WebAuthn policy (rpId =
+# webauthn_rp_id: one Keycloak host serves every realm, so master needs no variable of its own) and
+# (b) adds a master browser flow where a user WITH a passkey may use it and a user with only a
+# password keeps the password form. The bootstrap admin (password only) therefore still signs in;
+# keycloak-apply.sh uses the admin-cli direct-grant flow, which this never touches.
+# docs/SELF-HOSTING.md "Passkey for the console".
+variable "master_passkeys_enabled" {
+  description = "Allow passkey sign-in and registration in the master realm (default false = master untouched). Needs webauthn_rp_id = the public Keycloak host; the first apply needs the master realm import (docs/SELF-HOSTING.md)."
+  type        = bool
+  default     = false
+}
