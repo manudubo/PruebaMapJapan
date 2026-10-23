@@ -14,7 +14,7 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
 
 | Area | State |
 |---|---|
-| main | `5027644` (PRs #67 to #86 merged: #83 service worker `Vary` fix, #85 Caddy 2.11, #86 Actions majors; #81 = frontend served by the server, #78 = runner lanes; #77 = self-hosted runner + CI cost + tailnet admin console, all 15 checks green on the runner). Deploys of #76/#77 to Pages/Workers are pending: the deploy workflows stay on GitHub-hosted runners and those minutes are exhausted (free allowance resets monthly; the real fix is serving the frontend from the server, step 4). |
+| main | `8c4fe79` (PRs #67 to #88 merged: #83 service worker `Vary` fix, #85 Caddy 2.11, #86 Actions majors; #81 = frontend served by the server, #78 = runner lanes; #77 = self-hosted runner + CI cost + tailnet admin console, all 15 checks green on the runner). Deploys of #76/#77 to Pages/Workers are pending: the deploy workflows stay on GitHub-hosted runners and those minutes are exhausted (free allowance resets monthly; the real fix is serving the frontend from the server, step 4). |
 | CI cost | GitHub Actions minutes are exhausted and the owner will **not pay**. CI now runs on a **self-hosted runner on legion-server** (`docs/SELF-HOSTED-RUNNER.md`, repo variable `RUNNER`). Cost controls in `docs/CI-COST.md`. |
 | Lanes | Merged (#78, `ae517d9`): two runners (heavy `RUNNER` label `travelmap-ci`, light `RUNNER_LIGHT` label `travelmap-light`), WebKit libraries via `ldconfig`, 3 Playwright workers, npm cache off on self-hosted. Measured on the server: a full push about 29 min (was about 44); the first pushes after the merge queue behind Dependabot runs on the heavy runner. |
 | CI on the runner | All jobs green on the final commit of #78 (ci, security, keycloak-flow). One intermittent failure seen in `idp-flow` (a single 5 s availability probe timed out); the probes now retry (this PR). |
@@ -22,7 +22,7 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
 | Admin console gate | ON with the owner's login on legion-server (`KC_ADMIN_VIA_TAILSCALE=true`). External forged-header test PASSED from outside the tailnet (404 without the header and with a forged one). Console opened from a tailnet device by the owner (OK) and the admin password was rotated. |
 | Unmerged branches (local, not pushed) | `worktree-agent-a3b590b30d61118f1` (boosted navigation, city pages only). |
 | Dependabot | #79 (compose) superseded by the Caddy 2.11 PR (cloudflared and mailpit bumps still open, cloudflared untested); #57 (Actions majors) replaced by #86 (merged, `5027644`; watch the first deploy after the monthly minutes reset); #80 (npm): the `qa-sw` failure was the service worker `Vary` bug, fixed in #83; Playwright 1.64.1 is not merged: `tests/e2e/idp-passkey-last.spec.ts` (3 tests, Chromium virtual authenticator) failed on it in one run while 1.60.0 passed, but that run coincided with the owner's update and deploy on the same server, so the cause is UNCONFIRMED (version or host load). Retry the bump (tests/ only) with the server idle, and compare against a control run on 1.60.0 the same hour. |
-| CI stability | `idp-flow` (real stack) failed in 4 of 8 runs on 2026-10-23 with different tests each time (registration, trips list, realm/backend probe) and passed on re-run; a runner was stopped mid-job once ("shutdown signal"). Cause UNCONFIRMED; suspected: load or restarts on the shared server (builds, deploys, updates). Check `journalctl -u 'travelmap-runner*'` and `dmesg` for OOM kills around a failure; do not run builds on the server while a heavy job runs. |
+| CI stability | Runner stop at 05:10 UTC on 2026-10-23: CONFIRMED, `unattended-upgrade` (zlib1g) then `needrestart` restarted both runner units and killed a running job; the kit now writes `50-travelmap-runner.conf` (#88; whether it prevents the restart shows at the next library upgrade the runners use). No OOM, no orphan processes or port clashes, memory and CPU fine (sysstat) in the failure windows. `idp-flow` failed 4 of 8 runs that day with different tests; the windows at 00:52 and 03:25 UTC are not determinable (the runner `_diag` logs were lost in the 05:10 restart). #88 makes the sign-up probe retry and the `email-verify/request` assertions report status and body, so the next failure explains itself; `restart-backend` already waits for `/api/health` = 200. |
 | Open bugs | CLOCK-SKEW-01 (`test.fixme` in the sessions spec 12a); admin-console tailnet gate unverified against live Tailscale; migration 0014 not yet applied on the server. |
 
 ## 3. Order of work
@@ -50,6 +50,7 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
 - Move the frontend to the server (same origin) as phase 1 of the hosting change.
 - No paid GitHub Actions: use the self-hosted runner. Do not suggest paying.
 - Merge PRs (squash) once CI is green; never merge red; never `ALLOW_DESTROY=1` without explicit instruction.
+- Do NOT change the host's own policies (unattended-upgrades and its automatic reboot at 05:30 UTC, apt, system timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, the production stack) without the owner's explicit order. Know that the next kernel update reboots the server and kills any running job; CI-owned things (runner units, the `gh-runner` rootless Docker, helper scripts) can be changed.
 - The owner writes secrets in `.env` himself; never print or request them in chat (a registration token pasted in
   chat must be treated as burned).
 
@@ -73,6 +74,8 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
   host needs java and pg_dump 16 (`ci-tools.sh`, PostgreSQL apt repo, key fingerprint verified, low pin); WebKit needs ICU 74 and libxml2.so.2 from 24.04 (`webkit-compat-libs.sh`, private dir registered with `ldconfig`; `LD_LIBRARY_PATH` does not work: WebKit's launcher overrides it).
 - Do not `systemctl restart` the runner while a job runs (it cancels the job).
 - GitHub's per-minute charge for self-hosted runners was announced and postponed (see `docs/CI-COST.md`); re-check it.
+
+- Frontend served from the server: the Funnel adds ~610 ms of TLS handshake plus ~300 ms to the first byte per new connection (measured from the server: Funnel ~1.2 s per request, GitHub Pages ~22 ms, origin <1 ms), and nothing in the origin reduces it; reused HTTP/2 connections are ~0.2 s. Options if it matters: static files from Pages, a CDN, or an own domain with Cloudflare Tunnel (the domain costs money). Renaming the machine in Tailscale is free but changes the issuer (sessions and passkeys are lost).
 
 **Reading CI cheaply**
 - `pull_request_read get_check_runs` (PR 77) is compact. `list_workflow_runs` is huge: always pass a small
