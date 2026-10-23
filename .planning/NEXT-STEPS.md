@@ -1,47 +1,50 @@
 # Next steps: where the repo stands and how to continue
 
-Written 2026-10-22 so any session can resume without the conversation. Read this first, then `ROADMAP.md`,
+Written 2026-10-22, status rewritten 2026-10-23, so any session can resume without the conversation. Read this first, then `ROADMAP.md`,
 `REQUIREMENTS.md` and `phases/TRACEABILITY.md`. Update the **Status** table and **Order of work** whenever a
 step finishes (one small commit).
 
 ## 1. What this is
 Multi-page PWA travel itinerary (Vite + TypeScript, Leaflet), Hono + Drizzle + Postgres backend, Keycloak 26.8.1
-realm managed by Terraform. Frontend today on GitHub Pages (`/PruebaMapJapan/`); the self-host kit
-(`deploy/selfhost`, repo at `~/travelmap` on the owner's server `legion-server`, behind Tailscale Funnel) runs the
-backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; square corners; no emojis).
+realm managed by Terraform. The self-host kit (`deploy/selfhost`, repo at `~/travelmap` on the owner's server
+`legion-server`, behind Tailscale Funnel) runs the backend, Keycloak, Postgres and, since 2026-10-23, the frontend on
+the same origin; GitHub Pages (`/PruebaMapJapan/`) is only a fallback with an old build. Standards: `CLAUDE.md` (Google eng-practices; square corners; no emojis).
 
-## 2. Status (2026-10-22)
+## 2. Status (2026-10-23)
 
 | Area | State |
 |---|---|
-| main | `8c4fe79` (PRs #67 to #88 merged: #83 service worker `Vary` fix, #85 Caddy 2.11, #86 Actions majors; #81 = frontend served by the server, #78 = runner lanes; #77 = self-hosted runner + CI cost + tailnet admin console, all 15 checks green on the runner). Deploys of #76/#77 to Pages/Workers are pending: the deploy workflows stay on GitHub-hosted runners and those minutes are exhausted (free allowance resets monthly; the real fix is serving the frontend from the server, step 4). |
-| CI cost | GitHub Actions minutes are exhausted and the owner will **not pay**. CI now runs on a **self-hosted runner on legion-server** (`docs/SELF-HOSTED-RUNNER.md`, repo variable `RUNNER`). Cost controls in `docs/CI-COST.md`. |
-| Lanes | Merged (#78, `ae517d9`): two runners (heavy `RUNNER` label `travelmap-ci`, light `RUNNER_LIGHT` label `travelmap-light`), WebKit libraries via `ldconfig`, 3 Playwright workers, npm cache off on self-hosted. Measured on the server: a full push about 29 min (was about 44); the first pushes after the merge queue behind Dependabot runs on the heavy runner. |
-| CI on the runner | All jobs green on the final commit of #78 (ci, security, keycloak-flow). One intermittent failure seen in `idp-flow` (a single 5 s availability probe timed out); the probes now retry (this PR). |
-| Frontend on the server | Merged (#81, `a0e9cf4`): `FRONTEND_MODE=pages\|selfhost`, Caddy serves the built frontend on the same origin, job `e2e-selfhost` on the heavy runner; all CI green. **Not yet activated on the server** (default stays `pages`): owner steps in `docs/design/FRONTEND-SAME-ORIGIN.md` (set `FRONTEND_ORIGIN_EXTRA`, `keycloak-apply.sh`, `FRONTEND_MODE=selfhost`, `deploy.sh`, `keycloak-apply.sh`, `smoke.sh`; rollback `FRONTEND_MODE=pages`). |
-| Admin console gate | ON with the owner's login on legion-server (`KC_ADMIN_VIA_TAILSCALE=true`). External forged-header test PASSED from outside the tailnet (404 without the header and with a forged one). Console opened from a tailnet device by the owner (OK) and the admin password was rotated. |
-| Unmerged branches (local, not pushed) | `worktree-agent-a3b590b30d61118f1` (boosted navigation, city pages only). |
-| Dependabot | #79 (compose) superseded by the Caddy 2.11 PR (cloudflared and mailpit bumps still open, cloudflared untested); #57 (Actions majors) replaced by #86 (merged, `5027644`; watch the first deploy after the monthly minutes reset); #80 (npm): the `qa-sw` failure was the service worker `Vary` bug, fixed in #83; Playwright 1.64.1 is NOT merged and Dependabot is told to skip `@playwright/test >= 1.61.0` (`.github/dependabot.yml`, guarded by a test): `tests/e2e/idp-passkey-last.spec.ts` (3 tests, Chromium virtual authenticator) fails every time on the CI host with 1.64.1 (0 of 3 runs, low load) and passes with 1.60.0 (3 of 3); CONFIRMED to be the version, not the load. Unknown: whether Playwright's CDP handling or the Chromium it ships is to blame, and which of 1.61 to 1.63 introduced it. Re-test a newer release (spec alone, fresh Keycloak, as `gh-runner` with the CI environment, see docs/SELF-HOSTED-RUNNER.md) before lifting the rule. |
-| CI stability | Runner stop at 05:10 UTC on 2026-10-23: CONFIRMED, `unattended-upgrade` (zlib1g) then `needrestart` restarted both runner units and killed a running job; the kit now writes `50-travelmap-runner.conf` (#88; whether it prevents the restart shows at the next library upgrade the runners use). No OOM, no orphan processes or port clashes, memory and CPU fine (sysstat) in the failure windows. `idp-flow` failed 4 of 8 runs that day with different tests; the windows at 00:52 and 03:25 UTC are not determinable (the runner `_diag` logs were lost in the 05:10 restart). #88 makes the sign-up probe retry and the `email-verify/request` assertions report status and body, so the next failure explains itself; `restart-backend` already waits for `/api/health` = 200. |
-| Open bugs | CLOCK-SKEW-01 (`test.fixme` in the sessions spec 12a); admin-console tailnet gate unverified against live Tailscale; migration 0014 not yet applied on the server. |
+| main | `a7591b2` (#95). PRs #67 to #95 are merged; the recent ones: #83 service worker `Vary` fix, #85 Caddy 2.11, #86 Actions majors, #88 sign-up e2e probes and needrestart override, #90 Playwright held below 1.61, #93 host changes approved by the owner, #94 how to switch CI between GitHub-hosted runners and the server, #95 runner maintenance kit (diag-keep, docker-tidy, rootless-Docker wait) and `smoke.sh` on macOS. CI, Keycloak flow and the scans are green on `a7591b2`; the deploy workflows to Pages and Workers fail on every push to `main` (they stay on GitHub-hosted runners and those minutes are exhausted; the allowance resets monthly). |
+| CI cost and runners | GitHub Actions minutes are exhausted and the owner will **not pay**. CI runs on **two self-hosted runners on legion-server** (`docs/SELF-HOSTED-RUNNER.md`): heavy lane `RUNNER` (label `travelmap-ci`: e2e*, `idp-flow`), light lane `RUNNER_LIGHT` (label `travelmap-light`: everything else). Switching back and forth is by those two repository variables (`docs/CI-COST.md`). A full push takes about 29 min on the server (44 on GitHub-hosted). Change gating (`scripts/ci/changed-paths.sh`) keeps a docs-only PR at the light jobs (about 11 min). |
+| Frontend on the server | **Activated and validated by the owner on 2026-10-23** (`FRONTEND_MODE=selfhost`, merged in #81): login and the session check work on the same origin; Pages stays as a fallback with an old build (rollback `FRONTEND_MODE=pages`, `docs/design/FRONTEND-SAME-ORIGIN.md`). Not built: the real-stack sessions specs on one origin (`scripts/ci/local-real-stack.sh` and `keycloak-flow.sh` still run Keycloak at `/` on its own port). Measured cost of Funnel: see section 5. |
+| Server database | 15 migrations applied on the server, 0014 (trip countries) included. |
+| Admin console gate | ON with the owner's login (`KC_ADMIN_VIA_TAILSCALE=true`). External forged-header test PASSED from outside the tailnet (404 without the header and with a forged one); the console opens from a tailnet device and the admin password was rotated. |
+| Dependabot | Open: #91 (cloudflared and mailpit, cloudflared untested) and #92 (13 npm packages, including `@hono/zod-validator` 0.4.3 to 0.9.1 and `esbuild` 0.25 to 0.28), both being evaluated; do not merge on green alone. Playwright 1.64.1 is NOT merged and Dependabot is told to skip `@playwright/test >= 1.61.0` (`.github/dependabot.yml`, guarded by a test): `tests/e2e/idp-passkey-last.spec.ts` (3 tests, Chromium virtual authenticator) fails every time on the CI host with 1.64.1 and passes with 1.60.0, CONFIRMED to be the version, not the load (details in `docs/SELF-HOSTED-RUNNER.md`). Unknown: whether Playwright's CDP handling or its Chromium is to blame, and which of 1.61 to 1.63 introduced it; re-test a newer release (spec alone, fresh Keycloak, as `gh-runner` with the CI environment) before lifting the rule. |
+| CI stability | Runner stop at 05:10 UTC on 2026-10-23: CONFIRMED, `unattended-upgrade` (zlib1g) then `needrestart` restarted both runner units and killed a running job; the kit writes `50-travelmap-runner.conf` (#88; whether it prevents the restart shows at the next library upgrade the runners use). No OOM, no orphan processes or port clashes in the failure windows. `idp-flow` failed 4 of 8 runs that day with different tests; the windows at 00:52 and 03:25 UTC are not determinable (the `_diag` logs were lost in the 05:10 restart; `diag-keep` now preserves them). #88 makes the sign-up probe retry and the `email-verify/request` assertions report status and body. |
+| Open bugs | CLOCK-SKEW-01 (`test.fixme` in the sessions spec 12a); the real-stack findings F1, F2, F5, F7, F8 in `REQUIREMENTS.md` (account re-signup `email_conflict`, editor draft lost on re-login, out-of-order e-mail claims, last-passkey rule only in the page, re-share republishes the slug). |
+| Unmerged branches | Local only: `worktree-agent-a3b590b30d61118f1` (boosted navigation, city pages only). It lives in an ephemeral sandbox and can be lost; push it somewhere or accept the loss. |
 
-## 3. Order of work
-1. **Lanes PR** (see the table above): push, CI, merge, then the owner registers the second runner.
-   Keep the pending-commit rule: never push while important jobs run (concurrency cancels them).
-2. **Re-run CI on main** (push of #77 triggers it) and check the deploys: they use GitHub-hosted runners, whose minutes are exhausted.
-3. **Server** (owner, or Claude on the server): `update.sh` (applies migration 0014 and everything merged); after
-   #77 set `KC_ADMIN_TAILSCALE_LOGIN`, deploy, then the **mandatory external spoof test** from a phone on mobile
-   data with Tailscale off (`docs/SELF-HOSTING.md`, "Admin console"). Real sign-up test from mobile data; passkey
-   test on the iPhone.
-4. **Frontend on the server (same origin)**: merged (#81). Pending: the owner enables it with `FRONTEND_MODE=selfhost`
-   (`docs/design/FRONTEND-SAME-ORIGIN.md`; rollback `FRONTEND_MODE=pages`), then verifies login and the session check.
-5. **Session validation on every page** (the owner's pain: "checking session" on each navigation). Decide between
-   the mountable-views refactor (option B in `docs/design/SESSION-ARCHITECTURE-DECISION.md`) and **E3: evaluate
-   Qwik** (spike + go/no-go, see ROADMAP). Decide this **before** starting B to avoid doing the work twice. The
-   boosted-navigation branch is only worth merging together with that refactor.
-6. Dependabot: #65 (npm minor/patch) and #57 (github-actions majors) once CI is stable; monthly cadence, no rebases.
-7. Smaller items: CLOCK-SKEW-01, `signalAllAcceptedCredentials` (not built), navbar city links without `title`,
-   real-stack job on one origin, WebKit and real-device checks, owner deletes the 3 merged remote branches.
+## 3. Open items (order of work)
+Only what is really open; what was done (lanes, server update, Dependabot #57 and #65, navbar link titles, frontend on the server) is in section 2 and `phases/TRACEABILITY.md`.
+
+**Decisions and design**
+1. **Session validation on every page** (the owner's pain: "checking session" on each navigation). Same-origin hosting is done; decide whether anything more is needed: the mountable-views refactor (option B in `docs/design/SESSION-ARCHITECTURE-DECISION.md`) and **E3: evaluate Qwik** (spike + go/no-go, ROADMAP, not started). Decide this **before** starting B to avoid doing the work twice. The boosted-navigation branch is only worth merging together with that refactor.
+2. **F7 not-started case** (ROADMAP v4.0): countdown and next city on `trip.html` before the trip starts, plus a behaviour test of the "Today" cards.
+3. Owner decisions pending: remember-me lengths (UX-SESS-01, opt-in `REMEMBER_ME=true`), the product items F1/F2/F8 above, and whether the Neon smoke test S4 (`qa/NEON-SMOKE-CHECKLIST.md`) is obsolete now that the backend runs on the owner's server (probably; owner to confirm).
+
+**Server and owner actions**
+4. Real-device and real-service checks nobody has run: a real passkey on the `.ts.net` relying party on a phone (REG-01), real Gmail delivery of OTP and Keycloak mail, the client IP seen behind the real Funnel (`stack-e2e.sh xff`, `TRUSTED_PROXY_HOPS=2`, SEC-17), real sign-up from mobile data, passkey on the iPhone, WebKit and Firefox for the newer specs.
+5. Confirm on the server: Keycloak runs 26.8.1 (runbook in `docs/SELF-HOSTING.md`); `import.sh --remove-stale-flows` was run on the real realm (KC-01); the leaked `japan-trip-worker` secret was rotated (DEP-02, owner action).
+6. **Post-window verification of 2026-10-24**: `~/propuestas/verif-2026-10-24.txt` on the server, or run `~/bin/post-window-check.sh` by hand after 09:45 UTC; it shows whether needrestart respected the override and what the 09:30 reboot window did.
+7. **MacBook check of the `smoke.sh` macOS fix** (#95): `./scripts/smoke.sh --public-only` from a clone of the current repo with `FRONTEND_MODE=selfhost`, Tailscale off.
+8. The unpushed local commit in `~/homelab` on the server: push it or drop it.
+9. The first Pages/Workers deploy after the monthly minutes reset is the first real test of the Actions majors (#86); watch it, and check that the deploy workflows pass again.
+10. GitHub repository settings (owner): `main` has no branch protection or ruleset, secret scanning, push protection and Dependabot security updates are off.
+
+**Housekeeping**
+11. Remote branches to delete (owner decision where noted): `claude/modest-hopper-h1xz83` (content already on `main` as #66; decision pending), `server/runner-kit` (merged in #95), the Dependabot branch of the closed #79. Keep `Backup` and `backup/2026-07-22` (decision pending).
+12. Dependabot #91 and #92: evaluate (section 2), then merge by monthly cadence, no rebases.
+13. Smaller items: CLOCK-SKEW-01, `signalAllAcceptedCredentials` (not built), real-stack job on one origin, owner-side Firefox/WebKit checks.
 
 ## 4. Decisions already taken by the owner (do not re-litigate)
 - Google Places is dropped (cost). Registration is open without reCAPTCHA (verified by the smoke test).
@@ -59,7 +62,10 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
 - Develop on the designated branch (`claude/focused-lovelace-cryssy`); push with
   `git push --force-with-lease origin <local>:claude/focused-lovelace-cryssy`. After a squash merge, reset onto
   `origin/main`. Commits: imperative first line + WHY, with the trailers from the session reminder.
-- Open PRs as **draft**, verify locally, mark ready once (every push to a PR costs a full CI run).
+- Open PRs as **draft**, verify locally, mark ready once (every push to a PR costs a full CI run). Exception on
+  purpose: a **docs-only** PR is opened ready for review, because the change gating then runs only the light jobs
+  (about 11 min) once, while a draft would need a full manual dispatch (about 44 min); this is not a violation of
+  "draft first" (`docs/CI-COST.md`).
 - The CI has `concurrency: cancel-in-progress` for PRs: **never re-run a run of an old commit** and never push or
   restart the runner while important jobs are running; both cancel the current run.
 
