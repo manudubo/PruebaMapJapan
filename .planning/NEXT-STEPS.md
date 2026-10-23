@@ -50,7 +50,7 @@ backend, Keycloak and Postgres. Standards: `CLAUDE.md` (Google eng-practices; sq
 - Move the frontend to the server (same origin) as phase 1 of the hosting change.
 - No paid GitHub Actions: use the self-hosted runner. Do not suggest paying.
 - Merge PRs (squash) once CI is green; never merge red; never `ALLOW_DESTROY=1` without explicit instruction.
-- Do NOT change the host's own policies (unattended-upgrades and its automatic reboot at 05:30 UTC, apt, system timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, the production stack) without the owner's explicit order. Know that the next kernel update reboots the server and kills any running job; CI-owned things (runner units, the `gh-runner` rootless Docker, helper scripts) can be changed.
+- Host policies (unattended-upgrades and its automatic reboot, apt, system timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, the production stack) are the owner's call: change them only on an explicit order. On 2026-10-23 the owner approved, through the server session, two changes: the automatic reboot moved from 05:30 to 09:30 UTC and sysstat sampling to 1 minute (`~/propuestas/CAMBIOS-SERVIDOR.md` on the server lists every change with its revert). Anything else still needs an order. A kernel update reboots the server at 09:30 UTC and kills a running job; the runners come back by themselves.
 - The owner writes secrets in `.env` himself; never print or request them in chat (a registration token pasted in
   chat must be treated as burned).
 

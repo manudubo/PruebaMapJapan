@@ -57,7 +57,7 @@ upgraded `zlib1g`, `needrestart` then restarted every service that uses it, `tra
   (harmless without units). Whether the file prevents the restart is verified by the first upgrade of a
   library the runners use (check `/var/log/apt/history.log` and `journalctl -u 'travelmap-runner*'`).
 - Not handled by the kit: this host's own `unattended-upgrades` drop-in can set `Automatic-Reboot "true"` at
-  05:30 (it overrides `50-unattended-upgrades`). The next kernel update will reboot the server and kill any job
+  05:30 UTC (it overrides `50-unattended-upgrades`); on 2026-10-23 the owner moved it to 09:30 UTC. The next kernel update will reboot the server and kill any job
   running then. It is the owner's policy for the whole host; if CI matters more, set the reboot time to an idle
   hour or `Automatic-Reboot "false"` and reboot by hand.
 - `docker-ce`, `containerd.io` and `tailscale` are upgraded automatically too. Production survives
@@ -76,7 +76,7 @@ CDP handling or the Chromium it ships causes it, and which release between 1.61 
 
 ## Maintained on legion-server by hand (not by the kit)
 
-Applied on 2026-10-23, none of it touches the host's own policies (unattended-upgrades, the 05:30 automatic reboot,
+Applied on 2026-10-23, none of it touches the host's own policies (unattended-upgrades, the automatic reboot,
 apt, timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, production):
 
 - `/etc/systemd/system/travelmap-runner{,-light}.service.d/10-wait-rootless-docker.conf`: an `ExecStartPre` that
@@ -92,7 +92,14 @@ apt, timers, sysstat, journald, firewall, Tailscale/Funnel, Docker daemon, produ
 - Cleanup, when no job runs: `docker volume prune -f` as `gh-runner` (the rootless Docker accumulated 58 empty
   volumes, 2.9 GB) and `docker builder prune -f` as root (build cache only, 9 GB recovered; images, containers and
   volumes untouched).
-- After a kernel update the server reboots at 05:30 UTC (the host's own policy): both runners come back by
+- Weekly timers (Sundays, 07:30 UTC), also by hand: `docker-tidy` purges the rootless Docker of `gh-runner` when CI is
+  idle (its first real run is still to be seen after Sunday 2026-10-25) and `docker-image-tidy` deletes unused
+  registry images older than 30 days from the root Docker, never the `:local` ones nor those on its exception list
+  (its first run removed 15 images, 10.85 GB). Check that the exception list covers the rollback images of the
+  production stack (postgres, keycloak, caddy, backend) before relying on a rollback after a month.
+- Host policy changes approved by the owner on 2026-10-23: the automatic reboot at 09:30 UTC and sysstat sampling
+  every minute.
+- After a kernel update the server reboots at 09:30 UTC (the host's own policy, moved from 05:30 on 2026-10-23): both runners come back by
   themselves (enabled, `Restart=on-failure`, linger on for `gh-runner`), and the job running then is lost.
 
 ## Residual risks (read before enabling)
