@@ -1204,6 +1204,173 @@ lost; the app database is untouched with `--only keycloak`. Then repeat step 6 o
 
 ---
 
+## Identity hardening (v4.1, all opt-in)
+
+Four Terraform changes of the v4.1 roadmap block (KC-EV-01, KC-BF-01, KC-UP-01, KC-POL-01). Each one is behind
+a variable whose default reproduces what the realm has today, so a plain `./scripts/keycloak-apply.sh --dry-run`
+on the real realm must show **no change at all** from them. None is wired to `.env` yet: to turn one on, create
+`deploy/selfhost/state/terraform/keycloak/identity.auto.tfvars.json` (not touched by the script, loaded by
+Terraform; it holds no secret) and run the dry-run again, for example:
+
+```json
+{ "store_security_events": true, "security_events_retention_days": 30 }
+```
+
+Read `state/terraform/keycloak/plan.txt` each time: the lines listed under every subsection below are the only
+ones allowed; any destroy or replace means do not apply (the script already refuses without `ALLOW_DESTROY=1`).
+
+### Events and retention (KC-EV-01)
+
+| Variable | Default | Effect |
+|---|---|---|
+| `store_credential_events` | `false` | stores `UPDATE_CREDENTIAL` and `REMOVE_CREDENTIAL` for `credential_events_retention_days` (90) |
+| `store_security_events` | `false` | stores `LOGIN`, `LOGIN_ERROR`, `REGISTER`, `REGISTER_ERROR`, `CODE_TO_TOKEN_ERROR`, `REFRESH_TOKEN_ERROR`, the two `USER_DISABLED_BY_*_LOCKOUT` types and the two credential types, for `security_events_retention_days` (30); supersedes the previous row |
+| `store_admin_events` | `false` | stores admin events (who changed what in the console or Admin API) **without representation** (`admin_events_details_enabled` stays `false`: a representation can carry a client secret or the SMTP password) |
+
+Keycloak has one expiry for user and admin events together, so `security_events_retention_days` also expires admin
+events. Stored rows hold user id, client, IP and an error code, never a password or a token. `LOGIN` rows are
+personal data (IP and user id): keep the 30 days or lower it.
+
+- Dry-run with nothing set: no change to `keycloak_realm_events.security_notices`.
+- Dry-run with `store_security_events`: one in-place update of `keycloak_realm_events.security_notices`:
+  `events_enabled` false to true, `events_expiration` null to 2592000, `enabled_event_types` gains the types above.
+  `events_listeners` must not appear in the diff.
+- The security-notice e-mails keep working: the realm listeners (`jboss-logging`, and `email` while
+  `SECURITY_NOTICE_EMAILS=true`) are the same whatever is stored, and which events the `email` listener mails is
+  the server option `KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS` (credential changes only), not the realm's
+  stored types. Check once after enabling by failing a sign-in on purpose: no mail must arrive.
+- Reading the rows: console, Manage > Events (needs the owner's console login through Tailscale).
+- Metrics: Keycloak's Prometheus endpoint is server configuration (`KC_METRICS_ENABLED=true`, served on the
+  management interface, port 9000 by default in 26.x), not realm state, so Terraform does not enable it. If you
+  turn it on, keep that port off the public proxy and reach it only from the tailnet. UNVERIFIED: the exact
+  option names and port on 26.8.1 and a scrape through the kit's compose network.
+- Roll back: remove the file entry and apply; Keycloak keeps already stored rows until they expire (or delete them
+  in the console).
+
+### Brute-force escalation and session limits (KC-BF-01)
+
+| Variable | Default (= today) | Suggested for production |
+|---|---|---|
+| `brute_force_max_login_failures` | `10` in production | `10` (already enforced when sign-up is open) |
+| `brute_force_max_failure_wait_seconds` | `900` | `900` to `3600` |
+| `brute_force_failure_reset_seconds` | `43200` (12 h) | `43200` |
+| `brute_force_max_temporary_lockouts` | `0` | `0`, or `5` only if you accept the risk below |
+| `user_session_limit` | `0` (off, nothing added to the flow) | `5` (phone, laptop, tablet and a spare) |
+| `user_session_limit_behavior` | `terminate_oldest` | `terminate_oldest` |
+
+**Lockout risk of `brute_force_max_temporary_lockouts` above 0.** With `0` every lockout is temporary (60 s more per
+failure past the threshold, at most the maximum wait) and ends by itself. Above 0, Keycloak 26 makes the lockout
+permanent after that many temporary ones: the account stays locked until an admin unlocks it (console, Users, the
+account, Unlock; or enable the user). Anyone who knows an e-mail address can trigger it, and a passkey-only account
+has no self-service way back. The master realm has its own brute-force settings and is not touched. Never enable it
+without checking first that the console opens from a tailnet device with the owner account. Keep `0` in a local
+realm: the e2e suites fail sign-ins on purpose.
+
+**Session limit.** `user_session_limit = N` adds the `user-session-limits` authenticator as the last REQUIRED step of
+the `passkey-forms` subflow (`terraform/keycloak/session-limits.tf`, deliberately outside `flows.tf`). The username
+form and the credential step (passkey or password, including a passkey used on the username page) run first, so it
+limits every way in without touching the passkey branches; the SSO-cookie path creates no session and is not
+counted. With `terminate_oldest` the new sign-in wins and the oldest session of that user ends: the old device sees
+the app's "session ended" notice on its next token refresh. `deny` refuses the new sign-in with an error page;
+do not use it without a way to end sessions (console, Users, Sessions).
+
+- Dry-run with nothing set: no change from either feature.
+- Dry-run with the lockout variables: one in-place update of `keycloak_realm.japan_trip`, only inside
+  `security_defenses.brute_force_detection` (`max_temporary_lockouts`, `max_failure_wait_seconds`,
+  `failure_reset_time_seconds`). Anything else in that realm diff: stop.
+- Dry-run with `user_session_limit = 5`: exactly two additions, `keycloak_authentication_execution.user_session_limits[0]`
+  and `keycloak_authentication_execution_config.user_session_limits[0]` (config `userRealmLimit` 5, `userClientLimit`
+  0, `behavior` Terminate oldest session). No change to any existing flow resource.
+- UNVERIFIED (needs a real Keycloak 26.8.1): the config keys and the two `behavior` strings (taken from Keycloak's
+  `UserSessionLimitsAuthenticatorFactory`), that a passkey login on the username page still completes with the step
+  in place, and whether a sign-in during the seconds between the execution and its config is refused with 500.
+  Apply when nobody is signing in, then test a password sign-in and a passkey sign-in in a private window.
+- Roll back the limiter: remove the variable and apply (the two resources are destroyed; that is the only destroy
+  allowed in this plan, run with `ALLOW_DESTROY=1`). Roll back the lockouts: set `brute_force_max_temporary_lockouts`
+  back to 0; accounts already permanently locked stay locked until unlocked in the console.
+
+### User profile: the `avatar_url` and `preferences` claims (KC-UP-01)
+
+**Finding (static read, not run against the real realm).** The profile mappers copy the user attributes
+`avatar_url` and `preferences` into the id token and userinfo, but the realm's user profile declared only
+`username`, `email`, `firstName` and `lastName` and unmanaged attributes are off, so Keycloak never stores or
+returns those two attributes: both claims come out empty. Nothing is hurt today: the app keeps avatar and
+preferences in its own database (`GET`/`PATCH /api/users/me`), the SPA reads only `sub`, `email`, `name` and
+`preferred_username` from the token, and the backend's `extractUserInfo` (the only reader of the two claims, from the
+access token, where they never appear: SEC-25) has no caller outside tests. Nothing in the repo writes the
+attributes. UNVERIFIED on the live realm: decode an id token from the console's "Evaluate" tab to confirm the claims
+are absent.
+
+| Variable | Default (= today) | Effect |
+|---|---|---|
+| `user_profile_extra_attributes` | `off` | `admin_edit`: declares `avatar_url` and `preferences`, the user may view, only the admin edits (no new field on the registration form or the account console). `user_edit`: the user may also edit them |
+| `user_profile_declare_locale` | `false` | also declares `locale` (view and edit for user and admin, values `en` and `es`) |
+| `unmanaged_attribute_policy` | `null` (disabled) | stays disabled on purpose: `ENABLED` would let any signed-in user write arbitrary attributes through the Account API, and the two mappers turn attributes into claims |
+
+Display names are `jpProfile*` message keys with English and Spanish texts in `keycloak_realm_localization`
+(`user-profile.tf`); validators: 2048-character length, `https` URI for `avatar_url`, `en`/`es` for `locale`. The
+default stays `off` because a user-editable declared attribute is rendered by Keycloak's registration page and
+the account console, and the registration form is meant to ask only for the e-mail address.
+
+- Dry-run with nothing set: no change.
+- Dry-run with `admin_edit`: one in-place update of `keycloak_realm_user_profile.japan_trip` (two `attribute` blocks
+  added after `lastName`; `group` and the four existing attributes unchanged) and two creations,
+  `keycloak_realm_localization.user_profile_labels["en"]` and `["es"]`. With `declare_locale` one more attribute and
+  one more text per locale.
+- After applying, check in a private window: the registration page still shows only what it showed (e-mail and the
+  two optional names); the account console's personal info page; a Spanish sign-in page (`?kc_locale=es`).
+  UNVERIFIED: whether Keycloak 26.8.1 hides the new attributes on registration when the user can edit them
+  (`user_edit`), whether an explicit `locale` replaces the built-in one and shows on registration, and whether the
+  account console v3 resolves the realm-localized labels. If registration shows an unwanted field, go back to
+  `off`: the in-place update is reversible and no data is lost.
+- Roll back: set the variables back and apply; the localization texts are deleted and the profile returns to four
+  attributes. Attribute values an admin already stored stay on the users (undeclared, invisible).
+
+### Client policies and a dedicated scope for the frontend (KC-POL-01)
+
+Four switches (the policy needs the scope), to enable one at a time (`terraform/keycloak/client-policies.tf` has the reasoning):
+
+| Variable | Default (= today) | Effect |
+|---|---|---|
+| `frontend_dedicated_scope` | `false` | creates the client scope `japan-trip-frontend` with its own audience mapper and attaches it to the SPA client as a default scope |
+| `frontend_default_scopes` | `acr basic email profile roles web-origins` | the default scopes the SPA client must keep; the provider resource is **authoritative**: scopes not in this list (plus the dedicated one) are detached |
+| `frontend_full_scope_allowed` | `true` | `false` removes the deprecated full scope: the token stops carrying realm and client roles (the API reads none: it checks `aud`, `azp` and the profile claims). Needs `frontend_dedicated_scope` |
+| `client_policies_enabled` | `false` | a client policy profile (`pkce-enforcer` with auto-configure, `secure-session-enforcer`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
+
+The policy keys on the scope, not on "public clients", so it does not also catch the built-in `account-console`
+client. The SPA already uses PKCE S256, `state` and a nonce, and its client already has
+`pkce_code_challenge_method = "S256"`: the policy is defence in depth against a console edit, not a behaviour change.
+The client's own audience mapper is kept (moving it would be a destroy, which the apply script refuses).
+
+**Before the first apply with `frontend_dedicated_scope`:** open the console, `japan-trip` realm, Clients,
+`japan-trip-frontend`, Client scopes, and compare the **Default** scopes with `frontend_default_scopes`. A create
+plan cannot show a scope that will be detached, so this comparison is the only protection: if the console lists a
+scope that the variable does not, add it to the variable.
+
+- Dry-run with nothing set: no change.
+- Dry-run with `frontend_dedicated_scope`: three creations, `keycloak_openid_client_scope.frontend[0]`,
+  `keycloak_openid_audience_protocol_mapper.frontend_scope_audience[0]` and
+  `keycloak_openid_client_default_scopes.japan_trip_frontend[0]`; nothing else.
+- Then `frontend_full_scope_allowed = false`: one in-place update, `full_scope_allowed` true to false on
+  `keycloak_openid_client.japan_trip_frontend`; nothing else. Check after: sign in, then call the API (the trips list
+  loads) and decode the access token in the console's Evaluate tab: `aud` contains `japan-trip-frontend`, `azp` is
+  `japan-trip-frontend`, `email`, `name` and `preferred_username` are present, `realm_access` is gone.
+- Then `client_policies_enabled`: two creations, `keycloak_realm_client_policy_profile.frontend_hardening[0]` and
+  `keycloak_realm_client_policy_profile_policy.frontend_hardening[0]`. Test a sign-in and a sign-up in a private window
+  right after.
+- Lockout risk: a wrong executor or condition could make every SPA sign-in fail with an authorization error, and the
+  SPA is the way into the app. The master console is another realm and keeps working: disable the policy there
+  (`japan-trip` realm, Realm settings, Client policies, Policies) or set `client_policies_enabled = false` and apply.
+  A realm reset is not needed for any of these changes and none of them touches users or credentials.
+- UNVERIFIED (needs a real Keycloak 26.8.1 and a browser): the executor and condition names and configuration keys
+  (`pkce-enforcer` / `auto-configure`, `secure-session-enforcer`, `client-scopes` / `type` / `scope`), how the provider
+  encodes the list value in `configuration`, that the provider's profile and policy resources leave Keycloak's built-in
+  profiles and policies in place, and that a sign-in still works with `full_scope_allowed = false` (the statically
+  checked reasons: the audience comes from a mapper, `azp` is built in, profile and email come from default scopes).
+- Roll back: set the variables back and apply. Removing `frontend_dedicated_scope` destroys the scope, its mapper and
+  the default-scope binding (run with `ALLOW_DESTROY=1` after reading the plan), and the client falls back to the
+  realm's own default scopes.
+
 ## Rotating secrets
 
 All secrets live only in `.env`. After any change run `./scripts/deploy.sh --no-build`.

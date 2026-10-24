@@ -199,6 +199,73 @@ variable "brute_force_max_login_failures" {
   }
 }
 
+# KC-BF-01: brute-force escalation. The defaults are exactly what the realm has today. Keycloak's wait
+# grows by 60 s per failure past brute_force_max_login_failures, up to the maximum wait, and the failure
+# counter resets after the reset time without a failure.
+#
+# brute_force_max_temporary_lockouts is the dangerous knob: with 0 (default) every lockout is temporary
+# and ends by itself; above 0, after that many temporary lockouts Keycloak 26 locks the account for good
+# until an admin unlocks it (console, Users, Unlock; or enable the user). Anyone who knows an e-mail
+# address can trigger that, and a passkey-only account has no self-service way back in, so only raise it
+# with the owner's console reachable (docs/SELF-HOSTING.md "Brute-force escalation": suggested 5 for
+# production, keep 0 on a local realm because the e2e suites fail logins on purpose).
+variable "brute_force_max_temporary_lockouts" {
+  description = "Temporary lockouts before the lockout becomes permanent (0 = never permanent)"
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.brute_force_max_temporary_lockouts >= 0 && var.brute_force_max_temporary_lockouts <= 20 && floor(var.brute_force_max_temporary_lockouts) == var.brute_force_max_temporary_lockouts
+    error_message = "brute_force_max_temporary_lockouts must be a whole number from 0 to 20."
+  }
+}
+
+variable "brute_force_max_failure_wait_seconds" {
+  description = "Longest temporary lockout, in seconds (default 900 = 15 minutes)"
+  type        = number
+  default     = 900
+
+  validation {
+    condition     = var.brute_force_max_failure_wait_seconds >= 60 && var.brute_force_max_failure_wait_seconds <= 86400 && floor(var.brute_force_max_failure_wait_seconds) == var.brute_force_max_failure_wait_seconds
+    error_message = "brute_force_max_failure_wait_seconds must be a whole number of seconds from 60 to 86400."
+  }
+}
+
+variable "brute_force_failure_reset_seconds" {
+  description = "Seconds without a failed sign-in after which the failure counter resets (default 43200 = 12 hours)"
+  type        = number
+  default     = 43200
+
+  validation {
+    condition     = var.brute_force_failure_reset_seconds >= 60 && var.brute_force_failure_reset_seconds <= 604800 && floor(var.brute_force_failure_reset_seconds) == var.brute_force_failure_reset_seconds
+    error_message = "brute_force_failure_reset_seconds must be a whole number of seconds from 60 to 604800."
+  }
+}
+
+# KC-BF-01: concurrent sessions per user (Keycloak's `user-session-limits` authenticator, session-limits.tf).
+# 0 (default) adds nothing to the browser flow.
+variable "user_session_limit" {
+  description = "Most concurrent sessions one user may hold in the realm (0 = no limit, nothing added to the flow)"
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.user_session_limit >= 0 && var.user_session_limit <= 50 && floor(var.user_session_limit) == var.user_session_limit
+    error_message = "user_session_limit must be a whole number from 0 to 50."
+  }
+}
+
+variable "user_session_limit_behavior" {
+  description = "What happens at the limit: terminate_oldest (the new sign-in wins) or deny (the new sign-in is refused)"
+  type        = string
+  default     = "terminate_oldest"
+
+  validation {
+    condition     = contains(["terminate_oldest", "deny"], var.user_session_limit_behavior)
+    error_message = "user_session_limit_behavior must be terminate_oldest or deny."
+  }
+}
+
 # Confidential "japan-trip-worker" client with manage-users (local E2E admin
 # fixtures). Default: true locally, false in production.
 variable "create_worker_client" {
@@ -474,6 +541,106 @@ variable "credential_events_retention_days" {
     condition     = var.credential_events_retention_days >= 1 && var.credential_events_retention_days <= 365 && floor(var.credential_events_retention_days) == var.credential_events_retention_days
     error_message = "credential_events_retention_days must be a whole number of days from 1 to 365."
   }
+}
+
+# KC-EV-01: wider, opt-in event storage for investigating sign-in problems and lockouts. Adds LOGIN, LOGIN_ERROR,
+# REGISTER, REGISTER_ERROR, CODE_TO_TOKEN_ERROR, REFRESH_TOKEN_ERROR and the two lockout types
+# (USER_DISABLED_BY_TEMPORARY_LOCKOUT, USER_DISABLED_BY_PERMANENT_LOCKOUT) to the two credential types. Rows hold
+# user id, client, IP and error code, never a password or token, and expire after security_events_retention_days.
+# It supersedes store_credential_events (a superset) and its retention. Keycloak has ONE expiry for the realm
+# (user and admin events), so the retention below also applies to admin events when those are stored.
+variable "store_security_events" {
+  description = "Store sign-in, sign-up, token-exchange failure and lockout user events (default false: nothing stored beyond store_credential_events)"
+  type        = bool
+  default     = false
+}
+
+variable "security_events_retention_days" {
+  description = "Days stored security events (and admin events, if stored) are kept"
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.security_events_retention_days >= 1 && var.security_events_retention_days <= 365 && floor(var.security_events_retention_days) == var.security_events_retention_days
+    error_message = "security_events_retention_days must be a whole number of days from 1 to 365."
+  }
+}
+
+# KC-EV-01: admin events (who changed what in the console or the Admin API). Stored WITHOUT representations
+# (admin_events_details_enabled stays false in every case): a representation can carry a client secret, a
+# credential or an SMTP password.
+variable "store_admin_events" {
+  description = "Store admin events without their representation (default false)"
+  type        = bool
+  default     = false
+}
+
+# KC-UP-01: declare avatar_url and preferences in the realm user profile (user-profile.tf has the
+# findings). "off" (default) changes nothing; "admin_edit" declares them view for admin and user, edit for the
+# admin only (no new field on the registration form or the account console); "user_edit" lets the user edit them
+# too (check the registration page first).
+variable "user_profile_extra_attributes" {
+  description = "Declare avatar_url and preferences in the user profile: off, admin_edit or user_edit"
+  type        = string
+  default     = "off"
+
+  validation {
+    condition     = contains(["off", "admin_edit", "user_edit"], var.user_profile_extra_attributes)
+    error_message = "user_profile_extra_attributes must be off, admin_edit or user_edit."
+  }
+}
+
+variable "user_profile_declare_locale" {
+  description = "Also declare the locale attribute explicitly (view/edit user and admin, values en and es)"
+  type        = bool
+  default     = false
+}
+
+# KC-UP-01: null = unmanaged attributes disabled (Keycloak's default and the realm's value today). Keep it:
+# ENABLED lets any signed-in user write arbitrary attributes through the Account API, and the profile mappers
+# turn attributes into claims. ADMIN_EDIT / ADMIN_VIEW exist for completeness.
+variable "unmanaged_attribute_policy" {
+  description = "Keycloak unmanaged attribute policy: null (disabled), ADMIN_VIEW, ADMIN_EDIT or ENABLED"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.unmanaged_attribute_policy == null ? true : contains(["ENABLED", "ADMIN_EDIT", "ADMIN_VIEW"], var.unmanaged_attribute_policy)
+    error_message = "unmanaged_attribute_policy must be null (disabled), ENABLED, ADMIN_EDIT or ADMIN_VIEW."
+  }
+}
+
+# KC-POL-01 (client-policies.tf). All three switches default to what the realm has today.
+#
+# frontend_dedicated_scope: a client scope `japan-trip-frontend`, attached to the SPA client as a default scope,
+# holding its audience mapper. It makes the audience claim independent of the client's own mapper and of
+# full_scope_allowed, and it is what the client policy keys on. Attaching it replaces the client's default
+# scopes with frontend_default_scopes plus this one (the provider resource is authoritative): compare that list
+# with the client's "Client scopes" tab BEFORE applying (docs/SELF-HOSTING.md "Client policies").
+variable "frontend_dedicated_scope" {
+  description = "Create the japan-trip-frontend client scope (audience mapper) and attach it to the SPA client"
+  type        = bool
+  default     = false
+}
+
+variable "frontend_default_scopes" {
+  description = "Default client scopes the SPA client must keep (Keycloak 26.x realm defaults); the dedicated scope is added to them"
+  type        = list(string)
+  default     = ["acr", "basic", "email", "profile", "roles", "web-origins"]
+}
+
+variable "frontend_full_scope_allowed" {
+  description = "Full scope allowed on the SPA client (true = every realm role in the token, today's value)"
+  type        = bool
+  default     = true
+}
+
+# Client policy (profile + policy): public clients carrying the dedicated scope must use PKCE S256 and a
+# secure session (state and nonce). Needs frontend_dedicated_scope: the policy condition is that scope.
+variable "client_policies_enabled" {
+  description = "Create the client policy profile and policy for the SPA client (needs frontend_dedicated_scope)"
+  type        = bool
+  default     = false
 }
 
 # OWNER-ADMIN-01: the owner's Keycloak console account (realm master, role admin; see main.tf).

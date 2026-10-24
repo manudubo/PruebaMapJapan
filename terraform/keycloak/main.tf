@@ -176,14 +176,17 @@ resource "keycloak_realm" "japan_trip" {
     brute_force_detection {
       # Temporary lockouts only: a permanent lockout lets anyone on the internet who
       # knows a username lock its owner out.
-      permanent_lockout                = false
-      max_temporary_lockouts           = 0
+      permanent_lockout = false
+      # KC-BF-01: 0 (default) = every lockout is temporary and ends by itself. Above 0, Keycloak 26 turns the
+      # lockout permanent after that many temporary ones, until an admin unlocks the account: anyone who
+      # knows an e-mail address can then lock its owner out (variables.tf, docs/SELF-HOSTING.md).
+      max_temporary_lockouts           = var.brute_force_max_temporary_lockouts
       max_login_failures               = local.max_login_failures
       wait_increment_seconds           = 60
       quick_login_check_milli_seconds  = 1000
       minimum_quick_login_wait_seconds = 60
-      max_failure_wait_seconds         = 900
-      failure_reset_time_seconds       = 43200
+      max_failure_wait_seconds         = var.brute_force_max_failure_wait_seconds
+      failure_reset_time_seconds       = var.brute_force_failure_reset_seconds
     }
     headers {
       x_frame_options                     = "SAMEORIGIN"
@@ -409,11 +412,37 @@ resource "keycloak_realm_user_profile" "japan_trip" {
     validator { name = "person-name-prohibited-characters" }
   }
 
+  # KC-UP-01: avatar_url and preferences (read by the profile-scope mappers in mappers.tf) and, on request,
+  # locale. Off by default (user_profile_extra_attributes = "off"): see user-profile.tf for the list, the
+  # permissions and why the default stays off.
+  dynamic "attribute" {
+    for_each = { for a in local.extra_profile_attributes : a.name => a }
+    content {
+      name         = attribute.value.name
+      display_name = attribute.value.display_name
+      permissions {
+        view = attribute.value.view
+        edit = attribute.value.edit
+      }
+      dynamic "validator" {
+        for_each = attribute.value.validators
+        content {
+          name   = validator.value.name
+          config = validator.value.config
+        }
+      }
+    }
+  }
+
   group {
     name                = "user-metadata"
     display_header      = "User metadata"
     display_description = "Attributes, which refer to user metadata"
   }
+
+  # KC-UP-01: null = Keycloak's default (unmanaged attributes disabled), which is what the realm has
+  # today. Rationale in user-profile.tf and docs/SELF-HOSTING.md "User profile".
+  unmanaged_attribute_policy = var.unmanaged_attribute_policy
 }
 
 # REG-06: least-privilege client for the backend's e-mail recovery ("password
@@ -495,9 +524,16 @@ resource "keycloak_openid_client" "japan_trip_frontend" {
   root_url = local.app_home_url
   base_url = local.app_home_url
 
-  full_scope_allowed = true
+  # KC-POL-01: true (default) = every realm role goes into the token, as today. false needs the dedicated
+  # scope below (client-policies.tf); the API reads no role from the token (it checks aud, azp and the
+  # profile claims), so only the realm_access / resource_access claims disappear from this client's tokens.
+  full_scope_allowed = var.frontend_full_scope_allowed
 
   lifecycle {
+    precondition {
+      condition     = var.frontend_full_scope_allowed || var.frontend_dedicated_scope
+      error_message = "frontend_full_scope_allowed = false needs frontend_dedicated_scope = true (the dedicated scope carries the audience claim the API checks)."
+    }
     precondition {
       condition     = !local.production || (!can(regex(local.loopback_re, local.app_home_url)) && !anytrue([for o in local.all_origins : can(regex(local.loopback_re, o))]))
       error_message = "profile=production: the japan-trip-frontend root/base URL, redirect URIs and web origins must not be localhost (got ${local.app_home_url}). Set app_origins or fix config/deploy-defaults.json pagesOrigin."
@@ -605,15 +641,48 @@ resource "keycloak_required_action" "update_password" {
 # every event; which ones the `email` listener mails is the server option
 # spi-events-listener--email--include-events (UPDATE_CREDENTIAL, REMOVE_CREDENTIAL: one mail per
 # change, never sign-in failures; docs/design/EMAIL-TEMPLATES.md). jboss-logging stays: it is Keycloak's default.
+#
+# KC-EV-01: storage is opt-in in two steps, both with an expiry. store_credential_events keeps ONLY the two
+# credential-change types (90 days by default); store_security_events keeps a wider set for investigating
+# sign-in failures and lockouts (30 days by default; it supersedes the former); store_admin_events keeps
+# admin events WITHOUT representation. The listeners are the same in every case, so the security-notice
+# e-mails keep working: Keycloak hands every event to every listener, whether or not it is stored.
+# The Prometheus metrics endpoint is Keycloak server configuration (KC_METRICS_ENABLED and the management
+# interface), not realm state: it is not enabled here (docs/SELF-HOSTING.md "Events and retention").
+locals {
+  credential_event_types = ["UPDATE_CREDENTIAL", "REMOVE_CREDENTIAL"]
+  security_event_types = concat(local.credential_event_types, [
+    "LOGIN",
+    "LOGIN_ERROR",
+    "REGISTER",
+    "REGISTER_ERROR",
+    "CODE_TO_TOKEN_ERROR",
+    "REFRESH_TOKEN_ERROR",
+    "USER_DISABLED_BY_TEMPORARY_LOCKOUT",
+    "USER_DISABLED_BY_PERMANENT_LOCKOUT",
+  ])
+  store_user_events = var.store_credential_events || var.store_security_events
+  stored_event_types = (
+    var.store_security_events ? local.security_event_types
+    : var.store_credential_events ? local.credential_event_types
+    : []
+  )
+  # One expiry for user and admin events. The wider opt-ins use their own (shorter) retention.
+  events_expiration_days = (
+    var.store_security_events || var.store_admin_events ? var.security_events_retention_days
+    : var.store_credential_events ? var.credential_events_retention_days
+    : null
+  )
+}
+
 resource "keycloak_realm_events" "security_notices" {
   realm_id = keycloak_realm.japan_trip.id
 
-  # Default: nothing stored. store_credential_events (audit opt-in) keeps ONLY credential-change events,
-  # with an expiry; admin events (representations may carry secrets) stay off in every case.
-  events_enabled               = var.store_credential_events
-  events_expiration            = var.store_credential_events ? var.credential_events_retention_days * 86400 : null
-  enabled_event_types          = var.store_credential_events ? ["UPDATE_CREDENTIAL", "REMOVE_CREDENTIAL"] : []
-  admin_events_enabled         = false
+  # Default: nothing stored. Admin event representations (they may carry secrets) stay off in every case.
+  events_enabled               = local.store_user_events
+  events_expiration            = local.events_expiration_days == null ? null : local.events_expiration_days * 86400
+  enabled_event_types          = local.stored_event_types
+  admin_events_enabled         = var.store_admin_events
   admin_events_details_enabled = false
   events_listeners             = var.security_notice_emails ? ["jboss-logging", "email"] : ["jboss-logging"]
 }
