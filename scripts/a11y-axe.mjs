@@ -2,14 +2,18 @@
 // Requires a running preview server and `axe-core` + `playwright` resolvable
 // (CI: `npm i --no-save axe-core`; root devDependency @playwright/test provides playwright).
 import { createRequire } from 'module';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 const base = process.argv[2] ?? 'http://localhost:4173/PruebaMapJapan/';
-const pages = ['index.html', 'tokyo.html', 'kyoto.html', 'dashboard.html', 'profile.html', 'trip.html', 'trip.html?tripId=1'];
+// Signed-out (settled) pages. What needs a session or an open dialog is covered by the Playwright specs
+// with mocked sign-in that the same CI job runs (registration-ui-a11y, editor-a11y, idp-theme-render).
+const pages = ['index.html', 'tokyo.html', 'kyoto.html', 'tokyo2.html', 'dashboard.html', 'profile.html', 'trip.html', 'trip.html?tripId=1', 'trip-edit.html', 'trip-edit.html?new=1', 'recover.html', 'recover.html?email=ana%40example.com'];
+// A privacy page joins the scan as soon as it exists (PRIV-01), without touching this list again.
+if (existsSync(new URL('../frontend/privacy.html', import.meta.url))) pages.push('privacy.html');
 // Without Keycloak the auth-gated pages settle into their "can't reach sign-in" state after
 // AUTH_INIT_TIMEOUT_MS (4 s, src/auth/keycloak.ts); audit that settled state, not the check.
 const SETTLE_MS = Number(process.env.AXE_SETTLE_MS ?? 5000);
@@ -22,7 +26,8 @@ for (const scheme of ['light', 'dark']) {
   const page = await context.newPage();
   for (const name of pages) {
     await page.goto(base + name, { waitUntil: 'load' });
-    await page.waitForTimeout(SETTLE_MS);
+    // Only the auth-gated pages wait for the check to time out; the rest are ready on load (keeps the job short).
+    await page.waitForTimeout(/^(dashboard|profile|trip|trip-edit)\.html/.test(name) ? SETTLE_MS : 500);
     await page.evaluate(axeSource);
     const violations = await page.evaluate(async () => {
       // eslint-disable-next-line no-undef

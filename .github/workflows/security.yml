@@ -68,11 +68,15 @@ jobs:
           node-version: '22'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
+      - run: npm ci
+        working-directory: tests
       - run: npm i --no-save axe-core@4.12.1
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
+        working-directory: tests
       - run: npm run build --workspace=frontend
         env:
-          VITE_API_URL: http://localhost:8787
+          # Ends in /api like the e2e job's build: the mocked specs below match **/api/**.
+          VITE_API_URL: http://localhost:8787/api
           VITE_KEYCLOAK_URL: http://localhost:8080
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
@@ -82,6 +86,17 @@ jobs:
           npx --yes wait-on@8.0.5 http://localhost:4173/PruebaMapJapan/index.html
       - name: axe-core scan (fails on serious/critical, light + dark)
         run: node scripts/a11y-axe.mjs
+      # A11Y-02: what the signed-out scan cannot reach, with sign-in and API mocked like the e2e job (no
+      # Keycloak, no backend): verify-email and onboarding dialogs, recover (3 steps), the trip editor
+      # (new form, plan, map) and the Keycloak login theme's screens rendered from captured HTML.
+      # Without AXE_CORE_PATH these specs are marked fixme (silently skipped), so it is always set here.
+      - name: axe-core on dialogs, editor, recover and the Keycloak theme (light + dark, 375 and 1280 px)
+        run: npx playwright test e2e/registration-ui-a11y.spec.ts e2e/editor-a11y.spec.ts e2e/idp-theme-render.spec.ts --project=chromium
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
       # Lighthouse: accessibility must stay >= 0.95; performance is reported, not gated (A11Y-05)
       - name: Lighthouse
         run: |
