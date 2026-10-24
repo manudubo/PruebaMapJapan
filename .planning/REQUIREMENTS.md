@@ -221,7 +221,7 @@ Decisions NOT taken (residual / product decisions, not requirements): external c
 **Open items found by the real-stack specs (not fixed here; details in section 7 of `docs/design/REAL-STACK-COVERAGE.md`):**
 
 - **F1** (Open): after the Keycloak account is deleted and the person signs up again with the same address, the app answers `409 email_conflict` to every call and the dashboard says "We couldn't load your trips" forever; needs a product decision (who resolves it, with what proof) and an honest message (pinned by `real-stack-sessions:3`)
-- **F2** (Open): after the session ended the editor keeps the typed text, but Sign in is a full-page trip to Keycloak and the unsaved draft is lost; keep a draft across the login (pinned by `real-stack-sessions:7`)
+- **F2** (Done in code, real stack UNVERIFIED): after the session ended the editor keeps the typed text; a copy goes to `sessionStorage` (`pages/trip-edit/draft.ts`, per trip, versioned, 200 KB cap, no tokens, removed at sign-out) and the editor offers Restore or Discard after the login (`tests/trip-edit-draft.test.ts`; `real-stack-sessions:7` rewritten, not run)
 - **F5 / ID-D01** (Open): a token issued before an e-mail change (A to B) that arrives after the newer one puts A back in `users.email`; the audit asks for a versioned attribute (pinned as a known gap by `real-stack-account:5`)
 - **F7 / ID-D05** (Open): the "register another passkey first" rule is only the page; a direct `kc_action=delete_credential` removes the last passkey of a passkey-only account (pinned by `real-stack-account:1`)
 - **F8 / ID-D06** (Open): unsharing and sharing again republishes the same `public_slug`, so a link cannot be revoked; product decision pause versus revoke (pinned by `real-stack-trips:2`)

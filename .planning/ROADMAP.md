@@ -160,7 +160,7 @@ Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not 
 
 #### Account lifecycle and product bugs
 - [ ] **ACC-01 — Account deletion and export** (L, high risk: Keycloak, database and backups; REG-08). Today deletion is by hand in Keycloak (`docs/SELF-HOSTING.md`). Includes the required action for self-deletion and erasing the actor from `app_events`. Closes **F1** (re-sign-up returns `409 email_conflict`, dashboard stuck on "We couldn't load your trips") together with an honest message.
-- [ ] **F2 — Keep the editor draft across re-login** (M; `trip-edit/saveQueue.ts`, `app.ts`): save before jumping to Keycloak.
+- [x] **F2 — Keep the editor draft across re-login** (M; `trip-edit/draft.ts`, `app.ts`): the draft is copied to `sessionStorage` when a save gets 401 and when the page goes away; Restore or Discard is offered after the login. Real-stack spec `real-stack-sessions:7` rewritten and not run.
 - [ ] **F8 — Revoke a share link** (M; `views/shareView.ts`): re-share republishes the same `public_slug`; also preview what is published (DP-02).
 - [ ] **ID-D05 — Enforce "register another passkey first" on the server side** (S/M): a direct `kc_action=delete_credential` removes the last passkey of a passkey-only account.
 
