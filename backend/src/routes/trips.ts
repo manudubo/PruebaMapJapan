@@ -8,6 +8,7 @@ import {
   updateTrip,
   revokeTripShare,
   deleteTrip,
+  getTripIsPublic,
   getDestinationsByTrip,
   createDestination,
   updateDestination,
@@ -46,6 +47,7 @@ import {
 } from '../validation/schemas';
 import { parseId } from '../validation/ids';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { recordEvent } from '../observability/app-events';
 
 const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -87,6 +89,8 @@ tripsRoute.post('/', rateLimit(POLICIES.tripCreatePerUser), zValidator('json', C
   const body = c.req.valid('json');
 
   const trip = await createTrip(db, userId, body);
+  recordEvent(c, 'trip_created', { sub: c.get('user').sub });
+  if (trip.is_public) recordEvent(c, 'trip_shared', { sub: c.get('user').sub });
   const response: ApiResponse<typeof trip> = { success: true, data: trip };
   return c.json(response, 201);
 });
@@ -132,11 +136,14 @@ tripsRoute.patch(
       return c.json(response, 400);
     }
 
+    // Sharing is the moment is_public turns on, not every save of an already shared trip.
+    const wasPublic = body.is_public === true ? await getTripIsPublic(db, tripId, userId) : undefined;
     const updated = await updateTrip(db, tripId, userId, body);
     if (!updated) {
       const response: ApiResponse<never> = { success: false, error: 'Trip not found' };
       return c.json(response, 404);
     }
+    if (wasPublic === false) recordEvent(c, 'trip_shared', { sub: c.get('user').sub });
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
   },
@@ -189,6 +196,7 @@ tripsRoute.delete('/:tripId', async (c) => {
   }
 
   await deleteTrip(db, tripId, userId);
+  recordEvent(c, 'trip_deleted', { sub: c.get('user').sub });
   const response: ApiResponse<never> = { success: true, message: 'Trip deleted' };
   return c.json(response);
 });

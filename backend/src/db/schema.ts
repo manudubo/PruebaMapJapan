@@ -1,6 +1,7 @@
 import {
   pgTable,
   serial,
+  bigserial,
   text,
   varchar,
   boolean,
@@ -241,5 +242,44 @@ export const emailOtpCodes = pgTable(
       table.user_id,
       table.expires_at,
     ),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// app_events (0015, APPEV-01): privacy-first product events
+//
+// A closed set of event types, a timestamp and, at most, a pseudonymous actor
+// (HMAC-SHA256 of the Keycloak subject under a server secret, never the id
+// itself). Deliberately NOT stored: IP, e-mail, user agent, trip ids, names or
+// any free text. The DB enforces both closed shapes (CHECK constraints), so a
+// bug in the app cannot widen what is kept. Rows are purged after 90 days.
+// ---------------------------------------------------------------------------
+export const APP_EVENT_TYPES = [
+  'signup_verified',
+  'trip_created',
+  'trip_shared',
+  'trip_deleted',
+  'otp_failed',
+  'ratelimit',
+] as const;
+export type AppEventType = (typeof APP_EVENT_TYPES)[number];
+
+export const appEvents = pgTable(
+  'app_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    event_type: text('event_type', { enum: APP_EVENT_TYPES }).notNull(),
+    // 64 lower-case hex chars (HMAC-SHA256) or NULL (no secret configured, or an unauthenticated flow).
+    actor: varchar('actor', { length: 64 }),
+  },
+  (table) => ({
+    createdIdx: index('app_events_created_idx').on(table.created_at),
+    typeCreatedIdx: index('app_events_type_created_idx').on(table.event_type, table.created_at),
+    typeCheck: check(
+      'app_events_event_type_check',
+      sql`${table.event_type} IN ('signup_verified', 'trip_created', 'trip_shared', 'trip_deleted', 'otp_failed', 'ratelimit')`,
+    ),
+    actorCheck: check('app_events_actor_check', sql`${table.actor} IS NULL OR ${table.actor} ~ '^[0-9a-f]{64}$'`),
   }),
 );

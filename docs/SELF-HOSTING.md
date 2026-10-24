@@ -21,6 +21,7 @@ The kit lives in `deploy/selfhost/`:
 | `scripts/keycloak-apply.sh` | Create/update the login realm with Terraform (production profile) |
 | `scripts/add-user.sh` | Create an account and email the person a link to choose a password |
 | `scripts/purge-unverified.sh`, `purge-timer.sh` | Open sign-up only: delete never-verified accounts (dry run by default), hourly timer |
+| `scripts/purge-events.sh` | Delete product events older than 90 days (dry run by default); timer: `purge-timer.sh install events` |
 | `scripts/funnel.sh` | Publish the server with Tailscale Funnel (port 443 only) |
 | `scripts/status.sh` | One-screen health report (containers, disk, backups) |
 | `scripts/smoke.sh` | Read-only end-to-end check of the live site: API, login redirect pages, realm, headers, CORS, optional real sign-in |
@@ -1385,6 +1386,43 @@ scope that the variable does not, add it to the variable.
 - Roll back: set the variables back and apply. Removing `frontend_dedicated_scope` destroys the scope, its mapper and
   the default-scope binding (run with `ALLOW_DESTROY=1` after reading the plan), and the client falls back to the
   realm's own default scopes.
+
+<a id="product-events"></a>
+## Product events and statistics
+
+The backend keeps a small, privacy-first event log (`app_events`, migration 0015) so the owner can see whether the
+app is used: sign-ups verified, trips created, shared and deleted, failed one-time codes and rate-limit hits. It is
+not analytics: there is no page view, no tracking in the browser and no third party.
+
+**What a row holds, and nothing else**
+
+| Column | Content |
+|---|---|
+| `event_type` | one of `signup_verified`, `trip_created`, `trip_shared`, `trip_deleted`, `otp_failed`, `ratelimit` (a CHECK constraint refuses any other value) |
+| `created_at` | the time |
+| `actor` | HMAC-SHA256 of the Keycloak account id under `EVENTS_HMAC_SECRET`, 64 hex characters (a CHECK constraint refuses anything else), or `NULL` |
+
+Never stored: IP address, e-mail, user agent, trip id or name, any free text. `actor` is `NULL` for flows with no
+signed-in user (recovery, rate limits) and when no secret is set. Nothing links a row to the `users` table, and rows
+are deleted after 90 days.
+
+**Setup (owner, once)**
+
+1. Generate a key and put it in `.env` (the file is yours; never paste it in chat): `EVENTS_HMAC_SECRET=` followed by
+   the output of `openssl rand -hex 32`. At least 32 characters, or the backend refuses to start. Empty is allowed:
+   events are then counted with no actor (so no "active users" figure). Do not change it later unless you accept that
+   the weekly active-user count starts from zero (the same person hashes differently).
+2. `./scripts/deploy.sh` (it runs migration 0015 and restarts the backend).
+3. Install the retention timer: `./scripts/purge-timer.sh install events` (needs sudo), and preview it with
+   `./scripts/purge-events.sh` (dry run; `--apply` deletes). The timer runs daily; `journalctl -u travelmap-purge-events.service`.
+
+Recording is best effort: a failed write is logged (`appevents.write_failed`, with no values) and dropped, and it
+never delays or fails a request. A flood cannot become a write flood either: each event type has a per-process
+ceiling per minute (rate-limit events, 30).
+
+**Not verified yet:** nothing here has run against the real server; the first real events show up after the deploy.
+
+---
 
 ## Rotating secrets
 

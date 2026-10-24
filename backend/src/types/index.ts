@@ -95,6 +95,11 @@ export interface Env {
   /** Confidential service-account client allowed to reset passwords (default travelmap-recovery). */
   KEYCLOAK_RECOVERY_CLIENT_ID?: string;
   KEYCLOAK_RECOVERY_CLIENT_SECRET?: string;
+  /**
+   * HMAC key (at least 32 chars) that pseudonymises the actor of product events (app_events, APPEV-01).
+   * Unset or too short: events are still counted, with no actor. Never logged or returned.
+   */
+  EVENTS_HMAC_SECRET?: string;
   /** Contact (email or URL) for the Nominatim User-Agent; required outside development (SEC-18). */
   NOMINATIM_CONTACT?: string;
   /** Product token(s) for the Nominatim User-Agent (default TravelMap-PruebaMapJapan/1.0). */

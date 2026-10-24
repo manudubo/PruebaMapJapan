@@ -1,0 +1,12 @@
+# Installed by deploy/selfhost/scripts/purge-timer.sh (placeholders filled in).
+[Unit]
+Description=TravelMap purge of product events past their retention
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=NO_COLOR=1
+ExecStart=@SELFHOST_DIR@/scripts/purge-events.sh --apply
+Nice=10

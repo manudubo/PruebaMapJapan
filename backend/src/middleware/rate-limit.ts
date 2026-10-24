@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { log } from '../observability/logger';
 import { clientIp, ipKey } from './client-ip';
+import { recordEvent } from '../observability/app-events';
 
 /**
  * Abuse rate limiting.
@@ -193,6 +194,8 @@ export function rateLimit(...policies: RateLimitPolicy[]): MiddlewareHandler {
         bucket: blocked.key.split('|')[1]?.split(':')[0],
         retry_after_s: retryAfter,
       });
+      // Same once-per-window moment as the log line, and no actor: a flood is not a person.
+      recordEvent(c, 'ratelimit');
     }
     return rateLimitedResponse(c, retryAfter);
   };

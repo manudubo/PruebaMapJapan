@@ -37,6 +37,7 @@ vi.mock('../db', async (importOriginal) => {
     getDb: () => fakeDb,
     createTrip: vi.fn(async (_db: unknown, userId: number, data: object) => ({ id: 1, user_id: userId, ...data })),
     updateTrip: vi.fn(async (_db: unknown, id: number, _u: number, data: object) => ({ id, ...data })),
+    getTripIsPublic: vi.fn(async () => false),
     createDestination: vi.fn(async (_db: unknown, tripId: number, data: object) => ({ id: 2, trip_id: tripId, ...data })),
     updateDestination: vi.fn(async (_db: unknown, id: number, data: object) => ({ id, ...data })),
     updateDay: vi.fn(async (_db: unknown, id: number, data: object) => ({ id, ...data })),
