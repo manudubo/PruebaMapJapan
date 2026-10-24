@@ -96,6 +96,8 @@ jobs:
       - run: bash deploy/selfhost/tests/runner.test.sh
       # Which heavy CI jobs a change needs (below: changes job).
       - run: bash scripts/ci/changed-paths.test.sh
+      # Weekly failure rate per job (reads Actions data through gh api; here only against a fixture and a stub gh).
+      - run: bash scripts/ci/job-failure-rate.test.sh
 
   typecheck-frontend:
     runs-on: ${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || '"ubuntu-latest"') }}

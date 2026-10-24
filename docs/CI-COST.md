@@ -92,3 +92,21 @@ and the GitHub changelog entry "Pricing changes for GitHub Actions". Sources:
 <https://tenki.cloud/blog/github-actions-runner-pricing-2026>,
 <https://www.crosstecch.com/blog/self-hosted-github-actions-runners-real-cost>,
 <https://prodevs.in/tutorials/self-hosted-github-runners-cost-2026/>.
+
+## Failure rate per job (CI-METRICS-01)
+
+`scripts/ci/job-failure-rate.sh` prints, per ISO week and job, how many attempts failed in the last N completed
+runs of a workflow, so "idp-flow fails about half the time" becomes a number you can watch go down:
+
+```bash
+scripts/ci/job-failure-rate.sh                       # idp-flow, last 100 runs of keycloak-flow.yml
+scripts/ci/job-failure-rate.sh --runs 200 --all-jobs # more history, every job
+scripts/ci/job-failure-rate.sh --workflow ci.yml --job e2e --branch main
+```
+
+**It needs `gh` authenticated** (`gh auth login`, or `GH_TOKEN` in the environment; read access to Actions is
+enough). It only reads and uses no Actions minutes: about N + N/100 API requests. Every attempt counts (a job that
+failed and passed on re-run is one failure out of two), because that is what flakiness is; cancelled and skipped
+attempts are left out. `--attempts latest` counts only the final attempt of each run. `scripts/ci/job-failure-rate.test.sh`
+runs it against a fixture and a stub `gh` (no network). Unverified: it has not been run against the real repository
+(the build sandbox has no Actions read access), so check the first real output against the Actions page.
