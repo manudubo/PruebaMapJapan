@@ -18,8 +18,11 @@ describe('no font-load opacity gate', () => {
   });
 
   it('web font stays non-blocking with font-display: swap', () => {
-    const html = read('index.html');
-    expect(html).toMatch(/fonts\.googleapis\.com\/css2\?[^"]*display=swap[^"]*"\s+media="print"\s+data-async-css/);
+    // Self-hosted (PRIV-01): every Inter face swaps in, and none is requested by a blocking link.
+    const faces = read('src/styles/main.css').match(/@font-face\s*\{[^}]*font-family:\s*'Inter'[^}]*\}/g) ?? [];
+    expect(faces.length).toBeGreaterThan(0);
+    for (const f of faces) expect(f).toMatch(/font-display:\s*swap/);
+    expect(read('index.html')).not.toMatch(/fonts\.googleapis\.com/);
   });
 
   it('declares a metric-matched Inter fallback so the swap does not shift layout', () => {
