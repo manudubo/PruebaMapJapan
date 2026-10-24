@@ -29,7 +29,7 @@ Only what is really open; what was done (lanes, server update, Dependabot #57 an
 
 **Decisions and design**
 1. **Session validation on every page** (the owner's pain: "checking session" on each navigation). Same-origin hosting is done; decide whether anything more is needed: the mountable-views refactor (option B in `docs/design/SESSION-ARCHITECTURE-DECISION.md`) and **E3: evaluate Qwik** (done: `docs/design/QWIK-EVALUATION.md`, recommendation no-go to migrate; the optional one-day spike is not built). Decide with real-device measurements of the session check before starting B, to avoid doing the work twice. The boosted-navigation work is only worth merging together with that refactor; it is archived as a patch in `docs/design/archive/`.
-2. **F7 not-started case** (ROADMAP v4.0): countdown and next city on `trip.html` before the trip starts, plus a behaviour test of the "Today" cards.
+2. ~~F7 not-started case~~ done (`modules/todayCard.ts`, `tests/today-card.test.ts`).
 3. Owner decisions pending: remember-me lengths (UX-SESS-01, opt-in `REMEMBER_ME=true`), the product items F1/F2/F8 above, and whether the Neon smoke test S4 (`qa/NEON-SMOKE-CHECKLIST.md`) is obsolete now that the backend runs on the owner's server (probably; owner to confirm).
 
 **Server and owner actions**
