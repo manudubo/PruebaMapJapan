@@ -71,6 +71,7 @@ interface Endpoint {
 
 const ENDPOINTS: Endpoint[] = [
   { name: 'list destinations', method: 'GET', path: (i) => `${T(i)}/destinations`, level: 'trip' },
+  { name: 'revoke share link', method: 'POST', path: (i) => `${T(i)}/share/revoke`, level: 'trip' },
   { name: 'create destination', method: 'POST', path: (i) => `${T(i)}/destinations`, level: 'trip', body: () => ({ city_name: 'Nara', country: 'Japan' }) },
   { name: 'update destination', method: 'PATCH', path: D, level: 'dest', body: () => ({ city_name: 'Renamed' }) },
   { name: 'delete destination', method: 'DELETE', path: D, level: 'dest' },
@@ -369,6 +370,43 @@ describe('trips CRUD (owner)', () => {
     const res = await call('PATCH', T(A as Ids), { sub: 'owner', body: { name: 'New', is_public: true } });
     expect(res.status).toBe(200);
     expect(res.body['data']).toMatchObject({ id: A.trip, name: 'New', is_public: true });
+  });
+
+  it('POST /api/trips/:id/share/revoke makes the trip private with a NEW slug; the old slug is a 404 even after sharing again (F8)', async () => {
+    const { A } = await world();
+    const published = await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: true } });
+    const oldSlug = (published.body['data'] as { public_slug: string }).public_slug;
+    expect((await call('GET', `/api/public/trips/${oldSlug}`)).status).toBe(200);
+
+    const revoked = await call('POST', `${T(A as Ids)}/share/revoke`, { sub: 'owner' });
+    expect(revoked.status).toBe(200);
+    const data = revoked.body['data'] as { id: number; is_public: boolean; public_slug: string };
+    expect(data).toMatchObject({ id: A.trip, is_public: false });
+    expect(data.public_slug).not.toBe(oldSlug);
+    expect(data.public_slug).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+
+    // Revoked: the old link answers exactly like a slug that never existed.
+    const gone = await call('GET', `/api/public/trips/${oldSlug}`);
+    const unknown = await call('GET', '/api/public/trips/00000000-0000-4000-8000-000000000000');
+    expect(gone.status).toBe(404);
+    expect(gone.body).toEqual(unknown.body);
+
+    // Sharing again publishes the new slug, never the old one.
+    const again = await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: true } });
+    expect((again.body['data'] as { public_slug: string }).public_slug).toBe(data.public_slug);
+    expect((await call('GET', `/api/public/trips/${oldSlug}`)).status).toBe(404);
+    expect((await call('GET', `/api/public/trips/${data.public_slug}`)).status).toBe(200);
+  });
+
+  it('revoking a trip that was never shared still rotates the slug and leaves other trips alone', async () => {
+    const { A, B } = await world();
+    const before = await testPool().query('SELECT id, public_slug FROM trips WHERE id = ANY($1)', [[A.trip, B.trip]]);
+    const slugOf = (id: number | string) => before.rows.find((r) => r.id === id).public_slug as string;
+    const res = await call('POST', `${T(A as Ids)}/share/revoke`, { sub: 'owner' });
+    expect(res.status).toBe(200);
+    expect((res.body['data'] as { public_slug: string }).public_slug).not.toBe(slugOf(A.trip));
+    const after = await testPool().query('SELECT public_slug FROM trips WHERE id = $1', [B.trip]);
+    expect(after.rows[0].public_slug).toBe(slugOf(B.trip));
   });
 
   it('DELETE /api/trips/:id → 200 and cascades the whole tree, other trips intact', async () => {

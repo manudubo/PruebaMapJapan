@@ -4,7 +4,7 @@
  * save indicator, recovery banners and the undo snackbar.
  */
 
-import { getTrip, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities } from '@/api/client';
+import { getTrip, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities } from '@/api/client';
 import { setText } from '@/modules/dom';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
@@ -30,7 +30,7 @@ import { mountShareView } from './views/shareView';
 import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types';
 
 export const realApi: EditorApi = {
-  updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
+  updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
   upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities,
 };
 

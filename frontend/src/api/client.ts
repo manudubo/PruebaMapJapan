@@ -227,6 +227,14 @@ export async function updateTrip(
   return request<ApiTrip>(`/trips/${tripId}`, { method: 'PATCH', body: data, auth: true });
 }
 
+/**
+ * Revoke the share link: the trip becomes private and gets a NEW public_slug, so the old link answers
+ * 404 for good and sharing again produces a different one (F8). Returns the updated trip.
+ */
+export async function revokeTripShare(tripId: string): Promise<ApiTrip> {
+  return request<ApiTrip>(`/trips/${tripId}/share/revoke`, { method: 'POST', auth: true });
+}
+
 /** Delete a trip. */
 export async function deleteTrip(tripId: string): Promise<void> {
   return request<void>(`/trips/${tripId}`, { method: 'DELETE', auth: true });

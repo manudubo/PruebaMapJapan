@@ -6,6 +6,7 @@ import {
   getTripById,
   createTrip,
   updateTrip,
+  revokeTripShare,
   deleteTrip,
   getDestinationsByTrip,
   createDestination,
@@ -140,6 +141,31 @@ tripsRoute.patch(
     return c.json(response);
   },
 );
+
+/**
+ * POST /api/trips/:tripId/share/revoke
+ * Unpublishes the trip and gives it a NEW public_slug, so the old link stops working for good
+ * (it answers 404 like any unknown slug) and sharing again produces a different link (F8).
+ * Returns the updated trip.
+ */
+tripsRoute.post('/:tripId/share/revoke', async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+
+  if (isNaN(tripId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
+    return c.json(response, 400);
+  }
+
+  const updated = await revokeTripShare(db, tripId, userId);
+  if (!updated) {
+    const response: ApiResponse<never> = { success: false, error: 'Trip not found' };
+    return c.json(response, 404);
+  }
+  const response: ApiResponse<typeof updated> = { success: true, data: updated };
+  return c.json(response);
+});
 
 /**
  * DELETE /api/trips/:tripId
