@@ -1381,6 +1381,18 @@ expect_eq "smoke ON --public-only: no header = 404 and forged header = 404 passe
 expect_has "  says both were tried" "404 on the public URL without the header AND with a forged Tailscale-User-Login" "$out"
 expect_has "  the forged header is the owner's login" "Tailscale-User-Login: owner@example.test" "$(cat "$SM/curl.log")"
 expect_has "  the fixed WARN with the exact command is printed here too" "[WARN] MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet (phone on mobile data, Tailscale off): KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=owner@example.test PUBLIC_HOST=smoke.example.test ./scripts/smoke.sh --public-only" "$out"
+pub kc_gated -- "${ON_VARS[@]}" FORGED_HEADER_TEST_DONE=2026-10-20
+expect_eq "smoke ON --public-only with FORGED_HEADER_TEST_DONE: passes" 0 "$rc"
+expect_has "  the WARN becomes an OK line with the date" "[ OK ] forged-header test from OUTSIDE the tailnet: recorded as verified on 2026-10-20" "$out"
+expect_has "  and says the run itself does not prove the public side" "this run does not prove the public side" "$out"
+case "$out" in *"MANDATORY until"*) t_fail "  no MANDATORY WARN when the date is recorded" ;; *) t_ok "  no MANDATORY WARN when the date is recorded" ;; esac
+pub kc_gated -- "${ON_VARS[@]}" FORGED_HEADER_TEST_DONE=2026-02-30
+expect_eq "smoke: an impossible date is an error" 1 "$rc"
+expect_has "  names the variable" "FORGED_HEADER_TEST_DONE='2026-02-30' is not a real date" "$out"
+pub kc_gated -- "${ON_VARS[@]}" FORGED_HEADER_TEST_DONE=yesterday
+expect_eq "smoke: a non-date is an error" 1 "$rc"
+pub kc_gated -- "${ON_VARS[@]}" FORGED_HEADER_TEST_DONE=2028-02-29
+expect_has "  a leap day is accepted" "recorded as verified on 2028-02-29" "$out"
 pub admin_open -- "${ON_VARS[@]}"
 expect_eq "smoke ON --public-only: console open without a header fails" 1 "$rc"
 expect_has "  names it" "/auth/admin/ without header=200" "$out"

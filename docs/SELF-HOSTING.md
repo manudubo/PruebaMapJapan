@@ -501,6 +501,11 @@ While the gate is ON, every `smoke.sh` run (on the server and with `--public-onl
 command. The smoke test cannot know whether it runs from outside the tailnet, so the reminder never goes away on
 its own: it is yours to stop running the check once the external test passed (or to turn the gate off).
 
+Once the external test passed, record the day with `FORGED_HEADER_TEST_DONE=YYYY-MM-DD` in `.env` (or in the
+environment of `--public-only`): the WARN becomes an `[ OK ]` line saying the test was verified on that date and
+that the run itself does not prove the public side. A value that is not a real date fails the run; unset brings the
+reminder back (do that after changing the gate, the Funnel or the proxy, and repeat the external test).
+
 **Enable** (single-host / Funnel only):
 
 ```bash
