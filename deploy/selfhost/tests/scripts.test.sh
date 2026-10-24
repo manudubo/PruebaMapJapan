@@ -1112,6 +1112,22 @@ if [ -n "${caddy_bin:-}" ]; then
   expect_has "  and ran its checks" " passed, 0 failed" "$out"
 fi
 
+# OBS-01: the access log carries no query string and truncated client addresses (real Caddy).
+if [ -n "${caddy_bin:-}" ]; then
+  out="$(CADDY_BIN="$caddy_bin" bash "$HERE/caddy-access-log.test.sh" 2>&1)"; rc=$?
+  expect_eq "caddy-access-log.test.sh (real Caddy) passes" 0 "$rc"
+  expect_has "  and ran its checks" " passed, 0 failed" "$out"
+fi
+# Without Caddy the rules are still pinned in the source, and the retention stays declared.
+expect_has "access_log drops the query string" 'request>uri regexp \?.* ""' "$snip"
+expect_has "access_log truncates client addresses" "ipv4 24" "$snip"
+expect_has "access_log drops Referer and X-Forwarded-For" "request>headers>Referer delete" "$snip"
+case "$snip" in *"output file"*) t_fail "access_log stays on stdout (retention is Docker's json-file)" ;; *) t_ok "access_log stays on stdout (retention is Docker's json-file)" ;; esac
+case "$(sed -n '/^x-proxy:/,/^services:/p' "$HERE/../docker-compose.prod.yml")" in
+  *"<<: *hardening"*) t_ok "the proxy service inherits the json-file log rotation (x-hardening -> x-logging)" ;;
+  *) t_fail "the proxy service inherits the json-file log rotation (x-hardening -> x-logging)" ;;
+esac
+
 # --- OWNER-ADMIN-02: KC_ADMIN_VIA_TAILSCALE / KC_ADMIN_TAILSCALE_LOGIN ---------------------------------
 kcadm_vars() { # KEY=VAL... -> "<gate state>|<login>|<KC_HOSTNAME_ADMIN_URL>" or the error text
   (

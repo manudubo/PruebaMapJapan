@@ -454,6 +454,15 @@ site is broken (it never rolls back by itself). Apply pending Keycloak changes w
 `git checkout <previous-commit> && ./scripts/deploy.sh`. Database migrations
 only go forward; if an update damaged data, restore the backup it took.
 
+**Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
+3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
+retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query
+string** (it can carry the OIDC `code`/`state` and the share `public_slug`), no `Referer`,
+`X-Forwarded-For` or Tailscale identity header, no source port, and the client address is cut to /24 for
+IPv4 and /48 for IPv6 (`198.51.100.0`): enough to see a burst, not a person. Authorization and cookie
+values are `REDACTED` by Caddy itself. `tests/caddy-access-log.test.sh` pins this with a real Caddy; what
+it cannot show is the line Docker stores on your server (check one with `./scripts/compose.sh logs --tail=1 proxy`).
+
 **Keycloak admin console**: see [Admin console](#admin-console) below.
 
 ---
@@ -1059,7 +1068,7 @@ does not recreate it when only the mounted files changed. What to know:
   bucket**: with `SIGNUP_THROTTLE_LIMIT=2` for a minute, submit the empty sign-up form twice from your
   phone on mobile data, then once from the home Wi-Fi; if the Wi-Fi one says "Too many sign-up attempts",
   the address is not being passed through: set `SIGNUP_THROTTLE_LIMIT=0` and check `TRUSTED_PROXY_HOPS`.
-  (`docker compose logs proxy` shows the `client_ip` it saw.)
+  (`docker compose logs proxy` shows the `client_ip` it saw, cut to /24, enough to tell a Wi-Fi address from a mobile one.)
 - **People behind one address** (office, school, mobile carrier NAT) share the limit. A form
   submitted with a mistake counts too, so 10 per 15 minutes allows a handful of people at once. A blocked
   address recovers by itself: blocked tries count as well, so after it *stops* it is let in again within

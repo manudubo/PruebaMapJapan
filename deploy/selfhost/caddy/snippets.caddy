@@ -7,10 +7,36 @@
 #               carries Tailscale-User-Login of the owner (see generated/kc-admin.caddy)
 # Everything else answers 404.
 
+# Access log (OBS-01). It goes to stdout, so `docker compose logs proxy` can read it, and its retention is
+# Docker's: the json-file driver of the `x-logging` anchor in docker-compose.prod.yml keeps 3 files of
+# 10 MB for the proxy and drops the oldest (Caddy's own roll_* settings exist only for a log written to a
+# file, which would need a writable volume in this read-only container). Privacy rules, pinned by tests:
+#   - no query string: it can carry the OIDC `code`/`state` and the share `public_slug`;
+#   - the client address is truncated (IPv4 /24, IPv6 /48): enough to see a burst, not a person;
+#   - Referer (a full URL with its query), X-Forwarded-For (the full address) and the Tailscale identity
+#     headers (the owner's login) are dropped, and so is the source port;
+#   - Caddy already replaces the Authorization, Cookie and Set-Cookie header values with REDACTED.
 (access_log) {
 	log {
 		output stdout
-		format json
+		format filter {
+			request>uri regexp \?.* ""
+			request>remote_port delete
+			request>headers>Referer delete
+			request>headers>X-Forwarded-For delete
+			request>headers>Tailscale-User-Login delete
+			request>headers>Tailscale-User-Name delete
+			request>headers>Tailscale-User-Profile-Pic delete
+			request>remote_ip ip_mask {
+				ipv4 24
+				ipv6 48
+			}
+			request>client_ip ip_mask {
+				ipv4 24
+				ipv6 48
+			}
+			wrap json
+		}
 	}
 }
 
