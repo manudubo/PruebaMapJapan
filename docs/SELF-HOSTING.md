@@ -1204,6 +1204,49 @@ lost; the app database is untouched with `--only keycloak`. Then repeat step 6 o
 
 ---
 
+## Identity hardening (v4.1, all opt-in)
+
+Four Terraform changes of the v4.1 roadmap block (KC-EV-01, KC-BF-01, KC-UP-01, KC-POL-01). Each one is behind
+a variable whose default reproduces what the realm has today, so a plain `./scripts/keycloak-apply.sh --dry-run`
+on the real realm must show **no change at all** from them. None is wired to `.env` yet: to turn one on, create
+`deploy/selfhost/state/terraform/keycloak/identity.auto.tfvars.json` (not touched by the script, loaded by
+Terraform; it holds no secret) and run the dry-run again, for example:
+
+```json
+{ "store_security_events": true, "security_events_retention_days": 30 }
+```
+
+Read `state/terraform/keycloak/plan.txt` each time: the lines listed under every subsection below are the only
+ones allowed; any destroy or replace means do not apply (the script already refuses without `ALLOW_DESTROY=1`).
+
+### Events and retention (KC-EV-01)
+
+| Variable | Default | Effect |
+|---|---|---|
+| `store_credential_events` | `false` | stores `UPDATE_CREDENTIAL` and `REMOVE_CREDENTIAL` for `credential_events_retention_days` (90) |
+| `store_security_events` | `false` | stores `LOGIN`, `LOGIN_ERROR`, `REGISTER`, `REGISTER_ERROR`, `CODE_TO_TOKEN_ERROR`, `REFRESH_TOKEN_ERROR`, the two `USER_DISABLED_BY_*_LOCKOUT` types and the two credential types, for `security_events_retention_days` (30); supersedes the previous row |
+| `store_admin_events` | `false` | stores admin events (who changed what in the console or Admin API) **without representation** (`admin_events_details_enabled` stays `false`: a representation can carry a client secret or the SMTP password) |
+
+Keycloak has one expiry for user and admin events together, so `security_events_retention_days` also expires admin
+events. Stored rows hold user id, client, IP and an error code, never a password or a token. `LOGIN` rows are
+personal data (IP and user id): keep the 30 days or lower it.
+
+- Dry-run with nothing set: no change to `keycloak_realm_events.security_notices`.
+- Dry-run with `store_security_events`: one in-place update of `keycloak_realm_events.security_notices`:
+  `events_enabled` false to true, `events_expiration` null to 2592000, `enabled_event_types` gains the types above.
+  `events_listeners` must not appear in the diff.
+- The security-notice e-mails keep working: the realm listeners (`jboss-logging`, and `email` while
+  `SECURITY_NOTICE_EMAILS=true`) are the same whatever is stored, and which events the `email` listener mails is
+  the server option `KC_SPI_EVENTS_LISTENER__EMAIL__INCLUDE_EVENTS` (credential changes only), not the realm's
+  stored types. Check once after enabling by failing a sign-in on purpose: no mail must arrive.
+- Reading the rows: console, Manage > Events (needs the owner's console login through Tailscale).
+- Metrics: Keycloak's Prometheus endpoint is server configuration (`KC_METRICS_ENABLED=true`, served on the
+  management interface, port 9000 by default in 26.x), not realm state, so Terraform does not enable it. If you
+  turn it on, keep that port off the public proxy and reach it only from the tailnet. UNVERIFIED: the exact
+  option names and port on 26.8.1 and a scrape through the kit's compose network.
+- Roll back: remove the file entry and apply; Keycloak keeps already stored rows until they expire (or delete them
+  in the console).
+
 ## Rotating secrets
 
 All secrets live only in `.env`. After any change run `./scripts/deploy.sh --no-build`.

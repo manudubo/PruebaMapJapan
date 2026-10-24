@@ -605,15 +605,48 @@ resource "keycloak_required_action" "update_password" {
 # every event; which ones the `email` listener mails is the server option
 # spi-events-listener--email--include-events (UPDATE_CREDENTIAL, REMOVE_CREDENTIAL: one mail per
 # change, never sign-in failures; docs/design/EMAIL-TEMPLATES.md). jboss-logging stays: it is Keycloak's default.
+#
+# KC-EV-01: storage is opt-in in two steps, both with an expiry. store_credential_events keeps ONLY the two
+# credential-change types (90 days by default); store_security_events keeps a wider set for investigating
+# sign-in failures and lockouts (30 days by default; it supersedes the former); store_admin_events keeps
+# admin events WITHOUT representation. The listeners are the same in every case, so the security-notice
+# e-mails keep working: Keycloak hands every event to every listener, whether or not it is stored.
+# The Prometheus metrics endpoint is Keycloak server configuration (KC_METRICS_ENABLED and the management
+# interface), not realm state: it is not enabled here (docs/SELF-HOSTING.md "Events and retention").
+locals {
+  credential_event_types = ["UPDATE_CREDENTIAL", "REMOVE_CREDENTIAL"]
+  security_event_types = concat(local.credential_event_types, [
+    "LOGIN",
+    "LOGIN_ERROR",
+    "REGISTER",
+    "REGISTER_ERROR",
+    "CODE_TO_TOKEN_ERROR",
+    "REFRESH_TOKEN_ERROR",
+    "USER_DISABLED_BY_TEMPORARY_LOCKOUT",
+    "USER_DISABLED_BY_PERMANENT_LOCKOUT",
+  ])
+  store_user_events = var.store_credential_events || var.store_security_events
+  stored_event_types = (
+    var.store_security_events ? local.security_event_types
+    : var.store_credential_events ? local.credential_event_types
+    : []
+  )
+  # One expiry for user and admin events. The wider opt-ins use their own (shorter) retention.
+  events_expiration_days = (
+    var.store_security_events || var.store_admin_events ? var.security_events_retention_days
+    : var.store_credential_events ? var.credential_events_retention_days
+    : null
+  )
+}
+
 resource "keycloak_realm_events" "security_notices" {
   realm_id = keycloak_realm.japan_trip.id
 
-  # Default: nothing stored. store_credential_events (audit opt-in) keeps ONLY credential-change events,
-  # with an expiry; admin events (representations may carry secrets) stay off in every case.
-  events_enabled               = var.store_credential_events
-  events_expiration            = var.store_credential_events ? var.credential_events_retention_days * 86400 : null
-  enabled_event_types          = var.store_credential_events ? ["UPDATE_CREDENTIAL", "REMOVE_CREDENTIAL"] : []
-  admin_events_enabled         = false
+  # Default: nothing stored. Admin event representations (they may carry secrets) stay off in every case.
+  events_enabled               = local.store_user_events
+  events_expiration            = local.events_expiration_days == null ? null : local.events_expiration_days * 86400
+  enabled_event_types          = local.stored_event_types
+  admin_events_enabled         = var.store_admin_events
   admin_events_details_enabled = false
   events_listeners             = var.security_notice_emails ? ["jboss-logging", "email"] : ["jboss-logging"]
 }

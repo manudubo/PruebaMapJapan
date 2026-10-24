@@ -146,7 +146,7 @@ Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not 
 #### Quick and low risk (do first)
 - [ ] **OBS-01 — Caddy access log without the query and with a declared retention** (S). The query can carry the OIDC `code`/`state` and the share `public_slug`, and the IP is kept in the clear. Unverified: a real log line and the effective retention.
 - [ ] **OBS-02 — `scripts/logs-report.sh`** (S): jq summary of the existing JSON logs (5xx, 429, `auth.jwt_rejected`, slow routes), called from `status.sh`.
-- [ ] **KC-EV-01 — Keycloak user and admin events with retention, metrics only behind Tailscale** (S, Terraform `keycloak_realm_events`). Today only credential changes are stored and admin events are off. Unverified: exact listener name for metrics, `org.keycloak.events` logging syntax on 26.8.1.
+- [~] **KC-EV-01 — Keycloak user and admin events with retention, metrics only behind Tailscale** (S, Terraform `keycloak_realm_events`). Today only credential changes are stored and admin events are off. Unverified: exact listener name for metrics, `org.keycloak.events` logging syntax on 26.8.1. Written on branch `kc-v4.1-identity`, off by default, not applied: `store_security_events` (30 days), `store_admin_events` (no representation); metrics only documented (`docs/SELF-HOSTING.md` "Events and retention"). Owner: dry-run first.
 - [ ] **PRIV-01 — Self-hosted fonts and a short `privacy.html`** (S). Google Fonts is loaded on every page and in the Keycloak theme (sends IP and Referer to Google); CSP in `cspPlugin.ts` changes with it.
 - [ ] **OBS-03 — Timer that runs `status.sh` and alerts (e-mail or ntfy) on failure, login-error spikes or lockouts** (S/M). Needs an owner order for the host timer.
 

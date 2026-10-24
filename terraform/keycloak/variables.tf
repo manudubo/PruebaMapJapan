@@ -476,6 +476,38 @@ variable "credential_events_retention_days" {
   }
 }
 
+# KC-EV-01: wider, opt-in event storage for investigating sign-in problems and lockouts. Adds LOGIN, LOGIN_ERROR,
+# REGISTER, REGISTER_ERROR, CODE_TO_TOKEN_ERROR, REFRESH_TOKEN_ERROR and the two lockout types
+# (USER_DISABLED_BY_TEMPORARY_LOCKOUT, USER_DISABLED_BY_PERMANENT_LOCKOUT) to the two credential types. Rows hold
+# user id, client, IP and error code, never a password or token, and expire after security_events_retention_days.
+# It supersedes store_credential_events (a superset) and its retention. Keycloak has ONE expiry for the realm
+# (user and admin events), so the retention below also applies to admin events when those are stored.
+variable "store_security_events" {
+  description = "Store sign-in, sign-up, token-exchange failure and lockout user events (default false: nothing stored beyond store_credential_events)"
+  type        = bool
+  default     = false
+}
+
+variable "security_events_retention_days" {
+  description = "Days stored security events (and admin events, if stored) are kept"
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.security_events_retention_days >= 1 && var.security_events_retention_days <= 365 && floor(var.security_events_retention_days) == var.security_events_retention_days
+    error_message = "security_events_retention_days must be a whole number of days from 1 to 365."
+  }
+}
+
+# KC-EV-01: admin events (who changed what in the console or the Admin API). Stored WITHOUT representations
+# (admin_events_details_enabled stays false in every case): a representation can carry a client secret, a
+# credential or an SMTP password.
+variable "store_admin_events" {
+  description = "Store admin events without their representation (default false)"
+  type        = bool
+  default     = false
+}
+
 # OWNER-ADMIN-01: the owner's Keycloak console account (realm master, role admin; see main.tf).
 # Both or neither. Never commit them: the self-host kit passes the password only through
 # TF_VAR_owner_admin_password; for local use keep them in local.tfvars (gitignored).
