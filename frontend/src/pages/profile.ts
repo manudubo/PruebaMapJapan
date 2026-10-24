@@ -22,6 +22,16 @@ import {
   renderPasskeyListError,
   type PasskeyCredential,
 } from '@/modules/passkeyList';
+import {
+  DELETE_CHECK_FAILED_MESSAGE,
+  DELETE_GONE_MESSAGE,
+  DELETE_LAST_MESSAGE,
+  DELETE_REFUSED_MESSAGE,
+  deleteDecision,
+  deleteOutcome,
+  rememberDelete,
+  takeDeleteMarker,
+} from '@/modules/passkeyDelete';
 
 const KEYCLOAK_URL = keycloakBaseUrl(import.meta.env['VITE_KEYCLOAK_URL'] as string | undefined);
 const KEYCLOAK_REALM = import.meta.env['VITE_KEYCLOAK_REALM'] as string ?? 'japan-trip';
@@ -60,29 +70,49 @@ interface CredentialTypeResponse {
   userCredentialMetadatas: Array<{ credential: PasskeyCredential }>;
 }
 
+/** The passkeys Keycloak holds for this account right now (throws on any failure). */
+async function fetchPasskeys(): Promise<PasskeyCredential[]> {
+  const token = keycloak.token;
+  const res = await fetch(
+    `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/account/credentials?type=webauthn-passwordless`,
+    {
+      credentials: 'include',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    },
+  );
+
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+  const credentialTypes: CredentialTypeResponse[] = await res.json() as CredentialTypeResponse[];
+  const passkeyType = credentialTypes.find((c) => c.type === 'webauthn-passwordless');
+  return passkeyType?.userCredentialMetadatas.map((m) => m.credential) ?? [];
+}
+
+/** A message that stays until the next action (showStatus hides itself after 5 s; this one must be read). */
+function showLastingStatus(id: string, message: string): void {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = message;
+  el.className = 'status-msg status-msg--error';
+  el.setAttribute('role', 'alert');
+  el.removeAttribute('hidden');
+}
+
 async function loadPasskeys(): Promise<void> {
   const list = document.getElementById('passkey-list');
   if (!list) return;
 
   try {
-    const token = keycloak.token;
-    const res = await fetch(
-      `${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/account/credentials?type=webauthn-passwordless`,
-      {
-        credentials: 'include',
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      },
-    );
-
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-    const credentialTypes: CredentialTypeResponse[] = await res.json() as CredentialTypeResponse[];
-    const passkeyType = credentialTypes.find((c) => c.type === 'webauthn-passwordless');
-    const credentials = passkeyType?.userCredentialMetadatas.map((m) => m.credential) ?? [];
+    const credentials = await fetchPasskeys();
     credentialCount = credentials.length; // D-16: no extra API call
 
     // SEC-09: labels are user-controlled — rendered via textContent only.
     renderPasskeyList(list, credentials, openDeleteConfirm);
+
+    // ID-D05: we sent the person to Keycloak to delete a passkey; say so when it is still there.
+    if (deleteOutcome(takeDeleteMarker(), credentials.map((c) => c.id)) === 'refused') {
+      showLastingStatus('passkey-status', DELETE_REFUSED_MESSAGE);
+    }
   } catch {
     renderPasskeyListError(list);
   }
@@ -193,42 +223,72 @@ function openDeleteConfirm(credentialId: string): void {
   freshCancel.addEventListener('click', close, { once: true });
 
   if (credentialCount === 1) {
-    // D-17/D-18: Last credential guard — hide Delete, show Register button
-    const modalP = overlay.querySelector('p');
-    if (modalP) {
-      modalP.textContent =
-        'You must register another passkey on another device before deleting this one.';
-    }
-    freshConfirm.setAttribute('hidden', '');
-
-    const guardBtn = document.createElement('button');
-    guardBtn.className = 'btn btn-primary';
-    guardBtn.setAttribute('data-passkey-guard', '');
-    guardBtn.textContent = 'Register another passkey first';
-    freshConfirm.parentNode?.insertBefore(guardBtn, freshConfirm);
-
-    // D-19: same AIA call as registerPasskey()
-    guardBtn.addEventListener('click', () => {
-      keycloak.login({
-        action: 'webauthn-register-passwordless',
-        redirectUri: loginRedirectUri(),
-      }).catch(() => { /* non-fatal if KC unavailable */ });
-    }, { once: true });
+    showLastGuard(overlay, freshConfirm);
   } else {
     // KC 26 DELETE /account/credentials/{id} returns 405 for WebAuthn credentials.
     // Use the AIA flow instead: KC deletes the credential server-side and redirects back.
     freshConfirm.addEventListener('click', () => {
       freshConfirm.disabled = true;
-      freshConfirm.textContent = 'Deleting…';
-      keycloak.login({
-        action: `delete_credential:${credentialId}`,
-        redirectUri: loginRedirectUri(),
-      }).catch(() => {
-        freshConfirm.disabled = false;
-        freshConfirm.textContent = 'Delete';
-      });
+      freshConfirm.textContent = 'Checking…';
+      // ID-D05: the count from page load can be stale (another tab, another device): decide on a fresh read.
+      void fetchPasskeys().then(
+        (fresh) => {
+          const decision = deleteDecision(fresh.map((c) => c.id), credentialId);
+          if (decision !== 'ok') {
+            credentialCount = fresh.length;
+            freshConfirm.disabled = false;
+            freshConfirm.textContent = 'Delete';
+            if (decision === 'last') {
+              showLastGuard(overlay, freshConfirm);
+            } else {
+              close();
+              showLastingStatus('passkey-status', DELETE_GONE_MESSAGE);
+              void loadPasskeys();
+            }
+            return;
+          }
+          freshConfirm.textContent = 'Deleting…';
+          rememberDelete(credentialId);
+          keycloak.login({
+            action: `delete_credential:${credentialId}`,
+            redirectUri: loginRedirectUri(),
+          }).catch(() => {
+            freshConfirm.disabled = false;
+            freshConfirm.textContent = 'Delete';
+          });
+        },
+        () => {
+          // Fail closed: without a fresh list nothing is deleted.
+          freshConfirm.disabled = false;
+          freshConfirm.textContent = 'Delete';
+          showLastingStatus('passkey-status', DELETE_CHECK_FAILED_MESSAGE);
+          close();
+        },
+      );
     }, { once: true });
   }
+}
+
+/** D-17/D-18: last credential guard: hide Delete, offer to register another passkey first. */
+function showLastGuard(overlay: HTMLElement, confirmBtn: HTMLElement): void {
+  const modalP = overlay.querySelector('p');
+  if (modalP) modalP.textContent = DELETE_LAST_MESSAGE;
+  confirmBtn.setAttribute('hidden', '');
+  if (overlay.querySelector('[data-passkey-guard]')) return;
+
+  const guardBtn = document.createElement('button');
+  guardBtn.className = 'btn btn-primary';
+  guardBtn.setAttribute('data-passkey-guard', '');
+  guardBtn.textContent = 'Register another passkey first';
+  confirmBtn.parentNode?.insertBefore(guardBtn, confirmBtn);
+
+  // D-19: same AIA call as registerPasskey()
+  guardBtn.addEventListener('click', () => {
+    keycloak.login({
+      action: 'webauthn-register-passwordless',
+      redirectUri: loginRedirectUri(),
+    }).catch(() => { /* non-fatal if KC unavailable */ });
+  }, { once: true });
 }
 
 // ---------------------------------------------------------------------------

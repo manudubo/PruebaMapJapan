@@ -29,6 +29,9 @@
 #     (empty = unchanged defaults; see .env.example)
 #   - MASTER_PASSKEYS_ENABLED=true (default false): passkeys for the master realm / admin console,
 #     additive to the password login (docs/SELF-HOSTING.md "Passkey for the console")
+#   - DELETE_CREDENTIAL_ACTION_ENABLED=false (default true): switches Keycloak's delete_credential action off
+#     for the realm, so a direct kc_action link cannot remove the last passkey; it also ends passkey removal
+#     in the profile page (ID-D05, docs/design/PASSKEY-LAST-DELETE.md; UNVERIFIED on a real realm)
 #   - WEBAUTHN_DISCOVERABLE_CREDENTIAL=true only after upgrading Keycloak to >= 26.7.0
 #   - refresh-token rotation (on by default): REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
 #   - PASSWORD_CHANGE_MAX_AUTH_AGE (seconds, default 120): kc_action=UPDATE_PASSWORD asks for a
@@ -185,6 +188,13 @@ case "$master_passkeys" in
   *) die "MASTER_PASSKEYS_ENABLED must be true or false (got '$master_passkeys')." ;;
 esac
 
+# ID-D05: Keycloak's delete_credential action stays available unless the owner switches it off.
+delete_credential_enabled="${DELETE_CREDENTIAL_ACTION_ENABLED:-true}"
+case "$delete_credential_enabled" in
+  true|false) ;;
+  *) die "DELETE_CREDENTIAL_ACTION_ENABLED must be true or false (got '$delete_credential_enabled')." ;;
+esac
+
 # --- Client URLs: the production realm must never point at localhost -----------------
 # The client's base URL feeds Keycloak's "Back to application" link (e.g. on the
 # "Registration not allowed" page) and the login footer.
@@ -293,6 +303,7 @@ base_path="${FRONTEND_BASE_PATH%/}/"
   [ -z "$owner_admin_email" ] || printf '  "owner_admin_email": %s,\n' "$(json_str "$owner_admin_email")"
   printf '  "webauthn_discoverable_credential": %s,\n' "$discoverable_credential"
   printf '  "master_passkeys_enabled": %s,\n' "$master_passkeys"
+  printf '  "delete_credential_action_enabled": %s,\n' "$delete_credential_enabled"
   printf '  "revoke_refresh_token": %s,\n' "$revoke_refresh_token"
   printf '  "security_notice_emails": %s,\n' "$security_notice_emails"
   [ -z "${REFRESH_TOKEN_MAX_REUSE:-}" ] || printf '  "refresh_token_max_reuse": %s,\n' "$REFRESH_TOKEN_MAX_REUSE"
