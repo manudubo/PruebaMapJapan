@@ -174,7 +174,7 @@ Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not 
 - [ ] **SESSION-MEASURE-01 — Measure the "checking session" time on real devices** (S; iPhone and a browser that blocks third-party cookies), then decide option B of `docs/design/SESSION-ARCHITECTURE-DECISION.md` (M/L, 2 to 4 weeks, start with the dashboard route). Threshold used here: a habitual check above about 700 ms. The archived boosted-navigation patch is only worth merging together with B.
 - [ ] **I18N-01 — Spanish for the app pages** (M/L): `dashboard.ts`, `profile.ts`, `tripDetail.ts` and the pages are English-only while login and e-mails are en/es.
 - [ ] **PERF-01 — Performance budget** (S/M): Lighthouse performance only reports today (`security.yml`), no bundle budget, LCP on real mobile never measured.
-- [ ] **OFFLINE-01 — Offline banner with text and reason on every page** (S); only the editor says it today.
+- [x] **OFFLINE-01 — Offline banner with text and reason on every page** (S): `modules/offlineBanner.ts`, started by `main.ts`, dashboard, profile, trip page and recover (the editor keeps its own, more specific banner); `navigator.onLine` plus two failed API requests in a row; role=status, icon plus words. Unit tests `tests/offline-banner.test.ts`; Playwright `tests/e2e/offline-banner.spec.ts` written, not run.
 - [ ] **A11Y-02 — Widen the axe job** (S): it covers 7 signed-out URLs, not `trip-edit`, `recover`, open dialogs or the Keycloak pages. `checkPasskeyCampaign` also redirects without a prior dialog, unlike new-user onboarding.
 
 Not planned (reasons in the audits): Organizations (single tenant), user federation, social login (clashes with passkey-first and duplicates accounts), token exchange, CIBA, Qwik migration (E3).

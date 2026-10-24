@@ -3,6 +3,7 @@ import '@/components/Navbar';
 import '@/components/SearchBar';
 
 import { initTheme } from '@/modules/theme';
+import { initOfflineBanner } from '@/modules/offlineBanner';
 import {
   getUserInfo,
   logout,
@@ -297,6 +298,7 @@ function showLastGuard(overlay: HTMLElement, confirmBtn: HTMLElement): void {
 
 function init(): void {
   initTheme();
+  initOfflineBanner();
   installGlobalErrorHandler();
 
   // Bounded auth check. Signed out -> landing; Keycloak unreachable -> retryable error state
