@@ -637,7 +637,110 @@ gate on the console (404 publicly; tailnet-only when option A is on) are the pro
 **Optional hardening of the tailnet side**: make SSH reachable only from Tailscale
 (`ufw allow in on tailscale0 to any port 22` and deny it elsewhere, or use Tailscale SSH), restrict who is on the tailnet (the gate trusts every device of the listed login), and turn on
 *Brute force detection* for the master realm (Realm settings → Security defenses) in the console; the kit
-manages only the `japan-trip` realm, so master settings are yours.
+manages only the `japan-trip` realm (plus, only with `MASTER_PASSKEYS_ENABLED=true`, the master passkey
+settings below), so the other master settings are yours.
+
+<a id="console-passkey"></a>
+### Passkey for the console (opt-in, `MASTER_PASSKEYS_ENABLED`)
+
+Lets the master realm (the admin console and the master account console) accept a passkey **in addition
+to** the password. Default `false`: with it unset nothing about master is read, planned or changed.
+
+**What it manages (`terraform/keycloak/master-passkeys.tf`).**
+
+1. The master realm's *Passwordless policy* (rpId = `PASSKEY_RP_ID`, i.e. `PUBLIC_HOST`, the `.ts.net` host
+   you open the console on; user verification required; discoverable credential; any authenticator,
+   platform or security key; "Enable passkeys" off). No variable of its own: one Keycloak host serves every realm,
+   so master uses the same `webauthn_rp_id` as `japan-trip`. Production refuses `localhost` at plan time.
+2. A master browser flow `master-browser-passkey` (username, then passkey **or** password, each only when the
+   user has that credential), bound as the master browser flow.
+
+Nothing else: no user, no required action, no direct-grant flow, no other realm setting.
+
+**Why the master realm is imported.** The provider has no stand-alone resource for the WebAuthn policy; it is
+an attribute of `keycloak_realm`, which writes the *whole* realm on every update. So the realm is adopted with an
+`import` block and `lifecycle.ignore_changes` lists every attribute and block of the provider's realm schema
+(provider 5.10.0) except the passwordless policy: `access_code_lifespan*`, `access_token_lifespan*`, themes,
+`attributes`, all `*_flow`, client-scope defaults, `display_name*`, device-code settings, `enabled`,
+`internationalization`, offline/SSO/client session lifespans and remember-me, `organizations_enabled`,
+`otp_policy`, `password_policy`, `refresh_token_max_reuse`, registration and e-mail settings, `revoke_refresh_token`,
+`security_defenses`, `smtp_server`, `ssl_required`, `user_managed_access`, `verify_email`, `web_authn_policy`
+(the 2FA policy). Those keep the values the server has. Only the passwordless-policy block is spelled out in full
+(every field of it is optional and not computed, so an omitted one would be sent empty), and
+`terraform_deletion_protection = true` makes the provider refuse to delete master.
+
+**No lockout, by construction.**
+
+- The bootstrap `admin` (and your `OWNER_ADMIN_*` user) have a password and no passkey: their branch is the
+  password form, exactly as before. The passkey is only offered to a user who already registered one, with
+  "Try another way" back to the password.
+- `keycloak-apply.sh`, `backup.sh`, `status.sh`, `add-user.sh` and `kcadm.sh` log in with client `admin-cli`
+  and `grant_type=password` (the **direct grant** flow). That flow is not bound or edited here, so scripts
+  do not depend on the browser flow at all.
+- Terraform binds the flow only after every execution exists, and the realm update runs before the binding.
+- Nothing queues a "register a passkey" required action: you enrol it yourself, after signing in with the password.
+
+**Limits you accept.** The flow has no OTP step. If you enrolled an authenticator app for a master user, that
+user would sign in with the password alone while this is on: check master console → Authentication → Flows →
+`browser` first; a passkey with user verification is itself two factors. Passkeys are bound to `PUBLIC_HOST`: open the console
+on exactly that host.
+
+**Enable (on the server, in `~/travelmap/deploy/selfhost`).**
+
+```bash
+# 0. Be able to get in WITHOUT the new flow before touching anything (the rollback in step 6 needs it):
+#    note KC_ADMIN_PASSWORD from .env is the bootstrap admin; the commands in "Always available: kcadm.sh" work with it.
+# 1. In .env (PASSKEY_RP_ID must resolve to PUBLIC_HOST, check: ./scripts/status.sh):
+MASTER_PASSKEYS_ENABLED=true
+# 2. Read the plan, change nothing:
+./scripts/keycloak-apply.sh --dry-run
+sed -n 1,200p state/terraform/keycloak/plan.txt
+```
+
+The plan must show **only**: `keycloak_realm.master["master"]` *will be imported* and *updated in-place* with
+changes **only inside `web_authn_passwordless_policy`**, plus the new `master-*` flow objects and
+`keycloak_authentication_bindings.master_browser_flow`. If it shows any other attribute of the master realm changing
+(or any destroy), stop and do not apply: send the plan. If the live passwordless policy differs from the values in
+`master-passkeys.tf` (see master console → Authentication → Policies → Passwordless Policy), copy the live values
+into that block first so the apply does not change what you do not want changed.
+
+```bash
+# 3. Apply (asks for confirmation; --yes skips it):
+./scripts/keycloak-apply.sh
+# 4. Test in a PRIVATE window on a tailnet device, keeping your current console tab open:
+#    https://<PUBLIC_HOST>/auth/admin/  -> username -> password form -> console.   (password still works)
+# 5. Register the passkey (optional, any time): https://<PUBLIC_HOST>/auth/realms/master/account/
+#    -> Signing in -> Passwordless -> Set up a passkey. If the button is missing, enable the required action:
+#    master console -> Authentication -> Required actions -> "Webauthn Register Passwordless" (Enabled).
+#    Then sign out and in again: the username page now leads to the passkey, "Try another way" to the password.
+#    Register a passkey on two devices (or a security key) before relying on it.
+```
+
+**Rollback, fastest first (the password login never stopped working, so none of this needs a passkey).**
+
+```bash
+# 6a. Console: master realm -> Authentication -> Flows -> "browser" -> Action -> Bind flow -> "Browser flow".
+# 6b. If the console is not usable, from the server shell (admin-cli password grant of the bootstrap admin):
+docker exec -it travelmap-keycloak /opt/keycloak/bin/kcadm.sh config credentials \
+  --server http://localhost:8080/auth --realm master --user admin      # password: KC_ADMIN_PASSWORD
+docker exec travelmap-keycloak /opt/keycloak/bin/kcadm.sh update realms/master -s browserFlow=browser
+# 6c. Make Terraform agree: stop managing master, then drop the flow objects (needs ALLOW_DESTROY, it deletes
+#     the master-* flows), after setting MASTER_PASSKEYS_ENABLED=false in .env:
+docker run --rm -i --network host --user "$(id -u):$(id -g)" -v "$PWD/state:/state" \
+  -w /state/terraform/keycloak -e HOME=/state/terraform/keycloak public.ecr.aws/hashicorp/terraform:1.9.8 \
+  state rm 'keycloak_realm.master["master"]'
+./scripts/keycloak-apply.sh --dry-run     # must list only master-* flow objects and the bindings as destroyed
+ALLOW_DESTROY=1 ./scripts/keycloak-apply.sh
+```
+
+Leaving the passwordless policy as Terraform set it is harmless (it only matters to users with a passkey).
+Remove a registered passkey in the master console: Users -> the user -> Credentials -> delete.
+
+**Verified vs not.** Verified offline (`terraform test`, mock provider; shell tests with stub terraform): off by
+default, the plan contents, the `localhost` refusal, the flow layout and the `MASTER_PASSKEYS_ENABLED` wiring. **Not
+verified (needs the real Keycloak 26.8.1)**: that import plus `ignore_changes` writes the live master attributes
+back unchanged (the plan in step 2 is the check), that the password-only admin reaches the password form, that
+the provider resets bindings when the binding is destroyed, and a real passkey registration on the `.ts.net` host.
 
 ---
 

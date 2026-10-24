@@ -199,8 +199,13 @@ test.describe('Keycloak config invariants (static)', () => {
     const realm = resources(all).find((b) => b.type === 'keycloak_realm')!;
     expect(attr(realm.body, 'browser_flow')).toBeUndefined();
     const bindings = resources(all).filter((b) => b.type === 'keycloak_authentication_bindings');
-    expect(bindings).toHaveLength(1);
-    expect(attr(bindings[0].body, 'browser_flow')).toBe('keycloak_authentication_flow.browser_passkey.alias');
+    // japan-trip, plus the opt-in master realm one (MASTER-PASSKEY-01, master-passkeys.tf, count = 0 by default).
+    expect(bindings.map((b) => b.name).sort()).toEqual(['browser_flow', 'master_browser_flow']);
+    expect(attr(bindings.find((b) => b.name === 'browser_flow')!.body, 'browser_flow')).toBe('keycloak_authentication_flow.browser_passkey.alias');
+    const master = bindings.find((b) => b.name === 'master_browser_flow')!;
+    expect(attr(master.body, 'browser_flow')).toBe('keycloak_authentication_flow.master_browser_passkey[0].alias');
+    // Only the browser flow: direct grant (admin-cli password grant of keycloak-apply.sh) stays the server's.
+    expect(master.body).not.toMatch(/direct_grant_flow|registration_flow|reset_credentials_flow/);
     // No other artifact may set the realm's flow.
     expect(fs.existsSync(path.join(ROOT, 'keycloak/apply-local-settings.sh'))).toBe(false);
     expect(fs.existsSync(path.join(ROOT, 'keycloak/realm-export.json'))).toBe(false);

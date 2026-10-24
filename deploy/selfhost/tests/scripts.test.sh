@@ -291,6 +291,17 @@ expect_eq "WEBAUTHN_DISCOVERABLE_CREDENTIAL=true plans" 0 "$rc"
 expect_eq "tfvars: discoverable_credential opt-in reaches Terraform" True \
   "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["webauthn_discoverable_credential"])' "$tfvars")"
 
+expect_eq "tfvars: master passkeys stay off by default (master realm untouched)" false \
+  "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["master_passkeys_enabled"]).lower())' "$tfvars")"
+apply_stubbed MASTER_PASSKEYS_ENABLED=true
+expect_eq "MASTER_PASSKEYS_ENABLED=true plans" 0 "$rc"
+expect_eq "tfvars: master passkeys opt-in reaches Terraform" True \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["master_passkeys_enabled"])' "$tfvars")"
+out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com MASTER_PASSKEYS_ENABLED=yes \
+  "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
+expect_eq "keycloak-apply.sh: MASTER_PASSKEYS_ENABLED=yes refused" 1 "$rc"
+expect_has "  and says why" "MASTER_PASSKEYS_ENABLED must be true or false" "$out"
+
 apply_stubbed REVOKE_REFRESH_TOKEN=false
 expect_eq "REVOKE_REFRESH_TOKEN=false plans" 0 "$rc"
 expect_eq "tfvars: rotation can be switched off, reuse not set" "False 0" \
