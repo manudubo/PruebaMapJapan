@@ -90,6 +90,8 @@ jobs:
       - run: bash deploy/selfhost/tests/purge-unverified.test.sh
       # Product events (app_events): 90-day retention purge, stub database command.
       - run: bash deploy/selfhost/tests/purge-events.test.sh
+      # Owner statistics script (read only), stub database command; the SQL runs on Postgres in the backend suite.
+      - run: bash deploy/selfhost/tests/stats.test.sh
       # Self-hosted CI runner kit (docs/SELF-HOSTED-RUNNER.md): dry run, validation, checksum, token hygiene.
       - run: bash deploy/selfhost/tests/runner.test.sh
       # Which heavy CI jobs a change needs (below: changes job).

@@ -22,6 +22,7 @@ The kit lives in `deploy/selfhost/`:
 | `scripts/add-user.sh` | Create an account and email the person a link to choose a password |
 | `scripts/purge-unverified.sh`, `purge-timer.sh` | Open sign-up only: delete never-verified accounts (dry run by default), hourly timer |
 | `scripts/purge-events.sh` | Delete product events older than 90 days (dry run by default); timer: `purge-timer.sh install events` |
+| `scripts/stats.sh` | Owner statistics, read only: events per day, active users per week, browser errors (run on the server) |
 | `scripts/funnel.sh` | Publish the server with Tailscale Funnel (port 443 only) |
 | `scripts/status.sh` | One-screen health report (containers, disk, backups) |
 | `scripts/smoke.sh` | Read-only end-to-end check of the live site: API, login redirect pages, realm, headers, CORS, optional real sign-in |
@@ -1419,6 +1420,30 @@ are deleted after 90 days.
 Recording is best effort: a failed write is logged (`appevents.write_failed`, with no values) and dropped, and it
 never delays or fails a request. A flood cannot become a write flood either: each event type has a per-process
 ceiling per minute (rate-limit events, 30).
+
+### Owner statistics (`scripts/stats.sh`)
+
+```bash
+./scripts/stats.sh                    # last 14 days of events and errors, last 8 weeks of active users
+./scripts/stats.sh --days 30 --weeks 12   # up to 90 days / 13 weeks: that is how long events are kept
+```
+
+Run it on the server. It prints, in UTC days and ISO weeks: (1) events per day by type, zero days included;
+(2) active users per week, i.e. distinct pseudonymous actors, next to the events that carry no actor and so cannot be
+attributed; (3) browser errors per day and the ten most frequent ones. It runs the files in `deploy/selfhost/sql/`
+through `psql` in the Postgres container in a **read-only session** (`default_transaction_read_only=on`), and never
+selects an actor value (it only counts distinct ones).
+
+**Why a script and not an HTTP endpoint.** The admin console is reachable only because Caddy matches the
+`Tailscale-User-Login` header that `tailscale serve` adds and strips it everywhere else. A statistics route in the
+backend could use the same gate, but it would be one more route on the public listener whose safety depends on that
+header check staying correct (and on nobody mounting it ahead of the check), for a number the owner reads a few times a
+week while already logged in to the server. A script adds no surface at all: nothing new is reachable from Funnel or the
+tailnet, there is no route to gate and no header to trust. The trade-off is that you cannot read it from a phone without
+SSH; if that becomes a need, the gated route is the follow-up, and the SQL files are already what it would run.
+
+`active_users` stays 0 until `EVENTS_HMAC_SECRET` is set (the script warns). Events from before it was set stay
+unattributed, and a week mixing both counts only the attributed ones.
 
 ### Browser error reports
 
