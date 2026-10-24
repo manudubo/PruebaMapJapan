@@ -69,7 +69,7 @@ const ALLOWED_FOR_UNVERIFIED = new Set([
 /** Not authenticated routes: the gate does not apply. */
 const NOT_AUTHENTICATED = (path: string) =>
   path === '/' || path === '/api/health' || path.startsWith('/api/health/') || path.startsWith('/api/public/') ||
-  path.startsWith('/api/auth/recovery/');
+  path.startsWith('/api/auth/recovery/') || path === '/api/client-errors'; // CLIENTERR-01: public by design, closed schema
 
 function concretePath(path: string): string {
   return path.replace(/:[A-Za-z]+(\{[^}]*\})?/g, '1');

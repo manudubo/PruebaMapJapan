@@ -283,3 +283,34 @@ export const appEvents = pgTable(
     actorCheck: check('app_events_actor_check', sql`${table.actor} IS NULL OR ${table.actor} ~ '^[0-9a-f]{64}$'`),
   }),
 );
+
+// ---------------------------------------------------------------------------
+// client_errors (0016, CLIENTERR-01): uncaught browser errors
+//
+// The one table that holds text written by a browser, so it is separate from app_events and as narrow as it
+// can be: a kind, a short message, a truncated stack and the page PATH (the DB refuses '?' and '#'). Nothing
+// that identifies a person or a device (no actor, IP, user agent, cookie, token), and the text is scrubbed of
+// e-mail addresses, JWTs and one-time codes before it is stored. Purged after 90 days with app_events.
+// ---------------------------------------------------------------------------
+export const CLIENT_ERROR_KINDS = ['error', 'unhandledrejection'] as const;
+export type ClientErrorKind = (typeof CLIENT_ERROR_KINDS)[number];
+
+export const clientErrors = pgTable(
+  'client_errors',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    kind: text('kind', { enum: CLIENT_ERROR_KINDS }).notNull(),
+    message: varchar('message', { length: 300 }).notNull(),
+    stack: varchar('stack', { length: 2000 }),
+    path: varchar('path', { length: 200 }).notNull(),
+  },
+  (table) => ({
+    createdIdx: index('client_errors_created_idx').on(table.created_at),
+    kindCheck: check('client_errors_kind_check', sql`${table.kind} IN ('error', 'unhandledrejection')`),
+    pathCheck: check(
+      'client_errors_path_check',
+      sql`${table.path} LIKE '/%' AND position('?' in ${table.path}) = 0 AND position('#' in ${table.path}) = 0`,
+    ),
+  }),
+);

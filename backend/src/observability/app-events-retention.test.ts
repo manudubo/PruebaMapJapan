@@ -70,4 +70,20 @@ describe('purge-events.sh SQL', () => {
     await testPool().query(sqlFor('WITH gone', 'app_events', '30'));
     expect(await remaining()).toBe(1);
   });
+
+  it('client_errors is purged by the same statements (migration 0016)', async () => {
+    await testPool().query(
+      `INSERT INTO client_errors (kind, message, path, created_at) VALUES
+         ('error', 'old', '/a', now() - interval '120 days'),
+         ('error', 'new', '/b', now())`,
+    );
+    const yes = await testPool().query(sqlFor('SELECT to_regclass', 'client_errors'));
+    expect(Object.values(yes.rows[0])[0]).toBe(true);
+    const dry = await testPool().query(sqlFor('SELECT count', 'client_errors', '90'));
+    expect(dry.rows[0].count).toBe('1');
+    const res = await testPool().query(sqlFor('WITH gone', 'client_errors', '90'));
+    expect(res.rows[0].count).toBe('1');
+    const { rows } = await testPool().query('SELECT message FROM client_errors');
+    expect(rows).toEqual([{ message: 'new' }]);
+  });
 });

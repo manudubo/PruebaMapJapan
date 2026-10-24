@@ -1420,7 +1420,32 @@ Recording is best effort: a failed write is logged (`appevents.write_failed`, wi
 never delays or fails a request. A flood cannot become a write flood either: each event type has a per-process
 ceiling per minute (rate-limit events, 30).
 
+### Browser error reports
+
+Uncaught errors in the browser (`window.onerror`, unhandled promise rejections) are sent to `POST /api/client-errors`
+and stored in `client_errors` (migration 0016), so a broken page shows up without asking anyone to open the console.
+
+- **What is sent and kept:** kind, a message (300 characters), a stack (2000 characters) and the page **path**. Never
+  the query string or hash, a cookie, a token, the user agent, an IP or an account id. The reporter strips URL queries
+  before sending and the backend strips and scrubs again (e-mail addresses, JWTs, bearer credentials, 6-digit codes;
+  identifier-like path segments such as a share slug become `:id`). The database refuses a path containing `?` or `#`.
+  This is the one table with text written by a browser, hence a separate table and the same 90-day retention.
+- **Abuse limits:** the endpoint is public (an error can happen before sign-in), so it is capped: 10 reports per client
+  per 15 minutes, 120 per hour in total, 8 KB per body, and a closed schema (any extra field is a 422). Worst case the
+  table grows by about 120 rows an hour; the daily purge keeps it bounded.
+- **Reporter rules (frontend):** at most 5 reports per page load, the same error once, never while offline, silent in
+  development and in a build with no backend. **Opt-out:** Do Not Track, Global Privacy Control, or
+  `localStorage.setItem('travelmap.errorReports', 'off')` in the browser console.
+- **CSP and service worker:** nothing to change. The request goes to the API origin that `connect-src` already allows,
+  and the service worker only handles GET requests.
+
+**What the owner runs (once, after pulling this version):** `./scripts/deploy.sh` (it applies migrations 0015 and 0016
+and restarts the backend; the frontend is rebuilt with it when `FRONTEND_MODE=selfhost`). The purge already covers
+both tables (`./scripts/purge-events.sh`).
+
 **Not verified yet:** nothing here has run against the real server; the first real events show up after the deploy.
+A real browser error against the live site (open the console on the dashboard, run
+`setTimeout(() => { throw new Error('test report') })`, then look for the row in `client_errors`) has not been tried.
 
 ---
 

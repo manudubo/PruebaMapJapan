@@ -6,7 +6,8 @@
 #   ./scripts/purge-events.sh --apply          # delete it
 #   ./scripts/purge-events.sh --days 30        # shorter retention (default 90, EVENTS_RETENTION_DAYS)
 #
-# Tables covered (same retention for all): app_events (migration 0015, APPEV-01).
+# Tables covered (same retention for all): app_events (migration 0015, APPEV-01) and
+# client_errors (migration 0016, CLIENTERR-01).
 # A table that does not exist yet (backend not migrated) is skipped with a warning.
 # The events hold no IP, e-mail or free text (docs/SELF-HOSTING.md "Product events and
 # statistics"); the retention is still a hard upper bound, enforced here.
@@ -26,7 +27,7 @@ while [ $# -gt 0 ]; do
     --apply) APPLY=1; shift ;;
     --dry-run) APPLY=0; shift ;;
     --days) DAYS="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
 done
@@ -36,7 +37,7 @@ load_config
 require_secrets
 
 # Table names are fixed here, never read from input; DAYS is validated as an integer above.
-TABLES=(app_events)
+TABLES=(app_events client_errors)
 
 sql() {
   if [ -n "${EVENTS_SQL_CMD:-}" ]; then

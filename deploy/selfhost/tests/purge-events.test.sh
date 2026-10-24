@@ -57,6 +57,7 @@ new_case
 out="$(purge)"; rc=$?
 expect_eq "dry run exits 0" 0 "$rc"
 expect_has "dry run reports the count and the default 90 days" "app_events: 7 row(s) older than 90 days [dry-run]" "$out"
+expect_has "browser errors share the retention" "client_errors: 7 row(s) older than 90 days [dry-run]" "$out"
 expect_not_has "dry run issues no DELETE" "DELETE" "$(cat "$STUB_DIR/sql.log")"
 
 # 2. --apply deletes with the 90-day cutoff.
@@ -64,7 +65,9 @@ new_case
 out="$(purge --apply)"; rc=$?
 expect_eq "apply exits 0" 0 "$rc"
 expect_has "apply deletes by created_at" "DELETE FROM app_events WHERE created_at < now() - interval '90 days'" "$(cat "$STUB_DIR/sql.log")"
-expect_has "apply reports the count" "deleted 7 row(s)" "$out"
+expect_has "apply deletes browser errors too" "DELETE FROM client_errors WHERE created_at < now() - interval '90 days'" "$(cat "$STUB_DIR/sql.log")"
+expect_has "apply reports the count" "app_events: deleted 7 row(s)" "$out"
+expect_has "apply reports the total" "Purged 14 event row(s)" "$out"
 
 # 3. --days and EVENTS_RETENTION_DAYS.
 new_case
