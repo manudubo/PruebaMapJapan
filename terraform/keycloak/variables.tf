@@ -610,6 +610,39 @@ variable "unmanaged_attribute_policy" {
   }
 }
 
+# KC-POL-01 (client-policies.tf). All three switches default to what the realm has today.
+#
+# frontend_dedicated_scope: a client scope `japan-trip-frontend`, attached to the SPA client as a default scope,
+# holding its audience mapper. It makes the audience claim independent of the client's own mapper and of
+# full_scope_allowed, and it is what the client policy keys on. Attaching it replaces the client's default
+# scopes with frontend_default_scopes plus this one (the provider resource is authoritative): compare that list
+# with the client's "Client scopes" tab BEFORE applying (docs/SELF-HOSTING.md "Client policies").
+variable "frontend_dedicated_scope" {
+  description = "Create the japan-trip-frontend client scope (audience mapper) and attach it to the SPA client"
+  type        = bool
+  default     = false
+}
+
+variable "frontend_default_scopes" {
+  description = "Default client scopes the SPA client must keep (Keycloak 26.x realm defaults); the dedicated scope is added to them"
+  type        = list(string)
+  default     = ["acr", "basic", "email", "profile", "roles", "web-origins"]
+}
+
+variable "frontend_full_scope_allowed" {
+  description = "Full scope allowed on the SPA client (true = every realm role in the token, today's value)"
+  type        = bool
+  default     = true
+}
+
+# Client policy (profile + policy): public clients carrying the dedicated scope must use PKCE S256 and a
+# secure session (state and nonce). Needs frontend_dedicated_scope: the policy condition is that scope.
+variable "client_policies_enabled" {
+  description = "Create the client policy profile and policy for the SPA client (needs frontend_dedicated_scope)"
+  type        = bool
+  default     = false
+}
+
 # OWNER-ADMIN-01: the owner's Keycloak console account (realm master, role admin; see main.tf).
 # Both or neither. Never commit them: the self-host kit passes the password only through
 # TF_VAR_owner_admin_password; for local use keep them in local.tfvars (gitignored).

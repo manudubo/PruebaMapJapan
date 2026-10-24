@@ -524,9 +524,16 @@ resource "keycloak_openid_client" "japan_trip_frontend" {
   root_url = local.app_home_url
   base_url = local.app_home_url
 
-  full_scope_allowed = true
+  # KC-POL-01: true (default) = every realm role goes into the token, as today. false needs the dedicated
+  # scope below (client-policies.tf); the API reads no role from the token (it checks aud, azp and the
+  # profile claims), so only the realm_access / resource_access claims disappear from this client's tokens.
+  full_scope_allowed = var.frontend_full_scope_allowed
 
   lifecycle {
+    precondition {
+      condition     = var.frontend_full_scope_allowed || var.frontend_dedicated_scope
+      error_message = "frontend_full_scope_allowed = false needs frontend_dedicated_scope = true (the dedicated scope carries the audience claim the API checks)."
+    }
     precondition {
       condition     = !local.production || (!can(regex(local.loopback_re, local.app_home_url)) && !anytrue([for o in local.all_origins : can(regex(local.loopback_re, o))]))
       error_message = "profile=production: the japan-trip-frontend root/base URL, redirect URIs and web origins must not be localhost (got ${local.app_home_url}). Set app_origins or fix config/deploy-defaults.json pagesOrigin."

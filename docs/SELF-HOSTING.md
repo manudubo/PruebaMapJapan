@@ -1326,6 +1326,51 @@ the account console, and the registration form is meant to ask only for the e-ma
 - Roll back: set the variables back and apply; the localization texts are deleted and the profile returns to four
   attributes. Attribute values an admin already stored stay on the users (undeclared, invisible).
 
+### Client policies and a dedicated scope for the frontend (KC-POL-01)
+
+Four switches (the policy needs the scope), to enable one at a time (`terraform/keycloak/client-policies.tf` has the reasoning):
+
+| Variable | Default (= today) | Effect |
+|---|---|---|
+| `frontend_dedicated_scope` | `false` | creates the client scope `japan-trip-frontend` with its own audience mapper and attaches it to the SPA client as a default scope |
+| `frontend_default_scopes` | `acr basic email profile roles web-origins` | the default scopes the SPA client must keep; the provider resource is **authoritative**: scopes not in this list (plus the dedicated one) are detached |
+| `frontend_full_scope_allowed` | `true` | `false` removes the deprecated full scope: the token stops carrying realm and client roles (the API reads none: it checks `aud`, `azp` and the profile claims). Needs `frontend_dedicated_scope` |
+| `client_policies_enabled` | `false` | a client policy profile (`pkce-enforcer` with auto-configure, `secure-session-enforcer`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
+
+The policy keys on the scope, not on "public clients", so it does not also catch the built-in `account-console`
+client. The SPA already uses PKCE S256, `state` and a nonce, and its client already has
+`pkce_code_challenge_method = "S256"`: the policy is defence in depth against a console edit, not a behaviour change.
+The client's own audience mapper is kept (moving it would be a destroy, which the apply script refuses).
+
+**Before the first apply with `frontend_dedicated_scope`:** open the console, `japan-trip` realm, Clients,
+`japan-trip-frontend`, Client scopes, and compare the **Default** scopes with `frontend_default_scopes`. A create
+plan cannot show a scope that will be detached, so this comparison is the only protection: if the console lists a
+scope that the variable does not, add it to the variable.
+
+- Dry-run with nothing set: no change.
+- Dry-run with `frontend_dedicated_scope`: three creations, `keycloak_openid_client_scope.frontend[0]`,
+  `keycloak_openid_audience_protocol_mapper.frontend_scope_audience[0]` and
+  `keycloak_openid_client_default_scopes.japan_trip_frontend[0]`; nothing else.
+- Then `frontend_full_scope_allowed = false`: one in-place update, `full_scope_allowed` true to false on
+  `keycloak_openid_client.japan_trip_frontend`; nothing else. Check after: sign in, then call the API (the trips list
+  loads) and decode the access token in the console's Evaluate tab: `aud` contains `japan-trip-frontend`, `azp` is
+  `japan-trip-frontend`, `email`, `name` and `preferred_username` are present, `realm_access` is gone.
+- Then `client_policies_enabled`: two creations, `keycloak_realm_client_policy_profile.frontend_hardening[0]` and
+  `keycloak_realm_client_policy_profile_policy.frontend_hardening[0]`. Test a sign-in and a sign-up in a private window
+  right after.
+- Lockout risk: a wrong executor or condition could make every SPA sign-in fail with an authorization error, and the
+  SPA is the way into the app. The master console is another realm and keeps working: disable the policy there
+  (`japan-trip` realm, Realm settings, Client policies, Policies) or set `client_policies_enabled = false` and apply.
+  A realm reset is not needed for any of these changes and none of them touches users or credentials.
+- UNVERIFIED (needs a real Keycloak 26.8.1 and a browser): the executor and condition names and configuration keys
+  (`pkce-enforcer` / `auto-configure`, `secure-session-enforcer`, `client-scopes` / `type` / `scope`), how the provider
+  encodes the list value in `configuration`, that the provider's profile and policy resources leave Keycloak's built-in
+  profiles and policies in place, and that a sign-in still works with `full_scope_allowed = false` (the statically
+  checked reasons: the audience comes from a mapper, `azp` is built in, profile and email come from default scopes).
+- Roll back: set the variables back and apply. Removing `frontend_dedicated_scope` destroys the scope, its mapper and
+  the default-scope binding (run with `ALLOW_DESTROY=1` after reading the plan), and the client falls back to the
+  realm's own default scopes.
+
 ## Rotating secrets
 
 All secrets live only in `.env`. After any change run `./scripts/deploy.sh --no-build`.

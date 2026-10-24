@@ -1,0 +1,118 @@
+# KC-POL-01: a dedicated client scope for the SPA client and a client policy that requires PKCE S256 and a
+# secure session from it. Everything here is off by default (variables.tf): with the defaults this file
+# creates nothing and the SPA client is exactly as main.tf defines it.
+#
+# Why a dedicated scope
+#   The SPA client had full_scope_allowed = true, which Keycloak deprecates for a public client: every realm
+#   role of the user lands in the access token. With full scope off, the token keeps only what default client
+#   scopes and mappers add. The scope `japan-trip-frontend` carries the audience mapper the API checks
+#   (aud = japan-trip-frontend, backend/src/auth/keycloak.ts validateAudience; azp is a built-in claim) so that
+#   claim does not depend on the client's own mapper. The profile and email claims (sub, name, email,
+#   email_verified, preferred_username) come from the default scopes `profile` and `email`, which stay
+#   attached (var.frontend_default_scopes), and are not affected by full scope.
+#   The client's own audience mapper (main.tf) is kept, not moved: moving it would be a destroy and recreate,
+#   which keycloak-apply.sh refuses. Two mappers adding the same audience produce one `aud` entry.
+#
+# Why the policy keys on the scope and not on "public clients"
+#   A condition on the client access type would also hit the realm's built-in public client `account-console`
+#   and could break the account pages if one of its requests lacked state or nonce. A condition on the default
+#   scope `japan-trip-frontend` selects exactly the SPA client.
+#
+# What the policy changes in practice
+#   The SPA client already has pkce_code_challenge_method = "S256" and keycloak-js sends PKCE S256, state and a
+#   nonce, so no sign-in changes. The policy is defence in depth: it refuses an authorization request without
+#   PKCE S256 or without state/nonce even if someone edits the client in the console (and, with auto-configure,
+#   re-sets S256 on every client update).
+#   UNVERIFIED (no real Keycloak 26.8.1 here): the executor and condition names and configuration keys
+#   (pkce-enforcer / auto-configure, secure-session-enforcer, client-scopes / type, scope), how the provider
+#   encodes list values in `configuration`, and that the provider's profile and policy resources leave
+#   Keycloak's built-in (global) profiles and policies alone.
+#
+# Lockout risk: a mistake here can make every SPA sign-in fail with an authorization error, and the SPA is
+# the only way into the app. The master realm console is a different realm and is not affected. Roll back with
+# client_policies_enabled = false (removes the policy first, then the profile) and read docs/SELF-HOSTING.md.
+
+locals {
+  frontend_scope_name = "japan-trip-frontend"
+}
+
+resource "keycloak_openid_client_scope" "frontend" {
+  count = var.frontend_dedicated_scope ? 1 : 0
+
+  realm_id    = keycloak_realm.japan_trip.id
+  name        = local.frontend_scope_name
+  description = "Claims specific to the Japan Trip SPA client: the audience the API checks"
+  # Keeps the `scope` claim of the token as it is today (openid profile email).
+  include_in_token_scope = false
+}
+
+resource "keycloak_openid_audience_protocol_mapper" "frontend_scope_audience" {
+  count = var.frontend_dedicated_scope ? 1 : 0
+
+  realm_id                   = keycloak_realm.japan_trip.id
+  client_scope_id            = keycloak_openid_client_scope.frontend[0].id
+  name                       = "audience-frontend"
+  included_client_audience   = keycloak_openid_client.japan_trip_frontend.client_id
+  add_to_id_token            = false
+  add_to_access_token        = true
+  add_to_token_introspection = true
+}
+
+# Authoritative for the client's DEFAULT scopes (like keycloak_openid_client_optional_scopes in main.tf for the
+# optional ones): scopes not listed are detached. The list is frontend_default_scopes plus the dedicated scope.
+resource "keycloak_openid_client_default_scopes" "japan_trip_frontend" {
+  count = var.frontend_dedicated_scope ? 1 : 0
+
+  realm_id       = keycloak_realm.japan_trip.id
+  client_id      = keycloak_openid_client.japan_trip_frontend.id
+  default_scopes = concat(var.frontend_default_scopes, [keycloak_openid_client_scope.frontend[0].name])
+
+  depends_on = [keycloak_openid_client_optional_scopes.japan_trip_frontend]
+}
+
+resource "keycloak_realm_client_policy_profile" "frontend_hardening" {
+  count = var.client_policies_enabled ? 1 : 0
+
+  realm_id    = keycloak_realm.japan_trip.id
+  name        = "japan-trip-frontend-hardening"
+  description = "PKCE S256 and a secure session (state and nonce) for the Japan Trip SPA client"
+
+  executor {
+    name = "pkce-enforcer"
+    configuration = {
+      "auto-configure" = "true"
+    }
+  }
+
+  executor {
+    name = "secure-session-enforcer"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.frontend_dedicated_scope
+      error_message = "client_policies_enabled = true needs frontend_dedicated_scope = true (the policy applies to clients that have that default scope)."
+    }
+  }
+}
+
+resource "keycloak_realm_client_policy_profile_policy" "frontend_hardening" {
+  count = var.client_policies_enabled ? 1 : 0
+
+  realm_id    = keycloak_realm.japan_trip.id
+  name        = "japan-trip-frontend-policy"
+  description = "Applies the frontend hardening profile to clients with the japan-trip-frontend default scope"
+  enabled     = true
+  profiles    = [keycloak_realm_client_policy_profile.frontend_hardening[0].name]
+
+  condition {
+    name = "client-scopes"
+    configuration = {
+      type  = "Default"
+      scope = jsonencode([local.frontend_scope_name])
+    }
+  }
+
+  # The scope must be attached to the client before the policy can select it.
+  depends_on = [keycloak_openid_client_default_scopes.japan_trip_frontend]
+}
