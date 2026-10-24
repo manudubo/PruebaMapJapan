@@ -1588,5 +1588,36 @@ for f in smoke.sh lib/common.sh lib/checks.sh; do
   expect_eq "$f uses no bash 4+ feature (macOS has bash 3.2)" "" "$bash4"
 done
 
+# --- OBS-02: logs-report.sh summarises the backend JSON logs from a file or stdin, without PII ----------
+if command -v jq >/dev/null 2>&1; then
+  LOGFIX="$HERE/fixtures/backend-logs.txt"
+  out="$("$SCRIPTS/logs-report.sh" "$LOGFIX" 2>&1)"; rc=$?
+  expect_eq "logs-report: a fixture file gives a report (exit 0)" 0 "$rc"
+  expect_has "  counts the JSON lines and ignores the rest" "JSON lines read: 11, http.request lines: 6" "$out"
+  expect_has "  5xx by route and status" "1	POST /api/trips 500" "$out"
+  expect_has "  the other 5xx too" "1	POST /api/trips 503" "$out"
+  expect_has "  429 by route" "1	POST /api/email-verify/verify" "$out"
+  expect_has "  401 by route" "1	GET /api/users/me 401" "$out"
+  expect_has "  jwt rejections grouped by reason" "2	token expired" "$out"
+  expect_has "  rate limit by policy and bucket kind" "1	otp-verify / ip" "$out"
+  expect_has "  store errors counted" "ratelimit.store_error lines: 1" "$out"
+  expect_has "  slowest route first by p95 (n, p50, p95, max)" "2	12	480	480	GET /api/trips/:id" "$out"
+  expect_not_has "  never prints an e-mail address" "leaky.person@example.test" "$out"
+  expect_not_has "  never prints a token" "eyJhbGci" "$out"
+  expect_not_has "  never prints a request id" "11111111-aaaa" "$out"
+  expect_has "  the scrubbed reason is still counted" "bad audience for [email] [jwt]" "$out"
+  out2="$("$SCRIPTS/logs-report.sh" - < "$LOGFIX" 2>&1)"
+  expect_eq "logs-report: stdin gives the same report as the file" "$out" "$out2"
+  expect_has "logs-report: a missing file is an error" "cannot read" "$("$SCRIPTS/logs-report.sh" "$WORK/nope.log" 2>&1)"
+  expect_has "logs-report: an unknown option is an error" "unknown option" "$("$SCRIPTS/logs-report.sh" --nope 2>&1)"
+  expect_has "logs-report: a bad --since is refused" "is not a duration" "$("$SCRIPTS/logs-report.sh" --since 'x;y' 2>&1)"
+  expect_has "logs-report --help documents the file argument" "backend.log" "$("$SCRIPTS/logs-report.sh" --help 2>&1)"
+  : > "$WORK/empty.log"
+  expect_has "logs-report: an empty log says none, not an error" "  none" "$("$SCRIPTS/logs-report.sh" "$WORK/empty.log" 2>&1)"
+else
+  printf 'skip logs-report tests (no jq)\n'
+fi
+expect_has "status.sh mentions logs-report.sh" "./scripts/logs-report.sh" "$(cat "$SCRIPTS/status.sh")"
+
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

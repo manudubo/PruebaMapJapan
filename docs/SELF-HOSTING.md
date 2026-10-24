@@ -440,6 +440,7 @@ migrated. (`/api/health` only proves the backend process answers.)
 | Health report (includes which From is in effect and whether SMTP is set) | `./scripts/status.sh` |
 | Send one test e-mail (`--dry-run` = show settings only) | `./scripts/mail-test.sh you@example.com` |
 | Logs (one JSON object per line) | `./scripts/compose.sh logs -f --tail=100 backend` (or `keycloak`, `proxy`, `postgres`) |
+| Summary of the backend logs: 5xx, 429, rejected tokens, rate limits, slowest routes (no e-mails, IPs or ids) | `./scripts/logs-report.sh` (`--since 7d`, or a saved file: `./scripts/logs-report.sh backend.log`; needs `jq`) |
 | Restart one service | `./scripts/compose.sh restart backend` |
 | Stop everything (data kept) | `./scripts/compose.sh down` (start again: `./scripts/deploy.sh --no-build`) |
 | Check the live site end to end (also runs at the end of `update.sh`) | `./scripts/smoke.sh` (from a laptop: `PUBLIC_HOST=<host> ./scripts/smoke.sh --public-only`) |
