@@ -176,14 +176,17 @@ resource "keycloak_realm" "japan_trip" {
     brute_force_detection {
       # Temporary lockouts only: a permanent lockout lets anyone on the internet who
       # knows a username lock its owner out.
-      permanent_lockout                = false
-      max_temporary_lockouts           = 0
+      permanent_lockout = false
+      # KC-BF-01: 0 (default) = every lockout is temporary and ends by itself. Above 0, Keycloak 26 turns the
+      # lockout permanent after that many temporary ones, until an admin unlocks the account: anyone who
+      # knows an e-mail address can then lock its owner out (variables.tf, docs/SELF-HOSTING.md).
+      max_temporary_lockouts           = var.brute_force_max_temporary_lockouts
       max_login_failures               = local.max_login_failures
       wait_increment_seconds           = 60
       quick_login_check_milli_seconds  = 1000
       minimum_quick_login_wait_seconds = 60
-      max_failure_wait_seconds         = 900
-      failure_reset_time_seconds       = 43200
+      max_failure_wait_seconds         = var.brute_force_max_failure_wait_seconds
+      failure_reset_time_seconds       = var.brute_force_failure_reset_seconds
     }
     headers {
       x_frame_options                     = "SAMEORIGIN"

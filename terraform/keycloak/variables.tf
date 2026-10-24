@@ -199,6 +199,73 @@ variable "brute_force_max_login_failures" {
   }
 }
 
+# KC-BF-01: brute-force escalation. The defaults are exactly what the realm has today. Keycloak's wait
+# grows by 60 s per failure past brute_force_max_login_failures, up to the maximum wait, and the failure
+# counter resets after the reset time without a failure.
+#
+# brute_force_max_temporary_lockouts is the dangerous knob: with 0 (default) every lockout is temporary
+# and ends by itself; above 0, after that many temporary lockouts Keycloak 26 locks the account for good
+# until an admin unlocks it (console, Users, Unlock; or enable the user). Anyone who knows an e-mail
+# address can trigger that, and a passkey-only account has no self-service way back in, so only raise it
+# with the owner's console reachable (docs/SELF-HOSTING.md "Brute-force escalation": suggested 5 for
+# production, keep 0 on a local realm because the e2e suites fail logins on purpose).
+variable "brute_force_max_temporary_lockouts" {
+  description = "Temporary lockouts before the lockout becomes permanent (0 = never permanent)"
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.brute_force_max_temporary_lockouts >= 0 && var.brute_force_max_temporary_lockouts <= 20 && floor(var.brute_force_max_temporary_lockouts) == var.brute_force_max_temporary_lockouts
+    error_message = "brute_force_max_temporary_lockouts must be a whole number from 0 to 20."
+  }
+}
+
+variable "brute_force_max_failure_wait_seconds" {
+  description = "Longest temporary lockout, in seconds (default 900 = 15 minutes)"
+  type        = number
+  default     = 900
+
+  validation {
+    condition     = var.brute_force_max_failure_wait_seconds >= 60 && var.brute_force_max_failure_wait_seconds <= 86400 && floor(var.brute_force_max_failure_wait_seconds) == var.brute_force_max_failure_wait_seconds
+    error_message = "brute_force_max_failure_wait_seconds must be a whole number of seconds from 60 to 86400."
+  }
+}
+
+variable "brute_force_failure_reset_seconds" {
+  description = "Seconds without a failed sign-in after which the failure counter resets (default 43200 = 12 hours)"
+  type        = number
+  default     = 43200
+
+  validation {
+    condition     = var.brute_force_failure_reset_seconds >= 60 && var.brute_force_failure_reset_seconds <= 604800 && floor(var.brute_force_failure_reset_seconds) == var.brute_force_failure_reset_seconds
+    error_message = "brute_force_failure_reset_seconds must be a whole number of seconds from 60 to 604800."
+  }
+}
+
+# KC-BF-01: concurrent sessions per user (Keycloak's `user-session-limits` authenticator, session-limits.tf).
+# 0 (default) adds nothing to the browser flow.
+variable "user_session_limit" {
+  description = "Most concurrent sessions one user may hold in the realm (0 = no limit, nothing added to the flow)"
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.user_session_limit >= 0 && var.user_session_limit <= 50 && floor(var.user_session_limit) == var.user_session_limit
+    error_message = "user_session_limit must be a whole number from 0 to 50."
+  }
+}
+
+variable "user_session_limit_behavior" {
+  description = "What happens at the limit: terminate_oldest (the new sign-in wins) or deny (the new sign-in is refused)"
+  type        = string
+  default     = "terminate_oldest"
+
+  validation {
+    condition     = contains(["terminate_oldest", "deny"], var.user_session_limit_behavior)
+    error_message = "user_session_limit_behavior must be terminate_oldest or deny."
+  }
+}
+
 # Confidential "japan-trip-worker" client with manage-users (local E2E admin
 # fixtures). Default: true locally, false in production.
 variable "create_worker_client" {

@@ -1247,6 +1247,48 @@ personal data (IP and user id): keep the 30 days or lower it.
 - Roll back: remove the file entry and apply; Keycloak keeps already stored rows until they expire (or delete them
   in the console).
 
+### Brute-force escalation and session limits (KC-BF-01)
+
+| Variable | Default (= today) | Suggested for production |
+|---|---|---|
+| `brute_force_max_login_failures` | `10` in production | `10` (already enforced when sign-up is open) |
+| `brute_force_max_failure_wait_seconds` | `900` | `900` to `3600` |
+| `brute_force_failure_reset_seconds` | `43200` (12 h) | `43200` |
+| `brute_force_max_temporary_lockouts` | `0` | `0`, or `5` only if you accept the risk below |
+| `user_session_limit` | `0` (off, nothing added to the flow) | `5` (phone, laptop, tablet and a spare) |
+| `user_session_limit_behavior` | `terminate_oldest` | `terminate_oldest` |
+
+**Lockout risk of `brute_force_max_temporary_lockouts` above 0.** With `0` every lockout is temporary (60 s more per
+failure past the threshold, at most the maximum wait) and ends by itself. Above 0, Keycloak 26 makes the lockout
+permanent after that many temporary ones: the account stays locked until an admin unlocks it (console, Users, the
+account, Unlock; or enable the user). Anyone who knows an e-mail address can trigger it, and a passkey-only account
+has no self-service way back. The master realm has its own brute-force settings and is not touched. Never enable it
+without checking first that the console opens from a tailnet device with the owner account. Keep `0` in a local
+realm: the e2e suites fail sign-ins on purpose.
+
+**Session limit.** `user_session_limit = N` adds the `user-session-limits` authenticator as the last REQUIRED step of
+the `passkey-forms` subflow (`terraform/keycloak/session-limits.tf`, deliberately outside `flows.tf`). The username
+form and the credential step (passkey or password, including a passkey used on the username page) run first, so it
+limits every way in without touching the passkey branches; the SSO-cookie path creates no session and is not
+counted. With `terminate_oldest` the new sign-in wins and the oldest session of that user ends: the old device sees
+the app's "session ended" notice on its next token refresh. `deny` refuses the new sign-in with an error page;
+do not use it without a way to end sessions (console, Users, Sessions).
+
+- Dry-run with nothing set: no change from either feature.
+- Dry-run with the lockout variables: one in-place update of `keycloak_realm.japan_trip`, only inside
+  `security_defenses.brute_force_detection` (`max_temporary_lockouts`, `max_failure_wait_seconds`,
+  `failure_reset_time_seconds`). Anything else in that realm diff: stop.
+- Dry-run with `user_session_limit = 5`: exactly two additions, `keycloak_authentication_execution.user_session_limits[0]`
+  and `keycloak_authentication_execution_config.user_session_limits[0]` (config `userRealmLimit` 5, `userClientLimit`
+  0, `behavior` Terminate oldest session). No change to any existing flow resource.
+- UNVERIFIED (needs a real Keycloak 26.8.1): the config keys and the two `behavior` strings (taken from Keycloak's
+  `UserSessionLimitsAuthenticatorFactory`), that a passkey login on the username page still completes with the step
+  in place, and whether a sign-in during the seconds between the execution and its config is refused with 500.
+  Apply when nobody is signing in, then test a password sign-in and a passkey sign-in in a private window.
+- Roll back the limiter: remove the variable and apply (the two resources are destroyed; that is the only destroy
+  allowed in this plan, run with `ALLOW_DESTROY=1`). Roll back the lockouts: set `brute_force_max_temporary_lockouts`
+  back to 0; accounts already permanently locked stay locked until unlocked in the console.
+
 ## Rotating secrets
 
 All secrets live only in `.env`. After any change run `./scripts/deploy.sh --no-build`.
