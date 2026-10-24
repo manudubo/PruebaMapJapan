@@ -60,7 +60,8 @@ run "on_manages_only_the_passwordless_policy_and_the_browser_flow" {
       keycloak_realm.master["master"].web_authn_passwordless_policy[0].user_verification_requirement == "required",
       keycloak_realm.master["master"].web_authn_passwordless_policy[0].require_resident_key == "Yes",
       keycloak_realm.master["master"].web_authn_passwordless_policy[0].authenticator_attachment == null,
-      keycloak_realm.master["master"].web_authn_passwordless_policy[0].passwordless_passkeys_enabled == false,
+      keycloak_realm.master["master"].web_authn_passwordless_policy[0].passwordless_passkeys_enabled == true,
+      contains(keycloak_realm.master["master"].web_authn_passwordless_policy[0].signature_algorithms, "RS256"),
     ])
     error_message = "master policy: rpId = webauthn_rp_id, user verification required, discoverable, any authenticator, deletion protected"
   }

@@ -698,7 +698,7 @@ sed -n 1,200p state/terraform/keycloak/plan.txt
 ```
 
 The plan must show **only**: `keycloak_realm.master["master"]` *will be imported* and *updated in-place* with
-changes **only inside `web_authn_passwordless_policy`**, plus the new `master-*` flow objects and
+changes **only inside `web_authn_passwordless_policy`** (in practice the only line there is `relying_party_id` from null to your host; the first real plan, 2026-10-24, matched the live policy otherwise) and `terraform_deletion_protection` false to true (a Terraform-side flag, nothing is sent to Keycloak for it), plus the new `master-*` flow objects and
 `keycloak_authentication_bindings.master_browser_flow`. If it shows any other attribute of the master realm changing
 (or any destroy), stop and do not apply: send the plan. If the live passwordless policy differs from the values in
 `master-passkeys.tf` (see master console → Authentication → Policies → Passwordless Policy), copy the live values

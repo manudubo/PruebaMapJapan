@@ -17,10 +17,11 @@
 # Not ignored, on purpose: terraform_deletion_protection = true (the provider then refuses to delete the
 # realm; to stop managing master use `terraform state rm`, docs/SELF-HOSTING.md) and the passwordless
 # policy block. Every attribute of that block is spelled out below because none of them is computed: an
-# omitted one would be sent as empty. The values are Keycloak's own defaults plus rpId, the realm
-# passkey toggle stays off (the master flow below does not use passkey-first) and `authenticator_attachment`
-# is unset (platform and security keys both allowed; the owner may use a YubiKey). The first plan after
-# the import must show changes ONLY inside web_authn_passwordless_policy; if the live master policy was
+# omitted one would be sent as empty. The values mirror what the live master has today (read from the first
+# dry-run on the owner's server, 2026-10-24: ES256 and RS256, passkeys toggle on, `authenticator_attachment`
+# unset so platform and security keys are both allowed) and only rpId changes (null to the public host).
+# RS256 stays because some authenticators (Windows Hello) offer nothing else. The first plan after the
+# import must show changes ONLY inside web_authn_passwordless_policy; if the live master policy was
 # customised, mirror its values here before applying.
 resource "keycloak_realm" "master" {
   for_each = local.master_passkeys_enabled ? toset(["master"]) : toset([])
@@ -32,14 +33,14 @@ resource "keycloak_realm" "master" {
   web_authn_passwordless_policy {
     relying_party_entity_name         = "keycloak"
     relying_party_id                  = var.webauthn_rp_id
-    signature_algorithms              = ["ES256"]
+    signature_algorithms              = ["ES256", "RS256"]
     attestation_conveyance_preference = "not specified"
     require_resident_key              = var.webauthn_discoverable_credential ? null : "Yes"
     discoverable_credential           = var.webauthn_discoverable_credential ? "required" : null
     user_verification_requirement     = "required"
     avoid_same_authenticator_register = false
     create_timeout                    = 0
-    passwordless_passkeys_enabled     = false
+    passwordless_passkeys_enabled     = true
   }
 
   lifecycle {
