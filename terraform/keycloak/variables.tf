@@ -575,6 +575,41 @@ variable "store_admin_events" {
   default     = false
 }
 
+# KC-UP-01: declare avatar_url and preferences in the realm user profile (user-profile.tf has the
+# findings). "off" (default) changes nothing; "admin_edit" declares them view for admin and user, edit for the
+# admin only (no new field on the registration form or the account console); "user_edit" lets the user edit them
+# too (check the registration page first).
+variable "user_profile_extra_attributes" {
+  description = "Declare avatar_url and preferences in the user profile: off, admin_edit or user_edit"
+  type        = string
+  default     = "off"
+
+  validation {
+    condition     = contains(["off", "admin_edit", "user_edit"], var.user_profile_extra_attributes)
+    error_message = "user_profile_extra_attributes must be off, admin_edit or user_edit."
+  }
+}
+
+variable "user_profile_declare_locale" {
+  description = "Also declare the locale attribute explicitly (view/edit user and admin, values en and es)"
+  type        = bool
+  default     = false
+}
+
+# KC-UP-01: null = unmanaged attributes disabled (Keycloak's default and the realm's value today). Keep it:
+# ENABLED lets any signed-in user write arbitrary attributes through the Account API, and the profile mappers
+# turn attributes into claims. ADMIN_EDIT / ADMIN_VIEW exist for completeness.
+variable "unmanaged_attribute_policy" {
+  description = "Keycloak unmanaged attribute policy: null (disabled), ADMIN_VIEW, ADMIN_EDIT or ENABLED"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.unmanaged_attribute_policy == null ? true : contains(["ENABLED", "ADMIN_EDIT", "ADMIN_VIEW"], var.unmanaged_attribute_policy)
+    error_message = "unmanaged_attribute_policy must be null (disabled), ENABLED, ADMIN_EDIT or ADMIN_VIEW."
+  }
+}
+
 # OWNER-ADMIN-01: the owner's Keycloak console account (realm master, role admin; see main.tf).
 # Both or neither. Never commit them: the self-host kit passes the password only through
 # TF_VAR_owner_admin_password; for local use keep them in local.tfvars (gitignored).

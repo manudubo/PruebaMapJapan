@@ -412,11 +412,37 @@ resource "keycloak_realm_user_profile" "japan_trip" {
     validator { name = "person-name-prohibited-characters" }
   }
 
+  # KC-UP-01: avatar_url and preferences (read by the profile-scope mappers in mappers.tf) and, on request,
+  # locale. Off by default (user_profile_extra_attributes = "off"): see user-profile.tf for the list, the
+  # permissions and why the default stays off.
+  dynamic "attribute" {
+    for_each = { for a in local.extra_profile_attributes : a.name => a }
+    content {
+      name         = attribute.value.name
+      display_name = attribute.value.display_name
+      permissions {
+        view = attribute.value.view
+        edit = attribute.value.edit
+      }
+      dynamic "validator" {
+        for_each = attribute.value.validators
+        content {
+          name   = validator.value.name
+          config = validator.value.config
+        }
+      }
+    }
+  }
+
   group {
     name                = "user-metadata"
     display_header      = "User metadata"
     display_description = "Attributes, which refer to user metadata"
   }
+
+  # KC-UP-01: null = Keycloak's default (unmanaged attributes disabled), which is what the realm has
+  # today. Rationale in user-profile.tf and docs/SELF-HOSTING.md "User profile".
+  unmanaged_attribute_policy = var.unmanaged_attribute_policy
 }
 
 # REG-06: least-privilege client for the backend's e-mail recovery ("password

@@ -1289,6 +1289,43 @@ do not use it without a way to end sessions (console, Users, Sessions).
   allowed in this plan, run with `ALLOW_DESTROY=1`). Roll back the lockouts: set `brute_force_max_temporary_lockouts`
   back to 0; accounts already permanently locked stay locked until unlocked in the console.
 
+### User profile: the `avatar_url` and `preferences` claims (KC-UP-01)
+
+**Finding (static read, not run against the real realm).** The profile mappers copy the user attributes
+`avatar_url` and `preferences` into the id token and userinfo, but the realm's user profile declared only
+`username`, `email`, `firstName` and `lastName` and unmanaged attributes are off, so Keycloak never stores or
+returns those two attributes: both claims come out empty. Nothing is hurt today: the app keeps avatar and
+preferences in its own database (`GET`/`PATCH /api/users/me`), the SPA reads only `sub`, `email`, `name` and
+`preferred_username` from the token, and the backend's `extractUserInfo` (the only reader of the two claims, from the
+access token, where they never appear: SEC-25) has no caller outside tests. Nothing in the repo writes the
+attributes. UNVERIFIED on the live realm: decode an id token from the console's "Evaluate" tab to confirm the claims
+are absent.
+
+| Variable | Default (= today) | Effect |
+|---|---|---|
+| `user_profile_extra_attributes` | `off` | `admin_edit`: declares `avatar_url` and `preferences`, the user may view, only the admin edits (no new field on the registration form or the account console). `user_edit`: the user may also edit them |
+| `user_profile_declare_locale` | `false` | also declares `locale` (view and edit for user and admin, values `en` and `es`) |
+| `unmanaged_attribute_policy` | `null` (disabled) | stays disabled on purpose: `ENABLED` would let any signed-in user write arbitrary attributes through the Account API, and the two mappers turn attributes into claims |
+
+Display names are `jpProfile*` message keys with English and Spanish texts in `keycloak_realm_localization`
+(`user-profile.tf`); validators: 2048-character length, `https` URI for `avatar_url`, `en`/`es` for `locale`. The
+default stays `off` because a user-editable declared attribute is rendered by Keycloak's registration page and
+the account console, and the registration form is meant to ask only for the e-mail address.
+
+- Dry-run with nothing set: no change.
+- Dry-run with `admin_edit`: one in-place update of `keycloak_realm_user_profile.japan_trip` (two `attribute` blocks
+  added after `lastName`; `group` and the four existing attributes unchanged) and two creations,
+  `keycloak_realm_localization.user_profile_labels["en"]` and `["es"]`. With `declare_locale` one more attribute and
+  one more text per locale.
+- After applying, check in a private window: the registration page still shows only what it showed (e-mail and the
+  two optional names); the account console's personal info page; a Spanish sign-in page (`?kc_locale=es`).
+  UNVERIFIED: whether Keycloak 26.8.1 hides the new attributes on registration when the user can edit them
+  (`user_edit`), whether an explicit `locale` replaces the built-in one and shows on registration, and whether the
+  account console v3 resolves the realm-localized labels. If registration shows an unwanted field, go back to
+  `off`: the in-place update is reversible and no data is lost.
+- Roll back: set the variables back and apply; the localization texts are deleted and the profile returns to four
+  attributes. Attribute values an admin already stored stay on the users (undeclared, invisible).
+
 ## Rotating secrets
 
 All secrets live only in `.env`. After any change run `./scripts/deploy.sh --no-build`.
