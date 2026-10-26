@@ -1,0 +1,1 @@
+docs/audits/2026-10-26-AUDITORIA-GEMINI.md

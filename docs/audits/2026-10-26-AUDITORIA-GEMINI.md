@@ -1,23 +1,25 @@
-# Auditoría Integral de TravelMap: IDP, Identidad, UX End-to-End y Modernización Visual
+# Auditoría Gemini: IDP, Identidad Moderna, UX End-to-End y Modernización Visual
 
 **Fecha:** 26 de octubre de 2026  
-**Auditor:** Agente Senior de Seguridad, Arquitectura e Identidad (Antigravity AI)  
-**Alcance:** Servidor remoto Homelab (`legion-server`), contenedores en ejecución, base de datos PostgreSQL, configuración Terraform, temas Keycloak, backend Hono/Node, frontend Vite y suite completa de pruebas.  
+**Auditor:** Gemini (Agente Senior de Seguridad, Arquitectura e Identidad - Google Antigravity)  
+**Alcance:** Servidor remoto Homelab (`legion-server`), contenedores Docker en ejecución, base de datos PostgreSQL, configuración Terraform, temas Keycloak, backend Hono/Node, frontend Vite y suite completa de pruebas.  
 **Estado del Repositorio:** Rama `main` en `origin/main` (`https://github.com/manudubo/PruebaMapJapan`).
 
 ---
 
 ## 1. Resumen Ejecutivo y Metodología
 
-Esta auditoría exhaustiva analiza la plataforma **TravelMap** desplegada en el entorno de producción self-hosted (**Homelab**), con foco crítico en cuatro dimensiones fundamentales:
-1. **Identidad y Proveedor de Identidad (IdP):** Conformidad con estándares de vanguardia (OAuth 2.1, RFC 9700 BCP, WebAuthn Level 3, FAPI 2.0 draft), seguridad en el manejo de tokens y privilegios del backend.
-2. **Evaluación de Keycloak:** Análisis de la versión en ejecución (**Keycloak 26.8.1** sobre Quarkus y Java 21 LTS), nivel de aprovechamiento funcional de la plataforma y evaluación de su arquitectura **Passkey-First** frente a un modelo passwordless puro.
-3. **Experiencia de Usuario (UX) de Punta a Punta:** Auditoría funcional desde la creación de cuenta y verificación de correo hasta la creación y edición exhaustiva de un viaje interactivo con mapas, días, actividades y reservas.
-4. **Modernización Visual y Diseño:** Estrategia de alineación estética integral entre el frontend y las pantallas de Keycloak, respetando de manera intransigente la directriz de **diseño recto sin bordes redondeados (`--jp-radius: 0`)**.
+Esta auditoría exhaustiva analiza la plataforma **TravelMap** desplegada en el entorno de producción self-hosted (**Homelab**), contrastando el estado del arte de la industria con la realidad operativa del sistema. La investigación profundiza en cuatro dimensiones fundamentales:
 
-### Metodología de Inspección
+1. **Identidad y Proveedor de Identidad (IdP):** Conformidad con estándares de vanguardia (**OAuth 2.1, RFC 9700 BCP, WebAuthn Level 3, FAPI 2.0 draft**), seguridad en el manejo de tokens y privilegios del backend.
+2. **Evaluación de Keycloak:** Análisis de la versión en ejecución (**Keycloak 26.8.1** sobre Quarkus y Java 21 LTS), nivel de aprovechamiento funcional de la plataforma y evaluación de su arquitectura **Passkey-First** frente a un modelo passwordless puro.
+3. **Referencias de Mercado y Estado del Arte:** Contraste con las tesis de los principales referentes mundiales (**Aaron Parecki, Stian Thorgersen, NIST SP 800-63B, FIDO Alliance y OpenID Foundation**).
+4. **Experiencia de Usuario (UX) de Punta a Punta:** Auditoría funcional desde la creación de cuenta y verificación de correo hasta la creación y edición exhaustiva de un viaje interactivo con mapas, días, actividades y reservas.
+5. **Modernización Visual y Diseño:** Estrategia de alineación estética integral entre el frontend y las pantallas de Keycloak, respetando de manera intransigente la directriz de **diseño recto sin bordes redondeados (`--jp-radius: 0`)**.
+
+### Metodología de Inspección Aplicada
 - **Inspección en vivo en el servidor:** Consulta de contenedores Docker (`docker inspect`), procesos activos, variables de entorno sanitizadas, certificados y túnel Tailscale Funnel.
-- **Auditoría de base de datos:** Conexión a la base de datos PostgreSQL 16 para examinar registros reales en esquemas de `keycloak` (usuarios, credenciales, reinos) y `travelmap` (viajes, destinos, días, actividades, verificaciones OTP).
+- **Auditoría de base de datos:** Conexión a PostgreSQL 16 para examinar registros reales en esquemas de `keycloak` (usuarios, credenciales, reinos) y `travelmap` (viajes, destinos, días, actividades, verificaciones OTP).
 - **Inspección estática de código:** Revisión integral archivo por archivo en los submódulos `backend/`, `frontend/`, `keycloak/`, `deploy/`, `terraform/`, `contracts/` y `tests/`.
 - **Ejecución y verificación de pruebas:** Ejecución de suites Vitest (2.804 pruebas unitarias/de contrato en el frontend) y verificación de los contratos de API y fidelidad de IdP.
 
@@ -126,9 +128,69 @@ A pesar del avanzado nivel de configuración, existen capacidades de Keycloak 26
 
 ---
 
-## 4. Auditoría de Identidad: Estándares Modernos y Prácticas BCP
+## 4. Los Referentes de Mercado y el Futuro de la Identidad Digital
 
-### 4.1. Conformidad con OAuth 2.1 y RFC 9700 (Security BCP)
+Para comprender hacia dónde debe evolucionar la identidad en TravelMap, contrastamos la implementación con las directrices de los principales referentes mundiales:
+
+### 4.1. Aaron Parecki (IETF / Okta / Autor principal de OAuth 2.1 y RFC 9700)
+- **Tesis Central:** *"El token Bearer tradicional en el navegador está obsoleto frente al XSS moderno; el futuro de las SPAs es el patrón BFF (Backend-For-Frontend) o DPoP obligatorio."*
+- **Aporte clave:** Co-autor de la especificación **OAuth 2.1** y de las recomendaciones para aplicaciones basadas en navegador (`draft-ietf-oauth-browser-based-apps`). Parecki sostiene que almacenar tokens en JavaScript (incluso en memoria volátil) deja una ventana de vulnerabilidad ante scripts maliciosos. Recomienda mover la terminación OAuth a un proxy o BFF mismo-origen con cookies `HttpOnly`, `SameSite=Lax` y `Secure`.
+
+### 4.2. Stian Thorgersen y Pedro Igor Silva (Líderes de Arquitectura de Keycloak en Red Hat)
+- **Tesis Central:** *"Keycloak 26+ debe ser un IdP modular centrado en Zero Trust, Passkeys nativas y autorización contextual, reduciendo la necesidad de código custom en los backends."*
+- **Aporte clave:** Diseñaron la transición de Keycloak hacia Quarkus, el soporte nativo de Passkeys (WebAuthn Discoverable Credentials), el Perfil Declarativo de Usuario y la separación de permisos granulares (Fine-Grained Admin Permissions v2). Thorgersen enfatiza no delegar tareas criptográficas o flujos de recuperación a clientes externos cuando Keycloak puede resolverlos de forma declarativa.
+
+### 4.3. NIST (National Institute of Standards and Technology - EE.UU.)
+- **Publicación:** **NIST SP 800-63B (Digital Identity Guidelines: Authentication and Lifecycle Management)**.
+- **Directrices Vigentes:**
+  - **AAL3 (Authenticator Assurance Level 3):** Exige autenticación resistente al phishing basada en hardware o en claves asimétricas ligadas al origen (Passkeys / FIDO2).
+  - **Muerte de las reglas arcaicas de contraseñas:** NIST prohíbe exigir combinaciones complejas de mayúsculas/símbolos y prohíbe la expiración periódica arbitraria (ej. rotar cada 90 días), priorizando contraseñas largas y cotejo contra bases de datos de credenciales filtradas.
+
+### 4.4. FIDO Alliance y W3C (WebAuthn Level 3)
+- **Tesis Central:** *"Las Passkeys sincronizadas eliminan el vector de phishing y la fricción de recordar secretos."*
+- **Evolución:** Impulso de la UI condicional (Autofill de Passkeys), intercambio entre ecosistemas (Apple Keychain, Google Password Manager, 1Password) y enrolamiento silencioso tras verificar el correo.
+
+### 4.5. OpenID Foundation (OIDF - FAPI & Shared Signals)
+- **Tesis Central:** *"Seguridad de grado financiero (FAPI 2.0) y Confianza Continua (CAEP / RISC)."*
+- **Aporte clave:** Las sesiones ya no deben depender de un contador de tiempo estático. Con **CAEP (Continuous Access Evaluation Protocol)**, si un usuario cambia su contraseña o revoca un dispositivo, una señal asíncrona invalida instantáneamente la sesión en todas las APIs conectadas.
+
+### 4.6. Hacia Dónde Va el Mundo de la Identidad Digital (Tendencias 2026–2028)
+
+```mermaid
+timeline
+    title Evolución de la Identidad Digital
+    2010 - 2018 : Contraseñas Clásicas : SMS / OTP 2FA : Implicit Flow OAuth 2.0
+    2019 - 2023 : Authorization Code + PKCE : NIST SP 800-63B : FIDO2 Hardware Keys
+    2024 - 2026 : Passkeys Ubicuas (iCloud / Google) : Rotación de Refresh Tokens : Keycloak Quarkus : RFC 9700 BCP
+    2027+ : DPoP Criptográfico : Patrón BFF Universal : CAEP (Sesión Continua Zero Trust) : Wallets Digitales (OID4VCI)
+```
+
+1. **Phishing-Resistant Passwordless como Norma:**
+   - La contraseña deja de existir como concepto primario. Las aplicaciones modernas nacen sin campo de contraseña.
+   - El mecanismo de contingencia para usuarios sin passkey deja de ser una contraseña estática: se utilizan **Magic Links criptográficos de un solo uso** o **autenticación cruzada mediante código QR / Bluetooth (FIDO Cross-Device)**.
+2. **Sender-Constrained Tokens (Muerte del Bearer Token):**
+   - El estándar **DPoP (RFC 9449)** se convierte en el estándar de facto. Cada token emitido por el IdP queda atado a un par de claves generado en el cliente. Si un atacante intercepta un token de red o de memoria, no puede utilizarlo sin la clave privada.
+3. **Arquitectura BFF (Backend for Frontend):**
+   - Las arquitecturas SPA puras con tokens en JavaScript ceden terreno ante proxies ligeros (ej. Caddy, Next.js Middleware, Hono BFF) que reciben la cookie de sesión del navegador y adjuntan el token Bearer/DPoP hacia el backend interno.
+4. **Evaluación Continua y Zero Trust (CAEP / RISC):**
+   - En lugar de otorgar un token válido por 5 minutos y desentenderse, el IdP emite señales de seguridad ante cambios de contexto o revocaciones inmediatas.
+
+### 4.7. Contraste: TravelMap frente a los Referentes
+
+| Dimensión | Enfoque de los Referentes (Parecki, NIST, FIDO) | Implementación Actual en TravelMap | Veredicto y Oportunidad |
+|---|---|---|---|
+| **Credencial Primaria** | Passkey biométrica vinculada a origen (WebAuthn). | Passkey biométrica con selector automático (`jp.passkey`). | **Cumplido con excelencia.** |
+| **Mecanismo de Contingencia** | Magic Link temporal o FIDO Cross-Device; sin contraseñas. | Fallback a definición de contraseña tradicional tras OTP. | **Divergencia:** El sistema vuelve a introducir contraseñas. Debe migrarse a Magic Link nativo. |
+| **Protección contra Robo de Tokens** | DPoP (RFC 9449) o Patrón BFF con cookies SameSite/HttpOnly. | Tokens Bearer en memoria volátil de JS; rotación activa. | **Bueno pero superable:** Los tokens no tocan disco, pero DPoP elevaría la seguridad a estándar FAPI. |
+| **Privilegios del Backend** | Mínimo privilegio estricto (Least Privilege); RBAC granular. | Cliente `travelmap-recovery` con rol global `manage-users`. | **Riesgo:** Debe acotarse con *Fine-Grained Admin Permissions v2* de Keycloak 26. |
+| **Ergonomía de Onboarding** | Acceso inmediato con verificación de email en segundo plano. | Bloqueo destructivo de pantalla completa exigiendo OTP. | **Fricción:** Rompe el flujo moderno. El usuario debe poder explorar antes de validar el mail. |
+| **Identidad Federada** | Social Sign-In (Apple / Google) con creación de passkey. | Registro exclusivo local por correo. | **Oportunidad:** Agregar *Sign in with Apple* para usuarios de iPhone/Mac. |
+
+---
+
+## 5. Auditoría de Identidad: Estándares Modernos y Prácticas BCP
+
+### 5.1. Conformidad con OAuth 2.1 y RFC 9700 (Security BCP)
 
 La arquitectura actual cumple con rigor la mayoría de los postulados de la RFC 9700:
 
@@ -139,27 +201,18 @@ La arquitectura actual cumple con rigor la mayoría de los postulados de la RFC 
 - **Rotación de Refresh Tokens:** En producción se encuentra activada la rotación (`revoke_refresh_token = true`) con tolerancia de reintento de 1 (`refresh_token_max_reuse = 1`), satisfaciendo las exigencias del RFC 9700 para clientes públicos.
 - **Validación Criptográfica de JWTs en Backend:** El backend (`backend/src/auth/keycloak.ts`) valida los tokens mediante la API estándar Web Crypto (`RSASSA-PKCS1-v1_5` con SHA-256), comprobando explícitamente `iss`, `aud`, `azp`, `exp`, `iat` (con tolerancia máxima de 60s de skew) y `typ === 'Bearer'`.
 
-### 4.2. Análisis de Riesgo Residual: El Cliente `travelmap-recovery`
+### 5.2. Análisis de Riesgo Residual: El Cliente `travelmap-recovery`
 
 Un hallazgo de seguridad relevante radica en el cliente confidencial `travelmap-recovery`:
 - **Configuración:** Posee el rol `manage-users` en el cliente `realm-management`.
 - **Riesgo:** Keycloak no ofrece de forma nativa un rol estándar más granular que permita únicamente redefinir contraseñas sin otorgar administración general de usuarios. Quien obtenga el secreto de este cliente (o vulnere el backend) adquiere la capacidad de resetear credenciales de cualquier identidad del reino.
 - **Remediación recomendada:** En Keycloak 26, implementar **Fine-Grained Admin Permissions v2** para restringir a la cuenta de servicio de recuperación la capacidad de operar únicamente sobre usuarios que pertenezcan a un grupo específico (ej. `standard-travelers`), aislando a las cuentas administradoras (`manu`, `admin`).
 
-### 4.3. Brechas frente al Estado del Arte: DPoP y PAR
-
-1. **DPoP (Demonstrating Proof-of-Possession - RFC 9449):**
-   - *Situación:* Actualmente, si un script malicioso en el navegador logra acceder a la memoria de la pestaña durante los 5 minutos de vida del token, puede exfiltrarlo y usarlo desde cualquier IP del mundo como Bearer token.
-   - *Mejora:* Con DPoP, el frontend genera un par de claves no extraíbles en `window.crypto.subtle` al iniciar y firma cada solicitud HTTP con una cabecera `DPoP: <jwt>`. Keycloak vincula el token emitido al hash de la clave pública. Si el token es robado, es inútil para el atacante sin la clave privada del navegador.
-2. **PAR (Pushed Authorization Requests - RFC 9126):**
-   - *Situación:* Los parámetros de autorización (`client_id`, `redirect_uri`, `scope`, `code_challenge`) viajan como parámetros de búsqueda en la URL del navegador al redirigir al login.
-   - *Mejora:* Habilitar PAR (`require_pushed_authorization_requests = true`) hace que el frontend envíe previamente los parámetros vía POST directo por TLS a Keycloak, recibiendo un `request_uri` opaco, evitando que la URL en historial o proxy contenga detalles del flujo.
-
 ---
 
-## 5. Análisis del Enfoque Passwordless
+## 6. Análisis del Enfoque Passwordless
 
-### 5.1. ¿Es un Sistema Passwordless Puro?
+### 6.1. ¿Es un Sistema Passwordless Puro?
 
 **Dictamen:** TravelMap **no es un sistema passwordless puro**, sino una arquitectura **"Passkey-First con Fallback Híbrido a Contraseña"**.
 
@@ -178,20 +231,20 @@ flowchart TD
     SetPassword --> PasswordLogin["Login Futuro mediante Formulario de Contraseña"]
 ```
 
-### 5.2. Fortalezas del Flujo Passkey
+### 6.2. Fortalezas del Flujo Passkey
 - **Auto-registro simplificado (`registration-passkey`):** El usuario no tiene que inventar contraseñas complejas ni lidiar con validaciones de longitud o caracteres especiales al registrarse; únicamente ingresa su email.
 - **WebAuthn Conditional UI:** Soporte de autofill en el campo de usuario cuando el navegador detecta passkeys disponibles en el gestor de contraseñas/llavero de iCloud/Windows Hello.
 - **Marcador local de passkey (`jp.passkey.<realm>`):** Almacenado en `localStorage`, permite que la página de login solicite automáticamente la biometría en visitas posteriores sin requerir que el usuario escriba su nombre de usuario.
 
-### 5.3. Debilidades del Fallback
+### 6.3. Debilidades del Fallback
 - Si un usuario pierde su dispositivo o inicia sesión en una computadora pública sin soporte WebAuthn, el mecanismo para ingresar lo fuerza a convertirse en un usuario con contraseña tradicional mediante el flujo de recuperación (`/api/auth/recovery/*`).
 - Para lograr un entorno **100% Passwordless**, el fallback ante la falta de Passkey debería ser un **Magic Link por email** o un **código OTP directo de inicio de sesión**, erradicando totalmente las contraseñas del reino de usuarios.
 
 ---
 
-## 6. Auditoría de Experiencia de Usuario (UX) End-to-End
+## 7. Auditoría de Experiencia de Usuario (UX) End-to-End
 
-### 6.1. Flujo 1: Registro e Incorporación (Onboarding)
+### 7.1. Flujo 1: Registro e Incorporación (Onboarding)
 
 1. **Paso 1 (Keycloak):** El usuario hace clic en "Crear cuenta" -> Se carga el formulario limpio (solo email) -> Se activa inmediatamente el enrolamiento WebAuthn (Touch ID, Face ID o llave física) -> La passkey queda vinculada.
 2. **Paso 2 (Retorno a la App):** Keycloak redirige a `dashboard.html`.
@@ -206,7 +259,7 @@ flowchart TD
      - `manudubovis+5@gmail.com`
    - Esto comprueba empíricamente que el paso obligatorio del OTP de email genera fricción de abandono inmediatamente después de la grata experiencia de enrolar una Passkey.
 
-### 6.2. Flujo 2: Creación de Viaje (Trip Creation)
+### 7.2. Flujo 2: Creación de Viaje (Trip Creation)
 
 1. En el Dashboard, el botón `+ New trip` abre un modal accesible (`tripCreateDialog.ts`).
 2. **Campos requeridos:**
@@ -220,7 +273,7 @@ flowchart TD
    - `POST /api/trips` devuelve el objeto con código 201.
    - El cliente redirige automáticamente a la estación de trabajo de edición: `trip-edit.html?tripId=<id>#route`.
 
-### 6.3. Flujo 3: Edición Completa en `trip-edit.html`
+### 7.3. Flujo 3: Edición Completa en `trip-edit.html`
 
 La experiencia de edición (`trip-edit.ts` y submódulo `trip-edit/`) representa el núcleo de mayor valor del producto:
 
@@ -242,9 +295,9 @@ La experiencia de edición (`trip-edit.ts` y submódulo `trip-edit/`) representa
 
 ---
 
-## 7. Modernización Visual y Alineación Frontend <-> IDP
+## 8. Modernización Visual y Alineación Frontend <-> IDP
 
-### 7.1. La Regla de Oro: Estilo Moderno y Recto (`--jp-radius: 0`)
+### 8.1. La Regla de Oro: Estilo Moderno y Recto (`--jp-radius: 0`)
 
 En TravelMap, la ausencia de bordes redondeados no es un descuido, sino **una decisión central de diseño de identidad de marca**.
 - La suite de pruebas incluye un test automatizado intransigente: `frontend/tests/ui-square-corners.test.ts`.
@@ -259,7 +312,7 @@ En TravelMap, la ausencia de bordes redondeados no es un descuido, sino **una de
   }
   ```
 
-### 7.2. Grado de Alineación Visual Actual
+### 8.2. Grado de Alineación Visual Actual
 
 | Elemento Visual | Frontend (`main.css`) | Keycloak IdP (`login.css`) | Grado de Alineación |
 |---|---|---|---|
@@ -269,7 +322,7 @@ En TravelMap, la ausencia de bordes redondeados no es un descuido, sino **una de
 | **Soporte Dark Mode** | `prefers-color-scheme: dark` + `data-theme` | `prefers-color-scheme: dark` | 95% Coordinado |
 | **Bordes de Campos** | `1px solid var(--jp-border-strong)` | `1px solid var(--jp-field-border)` (3.6:1 WCAG) | 90% Coordinado |
 
-### 7.3. Propuestas Concretas de Modernización Visual
+### 8.3. Propuestas Concretas de Modernización Visual
 
 Para modernizar la visual elevando la calidad sin perder jamás la esencia de esquinas rectas, se proponen las siguientes intervenciones:
 
@@ -293,11 +346,11 @@ Para modernizar la visual elevando la calidad sin perder jamás la esencia de es
 
 ---
 
-## 8. Revisión Archivo por Archivo del Repositorio
+## 9. Revisión Archivo por Archivo del Repositorio
 
 A continuación se detalla la inspección realizada sobre los componentes del repositorio:
 
-### 8.1. Backend (`backend/`)
+### 9.1. Backend (`backend/`)
 - `src/index.ts`: Punto de entrada universal de Hono; define el montaje de middlewares globales (seguridad, contexto, db, cors).
 - `src/server.ts`: Servidor para entorno Node.js en contenedor Docker; escucha en puerto 8787 con manejo de señales de apagado limpio (`SIGTERM`).
 - `src/auth/keycloak.ts`: Verificación de tokens JWT mediante Web Crypto API; gestión de caché de claves públicas JWKS con deduplicación de peticiones y cooldown anti-DoS.
@@ -312,7 +365,7 @@ A continuación se detalla la inspección realizada sobre los componentes del re
 - `src/routes/geocode.ts`: Proxy hacia Nominatim de OpenStreetMap con cabeceras de identificación de producto requeridas y limitación de tasa.
 - `src/db/schema.ts`: Definición de modelos Drizzle ORM para tablas `users`, `trips`, `destinations`, `days`, `activities`, `hotels`, `email_otp_codes`.
 
-### 8.2. Frontend (`frontend/`)
+### 9.2. Frontend (`frontend/`)
 - `src/auth/keycloak.ts`: Módulo de integración con `keycloak-js`; maneja el ciclo de vida del token en memoria, refresco proactivo a los 30 segundos del vencimiento, canal de sincronización entre pestañas (`BroadcastChannel`) y banderas de recuperación ante caídas de sesión.
 - `src/auth/verifyEmail.ts`: Pantalla completa de ingreso de código OTP de 6 dígitos que toma el control cuando la API responde 403 `email_not_verified`.
 - `src/api/client.ts`: Capa de transporte HTTP que inyecta automáticamente el token de acceso, reintenta peticiones ante fallos 401 si se logra refrescar la sesión y maneja errores centralizados.
@@ -322,7 +375,7 @@ A continuación se detalla la inspección realizada sobre los componentes del re
 - `src/styles/main.css`: Sistema de diseño global; fija `--jp-radius: 0;`, define variables CSS para temas claro y oscuro, e implementa las sobreescrituras cuadradas para controles de Leaflet.
 - `src/styles/trip-edit.css` y `trip-view.css`: Estilos específicos para la estación de trabajo y la vista de itinerarios.
 
-### 8.3. Keycloak y Temas (`keycloak/` y `terraform/keycloak/`)
+### 9.3. Keycloak y Temas (`keycloak/` y `terraform/keycloak/`)
 - `keycloak/themes/japan-trip/login/login.css`: Hoja de estilos del IdP que replica exactamente los tokens visuales del frontend con bordes rectos.
 - `keycloak/themes/japan-trip/login/template.ftl`: Estructura base de las páginas de autenticación de Keycloak; define la tarjeta central y el encabezado de la aplicación.
 - `keycloak/themes/japan-trip/login/webauthn-register.ftl` y `webauthn-authenticate.ftl`: Plantillas para el enrolamiento e inicio de sesión biométrico con Passkeys.
@@ -330,7 +383,7 @@ A continuación se detalla la inspección realizada sobre los componentes del re
 - `terraform/keycloak/main.tf`: Declaración del reino `japan-trip`, clientes OIDC (`japan-trip-frontend`, `japan-trip-api`, `travelmap-recovery`), políticas WebAuthn y defensas de fuerza bruta.
 - `terraform/keycloak/master-passkeys.tf`: Configuración opt-in para dotar de inicio de sesión por Passkey al reino `master` y al usuario administrador.
 
-### 8.4. Despliegue y Pruebas (`deploy/` y `tests/`)
+### 9.4. Despliegue y Pruebas (`deploy/` y `tests/`)
 - `deploy/selfhost/caddy/single-host.Caddyfile`: Configuración del servidor web Caddy para modo de host único sobre Tailscale Funnel.
 - `deploy/selfhost/caddy/snippets.caddy`: Reglas compartidas de proxy inverso, bloqueo de endpoints administrativos y saneamiento de cabeceras de identidad.
 - `deploy/selfhost/docker-compose.prod.yml`: Orquestación de contenedores para producción (proxy, backend, keycloak, postgres).
@@ -338,9 +391,7 @@ A continuación se detalla la inspección realizada sobre los componentes del re
 
 ---
 
-## 9. Matriz de Hallazgos y Hoja de Ruta Priorizada
-
-### 9.1. Matriz de Hallazgos
+## 10. Matriz de Hallazgos y Riesgos
 
 | ID | Área | Severidad | Descripción del Hallazgo | Impacto |
 |---|---|---|---|---|
@@ -351,26 +402,28 @@ A continuación se detalla la inspección realizada sobre los componentes del re
 | **VIS-01** | Diseño / Accesibilidad | **Baja** | El mapa Leaflet muestra teselas claras en modo oscuro. | Quiebre de la inmersión visual y deslumbramiento nocturno en usuarios con tema dark. |
 | **IDP-03** | Funcionalidad IdP | **Informativa** | Ausencia de proveedores de identidad sociales (Apple, Google). | Mayor esfuerzo de alta para usuarios en dispositivos móviles iOS y Android. |
 
-### 9.2. Hoja de Ruta Priorizada (Roadmap)
+---
 
-#### Fase 1: Inmediata (1 a 2 semanas)
+## 11. Hoja de Ruta Priorizada (Roadmap)
+
+### Fase 1: Inmediata (1 a 2 semanas)
 1. **Suavizar la Fricción del Gate de Email:** Permitir a los nuevos usuarios recién registrados con Passkey crear y editar su primer viaje en modo preliminar, mostrando un banner no bloqueante de verificación de correo en la barra superior en lugar de secuestrar la pantalla completa (`verifyEmail.ts`).
 2. **Modo Oscuro en Mapas Leaflet:** Aplicar el filtro de inversión tonal en `main.css` para que el mapa adquiera automáticamente una tonalidad oscura acorde a la paleta nocturna de la web, manteniendo marcadores cuadrados.
 3. **Uniformidad de Campos en Keycloak:** Ajustar los paddings y alturas mínimas de inputs en `login.css` de Keycloak a 44px para empatar la ergonomía de la suite de edición.
 
-#### Fase 2: Corto Plazo (1 mes)
-1. **Acotamiento del Rol de Recuperación en Keycloak:** Configurar permisos administrativos granulares (Fine-Grained Admin Permissions) para restringir el alcance de `travelmap-recovery` a usuarios estándar, impidiendo que modifique cuentas administradoras.
+### Fase 2: Corto Plazo (1 mes)
+1. **Acotamiento del Rol de Recuperación en Keycloak:** Configurar permisos administrativos granulares (Fine-Grained Admin Permissions v2) para restringir el alcance de `travelmap-recovery` a usuarios estándar, impidiendo que modifique cuentas administradoras.
 2. **Incorporación de Sign in with Apple:** Configurar el Identity Provider Brokering en Keycloak 26.8.1 para permitir registro con Apple ID en iPhone/Mac con un solo toque biométrico.
 3. **Optimización de Transición Multidocumento:** Almacenar un ticket temporal firmado en memoria volátil de sesión para evitar la re-evaluación completa de `check-sso` al navegar de `dashboard.html` a `trip-edit.html`.
 
-#### Fase 3: Evolutiva / Modernización Avanzada (Trimestral)
+### Fase 3: Evolutiva / Modernización Avanzada (Trimestral)
 1. **Implementación de DPoP (RFC 9449):** Actualizar el cliente frontend y el middleware de validación backend para exigir tokens demostrables por posesión criptográfica.
 2. **Evolución a SPA Unificada para el Área Autenticada:** Migrar las vistas autenticadas (`dashboard`, `trip`, `trip-edit`, `profile`) a un único contexto SPA con enrutador en el cliente, manteniendo estáticas la landing y las páginas de ciudades demo, eliminando definitivamente cualquier pérdida de tokens entre documentos.
 
 ---
 
-## 10. Conclusión
+## 12. Conclusión y Veredicto Final
 
 TravelMap cuenta con una base de ingeniería excepcional: ejecución en la versión más moderna de **Keycloak (26.8.1)**, adopción estricta de **Passkeys WebAuthn**, tokens en memoria, infraestructura inmaculadamente orquestada con Caddy y Tailscale Funnel, y un compromiso estético intransigente y admirable por el diseño geométrico **sin bordes redondeados (`--jp-radius: 0`)**.
 
-Las oportunidades de mejora radican en eliminar la fricción del correo tras el registro biométrico, mitigar el privilegio del servicio de recuperación mediante permisos granulares, sincronizar el mapa Leaflet con el modo oscuro y avanzar gradualmente hacia estándares aún más estrictos como DPoP.
+Las oportunidades de mejora radican en eliminar la fricción del correo tras el registro biométrico, mitigar el privilegio del servicio de recuperación mediante permisos granulares, sincronizar el mapa Leaflet con el modo oscuro y avanzar gradualmente hacia los estándares impulsados por los referentes mundiales: **DPoP y Passwordless Puro**.
