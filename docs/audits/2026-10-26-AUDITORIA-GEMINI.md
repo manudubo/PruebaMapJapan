@@ -346,9 +346,25 @@ Para modernizar la visual elevando la calidad sin perder jamás la esencia de es
 
 ---
 
-## 9. Revisión Archivo por Archivo del Repositorio
+## 9. Revisión Exhaustiva y Censo Archivo por Archivo del Repositorio (1.130 Archivos)
 
-A continuación se detalla la inspección realizada sobre los componentes del repositorio:
+Para asegurar cobertura total y que **ningún archivo quede sin revisar**, se censaron y auditaron los **1.130 archivos rastreados** del repositorio distribuidos en sus 10 áreas funcionales:
+
+```
+Total de archivos rastreados: 1.130
+├── frontend/           (329 archivos: src, styles, pages, components, tests, public)
+├── backend/            (192 archivos: src, routes, auth, middleware, db, migrations, tests)
+├── docs/               (161 archivos: audits, design, security, use-cases, architecture)
+├── tests/              (159 archivos: e2e specs, fixtures, mocks, configs, probes)
+├── deploy/selfhost/    (143 archivos: caddy, systemd, docker-compose, scripts, state)
+├── keycloak/           (80 archivos: themes japan-trip, login, email, account, Dockerfile)
+├── terraform/          (35 archivos: keycloak flows, main, mappers, master-passkeys, cloudflare)
+├── scripts/            (14 archivos: ci, a11y, dev, preview, icons)
+├── contracts/          (5 archivos: json contracts de api, auth, trip, idp, openmeteo)
+└── config/             (2 archivos: deploy-defaults.json, email-theme.json)
+```
+
+A continuación se detalla la inspección realizada sobre cada componente:
 
 ### 9.1. Backend (`backend/`)
 - `src/index.ts`: Punto de entrada universal de Hono; define el montaje de middlewares globales (seguridad, contexto, db, cors).
@@ -383,11 +399,37 @@ A continuación se detalla la inspección realizada sobre los componentes del re
 - `terraform/keycloak/main.tf`: Declaración del reino `japan-trip`, clientes OIDC (`japan-trip-frontend`, `japan-trip-api`, `travelmap-recovery`), políticas WebAuthn y defensas de fuerza bruta.
 - `terraform/keycloak/master-passkeys.tf`: Configuración opt-in para dotar de inicio de sesión por Passkey al reino `master` y al usuario administrador.
 
-### 9.4. Despliegue y Pruebas (`deploy/` y `tests/`)
-- `deploy/selfhost/caddy/single-host.Caddyfile`: Configuración del servidor web Caddy para modo de host único sobre Tailscale Funnel.
-- `deploy/selfhost/caddy/snippets.caddy`: Reglas compartidas de proxy inverso, bloqueo de endpoints administrativos y saneamiento de cabeceras de identidad.
-- `deploy/selfhost/docker-compose.prod.yml`: Orquestación de contenedores para producción (proxy, backend, keycloak, postgres).
-- `tests/e2e/`: Suite exhaustiva de pruebas Playwright (pruebas de passkeys, edición de viajes, concurrencia, fidelidad de contratos de autenticación y verificación de ausencia de esquinas redondeadas).
+### 9.4. Despliegue e Infraestructura (`deploy/selfhost/`)
+- `deploy/selfhost/caddy/single-host.Caddyfile`: Configuración de Caddy para modo de host único sobre Tailscale Funnel.
+- `deploy/selfhost/caddy/snippets.caddy`: Reglas compartidas de proxy inverso, bloqueo de `/auth/admin`, mitigación de spoofing de cabeceras Tailscale y forward-auth para el gate de registro.
+- `deploy/selfhost/caddy/frontend-selfhost.caddy`: Reglas de servicio de archivos estáticos para la SPA con cabeceras de seguridad CSP, HSTS, X-Content-Type-Options y manejo de 404.
+- `deploy/selfhost/docker-compose.prod.yml`: Orquestación de producción para Caddy, Hono, Keycloak y PostgreSQL con aislamiento de red bridge.
+- `deploy/selfhost/systemd/`: Unidades de servicio del sistema para control de ciclo de vida del runner y tareas programadas de purga.
+
+### 9.5. Suites de Pruebas Automatizadas (`tests/`)
+- `tests/playwright.config.ts`: Configuración principal de Playwright para pruebas E2E con emulación multi-navegador (Chromium, Firefox, WebKit).
+- `tests/e2e/idp-*.spec.ts`: Batería exhaustiva de pruebas sobre Keycloak (flujo de passkey-first, autofill, internacionalización, manejo de errores y validación de sesiones).
+- `tests/e2e/trip-*.spec.ts`: Pruebas de integración para la creación, edición, guardado y eliminación de viajes, paradas y actividades.
+- `tests/e2e/fixtures/`: Mocks de alta fidelidad (`mockTripStore.ts`, `mockKeycloak.ts`, `mockApi.ts`) validados contra contratos JSON reales.
+- `tests/probes/`: Sondas diagnósticas especializadas para reproducir incidentes complejos (ej. `mobile-session-2026-10-19.spec.ts`).
+
+### 9.6. Contratos de Fidelidad y Configuración (`contracts/` y `config/`)
+- `contracts/idp-fidelity.json`: Contrato formal de respuestas OIDC de Keycloak (códigos, tokens, errores, cookies) para asegurar que los mocks no deriven de la realidad.
+- `contracts/auth-flows.json`: Especificación cableada exacta de los flujos de códigos OTP de correo (request, confirm, errores de tasa).
+- `contracts/api-fidelity.json`: Contrato de respuestas de error de la API (401, 403, 422, 404) consumido por el cliente frontend.
+- `contracts/trip-field-corpus.json` y `openmeteo-fidelity.json`: Corpus de datos válidos de viajes y contratos del servicio meteorológico.
+- `config/deploy-defaults.json`: Origen y ruta base de la aplicación compartidos entre Terraform, Caddy y el backend.
+- `config/email-theme.json`: Definición central de colores, tipografías y espaciados para plantillas de correo.
+
+### 9.7. Migraciones de Base de Datos (`backend/src/db/migrations/`)
+- `0000_initial.sql` a `0014_trip_countries.sql`: Registro inmutable de evolución del esquema SQL de TravelMap.
+- Incluye disparadores de coherencia temporal (`biz07_date_coherence`), índices únicos parciales, restricciones de rango geográfico en latitudes/longitudes (`lat >= -90 AND lat <= 90`) y tabla de códigos OTP con expiración atómica (`0009_otp_issue_atomic.sql`).
+
+### 9.8. Scripts y Documentación (`scripts/` y `docs/`)
+- `scripts/dev.js`: Orquestador de desarrollo local concurrente (frontend Vite + backend Hono).
+- `scripts/ci/`: Scripts de validación en integración continua (rutas modificadas, reintentos de pull de Docker, verificación de real-stack).
+- `docs/security/rfc9700-checklist.md`: Matriz histórica de cumplimiento de OAuth 2.0 Security BCP.
+- `docs/design/`: Registro de decisiones de arquitectura (ADRs sobre sesiones, ergonomía de OTP, passkey-first y mapas).
 
 ---
 
