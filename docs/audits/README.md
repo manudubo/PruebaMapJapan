@@ -8,6 +8,7 @@ Auditorías del 15–16/10/2026. Son diagnósticos con evidencia y límites, no 
 2. [Ampliación de identidad, UX, arquitectura y operaciones](2026-10-15-EXTENDED-AUDIT.md): brechas de la primera pasada y riesgos entre componentes.
 3. [Cobertura adicional y estado final](2026-10-15-COVERAGE-AND-STATUS.md): datos/privacidad, integraciones/releases, fidelidad de pruebas y lo que todavía no se validó.
 4. [Validación profunda y cierre de evidencias](2026-10-16-DEEP-VALIDATION.md): stack real, concurrencia, estado de navegador y artefacto. Actualiza la evidencia y los pendientes de las etapas anteriores.
+5. [Auditoría Integral: IDP, UX y Modernización Visual](2026-10-26-AUDITORIA-INTEGRAL-IDP-UX-MODERNIZACION.md): Diagnóstico exhaustivo sobre Keycloak 26.8.1, modelo Passwordless/Passkey-First, flujo end-to-end de viajes y modernización visual geométrica.
 
 ## Informes por área
 
