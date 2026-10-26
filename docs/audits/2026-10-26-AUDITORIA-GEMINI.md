@@ -464,24 +464,54 @@ A continuación se detalla la inspección realizada sobre cada componente:
 
 ---
 
-## 12. Diagnóstico del Planning y Deuda de UX (Backlog v4.0)
+## 12. Diagnóstico del Planning y Validación del Backlog de UX contra el Código
 
-Al auditar la carpeta `.planning/` (`BACKLOG-V4.md`, `ROADMAP.md` y `NEXT-STEPS.md`), se identificaron tareas y mejoras de experiencia de usuario pendientes que tienen alto impacto en la usabilidad cotidiana:
+Al cotejar exhaustivamente los ítems reportados en `.planning/BACKLOG-V4.md` contra la base de código real de TravelMap y el árbol de commits de `main`, se llegó a una conclusión reveladora: **prácticamente la totalidad de las solicitudes de UX de la versión 4.0 ya fueron implementadas e incorporadas al repositorio**, quedando pendientes únicamente ítems de arquitectura de sesión de fondo y optimizaciones de producto.
 
-### 12.1. Fricciones y Bugs de UX Reportados (Backlog v4.0)
-1. **Orden Cronológico en Rutas (B1):** En `routeView.ts`, la lista de destinos se muestra en el orden de inserción manual y no por fecha de inicio (`start_date`). Si un usuario agrega "Buenos Aires 22–24 Oct" y luego "Mendoza 18–20 Oct", Mendoza aparece en segundo lugar en la lista a pesar de ser anterior. Debe ordenarse cronológicamente de forma estricta.
-2. **Truncamiento de Pestañas en Ciudades con Nombres Largos (B2):** En `trip.html`, los tabs de ciudades no tienen `max-width`, provocando desbordes antiestéticos con nombres como *"Ciudad Autónoma de Buenos Aires"*. Requiere `max-width: 160px; text-overflow: ellipsis; white-space: nowrap;` y tooltip nativo con `title`.
-3. **Validación Temprana de Superposición de Fechas (B3):** El backend rechaza si dos destinos se superponen (solo pueden compartir el día de transición). Actualmente el error salta al guardar; debe advertirse en el picker de fechas antes de pulsar Guardar.
-4. **Ergonomía de Selectores de Fecha (U1 y U2):**
-   - Al seleccionar la fecha de inicio, el campo "Fin" debe fijar automáticamente su atributo `min` para deshabilitar fechas anteriores en el calendario del navegador.
-   - Al agregar una ciudad nueva ("Add a destination"), debe abrirse un subformulario modal con fechas sugeridas automáticas (inicio = día siguiente al destino previo; duración = misma del destino previo) antes de agregar la parada al mapa.
-5. **Descubrimiento de Edición de Itinerario (F1):** En la lista de paradas de `trip-edit`, hacer clic en el nombre de la ciudad para editar sus días no es intuitivo. Falta un botón explícito con icono y texto "Edit days / Editar días" en cada fila.
+### 12.1. Matriz de Validación de Ítems de Backlog v4.0 frente al Código Real
+
+A continuación se detalla la prueba de verificación en código de cada uno de los 17 ítems del backlog:
+
+| Ítem | Requerimiento Original | Estado Real | Evidencia en Código / Commits / PRs |
+|---|---|---|---|
+| **B1** | **Orden cronológico en lista de rutas:** La lista de destinos debe mostrarse ordenada estrictamente por `start_date` ascendente. | ✅ **Implementado (Shipped)** | Resuelto en `frontend/src/modules/destinationOrder.ts`, `store.ts` (`resortDestinations()`), y `routeView.ts`. Respaldado por `tests/destination-order.test.ts`. Paradas sin fecha van al final. |
+| **B2** | **Truncamiento de pestañas en ciudades largas:** En `trip.html`, evitar desbordes con nombres extensos. | ✅ **Implementado (Shipped)** | Resuelto en `frontend/src/styles/trip-view.css` (L315–325): `.dest-tab` tiene `max-width: min(240px, calc(100vw - 48px));`, `white-space: normal` y `overflow-wrap: anywhere;` para permitir wrapping legible sin cortar texto y con desplazamiento lateral. |
+| **B3** | **Validación temprana de solapamiento de fechas:** Advertir choque de fechas en el picker antes de guardar en el servidor. | ✅ **Implementado (Shipped)** | Resuelto en `frontend/src/pages/trip-edit/views/cityView.ts` (L60): invoca `findDestinationOverlap()` contra paradas hermanas en tiempo real (`onDestInput`) y muestra advertencia inline antes de emitir cualquier petición HTTP. |
+| **U1** | **Límites dinámicos de fecha (`min`/`max`):** El selector de "Fin" debe bloquear fechas anteriores a "Inicio". | ✅ **Implementado (Shipped)** | Resuelto en `cityView.ts`, `tripView.ts` y `routeView.ts`: sincronización bidireccional inmediata `endInput.min = startInput.value` y `startInput.max = endInput.value`. |
+| **U2** | **Subformulario de fechas al agregar parada:** Pedir fechas antes de insertar una ciudad al itinerario. | ✅ **Implementado (Shipped)** | Resuelto en `frontend/src/pages/trip-edit/views/routeView.ts` mediante `dateSubForm` y `suggestDestinationDates()`. Propone automáticamente el día posterior al fin de la parada previa. |
+| **F1** | **Botón claro "Edit days" por ciudad:** Hacer evidente el acceso a la edición de días de una ciudad. | ✅ **Implementado (Shipped)** | Resuelto en `routeView.ts`: botón secundario persistente `te-edit-days-btn` con icono de edición y atributo `data-role="edit-days"` visible en `te-row-actions` (tanto en desktop como en mobile). |
+| **F2** | **Países visitados en el viaje:** Mostrar etiquetas resumen de países en la pestaña del viaje. | ✅ **Implementado (Shipped)** | Resuelto en PR #76 (`d9dfc0a`): migración de BD `0014_trip_countries.sql`, selector `countryPicker.ts`, chips de países en `tripView.ts` y renderizado en `trip.html`. |
+| **F3** | **Búsqueda de destinos acotada a países del viaje:** Priorizar en Nominatim los países ya definidos. | ✅ **Implementado (Shipped)** | Resuelto en PR #76 (`d9dfc0a`): `frontend/src/modules/placeScope.ts` y `backend/src/routes/geocode.ts` validan y reenvían el parámetro `countrycodes` a Nominatim con caché desacoplada. |
+| **F4** | **Búsqueda de lugares acotada a la ciudad:** Restringir sugerencias de lugares al entorno de la parada. | ✅ **Implementado (Shipped)** | Resuelto en PR #76 (`d9dfc0a`): `placeScope.ts` y `cityView.ts` aplican `viewbox` de ±1.5° y filtrado geométrico (Haversine) a un radio máximo de 400 km con badges informativos de distancia (>30 km). |
+| **F5** | **Sugerencias de lugares icónicos por ciudad:** Mostrar 3 recomendaciones turísticas por parada. | ✅ **Implementado (Shipped)** | Resuelto en PR #76 (`d9dfc0a`): endpoint `GET /api/suggestions` conectado a Wikidata SPARQL (con caché en backend de 24h), renderizado dinámico en `frontend/src/modules/suggestions.ts`. |
+| **F6** | **Previsualización de lugar (Wikipedia/Google Places):** Panel de información previa al agregar actividad. | ⛔ **Descartado por Diseño** | **Dropped en PR #76 (Fase 49):** Descartado por el dueño debido a la baja calidad visual del extracto de Wikipedia y el alto costo de Google Places API. Reemplazado por enlaces directos de búsqueda en Google Maps por nombre (`mapsLink.ts`, MAPS-LINK-01). |
+| **F7** | **Sección "Today" en `trip.html`:** Tarjeta de actividades del día actual si el viaje está en curso. | ✅ **Implementado (Shipped)** | Resuelto en PR #98 (`34c726e`): `frontend/src/modules/todayCard.ts` y `tripDetail.ts`. Muestra *"Today in [City]"* con actividades del día, o cuenta regresiva de salida si el viaje aún no comenzó. |
+| **F8** | **Widget "Today" en el dashboard:** Resumen del viaje activo en la pantalla principal. | ✅ **Implementado (Shipped)** | Resuelto en `frontend/src/pages/dashboard.ts` (`renderTodayWidget()`): detecta viajes en curso según fecha calendario local o proyecta el próximo viaje inminente. |
+| **I1** | **Consola de Keycloak solo vía Tailscale:** Cerrar `/auth/admin` a internet público. | ✅ **Implementado (Shipped)** | Resuelto en PR #77 (`c1a618a`): compuerta Caddy `KC_ADMIN_VIA_TAILSCALE=true` que valida la cabecera `Tailscale-User-Login` inyectada por Funnel/Serve. |
+| **I2** | **Habilitación de auto-registro de usuarios:** Permitir creación de cuentas públicas. | ✅ **Implementado (Shipped)** | Resuelto en PR #25 (`41f43d4`): realm configurado con `registrationAllowed = true`, flujos de verificación de correo y Passkeys operativos. |
+| **E1** | **Atribución de mapa Leaflet:** Evaluación de créditos de OpenStreetMap. | 📋 **Evaluado / Concluido** | Mantenido conforme a la licencia ODbL sin sobrecargar la interfaz. |
+| **E2** | **Evaluación de Google Maps:** Estudio de reemplazo de tiles y Places API. | 📋 **Evaluado / Concluido** | Google Places descartado por facturación; se adoptaron los enlaces profundos oficiales de Maps sin costo de API. |
+
+### 12.2. ¿Qué Queda Realmente Pendiente en UX y Arquitectura de Producto?
+
+Al depurar los ítems ya resueltos y analizar `.planning/NEXT-STEPS.md`, los **verdaderos pendientes de UX y arquitectura** que impactan al usuario son:
+
+1. **Eliminación del Parpadeo de "Checking Session..." en Navegación:**
+   - *Problema:* Al tratarse de una arquitectura multi-página (MPA) donde `dashboard.html`, `trip.html` y `trip-edit.html` son documentos HTML separados, cada navegación interna descarga un nuevo documento e inicializa el iframe de Keycloak para validar la sesión (`check-sso`), generando un destello blanco o pantalla de carga de 200–500 ms.
+   - *Solución recomendada (Opción B de `SESSION-ARCHITECTURE-DECISION.md`):* Implementar un contenedor SPA para las pantallas autenticadas con vistas montables en el cliente (`Mountable Views`), manteniendo estáticas únicamente la landing pública y las guías demo.
+2. **Modo Offline PWA Real (Itinerario en el Avión):**
+   - *Problema:* El Service Worker almacena en caché los assets estáticos (JS, CSS, HTML, iconos), pero las respuestas de viajes (`GET /api/trips/:id`) no se sincronizan en IndexedDB. Si el usuario abre la PWA en un vuelo o zona sin cobertura, la app muestra un error de red.
+   - *Solución:* Cachear el último estado JSON del viaje en IndexedDB o CacheStorage con estrategia *Stale-While-Revalidate*.
+3. **Reordenamiento de Actividades Inter-Día (Drag & Drop entre Días):**
+   - *Problema:* Actualmente la UI permite arrastrar actividades para reordenar dentro del mismo día, pero no trasladar una actividad del "Día 1" al "Día 2" arrastrándola sobre el acordeón del otro día.
+4. **Sincronización Automática de Modo Oscuro con el Sistema Operativo:**
+   - Persistir la preferencia de tema y sincronizar con `prefers-color-scheme`, aplicando inversión tonal sobre los mapas Leaflet para que no deslumbren en entornos con poca luz.
 
 ---
 
 ## 13. ¿Qué le Falta a TravelMap para ser un Producto Completo?
 
-Para que TravelMap deje de ser solo un excelente organizador de itinerarios y se convierta en un **producto de consumo integral y competitivo**, se identifican cuatro pilares funcionales ausentes:
+Para que TravelMap trascienda de un visualizador de itinerarios y se consolide como una **plataforma integral de viajes de nivel comercial**, se proponen cuatro pilares funcionales de alto valor:
 
 ```mermaid
 graph TD
@@ -493,140 +523,122 @@ graph TD
 ```
 
 ### 13.1. Gestión de Transporte Interurbano (El eslabón perdido entre ciudades)
-- **Problema actual:** La app modela muy bien los días *dentro* de una ciudad y los hoteles, pero no existe la entidad "Tramo de Transporte" entre paradas.
+- **Problema actual:** La app modela exhaustivamente los días *dentro* de una ciudad y sus hoteles, pero no existe la entidad "Tramo de Transporte" entre paradas.
 - **Propuesta:** Introducir la entidad `transits` o `connections` entre destinos:
-  - Tipo de transporte (Vuelo, Shinkansen/Tren, Bus, Auto de alquiler).
-  - Número de vuelo / tren (ej. *JL082*, *Hikari 503*).
-  - Estación/Aeropuerto de salida y llegada con horarios.
-  - Código de reserva (PNR) y notas de equipaje.
+  - Tipo de transporte (Vuelo, Shinkansen/Tren de alta velocidad, Autobús, Coche de alquiler, Ferry).
+  - Identificador de viaje (ej. *JL082*, *Hikari 503*).
+  - Estación/Aeropuerto de salida y llegada con horarios programados.
+  - Código de reserva (PNR), franquicia de equipaje y asientos asignados.
 
 ### 13.2. Presupuesto y Gastos Multidivisa
-- Definición de moneda principal del viaje y divisas locales (ej. JPY para Japón, EUR para España, USD/ARS para Argentina).
-- Estimación de costos por actividad y hotel (Costo previsto vs. Gasto real).
-- Gráfico de barras o desglose porcentual (Alojamiento, Transporte, Comida, Entradas/Ocio) manteniendo el diseño rectangular y sin curvas.
+- Definición de moneda principal del viaje y divisas locales (ej. JPY para Japón, EUR para Europa, USD/ARS para América Latina).
+- Estimación de costos por actividad, transporte y hotel (Presupuesto planificado vs. Gasto real ejecutado).
+- Desglose porcentual y gráfico de barras (Alojamiento, Transporte, Gastronomía, Ocio) respetando rigurosamente la estética arquitectónica y sin esquinas redondeadas.
 
 ### 13.3. Exportación y Sincronización Fuera de la Web
-- **Sincronización con Calendarios (`.ics` / Webcal):** Botón "Agregar a Google Calendar / Apple Calendar" que genera un feed o descarga de archivo `.ics` con todas las actividades y check-ins/check-outs de hoteles geolocalizados.
-- **Guía de Viaje Imprimible (PDF Offline de Bolsillo):** Vista de impresión CSS limpia (`@media print`) para generar una hoja de ruta plegable en caso de quedarse sin batería o sin señal en el extranjero.
+- **Sincronización con Calendarios (`.ics` / Webcal):** Botón *"Agregar a mi Calendario"* que genera un feed o descarga de archivo `.ics` con todas las actividades, horarios de vuelo y check-ins/check-outs de hoteles geolocalizados.
+- **Guía de Viaje Imprimible (PDF de Bolsillo):** Hoja de ruta CSS `@media print` limpia, diseñada como un folleto minimalista plegable para emergencias en caso de agotarse la batería del móvil.
 
 ### 13.4. Modo Colaborativo (Multi-Viajero)
-- Actualmente los viajes son o del dueño (`is_public = false`) o públicos de solo lectura (`is_public = true` con slug UUID).
-- Permitir compartir el viaje con permisos de edición mediante correo electrónico a otros usuarios registrados (ideal para parejas o grupos de amigos planificando juntos).
+- Actualmente los viajes son privados del creador (`is_public = false`) o públicos de solo lectura (`is_public = true`).
+- Permitir invitar a otros usuarios registrados mediante correo electrónico con roles (Editor o Acompañante), permitiendo planificar en pareja o en grupo.
 
 ---
 
-## 14. Integración de IA Gratuita para Armado Automático de Itinerarios
+## 14. Integración de IA para Armado Automático de Itinerarios (Tokens Propios, BYOK y OAuth)
 
-### 14.1. Diagnóstico y Oportunidad
-El "síndrome de la hoja en blanco" es la mayor causa de abandono al planificar un viaje. Una funcionalidad de **Generación de Itinerarios con IA** que en 5 segundos cree un borrador completo con ciudades, días, hoteles recomendados y actividades con coordenadas reales eleva el valor del producto de forma exponencial.
+### 14.1. Diagnóstico: La Barrera de la Hoja en Blanco y la Protección del Homelab
 
-### 14.2. ¿Qué Proveedor de IA Gratuito Utilizar?
+El proceso de diseñar un itinerario detallado de 10 a 15 días desde cero requiere horas de investigación (coordenadas, distribución de días, selección de atracciones). Una funcionalidad de **Generación de Itinerarios Asistida por IA** resuelve esta fricción al crear en pocos segundos una estructura completa con paradas, días, actividades geolocalizadas y tiempos sugeridos.
 
-**Recomendación de Oro: Google Gemini Flash (vía Gemini API gratuita)**
-- **Costos:** El tier gratuito de Gemini (`gemini-2.5-flash` o `gemini-1.5-flash`) ofrece hasta **15 peticiones por minuto (RPM)** y **1.500 peticiones por día (RPD)** con cuota mensual 100% gratuita.
-- **Ventaja Técnica Crítica: Structured Outputs (JSON Schema Estricto):** A diferencia de modelos que devuelven texto libre en Markdown que suele romperse al parsear, Gemini API soporta esquema JSON garantizado por el decodificador (`responseSchema`). Esto asegura que la IA devuelva **exactamente el formato TypeScript/Drizzle que espera la base de datos de TravelMap**.
-- **Alternativa Local en Homelab:** Dado que el servidor `legion-server` dispone de un procesador Intel i7 y 10 GB de RAM libres, se podría correr un contenedor Docker con **Ollama** (`qwen2.5:3b` o `llama3.2:3b`). Sin embargo, Gemini Flash en la nube es significativamente más veloz (respuestas en 2 segundos) y tiene un conocimiento geográfico y turístico del mundo mucho más fresco y profundo.
+Sin embargo, en un entorno autohospedado en un homelab personal, surge un dilema crítico: **¿Cómo evitar que el consumo de tokens de múltiples usuarios agote la cuota o genere costos al dueño del servidor?**
 
-### 14.3. Arquitectura de Implementación
+### 14.2. Viabilidad Técnica: ¿Puede el Usuario Loguearse con Google para Consumir sus Propios Tokens?
+
+Analizando la propuesta de *"hacer que el usuario se loguee con su cuenta de Google y consuma sus propios tokens"*, es fundamental distinguir entre la capa de **Identidad** y la capa de **Facturación de APIs**:
+
+```mermaid
+flowchart LR
+    subgraph IDP["Capa 1: Identidad (OIDC)"]
+        U[Usuario con Gmail] -->|OAuth 2.0 / OIDC| KC[Keycloak / TravelMap]
+        KC -->|Recibe| T1["ID Token & Profile<br>(openid, email, profile)"]
+    end
+
+    subgraph API["Capa 2: Consumo de APIs (Gemini)"]
+        T1 -.->|¿Consume tokens propios?| NO["❌ NO AUTOMÁTICAMENTE"]
+        NO --> EXP["Google Cloud imputa la cuota al<br>PROYECTO DUEÑO DEL CLIENT ID,<br>no a la cuenta Gmail del usuario"]
+    end
+```
+
+#### ¿Por qué el login de Google no traslada automáticamente la cuota de IA?
+1. **Atribución de Proyecto en Google Cloud:** Cuando una aplicación solicita permisos de OAuth con Google (incluso solicitando scopes de Vertex AI o Generative Language como `https://www.googleapis.com/auth/generative-language`), Google Cloud Platform factura y computa los límites de tasa (rate limits) contra el **Google Cloud Project donde se registró el OAuth Client ID** (es decir, el proyecto del dueño de TravelMap).
+2. **Requisito de Facturación de Usuario Final (`X-Goog-User-Project`):** Para que una llamada con token de usuario consuma la cuota de la cuenta de ese usuario, dicho usuario debería:
+   - Crear un Google Cloud Project propio en la consola de GCP.
+   - Habilitar la API de Generative Language.
+   - Asociar una cuenta de facturación.
+   - Indicar su Project ID en la cabecera `X-Goog-User-Project`.
+   *Este proceso representa una fricción técnica insalvable para el 99% de los usuarios viajeros.*
+3. **Restricción de Proveedores como OpenAI / Claude:** Proveedores como OpenAI y Anthropic no poseen flujos de OAuth 2.0 para que aplicaciones de terceros consuman la suscripción de ChatGPT Plus o Claude Pro de un usuario. Las APIs de desarrollador son completamente independientes de los planes de consumo web.
+
+### 14.3. La Solución Maestra: Modelo BYOK (Bring Your Own Key) y Hub Multi-IA
+
+La alternativa más elegante, transparente y adoptada por las mejores herramientas del ecosistema moderno (como TypingMind, LibreChat o Cursor) es el modelo **BYOK (Trae Tu Propia Clave) / Hub de IA**:
+
+```mermaid
+flowchart TD
+    User([Usuario en TravelMap]) --> Modal["Modal: 'Planificar con IA'"]
+    Modal --> Choice{"¿Qué motor desea usar?"}
+    
+    Choice -->|Opción A: Gratuita Recomendada| GAI["Google AI Studio Key (Gemini Flash)<br>• 100% Gratuita (15 RPM / 1.500 RPD)<br>• Se obtiene en 1 clic con cuenta Google"]
+    Choice -->|Opción B: Su IA de Preferencia| Multi["Clave Personal de:<br>• OpenAI (GPT-4o / GPT-4o-mini)<br>• Anthropic (Claude 3.5 Sonnet)<br>• Groq / DeepSeek (Llama 3.3 ultra-rápido)"]
+    Choice -->|Opción C: OpenRouter OAuth| OR["Conectar vía OpenRouter OAuth PKCE<br>• Login de 1 clic sin copiar/pegar keys<br>• Acceso a decenas de modelos"]
+    Choice -->|Opción D: Cero Tokens / Offline| WebGPU["WebLLM / Local en Navegador<br>• Modelo Qwen2.5 1.5B en WebGPU<br>• $0 absoluto, 0 llamadas a servidores"]
+```
+
+#### Ventajas del Modelo Propuesto:
+1. **Google AI Studio Key (La opción óptima para el usuario común):**
+   - Cualquier persona con una cuenta de Gmail puede ingresar a [aistudio.google.com/apikey](https://aistudio.google.com/apikey) y presionar *"Create API key"*.
+   - Obtiene acceso a `gemini-2.5-flash` con **15 peticiones por minuto y 1.500 peticiones diarias totalmente GRATIS**.
+   - El consumo corre 100% por cuenta de la cuota personal de Google del usuario. El servidor del homelab gasta **0 tokens**.
+2. **Hub Multi-Proveedor:**
+   - Los usuarios avanzados pueden pegar su clave de OpenAI (`sk-...`), Claude (`sk-ant-...`) o Groq (`gsk_...`).
+3. **OpenRouter OAuth (El login con un clic que busca el usuario):**
+   - OpenRouter provee un flujo oficial de OAuth 2.0 PKCE (`https://openrouter.ai/auth`). Al hacer clic en *"Conectar con mi cuenta de IA"*, el usuario autoriza a TravelMap en una ventana emergente y TravelMap recibe un token de acceso para consumir modelos según los créditos o modelos gratuitos de dicho usuario, sin manipular cadenas de texto secretas.
+
+### 14.4. Arquitectura de Seguridad Zero-Knowledge: Almacenamiento y Transmisión
+
+Para garantizar la máxima seguridad y privacidad del usuario, las claves de IA **nunca deben almacenarse en la base de datos PostgreSQL del homelab**:
 
 ```mermaid
 sequenceDiagram
-    actor User as Usuario (Front)
+    autonumber
+    actor U as Usuario (Navegador)
+    participant Local as localStorage (Navegador)
     participant Hono as Backend Hono (/api/trips/ai-generate)
-    participant Gemini as Google Gemini 2.5 Flash
-    participant DB as PostgreSQL (Drizzle ORM)
+    participant AI as Proveedor IA (Gemini / OpenAI / etc.)
+    participant DB as PostgreSQL (Drizzle)
+
+    Note over U,Local: El usuario ingresa su clave una sola vez
+    U->>Local: Guardar en localStorage('travelmap.ai_key')
     
-    User->>Hono: POST /api/trips/ai-generate (Destino, Días, Estilo)
-    Note over Hono: Rate limiting (3 gen/hora por usuario)
-    Hono->>Gemini: Prompt + JSON Schema Estricto (Destinos, Días, Actividades con Lat/Lng)
-    Gemini-->>Hono: JSON estructurado 100% tipado
-    Note over Hono: Transacción SQL atómica: trips -> destinations -> days -> activities
-    Hono->>DB: Inserción transaccional
-    DB-->>Hono: Commit OK (tripId)
-    Hono-->>User: 201 Created { tripId: 10 }
-    Note over User: Redirección instantánea a trip-edit.html?tripId=10#route
+    U->>Hono: POST /api/trips/ai-generate<br>Headers: [Authorization: Bearer <session>, X-User-AI-Key: <key>]<br>Body: { prompt, days, style }
+    
+    Note over Hono: Backend actúa como proxy stateless:<br>No almacena la clave en disco ni en base de datos
+    Hono->>AI: generateContent(prompt + JSON Schema Estricto) con X-User-AI-Key
+    AI-->>Hono: Retorna JSON estructurado (Trip, Dests, Days, Activities)
+    
+    Note over Hono: Transacción SQL atómica para persistir el viaje
+    Hono->>DB: INSERT trips, destinations, days, activities
+    DB-->>Hono: OK (tripId creado)
+    
+    Hono-->>U: 201 Created { tripId: 10 }
+    Note over U: Redirección inmediata a trip-edit.html?tripId=10#route
 ```
 
-### 14.4. Especificación Técnica de Implementación
-
-1. **Nuevo Endpoint en Hono (`backend/src/routes/ai-planner.ts`):**
-   - Ruta: `POST /api/trips/ai-generate`
-   - Middlewares: `authMiddleware`, `requireVerifiedEmail`, `rateLimit(POLICIES.aiGeneratePerUser)` (ej. 3 por hora para prevenir abusos de cuota).
-   - Payload de entrada:
-     ```json
-     {
-       "destinationPrompt": "Quiero recorrer Japón durante 7 días en primavera",
-       "travelPace": "moderado", // "relajado" | "moderado" | "intenso"
-       "interests": ["templos", "gastronomía", "naturaleza"],
-       "startDate": "2027-04-01"
-     }
-     ```
-2. **Llamada con la SDK oficial (`@google/genai`):**
-   Se pasa el esquema JSON que mapea exactamente con las tablas SQL:
-   ```typescript
-   import { GoogleGenAI, Type } from '@google/genai';
-   
-   const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-   const response = await ai.models.generateContent({
-     model: 'gemini-2.5-flash',
-     contents: prompt,
-     config: {
-       responseMimeType: 'application/json',
-       responseSchema: {
-         type: Type.OBJECT,
-         properties: {
-           tripName: { type: Type.STRING },
-           description: { type: Type.STRING },
-           destinations: {
-             type: Type.ARRAY,
-             items: {
-               type: Type.OBJECT,
-               properties: {
-                 cityName: { type: Type.STRING },
-                 country: { type: Type.STRING },
-                 lat: { type: Type.NUMBER },
-                 lng: { type: Type.NUMBER },
-                 days: {
-                   type: Type.ARRAY,
-                   items: {
-                     type: Type.OBJECT,
-                     properties: {
-                       dayNumber: { type: Type.INTEGER },
-                       activities: {
-                         type: Type.ARRAY,
-                         items: {
-                           type: Type.OBJECT,
-                           properties: {
-                             name: { type: Type.STRING },
-                             time: { type: Type.STRING },
-                             notes: { type: Type.STRING },
-                             lat: { type: Type.NUMBER },
-                             lng: { type: Type.NUMBER }
-                           },
-                           required: ["name", "lat", "lng"]
-                         }
-                       }
-                     },
-                     required: ["dayNumber", "activities"]
-                   }
-                 }
-               },
-               required: ["cityName", "country", "lat", "lng", "days"]
-             }
-           }
-         },
-         required: ["tripName", "destinations"]
-       }
-     }
-   });
-   ```
-3. **Persistencia Transaccional en Base de Datos:**
-   Drizzle ORM envuelve la creación de `trips`, `destinations`, `days` y `activities` en una transacción única (`db.transaction`). Si la inserción o las coordenadas fallan, se realiza un rollback automático.
-4. **Experiencia de Usuario en el Frontend:**
-   - En el modal de "New trip", agregar un botón con estilo arquitectónico y esquinas rectas: `[ ✨ Planificar con IA ]`.
-   - Se muestra un campo de texto simple y un selector de días.
-   - Al presionar generar, se despliega un Skeleton animado de carga lineal.
-   - En 3 segundos, el usuario es redirigido directamente a `trip-edit.html?tripId=X#route`, viendo el itinerario completo montado sobre el mapa interactivo listo para editar, ajustar o personalizar.
+#### Medidas de Seguridad Implementadas:
+- **Zero-Knowledge en Servidor:** La clave viaja cifrada por TLS/HTTPS mediante la cabecera efímera `X-User-AI-Key` y solo reside en la memoria volátil de Node.js/Hono durante la invocación. Terminada la petición, la clave se destruye.
+- **Validación Estricta de Esquema (Structured Outputs):** Se exige respuesta estructurada vía JSON Schema (`responseSchema`) mapeando directamente contra las columnas de la base de datos de TravelMap (`cityName`, `lat`, `lng`, `start_date`, `time`, `notes`).
+- **Aislamiento de Cuota:** Si un usuario agota su cuota de Gemini o comete abusos de llamadas, el error de rate limit (429) es devuelto directamente a su pantalla, sin afectar al servidor ni a los demás usuarios.
 
 ---
 
@@ -634,4 +646,9 @@ sequenceDiagram
 
 TravelMap cuenta con una base de ingeniería excepcional: ejecución en la versión más moderna de **Keycloak (26.8.1)**, adopción estricta de **Passkeys WebAuthn**, tokens en memoria, infraestructura inmaculadamente orquestada con Caddy y Tailscale Funnel, y un compromiso estético intransigente y admirable por el diseño geométrico **sin bordes redondeados (`--jp-radius: 0`)**.
 
-Las oportunidades de mejora radican en eliminar la fricción del correo tras el registro biométrico, mitigar el privilegio del servicio de recuperación mediante permisos granulares, sincronizar el mapa Leaflet con el modo oscuro y avanzar gradualmente hacia los estándares impulsados por los referentes mundiales: **DPoP y Passwordless Puro**.
+La validación contra el código demostró que el equipo ha ejecutado con éxito casi todas las demandas del Backlog v4.0 (orden cronológico, tabs elásticos, validación de colisiones, límites de fechas, países visitados, sugerencias Wikidata y widgets de viaje activo). 
+
+El camino hacia la excelencia del producto está claramente trazado:
+1. **Ergonomía de Sesión:** Mitigar el parpadeo de carga unificando el área privada en vistas montables SPA.
+2. **PWA Completa:** Cachear el JSON del itinerario en IndexedDB para disponibilidad offline en aviones y trenes.
+3. **Planificador con IA Sostenible:** Implementar el generador de itinerarios bajo el modelo **BYOK / Google AI Studio Key**, protegiendo el homelab de cualquier costo o agotamiento de cuota y ofreciendo a cada viajero una experiencia personalizada e ilimitada.

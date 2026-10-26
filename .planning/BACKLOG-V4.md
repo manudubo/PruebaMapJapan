@@ -3,6 +3,31 @@
 Items raised by the owner in a single batch. Full descriptions, file targets, and implementation notes per item.
 Summary in `ROADMAP.md` section "v4.0 Product Growth".
 
+> [!NOTE]
+> **Estado de Reconciliación con el Código (Auditoría 2026-10-26):**
+> Todos los 17 ítems de este backlog fueron verificados contra el código fuente y el historial de Git (`main`). **14 están 100% implementados (Shipped)**, **1 fue descartado por decisión de diseño (F6 Dropped)** y **2 de investigación fueron evaluados y cerrados (E1, E2)**.
+>
+> | Ítem | Estado | PR / Commit / Archivos Clave | Resumen de Implementación |
+> |---|---|---|---|
+> | **B1** — Orden cronológico de paradas | ✅ Shipped | PR #76 (`d9dfc0a`) | `modules/destinationOrder.ts`, `store.ts`, `routeView.ts` |
+> | **B2** — Ancho y wrapping de pestañas | ✅ Shipped | PR #27 / `trip-view.css` | `max-width: min(240px, calc(100vw - 48px));` con wrap legible |
+> | **B3** — Validación temprana de solapamiento | ✅ Shipped | `cityView.ts` L60 | `findDestinationOverlap` inline en el picker antes de guardar |
+> | **U1** — Límites dinámicos de fecha (`min`/`max`) | ✅ Shipped | `cityView.ts`, `tripView.ts` | `end.min = start.value` y `start.max = end.value` automáticos |
+> | **U2** — Subformulario de fechas al agregar ciudad | ✅ Shipped | `routeView.ts` | `dateSubForm` con `suggestDestinationDates` en inserción |
+> | **F1** — Botón explícito "Edit days" | ✅ Shipped | `routeView.ts` | Botón `te-edit-days-btn` visible en `te-row-actions` |
+> | **F2** — Países visitados en el viaje | ✅ Shipped | PR #76 / Migración 0014 | `trips.countries`, selector de países y chips en `tripView.ts` |
+> | **F3** — Búsqueda de destinos acotada a países | ✅ Shipped | PR #76 (`d9dfc0a`) | `placeScope.ts`, `geocoder.ts`, forwarding de `countrycodes` |
+> | **F4** — Búsqueda de lugares acotada a la ciudad | ✅ Shipped | PR #76 (`d9dfc0a`) | `placeScope.ts`, `cityView.ts`, límite 400 km + etiquetas de distancia |
+> | **F5** — Sugerencias de lugares icónicos | ✅ Shipped | PR #76 (`d9dfc0a`) | `suggestions.ts`, endpoint `/api/suggestions` (Wikidata SPARQL) |
+> | **F6** — Previsualización Wikipedia | ⛔ Dropped | PR #76 (Fase 49) | Descartado por lentitud y diseño; reemplazado por Maps (`mapsLink.ts`) |
+> | **F7** — Sección "Today" en detalle de viaje | ✅ Shipped | PR #98 (`34c726e`) | `todayCard.ts`, `tripDetail.ts` ("Today in [City]" y cuenta regresiva) |
+> | **F8** — Widget "Today" en el dashboard | ✅ Shipped | `dashboard.ts` | `renderTodayWidget` con viaje activo o cuenta regresiva del próximo |
+> | **I1** — Consola Keycloak solo por Tailscale | ✅ Shipped | PR #77 (`c1a618a`) | `KC_ADMIN_VIA_TAILSCALE=true` en Caddy por cabecera de Tailscale |
+> | **I2** — Auto-registro de usuarios | ✅ Shipped | PR #25 (`41f43d4`) | Habilitado en realm (`registrationAllowed: true`) en Pages y Selfhost |
+> | **E1** — Atribución Leaflet / OpenStreetMap | 📋 Evaluado | Concluido | Mantenido conforme a licencia ODbL sin recargar la interfaz |
+> | **E2** — Evaluación de Google Maps API | 📋 Evaluado | Concluido | Places API descartada por costos; se adoptaron enlaces directos por nombre |
+
+
 ---
 
 ## Bugs
