@@ -464,7 +464,173 @@ A continuación se detalla la inspección realizada sobre cada componente:
 
 ---
 
-## 12. Conclusión y Veredicto Final
+## 12. Diagnóstico del Planning y Deuda de UX (Backlog v4.0)
+
+Al auditar la carpeta `.planning/` (`BACKLOG-V4.md`, `ROADMAP.md` y `NEXT-STEPS.md`), se identificaron tareas y mejoras de experiencia de usuario pendientes que tienen alto impacto en la usabilidad cotidiana:
+
+### 12.1. Fricciones y Bugs de UX Reportados (Backlog v4.0)
+1. **Orden Cronológico en Rutas (B1):** En `routeView.ts`, la lista de destinos se muestra en el orden de inserción manual y no por fecha de inicio (`start_date`). Si un usuario agrega "Buenos Aires 22–24 Oct" y luego "Mendoza 18–20 Oct", Mendoza aparece en segundo lugar en la lista a pesar de ser anterior. Debe ordenarse cronológicamente de forma estricta.
+2. **Truncamiento de Pestañas en Ciudades con Nombres Largos (B2):** En `trip.html`, los tabs de ciudades no tienen `max-width`, provocando desbordes antiestéticos con nombres como *"Ciudad Autónoma de Buenos Aires"*. Requiere `max-width: 160px; text-overflow: ellipsis; white-space: nowrap;` y tooltip nativo con `title`.
+3. **Validación Temprana de Superposición de Fechas (B3):** El backend rechaza si dos destinos se superponen (solo pueden compartir el día de transición). Actualmente el error salta al guardar; debe advertirse en el picker de fechas antes de pulsar Guardar.
+4. **Ergonomía de Selectores de Fecha (U1 y U2):**
+   - Al seleccionar la fecha de inicio, el campo "Fin" debe fijar automáticamente su atributo `min` para deshabilitar fechas anteriores en el calendario del navegador.
+   - Al agregar una ciudad nueva ("Add a destination"), debe abrirse un subformulario modal con fechas sugeridas automáticas (inicio = día siguiente al destino previo; duración = misma del destino previo) antes de agregar la parada al mapa.
+5. **Descubrimiento de Edición de Itinerario (F1):** En la lista de paradas de `trip-edit`, hacer clic en el nombre de la ciudad para editar sus días no es intuitivo. Falta un botón explícito con icono y texto "Edit days / Editar días" en cada fila.
+
+---
+
+## 13. ¿Qué le Falta a TravelMap para ser un Producto Completo?
+
+Para que TravelMap deje de ser solo un excelente organizador de itinerarios y se convierta en un **producto de consumo integral y competitivo**, se identifican cuatro pilares funcionales ausentes:
+
+```mermaid
+graph TD
+    TM["TravelMap (Producto Completo)"]
+    TM --> T1["1. Transporte entre Ciudades (Tramos de Enlace)"]
+    TM --> T2["2. Presupuesto y Finanzas Multidivisa"]
+    TM --> T3["3. Exportación Offline (Calendario iCal + PDF)"]
+    TM --> T4["4. Colaboración en Tiempo Real (Multi-Viajero)"]
+```
+
+### 13.1. Gestión de Transporte Interurbano (El eslabón perdido entre ciudades)
+- **Problema actual:** La app modela muy bien los días *dentro* de una ciudad y los hoteles, pero no existe la entidad "Tramo de Transporte" entre paradas.
+- **Propuesta:** Introducir la entidad `transits` o `connections` entre destinos:
+  - Tipo de transporte (Vuelo, Shinkansen/Tren, Bus, Auto de alquiler).
+  - Número de vuelo / tren (ej. *JL082*, *Hikari 503*).
+  - Estación/Aeropuerto de salida y llegada con horarios.
+  - Código de reserva (PNR) y notas de equipaje.
+
+### 13.2. Presupuesto y Gastos Multidivisa
+- Definición de moneda principal del viaje y divisas locales (ej. JPY para Japón, EUR para España, USD/ARS para Argentina).
+- Estimación de costos por actividad y hotel (Costo previsto vs. Gasto real).
+- Gráfico de barras o desglose porcentual (Alojamiento, Transporte, Comida, Entradas/Ocio) manteniendo el diseño rectangular y sin curvas.
+
+### 13.3. Exportación y Sincronización Fuera de la Web
+- **Sincronización con Calendarios (`.ics` / Webcal):** Botón "Agregar a Google Calendar / Apple Calendar" que genera un feed o descarga de archivo `.ics` con todas las actividades y check-ins/check-outs de hoteles geolocalizados.
+- **Guía de Viaje Imprimible (PDF Offline de Bolsillo):** Vista de impresión CSS limpia (`@media print`) para generar una hoja de ruta plegable en caso de quedarse sin batería o sin señal en el extranjero.
+
+### 13.4. Modo Colaborativo (Multi-Viajero)
+- Actualmente los viajes son o del dueño (`is_public = false`) o públicos de solo lectura (`is_public = true` con slug UUID).
+- Permitir compartir el viaje con permisos de edición mediante correo electrónico a otros usuarios registrados (ideal para parejas o grupos de amigos planificando juntos).
+
+---
+
+## 14. Integración de IA Gratuita para Armado Automático de Itinerarios
+
+### 14.1. Diagnóstico y Oportunidad
+El "síndrome de la hoja en blanco" es la mayor causa de abandono al planificar un viaje. Una funcionalidad de **Generación de Itinerarios con IA** que en 5 segundos cree un borrador completo con ciudades, días, hoteles recomendados y actividades con coordenadas reales eleva el valor del producto de forma exponencial.
+
+### 14.2. ¿Qué Proveedor de IA Gratuito Utilizar?
+
+**Recomendación de Oro: Google Gemini Flash (vía Gemini API gratuita)**
+- **Costos:** El tier gratuito de Gemini (`gemini-2.5-flash` o `gemini-1.5-flash`) ofrece hasta **15 peticiones por minuto (RPM)** y **1.500 peticiones por día (RPD)** con cuota mensual 100% gratuita.
+- **Ventaja Técnica Crítica: Structured Outputs (JSON Schema Estricto):** A diferencia de modelos que devuelven texto libre en Markdown que suele romperse al parsear, Gemini API soporta esquema JSON garantizado por el decodificador (`responseSchema`). Esto asegura que la IA devuelva **exactamente el formato TypeScript/Drizzle que espera la base de datos de TravelMap**.
+- **Alternativa Local en Homelab:** Dado que el servidor `legion-server` dispone de un procesador Intel i7 y 10 GB de RAM libres, se podría correr un contenedor Docker con **Ollama** (`qwen2.5:3b` o `llama3.2:3b`). Sin embargo, Gemini Flash en la nube es significativamente más veloz (respuestas en 2 segundos) y tiene un conocimiento geográfico y turístico del mundo mucho más fresco y profundo.
+
+### 14.3. Arquitectura de Implementación
+
+```mermaid
+sequenceDiagram
+    actor User as Usuario (Front)
+    participant Hono as Backend Hono (/api/trips/ai-generate)
+    participant Gemini as Google Gemini 2.5 Flash
+    participant DB as PostgreSQL (Drizzle ORM)
+    
+    User->>Hono: POST /api/trips/ai-generate (Destino, Días, Estilo)
+    Note over Hono: Rate limiting (3 gen/hora por usuario)
+    Hono->>Gemini: Prompt + JSON Schema Estricto (Destinos, Días, Actividades con Lat/Lng)
+    Gemini-->>Hono: JSON estructurado 100% tipado
+    Note over Hono: Transacción SQL atómica: trips -> destinations -> days -> activities
+    Hono->>DB: Inserción transaccional
+    DB-->>Hono: Commit OK (tripId)
+    Hono-->>User: 201 Created { tripId: 10 }
+    Note over User: Redirección instantánea a trip-edit.html?tripId=10#route
+```
+
+### 14.4. Especificación Técnica de Implementación
+
+1. **Nuevo Endpoint en Hono (`backend/src/routes/ai-planner.ts`):**
+   - Ruta: `POST /api/trips/ai-generate`
+   - Middlewares: `authMiddleware`, `requireVerifiedEmail`, `rateLimit(POLICIES.aiGeneratePerUser)` (ej. 3 por hora para prevenir abusos de cuota).
+   - Payload de entrada:
+     ```json
+     {
+       "destinationPrompt": "Quiero recorrer Japón durante 7 días en primavera",
+       "travelPace": "moderado", // "relajado" | "moderado" | "intenso"
+       "interests": ["templos", "gastronomía", "naturaleza"],
+       "startDate": "2027-04-01"
+     }
+     ```
+2. **Llamada con la SDK oficial (`@google/genai`):**
+   Se pasa el esquema JSON que mapea exactamente con las tablas SQL:
+   ```typescript
+   import { GoogleGenAI, Type } from '@google/genai';
+   
+   const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+   const response = await ai.models.generateContent({
+     model: 'gemini-2.5-flash',
+     contents: prompt,
+     config: {
+       responseMimeType: 'application/json',
+       responseSchema: {
+         type: Type.OBJECT,
+         properties: {
+           tripName: { type: Type.STRING },
+           description: { type: Type.STRING },
+           destinations: {
+             type: Type.ARRAY,
+             items: {
+               type: Type.OBJECT,
+               properties: {
+                 cityName: { type: Type.STRING },
+                 country: { type: Type.STRING },
+                 lat: { type: Type.NUMBER },
+                 lng: { type: Type.NUMBER },
+                 days: {
+                   type: Type.ARRAY,
+                   items: {
+                     type: Type.OBJECT,
+                     properties: {
+                       dayNumber: { type: Type.INTEGER },
+                       activities: {
+                         type: Type.ARRAY,
+                         items: {
+                           type: Type.OBJECT,
+                           properties: {
+                             name: { type: Type.STRING },
+                             time: { type: Type.STRING },
+                             notes: { type: Type.STRING },
+                             lat: { type: Type.NUMBER },
+                             lng: { type: Type.NUMBER }
+                           },
+                           required: ["name", "lat", "lng"]
+                         }
+                       }
+                     },
+                     required: ["dayNumber", "activities"]
+                   }
+                 }
+               },
+               required: ["cityName", "country", "lat", "lng", "days"]
+             }
+           }
+         },
+         required: ["tripName", "destinations"]
+       }
+     }
+   });
+   ```
+3. **Persistencia Transaccional en Base de Datos:**
+   Drizzle ORM envuelve la creación de `trips`, `destinations`, `days` y `activities` en una transacción única (`db.transaction`). Si la inserción o las coordenadas fallan, se realiza un rollback automático.
+4. **Experiencia de Usuario en el Frontend:**
+   - En el modal de "New trip", agregar un botón con estilo arquitectónico y esquinas rectas: `[ ✨ Planificar con IA ]`.
+   - Se muestra un campo de texto simple y un selector de días.
+   - Al presionar generar, se despliega un Skeleton animado de carga lineal.
+   - En 3 segundos, el usuario es redirigido directamente a `trip-edit.html?tripId=X#route`, viendo el itinerario completo montado sobre el mapa interactivo listo para editar, ajustar o personalizar.
+
+---
+
+## 15. Conclusión y Veredicto Final
 
 TravelMap cuenta con una base de ingeniería excepcional: ejecución en la versión más moderna de **Keycloak (26.8.1)**, adopción estricta de **Passkeys WebAuthn**, tokens en memoria, infraestructura inmaculadamente orquestada con Caddy y Tailscale Funnel, y un compromiso estético intransigente y admirable por el diseño geométrico **sin bordes redondeados (`--jp-radius: 0`)**.
 
