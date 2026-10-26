@@ -602,8 +602,20 @@ flowchart TD
    - El consumo corre 100% por cuenta de la cuota personal de Google del usuario. El servidor del homelab gasta **0 tokens**.
 2. **Hub Multi-Proveedor:**
    - Los usuarios avanzados pueden pegar su clave de OpenAI (`sk-...`), Claude (`sk-ant-...`) o Groq (`gsk_...`).
-3. **OpenRouter OAuth (El login con un clic que busca el usuario):**
-   - OpenRouter provee un flujo oficial de OAuth 2.0 PKCE (`https://openrouter.ai/auth`). Al hacer clic en *"Conectar con mi cuenta de IA"*, el usuario autoriza a TravelMap en una ventana emergente y TravelMap recibe un token de acceso para consumir modelos según los créditos o modelos gratuitos de dicho usuario, sin manipular cadenas de texto secretas.
+3. **OpenRouter OAuth PKCE (El estándar de oro para UX sin fricción):**
+   - **¿Por qué es la opción más sensata y transparente?**
+     - **Cero manipulación de claves:** El usuario jamás tiene que buscar, copiar, pegar o exponer una cadena de texto secreta (`sk-...`).
+     - **Autenticación con 1 solo clic:** Si el usuario ya tiene cuenta de Google o GitHub, entra a OpenRouter con 1 toque.
+     - **Flujo estándar OAuth 2.0 PKCE (`RFC 7636`):**
+       1. El usuario presiona `[ Conectar con OpenRouter ]` en TravelMap.
+       2. TravelMap genera un `code_verifier` y `code_challenge` criptográfico (S256).
+       3. Se redirige al usuario a `https://openrouter.ai/auth?callback_url=https://travelmap.dominio/auth/openrouter/callback&code_challenge=...&code_challenge_method=S256`.
+       4. OpenRouter muestra una pantalla de consentimiento clara: *"TravelMap solicita acceso para generar itinerarios"*.
+       5. Al autorizar, OpenRouter redirige a TravelMap con un `code`.
+       6. TravelMap intercambia el `code` en `https://openrouter.ai/api/v1/auth/keys` y recibe una clave API de aplicación vinculada a la cuenta del usuario.
+     - **Modelos Gratuitos Ilimitados (`:free`):** OpenRouter incluye modelos con coste $0 que el usuario puede usar aun teniendo balance de $0 (ej. `google/gemini-2.0-flash-exp:free`, `meta-llama/llama-3.3-70b-instruct:free`, `deepseek/deepseek-chat:free`).
+     - **Control y Límites de Gasto Transparentes:** En el panel de OpenRouter, el usuario ve exactamente cuánto gastó TravelMap en centavos de dólar y puede fijar un límite máximo (ej. $1.00 USD) o revocar el acceso en cualquier momento con un botón.
+     - **Riesgo y Costo Cero para el Homelab:** Cada token consumido es contabilizado y gestionado por la cuenta del usuario en OpenRouter. Tu servidor no almacena deudas, no corre riesgo de bloqueos de cuota, ni sufre caídas de servicio por saturación de tokens de terceros.
 
 ### 14.4. Arquitectura de Seguridad Zero-Knowledge: Almacenamiento y Transmisión
 
