@@ -179,6 +179,33 @@ Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not 
 
 Not planned (reasons in the audits): Organizations (single tenant), user federation, social login (clashes with passkey-first and duplicates accounts), token exchange, CIBA, Qwik migration (E3).
 
+### v4.2 Gemini audit triage (2026-10-27)
+
+Source: `docs/audits/2026-10-26-AUDITORIA-GEMINI.md` (sections 10 to 14). Each claim was checked against `main` before scheduling. Items marked "agent" run as parallel worktree agents, one branch each, merged one by one into the session branch. Same owner rules as v4.1. Delivered means code plus tests; nothing is validated on real devices.
+
+#### Scheduled (executed by parallel agents)
+- [ ] **UX-KC-07 — 44 px inputs in the Keycloak login theme** (S, agent A; audit 11.1.3). `keycloak/themes/*/login.css` min-height and padding aligned with the app inputs; square corners kept.
+- [ ] **EXPORT-01 — Calendar export (.ics) and print stylesheet** (M, agent B; audit 13.3). Client-side `.ics` for a trip (activities with time, hotel check-in/out), no new endpoint; `@media print` reviewed for the trip view (a print block already exists in `main.css`).
+- [ ] **OFFLINE-02 — Last viewed trip available offline** (M, agent C; audit 12.2.2). Cache the last trip JSON per user in IndexedDB (stale-while-revalidate in the client, not in the service worker, so tokens never reach the SW); wiped on sign-out; offline banner reuses OFFLINE-01 text.
+- [ ] **DND-01 — Move an activity to another day by drag and drop** (M, agent D; audit 12.2.3). Keyboard-operable alternative required (no state by drag alone).
+- [ ] **TRANSIT-01 — Transit legs between destinations** (L, agent E; audit 13.1). Migration 0015 (`transits`: mode, carrier/number, from/to place and times, reference code, notes), API with authz cascade and validation, editor row between stops, viewer. Budget (BUDGET-01) waits for this to land because both touch the same editor files.
+- [ ] **DESIGN-GEMINI-01 — Design docs only, no code** (S, agent F): AI itinerary generation (BYOK), collaborative trips, DPoP and fine-grained admin permissions for `travelmap-recovery`. Each document ends with a go/no-go and the owner decision it needs.
+
+#### Next (not started)
+- [ ] **BUDGET-01 — Budget and multi-currency expenses** (L; audit 13.2). After TRANSIT-01 (migration 0016). Conversion rates need a free source or manual rates; decide in the design pass.
+
+#### Owner decision needed (not executed)
+- **UX-01 e-mail gate as a soft banner** (audit 11.1.1): the hard gate (`403 email_not_verified`) is the REG-02 abuse control; letting unverified accounts create trips widens spam and storage exposure. Needs an explicit owner call.
+- **AI-BYOK-01 implementation**, **COLLAB-01 implementation**, **DPOP-01**, **IDP-01 scope reduction**: wait for the design docs above.
+
+#### Rejected or already done (audit claims that do not hold)
+- **VIS-01 dark Leaflet tiles**: already shipped, `html[data-theme="dark"] .leaflet-tile-pane` filter in `main.css`. No work.
+- **IDP-03 Sign in with Apple / social login**: contradicts the v4.1 "not planned" decision (passkey-first, duplicate accounts) and Apple needs a paid developer account.
+- **Unified SPA for the authenticated area** (audit 11.3.2) and **ticket in session storage to skip check-sso** (11.2.3): superseded by SESSION-MEASURE-01 and `docs/design/SESSION-ARCHITECTURE-DECISION.md` (measure on real devices first); a signed ticket in storage would also weaken the in-memory-token posture.
+- **IDP-01 `travelmap-recovery` narrowing**: Terraform comments (`main.tf` around line 451) already record that Keycloak has no narrower built-in role; only the FGAP v2 study in DESIGN-GEMINI-01 remains.
+- **Audit 14.4 "zero-knowledge" claim**: a key sent in `X-User-AI-Key` is visible to the server, so the design doc must choose between a browser-direct call (needs CSP `connect-src` for the provider) and an honest stateless proxy.
+- Audit 12.1 B1..E2: confirmed already delivered, matches this file.
+
 ## Phase Details
 
 ### Phase 20: Critical Security
