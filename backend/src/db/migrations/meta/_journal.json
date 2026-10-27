@@ -106,6 +106,13 @@
       "when": 1790959200000,
       "tag": "0014_trip_countries",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1791219600000,
+      "tag": "0017_trip_collaborators",
+      "breakpoints": true
     }
   ]
 }

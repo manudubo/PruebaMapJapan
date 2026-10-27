@@ -388,3 +388,74 @@ describe('0014 trips.countries', () => {
     expect(await q('SELECT countries FROM trips')).toEqual([{ countries: ['ES', 'PT'] }]);
   });
 });
+
+describe('0017 trip_collaborators (COLLAB-01)', () => {
+  async function setup() {
+    db = await scratchDbAt('0014_trip_countries');
+    const owner = await seedUser('owner@example.com');
+    const guest = await seedUser('guest@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    await db.migrateToLatest();
+    return { owner, guest, trip: trip.id as number };
+  }
+
+  it('is additive: existing trips are untouched and the table starts empty', async () => {
+    await setup();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Trip' }]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_collaborators')).toEqual([{ n: 0 }]);
+  });
+
+  it('defaults to a pending row and accepts the two roles', async () => {
+    const { owner, guest, trip } = await setup();
+    const [row] = await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by) VALUES ($1, $2, 'viewer', $3)
+       RETURNING status, accepted_at`,
+      [trip, guest, owner],
+    );
+    expect(row).toEqual({ status: 'pending', accepted_at: null });
+    await q(`UPDATE trip_collaborators SET role = 'editor'`);
+  });
+
+  it('refuses an unknown role, an unknown status and a second row for the same pair', async () => {
+    const { owner, guest, trip } = await setup();
+    const insert = (role: string, status = 'pending') =>
+      q(
+        `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status) VALUES ($1, $2, $3, $4, $5)`,
+        [trip, guest, role, owner, status],
+      );
+    await expect(insert('owner')).rejects.toSatisfy((e) => pgErrorCode(e) === '23514');
+    await expect(insert('viewer', 'declined')).rejects.toSatisfy((e) => pgErrorCode(e) === '23514');
+    await insert('viewer');
+    await expect(insert('editor')).rejects.toSatisfy((e) => pgErrorCode(e) === '23505');
+  });
+
+  it('rows go with the trip and with either user', async () => {
+    const { owner, guest, trip } = await setup();
+    const third = await seedUser('third@example.com');
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status) VALUES ($1, $2, 'viewer', $3, 'accepted')`,
+      [trip, guest, owner],
+    );
+    await q(`DELETE FROM users WHERE id = $1`, [third]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_collaborators')).toEqual([{ n: 1 }]);
+    await q(`DELETE FROM users WHERE id = $1`, [guest]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_collaborators')).toEqual([{ n: 0 }]);
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by) VALUES ($1, $2, 'editor', $2)`,
+      [trip, owner],
+    );
+    await q(`DELETE FROM trips WHERE id = $1`, [trip]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_collaborators')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again, and on a database that already has the table (drizzle-kit push)', async () => {
+    const { owner, guest, trip } = await setup();
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by) VALUES ($1, $2, 'viewer', $3)`,
+      [trip, guest, owner],
+    );
+    const file = readFileSync(new URL('./migrations/0017_trip_collaborators.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT role FROM trip_collaborators')).toEqual([{ role: 'viewer' }]);
+  });
+});

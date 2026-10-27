@@ -10,6 +10,7 @@ import {
   timestamp,
   date,
   uniqueIndex,
+  unique,
   index,
   check,
   uuid,
@@ -91,6 +92,45 @@ export const tripsRelations = relations(trips, ({ one, many }) => ({
     references: [users.id],
   }),
   destinations: many(destinations),
+  collaborators: many(tripCollaborators),
+}));
+
+// ---------------------------------------------------------------------------
+// trip_collaborators (0017) — people other than the owner who work on a trip
+// ---------------------------------------------------------------------------
+// The owner stays `trips.user_id` and has no row here. `role` is text + CHECK so a new role is a
+// migration plus one entry in db/queries/access.ts; `status` 'pending' = invited, 'accepted' = member
+// (a decline deletes the row).
+export const tripCollaborators = pgTable(
+  'trip_collaborators',
+  {
+    id: serial('id').primaryKey(),
+    trip_id: integer('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    user_id: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').$type<'viewer' | 'editor'>().notNull(),
+    invited_by: integer('invited_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: text('status').$type<'pending' | 'accepted'>().notNull().default('pending'),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    accepted_at: timestamp('accepted_at', { withTimezone: true }),
+  },
+  (table) => ({
+    roleCheck: check('trip_collaborators_role_check', sql`${table.role} IN ('viewer', 'editor')`),
+    statusCheck: check('trip_collaborators_status_check', sql`${table.status} IN ('pending', 'accepted')`),
+    tripUserUnique: unique('trip_collaborators_trip_user_unique').on(table.trip_id, table.user_id),
+    userStatusIdx: index('trip_collaborators_user_status_idx').on(table.user_id, table.status),
+    invitedByIdx: index('trip_collaborators_invited_by_idx').on(table.invited_by, table.created_at),
+  }),
+);
+
+export const tripCollaboratorsRelations = relations(tripCollaborators, ({ one }) => ({
+  trip: one(trips, { fields: [tripCollaborators.trip_id], references: [trips.id] }),
+  user: one(users, { fields: [tripCollaborators.user_id], references: [users.id] }),
 }));
 
 // ---------------------------------------------------------------------------
