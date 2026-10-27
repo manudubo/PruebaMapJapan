@@ -4,7 +4,7 @@
  * save indicator, recovery banners and the undo snackbar.
  */
 
-import { getTrip, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities } from '@/api/client';
+import { getTrip, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, createTransit, updateTransit, deleteTransit } from '@/api/client';
 import { setText } from '@/modules/dom';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
@@ -31,6 +31,7 @@ import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types'
 export const realApi: EditorApi = {
   updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
   upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities,
+  createTransit, updateTransit, deleteTransit,
 };
 
 export interface EditorDeps {
@@ -50,7 +51,7 @@ export const realDeps: EditorDeps = {
 
 const BLANK_TRIP: ApiTrip = {
   id: '', user_id: '', name: '', description: null, start_date: null, end_date: null,
-  cover_image_url: null, countries: [], is_public: false, public_slug: null, destinations: [],
+  cover_image_url: null, countries: [], is_public: false, public_slug: null, destinations: [], transits: [],
 };
 
 const NARROW = '(max-width: 959px)';

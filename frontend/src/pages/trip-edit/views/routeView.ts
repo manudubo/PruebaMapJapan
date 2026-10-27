@@ -11,6 +11,7 @@ import { createPlaceBox } from '../ui/placeBox';
 import { h, icon, announce } from '../ui/h';
 import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
+import { createTransitZone, type TransitZone } from './transitZone';
 import type { MountedView, ViewCtx } from './types';
 
 function placesIn(dest: EDest): number {
@@ -185,6 +186,8 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
   const list = h('ul', { class: 'te-dest-list', id: 'destinations-list', attrs: { 'aria-label': 'Destinations in date order', 'aria-describedby': 'destinations-order-hint' } });
   const orderHint = h('p', { class: 'form-hint te-order-hint', id: 'destinations-order-hint' });
   const controls = new WeakMap<HTMLElement, { grip: HTMLElement; up: HTMLElement; down: HTMLElement; actions: HTMLElement }>();
+  // TRANSIT-01: the legs that leave each stop sit under its row.
+  const zones = new WeakMap<HTMLElement, TransitZone>();
   const empty = h('div', { class: 'te-empty', id: 'destinations-empty' },
     h('h3', { text: 'Where does your trip start?' }),
     h('p', { text: 'Search for the first city above. Every city you add becomes a numbered stop on the map, joined by a dashed route, just like the Japan 2026 demo.' }),
@@ -208,6 +211,9 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       actions,
     );
     controls.set(li, { grip, up, down, actions });
+    const zone = createTransitZone(store.transitEditor);
+    zones.set(li, zone);
+    li.append(zone.el);
     open.addEventListener('click', () => ctx.go({ step: 'city', destKey: dest._key, date: null }));
     // F1: edit days button navigates to city step, same as clicking the dest name
     editDays.addEventListener('click', () => ctx.go({ step: 'city', destKey: dest._key, date: null }));
@@ -291,6 +297,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       }
       li.querySelector<HTMLElement>('[data-role="delete"]')!.setAttribute('aria-label', `Delete ${d.city_name}`);
       li.querySelector<HTMLElement>('[data-role="edit-days"]')!.setAttribute('aria-label', `Edit days for ${d.city_name}`);
+      zones.get(li)?.update(d, dests[i + 1] ?? null);
     });
   }
 
@@ -317,10 +324,11 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     next,
   );
   render();
+  const stopTransits = store.transitEditor.subscribe(render);
 
   return {
     el,
     update(event) { if (event.kind !== 'trip') render(); },
-    destroy() { stopSort(); },
+    destroy() { stopSort(); stopTransits(); },
   };
 }
