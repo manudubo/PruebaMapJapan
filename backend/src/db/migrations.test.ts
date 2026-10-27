@@ -388,3 +388,42 @@ describe('0014 trips.countries', () => {
     expect(await q('SELECT countries FROM trips')).toEqual([{ countries: ['ES', 'PT'] }]);
   });
 });
+
+describe('0015 transits', () => {
+  it('applies on a populated database: existing trips and stops are untouched, legs start empty', async () => {
+    db = await scratchDbAt('0014_trip_countries');
+    const u = await seedUser('t@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Old') RETURNING id`, [u]);
+    await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Kyoto', 'JP'), ($1, 'Osaka', 'JP')`, [trip.id]);
+    await db.migrateToLatest();
+    expect(await q('SELECT city_name FROM destinations ORDER BY id')).toEqual([{ city_name: 'Kyoto' }, { city_name: 'Osaka' }]);
+    expect(await q('SELECT count(*)::int AS n FROM transits')).toEqual([{ n: 0 }]);
+  });
+
+  it('enforces its rules and cascades from the stop', async () => {
+    db = await scratchDbAt('0015_transits');
+    const u = await seedUser('c@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'T') RETURNING id`, [u]);
+    const [a] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'A', 'JP') RETURNING id`, [trip.id]);
+    const [b] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'B', 'JP') RETURNING id`, [trip.id]);
+    const insert = (mode: string, dep: string | null, arr: string | null) =>
+      q(
+        `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, depart_at, arrive_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [trip.id, a.id, b.id, mode, dep, arr],
+      );
+    await insert('train', '2026-03-01 09:00', '2026-03-01 11:00');
+    await insert('ferry', null, '2026-03-01 11:00');
+    await expect(insert('rocket', null, null)).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('bus', '2026-03-01 12:00', '2026-03-01 11:00')).rejects.toMatchObject({ code: '23514' });
+    await q('DELETE FROM destinations WHERE id = $1', [b.id]);
+    expect(await q('SELECT count(*)::int AS n FROM transits')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again on a database that already has the table (drizzle-kit push)', async () => {
+    db = await scratchDbAt('0015_transits');
+    const file = readFileSync(new URL('./migrations/0015_transits.sql', import.meta.url).pathname, 'utf8');
+    await q(file);
+    expect(await q('SELECT count(*)::int AS n FROM transits')).toEqual([{ n: 0 }]);
+  });
+});

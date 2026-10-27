@@ -1,0 +1,128 @@
+import { and, asc, eq } from 'drizzle-orm';
+import { asPgDatabase, type Db } from '../index';
+import { withConcurrencyRetry } from '../retry';
+import { destinations, transits, type TransitMode } from '../schema';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type Transit = typeof transits.$inferSelect;
+
+export type CreateTransitData = {
+  from_destination_id: number;
+  to_destination_id: number;
+  mode: TransitMode;
+  carrier?: string | null;
+  number?: string | null;
+  from_place?: string | null;
+  to_place?: string | null;
+  /** Local wall-clock time, `YYYY-MM-DDTHH:MM:SS` (see localDateTime in the schemas). */
+  depart_at?: string | null;
+  arrive_at?: string | null;
+  /** User data: never log it. */
+  reference_code?: string | null;
+  notes?: string | null;
+  order_index?: number;
+};
+
+export type UpdateTransitData = Partial<CreateTransitData>;
+
+/**
+ * What the public share payload may carry. The booking reference is personal data of the owner
+ * (anyone holding it can manage the booking), so it is projected out; the rest of the leg is as
+ * shareable as the hotels (see getTripBySlug).
+ */
+export const PUBLIC_TRANSIT_COLUMNS = { reference_code: false } as const;
+
+// ---------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------
+
+/** Legs of a trip in route order. */
+export async function getTransitsByTrip(db: Db, tripId: number): Promise<Transit[]> {
+  return db
+    .select()
+    .from(transits)
+    .where(eq(transits.trip_id, tripId))
+    .orderBy(asc(transits.order_index), asc(transits.id));
+}
+
+/** One leg, scoped to its trip. */
+export async function getTransit(db: Db, tripId: number, transitId: number): Promise<Transit | undefined> {
+  const [row] = await db
+    .select()
+    .from(transits)
+    .where(and(eq(transits.id, transitId), eq(transits.trip_id, tripId)))
+    .limit(1);
+  return row;
+}
+
+/**
+ * True when both stops exist and belong to `tripId`. The composite foreign keys enforce the same
+ * thing in the database; this lets the route answer a clean 422 instead of a 409.
+ */
+export async function stopsBelongToTrip(
+  db: Db,
+  tripId: number,
+  stopIds: number[],
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: destinations.id })
+    .from(destinations)
+    .where(eq(destinations.trip_id, tripId));
+  const own = new Set(rows.map((r) => r.id));
+  return stopIds.every((id) => own.has(id));
+}
+
+export async function createTransit(db: Db, tripId: number, data: CreateTransitData): Promise<Transit> {
+  const [created] = await withConcurrencyRetry('createTransit', () =>
+    db
+      .insert(transits)
+      .values({
+        trip_id: tripId,
+        from_destination_id: data.from_destination_id,
+        to_destination_id: data.to_destination_id,
+        mode: data.mode,
+        carrier: data.carrier ?? null,
+        number: data.number ?? null,
+        from_place: data.from_place ?? null,
+        to_place: data.to_place ?? null,
+        depart_at: data.depart_at ?? null,
+        arrive_at: data.arrive_at ?? null,
+        reference_code: data.reference_code ?? null,
+        notes: data.notes ?? null,
+        order_index: data.order_index ?? 0,
+      })
+      .returning(),
+  );
+  if (!created) throw new Error('createTransit: insert returned no rows');
+  return created;
+}
+
+/** Returns undefined when the leg is gone (deleted with its trip or stop after the check): a 404. */
+export async function updateTransit(
+  db: Db,
+  tripId: number,
+  transitId: number,
+  data: UpdateTransitData,
+): Promise<Transit | undefined> {
+  const [updated] = await withConcurrencyRetry('updateTransit', () =>
+    db
+      .update(transits)
+      .set(data)
+      .where(and(eq(transits.id, transitId), eq(transits.trip_id, tripId)))
+      .returning(),
+  );
+  return updated;
+}
+
+export async function deleteTransit(db: Db, tripId: number, transitId: number): Promise<boolean> {
+  const rows = await withConcurrencyRetry('deleteTransit', () =>
+    asPgDatabase(db)
+      .delete(transits)
+      .where(and(eq(transits.id, transitId), eq(transits.trip_id, tripId)))
+      .returning({ id: transits.id }),
+  );
+  return rows.length > 0;
+}
