@@ -62,6 +62,7 @@ import { findDestinationOfActivity, isEmptyRequest, type FocusRequest } from '@/
 import { renderTodayCard } from '@/modules/todayCard';
 import { mountTripWeather } from '@/modules/tripWeather';
 import { mountCityFeed } from '@/modules/cityFeed';
+import { buildTripIcs, countIcsEvents, icsFileName } from '@/modules/icsExport';
 import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
@@ -1033,7 +1034,33 @@ function onLoaded(loaded: ApiTrip): void {
   } else {
     wireOwnerControls(loaded);
   }
+  wireExportControl(loaded);
   showFromLocation(false);
+}
+
+/** Download the trip as an .ics file, built in the browser (no request, no third party). */
+function downloadIcs(t: ApiTrip): void {
+  const blob = new Blob([buildTripIcs(t)], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = icsFileName(t.name);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
+}
+
+function wireExportControl(t: ApiTrip): void {
+  const btn = byId<HTMLButtonElement>('export-ics-btn');
+  if (!btn) return;
+  // Nothing dated to export: leave the button out rather than download an empty calendar.
+  if (countIcsEvents(t) === 0) return;
+  btn.removeAttribute('hidden');
+  btn.addEventListener('click', () => {
+    downloadIcs(t);
+    announceToScreenReader('Calendar file downloaded');
+  });
 }
 
 function wireOwnerControls(t: ApiTrip): void {

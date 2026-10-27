@@ -2043,25 +2043,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
 }
 
 /* ============================================
-   Print Styles
-   ============================================ */
-@media print {
-  .top-nav,
-  .theme-toggle,
-  .day-selector,
-  .hotel-btn,
-  .legend-actions,
-  .widgets-section {
-    display: none;
-  }
-
-  .page-card {
-    box-shadow: none;
-    border: 1px solid #ddd;
-  }
-}
-
-/* ============================================
    Accessibility & Enhancement Styles
    ============================================ */
 
@@ -2142,13 +2123,122 @@ input.sr-only { font-size: 16px; }
   color: var(--jp-danger);
 }
 
+/* ============================================
+   Print: a clean pocket itinerary
+   Black on white whatever the theme, no chrome (navigation, search, buttons, maps, widgets, toasts),
+   days and activities kept, and a day is never split across two pages.
+   ============================================ */
 @media print {
-  nav, .theme-toggle, .hotel-btn, .legend-actions, .widgets-section, search-bar {
+  @page { margin: 12mm; }
+
+  html, body {
+    background: #fff !important;
+    color: #000 !important;
+    min-height: 0;
+  }
+
+  .container { max-width: none; padding: 0; }
+
+  /* Chrome that is useless on paper */
+  travel-nav,
+  search-bar,
+  nav,
+  .skip-link,
+  .theme-toggle,
+  .hotel-btn,
+  .trip-back,
+  .trip-actions,
+  .trip-skeleton,
+  .trip-slow,
+  .trip-progress,
+  .trip-countdown-wrap,
+  .trip-map-note,
+  .trip-feed,
+  .trip-weather,
+  .widgets-section,
+  .dest-tabs,
+  .day-selector,
+  .map-container,
+  .leaflet-control-container,
+  .legend-actions,
+  .legend-action-btn,
+  #today-section,
+  #toast-container,
+  .auth-notice {
     display: none !important;
   }
+
   .page-card {
+    background: #fff !important;
     box-shadow: none;
+    border: 0;
+    overflow: visible;
+  }
+
+  .header, .trip-header { padding: 0 0 12px; }
+
+  /* Every day prints, even if the on-screen day filter hid some */
+  .day-group[hidden] { display: block !important; }
+
+  .legend { padding: 0; }
+  .legend-grid { display: block; }
+
+  .day-group {
+    background: #fff !important;
     border: 1px solid #000;
+    margin: 0 0 12px;
+    overflow: visible;
+    animation: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .day-group-header {
+    background: #fff !important;
+    border-bottom: 1px solid #000;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .legend-item {
+    background: #fff !important;
+    border-bottom: 1px solid #999;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .legend-item:last-child { border-bottom: 0; }
+
+  /* Browsers drop backgrounds when printing: numbered markers become outlined, not invisible */
+  .legend-marker {
+    background: #fff !important;
+    color: #000 !important;
+    border: 1px solid #000;
+  }
+
+  .day-group-color { border: 1px solid #000; }
+
+  .day-group-label,
+  .legend-content strong,
+  .legend-content small,
+  .legend-time,
+  .hotel-info,
+  .trip-header p,
+  .trip-header h1 {
+    color: #000 !important;
+  }
+
+  .day-group-badge {
+    background: #fff !important;
+    color: #000 !important;
+    border: 1px solid #000;
+  }
+
+  /* Overview: the city cards keep their text and stay in one piece */
+  .city-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none;
   }
 }
 

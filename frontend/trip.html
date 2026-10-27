@@ -60,6 +60,11 @@
           <ul class="trip-stats" id="trip-stats" aria-label="Trip at a glance" hidden></ul>
           <div class="trip-actions">
             <button id="copy-link-btn" class="btn btn-secondary" type="button" hidden>Copy public link</button>
+            <button id="export-ics-btn" class="btn btn-secondary" type="button" hidden aria-describedby="export-ics-help">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="17"/><path d="M3 9h18M8 2v4M16 2v4M12 12v5M9.5 14.5 12 17l2.5-2.5"/></svg>
+              <span>Add to calendar (.ics)</span>
+            </button>
+            <span class="sr-only" id="export-ics-help">Downloads an iCalendar file with the activities, hotel check-in and check-out and the stays of this trip.</span>
             <a id="trip-edit-link" href="#" class="btn btn-secondary" data-owner-only hidden>Edit trip</a>
           </div>
         </header>
