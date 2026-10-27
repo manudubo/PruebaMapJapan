@@ -64,6 +64,8 @@ import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import { tripCountryLabels } from '@/modules/countries';
+import { transitLegViews } from '@/modules/transits';
+import { renderTransitList } from '@/modules/transitView';
 import type { ApiDestination, ApiHotel, ApiTrip, CityData, Activity, Day, Hotel } from '@/types';
 import DOMPurify from 'dompurify';
 import { setText, setStyle } from '@/modules/dom';
@@ -455,6 +457,8 @@ function renderOverview(): void {
   empty.hidden = true;
   list.hidden = false;
   stops.forEach((s) => list.appendChild(buildCityCard(s, tripHref(ref, s.index))));
+  // Legs between the stops (TRANSIT-01); the section stays hidden when the trip has none.
+  renderTransitList(byId('overview-transit-list')!, transitLegViews(trip.transits, destinations));
 
   if (located.length === 0) {
     slot.hidden = true;
@@ -522,6 +526,12 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   byId('view-overview')!.hidden = true;
   byId('view-city')!.hidden = false;
   buildCityTabs(index);
+  // The legs that reach or leave this stop, between the tabs and the day filter.
+  renderTransitList(
+    byId('city-transit-list')!,
+    transitLegViews(trip.transits, destinations).filter((l) => l.fromIndex === index || l.toIndex === index),
+    index,
+  );
 
   const hotelInfo = dest.hotel ? hotelView(dest.hotel, dest.city_name) : null;
   const hasLocation =
