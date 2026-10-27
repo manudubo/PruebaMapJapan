@@ -388,3 +388,47 @@ describe('0014 trips.countries', () => {
     expect(await q('SELECT countries FROM trips')).toEqual([{ countries: ['ES', 'PT'] }]);
   });
 });
+
+describe('0016 trip budget', () => {
+  it('adds the budget tables to a populated database without touching its trips', async () => {
+    db = await scratchDbAt('0014_trip_countries');
+    const u = await seedUser('a@example.com');
+    await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Old trip')`, [u]);
+    await db.migrateToLatest();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Old trip' }]);
+    const tables = await q(
+      `SELECT table_name FROM information_schema.tables WHERE table_name IN ('trip_budgets','trip_expenses','trip_fx_rates') ORDER BY 1`,
+    );
+    expect(tables.map((t) => t.table_name)).toEqual(['trip_budgets', 'trip_expenses', 'trip_fx_rates']);
+    // No budget column leaks onto trips (every trip query and the public payload select it whole).
+    expect(await q(`SELECT 1 FROM information_schema.columns WHERE table_name = 'trips' AND column_name = 'base_currency'`)).toEqual([]);
+  });
+
+  it('the database refuses bad money: negative, over the cap, bad currency, bad kind, zero rate', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const u = await seedUser('b@example.com');
+    const [{ id: trip }] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'T') RETURNING id`, [u]);
+    const insert = (kind: string, amount: number, cur: string) =>
+      q(
+        `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency) VALUES ($1, $2, 'food', 'x', $3, $4)`,
+        [trip, kind, amount, cur],
+      );
+    await expect(insert('actual', 1500, 'JPY')).resolves.toBeDefined();
+    for (const args of [['actual', -1, 'JPY'], ['actual', 1_000_000_000_001, 'JPY'], ['actual', 1, 'jpy'], ['actual', 1, 'JP'], ['guess', 1, 'JPY']] as const) {
+      await expect(insert(...args)).rejects.toMatchObject({ code: expect.stringMatching(/^(23514|22001)$/) });
+    }
+    await expect(
+      q(`INSERT INTO trip_fx_rates (trip_id, currency, rate_e8, as_of) VALUES ($1, 'JPY', 0, '2026-03-01')`, [trip]),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('is idempotent: the file can run again over existing data', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const u = await seedUser('c@example.com');
+    const [{ id: trip }] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'T') RETURNING id`, [u]);
+    await q(`INSERT INTO trip_budgets (trip_id, base_currency) VALUES ($1, 'EUR')`, [trip]);
+    const file = readFileSync(new URL('./migrations/0016_trip_budget.sql', import.meta.url).pathname, 'utf8');
+    await q(file);
+    expect(await q('SELECT base_currency FROM trip_budgets')).toEqual([{ base_currency: 'EUR' }]);
+  });
+});

@@ -13,6 +13,9 @@ import {
   index,
   check,
   uuid,
+  char,
+  bigint,
+  primaryKey,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
@@ -241,5 +244,58 @@ export const emailOtpCodes = pgTable(
       table.user_id,
       table.expires_at,
     ),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Trip budget (0016): owner-only, never part of the public share payload.
+// Money is an integer in the currency's minor unit (see migration 0016).
+// ---------------------------------------------------------------------------
+export const EXPENSE_KINDS = ['planned', 'actual'] as const;
+export const EXPENSE_CATEGORIES = ['lodging', 'transport', 'food', 'leisure', 'other'] as const;
+
+export const tripBudgets = pgTable('trip_budgets', {
+  trip_id: integer('trip_id')
+    .primaryKey()
+    .references(() => trips.id, { onDelete: 'cascade' }),
+  base_currency: char('base_currency', { length: 3 }).notNull(),
+  updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const tripExpenses = pgTable(
+  'trip_expenses',
+  {
+    id: serial('id').primaryKey(),
+    trip_id: integer('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<(typeof EXPENSE_KINDS)[number]>().notNull(),
+    category: text('category').$type<(typeof EXPENSE_CATEGORIES)[number]>().notNull(),
+    description: varchar('description', { length: 255 }).notNull(),
+    // Below 1e12 (CHECK), so it is an exact JS number.
+    amount_minor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: char('currency', { length: 3 }).notNull(),
+    paid_on: date('paid_on'),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    tripIdx: index('trip_expenses_trip_idx').on(table.trip_id),
+  }),
+);
+
+export const tripFxRates = pgTable(
+  'trip_fx_rates',
+  {
+    trip_id: integer('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    currency: char('currency', { length: 3 }).notNull(),
+    // Base-currency units per one major unit of `currency`, times 1e8.
+    rate_e8: bigint('rate_e8', { mode: 'number' }).notNull(),
+    as_of: date('as_of').notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.trip_id, table.currency] }),
   }),
 );

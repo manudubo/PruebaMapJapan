@@ -45,6 +45,7 @@ import {
 } from '../validation/schemas';
 import { parseId } from '../validation/ids';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import budgetRoute from './budget';
 
 const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -52,6 +53,10 @@ const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 // Trip creation is the only unbounded-growth write a new account can spam.
 tripsRoute.on('POST', '/', rateLimit(POLICIES.tripCreatePerIp));
 tripsRoute.use('*', authMiddleware, dbMiddleware, ensureUserProvisioned, requireVerifiedEmail);
+
+// Budget and expenses (BUDGET-01): /:tripId/budget[/rates/:currency] and /:tripId/expenses[/:id].
+// Mounted here so the auth chain above applies; owner only.
+tripsRoute.route('/:tripId', budgetRoute);
 
 // Ownership checks (trip → destination → day → activity) are single-JOIN
 // queries in db/queries/ownership.ts (M-02). A resource that exists but

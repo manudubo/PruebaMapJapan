@@ -236,6 +236,8 @@ export const POLICIES = {
   passwordChangeConfirmPerUser: { name: 'password-change-confirm-user', limit: 10, windowMs: 15 * MIN, key: byUser },
   tripCreatePerIp: { name: 'trip-create-ip', limit: 60, windowMs: HOUR, key: byIp },
   tripCreatePerUser: { name: 'trip-create-user', limit: 30, windowMs: HOUR, key: byUser },
+  // Budget writes (expenses, rates, base currency): a busy session adds a few dozen entries.
+  budgetWritePerUser: { name: 'budget-write-user', limit: 300, windowMs: HOUR, key: byUser },
   geocodePerIp: { name: 'geocode-ip', limit: 30, windowMs: MIN, key: byIp },
   geocodePerUser: { name: 'geocode-user', limit: 20, windowMs: MIN, key: byUser },
   // Wikidata suggestions: a third-party upstream like Nominatim.
