@@ -23,6 +23,7 @@ import {
 import { authLocale, authText, type AuthMessageKey } from './authMessages';
 import type { SignUpOutcome } from './registration';
 import { installEmailVerificationGate } from './verifyEmail';
+import { clearTripCache } from '@/modules/tripCache';
 
 export type AuthHandlers = Partial<Record<AuthStatus, () => void>>;
 
@@ -58,7 +59,10 @@ export function watchAuth(handlers: AuthHandlers): () => void {
     }
     // Signed in, then anonymous without the user asking: the session ended mid-use (refresh
     // refused, or signed out in another tab). Say so and offer Sign in; never redirect.
-    if (next === 'anonymous' && wasAuthenticated) showSessionEndedNotice();
+    if (next === 'anonymous' && wasAuthenticated) {
+      clearTripCache(); // session over: no offline copy of the previous user's trip stays behind
+      showSessionEndedNotice();
+    }
     handlers[next]?.();
   };
   const off = onAuthStatusChange(dispatch);
