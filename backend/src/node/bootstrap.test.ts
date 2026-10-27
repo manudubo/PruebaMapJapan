@@ -54,6 +54,8 @@ const SELFHOST: RawEnv = {
   KEYCLOAK_ADMIN_URL: 'http://keycloak:8080/auth',
   KEYCLOAK_RECOVERY_CLIENT_ID: 'travelmap-recovery',
   KEYCLOAK_RECOVERY_CLIENT_SECRET: 'r'.repeat(32),
+  RECOVERY_ALERT_THRESHOLD: '5',
+  RECOVERY_ALERT_WINDOW_MIN: '60',
   NOMINATIM_CONTACT: 'owner@example.com',
   NOMINATIM_URL: 'https://nominatim.openstreetmap.org/search',
   NOMINATIM_USER_AGENT: 'TravelMap-selfhost/1.0',
