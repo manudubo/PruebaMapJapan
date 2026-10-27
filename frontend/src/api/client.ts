@@ -19,6 +19,7 @@ import type {
   ApiDay,
   ApiActivity,
   ApiHotel,
+  ApiTransit,
   ApiUser,
 } from '@/types';
 
@@ -355,6 +356,30 @@ export async function deleteHotel(tripId: string, destId: string): Promise<void>
     `/trips/${tripId}/destinations/${destId}/hotel`,
     { method: 'DELETE', auth: true }
   );
+}
+
+// ---------------------------------------------------------------------------
+// Transit endpoints (legs between two stops of a trip)
+// ---------------------------------------------------------------------------
+
+/** Body of a leg: stops by server id, times as local `YYYY-MM-DDTHH:MM`. */
+export type TransitBody = Partial<
+  Omit<ApiTransit, 'id' | 'trip_id' | 'from_destination_id' | 'to_destination_id'>
+> & { from_destination_id?: number; to_destination_id?: number };
+
+/** Add a leg between two stops of a trip. */
+export async function createTransit(tripId: string, data: TransitBody): Promise<ApiTransit> {
+  return request<ApiTransit>(`/trips/${tripId}/transits`, { method: 'POST', body: data, auth: true });
+}
+
+/** Update a leg. */
+export async function updateTransit(tripId: string, transitId: string, data: TransitBody): Promise<ApiTransit> {
+  return request<ApiTransit>(`/trips/${tripId}/transits/${transitId}`, { method: 'PATCH', body: data, auth: true });
+}
+
+/** Delete a leg. */
+export async function deleteTransit(tripId: string, transitId: string): Promise<void> {
+  return request<void>(`/trips/${tripId}/transits/${transitId}`, { method: 'DELETE', auth: true });
 }
 
 // ---------------------------------------------------------------------------

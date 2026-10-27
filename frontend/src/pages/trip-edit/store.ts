@@ -19,6 +19,7 @@
 import type * as Client from '@/api/client';
 import type { ApiTrip } from '@/types';
 import { SaveQueue, SkipOp, type QueueOp } from './saveQueue';
+import { TransitEditor, type TransitApi } from './transitEditor';
 import {
   dayChips,
   dayColor,
@@ -46,7 +47,7 @@ export type EditorApi = Pick<
   | 'createDay' | 'updateDay' | 'deleteDay'
   | 'upsertHotel' | 'deleteHotel'
   | 'createActivity' | 'updateActivity' | 'deleteActivity' | 'reorderActivities' | 'moveActivityToDay'
->;
+> & TransitApi;
 
 /** What changed, so views re-render only what they must. */
 export type StoreEvent =
@@ -93,6 +94,8 @@ function pick<T extends object>(source: T, keys: string[]): Record<string, unkno
 export class EditorStore {
   trip: ETrip;
   readonly queue: SaveQueue;
+  /** Legs between stops (TRANSIT-01); works on `trip.transits` and saves through `queue`. */
+  readonly transitEditor: TransitEditor;
   private listeners = new Set<(e: StoreEvent) => void>();
   private undoListeners = new Set<(u: UndoInfo | null) => void>();
   private pending = new Map<string, Pending>();
@@ -113,6 +116,7 @@ export class EditorStore {
     this.trip = normalizeTrip(trip);
     this.adoptOrder();
     this.queue = queue;
+    this.transitEditor = new TransitEditor(this, api);
     this.debounceMs = opts.debounceMs ?? 600;
     this.undoMs = opts.undoMs ?? 7000;
   }
@@ -167,7 +171,7 @@ export class EditorStore {
 
   /** Edits that are not yet confirmed by the server (debounced, queued, or deferred deletes). */
   hasUnsynced(): boolean {
-    return this.pending.size > 0 || this.queue.hasPending() || this.lastDelete !== null;
+    return this.pending.size > 0 || this.queue.hasPending() || this.lastDelete !== null || this.transitEditor.hasPending();
   }
 
   /** Send everything buffered now: debounced edits and the pending delete. Call on blur / step change / page hide. */
@@ -180,6 +184,7 @@ export class EditorStore {
       p.enqueue(fields);
     }
     this.pending.clear();
+    this.transitEditor.flush();
     this.commitDelete();
   }
 
@@ -706,7 +711,7 @@ export class EditorStore {
 
   // ---- deferred delete + undo ----------------------------------------------------------------
 
-  private deferDelete(label: string, undo: () => void, commit: () => void, verb?: string): void {
+  deferDelete(label: string, undo: () => void, commit: () => void, verb?: string): void {
     this.commitDelete(); // one undo window at a time: the previous delete is final now
     const timer = setTimeout(() => this.commitDelete(), this.undoMs);
     this.lastDelete = { label, verb, undo, commit, timer };

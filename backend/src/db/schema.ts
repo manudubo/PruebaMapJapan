@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   index,
   check,
+  foreignKey,
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
@@ -91,6 +92,7 @@ export const tripsRelations = relations(trips, ({ one, many }) => ({
     references: [users.id],
   }),
   destinations: many(destinations),
+  transits: many(transits),
 }));
 
 // ---------------------------------------------------------------------------
@@ -115,6 +117,8 @@ export const destinations = pgTable(
   },
   (table) => ({
     latLngRange: latLngRange('destinations_lat_lng_range', table.lat, table.lng),
+    // Target of transits' composite foreign keys (0015).
+    tripIdIdIdx: uniqueIndex('destinations_trip_id_id_idx').on(table.trip_id, table.id),
   }),
 );
 
@@ -214,6 +218,62 @@ export const activitiesRelations = relations(activities, ({ one }) => ({
     fields: [activities.day_id],
     references: [days.id],
   }),
+}));
+
+// ---------------------------------------------------------------------------
+// transits (0015): a leg between two stops of one trip
+// ---------------------------------------------------------------------------
+export const TRANSIT_MODES = ['flight', 'train', 'bus', 'car', 'ferry', 'other'] as const;
+export type TransitMode = (typeof TRANSIT_MODES)[number];
+
+export const transits = pgTable(
+  'transits',
+  {
+    id: serial('id').primaryKey(),
+    trip_id: integer('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    from_destination_id: integer('from_destination_id').notNull(),
+    to_destination_id: integer('to_destination_id').notNull(),
+    mode: text('mode').$type<TransitMode>().notNull(),
+    carrier: varchar('carrier', { length: 100 }),
+    number: varchar('number', { length: 40 }),
+    from_place: varchar('from_place', { length: 255 }),
+    to_place: varchar('to_place', { length: 255 }),
+    // Wall-clock time at the place (no time zone), 'YYYY-MM-DD HH:MM:SS' when read.
+    depart_at: timestamp('depart_at', { mode: 'string' }),
+    arrive_at: timestamp('arrive_at', { mode: 'string' }),
+    // User data (booking reference): never logged, not in the public payload.
+    reference_code: varchar('reference_code', { length: 64 }),
+    notes: text('notes'),
+    order_index: integer('order_index').notNull().default(0),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    // The stops must belong to the leg's own trip (the target is destinations_trip_id_id_idx).
+    fromStop: foreignKey({
+      name: 'transits_from_stop_fk',
+      columns: [table.trip_id, table.from_destination_id],
+      foreignColumns: [destinations.trip_id, destinations.id],
+    }).onDelete('cascade'),
+    toStop: foreignKey({
+      name: 'transits_to_stop_fk',
+      columns: [table.trip_id, table.to_destination_id],
+      foreignColumns: [destinations.trip_id, destinations.id],
+    }).onDelete('cascade'),
+    tripIdx: index('transits_trip_id_idx').on(table.trip_id, table.order_index, table.id),
+    modeCheck: check('transits_mode_check', sql`${table.mode} IN ('flight', 'train', 'bus', 'car', 'ferry', 'other')`),
+    distinctStops: check('transits_distinct_stops_check', sql`${table.from_destination_id} <> ${table.to_destination_id}`),
+    timesOrder: check(
+      'transits_times_order_check',
+      sql`${table.depart_at} IS NULL OR ${table.arrive_at} IS NULL OR ${table.arrive_at} >= ${table.depart_at}`,
+    ),
+    notesLength: check('transits_notes_length_check', sql`${table.notes} IS NULL OR char_length(${table.notes}) <= 2000`),
+  }),
+);
+
+export const transitsRelations = relations(transits, ({ one }) => ({
+  trip: one(trips, { fields: [transits.trip_id], references: [trips.id] }),
 }));
 
 // ---------------------------------------------------------------------------

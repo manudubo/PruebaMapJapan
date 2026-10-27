@@ -884,3 +884,15 @@
   margin: 0;
   font-weight: 600;
 }
+
+/* TRANSIT-01: legs between stops. The kind of transport is always written out; colour is only a cue. */
+.trip-transits[hidden] { display: none; }
+.trip-transits--city { margin: 12px 0; }
+.trip-transits h2 { font-size: 18px; margin: 0 0 8px; }
+.transit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.transit-item { border: 1px solid var(--jp-border); border-left-width: 4px; background: var(--jp-surface); padding: 8px 12px; }
+.transit-item p { margin: 2px 0; overflow-wrap: anywhere; }
+.transit-head { font-size: 15px; }
+.transit-route { color: var(--jp-text-secondary); }
+.transit-when, .transit-places, .transit-notes { font-size: 14px; }
+.transit-ref { font-size: 13px; color: var(--jp-text-tertiary); }

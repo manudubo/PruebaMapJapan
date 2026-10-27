@@ -136,6 +136,30 @@ export interface ApiDestination {
   days: ApiDay[];
 }
 
+export type ApiTransitMode = 'flight' | 'train' | 'bus' | 'car' | 'ferry' | 'other';
+
+/**
+ * A leg between two stops of a trip (migration 0015). Times are wall-clock readings at the place
+ * they refer to, no time zone: the API sends them as `YYYY-MM-DD HH:MM:SS`.
+ * `reference_code` (booking reference) is the owner's: the public share payload never has it.
+ */
+export interface ApiTransit {
+  id: string;
+  trip_id: string;
+  from_destination_id: string;
+  to_destination_id: string;
+  mode: ApiTransitMode;
+  carrier: string | null;
+  number: string | null;
+  from_place: string | null;
+  to_place: string | null;
+  depart_at: string | null;
+  arrive_at: string | null;
+  reference_code?: string | null;
+  notes: string | null;
+  order_index: number;
+}
+
 /** One stop of the route summary that GET /trips returns instead of the nested destinations. */
 export interface ApiRouteStop {
   city_name: string;
@@ -167,6 +191,8 @@ export interface ApiTrip {
   is_public: boolean;
   public_slug: string | null;
   destinations: ApiDestination[];
+  /** Legs between stops. Missing on older backends and on the list (GET /trips). */
+  transits?: ApiTransit[];
   /** List only. */
   destination_count?: number;
   day_count?: number;
