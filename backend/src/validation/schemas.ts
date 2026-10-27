@@ -146,7 +146,7 @@ function atLeastOneField(data: Record<string, unknown>, ctx: z.RefinementCtx): v
  * as YYYY-MM-DD, so string comparison is calendar order (no Date/timezone
  * parsing involved). Equal dates are allowed (single-day ranges).
  */
-function dateOrder<K extends string>(startKey: K, endKey: K) {
+export function dateOrder<K extends string>(startKey: K, endKey: K) {
   return (data: Partial<Record<K, string | null | undefined>>, ctx: z.RefinementCtx): void => {
     const start = data[startKey];
     const end = data[endKey];
@@ -184,7 +184,7 @@ export const tripCountries = z
   .max(MAX_TRIP_COUNTRIES, `at most ${MAX_TRIP_COUNTRIES} countries`)
   .transform((codes) => [...new Set(codes)]);
 
-const TripFields = z.object({
+export const TripFields = z.object({
   name: text().min(1).max(255),
   description: text().nullable().optional(),
   start_date: isoDate().nullable().optional(),
@@ -206,7 +206,7 @@ export const UpdateTripSchema = TripFields.partial()
 // Destination schemas
 // ---------------------------------------------------------------------------
 
-const DestinationFields = z.object({
+export const DestinationFields = z.object({
   city_name: text().min(1).max(255),
   country: text().min(1).max(100),
   start_date: isoDate().nullable().optional(),
@@ -268,16 +268,18 @@ export const ReorderActivitiesSchema = z.object({
 // Hotel schema
 // ---------------------------------------------------------------------------
 
-export const UpsertHotelSchema = z
-  .object({
-    name: text().min(1).max(255),
-    lat: coordinate('lat').nullable().optional(),
-    lng: coordinate('lng').nullable().optional(),
-    check_in_date: isoDate().nullable().optional(),
-    check_out_date: isoDate().nullable().optional(),
-    url: httpUrl.nullable().optional(),
-  })
-  .superRefine(dateOrder('check_in_date', 'check_out_date'));
+export const HotelFields = z.object({
+  name: text().min(1).max(255),
+  lat: coordinate('lat').nullable().optional(),
+  lng: coordinate('lng').nullable().optional(),
+  check_in_date: isoDate().nullable().optional(),
+  check_out_date: isoDate().nullable().optional(),
+  url: httpUrl.nullable().optional(),
+});
+
+const hotelDateOrder = dateOrder('check_in_date', 'check_out_date');
+
+export const UpsertHotelSchema = HotelFields.superRefine(hotelDateOrder);
 
 // ---------------------------------------------------------------------------
 // User schemas
