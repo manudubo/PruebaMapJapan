@@ -102,3 +102,25 @@ export async function resolveActivity(
   if (!r.dest || !r.day || !r.act) return { error: 'not_found' };
   return { dest: r.dest, day: r.day, act: r.act };
 }
+
+/**
+ * A day of trip `tripId` (any of its destinations) owned by `userId`: the
+ * target of a cross-day move. Same SEC-22 rule: missing, foreign or in another
+ * trip all answer not_found.
+ */
+export async function resolveTripDay(
+  db: Db,
+  tripId: number,
+  dayId: number,
+  userId: number,
+): Promise<OwnershipError | { day: Day }> {
+  const rows = await db
+    .select({ day: days })
+    .from(days)
+    .innerJoin(destinations, eq(destinations.id, days.destination_id))
+    .innerJoin(trips, eq(trips.id, destinations.trip_id))
+    .where(and(eq(days.id, dayId), eq(trips.id, tripId), eq(trips.user_id, userId)))
+    .limit(1);
+  const row = rows[0];
+  return row ? { day: row.day } : { error: 'not_found' };
+}

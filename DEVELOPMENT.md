@@ -376,6 +376,7 @@ Base URL (local): `http://localhost:8787`
 | PATCH | `…/activities/:actId` | Yes | Update activity |
 | DELETE | `…/activities/:actId` | Yes | Delete activity |
 | POST | `…/activities/reorder` | Yes | Reorder activities |
+| POST | `…/activities/:actId/move` | Yes | Move an activity to another day of the trip (`target_day_id`, `index?`) |
 | PUT | `…/hotel` | Yes | Upsert hotel for destination |
 
 **Auth header**: `Authorization: Bearer <keycloak-access-token>`

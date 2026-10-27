@@ -264,6 +264,13 @@ export const ReorderActivitiesSchema = z.object({
   ordered_ids: z.array(z.number().int().positive()),
 });
 
+export const MoveActivitySchema = z.object({
+  /** Day (of the same trip) the activity moves to. */
+  target_day_id: z.number().int().positive(),
+  /** 0-based slot in the target day; omitted = last. */
+  index: z.number().int().min(0).optional(),
+});
+
 // ---------------------------------------------------------------------------
 // Hotel schema
 // ---------------------------------------------------------------------------
