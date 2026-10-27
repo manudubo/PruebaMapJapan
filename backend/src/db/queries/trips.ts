@@ -182,10 +182,20 @@ export async function updateTrip(
   userId: number,
   data: UpdateTripData,
 ): Promise<Trip | undefined> {
+  // F8: the slug is rotated in the same statement whenever visibility flips, so a link that was
+  // shared once is dead after "stop sharing" and a re-share never brings it back. Comparing with
+  // the stored value (not just the request) keeps repeated identical PATCHes from rotating it.
+  const rotateSlug =
+    data.is_public === undefined
+      ? {}
+      : {
+          public_slug: sql`CASE WHEN ${trips.is_public} IS DISTINCT FROM ${data.is_public}::boolean
+            THEN gen_random_uuid() ELSE ${trips.public_slug} END`,
+        };
   const [updated] = await withConcurrencyRetry('updateTrip', () =>
     db
       .update(trips)
-      .set({ ...data, updated_at: new Date() })
+      .set({ ...data, ...rotateSlug, updated_at: new Date() })
       .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)))
       .returning(),
   );

@@ -267,3 +267,39 @@ describe('getTripBySlug', () => {
     expect(await getTripBySlug(testDb(), '00000000-0000-0000-0000-000000000000')).toBeUndefined();
   });
 });
+
+describe('updateTrip slug rotation (F8)', () => {
+  it('keeps the slug while visibility does not change', async () => {
+    const { user, trip } = await insertTripTree();
+    const same = await updateTrip(testDb(), trip.id, user.id, { name: 'Renamed', is_public: false });
+    expect(same!.public_slug).toBe(trip.public_slug);
+    const shared = await updateTrip(testDb(), trip.id, user.id, { is_public: true });
+    const again = await updateTrip(testDb(), trip.id, user.id, { is_public: true });
+    expect(again!.public_slug).toBe(shared!.public_slug);
+  });
+
+  it('a patch without is_public never touches the slug', async () => {
+    const { user, trip } = await insertTripTree();
+    const updated = await updateTrip(testDb(), trip.id, user.id, { name: 'Other' });
+    expect(updated!.public_slug).toBe(trip.public_slug);
+  });
+
+  it('publishing and stopping sharing each give a new slug', async () => {
+    const { user, trip } = await insertTripTree();
+    const shared = await updateTrip(testDb(), trip.id, user.id, { is_public: true });
+    const stopped = await updateTrip(testDb(), trip.id, user.id, { is_public: false });
+    const reshared = await updateTrip(testDb(), trip.id, user.id, { is_public: true });
+    const slugs = [trip.public_slug, shared!.public_slug, stopped!.public_slug, reshared!.public_slug];
+    expect(new Set(slugs).size).toBe(4);
+  });
+
+  it('the link that was shared stays dead after sharing again', async () => {
+    const { user, trip } = await insertTripTree();
+    const first = await updateTrip(testDb(), trip.id, user.id, { is_public: true });
+    expect(await getTripBySlug(testDb(), first!.public_slug!)).toBeDefined();
+    await updateTrip(testDb(), trip.id, user.id, { is_public: false });
+    const second = await updateTrip(testDb(), trip.id, user.id, { is_public: true });
+    expect(await getTripBySlug(testDb(), first!.public_slug!)).toBeUndefined();
+    expect(await getTripBySlug(testDb(), second!.public_slug!)).toBeDefined();
+  });
+});

@@ -573,6 +573,13 @@ describe('trip fields', () => {
     expect(store.trip.public_slug).toBe('slug-1');
   });
 
+  it('keeps no link once the answer says the trip is private (F8: that slug is already dead)', async () => {
+    const { store, queue } = setup(trip({ is_public: true, public_slug: 'live' }));
+    store.patchTrip({ is_public: false }, true);
+    await queue.idle();
+    expect(store.trip.public_slug).toBeNull();
+  });
+
   it('notifies subscribers', () => {
     const { store } = setup();
     const kinds: string[] = [];

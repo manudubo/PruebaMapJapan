@@ -108,7 +108,7 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
   // ------------------------------------------------------------------------
   // 2. Public link
   // ------------------------------------------------------------------------
-  test('2. public link: shared in the editor, an anonymous browser reads it with no credentials; unshared it is gone; shared again the SAME link works (ID-D06); deleted it is gone for good', async ({ page, browser, request, kcAdmin }) => {
+  test('2. public link: shared in the editor, an anonymous browser reads it with no credentials; unshared it is gone; shared again a NEW link works and the revoked one stays dead (F8, ID-D06); deleted it is gone for good', async ({ page, browser, request, kcAdmin }) => {
     const email = uniqueEmail('rs-share');
     const { cdp } = await virtualAuthenticator(page);
     const bearer = trackBearer(page);
@@ -118,9 +118,9 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
       const token = await bearerOf(bearer);
       const tripId = await createTripViaApi(request, token, 'A trip to share');
       const row = async () => ((await (await request.get(`${API_URL}/api/trips/${tripId}`, { headers: auth(await bearerOf(bearer)) })).json()) as Api<Row>).data!;
-      const slug = (await row()).public_slug!;
-      expect(slug).toMatch(/^[0-9a-f-]{36}$/);
-      expect((await request.get(`${API_URL}/api/public/trips/${slug}`)).status(), 'private: not found').toBe(404);
+      const privateSlug = (await row()).public_slug!;
+      expect(privateSlug).toMatch(/^[0-9a-f-]{36}$/);
+      expect((await request.get(`${API_URL}/api/public/trips/${privateSlug}`)).status(), 'private: not found').toBe(404);
 
       // Share it in the editor (the "Review and share" step).
       await page.goto(`trip-edit.html?tripId=${tripId}#share`);
@@ -130,8 +130,11 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
       await toggle.check();
       expect((await shared).status()).toBe(200);
       await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved');
+      const sharedRow = await row();
+      const slug = sharedRow.public_slug!;
+      expect(slug, 'publishing gives a fresh slug (F8)').not.toBe(privateSlug);
       await expect(page.locator('#public-link')).toHaveValue(new RegExp(`slug=${slug}`));
-      expect((await row()).is_public).toBe(true);
+      expect(sharedRow.is_public).toBe(true);
 
       // An anonymous browser: the trip is shown, the owner's controls are not, and no request carries credentials.
       const guest = await visitor.newPage();
@@ -158,19 +161,20 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
       await guest.reload();
       await expect(guest.locator('#trip-title')).not.toHaveText('A trip to share');
 
-      // Shared again: the SAME address comes back to life for whoever kept it (audit ID-D06; pinned).
+      // Shared again: a NEW address; the one that was revoked stays dead (F8 / ID-D06).
       await page.goto(`trip-edit.html?tripId=${tripId}#share`);
       const again = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/api/trips/${tripId}`));
       await page.locator('#trip-public').check();
       expect((await again).status()).toBe(200);
-      expect((await row()).public_slug, 'the slug was not rotated').toBe(slug);
-      expect((await request.get(`${API_URL}/api/public/trips/${slug}`)).status()).toBe(200);
-      test.info().annotations.push({ type: 'known-gap', description: 'F8 (ID-D06): unsharing and sharing again republishes the same public_slug; there is no way to revoke a link' });
+      const newSlug = (await row()).public_slug!;
+      expect(newSlug, 'the slug was rotated').not.toBe(slug);
+      expect((await request.get(`${API_URL}/api/public/trips/${slug}`)).status(), 'the revoked link stays dead').toBe(404);
+      expect((await request.get(`${API_URL}/api/public/trips/${newSlug}`)).status()).toBe(200);
 
       // Deleted: gone for good, for the owner and the visitor.
       const del = await request.delete(`${API_URL}/api/trips/${tripId}`, { headers: auth(await bearerOf(bearer)) });
       expect(del.status()).toBe(200);
-      expect((await request.get(`${API_URL}/api/public/trips/${slug}`)).status()).toBe(404);
+      expect((await request.get(`${API_URL}/api/public/trips/${newSlug}`)).status()).toBe(404);
       expect((await request.get(`${API_URL}/api/trips/${tripId}`, { headers: auth(await bearerOf(bearer)) })).status()).toBe(404);
     } finally {
       await visitor.close();
