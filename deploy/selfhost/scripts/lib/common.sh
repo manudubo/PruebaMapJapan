@@ -183,6 +183,16 @@ is_frontend_url() {
 # kept registered, else empty), FRONTEND_ALLOWED_ORIGINS (CORS default: primary + extras) and, for
 # selfhost, APP_BASE_PATH=/ (backend e-mail links).
 derive_frontend() {
+  # A script that calls another one (update.sh runs keycloak-apply.sh) hands the child the DERIVED
+  # FRONTEND_ORIGIN / FRONTEND_BASE_PATH through the environment, and the child then took the server
+  # for the old site: no extra URL, so its Keycloak plan wanted to drop the Pages site. Derive from
+  # what was configured, remembered on the first pass.
+  if [ -n "${FRONTEND_CONFIGURED_ORIGIN+x}" ]; then
+    FRONTEND_ORIGIN="$FRONTEND_CONFIGURED_ORIGIN"
+    FRONTEND_BASE_PATH="$FRONTEND_CONFIGURED_BASE_PATH"
+  else
+    export FRONTEND_CONFIGURED_ORIGIN="$FRONTEND_ORIGIN" FRONTEND_CONFIGURED_BASE_PATH="$FRONTEND_BASE_PATH"
+  fi
   FRONTEND_MODE="${FRONTEND_MODE:-pages}"
   case "$FRONTEND_MODE" in
     pages|selfhost) ;;
