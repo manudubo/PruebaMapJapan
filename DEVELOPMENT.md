@@ -377,5 +377,11 @@ Base URL (local): `http://localhost:8787`
 | DELETE | `…/activities/:actId` | Yes | Delete activity |
 | POST | `…/activities/reorder` | Yes | Reorder activities |
 | PUT | `…/hotel` | Yes | Upsert hotel for destination |
+| GET | `/api/trips/:id/transits` | Yes | Legs of the trip in route order |
+| POST | `/api/trips/:id/transits` | Yes | Add a leg: `from_destination_id`, `to_destination_id` (both stops of this trip, different), `mode` (flight, train, bus, car, ferry, other), optional `carrier`, `number`, `from_place`, `to_place`, `depart_at`, `arrive_at` (local wall-clock `YYYY-MM-DDTHH:MM`, no zone; arrive not before depart), `reference_code` (booking reference, max 64, never logged), `notes`, `order_index` |
+| PATCH | `/api/trips/:id/transits/:tId` | Yes | Update a leg (a single changed time is checked against the stored other) |
+| DELETE | `/api/trips/:id/transits/:tId` | Yes | Delete a leg (also deleted with its trip or either stop) |
+
+Transit legs (TRANSIT-01, migration 0015): `GET /api/trips/:id` returns them as `transits`. The public share payload (`GET /api/public/trips/:slug`) includes them as it does the hotels, because the route is part of the itinerary the owner chose to share, but projects out `reference_code`: whoever holds a booking reference can manage the booking.
 
 **Auth header**: `Authorization: Bearer <keycloak-access-token>`
