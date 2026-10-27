@@ -318,6 +318,14 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
   const stopSort = makeSortable(list, {
     handle: '[data-role="grip"]',
+    dropTarget: '#day-chips [data-date]',
+    onDropOn: (from, target) => {
+      const toDate = target.dataset['date'];
+      const day = date ? dest?.days.find((d) => d.date === date) : undefined;
+      const act = day?.activities[from];
+      if (!act || !toDate || toDate === date) return;
+      if (store.moveActivityToDate(act._key, toDate)) announce(`Moved ${act.name} to ${chipOf(toDate)?.label ?? 'another day'}. Undo is available.`);
+    },
     onMove: (from, to) => {
       const day = date ? dest?.days.find((d) => d.date === date) : undefined;
       const act = day?.activities[from];
@@ -422,10 +430,11 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     for (const r of colorRadios) r.checked = !!chip && r.value.toLowerCase() === chip.color.toLowerCase();
 
     const labels = markerLabels(acts);
+    const moveTargets = chips.filter((c) => c.date && c.date !== date).map((c) => ({ date: c.date, label: `${c.label} (day ${c.number})` }));
     reconcile(list, acts, (a) => a._key, (a) => buildActivityRow(ctx, a._key));
     acts.forEach((a, i) => {
       const li = byKey(list, a._key);
-      if (li) updateActivityRow(li, { act: a, index: i, count: acts.length, label: labels[i]!, color: chip?.color ?? dayColor(0) });
+      if (li) updateActivityRow(li, { act: a, index: i, count: acts.length, label: labels[i]!, color: chip?.color ?? dayColor(0), moveTargets });
     });
 
     const label = chip ? `Add a place to ${chip.label}` : 'Add a place';

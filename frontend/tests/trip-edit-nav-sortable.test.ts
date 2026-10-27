@@ -95,6 +95,64 @@ describe('makeSortable (keyboard)', () => {
   });
 });
 
+describe('makeSortable (drop onto an outside target)', () => {
+  const ptr = (type: string, y = 0) =>
+    Object.assign(new MouseEvent(type, { bubbles: true, clientX: 5, clientY: y, button: 0 }), { pointerId: 1, pointerType: 'mouse' });
+
+  function setupDrop() {
+    const ul = list(3);
+    const tab = h('button', { text: 'Day 2' });
+    tab.dataset['date'] = '2026-02-24';
+    document.body.append(ul, tab);
+    const onMove = vi.fn();
+    const onDropOn = vi.fn();
+    makeSortable(ul, { handle: '.grip', onMove, dropTarget: '[data-date]', onDropOn });
+    const hit = vi.fn((): Element | null => null);
+    (document as unknown as { elementFromPoint: typeof hit }).elementFromPoint = hit;
+    const grip = ul.children[1]!.querySelector('.grip')!;
+    return { ul, tab, onMove, onDropOn, hit, grip };
+  }
+
+  it('releasing over the target reports onDropOn with the row index, not onMove', () => {
+    const { ul, tab, onMove, onDropOn, hit, grip } = setupDrop();
+    grip.dispatchEvent(ptr('pointerdown'));
+    hit.mockReturnValue(tab);
+    grip.dispatchEvent(ptr('pointermove', 500));
+    expect(tab.classList.contains('is-drop-target')).toBe(true);
+    grip.dispatchEvent(ptr('pointerup', 500));
+    expect(onDropOn).toHaveBeenCalledWith(1, tab);
+    expect(onMove).not.toHaveBeenCalled();
+    expect(tab.classList.contains('is-drop-target')).toBe(false);
+    ul.remove(); tab.remove();
+  });
+
+  it('leaving the target before release falls back to the normal reorder', () => {
+    const { ul, tab, onMove, onDropOn, hit, grip } = setupDrop();
+    grip.dispatchEvent(ptr('pointerdown'));
+    hit.mockReturnValue(tab);
+    grip.dispatchEvent(ptr('pointermove', 500));
+    hit.mockReturnValue(null);
+    grip.dispatchEvent(ptr('pointermove', 9999)); // far below every row: last place
+    expect(tab.classList.contains('is-drop-target')).toBe(false);
+    grip.dispatchEvent(ptr('pointerup', 9999));
+    expect(onDropOn).not.toHaveBeenCalled();
+    expect(onMove).toHaveBeenCalledWith(1, 2);
+    ul.remove(); tab.remove();
+  });
+
+  it('cancelling over the target does nothing', () => {
+    const { ul, tab, onMove, onDropOn, hit, grip } = setupDrop();
+    grip.dispatchEvent(ptr('pointerdown'));
+    hit.mockReturnValue(tab);
+    grip.dispatchEvent(ptr('pointermove', 500));
+    grip.dispatchEvent(ptr('pointercancel'));
+    expect(onDropOn).not.toHaveBeenCalled();
+    expect(onMove).not.toHaveBeenCalled();
+    expect(tab.classList.contains('is-drop-target')).toBe(false);
+    ul.remove(); tab.remove();
+  });
+});
+
 describe('reconcile', () => {
   const mk = (k: string): HTMLElement => h('li', { text: k });
   const keys = (ul: HTMLElement): string[] => Array.from(ul.children).map((c) => (c as HTMLElement).dataset['key']!);

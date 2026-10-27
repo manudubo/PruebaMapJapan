@@ -4,7 +4,7 @@
  * save indicator, recovery banners and the undo snackbar.
  */
 
-import { getTrip, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities } from '@/api/client';
+import { getTrip, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay } from '@/api/client';
 import { setText } from '@/modules/dom';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
@@ -30,7 +30,7 @@ import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types'
 
 export const realApi: EditorApi = {
   updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
-  upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities,
+  upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay,
 };
 
 export interface EditorDeps {
@@ -338,10 +338,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   }
 
   let snackTimer: ReturnType<typeof setTimeout> | null = null;
-  function onUndo(u: { label: string } | null): void {
+  function onUndo(u: { label: string; verb?: string } | null): void {
     if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
     if (!u) { snackbar.hidden = true; return; }
-    setText(snackbarMsg, `Deleted “${u.label}”`);
+    setText(snackbarMsg, `${u.verb ?? 'Deleted'} “${u.label}”`);
     snackbar.hidden = false;
   }
   undoBtn.addEventListener('click', () => {

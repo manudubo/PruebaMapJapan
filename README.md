@@ -98,6 +98,7 @@ Base URL (local): `http://localhost:8787`
 | POST | `.../days/:dayId/activities` | Yes | Add activity |
 | PATCH/DELETE | `.../activities/:actId` | Yes | Update / delete activity |
 | POST | `.../activities/reorder` | Yes | Reorder activities |
+| POST | `.../activities/:actId/move` | Yes | Move an activity to another day of the trip |
 
 ## Running Tests
 

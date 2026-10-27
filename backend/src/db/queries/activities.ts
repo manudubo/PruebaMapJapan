@@ -160,3 +160,89 @@ export async function reorderActivities(
   const byId = new Map((updated as Activity[]).map((a) => [a.id, a]));
   return orderedIds.map((id) => byId.get(id)).filter((a): a is Activity => a !== undefined);
 }
+
+export type MoveActivityResult = {
+  /** The moved activity, with its new day_id and order_index. */
+  activity: Activity;
+  /** Every activity of the target day, in order. */
+  target: Activity[];
+  /** Every remaining activity of the day it left, in order. */
+  source: Activity[];
+};
+
+/** Larger than any real day: "append" once clamped to the target's size. */
+const APPEND = 2_147_483_647;
+
+/**
+ * Move an activity to another day of the SAME trip, at `index` (0-based,
+ * clamped to the end; omitted = append), and renumber both days.
+ *
+ * One statement, so one transaction on every driver (the Neon HTTP driver has
+ * no interactive transactions): the move, the target's renumbering and the
+ * source's closing of the gap commit together or not at all. Ownership of the
+ * trip is the caller's job; the statement still re-checks that the activity
+ * sits on `fromDayId` and that both days belong to `tripId`, so a row that
+ * vanished or moved meanwhile yields null (a normal 404), never a half move.
+ * Ties in order_index (legacy rows) break by id, so numbering is stable.
+ */
+export async function moveActivityToDay(
+  db: Db,
+  p: { tripId: number; actId: number; fromDayId: number; targetDayId: number; index?: number },
+): Promise<MoveActivityResult | null> {
+  const index = Math.max(0, p.index ?? APPEND);
+  const result = await withConcurrencyRetry('moveActivityToDay', async (): Promise<unknown> =>
+    db.execute(sql`
+      WITH moved AS (
+        SELECT a.id FROM activities a
+        JOIN days d ON d.id = a.day_id
+        JOIN destinations de ON de.id = d.destination_id
+        WHERE a.id = ${p.actId} AND a.day_id = ${p.fromDayId} AND de.trip_id = ${p.tripId}
+      ),
+      target AS (
+        SELECT d.id FROM days d
+        JOIN destinations de ON de.id = d.destination_id
+        WHERE d.id = ${p.targetDayId} AND de.trip_id = ${p.tripId}
+          AND EXISTS (SELECT 1 FROM moved)
+      ),
+      tgt_rows AS (
+        SELECT a.id, (row_number() OVER (ORDER BY a.order_index, a.id) - 1)::int AS pos
+        FROM activities a
+        WHERE a.day_id = (SELECT id FROM target) AND a.id <> ${p.actId}
+      ),
+      slot AS (
+        SELECT LEAST(${index}::int, (SELECT count(*) FROM tgt_rows)::int) AS p
+      ),
+      new_tgt AS (
+        SELECT id, CASE WHEN pos >= (SELECT p FROM slot) THEN pos + 1 ELSE pos END AS idx FROM tgt_rows
+        UNION ALL
+        SELECT id, (SELECT p FROM slot) FROM moved WHERE EXISTS (SELECT 1 FROM target)
+      ),
+      src_rows AS (
+        SELECT a.id, (row_number() OVER (ORDER BY a.order_index, a.id) - 1)::int AS idx
+        FROM activities a
+        WHERE a.day_id = ${p.fromDayId} AND a.id <> ${p.actId} AND EXISTS (SELECT 1 FROM target)
+      ),
+      upd_tgt AS (
+        UPDATE activities a SET day_id = (SELECT id FROM target), order_index = n.idx
+        FROM new_tgt n WHERE a.id = n.id
+        RETURNING a.*
+      ),
+      upd_src AS (
+        UPDATE activities a SET order_index = s.idx
+        FROM src_rows s WHERE a.id = s.id
+        RETURNING a.*
+      )
+      SELECT * FROM upd_tgt UNION ALL SELECT * FROM upd_src
+    `),
+  );
+
+  const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as Activity[];
+  const moved = rows.find((r) => r.id === p.actId);
+  if (!moved) return null;
+  const byIndex = (a: Activity, b: Activity) => a.order_index - b.order_index;
+  return {
+    activity: moved,
+    target: rows.filter((r) => r.day_id === p.targetDayId).sort(byIndex),
+    source: rows.filter((r) => r.day_id === p.fromDayId).sort(byIndex),
+  };
+}

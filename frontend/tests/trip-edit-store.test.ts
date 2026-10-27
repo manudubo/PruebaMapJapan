@@ -29,6 +29,7 @@ function makeApi() {
     updateActivity: rec('updateActivity', () => ({})),
     deleteActivity: rec('deleteActivity', () => undefined),
     reorderActivities: rec('reorderActivities', () => []),
+    moveActivityToDay: rec('moveActivityToDay', () => ({ activity: {}, target: [], source: [] })),
   };
   return { api: api as unknown as EditorApi & typeof api, calls };
 }
@@ -377,6 +378,154 @@ describe('days and activities', () => {
     store.addActivity(d._key, '2026-02-23', { name: '<img src=x onerror=alert(1)>', notes: '"><script>1</script>' });
     await queue.idle();
     expect(calls.find((c) => c.fn === 'createActivity')!.args[3]).toMatchObject({ name: '<img src=x onerror=alert(1)>' });
+  });
+});
+
+describe('moving a place to another day (DND-01)', () => {
+  const D1 = '2026-02-23';
+  const D2 = '2026-02-24';
+
+  /** Two days, D1 = [A, B, C], D2 = [X, Y], everything confirmed by the server. */
+  async function twoDays(retryDelaysMs: number[] = []) {
+    const { api, calls } = makeApi();
+    const queue = new SaveQueue({ retryDelaysMs });
+    const s = { store: new EditorStore(trip(), api, queue, { debounceMs: 100, undoMs: 1000 }), api, calls, queue };
+    const d = s.store.addDestination(kyoto);
+    const [a, b, c] = ['A', 'B', 'C'].map((n) => s.store.addActivity(d._key, D1, { name: n })!);
+    const [x, y] = ['X', 'Y'].map((n) => s.store.addActivity(d._key, D2, { name: n })!);
+    await s.queue.idle();
+    s.calls.length = 0;
+    const [day1, day2] = d.days;
+    return { ...s, d, a: a!, b: b!, c: c!, x: x!, y: y!, day1: day1!, day2: day2! };
+  }
+  const names = (acts: Array<{ name: string }>) => acts.map((a) => a.name);
+
+  it('shows the move at once, renumbers both days and sends one move call when the undo window closes', async () => {
+    const { store, calls, queue, a, day1, day2 } = await twoDays();
+    expect(store.moveActivityToDay(a._key, day2._key, 1)).toBe(true);
+    expect(names(day1.activities)).toEqual(['B', 'C']);
+    expect(names(day2.activities)).toEqual(['X', 'A', 'Y']);
+    expect(day1.activities.map((r) => r.order_index)).toEqual([0, 1]);
+    expect(day2.activities.map((r) => r.order_index)).toEqual([0, 1, 2]);
+    expect(store.hasUnsynced()).toBe(true);
+    expect(calls).toHaveLength(0); // deferred: undo is still possible
+    await vi.advanceTimersByTimeAsync(1500);
+    await queue.idle();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ fn: 'moveActivityToDay', args: ['1', expect.any(String), day1.id, a.id, Number(day2.id), 1] });
+    expect(store.hasUnsynced()).toBe(false);
+  });
+
+  it('appends when no index is given', async () => {
+    const { store, a, day2 } = await twoDays();
+    store.moveActivityToDay(a._key, day2._key);
+    expect(names(day2.activities)).toEqual(['X', 'Y', 'A']);
+  });
+
+  it('undo puts the place back where it was and nothing is sent', async () => {
+    const { store, calls, queue, b, day1, day2 } = await twoDays();
+    store.moveActivityToDay(b._key, day2._key, 0);
+    let seen: { label: string; verb?: string } | null = null;
+    store.onUndo((u) => { seen = u; });
+    store.moveActivityToDay(b._key, day1._key, 1); // back again; the window now belongs to this move
+    expect(seen).toMatchObject({ label: 'B', verb: 'Moved' });
+    expect(store.undoDelete()).toBe(true);
+    expect(names(day2.activities)).toEqual(['B', 'X', 'Y']);
+    await vi.advanceTimersByTimeAsync(1500);
+    await queue.idle();
+    // only the first move was committed (when the second one opened its window)
+    expect(calls.filter((c) => c.fn === 'moveActivityToDay')).toHaveLength(1);
+    expect(names(day1.activities)).toEqual(['A', 'C']);
+  });
+
+  it('undo of the only move sends nothing', async () => {
+    const { store, calls, queue, b, day1, day2 } = await twoDays();
+    store.moveActivityToDay(b._key, day2._key, 0);
+    expect(store.undoDelete()).toBe(true);
+    expect(names(day1.activities)).toEqual(['A', 'B', 'C']);
+    expect(day1.activities.map((r) => r.order_index)).toEqual([0, 1, 2]);
+    expect(names(day2.activities)).toEqual(['X', 'Y']);
+    await vi.advanceTimersByTimeAsync(1500);
+    await queue.idle();
+    expect(calls).toHaveLength(0);
+    expect(store.hasUnsynced()).toBe(false);
+  });
+
+  it('flush() sends a move without waiting for the undo window', async () => {
+    const { store, calls, queue, a, day2 } = await twoDays();
+    store.moveActivityToDay(a._key, day2._key);
+    store.flush();
+    await queue.idle();
+    expect(calls.map((c) => c.fn)).toEqual(['moveActivityToDay']);
+  });
+
+  it('rolls back locally when the server refuses the move for good', async () => {
+    const { store, api, queue, b, day1, day2 } = await twoDays();
+    api.moveActivityToDay.mockRejectedValueOnce(Object.assign(new Error('gone'), { status: 404 }));
+    store.moveActivityToDay(b._key, day2._key, 0);
+    store.flush();
+    await queue.idle();
+    expect(names(day1.activities)).toEqual(['A', 'B', 'C']);
+    expect(day1.activities.map((r) => r.order_index)).toEqual([0, 1, 2]);
+    expect(names(day2.activities)).toEqual(['X', 'Y']);
+    expect(queue.snapshot().issues).toHaveLength(1);
+  });
+
+  it('keeps the move and retries on a network failure', async () => {
+    const { store, api, calls, queue, b, day1, day2 } = await twoDays([10]);
+    api.moveActivityToDay.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    store.moveActivityToDay(b._key, day2._key, 0);
+    store.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(names(day2.activities)).toEqual(['B', 'X', 'Y']); // still shown
+    await vi.advanceTimersByTimeAsync(2000);
+    await queue.idle();
+    expect(api.moveActivityToDay).toHaveBeenCalledTimes(2); // the failed attempt, then the retry
+    expect(calls.filter((c) => c.fn === 'moveActivityToDay')).toHaveLength(1);
+    expect(names(day1.activities)).toEqual(['A', 'C']);
+  });
+
+  it('refuses a move onto the same day or to unknown rows', async () => {
+    const { store, a, day1 } = await twoDays();
+    expect(store.moveActivityToDay(a._key, day1._key)).toBe(false);
+    expect(store.moveActivityToDay(a._key, 'nope')).toBe(false);
+    expect(store.moveActivityToDay('nope', day1._key)).toBe(false);
+    expect(store.hasUnsynced()).toBe(false);
+  });
+
+  it('moveActivityToDate creates the day row for a date that only exists as a tab, then moves', async () => {
+    const { store, calls, queue, a, d } = await twoDays();
+    expect(store.moveActivityToDate(a._key, '2026-02-22')).toBe(true);
+    const created = d.days.find((x) => x.date === '2026-02-22')!;
+    expect(names(created.activities)).toEqual(['A']);
+    store.flush();
+    await queue.idle();
+    expect(calls.map((c) => c.fn)).toEqual(['createDay', 'moveActivityToDay']);
+    expect(calls[1]!.args[4]).toBe(Number(created.id));
+  });
+
+  it('a field edit made before the move lands is saved against the day the server still has', async () => {
+    const { store, calls, queue, a, day1, day2 } = await twoDays();
+    store.patchActivity(a._key, { notes: 'hi' }); // debounced
+    store.moveActivityToDay(a._key, day2._key);
+    await vi.advanceTimersByTimeAsync(200); // the patch fires while the move is still in its undo window
+    await queue.idle();
+    const upd = calls.find((c) => c.fn === 'updateActivity')!;
+    expect(upd.args[2]).toBe(day1.id);
+  });
+
+  it('a day reorder queued around a move only lists what the server holds for that day', async () => {
+    const { store, calls, queue, a, c, day1, day2 } = await twoDays();
+    store.addActivity(store.trip.destinations[0]!._key, D1, { name: 'busy' }); // keeps the queue busy
+    store.moveActivity(c._key, 0); // reorder day 1 (queued, collapsed)
+    store.moveActivityToDay(a._key, day2._key); // then A leaves day 1 before the reorder has run
+    store.flush();
+    await queue.idle();
+    const reorder = calls.find((x) => x.fn === 'reorderActivities')!;
+    const ids = reorder.args[3] as number[];
+    expect(ids).toContain(Number(a.id)); // the server still has A in day 1 until the move lands
+    expect(ids).toHaveLength(day1.activities.length + 1);
+    expect(calls.findIndex((x) => x.fn === 'reorderActivities')).toBeLessThan(calls.findIndex((x) => x.fn === 'moveActivityToDay'));
   });
 });
 

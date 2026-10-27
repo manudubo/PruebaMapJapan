@@ -418,6 +418,32 @@ export async function reorderActivities(
   );
 }
 
+export interface MoveActivityResult {
+  activity: ApiActivity;
+  target: ApiActivity[];
+  source: ApiActivity[];
+}
+
+/**
+ * Move an activity to another day of the same trip (`index` 0-based, omitted =
+ * last). The server renumbers both days in one transaction. 404 when the
+ * activity or the target day is gone or not the caller's; 422 when the target
+ * is the activity's own day.
+ */
+export async function moveActivityToDay(
+  tripId: string,
+  destId: string,
+  dayId: string,
+  actId: string,
+  targetDayId: number,
+  index?: number
+): Promise<MoveActivityResult> {
+  return request<MoveActivityResult>(
+    `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/${actId}/move`,
+    { method: 'POST', body: { target_day_id: targetDayId, ...(index === undefined ? {} : { index }) }, auth: true }
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Public trip endpoint (no auth required)
 // ---------------------------------------------------------------------------

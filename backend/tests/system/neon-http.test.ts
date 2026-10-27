@@ -74,6 +74,17 @@ describe('neon-http driver: full owner flow', () => {
     expect(re.status, re.text).toBe(200);
     expect(re.body.data.map((a: { id: number }) => a.id)).toEqual(order);
 
+    // DND-01: the cross-day move is ONE statement (no transaction) on this driver too.
+    const day2 = await req('POST', `/api/trips/${tree.tripId}/destinations/${tree.destId}/days`, { token: u.token, body: { date: '2026-03-03' } });
+    expect(day2.status, day2.text).toBe(201);
+    const moved = await req('POST', `${tree.base}/activities/${order[0]}/move`, {
+      token: u.token,
+      body: { target_day_id: day2.body.data.id, index: 0 },
+    });
+    expect(moved.status, moved.text).toBe(200);
+    expect(moved.body.data.activity).toMatchObject({ id: order[0], day_id: day2.body.data.id, order_index: 0 });
+    expect(moved.body.data.source.map((a: { id: number }) => a.id)).toEqual(order.slice(1));
+
     const share = await req('PATCH', `/api/trips/${tree.tripId}`, { token: u.token, body: { is_public: true } });
     expect(share.status).toBe(200);
     const slug = share.body.data.public_slug as string;

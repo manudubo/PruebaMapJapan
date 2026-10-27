@@ -22,10 +22,11 @@ import {
   updateActivity,
   deleteActivity,
   reorderActivities,
+  moveActivityToDay,
   InvalidActivityOrderError,
 } from '../db';
 import { hotels } from '../db/schema';
-import { resolveActivity, resolveDay, resolveDestination, resolveTrip } from '../db/queries/ownership';
+import { resolveActivity, resolveDay, resolveDestination, resolveTrip, resolveTripDay } from '../db/queries/ownership';
 import { authMiddleware } from '../middleware/auth';
 import { dbMiddleware } from '../middleware/db';
 import { ensureUserProvisioned } from '../middleware/user';
@@ -41,6 +42,7 @@ import {
   CreateActivitySchema,
   UpdateActivitySchema,
   ReorderActivitiesSchema,
+  MoveActivitySchema,
   UpsertHotelSchema,
 } from '../validation/schemas';
 import { parseId } from '../validation/ids';
@@ -596,6 +598,71 @@ tripsRoute.post(
       }
       throw err; // M-09: logged by the global onError handler
     }
+  },
+);
+
+/**
+ * POST /api/trips/:tripId/destinations/:destId/days/:dayId/activities/:actId/move
+ * Moves an activity to another day of the same trip ({ target_day_id, index? })
+ * and renumbers both days in one statement. The source is checked through the
+ * full ownership cascade; the target must be a day of the same (owned) trip.
+ */
+tripsRoute.post(
+  '/:tripId/destinations/:destId/days/:dayId/activities/:actId/move',
+  zValidator('json', MoveActivitySchema),
+  async (c) => {
+    const db = c.get('db');
+    const userId = c.get('dbUserId');
+    const tripId = parseId(c.req.param('tripId'));
+    const destId = parseId(c.req.param('destId'));
+    const dayId = parseId(c.req.param('dayId'));
+    const actId = parseId(c.req.param('actId'));
+    const body = c.req.valid('json');
+
+    if (isNaN(tripId) || isNaN(destId) || isNaN(dayId) || isNaN(actId)) {
+      const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+      return c.json(response, 400);
+    }
+
+    const source = await resolveActivity(db, tripId, destId, dayId, actId, userId);
+    if ('error' in source) {
+      const response: ApiResponse<never> = { success: false, error: 'Activity not found' };
+      return c.json(response, 404);
+    }
+
+    if (body.target_day_id === dayId) {
+      // Within a day the order is changed by /reorder; a move must change the day.
+      return c.json(
+        {
+          success: false,
+          error: 'Validation failed',
+          code: 'validation_error',
+          issues: [{ path: 'target_day_id', message: 'Must be a different day than the current one' }],
+        },
+        422,
+      );
+    }
+
+    const target = await resolveTripDay(db, tripId, body.target_day_id, userId);
+    if ('error' in target) {
+      const response: ApiResponse<never> = { success: false, error: 'Target day not found' };
+      return c.json(response, 404);
+    }
+
+    const moved = await moveActivityToDay(db, {
+      tripId,
+      actId,
+      fromDayId: dayId,
+      targetDayId: body.target_day_id,
+      index: body.index,
+    });
+    if (!moved) {
+      // Deleted or moved by a concurrent request between the check and the write.
+      const response: ApiResponse<never> = { success: false, error: 'Activity not found' };
+      return c.json(response, 404);
+    }
+    const response: ApiResponse<typeof moved> = { success: true, data: moved };
+    return c.json(response);
   },
 );
 

@@ -10,6 +10,9 @@
  *  - field edits are debounced per row and coalesced into one PATCH
  *  - deletes are deferred: the row disappears at once, "Undo" brings it back,
  *    the DELETE is only sent once the undo window closes
+ *  - moves to another day work the same way (shown at once, "Undo" puts the
+ *    place back, the move call is sent when the window closes) and are rolled
+ *    back locally when the server refuses them
  *  - failed creates that the server refuses for good are rolled back locally
  */
 
@@ -42,7 +45,7 @@ export type EditorApi = Pick<
   | 'createDestination' | 'updateDestination' | 'deleteDestination'
   | 'createDay' | 'updateDay' | 'deleteDay'
   | 'upsertHotel' | 'deleteHotel'
-  | 'createActivity' | 'updateActivity' | 'deleteActivity' | 'reorderActivities'
+  | 'createActivity' | 'updateActivity' | 'deleteActivity' | 'reorderActivities' | 'moveActivityToDay'
 >;
 
 /** What changed, so views re-render only what they must. */
@@ -53,6 +56,8 @@ export type StoreEvent =
 
 export interface UndoInfo {
   label: string;
+  /** What happened to `label`; default "Deleted". */
+  verb?: string;
 }
 
 export interface StoreOptions {
@@ -94,7 +99,13 @@ export class EditorStore {
   private reorderQueued = new Set<string>();
   /** order_index the server holds per destination (_key), to save only what a renumbering changed. */
   private persistedOrder = new Map<string, number>();
-  private lastDelete: { label: string; undo: () => void; commit: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
+  /**
+   * Activities with a move to another day not yet confirmed by the server, and where the server
+   * still has them. Saves that run before the move lands (field edits, a day reorder) must address
+   * the server's day, not the one the user already dropped the place on.
+   */
+  private home = new Map<string, { act: EActivity; dest: EDest; day: EDay; pending: number }>();
+  private lastDelete: { label: string; verb?: string; undo: () => void; commit: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
   private readonly debounceMs: number;
   private readonly undoMs: number;
 
@@ -533,14 +544,16 @@ export class EditorStore {
   patchActivity(actKey: string, fields: ActivityFields, immediate = false): void {
     const loc = this.locate(actKey);
     if (!loc?.act || !loc.day) return;
-    const { dest, day, act } = loc;
+    const { act } = loc;
     Object.assign(act, fields);
     this.emit('field');
     this.schedule(`act:${actKey}`, Object.keys(fields), (keys) => {
       this.op({
         label: `Save ${act.name}`,
         run: async () => {
-          if (!this.locate(actKey)) throw new SkipOp('deleted');
+          const at = this.home.get(actKey) ?? this.locate(actKey);
+          if (!at?.day) throw new SkipOp('deleted');
+          const { dest, day } = at;
           await this.api.updateActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id),
             pick(act, keys) as Parameters<EditorApi['updateActivity']>[4]);
         },
@@ -567,10 +580,110 @@ export class EditorStore {
       run: async () => {
         this.reorderQueued.delete(day._key);
         if (!this.locate(day._key)) throw new SkipOp('deleted');
-        const ids = day.activities.map((a) => Number(this.liveId(a.id)));
+        const ids = this.serverMembers(day).map((a) => Number(this.liveId(a.id)));
         await this.api.reorderActivities(this.tripId(), this.liveId(dest.id), this.liveId(day.id), ids);
       },
     });
+  }
+
+  /**
+   * The activities the server holds for `day` right now: those here that have no move pending, plus
+   * those the user already moved away whose move is not sent yet (they go last: the move closes the gap).
+   */
+  private serverMembers(day: EDay): EActivity[] {
+    const here = day.activities.filter((a) => {
+      const h = this.home.get(a._key);
+      return !h || h.day === day;
+    });
+    const gone = [...this.home.values()].filter((h) => h.day === day && !day.activities.includes(h.act)).map((h) => h.act);
+    return [...here, ...gone];
+  }
+
+  private holdHome(act: EActivity, dest: EDest, day: EDay): void {
+    const h = this.home.get(act._key);
+    if (h) h.pending += 1;
+    else this.home.set(act._key, { act, dest, day, pending: 1 });
+  }
+
+  private releaseHome(actKey: string, nowOn?: { dest: EDest; day: EDay }): void {
+    const h = this.home.get(actKey);
+    if (!h) return;
+    if (nowOn) { h.dest = nowOn.dest; h.day = nowOn.day; }
+    h.pending -= 1;
+    if (h.pending <= 0) this.home.delete(actKey);
+  }
+
+  /**
+   * Move an activity to another day (of any city of the trip), landing at `toIndex` there (default:
+   * last). Shown at once; "Undo" puts it back; the call is sent when the undo window closes and the
+   * move is reverted locally if the server refuses it. Both days are renumbered. Returns false when
+   * nothing moved (unknown rows, same day).
+   */
+  moveActivityToDay(actKey: string, targetDayKey: string, toIndex?: number): boolean {
+    const loc = this.locate(actKey);
+    const target = this.locate(targetDayKey);
+    if (!loc?.act || !loc.day || !target?.day || target.day === loc.day) return false;
+    const { dest: fromDest, day: fromDay, act } = loc;
+    const { dest: toDest, day: toDay } = target;
+    const fromIndex = fromDay.activities.indexOf(act);
+
+    this.holdHome(act, fromDest, fromDay);
+    fromDay.activities.splice(fromIndex, 1);
+    const at = Math.max(0, Math.min(toDay.activities.length, toIndex ?? toDay.activities.length));
+    toDay.activities.splice(at, 0, act);
+    // renumber in place: queued ops and views hold row references
+    fromDay.activities.forEach((a, i) => { a.order_index = i; });
+    toDay.activities.forEach((a, i) => { a.order_index = i; });
+    this.emit('structure');
+
+    this.deferDelete(act.name, () => {
+      // undo: back where it was, if it is still where we put it
+      const i = toDay.activities.indexOf(act);
+      if (i >= 0) toDay.activities.splice(i, 1);
+      fromDay.activities.splice(Math.min(fromIndex, fromDay.activities.length), 0, act);
+      fromDay.activities.forEach((a, k) => { a.order_index = k; });
+      toDay.activities.forEach((a, k) => { a.order_index = k; });
+      this.releaseHome(actKey);
+      this.emit('structure');
+    }, () => {
+      this.op({
+        label: `Move ${act.name}`,
+        run: async () => {
+          try {
+            const index = toDay.activities.indexOf(act);
+            await this.api.moveActivityToDay(
+              this.tripId(), this.liveId(fromDest.id), this.liveId(fromDay.id), this.liveId(act.id),
+              Number(this.liveId(toDay.id)), index >= 0 ? index : undefined,
+            );
+          } catch (err) {
+            // Nothing landed on the server (or the row is gone): the entry stays on the server's day.
+            // A transient error is retried by the queue with this same op, so keep the entry then.
+            if (err instanceof SkipOp) this.releaseHome(actKey);
+            throw err;
+          }
+          this.releaseHome(actKey, { dest: toDest, day: toDay });
+        },
+        onDrop: () => {
+          // The server refused for good: show the place where the server still has it.
+          const i = toDay.activities.indexOf(act);
+          if (i >= 0) toDay.activities.splice(i, 1);
+          if (!fromDay.activities.includes(act)) fromDay.activities.splice(Math.min(fromIndex, fromDay.activities.length), 0, act);
+          fromDay.activities.forEach((a, k) => { a.order_index = k; });
+          toDay.activities.forEach((a, k) => { a.order_index = k; });
+          this.releaseHome(actKey);
+          this.emit('structure');
+        },
+      });
+    }, 'Moved');
+    return true;
+  }
+
+  /** Same as moveActivityToDay for a calendar date of the activity's city (creating the day when it only exists as a chip). */
+  moveActivityToDate(actKey: string, date: string, toIndex?: number): boolean {
+    const loc = this.locate(actKey);
+    if (!loc?.act) return false;
+    const day = this.ensureDay(loc.dest._key, date);
+    return day ? this.moveActivityToDay(actKey, day._key, toIndex) : false;
   }
 
   removeActivity(actKey: string): void {
@@ -593,11 +706,11 @@ export class EditorStore {
 
   // ---- deferred delete + undo ----------------------------------------------------------------
 
-  private deferDelete(label: string, undo: () => void, commit: () => void): void {
+  private deferDelete(label: string, undo: () => void, commit: () => void, verb?: string): void {
     this.commitDelete(); // one undo window at a time: the previous delete is final now
     const timer = setTimeout(() => this.commitDelete(), this.undoMs);
-    this.lastDelete = { label, undo, commit, timer };
-    this.emitUndo({ label });
+    this.lastDelete = { label, verb, undo, commit, timer };
+    this.emitUndo(verb ? { label, verb } : { label });
   }
 
   /** Make the pending delete final (sends the DELETE). */
