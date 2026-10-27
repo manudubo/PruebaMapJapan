@@ -56,6 +56,25 @@ describe('city view', () => {
     expect(document.querySelector('#day-chips .day-btn.active .te-day-count')!.textContent).toBe('1');
   });
 
+  it('"Move to day" select lists the other days by name and moves the place', () => {
+    const { store, ctx } = setup();
+    const dest = store.trip.destinations[0]!;
+    const act = store.addActivity(dest._key, '2026-02-22', { name: 'Fushimi Inari' })!;
+    const view = mountCityView(ctx, dest._key, '2026-02-22');
+    document.body.append(view.el);
+    const select = document.querySelector('#activity-list [data-role="move-day"]') as HTMLSelectElement;
+    expect(select.getAttribute('aria-label')).toBe('Move Fushimi Inari to another day');
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', '2026-02-23', '2026-02-24']);
+    expect(select.options[1]!.textContent).toMatch(/day 2/i);
+
+    select.value = '2026-02-24';
+    select.dispatchEvent(new Event('change'));
+    view.update({ kind: 'structure' });
+    expect(dest.days.find((d) => d.date === '2026-02-24')!.activities).toEqual([act]);
+    expect(dest.days.find((d) => d.date === '2026-02-22')!.activities).toEqual([]);
+    expect(document.getElementById('activities-empty')!.hidden).toBe(false);
+  });
+
   it('refuses an empty name inline and does not save it', () => {
     const { store, ctx } = setup();
     const dest = store.trip.destinations[0]!;

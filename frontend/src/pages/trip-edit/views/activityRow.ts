@@ -15,6 +15,8 @@ export interface RowInfo {
   act: EActivity;
   index: number;
   count: number;
+  /** The other days of this city the place can move to (keyboard / touch alternative to dragging). */
+  moveTargets: Array<{ date: string; label: string }>;
   /** Marker text: "1", "2"… or the option letter. */
   label: string;
   color: string;
@@ -47,13 +49,14 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const toggle = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-details-btn', attrs: { [ROLE]: 'toggle', 'aria-expanded': 'false' } }, 'Details');
   const up = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: 'Move up', attrs: { [ROLE]: 'up' } }, icon('up', 16));
   const down = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: 'Move down', attrs: { [ROLE]: 'down' } }, icon('down', 16));
+  const moveDay = h('select', { class: 'te-move-day', attrs: { [ROLE]: 'move-day' } });
   const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: 'Delete place', attrs: { [ROLE]: 'delete' } }, icon('trash', 16));
   const detailsHost = h('div', { class: 'te-act-details', hidden: true });
 
   const li = h('li', { class: 'te-act' },
     h('div', { class: 'te-act-main' }, grip, num, name, time),
     nameError,
-    h('div', { class: 'te-act-sub' }, tags, h('div', { class: 'te-row-actions' }, toggle, up, down, del)),
+    h('div', { class: 'te-act-sub' }, tags, h('div', { class: 'te-row-actions' }, moveDay, toggle, up, down, del)),
     detailsHost,
   );
 
@@ -97,6 +100,17 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
       (row?.querySelector<HTMLElement>(`[${ROLE}="${delta < 0 ? 'up' : 'down'}"]:not(:disabled)`) ?? row?.querySelector<HTMLElement>(`[${ROLE}="grip"]`))?.focus();
     });
   };
+  moveDay.addEventListener('change', () => {
+    const date = moveDay.value;
+    moveDay.value = '';
+    const act = q();
+    if (!date || !act) return;
+    const label = moveDay.querySelector<HTMLOptionElement>(`option[value="${date}"]`)?.textContent ?? date;
+    const next = (li.nextElementSibling ?? li.previousElementSibling) as HTMLElement | null;
+    if (!store.moveActivityToDate(actKey, date)) return;
+    announce(`Moved ${act.name} to ${label}. Undo is available.`);
+    (next?.querySelector<HTMLElement>(`[${ROLE}="move-day"]`) ?? next?.querySelector<HTMLElement>(`[${ROLE}="name"]`))?.focus();
+  });
   up.addEventListener('click', () => move(-1));
   down.addEventListener('click', () => move(1));
   del.addEventListener('click', () => {
@@ -193,7 +207,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
 }
 
 export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
-  const { act, index, count, label, color } = info;
+  const { act, index, count, label, color, moveTargets } = info;
   const get = <T extends HTMLElement>(role: string): T => li.querySelector<T>(`[${ROLE}="${role}"]`)!;
   const active = document.activeElement;
 
@@ -216,6 +230,18 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
   get<HTMLButtonElement>('down').disabled = index === count - 1;
   get<HTMLElement>('up').setAttribute('aria-label', `Move ${act.name} up`);
   get<HTMLElement>('down').setAttribute('aria-label', `Move ${act.name} down`);
+  const moveDay = get<HTMLSelectElement>('move-day');
+  moveDay.setAttribute('aria-label', `Move ${act.name} to another day`);
+  moveDay.hidden = moveTargets.length === 0;
+  const sig = moveTargets.map((t) => `${t.date}|${t.label}`).join('\n');
+  if (moveDay.dataset['sig'] !== sig) {
+    moveDay.dataset['sig'] = sig;
+    moveDay.replaceChildren(
+      h('option', { value: '', text: 'Move to day…' }),
+      ...moveTargets.map((t) => h('option', { value: t.date, text: t.label })),
+    );
+    moveDay.value = '';
+  }
   get<HTMLElement>('delete').setAttribute('aria-label', `Delete ${act.name}`);
   get<HTMLElement>('grip').setAttribute('aria-label', `Reorder ${act.name}. Use the arrow keys, or drag.`);
   get<HTMLElement>('toggle').setAttribute('aria-label', `Details for ${act.name}`);

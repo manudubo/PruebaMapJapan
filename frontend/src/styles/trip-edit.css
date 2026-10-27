@@ -462,6 +462,11 @@ button.te-num-btn:disabled { cursor: default; }
 .te-row-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .te-icon-btn { width: 36px; height: 36px; min-height: 36px; padding: 0; }
 .te-icon-btn:disabled { opacity: 0.35; }
+/* "Move to day" select: the keyboard / touch way to change a place's day (dragging onto a day tab is the pointer shortcut). */
+.te-move-day { height: 36px; min-height: 36px; max-width: 11rem; padding: 0 8px; font: inherit; font-size: 0.8125rem; border-radius: 0; }
+.te-move-day[hidden] { display: none; }
+/* A day tab a dragged place is over: a dashed frame (shape, not only colour). */
+.te-day.is-drop-target { outline: 2px dashed var(--jp-accent); outline-offset: 2px; }
 
 .te-act { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .te-act-main { display: flex; align-items: center; gap: 6px; }
@@ -652,6 +657,7 @@ button.te-num-btn:disabled { cursor: default; }
   .te-grip { width: 44px; height: 44px; }
   .te-num { width: 44px; height: 44px; }
   .te-icon-btn { width: 44px; height: 44px; min-height: 44px; }
+  .te-move-day { height: 44px; min-height: 44px; }
   .place-clear { width: 44px; height: 44px; right: 0; }
   .te-act-name, .te-act-time, .te-hotel-card input { min-height: 44px; }
   .te-swatch { width: 44px; height: 44px; }
