@@ -4,7 +4,8 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 vi.mock('../middleware/auth', () => import('../test-utils/fake-auth'));
 
 import { closeDbPools, getDb } from '../db';
-import { importTrip } from '../db/queries/import';
+import { detectAtomicity, importTrip } from '../db/queries/import';
+import type { Db } from '../db';
 import { __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../middleware/rate-limit';
 import { ImportTripSchema, IMPORT_LIMITS } from '../validation/import';
 import { call } from '../test-utils/app';
@@ -234,5 +235,24 @@ describe('POST /api/trips/import', () => {
     expect(await count('trips')).toBe(0);
     expect(await count('destinations')).toBe(0);
     expect(await count('activities')).toBe(0);
+  });
+  it('never opens a transaction on the neon handle: it detects it and writes statement by statement', async () => {
+    const real = getDb(testDatabaseUrl(), 'pg');
+    const transaction = vi.fn(() => {
+      throw new Error('No transactions support in neon-http driver');
+    });
+    // What drizzle-orm/neon-http exposes: `$client` is the neon() query function.
+    const neonLike = new Proxy(real, {
+      get: (t, k) => (k === '$client' ? () => undefined : k === 'transaction' ? transaction : Reflect.get(t, k)),
+    }) as unknown as Db;
+    expect(detectAtomicity(neonLike)).toBe('compensate');
+    expect(detectAtomicity(real)).toBe('transaction');
+
+    await insertUser({ keycloak_id: 'neon', email: 'neon@example.com', name: 'neon' });
+    const { rows } = await testPool().query("SELECT id FROM users WHERE keycloak_id = 'neon'");
+    const result = await importTrip(neonLike, rows[0].id, ImportTripSchema.parse(draft()));
+    expect(result.counts).toEqual({ destinations: 2, days: 3, activities: 3 });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(await count('trips')).toBe(1);
   });
 });
