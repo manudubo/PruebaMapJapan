@@ -184,7 +184,7 @@ Not planned (reasons in the audits): Organizations (single tenant), user federat
 Source: `docs/audits/2026-10-26-AUDITORIA-GEMINI.md` (sections 10 to 14). Each claim was checked against `main` before scheduling. Items marked "agent" run as parallel worktree agents, one branch each, merged one by one into the session branch. Same owner rules as v4.1. Delivered means code plus tests; nothing is validated on real devices.
 
 #### Scheduled (executed by parallel agents)
-- [ ] **UX-KC-07 — 44 px inputs in the Keycloak login theme** (S, agent A; audit 11.1.3). `keycloak/themes/*/login.css` min-height and padding aligned with the app inputs; square corners kept.
+- [x] **UX-KC-07 — 44 px inputs in the Keycloak themes** (S; audit 11.1.3). Delivered: the login theme already had 44 px; the account theme did not and now does; `frontend/tests/keycloak-theme-input-size.test.ts` pins both. `keycloak/themes/*/login.css` min-height and padding aligned with the app inputs; square corners kept.
 - [ ] **EXPORT-01 — Calendar export (.ics) and print stylesheet** (M, agent B; audit 13.3). Client-side `.ics` for a trip (activities with time, hotel check-in/out), no new endpoint; `@media print` reviewed for the trip view (a print block already exists in `main.css`).
 - [ ] **OFFLINE-02 — Last viewed trip available offline** (M, agent C; audit 12.2.2). Cache the last trip JSON per user in IndexedDB (stale-while-revalidate in the client, not in the service worker, so tokens never reach the SW); wiped on sign-out; offline banner reuses OFFLINE-01 text.
 - [ ] **DND-01 — Move an activity to another day by drag and drop** (M, agent D; audit 12.2.3). Keyboard-operable alternative required (no state by drag alone).
