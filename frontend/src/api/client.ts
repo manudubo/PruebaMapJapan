@@ -7,6 +7,7 @@
 
 import { getToken, isAuthenticated, revalidateSession } from '@/auth/keycloak';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
+import { clearTripCache } from '@/modules/tripCache';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
 import { resolveConfigUrl } from '@/config/configUrl';
@@ -135,6 +136,7 @@ function revalidateOnce(): Promise<boolean> {
  * click and returns to this page (return-to).
  */
 function endSession(): never {
+  clearTripCache(); // the offline trip copy belongs to a session that is over (OFFLINE-02)
   showSessionEndedNotice();
   throw new ApiError(401, 'unauthorized', 'Session expired');
 }

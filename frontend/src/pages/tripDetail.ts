@@ -38,6 +38,8 @@ import {
   showSignUpNotice,
 } from '@/auth/authStatusUI';
 import { getTrip, getPublicTrip } from '@/api/client';
+import { getUserInfo } from '@/auth/keycloak';
+import { tripCache, offlineBannerText, isNetworkFailure, type TripRecord } from '@/modules/tripCache';
 import { apiDestinationToCityData, safeHttpUrl, toCoords } from '@/modules/tripAdapter';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import {
@@ -210,6 +212,8 @@ let stopWeather: (() => void) | null = null;
 let stopFeed: (() => void) | null = null;
 
 let loadSeq = 0;
+/** True while the page shows the saved offline copy (a later network answer replaces it). */
+let showingOffline = false;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 
 function teardownMaps(): void {
@@ -954,16 +958,62 @@ function showError(problem: Pick<TripProblem, 'title' | 'message' | 'retryable'>
   document.body.classList.add('ready');
 }
 
+function removeOfflineBanner(): void {
+  byId('trip-offline-banner')?.remove();
+  showingOffline = false;
+}
+
+/** Text banner (role=status) above the trip card: words only, with a reload action. */
+function showOfflineBanner(savedAt: number): void {
+  removeOfflineBanner();
+  const card = byId('trip-card');
+  if (!card?.parentElement) return;
+  const banner = document.createElement('div');
+  banner.id = 'trip-offline-banner';
+  banner.className = 'page-card trip-offline-banner';
+  banner.setAttribute('role', 'status');
+  const text = document.createElement('p');
+  setText(text, offlineBannerText(savedAt));
+  const reload = document.createElement('button');
+  reload.type = 'button';
+  reload.className = 'btn btn-secondary';
+  reload.textContent = 'Try again';
+  reload.addEventListener('click', () => { window.location.reload(); });
+  banner.append(text, reload);
+  card.parentElement.insertBefore(banner, card);
+  showingOffline = true;
+}
+
+function showSavedCopy(record: TripRecord): void {
+  if (trip && !showingOffline) return;
+  onLoaded(record.trip);
+  showOfflineBanner(record.savedAt);
+}
+
 async function loadTrip(): Promise<void> {
   const seq = ++loadSeq;
   clearProblem();
   setLoading(true);
+  const sub = mode === 'owner' ? getUserInfo()?.id ?? '' : '';
   try {
     const loaded = mode === 'public' ? await getPublicTrip(ref.slug!) : await getTrip(ref.tripId!);
-    if (trip) return; // another attempt already answered
+    if (trip && !showingOffline) return; // another attempt already answered
+    removeOfflineBanner();
     onLoaded(loaded);
+    if (mode === 'owner') void tripCache().save(sub, loaded); // refresh the offline copy
   } catch (err) {
-    if (trip || seq !== loadSeq) return; // superseded by a retry, or already shown
+    if ((trip && !showingOffline) || seq !== loadSeq) return; // superseded by a retry, or already shown
+    if (mode === 'owner' && sub) {
+      if (isNetworkFailure(err)) {
+        const copy = await tripCache().load(sub, ref.tripId!);
+        if (copy) {
+          if (seq === loadSeq) showSavedCopy(copy);
+          return;
+        }
+      } else if ((err as { status?: number } | null)?.status === 404 || (err as { status?: number } | null)?.status === 403) {
+        void tripCache().forget(sub, ref.tripId!); // gone or no longer shared with this user
+      }
+    }
     showError(describeTripError(err, mode), { onRetry: () => { void loadTrip(); } });
   }
 }
@@ -1079,7 +1129,20 @@ function init(): void {
       showSignUpNotice(takeSignUpOutcome(false));
     },
     unavailable: () => {
-      if (!started) showAuthUnavailableState();
+      if (started) return;
+      // Cannot tell who is signed in (offline, check failed): the copy saved by the last
+      // signed-in load of this trip is still better than a dead end. It is wiped on sign-out.
+      const tripId = parseTripLocation(window.location.search).tripId;
+      if (!tripId) return showAuthUnavailableState();
+      void tripCache().loadStored(tripId).then((copy) => {
+        if (started) return;
+        if (copy) {
+          hideAuthPending();
+          showSavedCopy(copy);
+        } else {
+          showAuthUnavailableState();
+        }
+      });
     },
   });
   document.body.classList.add('ready');

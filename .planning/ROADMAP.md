@@ -175,6 +175,7 @@ Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not 
 - [ ] **I18N-01 — Spanish for the app pages** (M/L): `dashboard.ts`, `profile.ts`, `tripDetail.ts` and the pages are English-only while login and e-mails are en/es.
 - [ ] **PERF-01 — Performance budget** (S/M): Lighthouse performance only reports today (`security.yml`), no bundle budget, LCP on real mobile never measured.
 - [ ] **OFFLINE-01 — Offline banner with text and reason on every page** (S); only the editor says it today.
+- [x] **OFFLINE-02 — Last viewed trip available offline** (S/M): delivered. `modules/tripCache.ts` keeps the last 3 owner trips per user in IndexedDB (client side, so bearer tokens never reach `sw.js`); `trip.html` shows the copy with a text banner when the network fails, refreshes it on success, and wipes it on sign-out, 401 and user switch. Not verified on a real device.
 - [ ] **A11Y-02 — Widen the axe job** (S): it covers 7 signed-out URLs, not `trip-edit`, `recover`, open dialogs or the Keycloak pages. `checkPasskeyCampaign` also redirects without a prior dialog, unlike new-user onboarding.
 
 Not planned (reasons in the audits): Organizations (single tenant), user federation, social login (clashes with passkey-first and duplicates accounts), token exchange, CIBA, Qwik migration (E3).
