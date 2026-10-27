@@ -177,6 +177,9 @@ Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not 
 - [ ] **OFFLINE-01 — Offline banner with text and reason on every page** (S); only the editor says it today.
 - [ ] **A11Y-02 — Widen the axe job** (S): it covers 7 signed-out URLs, not `trip-edit`, `recover`, open dialogs or the Keycloak pages. `checkPasskeyCampaign` also redirects without a prior dialog, unlike new-user onboarding.
 
+#### Design decisions from the Gemini audit
+- [x] **DESIGN-GEMINI-01 — Four decision documents for the owner's go/no-go** (S, docs only, 2026-10-27; source `docs/audits/2026-10-26-AUDITORIA-GEMINI.md` sections 11 to 14): `docs/design/AI-ITINERARY-BYOK.md`, `docs/design/COLLABORATION.md`, `docs/design/DPOP-AND-RECOVERY-SCOPE.md`, `docs/design/BUDGET-CURRENCY.md`. No code or migration; each ends with a recommendation and the owner decision needed.
+
 Not planned (reasons in the audits): Organizations (single tenant), user federation, social login (clashes with passkey-first and duplicates accounts), token exchange, CIBA, Qwik migration (E3).
 
 ## Phase Details
