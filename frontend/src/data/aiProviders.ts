@@ -26,6 +26,10 @@ export interface AiProvider {
   origin: string;
   /** Path appended to the origin. `{model}` is replaced by the (encoded) model id. */
   path: string;
+  /** Ask for JSON output natively (response_format / responseMimeType). OpenRouter models differ, so it is left out there. */
+  jsonMode: boolean;
+  /** Name of the output-length cap in the request body (OpenAI renamed it; Gemini nests it in generationConfig). */
+  maxTokensParam: 'maxOutputTokens' | 'max_completion_tokens' | 'max_tokens';
   /** Model asked for when the user does not type one. Model ids churn: the field stays editable. */
   defaultModel: string;
   /** Where the person gets a key (the provider's own page; shown as a link, never fetched). */
@@ -41,6 +45,8 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     style: 'gemini',
     origin: 'https://generativelanguage.googleapis.com',
     path: '/v1beta/models/{model}:generateContent',
+    jsonMode: true,
+    maxTokensParam: 'maxOutputTokens',
     defaultModel: 'gemini-2.0-flash',
     keyPageUrl: 'https://aistudio.google.com/apikey',
     costNote: 'Google sets the limits and any charges for your key; free-tier limits vary by model and change.',
@@ -51,6 +57,8 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     style: 'openai-chat',
     origin: 'https://api.openai.com',
     path: '/v1/chat/completions',
+    jsonMode: true,
+    maxTokensParam: 'max_completion_tokens',
     defaultModel: 'gpt-4o-mini',
     keyPageUrl: 'https://platform.openai.com/api-keys',
     costNote: 'Calls are billed to your OpenAI account.',
@@ -61,6 +69,8 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     style: 'openai-chat',
     origin: 'https://openrouter.ai',
     path: '/api/v1/chat/completions',
+    jsonMode: false,
+    maxTokensParam: 'max_tokens',
     defaultModel: 'openai/gpt-4o-mini',
     keyPageUrl: 'https://openrouter.ai/keys',
     costNote: 'OpenRouter bills your account; some models there are free, which depends on OpenRouter and changes.',

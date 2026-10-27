@@ -10,6 +10,7 @@ import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
 import { resolveConfigUrl } from '@/config/configUrl';
+import type { TripDraft } from '@/modules/ai/draft';
 
 export { EMAIL_NOT_VERIFIED_EVENT };
 import type {
@@ -217,6 +218,17 @@ export async function createTrip(
   data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations'>>
 ): Promise<ApiTrip> {
   return request<ApiTrip>('/trips', { method: 'POST', body: data, auth: true });
+}
+
+/** What POST /trips/import answers: the new trip row plus what was written. */
+export type ImportedTrip = ApiTrip & { counts: { destinations: number; days: number; activities: number } };
+
+/**
+ * Save a whole trip tree in one all-or-nothing call (AI-BYOK-01). `draft` is the body checked by
+ * modules/ai/draft.ts; the server validates it again with the editor's own rules.
+ */
+export async function importTrip(draft: TripDraft): Promise<ImportedTrip> {
+  return request<ImportedTrip>('/trips/import', { method: 'POST', body: draft, auth: true });
 }
 
 /** Update an existing trip. */
