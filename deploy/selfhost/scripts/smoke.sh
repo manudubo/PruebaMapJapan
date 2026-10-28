@@ -28,6 +28,8 @@
 # retried up to 2 more times, SMOKE_RETRY_WAIT seconds apart (default 3), at most SMOKE_MAX_RETRIES
 # (default 12) retries per run. A real HTTP status (404, 401, 403, 5xx...) is final and never retried.
 # A check that passes after retrying shows "(after N retries)" and counts as a warning, not a failure.
+# FORGED_HEADER_TEST_DONE=YYYY-MM-DD (optional) records the day you ran the external forged-header test;
+# the MANDATORY reminder then becomes an [ OK ] line saying so. An invalid date fails the run.
 # Test hooks: SMOKE_PUBLIC_BASE (replaces https://PUBLIC_HOST), SMOKE_TIMEOUT (seconds),
 # SMOKE_RETRY_WAIT (tests use 0), SMOKE_KEYCLOAK_TS and SMOKE_MESSAGES_DIR (where the page list and theme texts are read).
 set -uo pipefail
@@ -38,7 +40,7 @@ PUBLIC_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --public-only) PUBLIC_ONLY=1; shift ;;
-    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n "2,34p" "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument '$1' (see --help)" ;;
   esac
 done
@@ -103,6 +105,15 @@ bad()  {
   fail "$msg"; FAILS+=("$msg"$'\t'"${2:-see docs/SELF-HOSTING.md 'Troubleshooting'}"); CHECK_RETRIES=0
 }
 note() { warn "$*"; warned=$((warned + 1)); }
+# YYYY-MM-DD and a real calendar day (bash 3.2: no date -d, which differs between GNU and BSD).
+valid_iso_date() {
+  case "$1" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) return 1 ;; esac
+  local y=$((10#${1%%-*})) m d dim
+  m=${1#*-}; m=$((10#${m%%-*})); d=$((10#${1##*-}))
+  [ "$y" -ge 2000 ] && [ "$m" -ge 1 ] && [ "$m" -le 12 ] && [ "$d" -ge 1 ] || return 1
+  case "$m" in 4|6|9|11) dim=30 ;; 2) dim=28; if [ $((y % 4)) -eq 0 ] && { [ $((y % 100)) -ne 0 ] || [ $((y % 400)) -eq 0 ]; }; then dim=29; fi ;; *) dim=31 ;; esac
+  [ "$d" -le "$dim" ]
+}
 
 # ---- helpers ---------------------------------------------------------------
 cat > "$T/h.py" <<'PY'
@@ -321,7 +332,16 @@ case "$KC_ADMIN_GATE_STATE" in
 esac
 # While the gate is on this reminder is printed on every run: the smoke test cannot know whether it
 # runs from outside the tailnet, so it never counts the external check as done.
-if [ "$admin_via" = true ]; then
+# FORGED_HEADER_TEST_DONE=<YYYY-MM-DD>: the owner's record that the external test passed on that day. It only
+# changes the reminder; this run still proves nothing about the public side unless it ran from outside.
+forged_done="${FORGED_HEADER_TEST_DONE:-}"
+if [ -n "$forged_done" ] && ! valid_iso_date "$forged_done"; then
+  bad "FORGED_HEADER_TEST_DONE='$forged_done' is not a real date (use YYYY-MM-DD)" "fix .env (or the environment), or unset it to get the reminder back"
+  forged_done=""
+fi
+if [ "$admin_via" = true ] && [ -n "$forged_done" ]; then
+  ok "forged-header test from OUTSIDE the tailnet: recorded as verified on $forged_done (FORGED_HEADER_TEST_DONE); this run does not prove the public side unless it ran from outside the tailnet"
+elif [ "$admin_via" = true ]; then
   note "MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet (phone on mobile data, Tailscale off): KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=$owner_login PUBLIC_HOST=$PUBLIC_HOST ./scripts/smoke.sh --public-only"
 fi
 if [ "$admin_via" != true ]; then

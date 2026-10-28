@@ -440,6 +440,7 @@ migrated. (`/api/health` only proves the backend process answers.)
 | Health report (includes which From is in effect and whether SMTP is set) | `./scripts/status.sh` |
 | Send one test e-mail (`--dry-run` = show settings only) | `./scripts/mail-test.sh you@example.com` |
 | Logs (one JSON object per line) | `./scripts/compose.sh logs -f --tail=100 backend` (or `keycloak`, `proxy`, `postgres`) |
+| Summary of the backend logs: 5xx, 429, rejected tokens, rate limits, slowest routes (no e-mails, IPs or ids) | `./scripts/logs-report.sh` (`--since 7d`, or a saved file: `./scripts/logs-report.sh backend.log`; needs `jq`) |
 | Restart one service | `./scripts/compose.sh restart backend` |
 | Stop everything (data kept) | `./scripts/compose.sh down` (start again: `./scripts/deploy.sh --no-build`) |
 | Check the live site end to end (also runs at the end of `update.sh`) | `./scripts/smoke.sh` (from a laptop: `PUBLIC_HOST=<host> ./scripts/smoke.sh --public-only`) |
@@ -453,6 +454,15 @@ site is broken (it never rolls back by itself). Apply pending Keycloak changes w
 `./scripts/keycloak-apply.sh` and re-run the smoke test. To roll back the code:
 `git checkout <previous-commit> && ./scripts/deploy.sh`. Database migrations
 only go forward; if an update damaged data, restore the backup it took.
+
+**Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
+3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
+retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query
+string** (it can carry the OIDC `code`/`state` and the share `public_slug`), no `Referer`,
+`X-Forwarded-For` or Tailscale identity header, no source port, and the client address is cut to /24 for
+IPv4 and /48 for IPv6 (`198.51.100.0`): enough to see a burst, not a person. Authorization and cookie
+values are `REDACTED` by Caddy itself. `tests/caddy-access-log.test.sh` pins this with a real Caddy; what
+it cannot show is the line Docker stores on your server (check one with `./scripts/compose.sh logs --tail=1 proxy`).
 
 **Keycloak admin console**: see [Admin console](#admin-console) below.
 
@@ -500,6 +510,11 @@ While the gate is ON, every `smoke.sh` run (on the server and with `--public-onl
 `[WARN] MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet ...` with the exact
 command. The smoke test cannot know whether it runs from outside the tailnet, so the reminder never goes away on
 its own: it is yours to stop running the check once the external test passed (or to turn the gate off).
+
+Once the external test passed, record the day with `FORGED_HEADER_TEST_DONE=YYYY-MM-DD` in `.env` (or in the
+environment of `--public-only`): the WARN becomes an `[ OK ]` line saying the test was verified on that date and
+that the run itself does not prove the public side. A value that is not a real date fails the run; unset brings the
+reminder back (do that after changing the gate, the Funnel or the proxy, and repeat the external test).
 
 **Enable** (single-host / Funnel only):
 
@@ -1054,7 +1069,7 @@ does not recreate it when only the mounted files changed. What to know:
   bucket**: with `SIGNUP_THROTTLE_LIMIT=2` for a minute, submit the empty sign-up form twice from your
   phone on mobile data, then once from the home Wi-Fi; if the Wi-Fi one says "Too many sign-up attempts",
   the address is not being passed through: set `SIGNUP_THROTTLE_LIMIT=0` and check `TRUSTED_PROXY_HOPS`.
-  (`docker compose logs proxy` shows the `client_ip` it saw.)
+  (`docker compose logs proxy` shows the `client_ip` it saw, cut to /24, enough to tell a Wi-Fi address from a mobile one.)
 - **People behind one address** (office, school, mobile carrier NAT) share the limit. A form
   submitted with a mistake counts too, so 10 per 15 minutes allows a handful of people at once. A blocked
   address recovers by itself: blocked tries count as well, so after it *stops* it is let in again within

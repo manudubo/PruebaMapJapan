@@ -1,0 +1,13 @@
+backend-1  | Server listening on 8787
+backend-1  | {"level":"info","ts":"2026-10-24T10:00:00Z","event":"http.request","request_id":"11111111-aaaa","method":"GET","route":"/api/trips/:id","status":200,"duration_ms":12}
+backend-1  | {"level":"info","ts":"2026-10-24T10:00:01Z","event":"http.request","request_id":"22222222-bbbb","method":"GET","route":"/api/trips/:id","status":200,"duration_ms":480}
+backend-1  | {"level":"warn","ts":"2026-10-24T10:00:02Z","event":"http.request","request_id":"33333333-cccc","method":"POST","route":"/api/trips","status":500,"duration_ms":30}
+backend-1  | {"level":"warn","ts":"2026-10-24T10:00:02Z","event":"http.request","request_id":"33333334-cccc","method":"POST","route":"/api/trips","status":503,"duration_ms":31}
+backend-1  | {"level":"info","ts":"2026-10-24T10:00:03Z","event":"http.request","request_id":"44444444-dddd","method":"POST","route":"/api/email-verify/verify","status":429,"duration_ms":2}
+backend-1  | {"level":"warn","ts":"2026-10-24T10:00:03Z","event":"ratelimit.exceeded","request_id":"44444444-dddd","policy":"otp-verify","bucket":"ip","retry_after_s":60}
+backend-1  | {"level":"warn","ts":"2026-10-24T10:00:04Z","event":"auth.jwt_rejected","request_id":"55555555-eeee","reason":"token expired"}
+backend-1  | {"level":"warn","ts":"2026-10-24T10:00:04Z","event":"auth.jwt_rejected","request_id":"55555556-eeee","reason":"token expired"}
+backend-1  | {"level":"warn","ts":"2026-10-24T10:00:05Z","event":"auth.jwt_rejected","request_id":"55555557-eeee","reason":"bad audience for leaky.person@example.test eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln"}
+backend-1  | {"level":"info","ts":"2026-10-24T10:00:05Z","event":"http.request","request_id":"66666666-ffff","method":"GET","route":"/api/users/me","status":401,"duration_ms":3}
+backend-1  | {"level":"error","ts":"2026-10-24T10:00:06Z","event":"ratelimit.store_error","policy":"otp-verify"}
+not json at all {"truncated":

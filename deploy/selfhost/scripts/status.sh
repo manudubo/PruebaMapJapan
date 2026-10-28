@@ -124,6 +124,7 @@ foreign="$(foreign_name_conflicts)"
 others="$(docker ps --format '{{.Names}} {{.Label "com.docker.compose.project"}}' \
   | awk -v p="$COMPOSE_PROJECT_NAME" '$2 != p {printf "%s ", $1}')"
 say "  other containers (left alone): ${others:-none}"
+say "  backend log summary (5xx, 429, rejected tokens, slow routes): ./scripts/logs-report.sh [--since 7d]"
 
 say ""
 if [ "$problems" -eq 0 ]; then ok "All checks passed."; exit 0; fi

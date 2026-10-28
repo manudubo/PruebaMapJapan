@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f5f7">
+  <meta name="description" content="What the Travel Planner stores about you, what it does not collect, and how to ask for your data to be deleted.">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+  <title>Privacy</title>
+
+  <style>
+    html { background: #f5f5f7; }
+    html[data-theme="dark"] { background: #000; }
+  </style>
+  <script>
+    (function() {
+      var theme = localStorage.getItem('theme');
+      if (theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+      } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="container">
+    <travel-nav></travel-nav>
+    <search-bar></search-bar>
+
+    <main id="main-content">
+      <article class="page-card privacy-card">
+        <h1>Privacy</h1>
+        <p class="privacy-updated">Last updated 24 October 2026. This is a private trip planner run by one person for friends and family, not a company.</p>
+
+        <h2>What is stored about you</h2>
+        <ul>
+          <li><strong>Your account:</strong> the e-mail address you signed up with and the way you sign in (a password stored only as a hash, or a passkey, of which only the public part is kept). The sign-in service is Keycloak, running on the same server.</li>
+          <li><strong>Your trips:</strong> the destinations, dates, activities and notes you write, and the address of the public link if you choose to share a trip. Trips you do not share are visible only to you.</li>
+          <li><strong>Codes by e-mail:</strong> a one-time code is e-mailed to prove your address. Only a hash of the code is kept, and it expires.</li>
+          <li><strong>In your browser:</strong> your sign-in session, and settings such as light or dark theme. Nothing is used for tracking.</li>
+        </ul>
+
+        <h2>Server logs</h2>
+        <p>The server keeps technical logs to find faults: the page or API route, the status code and how long it took. The logs do not contain query strings, e-mail addresses, passwords, codes or tokens. The backend log holds no IP address; the web server log keeps only a shortened one (the last part is zeroed, for example <code>198.51.100.0</code>). Old lines are dropped automatically: the server keeps only the most recent ones.</p>
+
+        <h2>What is not collected</h2>
+        <ul>
+          <li>No analytics, advertising or tracking scripts, and no profile built from what you do.</li>
+          <li>No third-party fonts: the typeface (Inter, SIL Open Font License) is served from this site.</li>
+          <li>Your data is not sold or shared.</li>
+        </ul>
+
+        <h2>Services your browser contacts</h2>
+        <p>Some features load content from other services, and those services see your IP address when they do: map tiles from OpenStreetMap, weather from Open-Meteo, news through public RSS proxies, and place photos from Wikimedia. They are used only for the map, weather, news and photos on the page.</p>
+
+        <h2>Asking for your data to be deleted</h2>
+        <p>For now, deletion is done by hand: contact the person who invited you or runs this site and ask them to delete your account. They remove the account and your trips from the sign-in service and the database. Backups are overwritten on their normal rotation. A self-service delete and export button is planned.</p>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-footer"><a href="privacy.html" aria-current="page">Privacy</a></footer>
+
+  <script type="module" src="/src/pages/privacy.ts"></script>
+</body>
+</html>

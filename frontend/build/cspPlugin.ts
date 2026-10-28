@@ -23,7 +23,6 @@ const CONNECT_SRC_STATIC = [
   'https://api.allorigins.win', // widgets.ts news RSS proxy
   'https://corsproxy.io', // widgets.ts news RSS proxy fallback
   'https://api.open-meteo.com', // widgets.ts weather
-  'https://fonts.googleapis.com', // <link rel="preconnect">
 ];
 
 /**
@@ -130,10 +129,10 @@ export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [] }: Csp
     // prevents a flash) is allowed by SHA-256, computed per page at build time; everything else is a
     // bundled module. A script injected into the DOM has no matching hash and is blocked.
     `script-src ${["'self'", ...scriptHashes].join(' ')}`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "style-src 'self' 'unsafe-inline'",
     `img-src ${unique(["'self'", ...IMG_SRC_STATIC]).join(' ')}`,
     `connect-src ${unique(["'self'", api, keycloak, ...CONNECT_SRC_STATIC, apiConfigured(apiUrl) ? null : NOMINATIM_ORIGIN]).join(' ')}`,
-    "font-src 'self' https://fonts.gstatic.com",
+    "font-src 'self'",
     // 'self' = silent-check-sso.html; Keycloak = its 3p-cookies check iframe.
     `frame-src ${unique(["'self'", keycloak]).join(' ')}`,
     "manifest-src 'self'",
