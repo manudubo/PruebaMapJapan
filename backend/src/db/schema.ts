@@ -41,11 +41,25 @@ export const users = pgTable(
     email_verified_at: timestamp('email_verified_at', { withTimezone: true }),
     // Security epoch (RI-01): tokens issued before this instant are refused. NULL = none. Set on recovery.
     tokens_valid_after: timestamp('tokens_valid_after', { withTimezone: true }),
+    // ACC-01 (0017), the marker between the steps of an account deletion: NULL = a normal account,
+    // 'deleting' = accepted and fenced (the data may still exist), 'erased' = the data and the personal
+    // fields are gone and only the Keycloak user is left, 'deleted' = done (a placeholder row kept for an
+    // hour as a fence against stale tokens, then purged). See account/deletion.ts.
+    deletion_state: text('deletion_state').$type<'deleting' | 'erased' | 'deleted'>(),
+    deletion_requested_at: timestamp('deletion_requested_at', { withTimezone: true }),
+    deletion_attempts: integer('deletion_attempts').notNull().default(0),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     keycloakIdIdx: uniqueIndex('users_keycloak_id_idx').on(table.keycloak_id),
+    deletionStateCheck: check(
+      'users_deletion_state_check',
+      sql`${table.deletion_state} IS NULL OR ${table.deletion_state} IN ('deleting', 'erased', 'deleted')`,
+    ),
+    deletionIdx: index('users_deletion_state_idx')
+      .on(table.deletion_requested_at)
+      .where(sql`${table.deletion_state} IS NOT NULL`),
     // DATA-02: one account per email (case-insensitive), enforced by the DB
     // and not only upstream by Keycloak. '' (token without an email claim)
     // is exempt so several such users can coexist.

@@ -120,6 +120,13 @@
       "when": 1791132400000,
       "tag": "0016_client_errors",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1791218800000,
+      "tag": "0017_account_deletion",
+      "breakpoints": true
     }
   ]
 }
