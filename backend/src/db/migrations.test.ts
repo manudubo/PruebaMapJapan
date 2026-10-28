@@ -388,3 +388,53 @@ describe('0014 trips.countries', () => {
     expect(await q('SELECT countries FROM trips')).toEqual([{ countries: ['ES', 'PT'] }]);
   });
 });
+
+describe('0015 app_events (APPEV-01)', () => {
+  it('creates an empty table on a populated database and touches no existing data', async () => {
+    db = await scratchDbAt('0014_trip_countries');
+    const u = await seedUser('a@example.com');
+    await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Old trip')`, [u]);
+    await db.migrateToLatest();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Old trip' }]);
+    expect(await q('SELECT count(*)::int AS n FROM app_events')).toEqual([{ n: 0 }]);
+    const cols = await q(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'app_events' ORDER BY ordinal_position`,
+    );
+    expect(cols.map((c) => c.column_name)).toEqual(['id', 'created_at', 'event_type', 'actor']);
+  });
+
+  it('is idempotent: the file can run again, and on a database that already has the table (drizzle-kit push)', async () => {
+    db = await scratchDbAt('0014_trip_countries');
+    await db.migrateToLatest();
+    await q(`INSERT INTO app_events (event_type, actor) VALUES ('trip_created', $1)`, ['b'.repeat(64)]);
+    const file = readFileSync(new URL('./migrations/0015_app_events.sql', import.meta.url).pathname, 'utf8');
+    await q(file);
+    expect(await q('SELECT event_type FROM app_events')).toEqual([{ event_type: 'trip_created' }]);
+  });
+});
+
+describe('0016 client_errors (CLIENTERR-01)', () => {
+  it('creates an empty table on a populated database and touches no existing data', async () => {
+    db = await scratchDbAt('0015_app_events');
+    const u = await seedUser('a@example.com');
+    await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Old trip')`, [u]);
+    await q(`INSERT INTO app_events (event_type) VALUES ('trip_created')`);
+    await db.migrateToLatest();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Old trip' }]);
+    expect(await q('SELECT count(*)::int AS n FROM app_events')).toEqual([{ n: 1 }]);
+    expect(await q('SELECT count(*)::int AS n FROM client_errors')).toEqual([{ n: 0 }]);
+    const cols = await q(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'client_errors' ORDER BY ordinal_position`,
+    );
+    expect(cols.map((c) => c.column_name)).toEqual(['id', 'created_at', 'kind', 'message', 'stack', 'path']);
+  });
+
+  it('is idempotent: the file can run again, and on a database that already has the table (drizzle-kit push)', async () => {
+    db = await scratchDbAt('0015_app_events');
+    await db.migrateToLatest();
+    await q(`INSERT INTO client_errors (kind, message, path) VALUES ('error', 'm', '/a')`);
+    const file = readFileSync(new URL('./migrations/0016_client_errors.sql', import.meta.url).pathname, 'utf8');
+    await q(file);
+    expect(await q('SELECT path FROM client_errors')).toEqual([{ path: '/a' }]);
+  });
+});

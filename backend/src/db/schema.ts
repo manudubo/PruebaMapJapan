@@ -1,6 +1,7 @@
 import {
   pgTable,
   serial,
+  bigserial,
   text,
   varchar,
   boolean,
@@ -240,6 +241,76 @@ export const emailOtpCodes = pgTable(
     userExpiresIdx: index('email_otp_codes_user_id_expires_at_idx').on(
       table.user_id,
       table.expires_at,
+    ),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// app_events (0015, APPEV-01): privacy-first product events
+//
+// A closed set of event types, a timestamp and, at most, a pseudonymous actor
+// (HMAC-SHA256 of the Keycloak subject under a server secret, never the id
+// itself). Deliberately NOT stored: IP, e-mail, user agent, trip ids, names or
+// any free text. The DB enforces both closed shapes (CHECK constraints), so a
+// bug in the app cannot widen what is kept. Rows are purged after 90 days.
+// ---------------------------------------------------------------------------
+export const APP_EVENT_TYPES = [
+  'signup_verified',
+  'trip_created',
+  'trip_shared',
+  'trip_deleted',
+  'otp_failed',
+  'ratelimit',
+] as const;
+export type AppEventType = (typeof APP_EVENT_TYPES)[number];
+
+export const appEvents = pgTable(
+  'app_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    event_type: text('event_type', { enum: APP_EVENT_TYPES }).notNull(),
+    // 64 lower-case hex chars (HMAC-SHA256) or NULL (no secret configured, or an unauthenticated flow).
+    actor: varchar('actor', { length: 64 }),
+  },
+  (table) => ({
+    createdIdx: index('app_events_created_idx').on(table.created_at),
+    typeCreatedIdx: index('app_events_type_created_idx').on(table.event_type, table.created_at),
+    typeCheck: check(
+      'app_events_event_type_check',
+      sql`${table.event_type} IN ('signup_verified', 'trip_created', 'trip_shared', 'trip_deleted', 'otp_failed', 'ratelimit')`,
+    ),
+    actorCheck: check('app_events_actor_check', sql`${table.actor} IS NULL OR ${table.actor} ~ '^[0-9a-f]{64}$'`),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// client_errors (0016, CLIENTERR-01): uncaught browser errors
+//
+// The one table that holds text written by a browser, so it is separate from app_events and as narrow as it
+// can be: a kind, a short message, a truncated stack and the page PATH (the DB refuses '?' and '#'). Nothing
+// that identifies a person or a device (no actor, IP, user agent, cookie, token), and the text is scrubbed of
+// e-mail addresses, JWTs and one-time codes before it is stored. Purged after 90 days with app_events.
+// ---------------------------------------------------------------------------
+export const CLIENT_ERROR_KINDS = ['error', 'unhandledrejection'] as const;
+export type ClientErrorKind = (typeof CLIENT_ERROR_KINDS)[number];
+
+export const clientErrors = pgTable(
+  'client_errors',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    kind: text('kind', { enum: CLIENT_ERROR_KINDS }).notNull(),
+    message: varchar('message', { length: 300 }).notNull(),
+    stack: varchar('stack', { length: 2000 }),
+    path: varchar('path', { length: 200 }).notNull(),
+  },
+  (table) => ({
+    createdIdx: index('client_errors_created_idx').on(table.created_at),
+    kindCheck: check('client_errors_kind_check', sql`${table.kind} IN ('error', 'unhandledrejection')`),
+    pathCheck: check(
+      'client_errors_path_check',
+      sql`${table.path} LIKE '/%' AND position('?' in ${table.path}) = 0 AND position('#' in ${table.path}) = 0`,
     ),
   }),
 );

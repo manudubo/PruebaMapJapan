@@ -26,6 +26,7 @@ import { initCountdown } from '@/modules/countdown';
 import { initWidgets } from '@/modules/widgets';
 import { centerNavOnActive } from '@/modules/nav';
 import { observeOverviewMap } from '@/modules/overviewLazy';
+import { installClientErrorReporter } from '@/modules/clientErrors';
 
 // ============================================
 // Application Initialization
@@ -49,6 +50,9 @@ function init(): void {
   requestAnimationFrame(() => {
     setTimeout(centerNavOnActive, 100);
   });
+
+  // Report uncaught errors to the backend (CLIENTERR-01): capped, deduplicated, opt-out friendly.
+  installClientErrorReporter();
 
   // Register PWA Service Worker
   registerServiceWorker();

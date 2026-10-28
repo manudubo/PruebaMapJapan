@@ -103,6 +103,11 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(/^.*?\/api/, '');
+    // The error reporter (modules/clientErrors.ts) posts here on an uncaught error; the real route answers 204
+    // and the page never reads it. Not recorded in `calls`: specs assert on what the UI sends on purpose.
+    if (request.method() === 'POST' && path === '/client-errors') {
+      return route.fulfill({ status: 204 });
+    }
     const raw = request.postData();
     let body: unknown = null;
     if (raw) {

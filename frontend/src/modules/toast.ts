@@ -1,3 +1,5 @@
+import { installClientErrorReporter } from '@/modules/clientErrors';
+
 export type ToastType = 'error' | 'success' | 'info';
 
 export function showToast(message: string, type: ToastType): void {
@@ -8,6 +10,8 @@ export function showToast(message: string, type: ToastType): void {
 }
 
 export function installGlobalErrorHandler(): void {
+  // Also report uncaught errors to the backend (once per page load, opt-out friendly: modules/clientErrors.ts).
+  installClientErrorReporter();
   window.addEventListener('unhandledrejection', (event) => {
     event.preventDefault();
     // A 401 already produced the "session ended" notice in

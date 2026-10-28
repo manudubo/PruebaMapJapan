@@ -112,6 +112,8 @@ services:
       ALLOWED_AZP: ${ALLOWED_AZP:-}
       VALID_AUDIENCES: japan-trip-frontend
       OTP_SECRET: ${OTP_SECRET:?set in .env}
+      # Pseudonymises the actor of product events (app_events). Empty = events carry no actor.
+      EVENTS_HMAC_SECRET: ${EVENTS_HMAC_SECRET:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?run via scripts/compose.sh}
       # Where the frontend lives, for the recover-page link in e-mails: / when the kit hosts it
       # (FRONTEND_MODE=selfhost), empty = the GitHub Pages path of config/deploy-defaults.json.

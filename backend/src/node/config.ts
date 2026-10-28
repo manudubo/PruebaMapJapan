@@ -16,6 +16,7 @@ import { CLIENT_IP_HEADERS, MAX_TRUSTED_PROXY_HOPS } from '../middleware/client-
 import { normaliseConfiguredOrigin } from '../middleware/cors';
 import { isValidVerifiedEmailSetting } from '../config/verified-email';
 import { parseLogLevel, type LogLevel } from '../observability/logger';
+import { MIN_EVENTS_SECRET_LENGTH } from '../observability/app-events';
 import { userAgentProduct } from '../routes/geocode';
 import type { Env } from '../types';
 
@@ -35,7 +36,7 @@ export const SERVER_ENV_CONTRACT = [
   'ALLOWED_ORIGINS', 'APP_BASE_PATH', 'TRUSTED_PROXY_HOPS', 'CLIENT_IP_HEADER',
   'REQUIRE_VERIFIED_EMAIL', 'SIGNUP_THROTTLE_LIMIT', 'SIGNUP_THROTTLE_WINDOW_MIN',
   'KEYCLOAK_ADMIN_URL', 'KEYCLOAK_RECOVERY_CLIENT_ID', 'KEYCLOAK_RECOVERY_CLIENT_SECRET',
-  'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT',
+  'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT', 'EVENTS_HMAC_SECRET',
   // Node server only
   'LOG_LEVEL', 'LOG_REQUESTS', 'PORT', 'HOST', 'PG_POOL_MAX', 'PG_IDLE_TIMEOUT_MS', 'PG_CONNECT_TIMEOUT_MS',
   'SHUTDOWN_TIMEOUT_MS',
@@ -198,6 +199,12 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
     problems.push('OTP_SECRET is not set (generate one with deploy/selfhost/scripts/gen-secrets.sh)');
   } else if (production && otpSecret.length < MIN_OTP_SECRET_LENGTH) {
     problems.push(`OTP_SECRET must be at least ${MIN_OTP_SECRET_LENGTH} characters in production`);
+  }
+
+  // Product events (APPEV-01): optional; a key that is set but short would make the actor guessable.
+  const eventsSecret = (raw['EVENTS_HMAC_SECRET'] ?? '').trim();
+  if (eventsSecret !== '' && eventsSecret.length < MIN_EVENTS_SECRET_LENGTH) {
+    problems.push(`EVENTS_HMAC_SECRET must be at least ${MIN_EVENTS_SECRET_LENGTH} characters (or empty: events then carry no actor)`);
   }
 
   // OTP email transport: the app's own resolver (auth/otp-email.ts) is the one

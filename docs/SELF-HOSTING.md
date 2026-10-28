@@ -21,6 +21,8 @@ The kit lives in `deploy/selfhost/`:
 | `scripts/keycloak-apply.sh` | Create/update the login realm with Terraform (production profile) |
 | `scripts/add-user.sh` | Create an account and email the person a link to choose a password |
 | `scripts/purge-unverified.sh`, `purge-timer.sh` | Open sign-up only: delete never-verified accounts (dry run by default), hourly timer |
+| `scripts/purge-events.sh` | Delete product events older than 90 days (dry run by default); timer: `purge-timer.sh install events` |
+| `scripts/stats.sh` | Owner statistics, read only: events per day, active users per week, browser errors (run on the server) |
 | `scripts/funnel.sh` | Publish the server with Tailscale Funnel (port 443 only) |
 | `scripts/status.sh` | One-screen health report (containers, disk, backups) |
 | `scripts/smoke.sh` | Read-only end-to-end check of the live site: API, login redirect pages, realm, headers, CORS, optional real sign-in |
@@ -1385,6 +1387,92 @@ scope that the variable does not, add it to the variable.
 - Roll back: set the variables back and apply. Removing `frontend_dedicated_scope` destroys the scope, its mapper and
   the default-scope binding (run with `ALLOW_DESTROY=1` after reading the plan), and the client falls back to the
   realm's own default scopes.
+
+<a id="product-events"></a>
+## Product events and statistics
+
+The backend keeps a small, privacy-first event log (`app_events`, migration 0015) so the owner can see whether the
+app is used: sign-ups verified, trips created, shared and deleted, failed one-time codes and rate-limit hits. It is
+not analytics: there is no page view, no tracking in the browser and no third party.
+
+**What a row holds, and nothing else**
+
+| Column | Content |
+|---|---|
+| `event_type` | one of `signup_verified`, `trip_created`, `trip_shared`, `trip_deleted`, `otp_failed`, `ratelimit` (a CHECK constraint refuses any other value) |
+| `created_at` | the time |
+| `actor` | HMAC-SHA256 of the Keycloak account id under `EVENTS_HMAC_SECRET`, 64 hex characters (a CHECK constraint refuses anything else), or `NULL` |
+
+Never stored: IP address, e-mail, user agent, trip id or name, any free text. `actor` is `NULL` for flows with no
+signed-in user (recovery, rate limits) and when no secret is set. Nothing links a row to the `users` table, and rows
+are deleted after 90 days.
+
+**Setup (owner, once)**
+
+1. Generate a key and put it in `.env` (the file is yours; never paste it in chat): `EVENTS_HMAC_SECRET=` followed by
+   the output of `openssl rand -hex 32`. At least 32 characters, or the backend refuses to start. Empty is allowed:
+   events are then counted with no actor (so no "active users" figure). Do not change it later unless you accept that
+   the weekly active-user count starts from zero (the same person hashes differently).
+2. `./scripts/deploy.sh` (it runs migration 0015 and restarts the backend).
+3. Install the retention timer: `./scripts/purge-timer.sh install events` (needs sudo), and preview it with
+   `./scripts/purge-events.sh` (dry run; `--apply` deletes). The timer runs daily; `journalctl -u travelmap-purge-events.service`.
+
+Recording is best effort: a failed write is logged (`appevents.write_failed`, with no values) and dropped, and it
+never delays or fails a request. A flood cannot become a write flood either: each event type has a per-process
+ceiling per minute (rate-limit events, 30).
+
+### Owner statistics (`scripts/stats.sh`)
+
+```bash
+./scripts/stats.sh                    # last 14 days of events and errors, last 8 weeks of active users
+./scripts/stats.sh --days 30 --weeks 12   # up to 90 days / 13 weeks: that is how long events are kept
+```
+
+Run it on the server. It prints, in UTC days and ISO weeks: (1) events per day by type, zero days included;
+(2) active users per week, i.e. distinct pseudonymous actors, next to the events that carry no actor and so cannot be
+attributed; (3) browser errors per day and the ten most frequent ones. It runs the files in `deploy/selfhost/sql/`
+through `psql` in the Postgres container in a **read-only session** (`default_transaction_read_only=on`), and never
+selects an actor value (it only counts distinct ones).
+
+**Why a script and not an HTTP endpoint.** The admin console is reachable only because Caddy matches the
+`Tailscale-User-Login` header that `tailscale serve` adds and strips it everywhere else. A statistics route in the
+backend could use the same gate, but it would be one more route on the public listener whose safety depends on that
+header check staying correct (and on nobody mounting it ahead of the check), for a number the owner reads a few times a
+week while already logged in to the server. A script adds no surface at all: nothing new is reachable from Funnel or the
+tailnet, there is no route to gate and no header to trust. The trade-off is that you cannot read it from a phone without
+SSH; if that becomes a need, the gated route is the follow-up, and the SQL files are already what it would run.
+
+`active_users` stays 0 until `EVENTS_HMAC_SECRET` is set (the script warns). Events from before it was set stay
+unattributed, and a week mixing both counts only the attributed ones.
+
+### Browser error reports
+
+Uncaught errors in the browser (`window.onerror`, unhandled promise rejections) are sent to `POST /api/client-errors`
+and stored in `client_errors` (migration 0016), so a broken page shows up without asking anyone to open the console.
+
+- **What is sent and kept:** kind, a message (300 characters), a stack (2000 characters) and the page **path**. Never
+  the query string or hash, a cookie, a token, the user agent, an IP or an account id. The reporter strips URL queries
+  before sending and the backend strips and scrubs again (e-mail addresses, JWTs, bearer credentials, 6-digit codes;
+  identifier-like path segments such as a share slug become `:id`). The database refuses a path containing `?` or `#`.
+  This is the one table with text written by a browser, hence a separate table and the same 90-day retention.
+- **Abuse limits:** the endpoint is public (an error can happen before sign-in), so it is capped: 10 reports per client
+  per 15 minutes, 120 per hour in total, 8 KB per body, and a closed schema (any extra field is a 422). Worst case the
+  table grows by about 120 rows an hour; the daily purge keeps it bounded.
+- **Reporter rules (frontend):** at most 5 reports per page load, the same error once, never while offline, silent in
+  development and in a build with no backend. **Opt-out:** Do Not Track, Global Privacy Control, or
+  `localStorage.setItem('travelmap.errorReports', 'off')` in the browser console.
+- **CSP and service worker:** nothing to change. The request goes to the API origin that `connect-src` already allows,
+  and the service worker only handles GET requests.
+
+**What the owner runs (once, after pulling this version):** `./scripts/deploy.sh` (it applies migrations 0015 and 0016
+and restarts the backend; the frontend is rebuilt with it when `FRONTEND_MODE=selfhost`). The purge already covers
+both tables (`./scripts/purge-events.sh`).
+
+**Not verified yet:** nothing here has run against the real server; the first real events show up after the deploy.
+A real browser error against the live site (open the console on the dashboard, run
+`setTimeout(() => { throw new Error('test report') })`, then look for the row in `client_errors`) has not been tried.
+
+---
 
 ## Rotating secrets
 

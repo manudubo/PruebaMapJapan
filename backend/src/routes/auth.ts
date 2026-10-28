@@ -11,6 +11,7 @@ import { markEmailVerified } from '../db';
 import { checkOtp, issueAndSendOtp } from '../auth/otp-core';
 import { pickEmailLang } from '../email/layout';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { recordEvent } from '../observability/app-events';
 
 // ---------------------------------------------------------------------------
 // Route
@@ -79,6 +80,7 @@ authRoute.post('/otp-verify', rateLimit(POLICIES.otpVerifyPerUser), zValidator('
     const response: ApiResponse<never> = { success: true };
     return c.json(response, 200);
   }
+  if (check.status === 'invalid' || check.status === 'max_attempts') recordEvent(c, 'otp_failed', { sub: c.get('user').sub });
   const response: ApiResponse<never> = {
     success: false,
     error: check.status === 'not_found' ? 'otp_not_found' : check.status === 'max_attempts' ? 'max_attempts' : 'invalid_code',
@@ -137,6 +139,7 @@ authRoute.post(
 
     const check = await checkOtp(db, c.env, userId, 'email_verify', code);
     if (check.status !== 'ok') {
+      if (check.status === 'invalid' || check.status === 'max_attempts') recordEvent(c, 'otp_failed', { sub: c.get('user').sub });
       const response: ApiResponse<never> = {
         success: false,
         error: check.status === 'not_found' ? 'otp_not_found' : check.status === 'max_attempts' ? 'max_attempts' : 'invalid_code',
@@ -144,7 +147,10 @@ authRoute.post(
       return c.json(response, check.status === 'max_attempts' ? 429 : 400);
     }
 
+    // Only the confirmation that flips the account counts as a sign-up (not a repeat on a verified one).
+    const firstTime = !c.get('emailVerifiedAt');
     await markEmailVerified(db, userId);
+    if (firstTime) recordEvent(c, 'signup_verified', { sub: c.get('user').sub });
     const response: ApiResponse<{ email_verified: true }> = { success: true, data: { email_verified: true } };
     return c.json(response, 200);
   },
