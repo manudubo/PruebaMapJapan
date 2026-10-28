@@ -554,6 +554,8 @@ button.te-num-btn:disabled { cursor: default; }
   background: var(--jp-border-strong);
   color: var(--jp-text);
 }
+/* White text needs the solid accent: dark mode's --jp-accent (#0a84ff) gives only 3.6:1 (same fix as trip-view.css). */
+.te-day.active { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); }
 .te-day.active .te-day-count { background: color-mix(in srgb, var(--jp-white) 28%, transparent); color: var(--jp-white); }
 .te-day-panel { display: flex; flex-direction: column; gap: 12px; }
 .te-day-panel[hidden] { display: none; }

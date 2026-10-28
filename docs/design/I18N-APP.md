@@ -1,0 +1,179 @@
+# Spanish for the app pages (I18N-01): scoping
+
+Status: **scoping only, no code.** Written 2026-10-24 on `main` at `f392658`. The Keycloak pages and the e-mails are
+already en/es (`docs/design/I18N.md`, KC-I18N-01, MAIL-02); this covers the app pages, which are English only apart
+from the sign-in, sign-up, verification, recovery and passkey-onboarding blocks. Counts below come from the
+commands in the appendix; they are heuristics (a literal that reads like a sentence or a label), good to within a
+few percent, and not a promise of the final number of strings.
+
+## 1. What exists already (build on it)
+
+- `frontend/src/auth/authMessages.ts`: a typed catalog, `en` and `es`, 98 keys per language, `authText`,
+  `authFormat` (`{name}` placeholders), `authLocale()` (first supported browser language, English otherwise), key
+  parity pinned by `tests/auth-messages.test.ts`. The rendered blocks carry their own `lang`. Used by
+  `verifyEmail.ts`, `authStatusUI.ts`, `recoverView.ts`, `passkeyCampaign.ts`, `passwordBackup.ts`,
+  `passwordChangeDialog.ts`.
+- E-mails (`backend/src/email/layout.ts`): `lang` picked from `Accept-Language`, Spanish unless English is clearly
+  preferred. Keycloak theme: `messages_en.properties` and `messages_es.properties` kept in sync by a spec.
+- `tests/i18n-residue.test.ts` (BIZ-10) **fails on Spanish words in `src/**/*.ts`** (`Desde`, `Guardar`, ...), outside
+  `src/data/`. It must be changed with step 1 below (allow the catalog file), otherwise adding Spanish is red.
+- `src/modules/countries.ts` already uses `Intl.DisplayNames([locale])` for country names.
+
+## 2. Inventory of hard-coded English
+
+### HTML pages (`frontend/*.html`): visible text nodes and text attributes
+
+| Page | Text nodes | `aria-label` / `placeholder` / `title` / `alt` |
+|---|---:|---:|
+| `index.html` | 35 | 3 |
+| `trip.html` | 21 | 8 |
+| `profile.html` | 18 | 0 |
+| `dashboard.html` | 16 | 2 |
+| `trip-edit.html` | 16 | 4 |
+| `tokyo.html` | 6 | 5 |
+| `hakone`, `kyoto`, `nagoya`, `naoshima`, `osaka`, `takayama`, `tokyo2` (6 each) | 42 | 14 |
+| `recover.html` | 3 | 0 |
+| **Total (14 pages)** | **157** | **36** |
+
+All 14 files have `<html lang="en">`. The 9 city pages are near-identical shells (6 text nodes each); their real
+content is `src/data/itinerary.ts`, the demo itinerary, which is **user-style data (Spanish notes) and out of scope**.
+
+### TypeScript (`frontend/src`, excluding tests, `data/` and `authMessages.ts`): sentence-like literals
+
+671 literals in 67 files. By area (first match, so the groups add up):
+
+| Area | Literals | Files | Examples of what it holds |
+|---|---:|---:|---|
+| Trip editor (`pages/trip-edit/**`: `cityView` 52, `model` 50, `activityRow` 38, `routeView` 35, `tripView` 25, `previewCards` 17, `shareView` 16, `app` 14, `store` 14, `status`, pickers) | 321 | 19 | form labels, validation messages, checklist ("Trip has a name"), colour names, save states |
+| Trip page and weather (`tripDetail` 49, `modules/tripView` 25, `tripWeather` 11, `todayCard` 6) | 91 | 4 | day tabs, weather phrases, "today" card |
+| Dashboard, trip cards, profile, delete dialog (`dashboard` 23, `tripCards` 18, `deleteTripDialog` 18, `profile` 9) | 70 | 5 | empty states, errors, the delete confirmation |
+| Map modules (`map` 19, `weatherIcons` 14, `mapGestures` 10, load error, overview) | 51 | 6 | map hints, weather condition names, errors |
+| Web components (`SearchBar` 29, `Navbar` 11, styles 2) | 42 | 3 | search placeholders, navigation labels |
+| City widgets and search (`cityFeed` 13, `widgets` 12, countdown, suggestions, search, scope) | 34 | 6 | weather and news widgets |
+| Other modules (`theme`, `toast`, `geocoder`, `placeScope`, `countries`, ...) | 34 | 15 | toggles, toasts, picker text |
+| Auth and API (`AuthGuard` 6, `client` 3, `authFlows` 3, `keycloak` 2, ...) | 16 | 6 | a few messages outside the catalog |
+| Passkey and password dialogs (outside the catalog) | 12 | 3 | |
+
+Not in those numbers but part of the work:
+
+- **Dates and numbers:** 14 places pass a hard-coded `'en-US'` or `'en-GB'` (`utils.ts`, `passkeyList.ts`,
+  `tripWeather.ts`, `dates.ts` callers); 6 files use `toLocale*` or `Intl.*` (7 call sites).
+- **Plurals:** 26 sites build plurals by hand (`n === 1 ? '' : 's'`), e.g. "3 destinations on the route".
+- **Backend messages shown in the UI:** 94 `error: '...'` strings in `backend/src/routes` and `middleware`. The
+  frontend shows the envelope's text in some places; the stable part is the `code` (`email_conflict`,
+  `rate_limited`, ...). Decide in step 5 whether the UI maps codes to catalog text (recommended) or the API
+  translates.
+- **`<title>` and meta descriptions** of the 14 pages (in the HTML counts above) and the PWA `public/manifest.json`
+  (`name`, `short_name`, `description`: one language per manifest unless localised members are added).
+- **Content typed by users** (trip names, notes, place names) is never translated.
+
+## 3. Recommended approach: no dependency, typed catalogs
+
+Do **not** add i18next, FormatJS or a build plugin: two languages, about 700 strings, a CSP that allows no inline
+script, and a type system that can check keys are enough.
+
+1. **One module, `src/i18n/`**
+   - `en.ts` is the source of truth: `export const en = { 'dashboard.empty.title': 'No trips yet', ... } as const`.
+     `es.ts` is typed `Record<keyof typeof en, string>`, so a missing Spanish key is a compile error (stronger than
+     today's parity test). Keys are `area.element.detail`, flat, one file per area once it grows
+     (`en/dashboard.ts`, `en/editor.ts`, merged in `index.ts`).
+   - `t(key, vars?)` returns the string for the active locale with `{name}` placeholders (the same as today's
+     `authFormat`; `authMessages.ts` becomes the `auth.*` part of the catalog, keeping its tests).
+   - `plural(key, n, vars)` using `Intl.PluralRules(locale)`: keys with `one` and `other` forms
+     (`'trip.destinations': { one: '{n} destination', other: '{n} destinations' }`); replaces the 26 hand-made plurals.
+   - `locale()` and `setLocale()`; `onLocaleChange` is **not** needed at first (see 3 below).
+2. **Which locale** (first match wins):
+   1. a language the user chose in the app (later, with a switch), stored in `localStorage` as a per-viewer
+      convenience;
+   2. the Keycloak **`locale` claim** of the token (the user's saved language, the one the login pages and e-mails use);
+   3. `navigator.languages`, first supported (the existing rule), else English.
+
+   Caveats: the token has **no `locale` claim today** (no mapper or attribute in `terraform/keycloak/main.tf`; KC-UP-01
+   is the item that declares `locale` in the user profile and maps it; whether Keycloak 26.8.1's default `profile`
+   scope already emits it is unverified). Signed-out pages never have the claim, so they use 3. To avoid the page
+   flipping language after sign-in, paint with (1) or the last locale seen, and when the claim differs, store it and
+   apply it on the next load rather than re-rendering.
+3. **Render once, no live switching** in the first version: pages are built by one entry point each and a language
+   change reloads the page. This keeps every module simple (no re-render subscriptions) and matches how the app
+   works now (full page loads between pages).
+4. **`lang` attribute.** Set `document.documentElement.lang` at start-up from `locale()`; HTML files keep `lang="en"`
+   as the pre-JS default. Blocks that carry text in another language (names, user content) keep their own `lang`.
+5. **Dates, numbers, countries:** `Intl.DateTimeFormat`, `Intl.NumberFormat`, `Intl.RelativeTimeFormat`,
+   `Intl.ListFormat` and `Intl.DisplayNames` with the active locale; remove the 14 hard-coded `en-*` and keep the
+   existing local-date handling in `dates.ts` (BIZ-11: parse ISO dates as local days, never `new Date(iso)`). Weather
+   condition names (`weatherIcons.ts`) become catalog keys by WMO code.
+6. **HTML text:** each element that has text gets `data-i18n="key"` (and `data-i18n-attr="aria-label:key"` for
+   attributes); a single `applyI18n(document)` at start-up fills them. English stays in the HTML as the no-JS
+   fallback and as a source for the guard test. The `<title>` is set the same way.
+7. **Backend:** keep `code` stable; the frontend maps `code` to `t('error.<code>')`, with the server's text as the
+   fallback for unknown codes. E-mails keep their own mechanism.
+8. **Fonts and layout:** Spanish text is 15 to 30 percent longer; the existing 320 px layout specs
+   (`editor-no-overflow`, `long-identity`, `mobile-layout`) become the check, run once in `es`.
+
+## 4. Migration plan
+
+Effort: S hours, M days, L weeks. One focused commit per step; the app stays green after each (English is the
+default, so unmigrated areas simply show English in Spanish mode).
+
+| Step | What | Strings | Effort |
+|---|---|---:|---|
+| 1 | `src/i18n/` core: `t`, `plural`, `locale()`, types, `lang`, the Spanish-residue test made catalog-aware, unit tests; move `authMessages.ts` under it without changing behaviour | 98 existing | M |
+| 2 | Guard tests (section 5) in "ratchet" mode with the current counts as the allowance, so the number can only go down | 0 | S |
+| 3 | Dashboard, trip cards, delete dialog, profile, toasts, theme toggle (the owner's most visible pages) | about 80 | M |
+| 4 | Navbar, SearchBar, widgets, city feed, countdown, the 9 city pages' shell and `index.html`, `<title>`s | about 130 | M |
+| 5 | Trip page (`tripDetail`, `tripView`, weather, today card) and map modules; `code` to text mapping for API errors | about 140 | M |
+| 6 | Trip editor, in two commits: model, validation and checklist, then views and pickers | about 320 | L |
+| 7 | Locale source: the `locale` claim (needs KC-UP-01), the stored choice, an in-app language control, `ui_locales` pass-through as `I18N.md` anticipates | | S/M |
+| 8 | Dates and numbers through `Intl`; manifest; Spanish pass by a native reader (the owner) and a 320 px screenshot review in `es` | | M |
+
+Total about 3 to 4 weeks of focused work, dominated by the editor; steps 1 to 3 give a Spanish dashboard in about a
+week. Spanish wording is the owner's to approve (tone: `tu` like the current auth catalog). Dependencies: step 7
+needs KC-UP-01; nothing else blocks.
+
+## 5. Guard tests ("no literal strings in templates")
+
+1. **Parity by type:** `es` typed against `en` (compile error for a missing key) plus a runtime test that every `{placeholder}`
+   in `en` is in `es` and that no value is empty or identical to English when it is not a name or brand (an
+   allowlist for the few that are the same, such as "Wi-Fi").
+2. **No literal text in templates (ratchet).** A Vitest test walks `src/**/*.ts` (not tests, `data/`, `i18n/`) with the
+   TypeScript compiler API (already installed) and finds string and template literals in text positions: argument of
+   `textContent =`, `innerHTML =` text between tags, `text:` and `label:`/`title:`/`placeholder:` properties, `h(...)`
+   text children, `aria-label` and `setAttribute('aria-label'|'title'|'placeholder'|'alt', ...)`, `toast(...)`,
+   `confirm(...)`. A literal there that reads like prose must be a call to `t(...)` instead. The allowance is a
+   checked-in `i18n-allowlist.json` of counts per file; the test fails if a file's count goes **up** and tells you to
+   lower the number when it goes down, so the migration cannot regress and finishes at an empty list.
+3. **HTML:** the same for `frontend/*.html`: every text node and text attribute needs a `data-i18n` key, with a
+   ratchet allowance per page. The 14 files give 157 + 36 today.
+4. **Key hygiene:** every key used in code exists in `en` (type-checked by `t`'s signature), and no key in `en` is
+   unused (a test that greps the sources), so catalogs do not rot.
+5. **Spanish render smoke:** a Playwright spec per migrated page with `locale: 'es-AR'` that checks `lang="es"` and
+   that none of a short list of English anchor words from that page appears; reuses the mocked-session fixtures.
+6. The existing `ui-no-emoji` and `ui-square-corners` tests keep covering the Spanish strings (no emoji in `es.ts`).
+
+## 6. Unverified and owner decisions
+
+Unverified: the `locale` claim in the token (needs KC-UP-01 and a real Keycloak), how Spanish text fits the 320 px
+layouts, whether any page shows server error text verbatim beyond what grep found, and the exact string count (the
+heuristic misses strings assembled from parts and counts a few non-UI literals).
+
+OWNER DECISIONS: (1) is Spanish the only second language, and is English still the default for unknown browsers;
+(2) the order of pages (the table suggests dashboard first); (3) whether the demo itinerary's notes (Spanish today)
+get an English version or stay as they are; (4) whether a language switch inside the app is wanted or only
+browser and account language; (5) `tu` or `usted`, and who reviews the Spanish; (6) whether backend API messages are
+mapped by `code` in the frontend (recommended) or translated by the server.
+
+## Appendix: how the counts were made
+
+Run from `frontend/`. The scripts are throwaway (not committed); the rules they apply are these, so the numbers can
+be reproduced and later replaced by the guard test of section 5.
+
+- **HTML text nodes:** strip comments, `<script>` and `<style>`; count text between `>` and `<` that contains at least
+  two letters. **Attributes:** `aria-label`, `placeholder`, `title`, `alt` values containing two letters, plus
+  `<meta name="description">`.
+- **TypeScript literals:** every `'...'`, `"..."` and template literal in `src/**/*.ts` except `*.test.ts`, `data/`
+  and `auth/authMessages.ts`, on lines that are not comments, `console.*`, `log.*`, `throw new`, `import`, selectors
+  (`querySelector`, `addEventListener`, `classList`, `matches`, `getAttribute`), and whose content is not a selector,
+  class list, key or URL; counted when it has at least three words, or two words starting with a capital, or a single
+  capitalised word of four or more letters.
+- **Dates and plurals:** `rg "'en-(US|GB)'" src`, `rg "toLocale|Intl\." src`, `rg "=== 1 \? '" src` (26), excluding tests.
+- **Backend messages:** `rg "error: '" backend/src/routes backend/src/middleware`, excluding tests.
