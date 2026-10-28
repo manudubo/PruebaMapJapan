@@ -48,6 +48,11 @@ WORKDIR /app
 COPY --from=build --chown=root:root /app/backend/dist/server.mjs /app/server.mjs
 # Operator mail test (scripts/mail-test.sh): the same mail code as the server, run on demand.
 COPY --from=build --chown=root:root /app/backend/dist/mail-test.mjs /app/mail-test.mjs
+# Operator account sweep (scripts/sweep-accounts.sh): finishes half-done deletions and finds the rows of
+# accounts deleted by hand in the Keycloak console. Dry run by default.
+COPY --from=build --chown=root:root /app/backend/dist/sweep-accounts.mjs /app/sweep-accounts.mjs
+# The deletion ledger volume (docker-compose.prod.yml) starts with this owner, so the non-root user can append.
+RUN mkdir /ledger && chown node:node /ledger && chmod 700 /ledger
 USER node
 EXPOSE 8787
 # Liveness only (no DB): readiness is /api/health/ready, checked by deploy.sh.
