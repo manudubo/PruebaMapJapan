@@ -1,6 +1,6 @@
 import type { Context, Next } from 'hono';
 import type { Env, ContextVariables, KeycloakJwtPayload } from '../types';
-import { upsertUser, type UserClaims } from '../db';
+import { upsertUser, type User, type UserClaims } from '../db';
 
 /**
  * Fit a claim into a varchar(255) column. Keycloak builds `name` from first +
@@ -45,6 +45,22 @@ export function tokenRevokedResponse(c: Context<{ Bindings: Env; Variables: Cont
   return c.json({ success: false, error: 'token_revoked', code: 'token_revoked' }, 401);
 }
 
+/** The app user of the authenticated request, provisioned on first use (see upsertUser). */
+export async function provisionUser(
+  c: Context<{ Bindings: Env; Variables: ContextVariables }>,
+): Promise<{ user: User; created: boolean }> {
+  return upsertUser(c.get('db'), userClaimsFromJwt(c.get('user')));
+}
+
+/**
+ * The 409 for an account whose deletion was accepted and is not finished: nothing but the deletion itself
+ * may use it (it was fenced, and Keycloak is about to lose the user).
+ */
+export function accountDeletingResponse(c: Context<{ Bindings: Env; Variables: ContextVariables }>) {
+  c.header('Cache-Control', 'no-store');
+  return c.json({ success: false, error: 'account_deleting', code: 'account_deleting' }, 409);
+}
+
 /**
  * Provisions the app user from JWT claims (race-safe on first login) and
  * refreshes email/name when they changed in Keycloak — see upsertUser.
@@ -57,12 +73,11 @@ export async function ensureUserProvisioned(
   c: Context<{ Bindings: Env; Variables: ContextVariables }>,
   next: Next,
 ) {
-  const db = c.get('db');
-
   // Failures propagate to the global onError handler, which logs them and
   // answers a generic 500 — the raw DB message is never sent to the client.
-  const { user } = await upsertUser(db, userClaimsFromJwt(c.get('user')));
+  const { user } = await provisionUser(c);
   if (isTokenRevoked(c.get('user').iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
+  if (user.deletion_state) return accountDeletingResponse(c);
   c.set('dbUserId', user.id);
   c.set('emailVerifiedAt', user.email_verified_at);
 

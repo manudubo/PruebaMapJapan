@@ -131,6 +131,11 @@ export interface KeycloakJwtPayload {
   iat: number;
   exp: number;
   nbf?: number;
+  /**
+   * Seconds since the epoch of the user's last interactive sign-in (OIDC `auth_time`). A refresh keeps
+   * it, so it is older than `iat` after one. ACC-01 asks for a recent one before deleting an account.
+   */
+  auth_time?: number;
 }
 
 // ---------------------------------------------------------------------------

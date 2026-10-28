@@ -335,6 +335,13 @@ export const PasswordChangeConfirmSchema = z.object({
   new_password: z.string().max(2048),
 });
 
+// Account deletion (ACC-01): the typed e-mail guards against a mis-click, not against an attacker (the
+// fresh sign-in does that). Optional on the wire because a deletion that was already accepted is resumed
+// without asking again; the route decides when it is required.
+export const AccountDeleteSchema = z.object({
+  confirm: z.string().max(320).optional(),
+});
+
 export const RecoveryConfirmSchema = z.object({
   email: RecoveryEmail,
   code: z.string().length(6).regex(/^\d{6}$/, 'code must be 6 digits'),

@@ -145,3 +145,12 @@ describe('GET /api/users/me/export', () => {
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
   });
 });
+
+describe('GET /api/users/me: the profile never shows the deletion marker', () => {
+  it('no deletion_* field in the profile', async () => {
+    const u = await signUp();
+    const res = await call('GET', '/api/users/me', { sub: u.sub, env: kc.env });
+    expect(Object.keys(res.body['data'] as object).filter((k) => k.startsWith('deletion_'))).toEqual([]);
+  });
+});
+
