@@ -951,6 +951,32 @@ expect_eq "FRONTEND_MODE defaults to pages: nothing about the frontend changes" 
   "pages|$PAGES|/PruebaMapJapan|||$PAGES||local-proxy" "$(fe)"
 expect_eq "selfhost: the server is primary at /, the old Pages site stays registered and CORS-allowed" \
   "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe FRONTEND_MODE=selfhost)"
+fe_child() { # same as fe, but the config is loaded twice: once here, once in a child that inherits the exports
+  (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    load_config >/dev/null
+    bash -c '. "$1"; load_config >/dev/null
+      printf "%s|%s|%s|%s|%s|%s|%s|%s\n" "$FRONTEND_MODE" "$FRONTEND_ORIGIN" "$FRONTEND_BASE_PATH" "$FRONTEND_EXTRA_URLS" \
+        "$FRONTEND_PAGES_URL" "$ALLOWED_ORIGINS" "${APP_BASE_PATH:-}" "$COMPOSE_PROFILES"' _ "$SCRIPTS/lib/common.sh"
+  ) 2>&1
+}
+expect_eq "a child script that inherits the derived values still keeps the old Pages site (update.sh -> keycloak-apply.sh)" \
+  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe_child FRONTEND_MODE=selfhost)"
+fe_twice() { # same as fe, but load_config runs twice in the same shell
+  (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    load_config >/dev/null
+    load_config >/dev/null
+    printf '%s|%s|%s|%s|%s|%s|%s|%s\n' "$FRONTEND_MODE" "$FRONTEND_ORIGIN" "$FRONTEND_BASE_PATH" "$FRONTEND_EXTRA_URLS" \
+      "$FRONTEND_PAGES_URL" "$ALLOWED_ORIGINS" "${APP_BASE_PATH:-}" "$COMPOSE_PROFILES"
+  ) 2>&1
+}
+expect_eq "the same twice in one shell is idempotent" \
+  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe_twice FRONTEND_MODE=selfhost)"
 expect_eq "selfhost + FRONTEND_PAGES_ALSO=false: only the server" \
   "selfhost|$SELF||||$SELF|/|local-proxy" "$(fe FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=false)"
 expect_eq "selfhost with FRONTEND_ORIGIN already the server: no duplicate extra" \
