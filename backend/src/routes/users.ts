@@ -10,6 +10,9 @@ import { authMiddleware } from '../middleware/auth';
 import { dbMiddleware } from '../middleware/db';
 import { isTokenRevoked, tokenRevokedResponse, userClaimsFromJwt } from '../middleware/user';
 import { isEmailVerified, requireVerifiedEmail } from '../middleware/verified-email';
+import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { buildAccountExport, MAX_EXPORT_BYTES } from '../account/export';
+import { log } from '../observability/logger';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { UpdateUserSchema } from '../validation/schemas';
 
@@ -105,6 +108,30 @@ usersRoute.get('/me/trips', async (c) => {
   const userTrips = await getTripListByUser(db, user.id);
   const response: ApiResponse = { success: true, data: userTrips };
   return c.json(response);
+});
+
+/**
+ * GET /api/users/me/export  (ACC-01)
+ * The caller's own data as one JSON file (docs/design/ACCOUNT-DELETION.md section 8). Needs a normal
+ * session, not a fresh sign-in: it only hands the person what they already see. Never cached, never
+ * mailed, and bounded (rate limited, 20 MB).
+ */
+usersRoute.get('/me/export', rateLimit(POLICIES.accountExportPerIp, POLICIES.accountExportPerUser), async (c) => {
+  const db = c.get('db');
+  c.header('Cache-Control', 'no-store');
+  const { user } = await upsertUser(db, userClaimsFromJwt(c.get('user')));
+  if (isTokenRevoked(c.get('user').iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
+
+  const now = new Date();
+  const body = JSON.stringify(await buildAccountExport(db, user, now), null, 2);
+  if (new TextEncoder().encode(body).length > MAX_EXPORT_BYTES) {
+    log.warn('account_export.too_large', { user_id: user.id });
+    const response: ApiResponse<never> = { success: false, error: 'export_too_large', code: 'export_too_large' };
+    return c.json(response, 413);
+  }
+  c.header('Content-Type', 'application/json; charset=UTF-8');
+  c.header('Content-Disposition', `attachment; filename="travelmap-export-${now.toISOString().slice(0, 10)}.json"`);
+  return c.body(body);
 });
 
 export default usersRoute;

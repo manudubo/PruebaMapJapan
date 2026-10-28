@@ -65,6 +65,8 @@ const ALLOWED_FOR_UNVERIFIED = new Set([
   'PATCH /api/users/me',
   'POST /api/auth/email-verify/request',
   'POST /api/auth/email-verify/confirm',
+  // ACC-01: a person can always take their data, verified or not.
+  'GET /api/users/me/export',
 ]);
 /** Not authenticated routes: the gate does not apply. */
 const NOT_AUTHENTICATED = (path: string) =>
