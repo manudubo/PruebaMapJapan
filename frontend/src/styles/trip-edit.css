@@ -600,6 +600,15 @@ button.te-num-btn:disabled { cursor: default; }
 }
 .te-check-item.is-done .te-check-mark { background: var(--jp-success); border-color: var(--jp-success); }
 .te-check-item:not(.is-done) .te-check-text { color: var(--jp-text-secondary); }
+.te-published { border: 1px solid var(--jp-border-strong); padding: 10px 12px; background: var(--jp-surface); }
+.te-published summary { cursor: pointer; font-weight: 600; box-sizing: border-box; min-height: 44px; padding: 10px 0; }
+.te-published summary:focus-visible { outline: 2px solid var(--jp-text); outline-offset: 2px; }
+.te-preview-summary { margin: 8px 0; font-size: 14px; }
+.te-published-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.te-published-list li { overflow-wrap: anywhere; }
+.te-published-where { color: var(--jp-text-secondary); }
+.te-revoke-confirm { border: 1px solid var(--jp-danger); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.te-revoke-confirm[hidden] { display: none; }
 .te-link-row { display: flex; gap: 8px; }
 .te-link-row[hidden] { display: none; }
 .te-link-input {

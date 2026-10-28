@@ -15,6 +15,12 @@ export const USER_STORAGE_PREFIXES = [
   'travelmap.cooldown.email-verify.', // resend-code timer of the verification screen
 ] as const;
 
+/**
+ * sessionStorage prefix of the editor's unsaved-work copy (F2, pages/trip-edit/draft.ts): `<prefix>v<n>.<tripId>`.
+ * It holds trip text, never a token, lives only as long as the tab and is removed at sign-out.
+ */
+export const DRAFT_KEY_PREFIX = 'travelmap.tripDraft.';
+
 /** Name prefix of the per-device passkey-nudge cookie: `pnk_<sub>`. */
 export const PASSKEY_NUDGE_COOKIE_PREFIX = 'pnk_';
 const PASSKEY_NUDGE_MAX_AGE_S = 30 * 24 * 60 * 60;
@@ -35,6 +41,20 @@ export function clearUserStorage(): number {
     }
   } catch {
     // Blocked or throwing storage: nothing was written, nothing to clear.
+  }
+  try {
+    const ss = window.sessionStorage;
+    const keys: string[] = [];
+    for (let i = 0; i < ss.length; i++) {
+      const key = ss.key(i);
+      if (key !== null && key.startsWith(DRAFT_KEY_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) {
+      ss.removeItem(key);
+      removed++;
+    }
+  } catch {
+    // Same: nothing to clear.
   }
   return removed;
 }

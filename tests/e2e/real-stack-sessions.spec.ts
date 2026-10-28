@@ -384,7 +384,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
   // ------------------------------------------------------------------------
   // 7. A write after the session is gone: nothing is lost on the page, nothing half-written on the server
   // ------------------------------------------------------------------------
-  test('7. editing after the admin ended the session: the editor says the change is not saved and keeps the typed text, the server stored nothing; Sign in returns to the editor', async ({ page, browser, request, kcAdmin }) => {
+  test('7. editing after the admin ended the session: the editor says the change is not saved and keeps the typed text, the server stored nothing; Sign in returns to the editor and offers the typed text back (F2)', async ({ page, browser, request, kcAdmin }) => {
     const email = uniqueEmail('rs-dead');
     const { cdp } = await virtualAuthenticator(page);
     const bearer = trackBearer(page);
@@ -438,10 +438,16 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         await expect(page.locator(NOTICE)).toHaveCount(0);
         await expect(page.locator('#trip-name')).toBeVisible();
-        // KNOWN GAP (finding F2): the change typed before the sign-in did not survive the trip to Keycloak.
+        // F2: the change typed before the sign-in is offered back (UNRUN: written without a real stack).
         await expect(page.locator('#trip-name')).toHaveValue('Before the dead session');
-        test.info().annotations.push({ type: 'known-gap', description: 'F2: the unsaved edit is lost when the user follows the session notice (full-page login); the banner only says "Sign in again to keep saving"' });
-        // The editor is usable again and saves (the user retypes).
+        const offer = page.locator('#te-draft-banner');
+        await expect(offer).toContainText('Unsaved changes found');
+        await offer.getByRole('button', { name: 'Restore changes' }).click();
+        await expect(page.locator('#trip-name')).toHaveValue('Typed after the session died');
+        await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved', { timeout: 20_000 });
+        expect(await tripName(request, await bearerOf(bearer), tripId)).toBe('Typed after the session died');
+        await expect(offer).toHaveText('');
+        // The editor keeps working and saves a new edit.
         await page.locator('#trip-name').fill('Retyped after signing in');
         await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved', { timeout: 20_000 });
         expect(await tripName(request, await bearerOf(bearer), tripId)).toBe('Retyped after signing in');

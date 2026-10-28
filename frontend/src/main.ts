@@ -21,6 +21,7 @@ import './components/SearchBar';
 // Import modules
 import { ITINERARY } from '@/data/itinerary';
 import { initTheme } from '@/modules/theme';
+import { initOfflineBanner } from '@/modules/offlineBanner';
 import { initCountdown } from '@/modules/countdown';
 import { initWidgets } from '@/modules/widgets';
 import { centerNavOnActive } from '@/modules/nav';
@@ -39,6 +40,7 @@ let mapModule: typeof import('@/modules/map') | null = null;
 function init(): void {
   // Initialize theme first for smooth loading
   initTheme();
+  initOfflineBanner();
   
   // Initialize countdown on index page
   initCountdown();

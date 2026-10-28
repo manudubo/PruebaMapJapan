@@ -1,0 +1,178 @@
+/**
+ * OFFLINE-01: a small banner that says, in words and with the reason, when the page cannot reach the network.
+ * Every page entry that runs `initTheme()` also runs `initOfflineBanner()` (pinned by tests/offline-banner.test.ts);
+ * the trip editor has its own, more specific offline banner and does not use this one.
+ *
+ * Two inputs:
+ *  - `navigator.onLine` and the `online` / `offline` events: the device has no connection ("offline");
+ *  - failed requests of the app's API client (api/client.ts reports every outcome through `reportApiStatus` /
+ *    `reportApiFailure`) while the browser says it is online ("unreachable"): a network error or a 502/503/504, twice in
+ *    a row. Third-party widgets (weather, news, tiles) never report: an ad blocker or a slow feed must not read as
+ *    "you are offline". One answer from the API, or the `online` event, clears it. Nothing patches `fetch`.
+ *
+ * Accessible: one `role="status"` region that exists from the start and is only filled or emptied (a region whose own
+ * `hidden` flips is announced unreliably); state is carried by an icon, a title and a sentence, never by colour.
+ * Square corners and tokens come from main.css (`.offline-banner`).
+ */
+
+export const OFFLINE_BANNER_ID = 'offline-banner';
+/** Failed own-server requests in a row before "unreachable" is shown. */
+export const FAILURE_THRESHOLD = 2;
+
+export type OfflineReason = 'offline' | 'unreachable';
+
+export interface OfflineView {
+  reason: OfflineReason;
+  title: string;
+  detail: string;
+}
+
+/** The words for the current state, or null when everything is fine. Pure. */
+export function describeOffline(online: boolean, failures: number): OfflineView | null {
+  if (!online) {
+    return {
+      reason: 'offline',
+      title: 'You are offline',
+      detail: 'Your device has no internet connection. Pages you opened before still work; weather, news and saving changes wait until you are back online.',
+    };
+  }
+  if (failures >= FAILURE_THRESHOLD) {
+    return {
+      reason: 'unreachable',
+      title: 'Cannot reach the server',
+      detail: 'Your device is online, but the last requests to this app failed. Some information may be out of date. It will update by itself when the connection recovers.',
+    };
+  }
+  return null;
+}
+
+/** Network failure of fetch() (a TypeError), not an abort. */
+export function isNetworkFailure(err: unknown): boolean {
+  if (err instanceof DOMException && err.name === 'AbortError') return false;
+  return err instanceof TypeError;
+}
+
+/** A gateway answer that means "the server behind is not there". */
+export function isGatewayFailure(status: number): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function icon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '20');
+  svg.setAttribute('height', '20');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  // A cloud with a slash through it.
+  for (const d of ['M17.5 19a4.5 4.5 0 100-9h-1.3A6 6 0 004.5 12.5', 'M3 3l18 18']) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
+export interface OfflineBannerOptions {
+  /** Injectable for tests. */
+  isOnline?: () => boolean;
+}
+
+let active: (() => void) | null = null;
+/** Set by initOfflineBanner while it runs; the API client reports through the two functions below. */
+let sink: { ok: () => void; failed: () => void } | null = null;
+
+/** The API answered with `status` (any answer from the server counts as "reachable" unless it is a gateway failure). */
+export function reportApiStatus(status: number): void {
+  if (!sink) return;
+  if (isGatewayFailure(status)) sink.failed(); else sink.ok();
+}
+
+/** A request of the API client threw: only a network failure (not an abort) counts. */
+export function reportApiFailure(err: unknown): void {
+  if (sink && isNetworkFailure(err)) sink.failed();
+}
+
+/**
+ * Mount the banner host and start listening. Idempotent: a second call returns the same stop function. Returns a
+ * function that removes the listeners and the host (tests).
+ */
+export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
+  if (active) return active;
+  const isOnline = opts.isOnline ?? (() => navigator.onLine !== false);
+
+  let failures = 0;
+  const host = document.createElement('div');
+  host.id = OFFLINE_BANNER_ID;
+  host.className = 'offline-banner';
+  host.setAttribute('role', 'status');
+  document.body.prepend(host);
+
+  let shown: OfflineReason | null = null;
+  function render(): void {
+    const view = describeOffline(isOnline(), failures);
+    const reason = view?.reason ?? null;
+    if (reason === shown) return;
+    shown = reason;
+    host.replaceChildren();
+    if (!view) return;
+    const text = document.createElement('p');
+    text.className = 'offline-banner-text';
+    const strong = document.createElement('strong');
+    strong.textContent = view.title;
+    const detail = document.createElement('span');
+    detail.textContent = ` ${view.detail}`;
+    text.append(strong, detail);
+    host.append(icon(), text);
+    if (view.reason === 'unreachable') {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'btn btn-secondary btn-small offline-banner-retry';
+      retry.textContent = 'Check again';
+      retry.addEventListener('click', () => { void probe(); });
+      host.append(retry);
+    }
+  }
+
+  function succeeded(): void {
+    if (failures === 0) return;
+    failures = 0;
+    render();
+  }
+  function failed(): void {
+    failures += 1;
+    render();
+  }
+
+  async function probe(): Promise<void> {
+    try {
+      const res = await window.fetch(window.location.href, { method: 'HEAD', cache: 'no-store' });
+      if (isGatewayFailure(res.status)) failed(); else succeeded();
+    } catch (err) {
+      if (isNetworkFailure(err)) failed();
+    }
+  }
+  sink = { ok: succeeded, failed };
+
+  const onOnline = (): void => { failures = 0; render(); };
+  const onOffline = (): void => render();
+  window.addEventListener('online', onOnline);
+  window.addEventListener('offline', onOffline);
+  render();
+
+  active = () => {
+    window.removeEventListener('online', onOnline);
+    window.removeEventListener('offline', onOffline);
+    host.remove();
+    sink = null;
+    active = null;
+  };
+  return active;
+}

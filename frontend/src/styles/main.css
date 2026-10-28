@@ -2401,6 +2401,37 @@ input.sr-only { font-size: 16px; }
   font-size: 14px;
 }
 
+.offline-banner:empty {
+  display: none;
+}
+
+.offline-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  background: var(--jp-surface);
+  border-block-end: 1px solid var(--jp-border-strong);
+  border-inline-start: 3px solid var(--jp-hotel);
+  color: var(--jp-text);
+  font-size: 14px;
+}
+
+.offline-banner svg {
+  flex-shrink: 0;
+}
+
+.offline-banner-text {
+  margin: 0;
+  flex: 1 1 240px;
+  line-height: 1.4;
+}
+
+.offline-banner-retry {
+  min-height: 44px;
+}
+
 .auth-notice-text {
   margin: 0;
   line-height: 1.4;

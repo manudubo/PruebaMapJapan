@@ -160,9 +160,9 @@ Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not 
 
 #### Account lifecycle and product bugs
 - [ ] **ACC-01 — Account deletion and export** (L, high risk: Keycloak, database and backups; REG-08). Today deletion is by hand in Keycloak (`docs/SELF-HOSTING.md`). Includes the required action for self-deletion and erasing the actor from `app_events`. Closes **F1** (re-sign-up returns `409 email_conflict`, dashboard stuck on "We couldn't load your trips") together with an honest message.
-- [ ] **F2 — Keep the editor draft across re-login** (M; `trip-edit/saveQueue.ts`, `app.ts`): save before jumping to Keycloak.
-- [ ] **F8 — Revoke a share link** (M; `views/shareView.ts`): re-share republishes the same `public_slug`; also preview what is published (DP-02).
-- [ ] **ID-D05 — Enforce "register another passkey first" on the server side** (S/M): a direct `kc_action=delete_credential` removes the last passkey of a passkey-only account.
+- [x] **F2 — Keep the editor draft across re-login** (M; `trip-edit/draft.ts`, `app.ts`): the draft is copied to `sessionStorage` when a save gets 401 and when the page goes away; Restore or Discard is offered after the login. Real-stack spec `real-stack-sessions:7` rewritten and not run.
+- [x] **F8 — Revoke a share link** (M; `views/shareView.ts`, `POST /api/trips/:id/share/revoke`): Revoke link (with confirm) replaces the `public_slug`, so the old link is a 404 for good; pausing still keeps the slug; the Share step previews the published notes and URLs (DP-02, UI only: the public DTO allowlist of DP-02 is still open). No migration.
+- [~] **ID-D05 — Enforce "register another passkey first" on the server side** (S/M): a direct `kc_action=delete_credential` removes the last passkey of a passkey-only account. Not enforceable by static Keycloak config (needs an SPI or a step-up plus backend deletion); built the page-side fresh-list check, the refused-delete message and an opt-in realm switch (default unchanged), all UNVERIFIED against a real realm: `docs/design/PASSKEY-LAST-DELETE.md`.
 
 #### Measurement and product events
 - [ ] **APPEV-01 — `app_events` table** (M, migration 0015): closed enum (`signup_verified`, `trip_created`, `trip_shared`, `trip_deleted`, `otp_failed`, `ratelimit`), actor as HMAC or null, 90 days retention with purge.
@@ -174,7 +174,7 @@ Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not 
 - [ ] **SESSION-MEASURE-01 — Measure the "checking session" time on real devices** (S; iPhone and a browser that blocks third-party cookies), then decide option B of `docs/design/SESSION-ARCHITECTURE-DECISION.md` (M/L, 2 to 4 weeks, start with the dashboard route). Threshold used here: a habitual check above about 700 ms. The archived boosted-navigation patch is only worth merging together with B.
 - [ ] **I18N-01 — Spanish for the app pages** (M/L): `dashboard.ts`, `profile.ts`, `tripDetail.ts` and the pages are English-only while login and e-mails are en/es.
 - [ ] **PERF-01 — Performance budget** (S/M): Lighthouse performance only reports today (`security.yml`), no bundle budget, LCP on real mobile never measured.
-- [ ] **OFFLINE-01 — Offline banner with text and reason on every page** (S); only the editor says it today.
+- [x] **OFFLINE-01 — Offline banner with text and reason on every page** (S): `modules/offlineBanner.ts`, started by `main.ts`, dashboard, profile, trip page and recover (the editor keeps its own, more specific banner); `navigator.onLine` plus two failed API requests in a row; role=status, icon plus words. Unit tests `tests/offline-banner.test.ts`; Playwright `tests/e2e/offline-banner.spec.ts` written, not run.
 - [ ] **A11Y-02 — Widen the axe job** (S): it covers 7 signed-out URLs, not `trip-edit`, `recover`, open dialogs or the Keycloak pages. `checkPasskeyCampaign` also redirects without a prior dialog, unlike new-user onboarding.
 
 Not planned (reasons in the audits): Organizations (single tenant), user federation, social login (clashes with passkey-first and duplicates accounts), token exchange, CIBA, Qwik migration (E3).

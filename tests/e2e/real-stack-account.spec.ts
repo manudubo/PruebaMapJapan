@@ -93,7 +93,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       await page.waitForURL(/\/PruebaMapJapan\/profile\.html/, { timeout: 20_000 }).catch(() => {});
       await expect.poll(async () => (await passkeys()).length, { message: 'Keycloak settled on a number of passkeys', timeout: 15_000 }).toBeLessThanOrEqual(1);
       const remaining = (await passkeys()).length;
-      test.info().annotations.push({ type: 'known-gap', description: `F7 (ID-D05): a direct delete_credential action on the last passkey of a passkey-only account left ${remaining} passkey(s); the UI guard is not a server rule` });
+      test.info().annotations.push({ type: 'known-gap', description: `F7 (ID-D05): a direct delete_credential action on the last passkey of a passkey-only account left ${remaining} passkey(s); the UI guard is not a server rule; see docs/design/PASSKEY-LAST-DELETE.md (opt-in realm switch DELETE_CREDENTIAL_ACTION_ENABLED=false, not exercised here)` });
       expect(remaining, 'Keycloak ran the action: a passkey-only account is left with no passkey').toBe(0);
     } finally {
       await first.cdp.detach().catch(() => {});

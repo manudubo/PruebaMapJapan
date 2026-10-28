@@ -4,13 +4,14 @@
  * save indicator, recovery banners and the undo snackbar.
  */
 
-import { getTrip, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities } from '@/api/client';
+import { getTrip, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities } from '@/api/client';
 import { setText } from '@/modules/dom';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import type { ApiTrip } from '@/types';
 import { EditorStore, type EditorApi, type StoreEvent } from './store';
 import { SaveQueue } from './saveQueue';
+import { saveDraft, loadDraft, clearDraft, planRestore, applyRestore, type RestoreStep } from './draft';
 import { scopedPlaceSearch, type PlaceSearch } from './placeSearch';
 import type { SearchScope } from '@/modules/placeScope';
 import { pickHintText } from './ui/pickHint';
@@ -29,7 +30,7 @@ import { mountShareView } from './views/shareView';
 import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types';
 
 export const realApi: EditorApi = {
-  updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
+  updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
   upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities,
 };
 
@@ -360,7 +361,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
         renderSave();
         schedulePreview();
       }),
-      queue.subscribe(() => renderSave()),
+      queue.subscribe((snap) => { renderSave(); onQueueChange(snap.error?.kind === 'auth'); }),
       store.onUndo(onUndo),
     );
   }
@@ -419,8 +420,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       e.returnValue = '';
     }
   });
-  window.addEventListener('pagehide', () => { if (!leaving) store.flush(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !leaving) store.flush(); });
+  window.addEventListener('pagehide', () => { if (!leaving) { store.flush(); persistDraft(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !leaving) { store.flush(); persistDraft(); } });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
       const t = e.target as HTMLElement | null;
@@ -430,6 +431,65 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   });
   window.matchMedia?.(NARROW).addEventListener?.('change', () => { map.invalidate(); });
   window.addEventListener('resize', () => map.invalidate());
+
+  // ---- unsaved work across a login (F2) ----------------------------------------------------------------
+  // Sign in is a full-page trip to Keycloak, so the typed text would be gone on return. A copy of the
+  // trip on screen goes to sessionStorage (draft.ts) when a save is refused with 401 and when the page
+  // goes away; after the reload the difference to the server's copy is offered back.
+  const draftHost = h('div', { class: 'te-banners', attrs: { id: 'te-draft-banner' } });
+  banners.before(draftHost);
+  let offer: RestoreStep[] | null = null;
+
+  function draftTripId(): string | null {
+    return isNew || !store.trip.id ? null : store.trip.id;
+  }
+
+  function persistDraft(): void {
+    const id = draftTripId();
+    if (!id || offer || leaving) return; // never overwrite a copy the person has not answered yet
+    const s = queue.snapshot();
+    if (store.hasUnsynced() || s.error || s.status === 'offline') saveDraft(id, store.trip);
+  }
+
+  function onQueueChange(authRefused: boolean): void {
+    const id = draftTripId();
+    if (!id || offer) return;
+    if (authRefused) { persistDraft(); return; }
+    const s = queue.snapshot();
+    if (s.status === 'idle' && s.lastSavedAt !== null && !store.hasUnsynced()) clearDraft(id);
+  }
+
+  function offerDraft(): void {
+    const id = draftTripId();
+    if (!id) return;
+    const draft = loadDraft(id);
+    if (!draft) return;
+    const steps = planRestore(draft, store);
+    if (steps.length === 0) { clearDraft(id); return; }
+    offer = steps;
+    const n = steps.length;
+    const when = new Date(draft.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const close = (message: string): void => {
+      offer = null;
+      clearDraft(id);
+      draftHost.replaceChildren();
+      announce(message);
+    };
+    draftHost.replaceChildren(h('div', { class: 'te-banner te-banner--offline', attrs: { role: 'status' } },
+      h('div', { class: 'te-banner-text' },
+        h('strong', { text: 'Unsaved changes found' }),
+        h('span', { text: `${n} change${n === 1 ? '' : 's'} typed at ${when}, before the page was left, did not reach the server. Restore them or discard them.` })),
+      h('div', { class: 'te-banner-actions' },
+        h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'draft-restore', text: 'Restore changes', on: { click: () => {
+          applyRestore(steps);
+          close('Changes restored');
+          mountView();
+          renderChrome();
+          schedulePreview();
+        } } }),
+        h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'draft-discard', text: 'Discard', on: { click: () => close('Changes discarded') } }),
+      )));
+  }
 
   // ---- go ----------------------------------------------------------------------------------------------------
   wireStore();
@@ -443,6 +503,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     const hash = hashFor(view);
     if (location.hash !== hash) history.replaceState(null, '', hash);
   }
+
+  offerDraft();
 
   return { store, go };
 }

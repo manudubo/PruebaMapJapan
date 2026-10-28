@@ -22,6 +22,7 @@ import '@/components/SearchBar';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { initTheme } from '@/modules/theme';
+import { initOfflineBanner } from '@/modules/offlineBanner';
 import { createBaseMap, switchBaseMapTheme } from '@/modules/baseMap';
 import { createOverviewMap, type OverviewMap, type OverviewStop } from '@/modules/overviewMap';
 import { DeclutteredMarker, declutterMarkers } from '@/modules/declutter';
@@ -1026,6 +1027,7 @@ function wireOwnerControls(t: ApiTrip): void {
 
 function init(): void {
   initTheme();
+  initOfflineBanner();
   installGlobalErrorHandler();
 
   window.addEventListener('theme-changed', () => {

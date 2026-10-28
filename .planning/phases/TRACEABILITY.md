@@ -366,7 +366,7 @@ Merge hash: `54896d7`. Sandbox-validated: frontend and backend suites, the full 
 | F1 | Open | n/a | real-stack-sessions:3 | `email_conflict` UX after account delete and re-signup |
 | F2 | Open | n/a | real-stack-sessions:7 | Editor draft lost on re-login |
 | F5 (ID-D01) | Open | n/a | real-stack-account:5 | Out-of-order e-mail claims; versioned attribute |
-| F7 (ID-D05) | Open | n/a | real-stack-account:1 | Last-passkey rule is only the page |
+| F7 (ID-D05) | Open at the IdP | `tests/passkey-delete.test.ts`, `tests/delete-credential.tftest.hcl` | real-stack-account:1 | Last-passkey rule is the page (fresh list) plus an opt-in realm switch, UNVERIFIED; the IdP rule needs an SPI (`docs/design/PASSKEY-LAST-DELETE.md`) |
 | F8 (ID-D06) | Open | n/a | real-stack-trips:2 | Unshare then share republishes the same slug |
 
 ### PR #37, Phase 37 (fake-vs-real contract tests)
