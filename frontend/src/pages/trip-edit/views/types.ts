@@ -7,6 +7,7 @@ export type View =
   | { step: 'trip' }
   | { step: 'route' }
   | { step: 'city'; destKey: string; date: string | null }
+  | { step: 'budget' }
   | { step: 'share' };
 
 export interface TripFieldsInput {

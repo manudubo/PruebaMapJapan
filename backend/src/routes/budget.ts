@@ -1,0 +1,177 @@
+import { Hono } from 'hono';
+import type { Context } from 'hono';
+import { zValidator } from '../validation/validator';
+import {
+  countExpenses,
+  createExpense,
+  deleteExpense,
+  deleteRate,
+  getBudget,
+  listExpenses,
+  setBaseCurrency,
+  updateExpense,
+  upsertRate,
+} from '../db/queries/budget';
+import { resolveTrip } from '../db/queries/ownership';
+import type { Env, ContextVariables, ApiResponse } from '../types';
+import {
+  CreateExpenseSchema,
+  MAX_EXPENSES_PER_TRIP,
+  MAX_RATES_PER_TRIP,
+  RateCurrencyParam,
+  SetBaseCurrencySchema,
+  SetRateSchema,
+  UpdateExpenseSchema,
+} from '../validation/budget';
+import { parseId } from '../validation/ids';
+import { POLICIES, rateLimit } from '../middleware/rate-limit';
+
+type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
+
+/**
+ * Trip budget (BUDGET-01). Mounted by routes/trips.ts at `/:tripId`, so authMiddleware, dbMiddleware,
+ * user provisioning and the verified-e-mail gate already ran. Owner only: the trip is resolved by
+ * (id, owner) in one query and anything else, a foreign trip included, answers 404 (SEC-22). The
+ * budget is never returned by the public share route.
+ */
+const budgetRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
+
+const writeLimit = rateLimit(POLICIES.budgetWritePerUser);
+
+const notFound = (c: Ctx, what: string) => {
+  const response: ApiResponse<never> = { success: false, error: `${what} not found` };
+  return c.json(response, 404);
+};
+
+const invalid = (c: Ctx, path: string, message: string) =>
+  c.json(
+    {
+      success: false,
+      error: 'Validation failed',
+      code: 'validation_error',
+      issues: [{ path, message }],
+    },
+    422,
+  );
+
+/** The trip id when the caller owns that trip; otherwise the response to return. */
+async function ownedTrip(c: Ctx): Promise<number | Response> {
+  const tripId = parseId(c.req.param('tripId'));
+  if (isNaN(tripId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
+    return c.json(response, 400);
+  }
+  if ('error' in (await resolveTrip(c.get('db'), tripId, c.get('dbUserId')))) return notFound(c, 'Trip');
+  return tripId;
+}
+
+/** Id of an expense in the path, or the 400 to return. */
+function expenseId(c: Ctx): number | Response {
+  const id = parseId(c.req.param('expenseId'));
+  if (isNaN(id)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid expense id' };
+    return c.json(response, 400);
+  }
+  return id;
+}
+
+// ---------------------------------------------------------------------------
+// Main currency and manual exchange rates
+// ---------------------------------------------------------------------------
+
+/** GET /api/trips/:tripId/budget -> { base_currency | null, rates } */
+budgetRoute.get('/budget', async (c) => {
+  const tripId = await ownedTrip(c);
+  if (typeof tripId !== 'number') return tripId;
+  const response: ApiResponse = { success: true, data: await getBudget(c.get('db'), tripId) };
+  return c.json(response);
+});
+
+/** PUT /api/trips/:tripId/budget { base_currency }. A different currency clears the stored rates. */
+budgetRoute.put('/budget', writeLimit, zValidator('json', SetBaseCurrencySchema), async (c) => {
+  const tripId = await ownedTrip(c);
+  if (typeof tripId !== 'number') return tripId;
+  const { base_currency } = c.req.valid('json');
+  const response: ApiResponse = { success: true, data: await setBaseCurrency(c.get('db'), tripId, base_currency) };
+  return c.json(response);
+});
+
+/** PUT /api/trips/:tripId/budget/rates/:currency { rate_e8, as_of }: base units per one unit of :currency, times 1e8. */
+budgetRoute.put('/budget/rates/:currency', writeLimit, zValidator('json', SetRateSchema), async (c) => {
+  const tripId = await ownedTrip(c);
+  if (typeof tripId !== 'number') return tripId;
+  const currency = RateCurrencyParam.safeParse(c.req.param('currency'));
+  if (!currency.success) return invalid(c, 'currency', 'must be a known ISO 4217 currency code');
+  const db = c.get('db');
+  const budget = await getBudget(db, tripId);
+  if (budget.base_currency === null) return invalid(c, 'currency', 'choose the trip main currency first');
+  if (currency.data === budget.base_currency) {
+    return invalid(c, 'currency', 'the main currency has no rate (it is always 1)');
+  }
+  const known = budget.rates.some((r) => r.currency === currency.data);
+  if (!known && budget.rates.length >= MAX_RATES_PER_TRIP) {
+    return invalid(c, 'currency', `at most ${MAX_RATES_PER_TRIP} rates per trip`);
+  }
+  const { rate_e8, as_of } = c.req.valid('json');
+  const response: ApiResponse = { success: true, data: await upsertRate(db, tripId, currency.data, rate_e8, as_of) };
+  return c.json(response);
+});
+
+/** DELETE /api/trips/:tripId/budget/rates/:currency */
+budgetRoute.delete('/budget/rates/:currency', writeLimit, async (c) => {
+  const tripId = await ownedTrip(c);
+  if (typeof tripId !== 'number') return tripId;
+  const currency = RateCurrencyParam.safeParse(c.req.param('currency'));
+  if (!currency.success || !(await deleteRate(c.get('db'), tripId, currency.data))) return notFound(c, 'Rate');
+  const response: ApiResponse<never> = { success: true, message: 'Rate deleted' };
+  return c.json(response);
+});
+
+// ---------------------------------------------------------------------------
+// Expenses
+// ---------------------------------------------------------------------------
+
+/** GET /api/trips/:tripId/expenses */
+budgetRoute.get('/expenses', async (c) => {
+  const tripId = await ownedTrip(c);
+  if (typeof tripId !== 'number') return tripId;
+  const response: ApiResponse = { success: true, data: await listExpenses(c.get('db'), tripId) };
+  return c.json(response);
+});
+
+/** POST /api/trips/:tripId/expenses */
+budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema), async (c) => {
+  const tripId = await ownedTrip(c);
+  if (typeof tripId !== 'number') return tripId;
+  const db = c.get('db');
+  if ((await countExpenses(db, tripId)) >= MAX_EXPENSES_PER_TRIP) {
+    return invalid(c, '', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`);
+  }
+  const response: ApiResponse = { success: true, data: await createExpense(db, tripId, c.req.valid('json')) };
+  return c.json(response, 201);
+});
+
+/** PATCH /api/trips/:tripId/expenses/:expenseId */
+budgetRoute.patch('/expenses/:expenseId', writeLimit, zValidator('json', UpdateExpenseSchema), async (c) => {
+  const tripId = await ownedTrip(c);
+  if (typeof tripId !== 'number') return tripId;
+  const id = expenseId(c);
+  if (typeof id !== 'number') return id;
+  const updated = await updateExpense(c.get('db'), tripId, id, c.req.valid('json'));
+  if (!updated) return notFound(c, 'Expense');
+  const response: ApiResponse = { success: true, data: updated };
+  return c.json(response);
+});
+
+/** DELETE /api/trips/:tripId/expenses/:expenseId */
+budgetRoute.delete('/expenses/:expenseId', writeLimit, async (c) => {
+  const tripId = await ownedTrip(c);
+  if (typeof tripId !== 'number') return tripId;
+  const id = expenseId(c);
+  if (typeof id !== 'number') return id;
+  if (!(await deleteExpense(c.get('db'), tripId, id))) return notFound(c, 'Expense');
+  const response: ApiResponse<never> = { success: true, message: 'Expense deleted' };
+  return c.json(response);
+});
+
+export default budgetRoute;

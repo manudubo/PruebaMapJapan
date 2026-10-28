@@ -142,7 +142,7 @@ function endSession(): never {
   throw new ApiError(401, 'unauthorized', 'Session expired');
 }
 
-async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, auth = true, signal } = options;
 
   const headers = await buildHeaders(auth);

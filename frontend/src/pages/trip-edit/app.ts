@@ -26,6 +26,7 @@ import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
 import { mountShareView } from './views/shareView';
+import { mountBudgetView } from './views/budgetView';
 import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types';
 
 export const realApi: EditorApi = {
@@ -219,6 +220,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     if (view.step === 'trip') m = mountTripView(ctx);
     else if (view.step === 'route') m = mountRouteView(ctx);
     else if (view.step === 'city') m = mountCityView(ctx, view.destKey, view.date);
+    else if (view.step === 'budget') m = mountBudgetView(ctx);
     else m = mountShareView(ctx);
     mounted = m;
     planHost.append(m.el);
@@ -405,7 +407,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-step]');
     if (!btn || btn.disabled) return;
     const s = btn.dataset['step'];
-    if (s === 'trip' || s === 'route' || s === 'share') go({ step: s });
+    if (s === 'trip' || s === 'route' || s === 'share' || s === 'budget') go({ step: s });
   });
 
   // ---- page lifecycle ------------------------------------------------------------------------------------
