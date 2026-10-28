@@ -35,6 +35,7 @@ export const SERVER_ENV_CONTRACT = [
   'ALLOWED_ORIGINS', 'APP_BASE_PATH', 'TRUSTED_PROXY_HOPS', 'CLIENT_IP_HEADER',
   'REQUIRE_VERIFIED_EMAIL', 'SIGNUP_THROTTLE_LIMIT', 'SIGNUP_THROTTLE_WINDOW_MIN',
   'KEYCLOAK_ADMIN_URL', 'KEYCLOAK_RECOVERY_CLIENT_ID', 'KEYCLOAK_RECOVERY_CLIENT_SECRET',
+  'RECOVERY_ALERT_THRESHOLD', 'RECOVERY_ALERT_WINDOW_MIN',
   'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT',
   // Node server only
   'LOG_LEVEL', 'LOG_REQUESTS', 'PORT', 'HOST', 'PG_POOL_MAX', 'PG_IDLE_TIMEOUT_MS', 'PG_CONNECT_TIMEOUT_MS',
@@ -221,6 +222,8 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
 
   parseIntInRange(raw, 'SIGNUP_THROTTLE_LIMIT', 10, 0, 1000, problems);
   parseIntInRange(raw, 'SIGNUP_THROTTLE_WINDOW_MIN', 15, 1, 1440, problems);
+  parseIntInRange(raw, 'RECOVERY_ALERT_THRESHOLD', 5, 0, 100000, problems);
+  parseIntInRange(raw, 'RECOVERY_ALERT_WINDOW_MIN', 60, 1, 1440, problems);
 
   // CORS origins: the CORS middleware's own rule (it would drop a bad entry and
   // lock the SPA out; here it stops the boot instead).
