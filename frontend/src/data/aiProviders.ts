@@ -10,7 +10,7 @@
  * Every origin below answered a CORS preflight (OPTIONS with the Origin of a foreign page and the
  * request headers the adapter sends) with an Access-Control-Allow-Origin that admits it, checked on
  * 2026-10-27 with curl. That is the only thing verified: a real generation with a real key was not
- * made (see docs/design/AI-ITINERARY-BYOK.md, section "Built in AI-BYOK-01").
+ * made (see docs/design/AI-BYOK-IMPLEMENTATION.md).
  */
 
 export type AiProviderId = 'gemini' | 'openai' | 'openrouter';
