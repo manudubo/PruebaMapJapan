@@ -1,0 +1,338 @@
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
+
+vi.mock('../middleware/auth', () => import('../test-utils/fake-auth'));
+
+import { closeDbPools } from '../db';
+import { call } from '../test-utils/app';
+import { __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../middleware/rate-limit';
+import {
+  closeTestPool,
+  insertActivity,
+  insertDay,
+  insertDestination,
+  insertTrip,
+  insertUser,
+  resetDb,
+  testPool,
+} from '../test-utils/db';
+
+beforeEach(resetDb);
+afterEach(() => __setRateLimitingEnabledForTests(false));
+afterAll(async () => {
+  await closeDbPools();
+  await closeTestPool();
+});
+
+async function user(sub: string, verified = true) {
+  return insertUser({
+    keycloak_id: sub,
+    email: `${sub}@example.com`,
+    name: sub,
+    email_verified_at: verified ? new Date() : null,
+  });
+}
+
+async function setup() {
+  const owner = await user('owner');
+  const guest = await user('guest');
+  await user('stranger');
+  const trip = await insertTrip(owner.id);
+  const dest = await insertDestination(trip.id);
+  const day = await insertDay(dest.id);
+  const day2 = await insertDay(dest.id, { date: '2026-03-02' });
+  const act = await insertActivity(day.id);
+  return { owner, guest, trip, dest, day, day2, act };
+}
+
+const invite = (tripId: number, email: string, role = 'viewer', sub = 'owner') =>
+  call('POST', `/api/trips/${tripId}/collaborators`, { sub, body: { email, role } });
+
+async function rows(sql = 'SELECT * FROM trip_collaborators ORDER BY id') {
+  return (await testPool().query(sql)).rows;
+}
+
+async function invitationIdOf(sub: string) {
+  const res = await call('GET', '/api/trips/invitations', { sub });
+  return (res.body['data'] as { id: number }[])[0]!.id;
+}
+
+describe('invitations by e-mail (COLLAB-01)', () => {
+  it('registered and unregistered, unverified, self, duplicate and already-member addresses all get the same answer', async () => {
+    const { trip, owner } = await setup();
+    await user('unverified', false);
+    await user('member');
+    await testPool().query(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by)
+       SELECT $1, id, 'viewer', 'accepted', $2 FROM users WHERE keycloak_id = 'member'`,
+      [trip.id, owner.id],
+    );
+    await invite(trip.id, 'guest@example.com'); // creates the row; the duplicate below must look the same
+
+    const answers = [];
+    for (const email of [
+      'guest@example.com', // duplicate
+      'GUEST@Example.COM', // case-insensitive duplicate
+      'nobody@example.com', // not registered
+      'unverified@example.com', // registered, never proved the address
+      'owner@example.com', // self
+      'member@example.com', // already a member
+    ]) {
+      answers.push(await invite(trip.id, email));
+    }
+    for (const a of answers) {
+      expect(a.status).toBe(202);
+      expect(a.body).toEqual(answers[0]!.body);
+    }
+    // And a first-time invitation of a registered user is indistinguishable too.
+    await user('fresh');
+    const first = await invite(trip.id, 'fresh@example.com');
+    expect(first.status).toBe(202);
+    expect(first.body).toEqual(answers[0]!.body);
+
+    const emails = (await rows(`SELECT u.keycloak_id AS sub FROM trip_collaborators c JOIN users u ON u.id = c.user_id ORDER BY c.id`)).map((r) => r.sub);
+    expect(emails).toEqual(['member', 'guest', 'fresh']);
+  });
+
+  it('matches the address case-insensitively and ignores surrounding spaces', async () => {
+    const { trip } = await setup();
+    expect((await invite(trip.id, '  Guest@EXAMPLE.com ')).status).toBe(202);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('a duplicate invitation never changes the existing role or status', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com', 'viewer');
+    await invite(trip.id, 'guest@example.com', 'editor');
+    expect(await rows()).toMatchObject([{ role: 'viewer', status: 'pending' }]);
+  });
+
+  it('rejects a malformed address or an unknown role with 422, which says nothing about accounts', async () => {
+    const { trip } = await setup();
+    expect((await invite(trip.id, 'not-an-email')).status).toBe(422);
+    expect((await invite(trip.id, 'guest@example.com', 'owner')).status).toBe(422);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('caps members plus pending invitations per trip at 10 (409, about the owner list, not the address)', async () => {
+    const { trip } = await setup();
+    for (let i = 0; i < 10; i++) {
+      await user(`u${i}`);
+      expect((await invite(trip.id, `u${i}@example.com`)).status).toBe(202);
+    }
+    const res = await invite(trip.id, 'guest@example.com');
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: 'collaborator_limit', limit: 'trip_members' });
+    // The same 409 for an address with no account: the cap does not depend on the address.
+    expect((await invite(trip.id, 'nobody@example.com')).status).toBe(409);
+  });
+
+  it('caps pending invitations per owner at 20 across trips', async () => {
+    const { owner } = await setup();
+    for (let t = 0; t < 3; t++) {
+      const trip = await insertTrip(owner.id);
+      for (let i = 0; i < 8 && t * 8 + i < 20; i++) {
+        const u = await user(`p${t}_${i}`);
+        await testPool().query(
+          `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by) VALUES ($1, $2, 'viewer', $3)`,
+          [trip.id, u.id, owner.id],
+        );
+      }
+    }
+    const trip = await insertTrip(owner.id);
+    const res = await invite(trip.id, 'guest@example.com');
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ limit: 'pending_invitations' });
+  });
+
+  it('rate limits invitation ATTEMPTS per user, whether or not the addresses exist', async () => {
+    const { trip } = await setup();
+    __resetRateLimitsForTests();
+    __setRateLimitingEnabledForTests(true);
+    const statuses: number[] = [];
+    for (let i = 0; i < 32; i++) statuses.push((await invite(trip.id, `ghost${i}@example.com`)).status);
+    expect(statuses.slice(0, 30).every((s) => s === 202)).toBe(true);
+    expect(statuses[30]).toBe(429);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('only the owner can invite: an editor gets 403, a stranger 404', async () => {
+    const { trip, guest, owner } = await setup();
+    await testPool().query(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by) VALUES ($1, $2, 'editor', 'accepted', $3)`,
+      [trip.id, guest.id, owner.id],
+    );
+    expect((await invite(trip.id, 'x@example.com', 'viewer', 'guest')).status).toBe(403);
+    expect((await invite(trip.id, 'x@example.com', 'viewer', 'stranger')).status).toBe(404);
+  });
+});
+
+describe('accept, decline, leave, change role, remove (COLLAB-01)', () => {
+  it('a pending invitee sees the invitation but not the trip; accepting grants the role', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com', 'editor');
+
+    const inv = await call('GET', '/api/trips/invitations', { sub: 'guest' });
+    expect(inv.body['data']).toMatchObject([{ trip_id: trip.id, role: 'editor', invited_by_name: 'owner' }]);
+    expect(JSON.stringify(inv.body)).not.toContain('owner@example.com');
+    expect((await call('GET', `/api/trips/${trip.id}`, { sub: 'guest' })).status).toBe(404);
+    expect((await call('GET', '/api/trips/shared', { sub: 'guest' })).body['data']).toEqual([]);
+
+    const id = await invitationIdOf('guest');
+    const accepted = await call('POST', `/api/trips/invitations/${id}/accept`, { sub: 'guest' });
+    expect(accepted.status).toBe(200);
+    expect((await call('GET', `/api/trips/${trip.id}`, { sub: 'guest' })).status).toBe(200);
+    expect((await call('GET', '/api/trips/invitations', { sub: 'guest' })).body['data']).toEqual([]);
+    // Shared with me is distinct from my own trips.
+    expect(((await call('GET', '/api/trips/shared', { sub: 'guest' })).body['data'] as { id: number; role: string; owner_name: string; public_slug: unknown }[])).toMatchObject([
+      { id: trip.id, role: 'editor', owner_name: 'owner', public_slug: null },
+    ]);
+    expect((await call('GET', '/api/trips', { sub: 'guest' })).body['data']).toEqual([]);
+    expect(((await call('GET', '/api/trips', { sub: 'owner' })).body['data'] as unknown[])).toHaveLength(1);
+  });
+
+  it("nobody can answer someone else's invitation, and an answered one cannot be answered again", async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    const id = await invitationIdOf('guest');
+    for (const sub of ['stranger', 'owner']) {
+      expect((await call('POST', `/api/trips/invitations/${id}/accept`, { sub })).status).toBe(404);
+      expect((await call('POST', `/api/trips/invitations/${id}/decline`, { sub })).status).toBe(404);
+    }
+    expect(await rows()).toMatchObject([{ status: 'pending' }]);
+    expect((await call('POST', `/api/trips/invitations/${id}/accept`, { sub: 'guest' })).status).toBe(200);
+    expect((await call('POST', `/api/trips/invitations/${id}/accept`, { sub: 'guest' })).status).toBe(404);
+    expect((await call('POST', `/api/trips/invitations/${id}/decline`, { sub: 'guest' })).status).toBe(404);
+    expect(await rows()).toMatchObject([{ status: 'accepted' }]);
+  });
+
+  it('declining deletes the row and leaves no access', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    const id = await invitationIdOf('guest');
+    expect((await call('POST', `/api/trips/invitations/${id}/decline`, { sub: 'guest' })).status).toBe(200);
+    expect(await rows()).toHaveLength(0);
+    expect((await call('GET', `/api/trips/${trip.id}`, { sub: 'guest' })).status).toBe(404);
+  });
+
+  it('a member leaves; afterwards the trip is a 404 for them; the owner cannot leave; a pending invitee cannot "leave"', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    expect((await call('DELETE', `/api/trips/${trip.id}/membership`, { sub: 'guest' })).status).toBe(404);
+    await call('POST', `/api/trips/invitations/${await invitationIdOf('guest')}/accept`, { sub: 'guest' });
+    expect((await call('DELETE', `/api/trips/${trip.id}/membership`, { sub: 'stranger' })).status).toBe(404);
+    expect((await call('DELETE', `/api/trips/${trip.id}/membership`, { sub: 'owner' })).status).toBe(403);
+    expect((await call('DELETE', `/api/trips/${trip.id}/membership`, { sub: 'guest' })).status).toBe(200);
+    expect(await rows()).toHaveLength(0);
+    expect((await call('GET', `/api/trips/${trip.id}`, { sub: 'guest' })).status).toBe(404);
+    expect(((await call('GET', `/api/trips/${trip.id}`, { sub: 'owner' })).status)).toBe(200);
+  });
+
+  it('changing the role takes effect at once in both directions', async () => {
+    const { trip, dest } = await setup();
+    await invite(trip.id, 'guest@example.com', 'viewer');
+    await call('POST', `/api/trips/invitations/${await invitationIdOf('guest')}/accept`, { sub: 'guest' });
+    const [row] = await rows();
+    const add = () => call('POST', `/api/trips/${trip.id}/destinations/${dest.id}/days`, { sub: 'guest', body: { date: '2026-04-01' } });
+
+    expect((await add()).status).toBe(403);
+    const up = await call('PATCH', `/api/trips/${trip.id}/collaborators/${row.id}`, { sub: 'owner', body: { role: 'editor' } });
+    expect(up.status).toBe(200);
+    expect((await add()).status).toBe(201);
+    await call('PATCH', `/api/trips/${trip.id}/collaborators/${row.id}`, { sub: 'owner', body: { role: 'viewer' } });
+    expect((await add()).status).toBe(403);
+  });
+
+  it('removing a collaborator, or withdrawing an invitation, ends access; ids of another trip change nothing', async () => {
+    const { trip, owner, guest } = await setup();
+    const other = await insertTrip(owner.id);
+    await invite(trip.id, 'guest@example.com');
+    await call('POST', `/api/trips/invitations/${await invitationIdOf('guest')}/accept`, { sub: 'guest' });
+    const [row] = await rows();
+
+    // The row belongs to `trip`, not to `other`.
+    expect((await call('DELETE', `/api/trips/${other.id}/collaborators/${row.id}`, { sub: 'owner' })).status).toBe(404);
+    expect((await call('PATCH', `/api/trips/${other.id}/collaborators/${row.id}`, { sub: 'owner', body: { role: 'editor' } })).status).toBe(404);
+    expect(await rows()).toMatchObject([{ role: 'viewer' }]);
+    // A stranger cannot remove anyone.
+    expect((await call('DELETE', `/api/trips/${trip.id}/collaborators/${row.id}`, { sub: 'stranger' })).status).toBe(404);
+    // A collaborator cannot remove themselves through the owner route.
+    expect((await call('DELETE', `/api/trips/${trip.id}/collaborators/${row.id}`, { sub: 'guest' })).status).toBe(403);
+
+    expect((await call('DELETE', `/api/trips/${trip.id}/collaborators/${row.id}`, { sub: 'owner' })).status).toBe(200);
+    expect((await call('GET', `/api/trips/${trip.id}`, { sub: 'guest' })).status).toBe(404);
+    expect(guest.id).toBeGreaterThan(0);
+
+    await invite(trip.id, 'guest@example.com');
+    const [pending] = await rows();
+    expect((await call('DELETE', `/api/trips/${trip.id}/collaborators/${pending.id}`, { sub: 'owner' })).status).toBe(200);
+    expect((await call('GET', '/api/trips/invitations', { sub: 'guest' })).body['data']).toEqual([]);
+  });
+
+  it('an invitation to the owner of a deleted trip, or a deleted trip, disappears with it', async () => {
+    const { trip, guest } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    await call('DELETE', `/api/trips/${trip.id}`, { sub: 'owner' });
+    expect(await rows()).toHaveLength(0);
+    await testPool().query('DELETE FROM users WHERE id = $1', [guest.id]);
+  });
+});
+
+describe('what each role sees (COLLAB-01)', () => {
+  async function withMembers() {
+    const s = await setup();
+    await user('viewer2');
+    await invite(s.trip.id, 'guest@example.com', 'editor');
+    await call('POST', `/api/trips/invitations/${await invitationIdOf('guest')}/accept`, { sub: 'guest' });
+    await invite(s.trip.id, 'viewer2@example.com', 'viewer'); // stays pending
+    await call('PATCH', `/api/trips/${s.trip.id}`, { sub: 'owner', body: { is_public: true } });
+    return s;
+  }
+
+  it('the owner sees e-mails and pending invitations; a member sees display names and roles only', async () => {
+    const { trip } = await withMembers();
+    const owner = await call('GET', `/api/trips/${trip.id}/collaborators`, { sub: 'owner' });
+    expect(owner.body['data']).toMatchObject({
+      role: 'owner',
+      collaborators: [
+        { name: 'guest', email: 'guest@example.com', role: 'editor', status: 'accepted' },
+        { name: 'viewer2', email: 'viewer2@example.com', role: 'viewer', status: 'pending' },
+      ],
+    });
+
+    const member = await call('GET', `/api/trips/${trip.id}/collaborators`, { sub: 'guest' });
+    expect(member.body['data']).toEqual({ role: 'editor', owner_name: 'owner', collaborators: [{ name: 'guest', role: 'editor' }] });
+    expect(JSON.stringify(member.body)).not.toMatch(/@example\.com|viewer2/);
+  });
+
+  it('a collaborator gets the trip with role and permissions but never the public slug; the owner does', async () => {
+    const { trip } = await withMembers();
+    const asEditor = (await call('GET', `/api/trips/${trip.id}`, { sub: 'guest' })).body['data'] as Record<string, unknown>;
+    expect(asEditor).toMatchObject({ role: 'editor', public_slug: null, permissions: ['read', 'edit_content'] });
+    expect(asEditor).not.toHaveProperty('collaborators');
+    const asOwner = (await call('GET', `/api/trips/${trip.id}`, { sub: 'owner' })).body['data'] as Record<string, unknown>;
+    expect(asOwner['role']).toBe('owner');
+    expect(typeof asOwner['public_slug']).toBe('string');
+    expect(asOwner['permissions']).toContain('manage_collaborators');
+  });
+
+  it('the public page shows no collaborator names or e-mails', async () => {
+    const { trip } = await withMembers();
+    const slug = ((await call('GET', `/api/trips/${trip.id}`, { sub: 'owner' })).body['data'] as { public_slug: string }).public_slug;
+    const pub = await call('GET', `/api/public/trips/${slug}`);
+    expect(pub.status).toBe(200);
+    expect(JSON.stringify(pub.body)).not.toMatch(/guest|viewer2|collaborator/);
+  });
+
+  it('an editor can move an activity to another day of the trip; sharing and renaming stay with the owner', async () => {
+    const { trip, dest, day, day2, act } = await withMembers();
+    const moved = await call('POST', `/api/trips/${trip.id}/destinations/${dest.id}/days/${day.id}/activities/${act.id}/move`, {
+      sub: 'guest',
+      body: { target_day_id: day2.id },
+    });
+    expect(moved.status).toBe(200);
+    expect((await call('PATCH', `/api/trips/${trip.id}`, { sub: 'guest', body: { is_public: false } })).status).toBe(403);
+    expect((await call('PATCH', `/api/trips/${trip.id}`, { sub: 'guest', body: { name: 'Mine now' } })).status).toBe(403);
+    expect((await call('DELETE', `/api/trips/${trip.id}`, { sub: 'guest' })).status).toBe(403);
+    expect(await rows('SELECT 1 FROM trips WHERE name = \'Mine now\'')).toHaveLength(0);
+  });
+});
