@@ -153,7 +153,7 @@ describe('every page entry that boots the theme also boots the banner', () => {
 
   it('finds the entries that call initTheme()', () => {
     const themed = entries.filter((f) => /\binitTheme\(\)/.test(readFileSync(f, 'utf8')));
-    expect(themed.map((f) => f.split('/').pop()).sort()).toEqual(['dashboard.ts', 'main.ts', 'profile.ts', 'recover.ts', 'trip-edit.ts', 'tripDetail.ts']);
+    expect(themed.map((f) => f.split('/').pop()).sort()).toEqual(['dashboard.ts', 'main.ts', 'privacy.ts', 'profile.ts', 'recover.ts', 'trip-edit.ts', 'tripDetail.ts']);
   });
 
   it.each(entries.map((f) => [f.split('/').pop()!, f]))('%s', (name, file) => {
@@ -170,7 +170,7 @@ describe('every page entry that boots the theme also boots the banner', () => {
     const html = readdirSync(resolve(__dirname, '..')).filter((f) => f.endsWith('.html'));
     for (const f of html) {
       const text = readFileSync(resolve(__dirname, '..', f), 'utf8');
-      expect(text, f).toMatch(/src="\/src\/(main|pages\/(dashboard|profile|recover|trip-edit|tripDetail))\.ts"/);
+      expect(text, f).toMatch(/src="\/src\/(main|pages\/(dashboard|privacy|profile|recover|trip-edit|tripDetail))\.ts"/);
     }
   });
 });
