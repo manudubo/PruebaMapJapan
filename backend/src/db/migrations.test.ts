@@ -414,8 +414,8 @@ describe('0016 trip budget', () => {
         [trip, kind, amount, cur],
       );
     await expect(insert('actual', 1500, 'JPY')).resolves.toBeDefined();
-    for (const args of [['actual', -1, 'JPY'], ['actual', 1_000_000_000_001, 'JPY'], ['actual', 1, 'jpy'], ['actual', 1, 'JP'], ['guess', 1, 'JPY']] as const) {
-      await expect(insert(...args)).rejects.toMatchObject({ code: expect.stringMatching(/^(23514|22001)$/) });
+    for (const [kind, amount, cur] of [['actual', -1, 'JPY'], ['actual', 1_000_000_000_001, 'JPY'], ['actual', 1, 'jpy'], ['actual', 1, 'JP'], ['guess', 1, 'JPY']] as [string, number, string][]) {
+      await expect(insert(kind, amount, cur)).rejects.toMatchObject({ code: expect.stringMatching(/^(23514|22001)$/) });
     }
     await expect(
       q(`INSERT INTO trip_fx_rates (trip_id, currency, rate_e8, as_of) VALUES ($1, 'JPY', 0, '2026-03-01')`, [trip]),
