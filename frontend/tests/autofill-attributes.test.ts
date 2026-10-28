@@ -132,6 +132,9 @@ describe('autofill contract: sources', () => {
       fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
     const offenders: string[] = [];
     for (const file of walk(path.join(FRONTEND, 'src')).filter((f) => f.endsWith('.ts'))) {
+      // AI-BYOK-01: the provider API key is not an account password; it must never be saved or filled
+      // by the browser (autocomplete="off", docs/design/AI-ITINERARY-BYOK.md section 5).
+      if (file.endsWith(path.join('pages', 'aiPlanner.ts'))) continue;
       const src = fs.readFileSync(file, 'utf8');
       if (/\.type = 'password'|type: 'password'/.test(src) && !/autocomplete = '(new|current)-password'|autocomplete: '(new|current)-password'/.test(src)) {
         offenders.push(path.relative(FRONTEND, file));

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { zValidator } from '../validation/validator';
 import { eq } from 'drizzle-orm';
 import {
@@ -31,6 +32,7 @@ import {
   updateTransit,
   deleteTransit,
 } from '../db';
+import { importTrip } from '../db/queries/import';
 import { hotels } from '../db/schema';
 import { resolveActivity, resolveDay, resolveDestination, resolveTrip, resolveTripDay } from '../db/queries/ownership';
 import { authMiddleware } from '../middleware/auth';
@@ -54,6 +56,7 @@ import {
   UpdateTransitSchema,
 } from '../validation/schemas';
 import { parseId } from '../validation/ids';
+import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import budgetRoute from './budget';
 
@@ -62,6 +65,7 @@ const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 // Apply auth + DB handle + user-provisioning to every route in this router.
 // Trip creation is the only unbounded-growth write a new account can spam.
 tripsRoute.on('POST', '/', rateLimit(POLICIES.tripCreatePerIp));
+tripsRoute.on('POST', '/import', rateLimit(POLICIES.tripImportPerIp));
 tripsRoute.use('*', authMiddleware, dbMiddleware, ensureUserProvisioned, requireVerifiedEmail);
 
 // Budget and expenses (BUDGET-01): /:tripId/budget[/rates/:currency] and /:tripId/expenses[/:id].
@@ -104,6 +108,36 @@ tripsRoute.post('/', rateLimit(POLICIES.tripCreatePerUser), zValidator('json', C
   const response: ApiResponse<typeof trip> = { success: true, data: trip };
   return c.json(response, 201);
 });
+
+/** A whole imported trip is a few tens of KB; this is well under the global 1 MB cap. */
+const IMPORT_MAX_BODY_BYTES = 256 * 1024;
+
+/**
+ * POST /api/trips/import
+ * Creates a complete trip (destinations, hotels, days, activities) from one validated body, in one
+ * all-or-nothing write. The server does not know or care that a model drafted it: the body is held
+ * to the same field rules as hand-typed data plus size and date-coherence limits
+ * (validation/import.ts). The trip is always private and owned by the caller.
+ */
+tripsRoute.post(
+  '/import',
+  rateLimit(POLICIES.tripImportPerUser),
+  bodyLimit({
+    maxSize: IMPORT_MAX_BODY_BYTES,
+    onError: (c) => c.json({ success: false, error: 'Payload too large' }, 413),
+  }),
+  zValidator('json', ImportTripSchema),
+  async (c) => {
+    const db = c.get('db');
+    const userId = c.get('dbUserId');
+    const result = await importTrip(db, userId, c.req.valid('json'));
+    const response: ApiResponse<typeof result.trip & { counts: typeof result.counts }> = {
+      success: true,
+      data: { ...result.trip, counts: result.counts },
+    };
+    return c.json(response, 201);
+  },
+);
 
 /**
  * GET /api/trips/:tripId

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
+import { aiProviderCspSources } from '../src/data/aiProviders';
 import { tileCspSources } from '../src/data/tiles';
 
 // SEC-04: Content-Security-Policy injected as a <meta> into every HTML entry.
@@ -48,6 +49,22 @@ const IMG_SRC_STATIC = [
   'https://commons.wikimedia.org',
 ];
 
+/**
+ * AI-BYOK-01: the "Plan with AI" dialog calls the provider straight from the browser with the user's own
+ * key, so the page that hosts it needs those exact hosts in connect-src (src/data/aiProviders.ts is the
+ * single list; no wildcard). Only that page gets them: every other page keeps the narrower policy.
+ *
+ * Cost of the widening, stated: a script that managed to run on that page could send data to these hosts
+ * (with a key of its own). allorigins.win and corsproxy.io, already allowed everywhere, are far worse relays.
+ */
+export const AI_PAGES: readonly string[] = ['dashboard.html'];
+
+export function pageAllowsAiProviders(page: string | undefined): boolean {
+  if (!page) return false;
+  const name = page.split(/[\\/]/).pop()?.split('?')[0] ?? '';
+  return AI_PAGES.includes(name);
+}
+
 export type CspTarget = 'serve' | 'build';
 
 export interface CspInput {
@@ -59,6 +76,8 @@ export interface CspInput {
   target: CspTarget;
   /** `'sha256-...'` sources for the inline scripts a page legitimately carries (see inlineScriptHashes). */
   scriptHashes?: readonly string[];
+  /** Add the AI provider hosts to connect-src (only the page that hosts the AI dialog). */
+  aiProviders?: boolean;
 }
 
 export class CspConfigError extends Error {
@@ -120,7 +139,7 @@ function unique(values: Array<string | null>): string[] {
   return [...new Set(values.filter((v): v is string => v !== null))];
 }
 
-export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [] }: CspInput): string {
+export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [], aiProviders = false }: CspInput): string {
   const api = cspOrigin('VITE_API_URL', apiUrl, DEFAULT_API_URL, target);
   const keycloak = cspOrigin('VITE_KEYCLOAK_URL', keycloakUrl, DEFAULT_KEYCLOAK_URL, target);
 
@@ -132,7 +151,7 @@ export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [] }: Csp
     `script-src ${["'self'", ...scriptHashes].join(' ')}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     `img-src ${unique(["'self'", ...IMG_SRC_STATIC]).join(' ')}`,
-    `connect-src ${unique(["'self'", api, keycloak, ...CONNECT_SRC_STATIC, apiConfigured(apiUrl) ? null : NOMINATIM_ORIGIN]).join(' ')}`,
+    `connect-src ${unique(["'self'", api, keycloak, ...CONNECT_SRC_STATIC, ...(aiProviders ? aiProviderCspSources() : []), apiConfigured(apiUrl) ? null : NOMINATIM_ORIGIN]).join(' ')}`,
     "font-src 'self' https://fonts.gstatic.com",
     // 'self' = silent-check-sso.html; Keycloak = its 3p-cookies check iframe.
     `frame-src ${unique(["'self'", keycloak]).join(' ')}`,
@@ -261,6 +280,7 @@ export function cspPlugin(): Plugin {
           keycloakUrl: env['VITE_KEYCLOAK_URL'],
           target,
           scriptHashes: inlineScriptHashes(html, ctx.filename ?? ctx.path),
+          aiProviders: pageAllowsAiProviders(ctx.filename ?? ctx.path),
         });
         return [
           {

@@ -238,6 +238,9 @@ export const POLICIES = {
   tripCreatePerUser: { name: 'trip-create-user', limit: 30, windowMs: HOUR, key: byUser },
   // Budget writes (expenses, rates, base currency): a busy session adds a few dozen entries.
   budgetWritePerUser: { name: 'budget-write-user', limit: 300, windowMs: HOUR, key: byUser },
+  // A whole trip tree per call (AI import): far rarer than single trip creation.
+  tripImportPerIp: { name: 'trip-import-ip', limit: 20, windowMs: HOUR, key: byIp },
+  tripImportPerUser: { name: 'trip-import-user', limit: 10, windowMs: HOUR, key: byUser },
   geocodePerIp: { name: 'geocode-ip', limit: 30, windowMs: MIN, key: byIp },
   geocodePerUser: { name: 'geocode-user', limit: 20, windowMs: MIN, key: byUser },
   // Wikidata suggestions: a third-party upstream like Nominatim.
