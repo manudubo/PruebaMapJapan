@@ -54,8 +54,9 @@ upgraded `zlib1g`, `needrestart` then restarted every service that uses it, `tra
 - The installer writes `/etc/needrestart/conf.d/50-travelmap-runner.conf` (`override_rc` for `^travelmap-runner`)
   when needrestart is installed: the packages are still upgraded, the runners are not restarted behind a job.
   Restart them by hand while idle: `sudo systemctl restart 'travelmap-runner*'`. Uninstalling leaves the file
-  (harmless without units). Whether the file prevents the restart is verified by the first upgrade of a
-  library the runners use (check `/var/log/apt/history.log` and `journalctl -u 'travelmap-runner*'`).
+  (harmless without units). **Verified on 2026-10-27**: at 05:10 UTC `unattended-upgrade` upgraded `libbrotli1`,
+  needrestart restarted 3 other services and no runner. To check a later upgrade, run `~/bin/post-window-check.sh`
+  (it reads `/var/log/apt/history.log` and `journalctl -u 'travelmap-runner*'`).
 - Not handled by the kit: this host's own `unattended-upgrades` drop-in sets `Automatic-Reboot "true"` (it overrides
   `50-unattended-upgrades`), so a kernel update reboots the server and kills any job running then. The owner moved
   the reboot from 05:30 to **09:30 UTC** (06:30 in Argentina) on 2026-10-23: of the 300 workflow runs since 2026-10-21
