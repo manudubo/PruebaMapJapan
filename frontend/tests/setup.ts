@@ -1,3 +1,11 @@
+import { beforeEach } from 'vitest';
+import { __resetLocaleForTests } from '@/i18n/locale';
+
+// The language is deterministic in tests: English (jsdom's navigator is en-US) unless a test sets another.
+beforeEach(() => {
+  __resetLocaleForTests();
+});
+
 if (typeof PromiseRejectionEvent === 'undefined') {
   (globalThis as Record<string, unknown>).PromiseRejectionEvent = class PromiseRejectionEvent extends Event {
     readonly promise: Promise<unknown>;

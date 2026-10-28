@@ -1,9 +1,11 @@
 /**
  * Strings for the shared auth UI (sign-in status, sign-up, email verification, passkey
  * onboarding, account recovery), in the two languages the
- * app's audience uses (English UI, Spanish-speaking travellers). The language follows
- * the browser; the rendered block carries its own `lang` so screen readers switch voice.
+ * app's audience uses (English UI, Spanish-speaking travellers). The language is the
+ * app's (src/i18n/locale.ts); the rendered block carries its own `lang` so screen readers switch voice.
  */
+
+import { locale as appLocale } from '@/i18n/locale';
 
 const MESSAGES = {
   en: {
@@ -238,8 +240,12 @@ export const AUTH_LOCALES = Object.keys(MESSAGES) as AuthLocale[];
 /** Test-only: the raw table (tests/auth-messages.test.ts checks key parity). */
 export const __MESSAGES_FOR_TESTS = MESSAGES;
 
-/** First supported browser language, English otherwise. */
-export function authLocale(languages: readonly string[] = navigatorLanguages()): AuthLocale {
+/**
+ * The app's language (saved choice, then the account's `locale` claim, then the browser, else English; see
+ * src/i18n/locale.ts). Pass `languages` to apply only the browser rule to that list.
+ */
+export function authLocale(languages?: readonly string[]): AuthLocale {
+  if (!languages) return appLocale();
   for (const tag of languages) {
     const base = tag.toLowerCase().split('-')[0] as AuthLocale;
     if (base in MESSAGES) return base;
@@ -260,10 +266,4 @@ export function authFormat(
   return authText(key, locale).replace(/\{(\w+)\}/g, (m, name: string) =>
     name in vars ? String(vars[name]) : m,
   );
-}
-
-function navigatorLanguages(): readonly string[] {
-  if (typeof navigator === 'undefined') return [];
-  if (navigator.languages?.length) return navigator.languages;
-  return navigator.language ? [navigator.language] : [];
 }
