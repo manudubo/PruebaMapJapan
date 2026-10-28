@@ -119,7 +119,7 @@ describe('email conflicts (DATA-02)', () => {
     const res = await call('GET', '/api/users/me', { sub: 'kc-new', headers: { 'x-test-email': 'ana@example.com' } });
 
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ success: false, error: 'Email already belongs to another account', code: 'email_conflict' });
+    expect(res.body).toEqual({ success: false, error: 'This address already has an account with a different sign-in. Contact the owner of this site.', code: 'email_conflict' });
     expect(await userRow('kc-new')).toHaveLength(0);
   });
 

@@ -151,7 +151,8 @@ export const USERS_EMAIL_UNIQUE_IDX = 'users_email_unique_idx';
  */
 export class EmailConflictError extends Error {
   constructor() {
-    super('Email already belongs to another account');
+    // Shown to the person (the frontend maps `code: email_conflict` to it): honest, and says who can help.
+    super('This address already has an account with a different sign-in. Contact the owner of this site.');
     this.name = 'EmailConflictError';
   }
 }

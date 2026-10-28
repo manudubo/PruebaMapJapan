@@ -1,6 +1,7 @@
 import type { Context, Next } from 'hono';
 import type { Env, ContextVariables, KeycloakJwtPayload } from '../types';
-import { upsertUser, type User, type UserClaims } from '../db';
+import { upsertUser, EmailConflictError, type User, type UserClaims } from '../db';
+import { healOrphanedEmailOwner } from '../account/orphans';
 
 /**
  * Fit a claim into a varchar(255) column. Keycloak builds `name` from first +
@@ -45,11 +46,24 @@ export function tokenRevokedResponse(c: Context<{ Bindings: Env; Variables: Cont
   return c.json({ success: false, error: 'token_revoked', code: 'token_revoked' }, 401);
 }
 
-/** The app user of the authenticated request, provisioned on first use (see upsertUser). */
+/**
+ * upsertUser plus the F1 self-heal (ACC-01): when the token's address is still held by the app row of an
+ * account that was deleted by hand in Keycloak, and Keycloak confirms that old identity is gone, the old
+ * row is erased and the new user is created. Otherwise the conflict stays (a 409 `email_conflict`).
+ * Throws KeycloakAdminError('unavailable') when that cannot be decided (the error handler answers 503).
+ */
 export async function provisionUser(
   c: Context<{ Bindings: Env; Variables: ContextVariables }>,
 ): Promise<{ user: User; created: boolean }> {
-  return upsertUser(c.get('db'), userClaimsFromJwt(c.get('user')));
+  const db = c.get('db');
+  const claims = userClaimsFromJwt(c.get('user'));
+  try {
+    return await upsertUser(db, claims);
+  } catch (err) {
+    if (!(err instanceof EmailConflictError)) throw err;
+    if ((await healOrphanedEmailOwner(c.env, db, claims)) !== 'healed') throw err;
+    return upsertUser(db, claims);
+  }
 }
 
 /**

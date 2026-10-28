@@ -3,6 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { ApiResponse } from '../types';
 import { dateConflict, pgErrorCode } from '../db/pg-errors';
 import { EmailConflictError } from '../db/queries/users';
+import { KeycloakAdminError } from '../auth/keycloak-admin';
 import { log } from '../observability/logger';
 import { requestIdOf, routeLabel } from './request-context';
 
@@ -59,6 +60,15 @@ export function errorHandler(err: Error, c: Context) {
     log.warn('http.email_conflict', { ...where(c), status: 409 });
     const response: ApiResponse<never> = { success: false, error: err.message, code: 'email_conflict' };
     return c.json(response, 409);
+  }
+
+  if (err instanceof KeycloakAdminError) {
+    // ACC-01: a request needed Keycloak to decide something (is the old identity gone?) and it could not
+    // answer. Never guessed: the client is asked to retry. The details were logged where it failed.
+    log.warn('http.identity_service_unavailable', { ...where(c), status: 503, kind: err.kind });
+    c.header('Cache-Control', 'no-store');
+    const response: ApiResponse<never> = { success: false, error: 'try_again_later', code: 'service_unavailable' };
+    return c.json(response, 503);
   }
 
   const conflict = dateConflict(err);
