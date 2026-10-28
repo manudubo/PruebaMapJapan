@@ -7,6 +7,7 @@
 import { daysBetween } from '@/modules/dates';
 import { mapServerIssues, validateTripForm, isValid, LIMITS } from '../model';
 import type { TripPayload } from '../model';
+import { OWNER_ONLY_DETAILS } from '@/modules/collaboration';
 import { h } from '../ui/h';
 import { createCountryPicker } from '../ui/countryPicker';
 import { field } from '../ui/fields';
@@ -173,10 +174,18 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   validate();
   renderDerived();
 
-  // Only the owner can open this editor (the API answers 404 for anyone else's trip), so the
-  // control needs no extra role check; a trip that does not exist yet has nothing to delete.
+  // COLLAB-01: deleting is the owner's; an editor never sees the control (the API answers 403 anyway).
+  // An editor also cannot change the trip's own facts, so those fields are locked with the reason in words.
+  if (!ctx.isNew && !ctx.access.readOnly && !ctx.access.can('edit_trip')) {
+    const note = h('p', { class: 'te-readonly-note', id: 'trip-details-locked', attrs: { role: 'note' }, text: OWNER_ONLY_DETAILS });
+    form.prepend(note);
+    for (const control of form.querySelectorAll<HTMLElement>('input, select, textarea, button')) {
+      (control as HTMLInputElement).disabled = true;
+      control.setAttribute('aria-describedby', 'trip-details-locked');
+    }
+  }
   let dangerZone: HTMLElement | null = null;
-  if (!ctx.isNew) {
+  if (!ctx.isNew && ctx.access.can('delete_trip')) {
     const deleteBtn = h('button', { type: 'button', class: 'btn btn-danger te-danger-btn', id: 'delete-trip-btn', text: 'Delete trip…' });
     deleteBtn.addEventListener('click', () => ctx.confirmDeleteTrip(deleteBtn));
     dangerZone = h('section', { class: 'te-danger', id: 'danger-zone', attrs: { 'aria-labelledby': 'danger-zone-title' } },

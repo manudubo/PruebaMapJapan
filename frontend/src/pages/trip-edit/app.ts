@@ -4,8 +4,10 @@
  * save indicator, recovery banners and the undo snackbar.
  */
 
-import { getTrip, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay } from '@/api/client';
+import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, removeCollaborator, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay } from '@/api/client';
 import { setText } from '@/modules/dom';
+import { accessOf, readOnlyReason } from '@/modules/collaboration';
+import { enforceReadOnly } from './ui/readOnly';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import type { ApiTrip } from '@/types';
@@ -93,6 +95,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   let view: View = isNew ? { step: 'trip' } : viewFromHash(location.hash);
   let showAll = false;
   let mounted: MountedView | null = null;
+  let stopReadOnly: (() => void) | null = null;
   let pickCb: ((lat: number, lng: number) => void) | null = null;
   let pickSwitchedTab = false;
   let previewQueued = false;
@@ -164,6 +167,13 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   // ---- views ------------------------------------------------------------------------------
   const ctx: ViewCtx = {
     get store() { return store; },
+    get access() { return accessOf(store.trip); },
+    collaborators: {
+      list: getCollaborators,
+      invite: inviteCollaborator,
+      setRole: updateCollaboratorRole,
+      remove: removeCollaborator,
+    },
     go,
     createSearch: (scope) => deps.createSearch(scope),
     pickOnMap(cb) {
@@ -221,6 +231,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     else m = mountShareView(ctx);
     mounted = m;
     planHost.append(m.el);
+    stopReadOnly?.();
+    stopReadOnly = null;
+    const reason = readOnlyReason(store.trip);
+    if (reason) stopReadOnly = enforceReadOnly(planHost, reason);
     if (view.step === 'city' && !store.dest(view.destKey)) { view = { step: 'route' }; mountView(); }
   }
 
@@ -233,8 +247,9 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       row?.classList.add('is-new');
       window.setTimeout(() => row?.classList.remove('is-new'), 1200);
     },
-    onPick: (lat, lng) => pickCb?.(lat, lng),
+    onPick: (lat, lng) => { if (ctx.access.can('edit_content')) pickCb?.(lat, lng); },
     onDragEnd: (key, lat, lng) => {
+      if (!ctx.access.can('edit_content')) return;
       store.patchActivity(key, { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 }, true);
       announce('Pin moved');
     },
@@ -263,7 +278,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (dest) {
         const city = cityPreview(dest);
         const groups = visibleGroups(city, view.date, showAll);
-        map.render({ kind: 'city', city, groups, editable: true });
+        map.render({ kind: 'city', city, groups, editable: ctx.access.can('edit_content') });
         renderCityCards(cardsHost, { city, groups, activeDate: view.date, showAll }, handlers);
         mapEmpty.textContent = 'Places with a map location show up here as numbered markers.';
         mapEmpty.hidden = map.hasMarkers();

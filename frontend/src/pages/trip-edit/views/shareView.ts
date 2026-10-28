@@ -5,6 +5,8 @@
 
 import { publishChecklist, tripSummary, type ChecklistItem } from '../model';
 import { h, icon, announce } from '../ui/h';
+import { OWNER_ONLY_SHARING } from '@/modules/collaboration';
+import { mountCollaboratorsPanel } from './collaboratorsPanel';
 import type { MountedView, View, ViewCtx } from './types';
 
 const FIX_TARGET: Record<ChecklistItem['id'], View | null> = {
@@ -94,19 +96,34 @@ export function mountShareView(ctx: ViewCtx): MountedView {
     }
   }
 
+  const canShare = ctx.access.can('share');
+  const visibility = canShare
+    ? [
+        h('h3', { class: 'te-h3', text: 'Visibility' }),
+        h('div', { class: 'form-group form-group--checkbox te-check' },
+          h('label', { class: 'checkbox-label' }, publicInput, 'Make this trip public'),
+          publicHint),
+        linkRow,
+        copyStatus,
+        stopBtn,
+        stopHint,
+      ]
+    : [
+        h('h3', { class: 'te-h3', text: 'Visibility' }),
+        h('p', { class: 'te-readonly-note', id: 'share-owner-only', attrs: { role: 'note' }, text: OWNER_ONLY_SHARING }),
+      ];
+
+  const panel = ctx.access.can('manage_collaborators') && ctx.collaborators && !ctx.isNew
+    ? mountCollaboratorsPanel(ctx.collaborators, store.trip.id)
+    : null;
+
   const el = h('div', { class: 'te-view te-share' },
     h('h2', { class: 'te-h2', text: 'Review and share' }),
     stats,
     h('h3', { class: 'te-h3', text: 'Before you share' }),
     checklist,
-    h('h3', { class: 'te-h3', text: 'Visibility' }),
-    h('div', { class: 'form-group form-group--checkbox te-check' },
-      h('label', { class: 'checkbox-label' }, publicInput, 'Make this trip public'),
-      publicHint),
-    linkRow,
-    copyStatus,
-    stopBtn,
-    stopHint,
+    ...visibility,
+    panel?.el ?? null,
     h('div', { class: 'te-actions te-actions--split' }, trips, viewLink),
   );
   render();
@@ -114,6 +131,6 @@ export function mountShareView(ctx: ViewCtx): MountedView {
   return {
     el,
     update() { render(); },
-    destroy() { /* nothing */ },
+    destroy() { panel?.destroy(); },
   };
 }
