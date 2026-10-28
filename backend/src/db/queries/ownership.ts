@@ -1,67 +1,95 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull, or } from 'drizzle-orm';
 import type { Db } from '../index';
-import { activities, days, destinations, trips } from '../schema';
+import { activities, days, destinations, tripCollaborators, trips } from '../schema';
 import type { Destination } from './destinations';
 import type { Day } from './days';
 import type { Activity } from './activities';
+import { can, type Action, type Forbidden, type NotFound, type Role } from './access';
 
 // ---------------------------------------------------------------------------
-// Ownership cascade (trip → destination → day → activity) in ONE query (M-02).
+// Authorization cascade (trip → destination → day → activity) in ONE query (M-02, COLLAB-01).
 //
-// Previously each level was a separate SELECT, so resolving an activity cost
-// four sequential round trips — real network latency on Workers + Neon HTTP.
-// Now the trip row is LEFT JOINed to each child *constrained to its parent*,
-// and the trip is matched on (id, owner) together:
+// The trip row is LEFT JOINed to the caller's accepted collaborator row and to each child *constrained
+// to its parent*, and the trip is matched on (id, owner-or-accepted-collaborator) together:
 //   - trip missing                          → not_found
-//   - trip owned by someone else            → not_found (SEC-22)
+//   - trip the caller has no role on        → not_found (SEC-22)
 //   - child missing or under another parent → not_found
+//   - caller has a role but not for `action`→ forbidden (403)
+// Every route resolves the caller's role HERE, once, with the action it is about to perform; the
+// role → action table is db/queries/access.ts. There is no second query for the role, so no gap
+// between the check and the use.
 //
-// SEC-22: there is deliberately no "forbidden" outcome. A 403 for "exists but
-// not yours" next to a 404 for "does not exist" let any signed-in user
-// enumerate which ids exist. Filtering on the owner inside the query means a
-// foreign trip is, to the caller, indistinguishable from a missing one — the
-// route cannot leak the difference even by accident.
+// SEC-22: a caller with NO role on a trip must not be able to tell it from a missing one, so for them
+// there is deliberately no "forbidden". Only someone who is already the owner or an accepted
+// collaborator can receive a 403, and they know the trip exists.
 // ---------------------------------------------------------------------------
 
-export type OwnershipError = { error: 'not_found' };
+export type OwnershipError = NotFound | Forbidden;
 
 // Never matches a serial id; lets every level be joined unconditionally.
 const NO_ID = -1;
+
+interface Chain {
+  tripId: number;
+  role: Role;
+  dest: Destination | null;
+  day: Day | null;
+  act: Activity | null;
+}
 
 async function resolveChain(
   db: Db,
   userId: number,
   tripId: number,
+  action: Action,
   destId?: number,
   dayId?: number,
   actId?: number,
-) {
+): Promise<OwnershipError | Chain> {
   const rows = await db
-    .select({ tripId: trips.id, dest: destinations, day: days, act: activities })
+    .select({
+      tripId: trips.id,
+      ownerId: trips.user_id,
+      collaboratorRole: tripCollaborators.role,
+      dest: destinations,
+      day: days,
+      act: activities,
+    })
     .from(trips)
+    .leftJoin(
+      tripCollaborators,
+      and(
+        eq(tripCollaborators.trip_id, trips.id),
+        eq(tripCollaborators.user_id, userId),
+        eq(tripCollaborators.status, 'accepted'),
+      ),
+    )
     .leftJoin(
       destinations,
       and(eq(destinations.id, destId ?? NO_ID), eq(destinations.trip_id, trips.id)),
     )
     .leftJoin(days, and(eq(days.id, dayId ?? NO_ID), eq(days.destination_id, destinations.id)))
     .leftJoin(activities, and(eq(activities.id, actId ?? NO_ID), eq(activities.day_id, days.id)))
-    .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)))
+    .where(and(eq(trips.id, tripId), or(eq(trips.user_id, userId), isNotNull(tripCollaborators.id))))
     .limit(1);
 
   const row = rows[0];
-  if (!row) return { error: 'not_found' as const };
-  return row;
+  if (!row) return { error: 'not_found' };
+  const role: Role = row.ownerId === userId ? 'owner' : (row.collaboratorRole as Role);
+  if (!can(role, action)) return { error: 'forbidden', role };
+  return { tripId: row.tripId, role, dest: row.dest, day: row.day, act: row.act };
 }
 
-/** The trip exists and belongs to `userId`. */
+/** The caller may do `action` on the trip. */
 export async function resolveTrip(
   db: Db,
   tripId: number,
   userId: number,
-): Promise<OwnershipError | { tripId: number }> {
-  const r = await resolveChain(db, userId, tripId);
+  action: Action,
+): Promise<OwnershipError | { tripId: number; role: Role }> {
+  const r = await resolveChain(db, userId, tripId, action);
   if ('error' in r) return r;
-  return { tripId };
+  return { tripId, role: r.role };
 }
 
 export async function resolveDestination(
@@ -69,11 +97,12 @@ export async function resolveDestination(
   tripId: number,
   destId: number,
   userId: number,
-): Promise<OwnershipError | { dest: Destination }> {
-  const r = await resolveChain(db, userId, tripId, destId);
+  action: Action,
+): Promise<OwnershipError | { dest: Destination; role: Role }> {
+  const r = await resolveChain(db, userId, tripId, action, destId);
   if ('error' in r) return r;
   if (!r.dest) return { error: 'not_found' };
-  return { dest: r.dest };
+  return { dest: r.dest, role: r.role };
 }
 
 export async function resolveDay(
@@ -82,11 +111,12 @@ export async function resolveDay(
   destId: number,
   dayId: number,
   userId: number,
-): Promise<OwnershipError | { dest: Destination; day: Day }> {
-  const r = await resolveChain(db, userId, tripId, destId, dayId);
+  action: Action,
+): Promise<OwnershipError | { dest: Destination; day: Day; role: Role }> {
+  const r = await resolveChain(db, userId, tripId, action, destId, dayId);
   if ('error' in r) return r;
   if (!r.dest || !r.day) return { error: 'not_found' };
-  return { dest: r.dest, day: r.day };
+  return { dest: r.dest, day: r.day, role: r.role };
 }
 
 export async function resolveActivity(
@@ -96,31 +126,49 @@ export async function resolveActivity(
   dayId: number,
   actId: number,
   userId: number,
-): Promise<OwnershipError | { dest: Destination; day: Day; act: Activity }> {
-  const r = await resolveChain(db, userId, tripId, destId, dayId, actId);
+  action: Action,
+): Promise<OwnershipError | { dest: Destination; day: Day; act: Activity; role: Role }> {
+  const r = await resolveChain(db, userId, tripId, action, destId, dayId, actId);
   if ('error' in r) return r;
   if (!r.dest || !r.day || !r.act) return { error: 'not_found' };
-  return { dest: r.dest, day: r.day, act: r.act };
+  return { dest: r.dest, day: r.day, act: r.act, role: r.role };
 }
 
 /**
- * A day of trip `tripId` (any of its destinations) owned by `userId`: the
- * target of a cross-day move. Same SEC-22 rule: missing, foreign or in another
- * trip all answer not_found.
+ * A day of trip `tripId` (any of its destinations) the caller may `action` on: the target of a
+ * cross-day move. Same SEC-22 rule: missing, no role, or in another trip all answer not_found.
  */
 export async function resolveTripDay(
   db: Db,
   tripId: number,
   dayId: number,
   userId: number,
-): Promise<OwnershipError | { day: Day }> {
+  action: Action,
+): Promise<OwnershipError | { day: Day; role: Role }> {
   const rows = await db
-    .select({ day: days })
+    .select({ day: days, ownerId: trips.user_id, collaboratorRole: tripCollaborators.role })
     .from(days)
     .innerJoin(destinations, eq(destinations.id, days.destination_id))
     .innerJoin(trips, eq(trips.id, destinations.trip_id))
-    .where(and(eq(days.id, dayId), eq(trips.id, tripId), eq(trips.user_id, userId)))
+    .leftJoin(
+      tripCollaborators,
+      and(
+        eq(tripCollaborators.trip_id, trips.id),
+        eq(tripCollaborators.user_id, userId),
+        eq(tripCollaborators.status, 'accepted'),
+      ),
+    )
+    .where(
+      and(
+        eq(days.id, dayId),
+        eq(trips.id, tripId),
+        or(eq(trips.user_id, userId), isNotNull(tripCollaborators.id)),
+      ),
+    )
     .limit(1);
   const row = rows[0];
-  return row ? { day: row.day } : { error: 'not_found' };
+  if (!row) return { error: 'not_found' };
+  const role: Role = row.ownerId === userId ? 'owner' : (row.collaboratorRole as Role);
+  if (!can(role, action)) return { error: 'forbidden', role };
+  return { day: row.day, role };
 }

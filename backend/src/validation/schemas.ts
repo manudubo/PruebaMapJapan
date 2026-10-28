@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { COLLABORATOR_ROLES } from '../db/queries/access';
 
 // ---------------------------------------------------------------------------
 // Shared field helpers
@@ -348,4 +349,18 @@ export const RecoveryConfirmSchema = z.object({
   // Length/charset policy is auth/password-policy.ts (specific error codes).
   // Only a type and a size bound here, so a huge body never reaches it.
   new_password: z.string().max(2048),
+});
+
+// ---------------------------------------------------------------------------
+// Collaborators (COLLAB-01)
+// ---------------------------------------------------------------------------
+
+/** Invite by e-mail. Only the SHAPE is validated here; whether an account exists is never revealed. */
+export const InviteCollaboratorSchema = z.object({
+  email: RecoveryEmail,
+  role: z.enum(COLLABORATOR_ROLES),
+});
+
+export const UpdateCollaboratorSchema = z.object({
+  role: z.enum(COLLABORATOR_ROLES),
 });

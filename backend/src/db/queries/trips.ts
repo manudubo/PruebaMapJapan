@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
-import { activities, days, destinations, trips } from '../schema';
+import { activities, days, destinations, tripCollaborators, trips, users } from '../schema';
+import { can, type Role } from './access';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -53,12 +54,10 @@ export type TripListItem = Trip & {
 };
 
 /**
- * `getTripsByUser` plus a per-trip summary (counts and ordered route), newest first.
- * Constant number of queries whatever the number of trips: the trips, their destinations
- * (one JOIN scoped to `userId`) and one grouped count of days/activities.
+ * Add the card summary (counts and ordered route) to `rows`. Constant number of queries whatever the
+ * number of trips: the stops (one JOIN) and one grouped count of days/activities, both limited by `scope`.
  */
-export async function getTripListByUser(db: Db, userId: number): Promise<TripListItem[]> {
-  const rows = await getTripsByUser(db, userId);
+async function withSummaries<T extends Trip>(db: Db, rows: T[], scope: SQL | undefined): Promise<(T & TripSummary)[]> {
   if (rows.length === 0) return [];
 
   const stops = await db
@@ -73,7 +72,7 @@ export async function getTripListByUser(db: Db, userId: number): Promise<TripLis
     })
     .from(destinations)
     .innerJoin(trips, eq(destinations.trip_id, trips.id))
-    .where(eq(trips.user_id, userId))
+    .where(scope)
     .orderBy(asc(destinations.trip_id), asc(destinations.order_index), asc(destinations.id));
 
   const totals = await db
@@ -86,7 +85,7 @@ export async function getTripListByUser(db: Db, userId: number): Promise<TripLis
     .innerJoin(trips, eq(destinations.trip_id, trips.id))
     .leftJoin(days, eq(days.destination_id, destinations.id))
     .leftJoin(activities, eq(activities.day_id, days.id))
-    .where(eq(trips.user_id, userId))
+    .where(scope)
     .groupBy(destinations.trip_id);
 
   const routeByTrip = new Map<number, TripRouteStop[]>();
@@ -110,20 +109,74 @@ export async function getTripListByUser(db: Db, userId: number): Promise<TripLis
   });
 }
 
+type TripSummary = Omit<TripListItem, keyof Trip>;
+
 /**
- * Return a single trip with its full nested structure:
- * destinations → hotels + days → activities.
- * Enforces ownership by requiring `userId`.
- * Returns undefined when the trip does not exist or is not owned by `userId`
- * (findFirst already does this — no separate existence pre-check needed).
+ * `getTripsByUser` plus a per-trip summary (counts and ordered route), newest first.
+ * Owned trips only: trips shared with the user are `getSharedTripListByUser`.
  */
-export async function getTripById(
-  db: Db,
-  tripId: number,
-  userId: number,
-) {
+export async function getTripListByUser(db: Db, userId: number): Promise<TripListItem[]> {
+  const rows = await getTripsByUser(db, userId);
+  return withSummaries(db, rows, eq(trips.user_id, userId));
+}
+
+/** A trip someone else owns and the caller is an accepted collaborator of. */
+export type SharedTripListItem = Omit<TripListItem, 'public_slug'> & {
+  public_slug: null;
+  role: Exclude<Role, 'owner'>;
+  /** The owner's display name (never the e-mail). */
+  owner_name: string;
+};
+
+/**
+ * Trips shared with `userId` (accepted invitations only), newest first, with the caller's role and the
+ * owner's display name. The public slug is not part of what a collaborator receives.
+ */
+export async function getSharedTripListByUser(db: Db, userId: number): Promise<SharedTripListItem[]> {
+  const rows = await db
+    .select({ trip: trips, role: tripCollaborators.role, owner_name: users.name })
+    .from(tripCollaborators)
+    .innerJoin(trips, eq(trips.id, tripCollaborators.trip_id))
+    .innerJoin(users, eq(users.id, trips.user_id))
+    .where(and(eq(tripCollaborators.user_id, userId), eq(tripCollaborators.status, 'accepted')))
+    .orderBy(desc(trips.created_at));
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((r) => r.trip.id);
+  const summarised = await withSummaries(
+    db,
+    rows.map((r) => ({ ...r.trip, public_slug: null })),
+    inArray(trips.id, ids),
+  );
+  const byId = new Map(summarised.map((t) => [t.id, t]));
+  return rows.map((r) => ({
+    ...(byId.get(r.trip.id) as TripListItem & { public_slug: null }),
+    role: r.role,
+    owner_name: r.owner_name,
+  }));
+}
+
+/**
+ * Return a single trip with its full nested structure
+ * (destinations → hotel + days → activities) and the caller's `role` on it.
+ *
+ * One statement. Matches the owner or an accepted collaborator; returns undefined for anyone else, so
+ * a foreign trip is indistinguishable from a missing one (SEC-22). A collaborator never receives the
+ * public slug (only the owner controls and sees the public link).
+ */
+export async function getTripById(db: Db, tripId: number, userId: number) {
+  const mine = and(eq(tripCollaborators.user_id, userId), eq(tripCollaborators.status, 'accepted'));
   const result = await db.query.trips.findFirst({
-    where: and(eq(trips.id, tripId), eq(trips.user_id, userId)),
+    where: and(
+      eq(trips.id, tripId),
+      or(
+        eq(trips.user_id, userId),
+        // Raw names on purpose: the relational query builder re-aliases every column object it finds in a
+        // fragment to the root table, which would turn tripCollaborators.trip_id into trips.trip_id.
+        sql`exists (select 1 from trip_collaborators tc
+                     where tc.trip_id = ${trips.id} and tc.user_id = ${userId} and tc.status = 'accepted')`,
+      ),
+    ),
     with: {
       destinations: {
         orderBy: [asc(destinations.order_index)],
@@ -139,10 +192,14 @@ export async function getTripById(
           },
         },
       },
+      collaborators: { where: mine, columns: { role: true } },
     },
   });
+  if (!result) return undefined;
 
-  return result;
+  const { collaborators, ...trip } = result;
+  const role: Role = trip.user_id === userId ? 'owner' : (collaborators[0]?.role ?? 'viewer');
+  return { ...trip, public_slug: can(role, 'share') ? trip.public_slug : null, role };
 }
 
 /**
