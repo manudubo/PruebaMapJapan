@@ -10,24 +10,23 @@ import type { ApiDestination, ApiRouteStop, ApiTrip } from '@/types';
 import { toCoords } from './tripAdapter';
 import { sortDestinationsChronologically } from './destinationOrder';
 import { cleanParam } from './focusTarget';
-import { daysBetween, formatIsoDate, isIsoDate, toIsoDate } from './dates';
+import { daysBetween, isIsoDate, toIsoDate } from './dates';
+import { formatDay, plural, t, type MessageKey } from '@/i18n';
 
 // ---------------------------------------------------------------------------
 // Dates
 // ---------------------------------------------------------------------------
 
-const dayMonth = (iso: string, locale: string): string =>
-  formatIsoDate(iso, { day: 'numeric', month: 'short' }, locale);
-const fullDate = (iso: string): string =>
-  formatIsoDate(iso, { day: 'numeric', month: 'short', year: 'numeric' }, 'en-GB');
+const dayMonth = (iso: string): string => formatDay(iso, { day: 'numeric', month: 'short' });
+const fullDate = (iso: string): string => formatDay(iso, { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** "22 Feb 2027 – 1 Mar 2027"; one date when only one is known; '' when neither is valid. */
 export function formatRange(start: string | null | undefined, end: string | null | undefined): string {
   const s = isIsoDate(start) ? start : null;
   const e = isIsoDate(end) ? end : null;
   if (s && e) return s === e ? fullDate(s) : `${fullDate(s)} – ${fullDate(e)}`;
-  if (s) return `From ${fullDate(s)}`;
-  if (e) return `Until ${fullDate(e)}`;
+  if (s) return t('trip.range.from', { date: fullDate(s) });
+  if (e) return t('trip.range.until', { date: fullDate(e) });
   return '';
 }
 
@@ -42,11 +41,11 @@ export function formatShortRange(start: string | null | undefined, end: string |
   if (s && e && s !== e) {
     const sameMonth = s.slice(0, 7) === e.slice(0, 7);
     if (sameMonth) {
-      return `${formatIsoDate(s, { day: 'numeric' }, 'en-GB')}–${dayMonth(e, 'en-GB')}`;
+      return `${formatDay(s, { day: 'numeric' })}–${dayMonth(e)}`;
     }
-    return `${dayMonth(s, 'en-GB')} – ${dayMonth(e, 'en-GB')}`;
+    return `${dayMonth(s)} – ${dayMonth(e)}`;
   }
-  return dayMonth((s ?? e)!, 'en-GB');
+  return dayMonth((s ?? e)!);
 }
 
 /**
@@ -86,8 +85,6 @@ export interface TripSummary {
   phaseLabel: string;
 }
 
-const plural = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? '' : 's'}`;
-
 /** A count the list endpoint sent, or 0 (old backend, or a trip that was never summarised). */
 const listCount = (n: number | undefined): number => (typeof n === 'number' && n > 0 ? n : 0);
 
@@ -125,7 +122,7 @@ export function summarizeTrip(trip: ApiTrip, now: Date = new Date()): TripSummar
   };
 
   if (!start || !effectiveEnd) {
-    return { ...base, phase: 'undated', daysUntil: null, dayNumber: null, progress: null, phaseLabel: 'No dates yet' };
+    return { ...base, phase: 'undated', daysUntil: null, dayNumber: null, progress: null, phaseLabel: t('trip.phase.undated') };
   }
 
   const today = toIsoDate(now);
@@ -137,12 +134,12 @@ export function summarizeTrip(trip: ApiTrip, now: Date = new Date()): TripSummar
       daysUntil: untilStart,
       dayNumber: null,
       progress: 0,
-      phaseLabel: untilStart === 1 ? 'Tomorrow' : `In ${plural(untilStart, 'day')}`,
+      phaseLabel: untilStart === 1 ? t('trip.phase.tomorrow') : plural('trip.phase.inDays', untilStart),
     };
   }
   const sinceEnd = daysBetween(effectiveEnd, today) ?? 0;
   if (sinceEnd > 0) {
-    return { ...base, phase: 'past', daysUntil: null, dayNumber: null, progress: 100, phaseLabel: 'Completed' };
+    return { ...base, phase: 'past', daysUntil: null, dayNumber: null, progress: 100, phaseLabel: t('trip.phase.completed') };
   }
   const dayNumber = -untilStart + 1;
   return {
@@ -151,14 +148,17 @@ export function summarizeTrip(trip: ApiTrip, now: Date = new Date()): TripSummar
     daysUntil: null,
     dayNumber,
     progress: Math.min(100, Math.round((dayNumber / length) * 100)),
-    phaseLabel: `Day ${dayNumber} of ${length}`,
+    phaseLabel: t('trip.phase.dayOf', { n: dayNumber, total: length }),
   };
 }
 
 /** "3 cities · 8 days · 12 places" for the header and the dashboard cards. */
 export function describeCounts(s: Pick<TripSummary, 'cityCount' | 'dayCount' | 'placeCount'>): string[] {
-  const cities = s.cityCount === 1 ? '1 city' : `${s.cityCount} cities`;
-  return [cities, plural(s.dayCount, 'day'), plural(s.placeCount, 'place')];
+  return [
+    plural('trip.count.cities', s.cityCount),
+    plural('trip.count.days', s.dayCount),
+    plural('trip.count.places', s.placeCount),
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -171,11 +171,11 @@ export interface TripGroup {
   trips: ApiTrip[];
 }
 
-const GROUP_TITLES: Record<TripPhase, string> = {
-  active: 'In progress',
-  upcoming: 'Upcoming',
-  undated: 'No dates yet',
-  past: 'Past trips',
+const GROUP_TITLE_KEYS: Record<TripPhase, MessageKey> = {
+  active: 'trip.group.active',
+  upcoming: 'trip.group.upcoming',
+  undated: 'trip.group.undated',
+  past: 'trip.group.past',
 };
 const GROUP_ORDER: TripPhase[] = ['active', 'upcoming', 'undated', 'past'];
 
@@ -196,7 +196,7 @@ export function groupTrips(trips: ApiTrip[], now: Date = new Date()): TripGroup[
     const items = buckets.get(key)!;
     if (key === 'past') items.sort((a, b) => b.end.localeCompare(a.end));
     else if (key !== 'undated') items.sort((a, b) => a.start.localeCompare(b.start));
-    return { key, title: GROUP_TITLES[key], trips: items.map((i) => i.trip) };
+    return { key, title: t(GROUP_TITLE_KEYS[key]), trips: items.map((i) => i.trip) };
   });
 }
 
@@ -240,8 +240,10 @@ export function destinationCoords(dest: ApiDestination): [number, number] | null
   return null;
 }
 
-function ordinalVisit(visit: number): string {
-  return visit === 2 ? 'return' : `visit ${visit}`;
+/** "Tokyo" the first time, "Tokyo (return)" the second, "Tokyo (visit 3)" after that. */
+function stopLabel(name: string, visits: number): string {
+  if (visits <= 1) return name;
+  return visits === 2 ? t('trip.stop.return', { name }) : t('trip.stop.visit', { name, n: visits });
 }
 
 /** Stops of a list row, which carries the route summary but no days or activities. */
@@ -249,7 +251,7 @@ function buildRouteStops(route: ApiRouteStop[]): TripStop[] {
   const seen = new Map<string, number>();
   return sortDestinationsChronologically(route)
     .map((stop, index) => {
-      const name = stop.city_name?.trim() || `Stop ${index + 1}`;
+      const name = stop.city_name?.trim() || t('trip.stop.fallback', { n: index + 1 });
       const visits = (seen.get(name) ?? 0) + 1;
       seen.set(name, visits);
       return {
@@ -257,7 +259,7 @@ function buildRouteStops(route: ApiRouteStop[]): TripStop[] {
         index,
         number: index + 1,
         name,
-        label: visits > 1 ? `${name} (${ordinalVisit(visits)})` : name,
+        label: stopLabel(name, visits),
         dates: formatShortRange(stop.start_date, stop.end_date),
         coords: toCoords(stop.lat, stop.lng) ?? null,
         color: STOP_PALETTE[index % STOP_PALETTE.length]!,
@@ -272,7 +274,7 @@ export function buildTripStops(trip: ApiTrip): TripStop[] {
   const seen = new Map<string, number>();
   return sortDestinationsChronologically(trip.destinations)
     .map((dest, index) => {
-      const name = dest.city_name?.trim() || `Stop ${index + 1}`;
+      const name = dest.city_name?.trim() || t('trip.stop.fallback', { n: index + 1 });
       const visits = (seen.get(name) ?? 0) + 1;
       seen.set(name, visits);
       return {
@@ -280,7 +282,7 @@ export function buildTripStops(trip: ApiTrip): TripStop[] {
         index,
         number: index + 1,
         name,
-        label: visits > 1 ? `${name} (${ordinalVisit(visits)})` : name,
+        label: stopLabel(name, visits),
         dates: formatShortRange(dest.start_date, dest.end_date),
         coords: destinationCoords(dest),
         color: STOP_PALETTE[index % STOP_PALETTE.length]!,

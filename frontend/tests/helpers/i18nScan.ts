@@ -37,6 +37,14 @@ const TEXT_CALLS: Record<string, number> = {
 
 const HOLE = '\u0001';
 
+/** A CSS value, a class list or a url: text that is code, not words. */
+function isCodeLike(clean: string): boolean {
+  if (/^[a-z-]+\(/.test(clean)) return true; // hsl(...), url(...), linear-gradient(...)
+  const words = clean.split(' ');
+  // "btn btn-secondary": every word is a lowercase kebab token and one has a hyphen
+  return words.length > 1 && words.every((w) => /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(w)) && words.some((w) => w.includes('-'));
+}
+
 /** Two or more letters, and either several words or a capitalised word: a label or a sentence, not a token. */
 export function readsLikeProse(text: string): boolean {
   const clean = text.split(HOLE).join(' ').replace(/\s+/g, ' ').trim();
@@ -45,6 +53,7 @@ export function readsLikeProse(text: string): boolean {
   if (letters < 2) return false;
   if (/^[\w./:#?&=%-]+$/.test(clean) && !/^[A-Z]/.test(clean)) return false; // id, class, path, url, key
   if (/^https?:\/\//.test(clean) || /\.(html|css|js|json|svg|png)\b/.test(clean)) return false;
+  if (isCodeLike(clean)) return false;
   return /\s/.test(clean) || /^\p{Lu}/u.test(clean);
 }
 
@@ -105,23 +114,24 @@ function inHiddenContext(node: ts.Node): boolean {
 /** A sentence (three or more words, no code punctuation) outside the hidden contexts. */
 function isMessageLiteral(node: ts.Node, text: string): boolean {
   const clean = text.split(HOLE).join(' ').replace(/\s+/g, ' ').trim();
-  if (clean.split(' ').length < 3 || !/\p{Ll}{3}/u.test(clean) || /[{};[\]<>=]|^[.#]/.test(clean)) return false;
+  if (isCodeLike(clean) || clean.split(' ').length < 3 || !/\p{Ll}{3}/u.test(clean) || /[{};[\]<>=]|^[.#]/.test(clean)) return false;
   return !inHiddenContext(node);
 }
 
 const looksLikeMarkup = (text: string): boolean => /<[a-zA-Z][^>]*>/.test(text);
 
-/** Number of prose text nodes and text attribute values in a markup string (holes marked). */
-export function countMarkupText(source: string): number {
+/** The prose text nodes and text attribute values in a markup string (holes marked). */
+export function markupTexts(source: string): string[] {
   const markup = source.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, '');
-  let n = 0;
+  const found: string[] = [];
   for (const attr of markup.matchAll(/\b(aria-label|title|placeholder|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    if (readsLikeProse(attr[2] ?? attr[3] ?? '')) n += 1;
+    const value = attr[2] ?? attr[3] ?? '';
+    if (readsLikeProse(value)) found.push(value);
   }
   for (const seg of markup.replace(/<[^>]*>/g, '\n').split('\n')) {
-    if (readsLikeProse(seg)) n += 1;
+    if (readsLikeProse(seg)) found.push(seg.trim());
   }
-  return n;
+  return found;
 }
 
 function calleeName(call: ts.CallExpression): string | null {
@@ -136,22 +146,23 @@ function propertyName(name: ts.PropertyName): string | null {
   return null;
 }
 
-/** Hard-coded user-visible literals in one TypeScript source. */
-export function countTsLiterals(source: string, fileName = 'file.ts'): number {
+/** Hard-coded user-visible literals in one TypeScript source, with their line numbers. */
+export function findTsLiterals(source: string, fileName = 'file.ts'): Array<{ line: number; text: string }> {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
   const counted = new Set<ts.Node>();
-  let total = 0;
+  const found: Array<{ line: number; text: string }> = [];
 
   const countNode = (node: ts.Node, asText: boolean): void => {
     if (counted.has(node)) return;
     const text = literalText(node);
     if (text === null) return;
-    const n = looksLikeMarkup(text)
-      ? countMarkupText(text)
-      : asText ? (readsLikeProse(text) ? 1 : 0) : isMessageLiteral(node, text) ? 1 : 0;
-    if (n > 0) {
+    const texts = looksLikeMarkup(text)
+      ? markupTexts(text)
+      : asText ? (readsLikeProse(text) ? [text] : []) : isMessageLiteral(node, text) ? [text] : [];
+    if (texts.length > 0) {
       counted.add(node);
-      total += n;
+      const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+      for (const found1 of texts) found.push({ line, text: found1.split(HOLE).join('${}') });
     }
   };
   const countExpression = (expr: ts.Node | undefined): void => {
@@ -178,20 +189,24 @@ export function countTsLiterals(source: string, fileName = 'file.ts'): number {
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return total;
+  return found;
+}
+
+export function countTsLiterals(source: string, fileName = 'file.ts'): number {
+  return findTsLiterals(source, fileName).length;
 }
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 
 /** Hard-coded user-visible text in an HTML page that no `data-i18n` covers. */
-export function countHtmlText(html: string): number {
-  const body = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '');
+export function findHtmlText(html: string): string[] {
+  const body = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<![^>]*>/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '');
   const stack: Array<{ tag: string; covered: boolean }> = [];
-  let total = 0;
+  const found: string[] = [];
   const token = /<(\/?)([a-zA-Z][\w-]*)([^>]*)>|([^<]+)/g;
   for (const m of body.matchAll(token)) {
     if (m[4] !== undefined) {
-      if (readsLikeProse(m[4]) && !stack.some((s) => s.covered)) total += 1;
+      if (readsLikeProse(m[4]) && !stack.some((s) => s.covered)) found.push(m[4].trim());
       continue;
     }
     const closing = m[1] === '/';
@@ -208,13 +223,17 @@ export function countHtmlText(html: string): number {
     const shown = ['aria-label', 'placeholder', 'title', 'alt'];
     for (const attr of shown) {
       const value = new RegExp(`\\b${attr}\\s*=\\s*"([^"]*)"`).exec(attrs)?.[1];
-      if (value !== undefined && readsLikeProse(value) && !coveredAttrs.has(attr)) total += 1;
+      if (value !== undefined && readsLikeProse(value) && !coveredAttrs.has(attr)) found.push(value);
     }
     if (tag === 'meta' && /\bname\s*=\s*"description"/.test(attrs)) {
       const value = /\bcontent\s*=\s*"([^"]*)"/.exec(attrs)?.[1];
-      if (value !== undefined && readsLikeProse(value) && !coveredAttrs.has('content')) total += 1;
+      if (value !== undefined && readsLikeProse(value) && !coveredAttrs.has('content')) found.push(value);
     }
     if (!VOID.has(tag) && !attrs.trim().endsWith('/')) stack.push({ tag, covered });
   }
-  return total;
+  return found;
+}
+
+export function countHtmlText(html: string): number {
+  return findHtmlText(html).length;
 }

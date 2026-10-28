@@ -15,6 +15,8 @@
  * Square corners and tokens come from main.css (`.offline-banner`).
  */
 
+import { locale, t } from '@/i18n';
+
 export const OFFLINE_BANNER_ID = 'offline-banner';
 /** Failed own-server requests in a row before "unreachable" is shown. */
 export const FAILURE_THRESHOLD = 2;
@@ -32,15 +34,15 @@ export function describeOffline(online: boolean, failures: number): OfflineView 
   if (!online) {
     return {
       reason: 'offline',
-      title: 'You are offline',
-      detail: 'Your device has no internet connection. Pages you opened before still work; weather, news and saving changes wait until you are back online.',
+      title: t('offline.offline.title'),
+      detail: t('offline.offline.detail'),
     };
   }
   if (failures >= FAILURE_THRESHOLD) {
     return {
       reason: 'unreachable',
-      title: 'Cannot reach the server',
-      detail: 'Your device is online, but the last requests to this app failed. Some information may be out of date. It will update by itself when the connection recovers.',
+      title: t('offline.unreachable.title'),
+      detail: t('offline.unreachable.detail'),
     };
   }
   return null;
@@ -113,6 +115,7 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
   host.id = OFFLINE_BANNER_ID;
   host.className = 'offline-banner';
   host.setAttribute('role', 'status');
+  host.lang = locale(); // pages not yet translated keep lang="en" on <html>; the banner speaks its own language
   document.body.prepend(host);
 
   let shown: OfflineReason | null = null;
@@ -135,7 +138,7 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
       const retry = document.createElement('button');
       retry.type = 'button';
       retry.className = 'btn btn-secondary btn-small offline-banner-retry';
-      retry.textContent = 'Check again';
+      retry.textContent = t('offline.checkAgain');
       retry.addEventListener('click', () => { void probe(); });
       host.append(retry);
     }

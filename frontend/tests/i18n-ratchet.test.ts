@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { countHtmlText, countTsLiterals } from './helpers/i18nScan';
+import { countHtmlText, countTsLiterals, findHtmlText, findTsLiterals } from './helpers/i18nScan';
 
 /**
  * RATCHET guard for I18N-01 (docs/design/I18N-APP.md, section 5): the number of hard-coded user-visible
@@ -67,6 +67,15 @@ if (process.env['UPDATE_I18N_RATCHET'] === '1') {
 
 const allowance = JSON.parse(readFileSync(ALLOWANCE_FILE, 'utf8')) as Allowance;
 
+/** The literals behind a count, for the failure message (so nobody has to guess which ones). */
+function listFound(kind: 'ts' | 'html', name: string): string {
+  const text = readFileSync(join(FRONTEND, name), 'utf8');
+  const lines = kind === 'ts'
+    ? findTsLiterals(text, name).map((f) => `  line ${f.line}: ${f.text}`)
+    : findHtmlText(text).map((f) => `  ${f}`);
+  return lines.slice(0, 40).join('\n');
+}
+
 function check(kind: 'ts' | 'html'): void {
   const counts = measured[kind];
   const allowed = allowance[kind];
@@ -81,7 +90,7 @@ function check(kind: 'ts' | 'html'): void {
     it(`${name}: ${count} hard-coded (allowance ${limit})`, () => {
       expect(
         count,
-        `${name} has ${count} hard-coded user-visible text(s), more than the ${limit} allowed. Put the text in the catalog (src/i18n/catalog) and use t()/plural() (data-i18n in HTML).`,
+        `${name} has ${count} hard-coded user-visible text(s), more than the ${limit} allowed. Put the text in the catalog (src/i18n/catalog) and use t()/plural() (data-i18n in HTML). Found:\n${listFound(kind, name)}`,
       ).toBeLessThanOrEqual(limit);
       expect(
         count,
