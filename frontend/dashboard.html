@@ -124,6 +124,17 @@
         <div class="trips-grid" id="trips-grid" hidden aria-live="polite">
           <!-- Trip cards rendered by dashboard.ts -->
         </div>
+
+        <!-- COLLAB-01: invitations and trips other people own; filled by sharedTrips.ts, hidden when empty -->
+        <section class="shared-section" id="shared-section" aria-labelledby="shared-heading" hidden>
+          <h2 id="shared-heading" tabindex="-1">Shared with me</h2>
+          <div id="invitations" hidden>
+            <h3 id="invitations-heading">Invitations</h3>
+            <ul class="invitation-list" id="invitations-list" aria-labelledby="invitations-heading"></ul>
+          </div>
+          <div class="trips-grid" id="shared-grid"></div>
+          <p class="sr-only" id="shared-status" role="status"></p>
+        </section>
       </div>
     </main>
   </div>
