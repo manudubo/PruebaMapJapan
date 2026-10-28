@@ -26,8 +26,16 @@ for (const scheme of ['light', 'dark']) {
   const page = await context.newPage();
   for (const name of pages) {
     await page.goto(base + name, { waitUntil: 'load' });
-    // Only the auth-gated pages wait for the check to time out; the rest are ready on load (keeps the job short).
-    await page.waitForTimeout(/^(dashboard|profile|trip|trip-edit)\.html/.test(name) ? SETTLE_MS : 500);
+    if (/^(dashboard|profile|trip|trip-edit)\.html/.test(name)) {
+      // Only the auth-gated pages wait for the check to time out.
+      await page.waitForTimeout(SETTLE_MS);
+    } else {
+      // The rest settle when the network is quiet and no fade/transition is running: scanning at a fixed 500 ms
+      // caught widgets and cards mid-animation (half-transparent text) and failed color-contrast at random.
+      await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+      await page.waitForFunction(() => document.getAnimations().length === 0, null, { timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    }
     await page.evaluate(axeSource);
     const violations = await page.evaluate(async () => {
       // eslint-disable-next-line no-undef
