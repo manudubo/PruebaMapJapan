@@ -29,6 +29,7 @@ for (const scheme of ['light', 'dark']) {
     if (/^(dashboard|profile|trip|trip-edit)\.html/.test(name)) {
       // Only the auth-gated pages wait for the check to time out.
       await page.waitForTimeout(SETTLE_MS);
+      await page.waitForFunction(() => document.getAnimations().length === 0, null, { timeout: 3000 }).catch(() => {});
     } else {
       // The rest settle when the network is quiet and no fade/transition is running: scanning at a fixed 500 ms
       // caught widgets and cards mid-animation (half-transparent text) and failed color-contrast at random.
@@ -40,7 +41,14 @@ for (const scheme of ['light', 'dark']) {
     const violations = await page.evaluate(async () => {
       // eslint-disable-next-line no-undef
       const res = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } });
-      return res.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length }));
+      return res.violations.map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        nodes: v.nodes.length,
+        // Where it is, so a failure in CI can be read without reproducing it (url = the document that was scanned).
+        where: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ' | ' + String(n.any?.[0]?.message ?? n.failureSummary ?? '').slice(0, 160)),
+        url: location.href,
+      }));
     });
     const blocking = violations.filter((v) => FAIL_IMPACTS.has(v.impact));
     console.log(`${scheme} ${name}: ${violations.length} violations, ${blocking.length} blocking`, JSON.stringify(violations));
