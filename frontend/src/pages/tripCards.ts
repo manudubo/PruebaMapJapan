@@ -259,6 +259,22 @@ export function renderEmptyState(grid: HTMLElement, onCreate: () => void, demoHr
   grid.appendChild(empty);
 }
 
+/** F1: the address already belongs to an account with another sign-in; retrying can never help, so say so. */
+export function renderAccountConflict(grid: HTMLElement): void {
+  grid.innerHTML = '';
+  grid.removeAttribute('aria-busy');
+  const box = document.createElement('div');
+  box.className = 'trips-state trips-error';
+  box.id = 'trips-conflict';
+  box.setAttribute('role', 'alert');
+  const heading = document.createElement('h2');
+  heading.textContent = 'This address already has an account';
+  const p = document.createElement('p');
+  p.textContent = 'This e-mail address belongs to an account with a different sign-in, so your trips cannot be shown here. Trying again will not change that. Contact the person who runs this site.';
+  box.append(heading, p);
+  grid.appendChild(box);
+}
+
 export function renderLoadError(grid: HTMLElement, onRetry: () => void): void {
   grid.innerHTML = '';
   grid.removeAttribute('aria-busy');
