@@ -10,5 +10,7 @@ paths = [
   '''backend/tests/adversarial/password-change\.test\.ts''',
   '''backend/tests/adversarial/recovery\.test\.ts''',
   # Deliberately weak/invalid values that exercise the owner_admin_password validations (never real).
-  '''terraform/keycloak/tests/owner-admin\.tftest\.hcl''',
+  '''terraform/keycloak/tests/owner-admin\.tftest\.hcl''',   
+  # Fake token in a test fixture of another branch's history (claude/compassionate-bardeen-tic20m), flagged as generic-api-key.
+  '''backend/src/auth/keycloak-admin-usage\.test\.ts''',
 ]
