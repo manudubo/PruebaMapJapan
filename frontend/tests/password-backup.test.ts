@@ -123,7 +123,7 @@ describe('the card', () => {
 
   it('speaks Spanish when asked', () => {
     renderPasswordBackupCard(container(), { start: async () => {}, locale: 'es' });
-    expect(document.querySelector('h2')!.textContent).toBe('Crea una contraseña de respaldo');
+    expect(document.querySelector('h2')!.textContent).toBe('Creá una contraseña de respaldo');
     expect(document.getElementById(PASSWORD_BACKUP_ID)!.lang).toBe('es');
   });
 });

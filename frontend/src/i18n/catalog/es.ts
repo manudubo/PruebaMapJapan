@@ -2,10 +2,9 @@ import type { CatalogOf } from './types';
 import type { en } from './en';
 
 /**
- * Spanish. Register: informal singular second person ("tu", "revisa", "inicia"), as in
- * `auth/authMessages.ts`; neutral Latin American vocabulary ("clima", "correo"). The Keycloak theme and the
- * e-mails use the Argentine "vos" form ("iniciá", "podés"): the owner decides whether the app follows it.
- * The owner reviews every string (docs/design/I18N-APP.md, section 6).
+ * Spanish, Argentine "vos" ("iniciá", "revisá", "podés", "tenés", "tu"), as in the Keycloak theme and the e-mails
+ * (owner decision 2026-10-28; tests/i18n-voseo.test.ts keeps the "tú" forms out). Vocabulary: "correo", "clima",
+ * "administrar". The owner reviews every string (docs/design/I18N-APP.md, section 6).
  */
 export const es: CatalogOf<typeof en> = {
   // Shared
@@ -13,7 +12,7 @@ export const es: CatalogOf<typeof en> = {
   'common.privacy': 'Privacidad',
   'common.cancel': 'Cancelar',
   'common.tryAgain': 'Reintentar',
-  'common.somethingWrong': 'Algo salió mal. Inténtalo de nuevo.',
+  'common.somethingWrong': 'Algo salió mal. Intentá de nuevo.',
   'common.notifications': 'Notificaciones',
   'common.dismiss': 'Cerrar',
   'common.unexpectedError': 'Ocurrió un error inesperado',
@@ -26,17 +25,17 @@ export const es: CatalogOf<typeof en> = {
   'offline.unreachable.title': 'No se puede conectar con el servidor',
   'offline.unreachable.detail':
     'Tu dispositivo está en línea, pero las últimas solicitudes a esta aplicación fallaron. Es posible que parte de la información esté desactualizada. Se actualizará sola cuando se recupere la conexión.',
-  'offline.checkAgain': 'Comprobar de nuevo',
+  'offline.checkAgain': 'Verificar de nuevo',
 
   // Dashboard page
   'dashboard.title': 'Mis viajes',
   'dashboard.metaDescription': 'Mis viajes – Itinerario de viaje interactivo',
   'dashboard.greeting': 'Hola, {name}',
   'dashboard.newTrip': 'Nuevo viaje',
-  'dashboard.signedOut.prompt': 'Inicia sesión para ver y gestionar tus viajes, o crea una cuenta para empezar a planificar.',
+  'dashboard.signedOut.prompt': 'Iniciá sesión para ver y administrar tus viajes, o creá una cuenta para empezar a planificar.',
   'dashboard.signedOut.signUp': 'Crear cuenta',
   'dashboard.signedOut.signIn': 'Iniciar sesión',
-  'dashboard.signedOut.recover': '¿No puedes usar tu passkey? Recupera tu cuenta',
+  'dashboard.signedOut.recover': '¿No podés usar tu passkey? Recuperá tu cuenta',
 
   // "Happening now" / "Next trip" card
   'today.inProgress': 'En curso',
@@ -46,7 +45,7 @@ export const es: CatalogOf<typeof en> = {
   'today.open': 'Abrir itinerario',
   'today.upcoming': 'Próximo',
   'today.nextTrip': 'Próximo viaje: {name}',
-  'today.departing': 'Sales en {countdown}, el {date}',
+  'today.departing': 'Salís en {countdown}, el {date}',
   'today.view': 'Ver itinerario',
 
   // Create-trip dialog
@@ -58,17 +57,17 @@ export const es: CatalogOf<typeof en> = {
   'create.start': 'Fecha de inicio',
   'create.end': 'Fecha de fin',
   'create.submit': 'Crear viaje',
-  'create.checkFields': 'Revisa el nombre y las fechas.',
-  'create.tooFast': 'Estás creando viajes demasiado rápido. Espera un momento e inténtalo de nuevo.',
-  'create.network': 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
+  'create.checkFields': 'Revisá el nombre y las fechas.',
+  'create.tooFast': 'Estás creando viajes demasiado rápido. Esperá un momento e intentá de nuevo.',
+  'create.network': 'No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo.',
 
   // Trip form validation
-  'validation.nameRequired': 'Ponle un nombre a tu viaje.',
+  'validation.nameRequired': 'Ponele un nombre a tu viaje.',
   'validation.nameNul': 'El nombre tiene un carácter que no se puede guardar.',
-  'validation.nameTooLong': 'Mantén el nombre por debajo de {max} caracteres.',
-  'validation.nameCheck': 'Revisa el nombre del viaje.',
-  'validation.startInvalid': 'Escribe una fecha de inicio válida.',
-  'validation.endInvalid': 'Escribe una fecha de fin válida.',
+  'validation.nameTooLong': 'Mantené el nombre por debajo de {max} caracteres.',
+  'validation.nameCheck': 'Revisá el nombre del viaje.',
+  'validation.startInvalid': 'Escribí una fecha de inicio válida.',
+  'validation.endInvalid': 'Escribí una fecha de fin válida.',
   'validation.year': 'El año debe tener cuatro dígitos, de 0001 a 9999.',
   'validation.endBeforeStart': 'El viaje no puede terminar antes de empezar.',
   'validation.coverScheme': 'El enlace debe empezar con http:// o https://',
@@ -83,19 +82,19 @@ export const es: CatalogOf<typeof en> = {
   'cards.editNamed': 'Editar {name}',
   'cards.loading': 'Cargando tus viajes',
   'cards.slow': 'Tus viajes siguen cargando. El servidor está tardando más de lo habitual.',
-  'cards.empty.title': 'Planifica tu primer viaje',
+  'cards.empty.title': 'Planificá tu primer viaje',
   'cards.empty.body':
-    'Todavía no tienes viajes guardados. Agrega las ciudades que visitarás y míralas en un mapa, día por día, igual que en la demo.',
-  'cards.empty.create': 'Crea tu primer viaje',
+    'Todavía no tenés viajes guardados. Agregá las ciudades que vas a visitar y miralas en un mapa, día por día, igual que en la demo.',
+  'cards.empty.create': 'Creá tu primer viaje',
   'cards.empty.demo': 'Ver la demo',
   'cards.error.title': 'No pudimos cargar tus viajes',
-  'cards.error.body': 'Tus viajes están a salvo. Revisa tu conexión e inténtalo de nuevo.',
+  'cards.error.body': 'Tus viajes están a salvo. Revisá tu conexión e intentá de nuevo.',
 
   // Trip summaries
   'trip.phase.undated': 'Aún sin fechas',
   'trip.phase.tomorrow': 'Mañana',
   'trip.phase.inDays': { one: 'En {n} día', other: 'En {n} días' },
-  'trip.phase.completed': 'Terminado',
+  'trip.phase.completed': 'Finalizado',
   'trip.phase.dayOf': 'Día {n} de {total}',
   'trip.count.cities': { one: '{n} ciudad', other: '{n} ciudades' },
   'trip.count.days': { one: '{n} día', other: '{n} días' },
@@ -115,17 +114,17 @@ export const es: CatalogOf<typeof en> = {
   'tripDeleted.plain': 'Viaje eliminado',
 
   // Email-code dialog for devices without passkeys
-  'otp.banner': 'Tu dispositivo no admite passkeys. Verifica tu correo para crear una contraseña.',
+  'otp.banner': 'Tu dispositivo no admite passkeys. Verificá tu correo para crear una contraseña.',
   'otp.sendCode': 'Enviar código',
-  'otp.title': 'Verifica tu correo',
-  'otp.description': 'Revisa tu correo: te enviamos un código de 6 dígitos.',
+  'otp.title': 'Verificá tu correo',
+  'otp.description': 'Revisá tu correo: te enviamos un código de 6 dígitos.',
   'otp.label': 'Código de 6 dígitos',
   'otp.resend': 'Reenviar',
   'otp.resendIn': 'Reenviar ({s} s)',
   'otp.verify': 'Verificar',
-  'otp.enterSix': 'Escribe un código de 6 dígitos',
-  'otp.tooMany': 'Demasiados intentos. Pide un código nuevo.',
-  'otp.expired': 'El código venció. Pide uno nuevo.',
-  'otp.incorrect': 'Código incorrecto. Inténtalo de nuevo.',
-  'otp.failed': 'No se pudo verificar. Inténtalo de nuevo.',
+  'otp.enterSix': 'Escribí un código de 6 dígitos',
+  'otp.tooMany': 'Demasiados intentos. Pedí un código nuevo.',
+  'otp.expired': 'El código venció. Pedí uno nuevo.',
+  'otp.incorrect': 'Código incorrecto. Intentá de nuevo.',
+  'otp.failed': 'No se pudo verificar. Intentá de nuevo.',
 };

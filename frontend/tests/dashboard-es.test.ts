@@ -136,7 +136,7 @@ describe('trip cards in Spanish', () => {
   it('undated, completed and the open-ended ranges', () => {
     expect(summarizeTrip(trip({ start_date: null, end_date: null }), NOW).phaseLabel).toBe('Aún sin fechas');
     expect(text(renderTripCard(trip({ start_date: null, end_date: null }), NOW).querySelector('.trip-card-dates'))).toBe('Fechas sin definir');
-    expect(summarizeTrip(trip({ start_date: '2027-01-01', end_date: '2027-01-05' }), NOW).phaseLabel).toBe('Terminado');
+    expect(summarizeTrip(trip({ start_date: '2027-01-01', end_date: '2027-01-05' }), NOW).phaseLabel).toBe('Finalizado');
     expect(summarizeTrip(trip({ start_date: '2027-03-20', end_date: null }), NOW).dateRange).toBe('Desde 20 mar 2027');
     expect(summarizeTrip(trip({ start_date: null, end_date: '2027-03-20' }), NOW).dateRange).toBe('Hasta 20 mar 2027');
   });
@@ -162,8 +162,8 @@ describe('list states in Spanish', () => {
   it('empty state', () => {
     const grid = document.createElement('div');
     renderEmptyState(grid, () => {});
-    expect(text(grid.querySelector('h2'))).toBe('Planifica tu primer viaje');
-    expect(text(grid.querySelector('#empty-state-create-btn'))).toBe('Crea tu primer viaje');
+    expect(text(grid.querySelector('h2'))).toBe('Planificá tu primer viaje');
+    expect(text(grid.querySelector('#empty-state-create-btn'))).toBe('Creá tu primer viaje');
     expect(text(grid.querySelector('#empty-state-demo-link'))).toBe('Ver la demo');
   });
 
@@ -204,7 +204,7 @@ describe('today card in Spanish', () => {
     renderTodayWidget([trip({ start_date: '2027-03-04', end_date: '2027-03-09' })]);
     expect(text(el.querySelector('.today-widget-eyebrow'))).toBe('Próximo');
     expect(text(el.querySelector('h2'))).toBe('Próximo viaje: Japón');
-    expect(text(el.querySelector('.today-widget-line'))).toBe('Sales en 1 día, el 4 mar 2027');
+    expect(text(el.querySelector('.today-widget-line'))).toBe('Salís en 1 día, el 4 mar 2027');
     expect(text(el.querySelector('a'))).toBe('Ver itinerario');
   });
 
@@ -233,9 +233,9 @@ describe('today card in Spanish', () => {
 describe('messages around the dashboard in Spanish', () => {
   it('create-trip validation', () => {
     const empty = validateTripForm({ name: '  ', description: '', start_date: '', end_date: '', cover: '' });
-    expect(empty.errors.name).toBe('Ponle un nombre a tu viaje.');
+    expect(empty.errors.name).toBe('Ponele un nombre a tu viaje.');
     const long = validateTripForm({ name: 'x'.repeat(256), description: '', start_date: '', end_date: '', cover: '' });
-    expect(long.errors.name).toBe('Mantén el nombre por debajo de 255 caracteres.');
+    expect(long.errors.name).toBe('Mantené el nombre por debajo de 255 caracteres.');
     const dates = validateTripForm({ name: 'A', description: '', start_date: '2027-03-09', end_date: '2027-03-01', cover: '' });
     expect(dates.errors.end_date).toBe('El viaje no puede terminar antes de empezar.');
     const year = validateTripForm({ name: 'A', description: '', start_date: '20260-10-13', end_date: '', cover: '' });
@@ -248,7 +248,7 @@ describe('messages around the dashboard in Spanish', () => {
       { path: 'end_date', message: 'end_date must be on or after start_date' },
       { path: 'cover_image_url', message: 'Invalid url' },
     ]);
-    expect(mapped.name).toBe('Ponle un nombre a tu viaje.');
+    expect(mapped.name).toBe('Ponele un nombre a tu viaje.');
     expect(mapped.end_date).toBe('El viaje no puede terminar antes de empezar.');
     expect(mapped.cover).toBe('El enlace debe empezar con http:// o https://');
   });

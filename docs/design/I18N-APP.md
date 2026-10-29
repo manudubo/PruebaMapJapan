@@ -190,9 +190,10 @@ Order from here, following the owner's page order: the profile page (`profile.ht
 `passkeyDelete`), then step 4 (the nav bar and search, needed on every page), then the trip view (step 5), then the editor
 (step 6), then 7 and 8.
 
-**Register.** The app catalog (`authMessages.ts`) uses the neutral informal "tu" ("revisa", "inicia", "escribe"), but the
-Keycloak theme and the e-mails use the Argentine "vos" ("iniciá", "podés", "tenés"). The new catalog follows
-`authMessages.ts`. Whether the whole product moves to "vos" is the owner's call; changing it later is a catalog edit.
+**Register.** Owner decision 2026-10-28: the whole product uses the Argentine "vos" ("iniciá", "revisá", "podés", "tenés"), like
+the Keycloak theme and the e-mails. `src/i18n/catalog/es.ts` and the Spanish half of `authMessages.ts` were converted, and
+`tests/i18n-voseo.test.ts` fails when a typical "tú" form ("revisa", "puedes", "tienes"...) appears in either catalog
+(documented exceptions list, empty today). Vocabulary: "correo", "clima", "administrar", "Finalizado", "Crear cuenta".
 
 **Bundle.** Both catalogs ship in every page through the toast and the offline banner: about 2.4 KB (en) and 2.6 KB (es)
 gzip for 98 keys, so the per-page ceilings of `build/bundle-budget.json` were raised by 1.5 to 3.5 KB. The catalog will
