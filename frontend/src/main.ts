@@ -21,10 +21,12 @@ import './components/SearchBar';
 // Import modules
 import { ITINERARY } from '@/data/itinerary';
 import { initTheme } from '@/modules/theme';
+import { initOfflineBanner } from '@/modules/offlineBanner';
 import { initCountdown } from '@/modules/countdown';
 import { initWidgets } from '@/modules/widgets';
 import { centerNavOnActive } from '@/modules/nav';
 import { observeOverviewMap } from '@/modules/overviewLazy';
+import { installClientErrorReporter } from '@/modules/clientErrors';
 
 // ============================================
 // Application Initialization
@@ -39,6 +41,7 @@ let mapModule: typeof import('@/modules/map') | null = null;
 function init(): void {
   // Initialize theme first for smooth loading
   initTheme();
+  initOfflineBanner();
   
   // Initialize countdown on index page
   initCountdown();
@@ -47,6 +50,9 @@ function init(): void {
   requestAnimationFrame(() => {
     setTimeout(centerNavOnActive, 100);
   });
+
+  // Report uncaught errors to the backend (CLIENTERR-01): capped, deduplicated, opt-out friendly.
+  installClientErrorReporter();
 
   // Register PWA Service Worker
   registerServiceWorker();

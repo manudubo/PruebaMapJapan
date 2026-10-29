@@ -8,11 +8,6 @@
   <meta name="view-transition" content="same-origin">
 
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Non-blocking web font (A11Y-05): was a render-blocking CSS @import -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" data-async-css>
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"></noscript>
 
   <!-- LCP image (A11Y-05): the hero background is discovered by the preload scanner instead of after JS.
        One preload per size bucket (media) so only the file the CSS below will pick is fetched. -->
@@ -39,10 +34,6 @@
       } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
         document.documentElement.setAttribute('data-theme', 'dark');
       }
-      Array.prototype.forEach.call(document.querySelectorAll('link[data-async-css]'), function(l) {
-        var on = function() { l.media = 'all'; };
-        if (l.sheet) on(); else l.addEventListener('load', on);
-      });
     })();
   </script>
 
@@ -405,5 +396,6 @@
   <script type="module" src="/src/main.ts"></script>
   <script type="module" src="/src/pages/landing.ts"></script>
   <script type="module" src="/src/pages/landingHero.ts"></script>
+  <footer class="site-footer"><a href="privacy.html">Privacy</a></footer>
 </body>
 </html>

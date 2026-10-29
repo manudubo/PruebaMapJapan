@@ -30,7 +30,7 @@ export const MAX_RATES_PER_TRIP = 60;
 
 /** Largest amount in minor units (CHECK in 0016); below 2^53, so exact as a JSON number. */
 export const MAX_AMOUNT_MINOR = 1_000_000_000_000;
-/** Largest rate times 1e8 (CHECK in 0016). */
+/** Largest rate times 1e8 (CHECK in 0018). */
 export const MAX_RATE_E8 = 1_000_000_000_000_000;
 
 /** Upper-cased, trimmed ISO 4217 code that is on the supported list. */

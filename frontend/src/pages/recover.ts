@@ -3,11 +3,13 @@ import '@/components/Navbar';
 import '@/components/SearchBar';
 
 import { initTheme } from '@/modules/theme';
+import { initOfflineBanner } from '@/modules/offlineBanner';
 import { installGlobalErrorHandler } from '@/modules/toast';
 import { mountRecover, takeEmailPrefill } from '@/pages/recoverView';
 
 function init(): void {
   initTheme();
+  initOfflineBanner();
   installGlobalErrorHandler();
   const root = document.getElementById('recover-root');
   if (!root) return;

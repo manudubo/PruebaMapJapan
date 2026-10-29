@@ -139,7 +139,7 @@ export interface ApiDestination {
 export type ApiTransitMode = 'flight' | 'train' | 'bus' | 'car' | 'ferry' | 'other';
 
 /**
- * A leg between two stops of a trip (migration 0015). Times are wall-clock readings at the place
+ * A leg between two stops of a trip (migration 0017). Times are wall-clock readings at the place
  * they refer to, no time zone: the API sends them as `YYYY-MM-DD HH:MM:SS`.
  * `reference_code` (booking reference) is the owner's: the public share payload never has it.
  */

@@ -10,6 +10,7 @@ import passwordChangeRoute from './password-change';
 import geocodeRoute from './geocode';
 import suggestionsRoute from './suggestions';
 import cityFeedRoute from './city-feed';
+import clientErrorsRoute from './client-errors';
 
 /**
  * Aggregates all API routes and mounts them under their respective prefixes.
@@ -41,5 +42,8 @@ routes.route('/suggestions', suggestionsRoute);
 
 // News and events headlines for a trip city (Google News RSS, fetched server-side).
 routes.route('/city-feed', cityFeedRoute);
+
+// Uncaught browser errors (CLIENTERR-01): unauthenticated, rate limited, closed schema.
+routes.route('/client-errors', clientErrorsRoute);
 
 export default routes;

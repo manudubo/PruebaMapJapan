@@ -24,10 +24,7 @@
     <meta name="color-scheme" content="light dark">
     <title>${msg("loginTitle",(realm.displayName!''))}</title>
     <link rel="icon" href="${url.resourcesPath}/img/favicon.svg" type="image/svg+xml" />
-    <#-- Same web font as the app (frontend/index.html); the fallback face in login.css keeps the layout still while it loads. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+    <#-- Inter is self-hosted (@font-face at the top of css/login.css, PRIV-01): no request to Google Fonts. -->
     <#if properties.styles?has_content>
         <#list properties.styles?split(' ') as style>
             <link href="${url.resourcesPath}/${style}?v=${properties.jpAssetVersion!}" rel="stylesheet" />

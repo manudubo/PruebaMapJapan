@@ -27,8 +27,8 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'function otp_issue(purpose)', // 0011 — 6th arg: the OTP purpose
   'column users.tokens_valid_after', // 0013 — security epoch read on every authenticated request
   'column trips.countries', // 0014 — chosen trip countries, selected and returned with every trip
-  'table transits', // 0015 — read by every GET /api/trips/:id and by the public share payload
-  'table trip_collaborators', // 0017 — collaborators; every trip route resolves the caller's role through it
+  'table transits', // 0017 — read by every GET /api/trips/:id and by the public share payload
+  'table trip_collaborators', // 0019 — collaborators; every trip route resolves the caller's role through it
 ] as const;
 
 /** Stable error code for clients and logs. */

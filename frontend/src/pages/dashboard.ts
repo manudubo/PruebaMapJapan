@@ -12,6 +12,7 @@ import '@/components/Navbar';
 import '@/components/SearchBar';
 
 import { initTheme } from '@/modules/theme';
+import { initOfflineBanner } from '@/modules/offlineBanner';
 import { getUserInfo, login, getToken, keycloak, loginRedirectUri, hasSessionHint } from '@/auth/keycloak';
 import {
   watchAuth,
@@ -622,6 +623,7 @@ async function loadAuthenticated(): Promise<void> {
 
 function init(): void {
   initTheme();
+  initOfflineBanner();
   installGlobalErrorHandler();
 
   // A trip was just deleted in the editor: say so once (the list below is fetched fresh).

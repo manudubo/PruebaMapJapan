@@ -110,22 +110,36 @@
     {
       "idx": 15,
       "version": "7",
-      "when": 1791045600000,
-      "tag": "0015_transits",
+      "when": 1791046000000,
+      "tag": "0015_app_events",
       "breakpoints": true
     },
     {
       "idx": 16,
       "version": "7",
-      "when": 1791046000000,
-      "tag": "0016_trip_budget",
+      "when": 1791132400000,
+      "tag": "0016_client_errors",
       "breakpoints": true
     },
     {
       "idx": 17,
       "version": "7",
+      "when": 1791218400000,
+      "tag": "0017_transits",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1791218700000,
+      "tag": "0018_trip_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
       "when": 1791219600000,
-      "tag": "0017_trip_collaborators",
+      "tag": "0019_trip_collaborators",
       "breakpoints": true
     }
   ]

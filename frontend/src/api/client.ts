@@ -10,6 +10,7 @@ import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { clearTripCache } from '@/modules/tripCache';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
+import { reportApiFailure, reportApiStatus } from '@/modules/offlineBanner';
 import { resolveConfigUrl } from '@/config/configUrl';
 import type { TripDraft } from '@/modules/ai/draft';
 
@@ -149,12 +150,19 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
 
   const headers = await buildHeaders(auth);
 
-  const response = await fetch(apiUrl(path), {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
+    });
+  } catch (err) {
+    reportApiFailure(err); // OFFLINE-01: feeds the "cannot reach the server" banner
+    throw err;
+  }
+  reportApiStatus(response.status);
 
   if (response.status === 401) {
     if (import.meta.env.DEV) {
@@ -241,6 +249,14 @@ export async function updateTrip(
   data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations'>>
 ): Promise<ApiTrip> {
   return request<ApiTrip>(`/trips/${tripId}`, { method: 'PATCH', body: data, auth: true });
+}
+
+/**
+ * Revoke the share link: the trip becomes private and gets a NEW public_slug, so the old link answers
+ * 404 for good and sharing again produces a different one (F8). Returns the updated trip.
+ */
+export async function revokeTripShare(tripId: string): Promise<ApiTrip> {
+  return request<ApiTrip>(`/trips/${tripId}/share/revoke`, { method: 'POST', auth: true });
 }
 
 /** Delete a trip. */

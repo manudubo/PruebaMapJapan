@@ -4,6 +4,7 @@
  */
 
 import { publishChecklist, tripSummary, type ChecklistItem } from '../model';
+import { publishedPreview, previewSummary } from '../sharePreview';
 import { h, icon, announce } from '../ui/h';
 import { OWNER_ONLY_SHARING } from '@/modules/collaboration';
 import { mountCollaboratorsPanel } from './collaboratorsPanel';
@@ -35,6 +36,24 @@ export function mountShareView(ctx: ViewCtx): MountedView {
   const stopHint = h('p', { class: 'form-hint', id: 'stop-sharing-hint', text: 'The current link stops working for good. Sharing again creates a new link.', hidden: true });
   stopBtn.setAttribute('aria-describedby', 'stop-sharing-hint');
 
+  // What the link shows (DP-02): notes and URLs are published too.
+  const previewSummaryEl = h('p', { class: 'te-preview-summary', id: 'share-preview-summary' });
+  const previewList = h('ul', { class: 'te-published-list', id: 'share-preview-list' });
+  const previewBox = h('details', { class: 'te-published', id: 'share-preview' },
+    h('summary', { text: 'What the link shows' }),
+    h('p', { class: 'form-hint', text: 'Notes and links are published as typed. Check them for booking references, phone numbers or details of other people before you share.' }),
+    previewSummaryEl,
+    previewList);
+
+  // Revoke the link: pausing keeps the same link, revoking replaces it for good.
+  const revokeStatus = h('p', { class: 'form-hint', id: 'revoke-status', attrs: { role: 'status' } });
+  const revokeBtn = h('button', { type: 'button', class: 'btn btn-danger', id: 'revoke-link', text: 'Revoke link…' });
+  const confirmText = h('p', { id: 'revoke-confirm-text', text: 'Revoke this link? Anyone who has it will get “not found” right away, and sharing again creates a different link. The trip itself is not deleted.' });
+  const confirmBtn = h('button', { type: 'button', class: 'btn btn-danger btn-danger--filled', id: 'revoke-confirm', text: 'Yes, revoke the link' });
+  const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary', id: 'revoke-cancel', text: 'Cancel' });
+  const confirmBox = h('div', { class: 'te-revoke-confirm', id: 'revoke-confirm-box', hidden: true, attrs: { role: 'group', 'aria-labelledby': 'revoke-confirm-text' } },
+    confirmText, h('div', { class: 'te-actions' }, cancelBtn, confirmBtn));
+
   const viewLink = h('a', { class: 'btn btn-primary', id: 'view-trip', text: 'View trip' });
   viewLink.setAttribute('href', ctx.tripPageUrl(store.trip.id));
   const trips = h('a', { class: 'btn btn-secondary', href: 'dashboard.html', text: 'Back to my trips' });
@@ -59,6 +78,50 @@ export function mountShareView(ctx: ViewCtx): MountedView {
   });
   linkInput.addEventListener('focus', () => linkInput.select());
 
+  revokeBtn.addEventListener('click', () => {
+    confirmBox.hidden = false;
+    revokeBtn.hidden = true;
+    cancelBtn.focus(); // the safe choice first
+  });
+  cancelBtn.addEventListener('click', () => {
+    confirmBox.hidden = true;
+    revokeBtn.hidden = false;
+    revokeBtn.focus();
+  });
+  confirmBtn.addEventListener('click', async () => {
+    confirmBtn.disabled = true;
+    cancelBtn.disabled = true;
+    revokeStatus.textContent = 'Revoking the link…';
+    try {
+      await store.revokeShare();
+      copyStatus.textContent = '';
+      revokeStatus.textContent = 'Link revoked. The old link no longer works. Turn sharing on to get a new one.';
+      announce('Link revoked');
+    } catch {
+      revokeStatus.textContent = 'Could not revoke the link. Check your connection, sign in again if asked, then try again.';
+    } finally {
+      confirmBtn.disabled = false;
+      cancelBtn.disabled = false;
+      confirmBox.hidden = true;
+      revokeBtn.hidden = false;
+      revokeBtn.focus();
+      render();
+    }
+  });
+
+  function renderPreview(): void {
+    const p = publishedPreview(store.trip);
+    previewSummaryEl.textContent = previewSummary(p);
+    previewList.replaceChildren();
+    for (const item of [...p.notes, ...p.links]) {
+      previewList.append(h('li', {},
+        h('strong', { text: item.kind === 'note' ? 'Note · ' : 'Link · ' }),
+        h('span', { class: 'te-published-where', text: `${item.where}: ` }),
+        h('span', { class: 'te-published-text', text: item.text })));
+    }
+    if (previewList.childElementCount === 0) previewList.append(h('li', { text: 'No notes or links.' }));
+  }
+
   function render(): void {
     const t = store.trip;
     const s = tripSummary(t);
@@ -76,6 +139,7 @@ export function mountShareView(ctx: ViewCtx): MountedView {
       checklist.append(li);
     }
 
+    renderPreview();
     publicInput.checked = t.is_public;
     const slug = t.public_slug;
     publicHint.textContent = t.is_public
@@ -105,6 +169,7 @@ export function mountShareView(ctx: ViewCtx): MountedView {
           publicHint),
         linkRow,
         copyStatus,
+        previewBox,
         stopBtn,
         stopHint,
       ]
@@ -112,6 +177,17 @@ export function mountShareView(ctx: ViewCtx): MountedView {
         h('h3', { class: 'te-h3', text: 'Visibility' }),
         h('p', { class: 'te-readonly-note', id: 'share-owner-only', attrs: { role: 'note' }, text: OWNER_ONLY_SHARING }),
       ];
+
+  // Revoking replaces the link for good, so it is a sharing action like the checkbox: owner only.
+  const revoke = canShare
+    ? [
+        h('h3', { class: 'te-h3', text: 'Revoke the link' }),
+        h('p', { class: 'form-hint', text: 'Revoking makes the trip private and replaces the address in one step. Use it if the link reached someone it should not have; sharing again creates a different link.' }),
+        revokeBtn,
+        confirmBox,
+        revokeStatus,
+      ]
+    : [];
 
   const panel = ctx.access.can('manage_collaborators') && ctx.collaborators && !ctx.isNew
     ? mountCollaboratorsPanel(ctx.collaborators, store.trip.id)
@@ -123,6 +199,7 @@ export function mountShareView(ctx: ViewCtx): MountedView {
     h('h3', { class: 'te-h3', text: 'Before you share' }),
     checklist,
     ...visibility,
+    ...revoke,
     panel?.el ?? null,
     h('div', { class: 'te-actions te-actions--split' }, trips, viewLink),
   );

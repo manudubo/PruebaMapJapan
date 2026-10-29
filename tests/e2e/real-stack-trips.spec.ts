@@ -108,7 +108,7 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
   // ------------------------------------------------------------------------
   // 2. Public link
   // ------------------------------------------------------------------------
-  test('2. public link: shared in the editor, an anonymous browser reads it with no credentials; unshared it is gone; shared again a NEW link works and the revoked one stays dead (F8, ID-D06); deleted it is gone for good', async ({ page, browser, request, kcAdmin }) => {
+  test('2. public link: shared in the editor, an anonymous browser reads it with no credentials; unshared it is gone; shared again a NEW link works and the revoked one stays dead (F8, ID-D06); Revoke link rotates the slug and the old link stays dead; deleted it is gone for good', async ({ page, browser, request, kcAdmin }) => {
     const email = uniqueEmail('rs-share');
     const { cdp } = await virtualAuthenticator(page);
     const bearer = trackBearer(page);
@@ -171,10 +171,30 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
       expect((await request.get(`${API_URL}/api/public/trips/${slug}`)).status(), 'the revoked link stays dead').toBe(404);
       expect((await request.get(`${API_URL}/api/public/trips/${newSlug}`)).status()).toBe(200);
 
+      // F8: Revoke link makes the trip private AND replaces the slug; the old address stays a 404 even after sharing again.
+      await page.goto(`trip-edit.html?tripId=${tripId}#share`);
+      const revoked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/api/trips/${tripId}/share/revoke`));
+      await page.locator('#revoke-link').click();
+      await page.locator('#revoke-confirm').click();
+      expect((await revoked).status()).toBe(200);
+      await expect(page.locator('#revoke-status')).toContainText('Link revoked');
+      await expect(page.locator('#trip-public')).not.toBeChecked();
+      const afterRevoke = await row();
+      expect(afterRevoke.is_public).toBe(false);
+      expect(afterRevoke.public_slug, 'the slug was rotated').not.toBe(newSlug);
+      expect((await request.get(`${API_URL}/api/public/trips/${newSlug}`)).status()).toBe(404);
+      const reshared = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/api/trips/${tripId}`));
+      await page.locator('#trip-public').check();
+      expect((await reshared).status()).toBe(200);
+      const finalSlug = (await row()).public_slug!;
+      expect((await request.get(`${API_URL}/api/public/trips/${slug}`)).status(), 'the first link stays dead').toBe(404);
+      expect((await request.get(`${API_URL}/api/public/trips/${newSlug}`)).status(), 'the revoked link stays dead').toBe(404);
+      expect((await request.get(`${API_URL}/api/public/trips/${finalSlug}`)).status()).toBe(200);
+
       // Deleted: gone for good, for the owner and the visitor.
       const del = await request.delete(`${API_URL}/api/trips/${tripId}`, { headers: auth(await bearerOf(bearer)) });
       expect(del.status()).toBe(200);
-      expect((await request.get(`${API_URL}/api/public/trips/${newSlug}`)).status()).toBe(404);
+      expect((await request.get(`${API_URL}/api/public/trips/${finalSlug}`)).status()).toBe(404);
       expect((await request.get(`${API_URL}/api/trips/${tripId}`, { headers: auth(await bearerOf(bearer)) })).status()).toBe(404);
     } finally {
       await visitor.close();

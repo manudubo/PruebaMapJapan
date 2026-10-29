@@ -18,6 +18,7 @@ import { maskEmail } from '../auth/mask-email';
 import { notifyPasswordChanged } from '../auth/security-notice';
 import { PasswordChangeConfirmSchema } from '../validation/schemas';
 import { log } from '../observability/logger';
+import { recordEvent } from '../observability/app-events';
 import type { ApiResponse, ContextVariables, Env } from '../types';
 
 /**
@@ -120,6 +121,7 @@ passwordChange.post(
     const db = c.get('db');
     const check = await checkOtp(db, c.env, userId, 'password_change', code);
     if (check.status !== 'ok') {
+      if (check.status === 'invalid' || check.status === 'max_attempts') recordEvent(c, 'otp_failed', { sub });
       rejected(check.status === 'invalid' ? 'invalid_code' : check.status === 'not_found' ? 'otp_not_found' : 'max_attempts');
       const error = check.status === 'not_found' ? 'otp_not_found' : check.status === 'max_attempts' ? 'max_attempts' : 'invalid_code';
       const body: ApiResponse<never> = { success: false, error };

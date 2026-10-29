@@ -302,6 +302,17 @@ out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@g
 expect_eq "keycloak-apply.sh: MASTER_PASSKEYS_ENABLED=yes refused" 1 "$rc"
 expect_has "  and says why" "MASTER_PASSKEYS_ENABLED must be true or false" "$out"
 
+expect_eq "tfvars: Keycloak's delete_credential action stays available by default" true \
+  "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["delete_credential_action_enabled"]).lower())' "$tfvars")"
+apply_stubbed DELETE_CREDENTIAL_ACTION_ENABLED=false
+expect_eq "DELETE_CREDENTIAL_ACTION_ENABLED=false plans" 0 "$rc"
+expect_eq "tfvars: switching delete_credential off reaches Terraform" False \
+  "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["delete_credential_action_enabled"])' "$tfvars")"
+out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com DELETE_CREDENTIAL_ACTION_ENABLED=maybe \
+  "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
+expect_eq "keycloak-apply.sh: DELETE_CREDENTIAL_ACTION_ENABLED=maybe refused" 1 "$rc"
+expect_has "  and says why" "DELETE_CREDENTIAL_ACTION_ENABLED must be true or false" "$out"
+
 apply_stubbed REVOKE_REFRESH_TOKEN=false
 expect_eq "REVOKE_REFRESH_TOKEN=false plans" 0 "$rc"
 expect_eq "tfvars: rotation can be switched off, reuse not set" "False 0" \
@@ -951,6 +962,32 @@ expect_eq "FRONTEND_MODE defaults to pages: nothing about the frontend changes" 
   "pages|$PAGES|/PruebaMapJapan|||$PAGES||local-proxy" "$(fe)"
 expect_eq "selfhost: the server is primary at /, the old Pages site stays registered and CORS-allowed" \
   "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe FRONTEND_MODE=selfhost)"
+fe_child() { # same as fe, but the config is loaded twice: once here, once in a child that inherits the exports
+  (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    load_config >/dev/null
+    bash -c '. "$1"; load_config >/dev/null
+      printf "%s|%s|%s|%s|%s|%s|%s|%s\n" "$FRONTEND_MODE" "$FRONTEND_ORIGIN" "$FRONTEND_BASE_PATH" "$FRONTEND_EXTRA_URLS" \
+        "$FRONTEND_PAGES_URL" "$ALLOWED_ORIGINS" "${APP_BASE_PATH:-}" "$COMPOSE_PROFILES"' _ "$SCRIPTS/lib/common.sh"
+  ) 2>&1
+}
+expect_eq "a child script that inherits the derived values still keeps the old Pages site (update.sh -> keycloak-apply.sh)" \
+  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe_child FRONTEND_MODE=selfhost)"
+fe_twice() { # same as fe, but load_config runs twice in the same shell
+  (
+    for kv in "$@"; do export "${kv?}"; done
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    load_config >/dev/null
+    load_config >/dev/null
+    printf '%s|%s|%s|%s|%s|%s|%s|%s\n' "$FRONTEND_MODE" "$FRONTEND_ORIGIN" "$FRONTEND_BASE_PATH" "$FRONTEND_EXTRA_URLS" \
+      "$FRONTEND_PAGES_URL" "$ALLOWED_ORIGINS" "${APP_BASE_PATH:-}" "$COMPOSE_PROFILES"
+  ) 2>&1
+}
+expect_eq "the same twice in one shell is idempotent" \
+  "selfhost|$SELF||$PAGES/PruebaMapJapan/|$PAGES/PruebaMapJapan/|$SELF,$PAGES|/|local-proxy" "$(fe_twice FRONTEND_MODE=selfhost)"
 expect_eq "selfhost + FRONTEND_PAGES_ALSO=false: only the server" \
   "selfhost|$SELF||||$SELF|/|local-proxy" "$(fe FRONTEND_MODE=selfhost FRONTEND_PAGES_ALSO=false)"
 expect_eq "selfhost with FRONTEND_ORIGIN already the server: no duplicate extra" \
@@ -1111,6 +1148,22 @@ if [ -n "${caddy_bin:-}" ]; then
   expect_eq "frontend-static.test.sh (real Caddy) passes" 0 "$rc"
   expect_has "  and ran its checks" " passed, 0 failed" "$out"
 fi
+
+# OBS-01: the access log carries no query string and truncated client addresses (real Caddy).
+if [ -n "${caddy_bin:-}" ]; then
+  out="$(CADDY_BIN="$caddy_bin" bash "$HERE/caddy-access-log.test.sh" 2>&1)"; rc=$?
+  expect_eq "caddy-access-log.test.sh (real Caddy) passes" 0 "$rc"
+  expect_has "  and ran its checks" " passed, 0 failed" "$out"
+fi
+# Without Caddy the rules are still pinned in the source, and the retention stays declared.
+expect_has "access_log drops the query string" 'request>uri regexp \?.* ""' "$snip"
+expect_has "access_log truncates client addresses" "ipv4 24" "$snip"
+expect_has "access_log drops Referer and X-Forwarded-For" "request>headers>Referer delete" "$snip"
+case "$snip" in *"output file"*) t_fail "access_log stays on stdout (retention is Docker's json-file)" ;; *) t_ok "access_log stays on stdout (retention is Docker's json-file)" ;; esac
+case "$(sed -n '/^x-proxy:/,/^services:/p' "$HERE/../docker-compose.prod.yml")" in
+  *"<<: *hardening"*) t_ok "the proxy service inherits the json-file log rotation (x-hardening -> x-logging)" ;;
+  *) t_fail "the proxy service inherits the json-file log rotation (x-hardening -> x-logging)" ;;
+esac
 
 # --- OWNER-ADMIN-02: KC_ADMIN_VIA_TAILSCALE / KC_ADMIN_TAILSCALE_LOGIN ---------------------------------
 kcadm_vars() { # KEY=VAL... -> "<gate state>|<login>|<KC_HOSTNAME_ADMIN_URL>" or the error text
@@ -1381,6 +1434,18 @@ expect_eq "smoke ON --public-only: no header = 404 and forged header = 404 passe
 expect_has "  says both were tried" "404 on the public URL without the header AND with a forged Tailscale-User-Login" "$out"
 expect_has "  the forged header is the owner's login" "Tailscale-User-Login: owner@example.test" "$(cat "$SM/curl.log")"
 expect_has "  the fixed WARN with the exact command is printed here too" "[WARN] MANDATORY until you have run it: the forged-header test from OUTSIDE the tailnet (phone on mobile data, Tailscale off): KC_ADMIN_VIA_TAILSCALE=true KC_ADMIN_TAILSCALE_LOGIN=owner@example.test PUBLIC_HOST=smoke.example.test ./scripts/smoke.sh --public-only" "$out"
+pub kc_gated -- "${ON_VARS[@]}" FORGED_HEADER_TEST_DONE=2026-10-20
+expect_eq "smoke ON --public-only with FORGED_HEADER_TEST_DONE: passes" 0 "$rc"
+expect_has "  the WARN becomes an OK line with the date" "[ OK ] forged-header test from OUTSIDE the tailnet: recorded as verified on 2026-10-20" "$out"
+expect_has "  and says the run itself does not prove the public side" "this run does not prove the public side" "$out"
+case "$out" in *"MANDATORY until"*) t_fail "  no MANDATORY WARN when the date is recorded" ;; *) t_ok "  no MANDATORY WARN when the date is recorded" ;; esac
+pub kc_gated -- "${ON_VARS[@]}" FORGED_HEADER_TEST_DONE=2026-02-30
+expect_eq "smoke: an impossible date is an error" 1 "$rc"
+expect_has "  names the variable" "FORGED_HEADER_TEST_DONE='2026-02-30' is not a real date" "$out"
+pub kc_gated -- "${ON_VARS[@]}" FORGED_HEADER_TEST_DONE=yesterday
+expect_eq "smoke: a non-date is an error" 1 "$rc"
+pub kc_gated -- "${ON_VARS[@]}" FORGED_HEADER_TEST_DONE=2028-02-29
+expect_has "  a leap day is accepted" "recorded as verified on 2028-02-29" "$out"
 pub admin_open -- "${ON_VARS[@]}"
 expect_eq "smoke ON --public-only: console open without a header fails" 1 "$rc"
 expect_has "  names it" "/auth/admin/ without header=200" "$out"
@@ -1725,6 +1790,37 @@ for f in smoke.sh lib/common.sh lib/checks.sh; do
   bash4="$(grep -nE 'mapfile|readarray|declare -A|local -A|\$\{[A-Za-z_]+(,,|\^\^)\}' "$SCRIPTS/$f" || true)"
   expect_eq "$f uses no bash 4+ feature (macOS has bash 3.2)" "" "$bash4"
 done
+
+# --- OBS-02: logs-report.sh summarises the backend JSON logs from a file or stdin, without PII ----------
+if command -v jq >/dev/null 2>&1; then
+  LOGFIX="$HERE/fixtures/backend-logs.txt"
+  out="$("$SCRIPTS/logs-report.sh" "$LOGFIX" 2>&1)"; rc=$?
+  expect_eq "logs-report: a fixture file gives a report (exit 0)" 0 "$rc"
+  expect_has "  counts the JSON lines and ignores the rest" "JSON lines read: 11, http.request lines: 6" "$out"
+  expect_has "  5xx by route and status" "1	POST /api/trips 500" "$out"
+  expect_has "  the other 5xx too" "1	POST /api/trips 503" "$out"
+  expect_has "  429 by route" "1	POST /api/email-verify/verify" "$out"
+  expect_has "  401 by route" "1	GET /api/users/me 401" "$out"
+  expect_has "  jwt rejections grouped by reason" "2	token expired" "$out"
+  expect_has "  rate limit by policy and bucket kind" "1	otp-verify / ip" "$out"
+  expect_has "  store errors counted" "ratelimit.store_error lines: 1" "$out"
+  expect_has "  slowest route first by p95 (n, p50, p95, max)" "2	12	480	480	GET /api/trips/:id" "$out"
+  expect_not_has "  never prints an e-mail address" "leaky.person@example.test" "$out"
+  expect_not_has "  never prints a token" "eyJhbGci" "$out"
+  expect_not_has "  never prints a request id" "11111111-aaaa" "$out"
+  expect_has "  the scrubbed reason is still counted" "bad audience for [email] [jwt]" "$out"
+  out2="$("$SCRIPTS/logs-report.sh" - < "$LOGFIX" 2>&1)"
+  expect_eq "logs-report: stdin gives the same report as the file" "$out" "$out2"
+  expect_has "logs-report: a missing file is an error" "cannot read" "$("$SCRIPTS/logs-report.sh" "$WORK/nope.log" 2>&1)"
+  expect_has "logs-report: an unknown option is an error" "unknown option" "$("$SCRIPTS/logs-report.sh" --nope 2>&1)"
+  expect_has "logs-report: a bad --since is refused" "is not a duration" "$("$SCRIPTS/logs-report.sh" --since 'x;y' 2>&1)"
+  expect_has "logs-report --help documents the file argument" "backend.log" "$("$SCRIPTS/logs-report.sh" --help 2>&1)"
+  : > "$WORK/empty.log"
+  expect_has "logs-report: an empty log says none, not an error" "  none" "$("$SCRIPTS/logs-report.sh" "$WORK/empty.log" 2>&1)"
+else
+  printf 'skip logs-report tests (no jq)\n'
+fi
+expect_has "status.sh mentions logs-report.sh" "./scripts/logs-report.sh" "$(cat "$SCRIPTS/status.sh")"
 
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

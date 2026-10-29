@@ -9,11 +9,6 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Non-blocking web font (A11Y-05): was a render-blocking CSS @import -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" media="print" data-async-css>
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"></noscript>
 
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -32,10 +27,6 @@
       } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
         document.documentElement.setAttribute('data-theme', 'dark');
       }
-      Array.prototype.forEach.call(document.querySelectorAll('link[data-async-css]'), function(l) {
-        var on = function() { l.media = 'all'; };
-        if (l.sheet) on(); else l.addEventListener('load', on);
-      });
     })();
   </script>
 </head>
@@ -53,5 +44,6 @@
   </div>
 
   <script type="module" src="/src/pages/recover.ts"></script>
+  <footer class="site-footer"><a href="privacy.html">Privacy</a></footer>
 </body>
 </html>

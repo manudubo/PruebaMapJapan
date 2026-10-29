@@ -4,6 +4,7 @@ import { clearUserStorage } from './clientState';
 import { clearTripCache } from '@/modules/tripCache';
 import { clearAiKey } from '@/modules/ai/keyStore';
 import { resolveConfigUrl } from '@/config/configUrl';
+import { __resetSessionTimingForTests, endSessionCheck, startSessionCheck } from './sessionTiming';
 
 // ---------------------------------------------------------------------------
 // Configuration — injected via Vite env vars at build time
@@ -80,6 +81,10 @@ let onlineRetryArmed = false;
 
 function setStatus(next: AuthStatus, reason: AuthUnavailableReason | null = null): void {
   if (status === next && unavailableReason === reason) return;
+  // The "checking session" state ends here (SESSION-MEASURE-01): time it, whatever the answer.
+  if (status === 'pending' && next !== 'pending') {
+    endSessionCheck(next === 'unavailable' ? (reason ?? 'error') : next);
+  }
   status = next;
   unavailableReason = reason;
   if (next === 'authenticated') setSessionHint(true);
@@ -659,6 +664,7 @@ function startAttempt(): Promise<boolean> {
       if (!authenticated && !callback && canRecoverSession(logoutPending) && startRecovery(kc)) {
         // Status stays 'pending' (like the Sign up probe): the page is already on its way to
         // Keycloak, so it never flashes the signed-out state.
+        endSessionCheck('recovery-redirect');
         return false;
       }
       // keycloak-js settles a prompt=none login_required as "not authenticated", not as an error.
@@ -733,6 +739,7 @@ function armOnlineRetry(): void {
 }
 
 function begin(): Promise<boolean> {
+  startSessionCheck();
   armSessionWatchers();
   setStatus('pending');
   if (isOffline()) {
@@ -787,6 +794,7 @@ export function __resetAuthForTests(): void {
   bounded = null;
   onlineRetryArmed = false;
   lastCallbackError = null;
+  __resetSessionTimingForTests();
 }
 
 // ---------------------------------------------------------------------------

@@ -163,6 +163,7 @@ const ROWS: Row[] = [
   { method: 'GET', template: T, needs: 'read', ok: 200 },
   { method: 'PATCH', template: T, needs: 'edit_trip', label: 'name', ok: 200, body: () => ({ name: 'Renamed' }) },
   { method: 'PATCH', template: T, needs: 'share', label: 'visibility', ok: 200, body: () => ({ is_public: true }) },
+  { method: 'POST', template: `${T}/share/revoke`, needs: 'share', ok: 200 },
   { method: 'DELETE', template: T, needs: 'delete_trip', ok: 200 },
   // Destinations
   { method: 'GET', template: `${T}/destinations`, needs: 'read', ok: 200 },

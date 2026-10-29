@@ -42,7 +42,7 @@ import {
 
 export type EditorApi = Pick<
   typeof Client,
-  | 'updateTrip'
+  | 'updateTrip' | 'revokeTripShare'
   | 'createDestination' | 'updateDestination' | 'deleteDestination'
   | 'createDay' | 'updateDay' | 'deleteDay'
   | 'upsertHotel' | 'deleteHotel'
@@ -240,6 +240,20 @@ export class EditorStore {
         },
       });
     }, immediate);
+  }
+
+  /**
+   * Revoke the share link (F8): wait for the edits already queued, then ask the server to make the
+   * trip private with a new slug. Not queued: the person is waiting for the answer and a failure must
+   * be shown, not retried in the background. Rejects with the API error.
+   */
+  async revokeShare(): Promise<void> {
+    this.flush();
+    await this.queue.idle();
+    const updated = await this.api.revokeTripShare(this.tripId());
+    this.trip.is_public = updated.is_public;
+    this.trip.public_slug = updated.public_slug;
+    this.emit('trip');
   }
 
   // ---- destinations -------------------------------------------------------------

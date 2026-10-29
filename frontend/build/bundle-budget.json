@@ -1,0 +1,15 @@
+{
+  "note": "Gzip bytes (level 9) of frontend/dist built with CSP_ALLOW_MISSING_ORIGINS=true, measured 2026-10-24 on main f392658, plus about 8% headroom. Measured: total JS 185303, total CSS 21450, largest chunk (leaflet) 43134, up-front JS per page 46935 (recover) to 124474 (trip), up-front CSS 8033 to 18669. Raising a number is a decision: say why in the commit.",
+  "totalJs": 200000,
+  "totalCss": 23500,
+  "largestJs": 47000,
+  "pageJs": 135000,
+  "pageCss": 20000,
+  "pageOverrides": {
+    "index.html": { "js": 53500, "css": 8800 },
+    "tokyo.html": { "js": 52500, "css": 8800 },
+    "dashboard.html": { "js": 62500, "css": 11800 },
+    "profile.html": { "js": 55500, "css": 8800 },
+    "recover.html": { "js": 51000, "css": 8800 }
+  }
+}

@@ -15,7 +15,7 @@ import {
 } from '../build/cspPlugin';
 
 const STATIC_CONNECT =
-  'https://api.allorigins.win https://corsproxy.io https://api.open-meteo.com https://fonts.googleapis.com';
+  'https://api.allorigins.win https://corsproxy.io https://api.open-meteo.com';
 /** Demo-only builds (no API) still geocode straight from the browser. */
 const STATIC_CONNECT_DEMO = `${STATIC_CONNECT} https://nominatim.openstreetmap.org`;
 
@@ -63,10 +63,10 @@ describe('buildCsp', () => {
       [
         "default-src 'none'",
         "script-src 'self'",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: https://tile.openstreetmap.org https://upload.wikimedia.org https://commons.wikimedia.org",
         `connect-src 'self' https://api.example.com https://auth.example.com ${STATIC_CONNECT}`,
-        "font-src 'self' https://fonts.gstatic.com",
+        "font-src 'self'",
         "frame-src 'self' https://auth.example.com",
         "manifest-src 'self'",
         "worker-src 'self'",

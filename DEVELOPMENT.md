@@ -383,6 +383,6 @@ Base URL (local): `http://localhost:8787`
 | PATCH | `/api/trips/:id/transits/:tId` | Yes | Update a leg (a single changed time is checked against the stored other) |
 | DELETE | `/api/trips/:id/transits/:tId` | Yes | Delete a leg (also deleted with its trip or either stop) |
 
-Transit legs (TRANSIT-01, migration 0015): `GET /api/trips/:id` returns them as `transits`. The public share payload (`GET /api/public/trips/:slug`) includes them as it does the hotels, because the route is part of the itinerary the owner chose to share, but projects out `reference_code`: whoever holds a booking reference can manage the booking.
+Transit legs (TRANSIT-01, migration 0017): `GET /api/trips/:id` returns them as `transits`. The public share payload (`GET /api/public/trips/:slug`) includes them as it does the hotels, because the route is part of the itinerary the owner chose to share, but projects out `reference_code`: whoever holds a booking reference can manage the booking.
 
 **Auth header**: `Authorization: Bearer <keycloak-access-token>`

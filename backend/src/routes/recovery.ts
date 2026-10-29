@@ -11,6 +11,7 @@ import { passwordProblem } from '../auth/password-policy';
 import { KeycloakAdminError, recoveryClientConfig, resetKeycloakPassword } from '../auth/keycloak-admin';
 import { RecoveryConfirmSchema, RecoveryRequestSchema } from '../validation/schemas';
 import { log } from '../observability/logger';
+import { recordEvent } from '../observability/app-events';
 import type { ApiResponse, ContextVariables, Env } from '../types';
 
 /**
@@ -163,13 +164,17 @@ recovery.post(
       await getLatestUnexpiredOtp(db, 0, 'recovery');
       await consumeOtpAttempt(db, 0);
       await timingSafeCompare(code, DECOY_HASH, c.env.OTP_SECRET);
+      recordEvent(c, 'otp_failed'); // no actor: the caller is unauthenticated and the address is never hashed
       return invalidCode(c);
     }
 
     // 3. The code: atomic attempt cap, single use, constant-time compare.
     //    Every failure is the same answer (see the header comment).
     const check = await checkOtp(db, c.env, user.id, 'recovery', code);
-    if (check.status !== 'ok') return invalidCode(c);
+    if (check.status !== 'ok') {
+      if (check.status === 'invalid' || check.status === 'max_attempts') recordEvent(c, 'otp_failed');
+      return invalidCode(c);
+    }
 
     // 4. This request now owns the code: set the password. Of N parallel
     //    confirms with the right code exactly one reaches this line.

@@ -82,7 +82,7 @@ Requirements that must survive:
 
 ## 8. Migration sketch (numbers are provisional)
 
-Migration numbers 0015 and 0016 are already reserved in the roadmap (APPEV-01 and BUDGET-01), so collaboration takes the next free number at the time; the one below is a placeholder.
+Migration numbers 0015 to 0018 are taken (app_events, client_errors, transits, trip_budget), so collaboration is 0019 (`0019_trip_collaborators.sql`).
 
 ```sql
 -- 00NN_trip_members.sql

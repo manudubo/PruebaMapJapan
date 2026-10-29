@@ -176,6 +176,8 @@ test.describe('script-src: no unsafe-inline, every inline script covered, inject
   for (const name of ALL_PAGES) {
     test(`${name}.html: built page is covered by its own policy and loads without violations`, async ({ page }) => {
       const probe = await armPage(page, AUTH_PAGES.includes(name) ? 'in' : 'out');
+      // The inline bootstrap applies the system theme before first paint; asking for dark makes its effect visible.
+      await page.emulateMedia({ colorScheme: 'dark' });
       const response = await page.goto(url(name));
       const html = await response!.text();
 
@@ -197,8 +199,8 @@ test.describe('script-src: no unsafe-inline, every inline script covered, inject
       expect(html.replace(/<script\b[\s\S]*?<\/script>/gi, '')).not.toMatch(/<[a-z][^>]*\son[a-z]+\s*=/i);
 
       await page.waitForLoadState('networkidle');
-      // The hashed bootstrap really ran under enforcement: it activates the async web-font stylesheet.
-      await expect(page.locator('link[data-async-css]')).toHaveAttribute('media', 'all');
+      // The hashed bootstrap really ran under enforcement: it set the theme from the system preference.
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       expect(await probe.violations()).toEqual([]);
     });
   }

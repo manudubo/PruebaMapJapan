@@ -271,6 +271,41 @@ export async function updateTrip(
   return updated;
 }
 
+/** Current is_public of a trip the user owns; undefined when it is missing or not theirs. */
+export async function getTripIsPublic(db: Db, tripId: number, userId: number): Promise<boolean | undefined> {
+  const [row] = await db
+    .select({ is_public: trips.is_public })
+    .from(trips)
+    .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)))
+    .limit(1);
+  return row?.is_public;
+}
+
+/**
+ * Revoke the share link of a trip (F8): make it private AND replace its `public_slug` in one
+ * statement. Turning `is_public` off alone only pauses the link: the same slug works again the
+ * moment the trip is re-shared, so anyone who kept the old link would see it again. After this call
+ * the old slug matches no row, so the public route answers it exactly like an unknown slug (404);
+ * sharing again publishes the new slug.
+ *
+ * Returns the updated row, or undefined when the trip does not exist or is not owned by `userId`.
+ */
+export async function revokeTripShare(
+  db: Db,
+  tripId: number,
+  userId: number,
+): Promise<Trip | undefined> {
+  const [updated] = await withConcurrencyRetry('revokeTripShare', () =>
+    db
+      .update(trips)
+      .set({ is_public: false, public_slug: crypto.randomUUID(), updated_at: new Date() })
+      .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)))
+      .returning(),
+  );
+
+  return updated;
+}
+
 /**
  * Delete a trip (cascades to destinations → days → activities).
  * Ownership is verified via `userId`.

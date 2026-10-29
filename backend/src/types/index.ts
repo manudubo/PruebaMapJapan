@@ -99,6 +99,11 @@ export interface Env {
   RECOVERY_ALERT_THRESHOLD?: string;
   /** Window of that detection in minutes (default 60). */
   RECOVERY_ALERT_WINDOW_MIN?: string;
+  /**
+   * HMAC key (at least 32 chars) that pseudonymises the actor of product events (app_events, APPEV-01).
+   * Unset or too short: events are still counted, with no actor. Never logged or returned.
+   */
+  EVENTS_HMAC_SECRET?: string;
   /** Contact (email or URL) for the Nominatim User-Agent; required outside development (SEC-18). */
   NOMINATIM_CONTACT?: string;
   /** Product token(s) for the Nominatim User-Agent (default TravelMap-PruebaMapJapan/1.0). */

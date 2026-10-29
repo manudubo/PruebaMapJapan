@@ -3,7 +3,7 @@
 -- never carries an amount. Rates are scaled by 1e8: 0.0061 base units per 1 JPY is 610000.
 -- The base currency lives in its own table (not on trips) so no existing trip query or the public share
 -- payload can ever return it. Forward-only and idempotent, like 0014.
--- Number 0016: 0015 and 0017 belong to other changes.
+-- Number 0018: 0017 and 0019 belong to other changes.
 CREATE TABLE IF NOT EXISTS trip_budgets (
   trip_id       integer PRIMARY KEY REFERENCES trips(id) ON DELETE CASCADE,
   base_currency char(3) NOT NULL CHECK (base_currency ~ '^[A-Z]{3}$'),

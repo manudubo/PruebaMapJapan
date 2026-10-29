@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { log } from '../observability/logger';
 import { clientIp, ipKey } from './client-ip';
+import { recordEvent } from '../observability/app-events';
 
 /**
  * Abuse rate limiting.
@@ -193,6 +194,8 @@ export function rateLimit(...policies: RateLimitPolicy[]): MiddlewareHandler {
         bucket: blocked.key.split('|')[1]?.split(':')[0],
         retry_after_s: retryAfter,
       });
+      // Same once-per-window moment as the log line, and no actor: a flood is not a person.
+      recordEvent(c, 'ratelimit');
     }
     return rateLimitedResponse(c, retryAfter);
   };
@@ -251,6 +254,10 @@ export const POLICIES = {
   placeLookupPerIp: { name: 'place-lookup-ip', limit: 30, windowMs: MIN, key: byIp },
   placeLookupPerUser: { name: 'place-lookup-user', limit: 20, windowMs: MIN, key: byUser },
   // Google News RSS searches for the trip city view (news and events): third-party like the lookups above.
+  // Browser error reports (unauthenticated, so the whole table is bounded by these two): a page that fails
+  // in a loop sends a handful, an attacker hits the per-IP cap first and the global ceiling second.
+  clientErrorsPerIp: { name: 'client-errors-ip', limit: 10, windowMs: 15 * MIN, key: byIp },
+  clientErrorsGlobal: { name: 'client-errors-global', limit: 120, windowMs: HOUR, key: globalBucket },
   cityFeedPerIp: { name: 'city-feed-ip', limit: 30, windowMs: MIN, key: byIp },
   cityFeedPerUser: { name: 'city-feed-user', limit: 20, windowMs: MIN, key: byUser },
 } satisfies Record<string, RateLimitPolicy>;

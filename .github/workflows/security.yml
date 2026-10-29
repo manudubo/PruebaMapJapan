@@ -68,21 +68,45 @@ jobs:
           node-version: '22'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
+      - run: npm ci
+        working-directory: tests
       - run: npm i --no-save axe-core@4.12.1
       - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
+        working-directory: tests
       - run: npm run build --workspace=frontend
         env:
-          VITE_API_URL: http://localhost:8787
+          # Ends in /api like the e2e job's build: the mocked specs below match **/api/**.
+          VITE_API_URL: http://localhost:8787/api
           VITE_KEYCLOAK_URL: http://localhost:8080
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+      # PERF-01: gzip size of the built dist against frontend/build/bundle-budget.json (ceilings about 8% above the
+      # sizes measured on 2026-10-24). BUNDLE_BUDGET_REQUIRE=1 makes a missing build a failure, not a skip.
+      - name: Bundle budget
+        run: npx vitest run tests/bundle-budget.test.ts
+        working-directory: frontend
+        env:
+          BUNDLE_BUDGET_REQUIRE: '1'
       - name: Serve production build
         run: |
           npm run preview --workspace=frontend -- --port 4173 &
           npx --yes wait-on@8.0.5 http://localhost:4173/PruebaMapJapan/index.html
       - name: axe-core scan (fails on serious/critical, light + dark)
         run: node scripts/a11y-axe.mjs
-      # Lighthouse: accessibility must stay >= 0.95; performance is reported, not gated (A11Y-05)
+      # A11Y-02: what the signed-out scan cannot reach, with sign-in and API mocked like the e2e job (no
+      # Keycloak, no backend): verify-email and onboarding dialogs, recover (3 steps), the trip editor
+      # (new form, plan, map) and the Keycloak login theme's screens rendered from captured HTML.
+      # Without AXE_CORE_PATH these specs are marked fixme (silently skipped), so it is always set here.
+      - name: axe-core on dialogs, editor, recover and the Keycloak theme (light + dark, 375 and 1280 px)
+        run: npx playwright test e2e/registration-ui-a11y.spec.ts e2e/editor-a11y.spec.ts e2e/idp-theme-render.spec.ts --project=chromium
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          AXE_CORE_PATH: ${{ github.workspace }}/node_modules/axe-core/axe.min.js
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+      # Lighthouse: accessibility must stay >= 0.95 (A11Y-05). Performance (PERF-01) fails only below 0.6, a floor
+      # about 25 points under the worst local run (index 0.93 to 1.0, tokyo 0.83 to 0.87, 2026-10-24): a shared
+      # CI host is noisy, so this catches a collapse, not a drift. The real trend is the summary table below.
       - name: Lighthouse
         run: |
           # Self-hosted runners have no system Chrome (GitHub-hosted ones do): use the Playwright Chromium
@@ -97,4 +121,8 @@ jobs:
             --collect.url=http://localhost:4173/PruebaMapJapan/tokyo.html \
             --collect.numberOfRuns=1 \
             --assert.assertions.categories:accessibility="error;minScore=0.95" \
+            --assert.assertions.categories:performance="error;minScore=0.6" \
             --upload.target=temporary-public-storage
+      - name: Lighthouse summary
+        if: always()
+        run: node scripts/ci/lhci-summary.mjs

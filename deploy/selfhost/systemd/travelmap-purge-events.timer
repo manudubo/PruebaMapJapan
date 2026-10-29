@@ -1,0 +1,11 @@
+# Installed by deploy/selfhost/scripts/purge-timer.sh.
+[Unit]
+Description=Daily TravelMap purge of product events
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
