@@ -462,7 +462,9 @@ only go forward; if an update damaged data, restore the backup it took.
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query
-string** (it can carry the OIDC `code`/`state` and the share `public_slug`), no `Referer`,
+string** (it can carry the OIDC `code`/`state` and the share `public_slug`) and, for a calendar
+subscription, **not the token** (`/api/calendar/<token>.ics` is logged as `/api/calendar/`: the token in the
+path is that link's only credential, see `docs/design/CALENDAR-SUBSCRIPTION.md`), no `Referer`,
 `X-Forwarded-For` or Tailscale identity header, no source port, and the client address is cut to /24 for
 IPv4 and /48 for IPv6 (`198.51.100.0`): enough to see a burst, not a person. Authorization and cookie
 values are `REDACTED` by Caddy itself. `tests/caddy-access-log.test.sh` pins this with a real Caddy; what

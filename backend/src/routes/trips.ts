@@ -76,6 +76,7 @@ import { parseId } from '../validation/ids';
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import budgetRoute from './budget';
+import calendarLinkRoute from './calendar-link';
 import { recordEvent } from '../observability/app-events';
 
 const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
@@ -90,6 +91,10 @@ tripsRoute.use('*', authMiddleware, dbMiddleware, ensureUserProvisioned, require
 // Budget and expenses (BUDGET-01): /:tripId/budget[/rates/:currency] and /:tripId/expenses[/:id].
 // Mounted here so the auth chain above applies; owner only.
 tripsRoute.route('/:tripId', budgetRoute);
+
+// The calendar subscription link (EXPORT-02): /:tripId/calendar[/reset]. Owner only. The public feed itself
+// is routes/calendar.ts, mounted outside this router because its credential is the token in the path.
+tripsRoute.route('/:tripId', calendarLinkRoute);
 
 // Ownership checks (trip → destination → day → activity) are single-JOIN
 // queries in db/queries/ownership.ts (M-02). A resource that exists but

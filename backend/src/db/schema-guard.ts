@@ -29,6 +29,7 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'column trips.countries', // 0014 — chosen trip countries, selected and returned with every trip
   'table transits', // 0017 — read by every GET /api/trips/:id and by the public share payload
   'table trip_collaborators', // 0019 — collaborators; every trip route resolves the caller's role through it
+  'table trip_calendar_feeds', // 0020 — the public calendar feed and the owner's switch for it
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -49,6 +50,7 @@ interface CatalogRow extends Record<string, unknown> {
   trip_countries: boolean;
   transits: boolean;
   trip_collaborators: boolean;
+  trip_calendar_feeds: boolean;
 }
 
 /** One round-trip; returns the names of required objects that are absent. */
@@ -82,7 +84,8 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
                WHERE a.attrelid = to_regclass('trips') AND a.attname = 'countries'
                  AND NOT a.attisdropped) AS trip_countries,
       to_regclass('transits') IS NOT NULL AS transits,
-      to_regclass('trip_collaborators') IS NOT NULL AS trip_collaborators`);
+      to_regclass('trip_collaborators') IS NOT NULL AS trip_collaborators,
+      to_regclass('trip_calendar_feeds') IS NOT NULL AS trip_calendar_feeds`);
   const row = rows[0];
   if (!row) throw new Error('schema guard: catalog query returned no row');
   const present = [
@@ -98,6 +101,7 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.trip_countries,
     row.transits,
     row.trip_collaborators,
+    row.trip_calendar_feeds,
   ];
   return REQUIRED_SCHEMA_OBJECTS.filter((_, i) => present[i] !== true);
 }

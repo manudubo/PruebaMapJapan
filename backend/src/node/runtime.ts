@@ -54,6 +54,11 @@ interface FetchApp {
   fetch: (request: Request, env: Record<string, unknown>) => Response | Promise<Response>;
 }
 
+/** The one path whose last segment is a credential: /api/calendar/<token>.ics (EXPORT-02). */
+export function redactSecretPath(pathname: string): string {
+  return pathname.replace(/^(\/api\/calendar\/)[^/]*$/i, '$1:token');
+}
+
 /**
  * Build the @hono/node-server fetch callback. `nodeEnv` is the adapter's
  * `{ incoming, outgoing }`; it is merged into the bindings because the app
@@ -78,8 +83,8 @@ export function createFetchHandler(
       status = response.status;
       return response;
     } finally {
-      // Path only: query strings can carry codes or tokens.
-      const { pathname } = new URL(request.url);
+      // Path only: query strings can carry codes or tokens. A calendar feed's token IS its path.
+      const pathname = redactSecretPath(new URL(request.url).pathname);
       if (logRequests && pathname !== '/api/health' && pathname !== '/api/health/ready') {
         logLine(
           status >= 500 ? 'error' : 'info',

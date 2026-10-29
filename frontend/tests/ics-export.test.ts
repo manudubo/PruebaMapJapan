@@ -94,6 +94,31 @@ describe('buildTripIcs', () => {
     expect(ics.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/);
   });
 
+  it('is a PUBLISH calendar that asks to be refreshed hourly (feed and file are the same document)', () => {
+    const ics = buildTripIcs(trip(), NOW);
+    expect(ics).toContain('METHOD:PUBLISH\r\n');
+    expect(ics).toContain('REFRESH-INTERVAL;VALUE=DURATION:PT1H\r\n');
+    expect(ics).toContain('X-PUBLISHED-TTL:PT1H\r\n');
+  });
+
+  it('writes a transit leg as a timed event and never its booking reference', () => {
+    const t: ApiTrip = {
+      ...trip([dest({ id: 'd1', city_name: 'Tokyo' }), dest({ id: 'd2', city_name: 'Kyoto', start_date: '2026-02-25', end_date: '2026-02-27', days: [] })]),
+      transits: [
+        {
+          id: 'l1', trip_id: 't1', from_destination_id: 'd1', to_destination_id: 'd2', mode: 'train', carrier: 'JR', number: 'Nozomi 225',
+          from_place: null, to_place: null, depart_at: '2026-02-25 10:03:00', arrive_at: '2026-02-25 12:15:00',
+          reference_code: 'PNR-SECRET', notes: null, order_index: 0,
+        },
+      ],
+    };
+    const ics = buildTripIcs(t, NOW);
+    expect(ics).toContain('UID:transit-l1@travelmap.invalid');
+    expect(ics).toContain('DTSTART:20260225T100300\r\nDTEND:20260225T121500\r\nSUMMARY:Train: Tokyo to Kyoto\r\nDESCRIPTION:JR Nozomi 225');
+    expect(ics).not.toContain('PNR-SECRET');
+    expect(countIcsEvents(t)).toBe(countIcsEvents({ ...t, transits: [] }) + 1);
+  });
+
   it('gives every event a UID and a DTSTAMP in UTC', () => {
     const ics = buildTripIcs(trip(), NOW);
     expect(ics.match(/DTSTAMP:20260105T080910Z/g)).toHaveLength(2); // stay + activity

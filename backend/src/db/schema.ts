@@ -140,6 +140,29 @@ export const tripCollaboratorsRelations = relations(tripCollaborators, ({ one })
 }));
 
 // ---------------------------------------------------------------------------
+// trip_calendar_feeds (0020) — the private calendar subscription link of a trip
+// ---------------------------------------------------------------------------
+// A row exists exactly while the owner has the feed ON; `token` is 256 random bits, never logged. Its own
+// table so the credential is not part of any whole-row `trips` select (see the migration).
+export const tripCalendarFeeds = pgTable(
+  'trip_calendar_feeds',
+  {
+    trip_id: integer('trip_id')
+      .primaryKey()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    token: varchar('token', { length: 64 }).notNull(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    rotated_at: timestamp('rotated_at', { withTimezone: true }).notNull().defaultNow(),
+    content_hash: varchar('content_hash', { length: 64 }),
+    modified_at: timestamp('modified_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    tokenIdx: uniqueIndex('trip_calendar_feeds_token_idx').on(table.token),
+    tokenCheck: check('trip_calendar_feeds_token_check', sql`${table.token} ~ '^[A-Za-z0-9_-]{43}$'`),
+  }),
+);
+
+// ---------------------------------------------------------------------------
 // destinations
 // ---------------------------------------------------------------------------
 export const destinations = pgTable(

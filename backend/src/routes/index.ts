@@ -11,6 +11,7 @@ import geocodeRoute from './geocode';
 import suggestionsRoute from './suggestions';
 import cityFeedRoute from './city-feed';
 import clientErrorsRoute from './client-errors';
+import calendarRoute from './calendar';
 
 /**
  * Aggregates all API routes and mounts them under their respective prefixes.
@@ -45,5 +46,9 @@ routes.route('/city-feed', cityFeedRoute);
 
 // Uncaught browser errors (CLIENTERR-01): unauthenticated, rate limited, closed schema.
 routes.route('/client-errors', clientErrorsRoute);
+
+// Private calendar subscription feed (EXPORT-02): the token in the path is the only credential, so there is
+// no authMiddleware here, by design (Google, Apple and Outlook send no Authorization header).
+routes.route('/calendar', calendarRoute);
 
 export default routes;

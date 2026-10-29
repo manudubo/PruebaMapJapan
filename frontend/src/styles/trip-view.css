@@ -127,6 +127,104 @@
   align-items: center;
 }
 
+/* ---- Add to calendar (EXPORT-02): a disclosure that opens into its own row ---- */
+.calendar-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.calendar-panel:not([hidden]):has(.calendar-body:not([hidden])) {
+  flex: 1 1 100%;
+}
+
+.calendar-body {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 44rem;
+  padding: 16px;
+  border: 1px solid var(--jp-border);
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  text-align: left;
+}
+
+.calendar-body[hidden] {
+  display: none;
+}
+
+.calendar-body p {
+  margin: 0 0 10px;
+}
+
+.calendar-state {
+  font-weight: 600;
+}
+
+.calendar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.calendar-actions .btn,
+.calendar-body .btn-primary {
+  min-height: 44px;
+}
+
+.calendar-url-group input {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+/* A note is a sentence that starts with "Note:", set apart by a rule on the left: never colour alone. */
+.calendar-note {
+  padding: 8px 12px;
+  border-left: 4px solid var(--jp-border-strong);
+  background: var(--jp-surface-subtle);
+}
+
+.calendar-note-warning {
+  border-left-color: var(--jp-danger);
+}
+
+.calendar-manage,
+.calendar-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.calendar-confirm {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--jp-danger);
+}
+
+.calendar-confirm .btn {
+  min-height: 44px;
+}
+
+.calendar-download {
+  margin-top: 12px;
+}
+
+.calendar-download .btn-link {
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.calendar-message:empty {
+  display: none;
+}
+
 /* ---- Views ------------------------------------------------------------- */
 .trip-view {
   display: block;

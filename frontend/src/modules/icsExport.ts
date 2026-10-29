@@ -1,12 +1,19 @@
 /**
- * Client-side iCalendar (RFC 5545) export of a saved trip. Pure and DOM-free: the page hands in
- * the trip and gets text back, so it is unit tested without a browser.
+ * Client-side iCalendar (RFC 5545) export of a saved trip: the "Download file" link of the calendar panel.
+ * Pure and DOM-free: the page hands in the trip and gets text back, so it is unit tested without a browser.
+ *
+ * This is the twin of backend/src/calendar/ics.ts, which writes the private subscription feed (EXPORT-02).
+ * The two are held to byte-identical output by contracts/calendar-feed-corpus.json, which both test suites
+ * read. Change one, change the other, and the corpus says when you forgot.
  *
  * What becomes an event:
  *  - an activity with a time        -> floating local time (no TZID, no "Z"), one hour long;
  *  - an activity without a time     -> all-day on its day;
  *  - hotel check-in and check-out   -> all-day events on those dates;
- *  - a destination with dates       -> an all-day event spanning the stay.
+ *  - a destination with dates       -> an all-day event spanning the stay;
+ *  - a transit leg with a departure -> floating local time from departure to arrival (one hour when no arrival).
+ *
+ * A booking reference code (the owner's private data) is never written, not even to the owner's own file.
  *
  * Trip, day and hotel dates are calendar dates with no time zone. They are handled with
  * `dates.ts` (string arithmetic on the calendar), never `new Date('YYYY-MM-DD')`, which is UTC
@@ -14,7 +21,7 @@
  * shows 09:30 as 09:30 wherever the trip is, which is what an itinerary means.
  */
 
-import type { ApiActivity, ApiDestination, ApiTrip } from '@/types';
+import type { ApiActivity, ApiDestination, ApiTransit, ApiTrip } from '@/types';
 import { addDays, isIsoDate } from './dates';
 import { sortDestinationsChronologically } from './destinationOrder';
 
@@ -22,9 +29,12 @@ const CRLF = '\r\n';
 const MAX_LINE_OCTETS = 75;
 const UID_DOMAIN = 'travelmap.invalid';
 const PRODID = '-//TravelMap//Trip itinerary//EN';
-/** Length given to a timed activity: the app stores a start time only. */
+/** How often a client may re-fetch. Advisory: Google Calendar ignores it and polls on its own schedule. */
+const REFRESH = 'PT1H';
+/** Length given to a timed activity or a leg without an arrival: the app stores a start time only. */
 const DEFAULT_DURATION_MINUTES = 60;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
+const LOCAL_DATE_TIME_RE = /^(\d{4}-\d{2}-\d{2})[T ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?/;
 
 /** Escape a TEXT value (RFC 5545 3.3.11): backslash, semicolon, comma and line breaks. */
 export function escapeIcsText(value: string): string {
@@ -90,6 +100,14 @@ function floatingDateTime(date: string, minutes: number, seconds: number): strin
   const day = dayOffset === 0 ? date : addDays(date, dayOffset);
   if (!day) return null;
   return `${compactDate(day)}T${pad(Math.floor(inDay / 60))}${pad(inDay % 60)}${pad(seconds)}`;
+}
+
+/** "2026-03-01 09:30:00" or "2026-03-01T09:30" -> date, minutes and seconds; null otherwise. */
+function parseLocalDateTime(value: string | null | undefined): { date: string; minutes: number; seconds: number } | null {
+  if (typeof value !== 'string') return null;
+  const m = LOCAL_DATE_TIME_RE.exec(value.trim());
+  if (!m || !isIsoDate(m[1])) return null;
+  return { date: m[1], minutes: Number(m[2]) * 60 + Number(m[3]), seconds: Number(m[4] ?? 0) };
 }
 
 function coordNumber(value: number | string | null | undefined): number | null {
@@ -169,14 +187,51 @@ function allDayEvent(
   return { uid, summary, start: compactDate(firstDay), end: compactDate(exclusiveEnd), allDay: true, ...extra };
 }
 
+const MODE_LABEL: Record<string, string> = {
+  flight: 'Flight',
+  train: 'Train',
+  bus: 'Bus',
+  car: 'Car',
+  ferry: 'Ferry',
+};
+
+function transitEvent(leg: ApiTransit, cityOf: Map<string, string>): IcsEvent | null {
+  const from = leg.from_place?.trim() || cityOf.get(String(leg.from_destination_id)) || '';
+  const to = leg.to_place?.trim() || cityOf.get(String(leg.to_destination_id)) || '';
+  const mode = MODE_LABEL[leg.mode] ?? 'Transfer';
+  const summary = from && to ? `${mode}: ${from} to ${to}` : mode;
+  const operator = [leg.carrier?.trim(), leg.number?.trim()].filter(Boolean).join(' ');
+  const description = [operator, leg.notes?.trim()].filter(Boolean).join('\n');
+  const base = { uid: `transit-${leg.id}@${UID_DOMAIN}`, summary, description, location: from };
+
+  const depart = parseLocalDateTime(leg.depart_at);
+  const arrive = parseLocalDateTime(leg.arrive_at);
+  if (depart) {
+    const start = floatingDateTime(depart.date, depart.minutes, depart.seconds);
+    let end = floatingDateTime(depart.date, depart.minutes + DEFAULT_DURATION_MINUTES, depart.seconds);
+    if (arrive) {
+      const arrival = floatingDateTime(arrive.date, arrive.minutes, arrive.seconds);
+      // An arrival at or before the departure would give an empty or reversed event: keep the default length.
+      if (arrival && start && arrival > start) end = arrival;
+    }
+    if (!start || !end) return null;
+    return { ...base, start, end, allDay: false };
+  }
+  // No departure time: the arrival day is the only date there is.
+  if (arrive) return allDayEvent(base.uid, summary, arrive.date, arrive.date, { description, location: to });
+  return null;
+}
+
 /** Every event of the trip, in itinerary order. Items with missing or invalid dates are skipped. */
 function collectEvents(trip: ApiTrip): IcsEvent[] {
   const events: IcsEvent[] = [];
   const push = (e: IcsEvent | null): void => {
     if (e) events.push(e);
   };
+  const destinations = sortDestinationsChronologically(trip.destinations ?? []);
+  const cityOf = new Map(destinations.map((d) => [String(d.id), d.city_name]));
 
-  for (const dest of sortDestinationsChronologically(trip.destinations ?? [])) {
+  for (const dest of destinations) {
     const place = placeLabel(dest);
     const startOk = isIsoDate(dest.start_date);
     const endOk = isIsoDate(dest.end_date);
@@ -215,6 +270,9 @@ function collectEvents(trip: ApiTrip): IcsEvent[] {
       for (const activity of acts) push(activityEvent(activity, day.date, dest));
     }
   }
+
+  const legs = [...(trip.transits ?? [])].sort((a, b) => a.order_index - b.order_index || Number(a.id) - Number(b.id));
+  for (const leg of legs) push(transitEvent(leg, cityOf));
   return events;
 }
 
@@ -232,7 +290,7 @@ function eventLines(e: IcsEvent, stamp: string): string[] {
   return lines;
 }
 
-/** Number of events {@link buildTripIcs} would write; the page hides the button at 0. */
+/** Number of events {@link buildTripIcs} would write; the page hides the download link at 0. */
 export function countIcsEvents(trip: ApiTrip): number {
   return collectEvents(trip).length;
 }
@@ -243,7 +301,16 @@ export function countIcsEvents(trip: ApiTrip): number {
  */
 export function buildTripIcs(trip: ApiTrip, now: Date = new Date()): string {
   const stamp = utcStamp(now);
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:${PRODID}`, 'CALSCALE:GREGORIAN'];
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    `PRODID:${PRODID}`,
+    'CALSCALE:GREGORIAN',
+    // A feed is read-only for the subscriber: no RSVP, no reply address.
+    'METHOD:PUBLISH',
+    `REFRESH-INTERVAL;VALUE=DURATION:${REFRESH}`,
+    `X-PUBLISHED-TTL:${REFRESH}`,
+  ];
   if (trip.name?.trim()) lines.push(`X-WR-CALNAME:${escapeIcsText(trip.name.trim())}`);
   for (const event of collectEvents(trip)) lines.push(...eventLines(event, stamp));
   lines.push('END:VCALENDAR');
