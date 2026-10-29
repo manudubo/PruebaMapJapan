@@ -30,6 +30,10 @@ export interface AiProvider {
   jsonMode: boolean;
   /** Name of the output-length cap in the request body (OpenAI renamed it; Gemini nests it in generationConfig). */
   maxTokensParam: 'maxOutputTokens' | 'max_completion_tokens' | 'max_tokens';
+  /** Path of the provider's model list (GET, same origin and key header as generation). */
+  modelsPath: string;
+  /** Send `temperature`. Newer OpenAI models only accept their default, so it is left out there. */
+  sendTemperature: boolean;
   /** Model asked for when the user does not type one. Model ids churn: the field stays editable. */
   defaultModel: string;
   /** Where the person gets a key (the provider's own page; shown as a link, never fetched). */
@@ -45,9 +49,11 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     style: 'gemini',
     origin: 'https://generativelanguage.googleapis.com',
     path: '/v1beta/models/{model}:generateContent',
+    modelsPath: '/v1beta/models?pageSize=1000',
     jsonMode: true,
+    sendTemperature: true,
     maxTokensParam: 'maxOutputTokens',
-    defaultModel: 'gemini-2.0-flash',
+    defaultModel: 'gemini-3.8-flash',
     keyPageUrl: 'https://aistudio.google.com/apikey',
     costNote: 'Google sets the limits and any charges for your key; free-tier limits vary by model and change.',
   },
@@ -57,9 +63,11 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     style: 'openai-chat',
     origin: 'https://api.openai.com',
     path: '/v1/chat/completions',
+    modelsPath: '/v1/models',
     jsonMode: true,
+    sendTemperature: false,
     maxTokensParam: 'max_completion_tokens',
-    defaultModel: 'gpt-4o-mini',
+    defaultModel: 'gpt-6-luna',
     keyPageUrl: 'https://platform.openai.com/api-keys',
     costNote: 'Calls are billed to your OpenAI account.',
   },
@@ -69,9 +77,11 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     style: 'openai-chat',
     origin: 'https://openrouter.ai',
     path: '/api/v1/chat/completions',
+    modelsPath: '/api/v1/models',
     jsonMode: false,
+    sendTemperature: true,
     maxTokensParam: 'max_tokens',
-    defaultModel: 'openai/gpt-4o-mini',
+    defaultModel: 'openrouter/auto',
     keyPageUrl: 'https://openrouter.ai/keys',
     costNote: 'OpenRouter bills your account; some models there are free, which depends on OpenRouter and changes.',
   },

@@ -14,6 +14,7 @@ import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import { clearAiKey, getAiKey, setAiKey } from '@/modules/ai/keyStore';
 import { cleanText, cleanNotes, validateDraft, type DraftWarning, type DraftWindow, type TripDraft } from '@/modules/ai/draft';
 import { planTrip } from '@/modules/ai/plan';
+import { listModels, pickDefaultModel } from '@/modules/ai/models';
 import {
   endDateOf,
   MAX_PROMPT_CHARS,
@@ -103,6 +104,12 @@ export function describeError(err: unknown, provider: AiProvider): ErrorText {
           (err.retryAfterS !== undefined ? `The provider asks you to wait about ${err.retryAfterS} seconds. ` : 'Wait a little and try again. ') +
           'This limit belongs to your provider account (free tiers are small and change); TravelMap adds none. You can also try another model or provider.',
       };
+    case 'model_unavailable':
+      return {
+        title: 'That model is not available',
+        detail: err.message,
+        hint: `${provider.label} no longer offers this model name, or your key cannot use it. Load the models your key can use and pick one.`,
+      };
     case 'auth':
       return {
         title: `${provider.label} did not accept the request`,
@@ -169,6 +176,11 @@ function buildSetup(): HTMLElement {
   key.value = getAiKey();
 
   const model = el('input', { type: 'text', name: 'ai-model', autocomplete: 'off', spellcheck: 'false', maxlength: '100' });
+  const loadBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-load-models' }, 'Load available models');
+  const modelList = el('select', { name: 'ai-model-list' });
+  const modelListGroup = field({ id: 'ai-model-list', label: 'Available models', control: modelList, hint: 'Models your key can use for text. Picking one fills the model field above.' });
+  modelListGroup.setAttribute('hidden', '');
+  const modelStatus = el('p', { class: 'ai-hint', id: 'ai-model-status', role: 'status' });
   const prompt = el('textarea', { name: 'ai-prompt', rows: '4', maxlength: String(MAX_PROMPT_CHARS + 500) });
   prompt.setAttribute('placeholder', 'e.g. A food and temples trip around Kyoto and Osaka with one quiet day');
   const start = el('input', { type: 'date', name: 'ai-start', min: todayIso() });
@@ -188,9 +200,25 @@ function buildSetup(): HTMLElement {
     keyLink.textContent = `Get a key from ${p.label}`;
     costNote.textContent = p.costNote;
     model.setAttribute('placeholder', `${p.defaultModel} (default)`);
+    // A list belongs to one provider and one key: forget it when either changes.
+    modelList.replaceChildren();
+    modelListGroup.setAttribute('hidden', '');
+    modelStatus.textContent = '';
   };
   provider.addEventListener('change', syncProvider);
   syncProvider();
+  key.addEventListener('input', () => {
+    modelList.replaceChildren();
+    modelListGroup.setAttribute('hidden', '');
+  });
+  loadBtn.addEventListener('click', () => void loadModels());
+  modelList.addEventListener('change', () => {
+    model.value = modelList.value;
+  });
+  model.addEventListener('input', () => {
+    const i = Array.from(modelList.options).findIndex((o) => o.value === model.value.trim());
+    modelList.selectedIndex = i;
+  });
 
   const form = el('form', { id: 'ai-setup-form', novalidate: true });
   form.append(
@@ -203,7 +231,10 @@ function buildSetup(): HTMLElement {
     field({ id: 'ai-provider', label: 'AI provider', control: provider }),
     field({ id: 'ai-key', label: 'Your API key', control: key }),
     keyHint,
-    field({ id: 'ai-model', label: 'Model (optional)', control: model, hint: 'Leave empty for the default. Model names change; type another if the default is rejected.' }),
+    field({ id: 'ai-model', label: 'Model (optional)', control: model, hint: 'Leave empty for the default. Model names change: enter your key and load the list, or type a name.' }),
+    el('div', { class: 'form-actions' }, loadBtn),
+    modelStatus,
+    modelListGroup,
     field({ id: 'ai-prompt', label: 'What kind of trip do you want?', control: prompt, hint: `Up to ${MAX_PROMPT_CHARS} characters. Only this text is sent to the provider.` }),
     el('div', { class: 'form-row' }, field({ id: 'ai-start', label: 'First day', control: start }), field({ id: 'ai-days', label: `Number of days (1 to ${MAX_REQUEST_DAYS})`, control: days })),
     field({ id: 'ai-style', label: 'Pace', control: style }),
@@ -248,6 +279,7 @@ function buildError(): HTMLElement {
       'div',
       { class: 'form-actions' },
       el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-back' }, 'Back to request'),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-load', hidden: true }, 'Load available models'),
       el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-retry' }, 'Try again'),
     ),
   );
@@ -313,7 +345,10 @@ function showSetupErrors(problems: RequestProblem[], keyMissing: boolean): boole
   return first !== null;
 }
 
-function showFailure(title: string, detail: string, hint: string, list: readonly string[] = []): void {
+function showFailure(title: string, detail: string, hint: string, list: readonly string[] = [], offerModels = false): void {
+  const loadBtn = document.getElementById('ai-error-load')!;
+  if (offerModels) loadBtn.removeAttribute('hidden');
+  else loadBtn.setAttribute('hidden', '');
   document.getElementById('ai-error-title')!.textContent = title;
   document.getElementById('ai-error-detail')!.textContent = detail;
   const ul = document.getElementById('ai-error-list')!;
@@ -378,7 +413,55 @@ async function generate(): Promise<void> {
       return;
     }
     const t = describeError(err, parsed.provider);
-    showFailure(t.title, t.detail, t.hint);
+    showFailure(t.title, t.detail, t.hint, [], err instanceof AiProviderError && err.kind === 'model_unavailable');
+  }
+}
+
+let loadingModels: AbortController | null = null;
+
+/** Ask the chosen provider which models the key can use, fill the select and preselect a good default. */
+async function loadModels(): Promise<void> {
+  if (!state) return;
+  const val = (id: string): string => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement).value;
+  const provider = providerById(val('ai-provider')) ?? AI_PROVIDERS[0]!;
+  const keyValue = val('ai-key').trim();
+  const status = document.getElementById('ai-model-status')!;
+  const btn = document.getElementById('ai-load-models') as HTMLButtonElement;
+  setFieldError('ai-key', null);
+  if (keyValue === '') {
+    setFieldError('ai-key', 'Paste your API key first; it is needed to ask the provider which models you can use.');
+    document.getElementById('ai-key')?.focus();
+    return;
+  }
+  loadingModels?.abort();
+  const abort = new AbortController();
+  loadingModels = abort;
+  btn.disabled = true;
+  status.textContent = `Asking ${provider.label} for your models...`;
+  try {
+    const models = await listModels({ provider, apiKey: keyValue, signal: abort.signal, fetchImpl: deps.fetchImpl });
+    if (!state || loadingModels !== abort) return;
+    setAiKey(keyValue);
+    const select = document.getElementById('ai-model-list') as HTMLSelectElement;
+    select.replaceChildren(...models.map((m) => el('option', { value: m.id }, m.label)));
+    const modelInput = document.getElementById('ai-model') as HTMLInputElement;
+    const typed = modelInput.value.trim();
+    // Keep what the person typed when the provider still has it; otherwise choose the best default.
+    const chosen = models.some((m) => m.id === typed) ? typed : pickDefaultModel(provider, models);
+    select.value = chosen;
+    modelInput.value = chosen;
+    select.closest('.form-group')?.removeAttribute('hidden');
+    status.textContent = `${models.length} ${models.length === 1 ? 'model' : 'models'} available. Selected: ${chosen}.`;
+  } catch (err) {
+    if (!state || loadingModels !== abort) return;
+    if (err instanceof AiProviderError && err.kind === 'aborted') return;
+    const t = describeError(err, provider);
+    status.textContent = [t.title, t.detail].filter(Boolean).join(': ') + (t.hint ? `. ${t.hint}` : '');
+  } finally {
+    if (loadingModels === abort) {
+      loadingModels = null;
+      btn.disabled = false;
+    }
   }
 }
 
@@ -481,6 +564,8 @@ function discard(): void {
 export function closeAiPlanner(): void {
   if (!state || state.saving) return;
   state.abort?.abort();
+  loadingModels?.abort();
+  loadingModels = null;
   stopTick();
   state.focus.release();
   state.root.remove();
@@ -525,6 +610,10 @@ export function openAiPlanner(): HTMLElement {
   document.getElementById('ai-cancel')!.addEventListener('click', closeAiPlanner);
   document.getElementById('ai-stop')!.addEventListener('click', () => state?.abort?.abort());
   document.getElementById('ai-back')!.addEventListener('click', () => show('setup'));
+  document.getElementById('ai-error-load')!.addEventListener('click', () => {
+    show('setup');
+    void loadModels();
+  });
   document.getElementById('ai-retry')!.addEventListener('click', () => void generate());
   document.getElementById('ai-edit-request')!.addEventListener('click', () => show('setup'));
   document.getElementById('ai-save')!.addEventListener('click', () => void save());
