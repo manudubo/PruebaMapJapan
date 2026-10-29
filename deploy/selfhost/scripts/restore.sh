@@ -22,6 +22,12 @@
 # databases were dropped, services stay STOPPED and the exact recovery command
 # (restore the safety backup) is printed. .env is NOT overwritten: if you are
 # rebuilding a dead server, copy <backup>/env to .env yourself first.
+#
+# Deleted accounts stay deleted (ACC-01): a backup holds people who deleted their account after it was made.
+# Right after the restore, replay-ledger.sh deletes again every account in the deletion ledger (a Docker volume
+# no backup contains): the app rows before anything starts, the Keycloak users once Keycloak is healthy and
+# before the backend starts. If that fails the backend stays STOPPED: starting it would serve people who asked
+# to be erased.
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
@@ -36,7 +42,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) ASSUME_YES=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --skip-safety-backup) SKIP_SAFETY=1; shift ;;
-    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) die "unknown option '$1' (see --help)" ;;
     *) WHICH="$1"; shift ;;
   esac
@@ -129,7 +135,7 @@ say "Anything created after that backup is lost (a safety backup is taken first)
 if [ "$DRY_RUN" = 1 ]; then
   say "[dry-run] copy $WHICH to $BACKUP_DIR/.restore-src-<stamp> (name does not match 20*, so rotation cannot delete it; removed on exit);"
   say "[dry-run] backup.sh --no-rotate (safety backup, deletes nothing); re-check checksums and pg_restore -l of the copy;"
-  say "[dry-run] stop backend keycloak; restore $ONLY from the copy; restore terraform state; start; wait ready"
+  say "[dry-run] stop backend keycloak; restore $ONLY from the copy; restore terraform state; replay the deletion ledger (app rows, then Keycloak users); start; wait ready"
   say "[dry-run] if a step fails after the DROP: prints the recovery command for the safety backup"
   exit 0
 fi
@@ -190,6 +196,8 @@ if [ "$ONLY" = all ] || [ "$ONLY" = app ]; then
   step "Restoring app database"
   restore_db travelmap travelmap "$COPY/travelmap.dump"
   ok "travelmap restored"
+  step "Deleting again the accounts deleted since this backup (deletion ledger)"
+  "$SELFHOST_DIR/scripts/replay-ledger.sh" --app
 fi
 if [ "$ONLY" = all ] || [ "$ONLY" = keycloak ]; then
   step "Restoring Keycloak database"
@@ -203,9 +211,15 @@ if [ "$ONLY" = all ] || [ "$ONLY" = keycloak ]; then
   fi
 fi
 
-step "Starting services"
-compose up -d backend keycloak
+step "Starting Keycloak"
+compose up -d keycloak
 wait_healthy "$COMPOSE_PROJECT_NAME-keycloak" 300
+if [ "$ONLY" = all ] || [ "$ONLY" = keycloak ]; then
+  step "Deleting again the Keycloak users deleted since this backup (deletion ledger)"
+  "$SELFHOST_DIR/scripts/replay-ledger.sh" --keycloak
+fi
+step "Starting the backend"
+compose up -d backend
 wait_backend_ready 120
 FINISHED=1
 ok "Restore complete. Check: ./scripts/status.sh"

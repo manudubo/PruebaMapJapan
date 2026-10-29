@@ -673,13 +673,16 @@ case "$1" in
   inspect) case "$*" in *State.Running*) echo true ;; *) echo healthy ;; esac; exit 0 ;;
   compose) exit 0 ;;
   exec) ;;
+  cp) # docker cp <container>:<path> <dest>: the deletion ledger (ACC-01), absent until the test writes it
+      if [ -f "$FAKE/ledger" ]; then cp "$FAKE/ledger" "$3"; exit 0; fi
+      echo "Error response from daemon: Could not find the file /ledger/deleted-subs.log in container" >&2; exit 1 ;;
   *) exit 0 ;;
 esac
 shift; [ "$1" = -i ] && shift; shift   # exec [-i] <container>
 tool="$1"; shift
-db=""; sql=""; list=0; prev=""
+db=""; sql=""; list=0; prev=""; kid=""
 for a in "$@"; do
-  case "$prev" in -d) db="$a" ;; -c) sql="$a" ;; esac
+  case "$prev" in -d) db="$a" ;; -c) sql="$a" ;; -v) case "$a" in kid=*) kid="${a#kid=}" ;; esac ;; esac
   [ "$a" = -l ] && list=1
   prev="$a"
 done
@@ -694,6 +697,7 @@ case "$tool" in
     printf '%s' "${content#PGDUMP:*:}" > "$FAKE/live-$db"
     echo "RESTORE $db <- $content" >> "$FAKE_LOG" ;;
   psql)
+    if [ -n "$kid" ]; then cat > /dev/null; echo "LEDGER-DELETE $kid" >> "$FAKE_LOG"; exit 0; fi
     case "$sql" in
       "DROP DATABASE"*) d="${sql#*EXISTS }"; d="${d%% *}"; d="${d//\"/}"; rm -f "$FAKE/live-$d" ;;
       "CREATE DATABASE"*) [ "${FAKE_FAIL_CREATE:-}" = 1 ] && { echo "create failed" >&2; exit 1; }
@@ -715,7 +719,7 @@ mk_backup() { # <name> <content>: a valid backup folder
   echo "A=1" > "$d/env"
   (cd "$d" && sha256sum -- * > SHA256SUMS)
 }
-fake_reset() { rm -rf "$BK" "$FAKE"/live-* "$FAKE_LOG"; mkdir -p "$BK" "$FAKE"; echo LIVE0 > "$FAKE/live-travelmap"; echo LIVE0-kc > "$FAKE/live-keycloak"; }
+fake_reset() { rm -rf "$BK" "$FAKE"/live-* "$FAKE/ledger" "$FAKE_LOG"; mkdir -p "$BK" "$FAKE"; echo LIVE0 > "$FAKE/live-travelmap"; echo LIVE0-kc > "$FAKE/live-keycloak"; }
 base_env
 leftovers() { find "$BK" -mindepth 1 -maxdepth 1 \( -name '.restore-src-*' -o -name '.incomplete-*' \) | wc -l | tr -d ' '; }
 ndirs() { find "$BK" -mindepth 1 -maxdepth 1 -type d -name '20*' | wc -l | tr -d ' '; }
@@ -803,6 +807,91 @@ expect_eq "  live data untouched" "LIVE0" "$(cat "$FAKE/live-travelmap")"
 out="$(pgenv FAKE_REALMS=0 "$SCRIPTS/restore.sh" --drill 2>&1)"; rc=$?
 expect_eq "drill fails when the restored Keycloak has no realm" 1 "$rc"
 [ ! -e "$FAKE/live-keycloak_drill" ] && t_ok "  and still cleans up" || t_fail "  and still cleans up"
+
+# ACC-01: deleted accounts stay deleted after a restore. The ledger (a Docker volume, outside the backups) is
+# replayed: app rows right after the app database is restored, Keycloak users once Keycloak is healthy, and the
+# backend starts only after both.
+ID1=0b1f6c2e-8d3a-4c55-9a40-2f6a7d1e9b10; ID2=11111111-2222-4333-8444-555555555555
+# shellcheck disable=SC2016  # the command is run later by bash -c, $1 must stay literal
+KCDEL='echo "KC-DELETE $1" >> "$FAKE_LOG"'
+fake_reset; mk_backup 20250101-000000 SRC1
+printf '%s 2026-10-28T12:00:00.000Z\n%s 2026-10-29T01:02:03.000Z\n%s 2026-10-29T05:00:00.000Z\n' "$ID1" "$ID2" "$ID1" > "$FAKE/ledger"
+out="$(pgenv LEDGER_KC_DELETE_CMD="$KCDEL" "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore replays the deletion ledger" 0 "$rc"
+log="$(cat "$FAKE_LOG")"
+expect_has "  app row of the first deleted account is deleted again" "LEDGER-DELETE $ID1" "$log"
+expect_has "  app row of the second one too" "LEDGER-DELETE $ID2" "$log"
+expect_eq "  an id that is on two lines is deleted once (app)" 1 "$(grep -c "LEDGER-DELETE $ID1" "$FAKE_LOG")"
+expect_has "  Keycloak users are deleted again" "KC-DELETE $ID1" "$log"
+expect_eq "  an id that is on two lines is deleted once (Keycloak)" 1 "$(grep -c "KC-DELETE $ID1" "$FAKE_LOG")"
+expect_has "  says how many accounts" "2 account(s) to delete again" "$out"
+restore_line="$(grep -n 'RESTORE travelmap' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+app_line="$(grep -n 'LEDGER-DELETE' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+kc_line="$(grep -n 'KC-DELETE' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+backend_up_line="$(grep -n 'compose.* up -d backend' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+kc_up_line="$(grep -n 'compose.* up -d keycloak' "$FAKE_LOG" | head -1 | cut -d: -f1)"
+[ "$restore_line" -lt "$app_line" ] && t_ok "  app rows are deleted right after the database is restored" || t_fail "  app rows are deleted right after the database is restored" "$log"
+[ "$app_line" -lt "$kc_up_line" ] && t_ok "  and before any service starts" || t_fail "  and before any service starts" "$log"
+[ "$kc_up_line" -lt "$kc_line" ] && [ "$kc_line" -lt "$backend_up_line" ] && t_ok "  Keycloak users go once Keycloak is up, before the backend starts" || t_fail "  Keycloak users go once Keycloak is up, before the backend starts" "$log"
+
+fake_reset; mk_backup 20250101-000000 SRC1
+out="$(pgenv "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore with no ledger (nobody deleted yet) succeeds" 0 "$rc"
+expect_has "  says there is nothing to replay" "Nothing to replay" "$out"
+case "$(cat "$FAKE_LOG")" in *LEDGER-DELETE*|*KC-DELETE*) t_fail "  deletes nothing" ;; *) t_ok "  deletes nothing" ;; esac
+
+fake_reset; mk_backup 20250101-000000 SRC1; printf '%s 2026-10-28T12:00:00.000Z\n' "$ID1" > "$FAKE/ledger"
+out="$(pgenv LEDGER_KC_DELETE_CMD='exit 1' "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore whose Keycloak replay fails exits non-zero" 1 "$rc"
+expect_has "  says Keycloak refused" "Keycloak refused to delete $ID1" "$out"
+expect_has "  leaves the services stopped" "left STOPPED on purpose" "$out"
+case "$(cat "$FAKE_LOG")" in *"up -d backend"*) t_fail "  the backend is NOT started" ;; *) t_ok "  the backend is NOT started" ;; esac
+
+fake_reset; mk_backup 20250101-000000 SRC1; printf '%s 2026-10-28T12:00:00.000Z\n' "$ID1" > "$FAKE/ledger"
+out="$(pgenv LEDGER_DB_DELETE_CMD='exit 1' LEDGER_KC_DELETE_CMD="$KCDEL" "$SCRIPTS/restore.sh" latest --yes 2>&1)"; rc=$?
+expect_eq "restore whose app replay fails exits non-zero, before any service starts" 1 "$rc"
+case "$(cat "$FAKE_LOG")" in *"compose"*" up "*) t_fail "  nothing is started" ;; *) t_ok "  nothing is started" ;; esac
+
+fake_reset; mk_backup 20250101-000000 SRC1; printf '%s 2026-10-28T12:00:00.000Z\n' "$ID1" > "$FAKE/ledger"
+out="$(pgenv LEDGER_KC_DELETE_CMD="$KCDEL" "$SCRIPTS/restore.sh" latest --only app --yes 2>&1)"; rc=$?
+expect_eq "restore --only app replays the app rows but leaves Keycloak alone" 0 "$rc"
+expect_has "  app row" "LEDGER-DELETE $ID1" "$(cat "$FAKE_LOG")"
+case "$(cat "$FAKE_LOG")" in *KC-DELETE*) t_fail "  no Keycloak delete" ;; *) t_ok "  no Keycloak delete" ;; esac
+
+# replay-ledger.sh on its own: ids are validated (no injection), --dry-run changes nothing, arguments are required.
+fake_reset
+printf '%s ok\nnot an id; DROP TABLE users\n\n%s x\n' "$ID1" "$ID2" > "$FAKE/ledger"
+out="$(pgenv LEDGER_KC_DELETE_CMD="$KCDEL" "$SCRIPTS/replay-ledger.sh" --app --keycloak 2>&1)"; rc=$?
+expect_eq "replay-ledger.sh succeeds" 0 "$rc"
+expect_has "  skips a line that is not an id" "skipping a ledger line that is not a Keycloak id" "$out"
+expect_eq "  deletes exactly the two valid ids (app)" 2 "$(grep -c LEDGER-DELETE "$FAKE_LOG")"
+case "$(cat "$FAKE_LOG")" in *"DROP TABLE"*) t_fail "  the bad line never reaches a command" ;; *) t_ok "  the bad line never reaches a command" ;; esac
+rm -f "$FAKE_LOG"
+out="$(pgenv "$SCRIPTS/replay-ledger.sh" --app --keycloak --dry-run 2>&1)"; rc=$?
+expect_eq "replay-ledger.sh --dry-run succeeds" 0 "$rc"
+expect_has "  lists what it would do" "[dry-run] would delete the app row of $ID1" "$out"
+case "$(cat "$FAKE_LOG" 2>/dev/null)" in *LEDGER-DELETE*|*KC-DELETE*) t_fail "  and changes nothing" ;; *) t_ok "  and changes nothing" ;; esac
+out="$(pgenv "$SCRIPTS/replay-ledger.sh" 2>&1)"; rc=$?
+expect_eq "replay-ledger.sh with no target fails" 1 "$rc"
+expect_has "  says what to pass" "--app and/or --keycloak" "$out"
+out="$(pgenv LEDGER_READ_CMD='exit 3' "$SCRIPTS/replay-ledger.sh" --app 2>&1)"; rc=$?
+expect_eq "an unreadable ledger fails closed" 1 "$rc"
+expect_has "  and says not to start the backend" "Do not start the backend" "$out"
+
+# sweep-accounts.sh runs the backend image's sweep in a throwaway container; dry run unless --apply.
+fake_reset
+out="$(pgenv "$SCRIPTS/sweep-accounts.sh" 2>&1)"; rc=$?
+expect_eq "sweep-accounts.sh (dry run) succeeds" 0 "$rc"
+expect_has "  runs the bundled sweep in a throwaway backend container" "run --rm --no-deps -T backend node /app/sweep-accounts.mjs" "$(cat "$FAKE_LOG")"
+case "$(cat "$FAKE_LOG")" in *"--apply"*) t_fail "  without --apply it never passes --apply" ;; *) t_ok "  without --apply it never passes --apply" ;; esac
+rm -f "$FAKE_LOG"
+out="$(pgenv "$SCRIPTS/sweep-accounts.sh" --apply --max 5 2>&1)"; rc=$?
+expect_eq "sweep-accounts.sh --apply --max 5 succeeds" 0 "$rc"
+expect_has "  passes both to the sweep" "sweep-accounts.mjs --apply --max 5" "$(cat "$FAKE_LOG")"
+out="$(pgenv "$SCRIPTS/sweep-accounts.sh" --max many 2>&1)"; rc=$?
+expect_eq "sweep-accounts.sh with a bad --max exits 2" 2 "$rc"
+out="$(pgenv "$SCRIPTS/sweep-accounts.sh" --delete-all 2>&1)"; rc=$?
+expect_eq "sweep-accounts.sh with an unknown argument exits 2" 2 "$rc"
 
 # OPS-03: off-site failure is a failure, and nothing is rotated before the off-site copy works.
 cat > "$FB/rclone" <<'EOS'

@@ -1,9 +1,19 @@
 # Account deletion and data export (ACC-01): design
 
-Status: **design only, nothing built.** Written 2026-10-24 for the self-hosted stack (Keycloak realm `japan-trip`,
+Status: **built on branch `feat/account-deletion`, not yet run against the real server** (owner decisions of 2026-10-28 applied; deviations below). Written 2026-10-24 for the self-hosted stack (Keycloak realm `japan-trip`,
 Postgres, Hono backend, Caddy). Everything below was read from the code and Terraform of `main` at `f392658`;
 nothing was run against a real Keycloak or database (section 13 lists what is unverified). Items marked
 OWNER DECISION are collected in section 15, each with a recommendation.
+
+## 0. As built (differences from the text below)
+
+- Immediate deletion, no grace period, no `scheduled` state; `DELETE /api/users/me` (not `POST .../delete`), no `GET` state route.
+- Re-authentication failure is `403 reauth_required`, not 401: the SPA reads every 401 as a dead session.
+- Row states are `deleting`, `erased` and `deleted`: the finished placeholder stays an hour (an access token lives 5 minutes) so a stale token cannot re-create the account from its claims; then it is purged.
+- The ledger is a file in the `ledger` Docker volume (not `state/`), written by the backend, read by `restore.sh` through `replay-ledger.sh`.
+- The orphan sweep is an operator command (`sweep-accounts.sh`, dry run by default); only the resumption of requested deletions runs on a timer.
+- No new `app_events` type: the actor's rows are deleted in the erase statement.
+- Terraform: no change (the design's claim that `manage-users` covers `DELETE /users/{id}` is still unverified).
 
 ## 1. Today
 

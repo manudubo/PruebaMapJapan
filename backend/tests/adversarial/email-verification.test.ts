@@ -65,6 +65,11 @@ const ALLOWED_FOR_UNVERIFIED = new Set([
   'PATCH /api/users/me',
   'POST /api/auth/email-verify/request',
   'POST /api/auth/email-verify/confirm',
+  // ACC-01: a person can always take their data and leave, verified or not (an unverified, possibly squatted,
+  // account must not be stuck). DELETE answers 403 reauth_required to this token (no recent sign-in), which is
+  // the deletion's own gate, not the verified-address one.
+  'GET /api/users/me/export',
+  'DELETE /api/users/me',
 ]);
 /** Not authenticated routes: the gate does not apply. */
 const NOT_AUTHENTICATED = (path: string) =>
@@ -107,7 +112,7 @@ describe('every authenticated route is gated (table-driven over app.routes)', ()
       const u = await unverified();
       const res = await req(r.method, r.path, { token: u.token, body: r.method === 'GET' || r.method === 'DELETE' ? undefined : {} });
       if (ALLOWED_FOR_UNVERIFIED.has(key)) {
-        expect(res.status, res.text).not.toBe(403);
+        expect(res.body, res.text).not.toMatchObject({ code: 'email_not_verified' });
         expect(res.status).not.toBe(401);
       } else {
         expect(res.status, res.text).toBe(403);

@@ -40,7 +40,7 @@ export const DEFAULT_MOCK_USER: MockKeycloakUser = {
   preferred_username: 'testuser',
 };
 
-async function installKeycloakMock(page: Page, user: MockKeycloakUser | null, initialNonce = ''): Promise<void> {
+async function installKeycloakMock(page: Page, user: MockKeycloakUser | null, initialNonce = '', authTimeAgoS?: number): Promise<void> {
   let nonce = initialNonce;
 
   await page.route('**/realms/**', async (route: Route) => {
@@ -100,6 +100,7 @@ async function installKeycloakMock(page: Page, user: MockKeycloakUser | null, in
         body: JSON.stringify(fakeTokenResponse({
           iss: `${url.origin}/realms/japan-trip`, sub: user.sub, sid: 'mock-session', name: user.name,
           preferred_username: user.preferred_username, email: user.email, lifetimeS: 3600, nonce,
+          ...(authTimeAgoS === undefined ? {} : { extra: { auth_time: Math.floor(Date.now() / 1000) - authTimeAgoS } }),
         })),
       });
     }
@@ -122,6 +123,8 @@ export interface LoggedInOptions {
    * exercise the campaign itself.
    */
   passkeyCampaignDone?: boolean;
+  /** Seconds since the interactive sign-in the tokens claim (`auth_time`); omitted = the claim is absent, as before. */
+  authTimeAgoS?: number;
   /** Nonce for the first token answer (a login started before this mock was installed). */
   nonce?: string;
 }
@@ -132,7 +135,7 @@ export async function mockKeycloakLoggedIn(page: Page, options: LoggedInOptions 
   if (options.passkeyCampaignDone ?? true) {
     await page.context().addCookies([{ name: `pnk_${user.sub}`, value: '1', domain: 'localhost', path: '/' }]);
   }
-  await installKeycloakMock(page, user, options.nonce);
+  await installKeycloakMock(page, user, options.nonce, options.authTimeAgoS);
 }
 
 /**

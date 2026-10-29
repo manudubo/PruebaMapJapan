@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f5f7">
+  <meta name="description" content="Your account was deleted.">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+  <title>Account deleted</title>
+
+  <style>
+    html { background: #f5f5f7; }
+    html[data-theme="dark"] { background: #000; }
+  </style>
+  <script>
+    (function() {
+      var theme = localStorage.getItem('theme');
+      if (theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+      } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="container">
+    <travel-nav></travel-nav>
+    <search-bar></search-bar>
+
+    <main id="main-content">
+      <article class="page-card privacy-card">
+        <h1 id="deleted-title" tabindex="-1">Your account was deleted</h1>
+        <p id="deleted-done">Your trips, places, shared links and sign-in were erased from the server and from the sign-in service. You have been signed out everywhere.</p>
+        <p id="deleted-pending" hidden role="status">Your account was closed and can no longer be used. The last part of the erasure is waiting for the sign-in service and finishes by itself. If it is not done within a day, ask the person who runs this site.</p>
+
+        <h2>What stays for a while</h2>
+        <ul>
+          <li><strong>Backups:</strong> backups made before today keep a copy for up to 14 days. They are not read for any purpose, and if one is restored your deletion is applied again before the service starts.</li>
+          <li><strong>Server logs:</strong> they hold no e-mail address, password, code or token, and old lines are dropped automatically.</li>
+          <li><strong>E-mails already sent:</strong> the mail provider may keep a copy of the codes and notices sent to your address.</li>
+        </ul>
+        <p>Details: <a href="privacy.html">Privacy</a>. You can create a new account with the same address at any time; it starts empty.</p>
+        <p><a class="btn btn-primary" href="index.html">Go to the home page</a></p>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-footer"><a href="privacy.html">Privacy</a></footer>
+
+  <script type="module" src="/src/pages/accountDeleted.ts"></script>
+</body>
+</html>

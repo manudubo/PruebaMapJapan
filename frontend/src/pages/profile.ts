@@ -10,6 +10,10 @@ import {
   keycloak,
   keycloakBaseUrl,
   loginRedirectUri,
+  reauthenticate,
+  getAuthTime,
+  accountDeleted,
+  appPageUrl,
 } from '@/auth/keycloak';
 import { watchAuth, showAuthUnavailableState, clearAuthUnavailableState } from '@/auth/authStatusUI';
 import { getMe, updateMe } from '@/api/client';
@@ -17,6 +21,12 @@ import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
+import {
+  accountDeletedUrl,
+  isFreshSignIn,
+  rememberDeleteReauth,
+  takeDeleteReauth,
+} from '@/modules/accountDelete';
 import { openPasswordChangeDialog } from '@/modules/passwordChangeDialog';
 import {
   renderPasskeyList,
@@ -38,6 +48,8 @@ const KEYCLOAK_URL = keycloakBaseUrl(import.meta.env['VITE_KEYCLOAK_URL'] as str
 const KEYCLOAK_REALM = import.meta.env['VITE_KEYCLOAK_REALM'] as string ?? 'japan-trip';
 
 let credentialCount = 0;
+/** The account's address as the server has it (what the deletion asks to be typed). */
+let accountEmail = '';
 
 // ---------------------------------------------------------------------------
 // DOM helpers
@@ -165,6 +177,51 @@ function changePassword(): void {
     email: getUserInfo()?.email ?? '',
     opener: btn,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Export and account deletion (ACC-01)
+// ---------------------------------------------------------------------------
+
+/** Send the person to Keycloak to sign in again; the marker lets the page continue when it comes back. */
+function startDeleteReauth(): Promise<void> {
+  rememberDeleteReauth();
+  return reauthenticate(appPageUrl('profile.html'));
+}
+
+// The dialogs load on first use: most visits to the profile never open them (bundle budget).
+const dialogs = () => import('@/modules/accountDeleteDialog');
+
+async function openAccountDeleteConfirm(opener: HTMLElement | null): Promise<void> {
+  (await dialogs()).openDeleteConfirmDialog({
+    email: accountEmail,
+    opener,
+    onReauth: startDeleteReauth,
+    onDeleted: (pending) => {
+      accountDeleted();
+      window.location.replace(new URL(accountDeletedUrl('account-deleted.html', pending), window.location.href).href);
+    },
+  });
+}
+
+async function exportData(): Promise<void> {
+  const btn = document.getElementById('btn-export') as HTMLButtonElement | null;
+  if (btn) btn.disabled = true;
+  const result = await (await dialogs()).runExport();
+  if (btn) btn.disabled = false;
+  if (result.ok) showStatus('export-status', result.message, 'success');
+  else showLastingStatus('export-status', result.message);
+  btn?.focus();
+}
+
+/** Back from the Keycloak round trip of a deletion: continue only with a sign-in that really is fresh. */
+function resumeDeleteAfterReauth(): void {
+  if (!takeDeleteReauth()) return;
+  if (!isFreshSignIn(getAuthTime())) {
+    showLastingStatus('delete-status', 'The sign-in was not completed, so your account was not deleted. Choose Delete my account to try again.');
+    return;
+  }
+  void openAccountDeleteConfirm(document.getElementById('btn-delete-account'));
 }
 
 // ---------------------------------------------------------------------------
@@ -324,6 +381,14 @@ function wireActions(): void {
   const add = document.getElementById('btn-add-passkey') as HTMLButtonElement | null;
   const change = document.getElementById('btn-change-password') as HTMLButtonElement | null;
   add?.addEventListener('click', registerPasskey);
+  const exportBtn = document.getElementById('btn-export') as HTMLButtonElement | null;
+  const deleteBtn = document.getElementById('btn-delete-account') as HTMLButtonElement | null;
+  exportBtn?.addEventListener('click', () => { void exportData(); });
+  deleteBtn?.addEventListener('click', () => {
+    void dialogs().then((m) => m.openDeleteIntroDialog({ opener: deleteBtn, onContinue: startDeleteReauth }));
+  });
+  if (exportBtn) exportBtn.disabled = false;
+  if (deleteBtn) deleteBtn.disabled = false;
   change?.addEventListener('click', changePassword);
   document.getElementById('btn-logout')?.addEventListener('click', () => {
     logout(new URL('index.html', window.location.href).href);
@@ -338,6 +403,7 @@ async function loadProfile(): Promise<void> {
   if (info) {
     setText('profile-name', info.name || info.preferredUsername || 'Mi perfil');
     setText('profile-email', info.email);
+    accountEmail = info.email ?? '';
     setText('info-name', info.name || '—');
     setText('info-email', info.email || '—');
     setText('info-username', info.preferredUsername || '—');
@@ -361,6 +427,7 @@ async function loadProfile(): Promise<void> {
       setText('info-name', user.name);
     }
     if (user.email) {
+      accountEmail = user.email;
       setText('profile-email', user.email);
       setText('info-email', user.email);
     }
@@ -372,6 +439,7 @@ async function loadProfile(): Promise<void> {
   await loadPasskeys();
   buildDeleteModal();
   void offerPasswordBackup(info?.id ?? null, accountPrefs);
+  resumeDeleteAfterReauth();
 
   document.body.classList.add('ready');
 }

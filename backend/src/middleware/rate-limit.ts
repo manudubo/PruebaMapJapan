@@ -237,6 +237,13 @@ export const POLICIES = {
   passwordChangeRequestPerUser: { name: 'password-change-request-user', limit: 5, windowMs: HOUR, key: byUser },
   passwordChangeConfirmPerIp: { name: 'password-change-confirm-ip', limit: 20, windowMs: 15 * MIN, key: byIp },
   passwordChangeConfirmPerUser: { name: 'password-change-confirm-user', limit: 10, windowMs: 15 * MIN, key: byUser },
+  // Account deletion and export (ACC-01): rare, irreversible or heavy. The global bucket turns a bug or a
+  // compromised session store into a 429 alarm instead of a wipe-out; the sweeper does its own capping.
+  accountDeletePerIp: { name: 'account-delete-ip', limit: 10, windowMs: HOUR, key: byIp },
+  accountDeletePerUser: { name: 'account-delete-user', limit: 3, windowMs: HOUR, key: byUser },
+  accountDeleteGlobal: { name: 'account-delete-global', limit: 20, windowMs: HOUR, key: globalBucket },
+  accountExportPerIp: { name: 'account-export-ip', limit: 20, windowMs: HOUR, key: byIp },
+  accountExportPerUser: { name: 'account-export-user', limit: 5, windowMs: HOUR, key: byUser },
   tripCreatePerIp: { name: 'trip-create-ip', limit: 60, windowMs: HOUR, key: byIp },
   tripCreatePerUser: { name: 'trip-create-user', limit: 30, windowMs: HOUR, key: byUser },
   geocodePerIp: { name: 'geocode-ip', limit: 30, windowMs: MIN, key: byIp },

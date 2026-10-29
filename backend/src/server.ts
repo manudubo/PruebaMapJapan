@@ -19,6 +19,7 @@ import app from './index';
 import { closeDbPools } from './db';
 import { describeConfig, ServerConfigError } from './node/config';
 import { prepareServer, type PreparedServer } from './node/bootstrap';
+import { installDeletionLedger, startAccountSweeper } from './node/account-sweep';
 import { gracefulShutdown, installJsonConsole, logLine } from './node/runtime';
 
 installJsonConsole();
@@ -37,13 +38,23 @@ function prepareOrExit(): PreparedServer {
 }
 const { config, fetchHandler } = prepareOrExit();
 
+// ACC-01: the deletion ledger (production refuses to delete an account without it) and the timer that
+// finishes half-done deletions.
+const ledgerInstalled = installDeletionLedger(config);
+const stopAccountSweeper = startAccountSweeper(config);
+
 const server = serve(
   {
     fetch: (request, nodeEnv) => fetchHandler(request, nodeEnv as Record<string, unknown>),
     port: config.port,
     hostname: config.host,
   },
-  () => logLine('info', 'server listening', describeConfig(config)),
+  () => {
+    logLine('info', 'server listening', describeConfig(config));
+    if (!ledgerInstalled && config.environment === 'production') {
+      logLine('warn', 'DELETION_LEDGER_PATH is not set: deleting an account is refused until it is');
+    }
+  },
 ) as Server;
 
 // Slow or idle clients must not hold sockets forever (Node defaults are generous).
@@ -55,6 +66,7 @@ let shuttingDown = false;
 function shutdown(signal: string): void {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopAccountSweeper();
   logLine('info', 'shutting down', { signal, timeoutMs: config.shutdownTimeoutMs });
   gracefulShutdown(server, config.shutdownTimeoutMs, closeDbPools).then(
     (drained) => {

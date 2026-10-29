@@ -45,6 +45,8 @@ export function apiUrl(path: string): string {
 // ---------------------------------------------------------------------------
 
 interface RequestOptions {
+  /** 'blob': the answer is a file (no JSON envelope), e.g. the account export. */
+  parse?: 'json' | 'blob';
   method?: string;
   body?: unknown;
   auth?: boolean;
@@ -141,7 +143,7 @@ function endSession(): never {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
-  const { method = 'GET', body, auth = true, signal } = options;
+  const { method = 'GET', body, auth = true, signal, parse = 'json' } = options;
 
   const headers = await buildHeaders(auth);
 
@@ -197,6 +199,7 @@ async function request<T>(path: string, options: RequestOptions = {}, retried = 
   if (response.status === 204) {
     return undefined as unknown as T;
   }
+  if (parse === 'blob') return (await response.blob()) as unknown as T;
 
   const envelope = await response.json() as ApiEnvelope<T>;
   if (!envelope.success) {
@@ -246,6 +249,23 @@ export async function revokeTripShare(tripId: string): Promise<ApiTrip> {
 /** Delete a trip. */
 export async function deleteTrip(tripId: string): Promise<void> {
   return request<void>(`/trips/${tripId}`, { method: 'DELETE', auth: true });
+}
+
+// ---------------------------------------------------------------------------
+// Account: export and deletion (ACC-01)
+// ---------------------------------------------------------------------------
+
+/** The caller's own data as one JSON file (GET /users/me/export). */
+export async function exportMyData(): Promise<Blob> {
+  return request<Blob>('/users/me/export', { auth: true, parse: 'blob' });
+}
+
+/**
+ * Delete the caller's account (DELETE /users/me). Needs a sign-in no older than 5 minutes (else 403
+ * `reauth_required`) and the typed e-mail. 'deleting' = accepted, the last part is finished by the server.
+ */
+export async function deleteMyAccount(confirm: string): Promise<{ state: 'deleted' | 'deleting' }> {
+  return request<{ state: 'deleted' | 'deleting' }>('/users/me', { method: 'DELETE', body: { confirm }, auth: true });
 }
 
 // ---------------------------------------------------------------------------

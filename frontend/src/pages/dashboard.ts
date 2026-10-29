@@ -37,6 +37,7 @@ import { daysBetween, toIsoDate } from '@/modules/dates';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
   renderEmptyState,
+  renderAccountConflict,
   renderLoadError,
   renderSkeletonCards,
   renderTripGroups,
@@ -209,9 +210,13 @@ export async function loadTrips(retry = false): Promise<void> {
     showTripsLoaded(trips);
     // Extend search index with the user's trips
     trips.forEach((t) => extendSearchIndexWithApiTrip(t));
-  } catch {
+  } catch (err) {
     if (tripsShown || seq !== tripsSeq) return; // answered meanwhile, or superseded by a retry
     endLoading();
+    if (err instanceof ApiError && err.status === 409 && err.code === 'email_conflict') {
+      renderAccountConflict(grid); // F1: no retry can fix it, and "check your connection" would be a lie
+      return;
+    }
     renderLoadError(grid, () => { void loadTrips(true); });
   }
 }

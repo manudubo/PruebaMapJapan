@@ -8,6 +8,7 @@
  *
  * Pure module: no I/O, safe to unit test.
  */
+import path from 'node:path';
 import { parseDbDriver, type DbDriver, type PgPoolOptions } from '../db';
 import { resolveEnvironment, type AppEnvironment } from '../config/environment';
 import { isAppBasePath } from '../config/deploy-defaults';
@@ -37,6 +38,7 @@ export const SERVER_ENV_CONTRACT = [
   'REQUIRE_VERIFIED_EMAIL', 'SIGNUP_THROTTLE_LIMIT', 'SIGNUP_THROTTLE_WINDOW_MIN',
   'KEYCLOAK_ADMIN_URL', 'KEYCLOAK_RECOVERY_CLIENT_ID', 'KEYCLOAK_RECOVERY_CLIENT_SECRET',
   'NOMINATIM_CONTACT', 'NOMINATIM_URL', 'NOMINATIM_USER_AGENT', 'EVENTS_HMAC_SECRET',
+  'DELETION_LEDGER_PATH', 'ACCOUNT_SWEEP_INTERVAL_MIN',
   // Node server only
   'LOG_LEVEL', 'LOG_REQUESTS', 'PORT', 'HOST', 'PG_POOL_MAX', 'PG_IDLE_TIMEOUT_MS', 'PG_CONNECT_TIMEOUT_MS',
   'SHUTDOWN_TIMEOUT_MS',
@@ -69,6 +71,10 @@ export interface ServerConfig {
   logLevel: LogLevel;
   /** One access-log line per request from the Node wrapper (LOG_REQUESTS=true). */
   logRequests: boolean;
+  /** Where deleted accounts' Keycloak ids are appended (DELETION_LEDGER_PATH), or null: production then refuses to delete. */
+  deletionLedgerPath: string | null;
+  /** Minutes between the sweeps of half-done deletions (ACCOUNT_SWEEP_INTERVAL_MIN, default 15, 0 = off). */
+  accountSweepIntervalMin: number;
 }
 
 const MIN_OTP_SECRET_LENGTH = 32;
@@ -207,6 +213,14 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
     problems.push(`EVENTS_HMAC_SECRET must be at least ${MIN_EVENTS_SECRET_LENGTH} characters (or empty: events then carry no actor)`);
   }
 
+  // Account deletion (ACC-01): the ledger file must be an absolute path (a relative one would depend on the
+  // directory the process happens to start in, and a restore reads it from a fixed place).
+  const ledgerPath = trimmed(raw, 'DELETION_LEDGER_PATH');
+  if (ledgerPath !== '' && !path.isAbsolute(ledgerPath)) {
+    problems.push('DELETION_LEDGER_PATH must be an absolute path (e.g. /ledger/deleted-subs.log) or empty');
+  }
+  const accountSweepIntervalMin = parseIntInRange(raw, 'ACCOUNT_SWEEP_INTERVAL_MIN', 15, 0, 1440, problems);
+
   // OTP email transport: the app's own resolver (auth/otp-email.ts) is the one
   // validation, run here at boot instead of on the first sign-in (SEC-08). It
   // reads the raw strings exactly as the app will see them in the bindings.
@@ -297,6 +311,8 @@ export function loadServerConfig(raw: RawEnv): ServerConfig {
     emailProvider,
     logLevel: logLevel ?? 'info',
     logRequests: trimmed(raw, 'LOG_REQUESTS') === 'true',
+    deletionLedgerPath: ledgerPath === '' ? null : ledgerPath,
+    accountSweepIntervalMin,
   };
 }
 
@@ -315,5 +331,8 @@ export function describeConfig(config: ServerConfig): Record<string, unknown> {
     otpEmail: config.emailProvider,
     trustedProxyHops: Number(config.bindings['TRUSTED_PROXY_HOPS'] || 0),
     logLevel: config.logLevel,
+    // Whether the account deletion promise can be kept here (no path, no secret): see account/deletion.ts.
+    accountDeletion: config.deletionLedgerPath !== null || config.environment === 'development' ? 'available' : 'refused (no DELETION_LEDGER_PATH)',
+    accountSweepIntervalMin: config.accountSweepIntervalMin,
   };
 }

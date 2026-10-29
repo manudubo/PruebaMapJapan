@@ -114,6 +114,12 @@ services:
       OTP_SECRET: ${OTP_SECRET:?set in .env}
       # Pseudonymises the actor of product events (app_events). Empty = events carry no actor.
       EVENTS_HMAC_SECRET: ${EVENTS_HMAC_SECRET:-}
+      # Account deletion (ACC-01): where the Keycloak ids of deleted accounts are kept, OUTSIDE the backups
+      # (the `ledger` volume below), so restore.sh can delete those people again after restoring an older
+      # backup. Without a file the backend refuses to delete an account. docs/SELF-HOSTING.md "Deleting an account".
+      DELETION_LEDGER_PATH: /ledger/deleted-subs.log
+      # Minutes between the passes that finish half-done deletions (0 = off).
+      ACCOUNT_SWEEP_INTERVAL_MIN: ${ACCOUNT_SWEEP_INTERVAL_MIN:-15}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?run via scripts/compose.sh}
       # Where the frontend lives, for the recover-page link in e-mails: / when the kit hosts it
       # (FRONTEND_MODE=selfhost), empty = the GitHub Pages path of config/deploy-defaults.json.
@@ -157,6 +163,8 @@ services:
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
+    volumes:
+      - ledger:/ledger
 
   # One-off: `scripts/compose.sh run --rm migrate npm run db:migrate`
   migrate:
@@ -276,5 +284,7 @@ networks:
 
 volumes:
   pgdata:
+  # Deletion ledger (ACC-01): one line per deleted account, never rotated, never in a backup.
+  ledger:
   caddy_data:
   caddy_config:

@@ -187,7 +187,7 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
   // ------------------------------------------------------------------------
   // 3. The user is deleted
   // ------------------------------------------------------------------------
-  test('3. user deleted by the admin: notice, the token dies with its lifetime, the owner\'s public trip stays up; the same address signing up again is refused by the app with email_conflict', async ({ page, browser, request, kcAdmin }) => {
+  test('3. user deleted by the admin: notice, the token dies with its lifetime, the owner\'s public trip stays up; the same address signing up again gets its own empty account (F1)', async ({ page, browser, request, kcAdmin }) => {
     const email = uniqueEmail('rs-gone');
     const { cdp } = await virtualAuthenticator(page);
     const bearer = trackBearer(page);
@@ -221,8 +221,10 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         // Nothing of the app's data was removed with the Keycloak account: the public link of its owner still works.
         expect((await request.get(`${API_URL}/api/public/trips/${slug}`)).status()).toBe(200);
 
-        // Someone signs up again with the same address: Keycloak makes a NEW user (new subject) and the app, which
-        // never merges two accounts by e-mail, answers 409 email_conflict for it.
+        // Someone signs up again with the same address: Keycloak makes a NEW user (new subject). The app never merges two
+        // accounts by e-mail, but F1 (ACC-01) heals this case: the e-mail is verified and the travelmap-recovery client
+        // (configured in this stack) confirms that the old identity no longer exists, so the old row is erased with its
+        // trips and the new sign-up gets its own empty account (it used to answer 409 email_conflict on every call).
         const second = await again.newPage();
         await stubMapThirdParty(second);
         await stubWidgetApis(second);
@@ -231,13 +233,13 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         const secondApi = trackApi(second);
         await signUpVerified(second, email, kcAdmin.setEmailVerified);
         const me = await request.get(`${API_URL}/api/users/me`, { headers: auth(await bearerOf(secondBearer)) });
-        expect(me.status()).toBe(409);
-        expect(((await me.json()) as Api).code).toBe('email_conflict');
-        expect(secondApi.some((c) => c.path === '/api/users/me' && c.status === 409)).toBe(true);
-        // KNOWN GAP (docs/design/REAL-STACK-COVERAGE.md, finding F1): that user is locked out and the dashboard blames the
-        // connection ("Your trips are safe. Check your connection"), though no retry can ever succeed. Pinned as it is today.
-        await expect(second.getByText("We couldn't load your trips")).toBeVisible();
-        test.info().annotations.push({ type: 'known-gap', description: 'F1: re-registered address of a deleted Keycloak user -> 409 email_conflict on every call, misleading "check your connection" state' });
+        expect(me.status()).toBe(200);
+        expect(secondApi.some((c) => c.path === '/api/users/me' && c.status === 409)).toBe(false);
+        // The old account's data went with its row: its public link is gone, and the page neither blames the
+        // connection nor claims a conflict.
+        expect((await request.get(`${API_URL}/api/public/trips/${slug}`)).status()).toBe(404);
+        await expect(second.getByText("We couldn't load your trips")).toHaveCount(0);
+        await expect(second.getByText('This address already has an account')).toHaveCount(0);
       });
     } finally {
       await again.close();
