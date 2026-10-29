@@ -72,9 +72,16 @@ describe('file deletion ledger (ACC-01)', () => {
     await ledger.record(SUB, AT);
     chmodSync(file, 0o400);
     chmodSync(path.dirname(file), 0o500);
-    if (process.getuid?.() === 0) return; // root ignores permissions: the sandbox cannot show this case
-    const err = await ledger.record('33333333-4444-4555-8666-777777777777', AT).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(LedgerError);
-    expect((err as Error).message).not.toContain(path.dirname(file));
+    try {
+      if (process.getuid?.() === 0) return; // root ignores permissions: the sandbox cannot show this case
+      const err = await ledger.record('33333333-4444-4555-8666-777777777777', AT).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(LedgerError);
+      expect((err as Error).message).not.toContain(path.dirname(file));
+    } finally {
+      // Give the directory back its write bit: the cleanup after the test cannot unlink from a 0o500 directory
+      // (EACCES for a non-root user, which is how CI runs it).
+      chmodSync(path.dirname(file), 0o700);
+      chmodSync(file, 0o600);
+    }
   });
 });
