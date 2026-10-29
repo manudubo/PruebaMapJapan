@@ -12,6 +12,9 @@
 # 10 MB for the proxy and drops the oldest (Caddy's own roll_* settings exist only for a log written to a
 # file, which would need a writable volume in this read-only container). Privacy rules, pinned by tests:
 #   - no query string: it can carry the OIDC `code`/`state` and the share `public_slug`;
+#   - no calendar feed token (EXPORT-02): /api/calendar/<token>.ics is logged as /api/calendar/ because the
+#     token in the path IS the credential. One regexp does both jobs (a field takes only one filter): the
+#     first branch matches a whole calendar URI and keeps group 1, the second drops any other query;
 #   - the client address is truncated (IPv4 /24, IPv6 /48): enough to see a burst, not a person;
 #   - Referer (a full URL with its query), X-Forwarded-For (the full address) and the Tailscale identity
 #     headers (the owner's login) are dropped, and so is the source port;
@@ -20,7 +23,7 @@
 	log {
 		output stdout
 		format filter {
-			request>uri regexp \?.* ""
+			request>uri regexp ^(/api/calendar/)[^?]*(?:\?.*)?$|\?.* "$1"
 			request>remote_port delete
 			request>headers>Referer delete
 			request>headers>X-Forwarded-For delete

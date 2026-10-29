@@ -1156,7 +1156,7 @@ if [ -n "${caddy_bin:-}" ]; then
   expect_has "  and ran its checks" " passed, 0 failed" "$out"
 fi
 # Without Caddy the rules are still pinned in the source, and the retention stays declared.
-expect_has "access_log drops the query string" 'request>uri regexp \?.* ""' "$snip"
+expect_has "access_log drops the query string and the calendar feed token (EXPORT-02)" 'request>uri regexp ^(/api/calendar/)[^?]*(?:\?.*)?$|\?.* "$1"' "$snip"
 expect_has "access_log truncates client addresses" "ipv4 24" "$snip"
 expect_has "access_log drops Referer and X-Forwarded-For" "request>headers>Referer delete" "$snip"
 case "$snip" in *"output file"*) t_fail "access_log stays on stdout (retention is Docker's json-file)" ;; *) t_ok "access_log stays on stdout (retention is Docker's json-file)" ;; esac

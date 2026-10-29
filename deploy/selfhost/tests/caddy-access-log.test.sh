@@ -81,5 +81,19 @@ expect_not "no source port" "remote_port" "$line"
 expect_not "cookie value redacted" "COOKIEVALUE" "$line"
 expect_not "authorization value redacted" "TOKENVALUE" "$line"
 
+# EXPORT-02: the calendar feed token is the path itself, so the path is cut after /api/calendar/ (with or
+# without a query), while every other path keeps its full text.
+curl -s -o /dev/null "http://127.0.0.1:$PORT/api/calendar/TOKENabcdefghijklmnopqrstuvwxyz0123456789ABCDE.ics"
+curl -s -o /dev/null "http://127.0.0.1:$PORT/api/calendar/TOKENwithquery0123456789abcdefghijklmnopqrst.ics?x=SECRETQ"
+curl -s -o /dev/null "http://127.0.0.1:$PORT/api/trips/5/calendar?y=1"
+for _ in $(seq 30); do [ "$(grep -ac 'handled request' "$WORK/log")" -ge 4 ] && break; sleep 0.1; done
+cal_lines="$(grep -a 'handled request' "$WORK/log" | grep -a '/api/calendar/' || true)"
+expect_has "a calendar feed request is logged without its token" '"uri":"/api/calendar/"' "$cal_lines"
+expect_not "  the token is not in the log" "TOKENabcdef" "$cal_lines"
+expect_not "  not the second token either" "TOKENwithquery" "$cal_lines"
+expect_not "  not the query of a calendar request" "SECRETQ" "$cal_lines"
+trips_line="$(grep -a 'handled request' "$WORK/log" | grep -a '/api/trips/5/calendar' | tail -n 1)"
+expect_has "the owner's calendar switch keeps its full path (no token in it), minus the query" '"uri":"/api/trips/5/calendar"' "$trips_line"
+
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]
