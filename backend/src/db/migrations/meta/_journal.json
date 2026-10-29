@@ -141,6 +141,13 @@
       "when": 1791219600000,
       "tag": "0019_trip_collaborators",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1791306000000,
+      "tag": "0020_trip_calendar_feeds",
+      "breakpoints": true
     }
   ]
 }

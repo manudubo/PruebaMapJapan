@@ -592,3 +592,70 @@ describe('0019 trip_collaborators (COLLAB-01)', () => {
     expect(await q('SELECT role FROM trip_collaborators')).toEqual([{ role: 'viewer' }]);
   });
 });
+
+describe('0020 trip_calendar_feeds (EXPORT-02)', () => {
+  const TOKEN_A = 'A'.repeat(43);
+  const TOKEN_LONG = 'B'.repeat(44);
+
+  async function setup() {
+    db = await scratchDbAt('0019_trip_collaborators');
+    const owner = await seedUser('owner@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    await db.migrateToLatest();
+    return { owner, trip: trip.id as number };
+  }
+
+  it('journal: `when` is greater than the newest migration the server already applied (drizzle skips lower ones) and strictly increasing', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const whens = journal.entries.map((e) => e.when);
+    for (let i = 1; i < whens.length; i++) expect(whens[i]!).toBeGreaterThan(whens[i - 1]!);
+    const mine = journal.entries.find((e) => e.tag === '0020_trip_calendar_feeds');
+    expect(mine!.when).toBeGreaterThan(1791219600000);
+  });
+
+  it('is additive: existing trips are untouched and no feed exists until the owner turns it on', async () => {
+    await setup();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Trip' }]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_calendar_feeds')).toEqual([{ n: 0 }]);
+  });
+
+  it('keeps the credential out of trips: the trips table gained no column', async () => {
+    await setup();
+    const cols = await q(`SELECT column_name FROM information_schema.columns WHERE table_name = 'trips'`);
+    expect(cols.map((c) => c.column_name).join(',')).not.toMatch(/token|calendar/);
+  });
+
+  it('accepts a 256-bit URL-safe token, refuses any other shape and a token shared by two trips', async () => {
+    const { owner, trip } = await setup();
+    const [other] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Other') RETURNING id`, [owner]);
+    await q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [trip, TOKEN_A]);
+    await expect(q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [other.id, TOKEN_A])).rejects.toSatisfy(
+      (e) => pgErrorCode(e) === '23505',
+    );
+    for (const bad of ['short', TOKEN_LONG, 'A'.repeat(42) + '/', 'A'.repeat(42) + '.']) {
+      await expect(q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [other.id, bad])).rejects.toSatisfy(
+        (e) => pgErrorCode(e) === '23514',
+      );
+    }
+  });
+
+  it('one feed per trip, and it goes with the trip', async () => {
+    const { trip } = await setup();
+    await q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [trip, TOKEN_A]);
+    await expect(q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [trip, 'C'.repeat(43)])).rejects.toSatisfy(
+      (e) => pgErrorCode(e) === '23505',
+    );
+    await q(`DELETE FROM trips WHERE id = $1`, [trip]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_calendar_feeds')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again, and on a database that already has the table (drizzle-kit push)', async () => {
+    const { trip } = await setup();
+    await q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [trip, TOKEN_A]);
+    const file = readFileSync(new URL('./migrations/0020_trip_calendar_feeds.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT token FROM trip_calendar_feeds')).toEqual([{ token: TOKEN_A }]);
+  });
+});
