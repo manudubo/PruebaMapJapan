@@ -268,9 +268,9 @@ export function renderAccountConflict(grid: HTMLElement): void {
   box.id = 'trips-conflict';
   box.setAttribute('role', 'alert');
   const heading = document.createElement('h2');
-  heading.textContent = 'This address already has an account';
+  heading.textContent = t('cards.conflict.title');
   const p = document.createElement('p');
-  p.textContent = 'This e-mail address belongs to an account with a different sign-in, so your trips cannot be shown here. Trying again will not change that. Contact the person who runs this site.';
+  p.textContent = t('cards.conflict.body');
   box.append(heading, p);
   grid.appendChild(box);
 }

@@ -88,6 +88,9 @@ export const en = {
   'cards.empty.demo': 'See the demo',
   'cards.error.title': "We couldn't load your trips",
   'cards.error.body': 'Your trips are safe. Check your connection and try again.',
+  'cards.conflict.title': 'This address already has an account',
+  'cards.conflict.body':
+    'This e-mail address belongs to an account with a different sign-in, so your trips cannot be shown here. Trying again will not change that. Contact the person who runs this site.',
 
   // Trip summaries shared by the dashboard cards and the trip page (modules/tripView.ts)
   'trip.phase.undated': 'No dates yet',

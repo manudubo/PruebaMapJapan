@@ -89,6 +89,9 @@ export const es: CatalogOf<typeof en> = {
   'cards.empty.demo': 'Ver la demo',
   'cards.error.title': 'No pudimos cargar tus viajes',
   'cards.error.body': 'Tus viajes están a salvo. Revisá tu conexión e intentá de nuevo.',
+  'cards.conflict.title': 'Esta dirección ya tiene una cuenta',
+  'cards.conflict.body':
+    'Esta dirección de e-mail pertenece a una cuenta con otro inicio de sesión, así que tus viajes no se pueden mostrar acá. Volver a intentar no lo va a cambiar. Contactá a la persona que administra este sitio.',
 
   // Trip summaries
   'trip.phase.undated': 'Aún sin fechas',
