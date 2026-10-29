@@ -39,6 +39,7 @@ const HOLE = '\u0001';
 
 /** A CSS value, a class list or a url: text that is code, not words. */
 function isCodeLike(clean: string): boolean {
+  if (/\.(json|html|css|js|svg|png|txt)$/.test(clean)) return true; // a file name
   if (/^[a-z-]+\(/.test(clean)) return true; // hsl(...), url(...), linear-gradient(...)
   const words = clean.split(' ');
   // "btn btn-secondary": every word is a lowercase kebab token and one has a hyphen

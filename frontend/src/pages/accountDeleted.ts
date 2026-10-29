@@ -12,7 +12,7 @@ import { initTheme } from '@/modules/theme';
  * Focus goes to the heading so a screen reader starts at the news.
  */
 function init(): void {
-  initI18n({ htmlLang: false }); // shared chrome only: the rest of this page is not translated yet
+  initI18n();
   initTheme();
   initOfflineBanner();
   const pending = new URLSearchParams(window.location.search).get('pending') === '1';

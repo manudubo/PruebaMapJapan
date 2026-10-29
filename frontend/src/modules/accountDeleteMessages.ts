@@ -4,6 +4,7 @@
  * next, and never shows the raw server text.
  */
 import { ApiError } from '@/api/client';
+import { t, type MessageKey } from '@/i18n';
 
 export type DeleteFailure =
   | 'reauth'
@@ -26,25 +27,36 @@ export function classifyDeleteFailure(err: unknown): DeleteFailure {
   return 'other';
 }
 
-/** Honest messages: each says whether anything was deleted and what to do next. Never the raw server text. */
-export const DELETE_MESSAGES: Record<DeleteFailure, string> = {
-  reauth: 'Your sign-in is too old to delete an account. Nothing was deleted. Sign in again to continue.',
-  mismatch: 'That is not the address of this account. Nothing was deleted.',
-  rate: 'Too many attempts. Nothing was deleted. Wait an hour and try again.',
-  unavailable: 'Deleting accounts is not available right now. Nothing was deleted. Try again later, or ask the person who runs this site.',
-  in_progress: 'A deletion of this account is already in progress. It cannot be used any more and will be finished by itself.',
-  session: 'Your session has ended. Sign in again, then try again. Nothing was deleted.',
-  network: 'Could not reach the server. Nothing was deleted. Check your connection and try again.',
-  other: 'Something went wrong. We could not tell whether the account was deleted. Reload the page: if you can still see your trips, nothing was deleted, and you can try again.',
-};
+const DELETE_KEYS = {
+  reauth: 'accountDelete.failure.reauth',
+  mismatch: 'accountDelete.failure.mismatch',
+  rate: 'accountDelete.failure.rate',
+  unavailable: 'accountDelete.failure.unavailable',
+  in_progress: 'accountDelete.failure.inProgress',
+  session: 'accountDelete.failure.session',
+  network: 'accountDelete.failure.network',
+  other: 'accountDelete.failure.other',
+} as const satisfies Record<DeleteFailure, MessageKey>;
 
-export const EXPORT_MESSAGES = {
-  ok: 'Your data was downloaded as a JSON file.',
-  rate: 'Too many exports for now. Wait a while and try again.',
-  large: 'Your data is too large to export in one file. Ask the person who runs this site.',
-  failed: 'Could not export your data. Try again in a moment.',
-  network: 'Could not reach the server. Check your connection and try again.',
-} as const;
+const EXPORT_KEYS = {
+  ok: 'accountDelete.export.ok',
+  rate: 'accountDelete.export.rate',
+  large: 'accountDelete.export.large',
+  failed: 'accountDelete.export.failed',
+  network: 'common.network',
+} as const satisfies Record<string, MessageKey>;
+
+/** Object whose properties read the catalog when asked, so the language is the one active at that moment. */
+function lazyMessages<K extends string>(keys: Record<K, MessageKey>): Readonly<Record<K, string>> {
+  const out = {} as Record<K, string>;
+  for (const name of Object.keys(keys) as K[]) Object.defineProperty(out, name, { enumerable: true, get: () => t(keys[name]) });
+  return out;
+}
+
+/** Honest messages: each says whether anything was deleted and what to do next. Never the raw server text. */
+export const DELETE_MESSAGES = lazyMessages<DeleteFailure>(DELETE_KEYS);
+
+export const EXPORT_MESSAGES = lazyMessages<keyof typeof EXPORT_KEYS>(EXPORT_KEYS);
 
 export function exportFailureMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return EXPORT_MESSAGES.network;
