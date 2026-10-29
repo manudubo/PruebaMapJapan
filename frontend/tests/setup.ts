@@ -1,5 +1,10 @@
 import { beforeEach } from 'vitest';
+import { registerCatalog } from '@/i18n';
+import { es } from '@/i18n/catalog/es';
 import { __resetLocaleForTests } from '@/i18n/locale';
+
+// Production fetches the Spanish chunk only for a Spanish page; tests switch language at will, so it is always there.
+registerCatalog('es', es);
 
 // The language is deterministic in tests: English (jsdom's navigator is en-US) unless a test sets another.
 beforeEach(() => {

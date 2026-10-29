@@ -12,7 +12,6 @@
  */
 
 import { en } from './catalog/en';
-import { es } from './catalog/es';
 import type { CatalogValue, PluralForms } from './catalog/types';
 import { formatNumber } from './format';
 import { intlLocale, locale, syncHtmlLang, type Locale } from './locale';
@@ -29,7 +28,18 @@ export type PluralKey = Exclude<keyof English, MessageKey>;
 
 export type Vars = Readonly<Record<string, string | number>>;
 
-const CATALOGS: Record<Locale, Readonly<Record<string, CatalogValue>>> = { en, es };
+// English is always bundled (default and fallback). Spanish is its own chunk, fetched only when the resolved language is
+// Spanish (below), so English visitors never download it. Until it is registered, lookups fall back to English.
+const CATALOGS: Record<Locale, Readonly<Record<string, CatalogValue>>> = { en, es: {} };
+
+/** Install a language's messages. Called once for Spanish at start-up; tests register it up front (tests/setup.ts). */
+export function registerCatalog(forLocale: Locale, messages: Readonly<Record<string, CatalogValue>>): void {
+  CATALOGS[forLocale] = messages;
+}
+
+// Top-level await: every module that imports this one waits for the Spanish chunk, so the first t() already speaks
+// Spanish (the nav bar renders as soon as its element is defined). Only a Spanish page pays for it.
+if (locale() === 'es') registerCatalog('es', (await import('./catalog/es')).es);
 
 /** Test-only: the raw catalogs (tests/i18n-catalog.test.ts checks parity). */
 export const __CATALOGS_FOR_TESTS = CATALOGS;

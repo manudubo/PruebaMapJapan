@@ -300,3 +300,18 @@ describe('key hygiene', () => {
     }
   });
 });
+
+describe('the Spanish catalog is fetched only for a Spanish page', () => {
+  it('a fresh English page never loads it, a fresh Spanish page has it before the first t()', async () => {
+    vi.resetModules();
+    const english = await import('@/i18n');
+    expect(Object.keys(english.__CATALOGS_FOR_TESTS.es)).toEqual([]);
+    expect(english.t('common.dismiss', undefined, 'es')).toBe('Dismiss'); // falls back to English until registered
+
+    vi.resetModules();
+    vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['es-AR']);
+    const spanish = await import('@/i18n');
+    expect(spanish.t('common.dismiss')).toBe('Cerrar');
+    expect(Object.keys(spanish.__CATALOGS_FOR_TESTS.es).length).toBe(Object.keys(spanish.__CATALOGS_FOR_TESTS.en).length);
+  });
+});
