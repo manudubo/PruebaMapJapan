@@ -47,3 +47,10 @@ Not verified:
 * The OpenRouter default `openrouter/auto` (the docs fetched did not describe it); after "Load available models" the default is chosen from the real list.
 * Whether OpenRouter's list needs a key (the spec suggests so; the adapter sends it).
 * Which OpenAI ids from `/v1/models` accept Chat Completions: the list is filtered by name (the endpoint gives no capability field), so an id can still be rejected.
+
+## Choosing a model in the dialog
+
+* "Load available models" (after the key is entered) calls the provider's list (`GET` on the same origin as generation, same key header, so the CSP is unchanged), keeps text-generation models, drops models past `shutdown_date` (OpenAI), and fills a labelled "Available models" select. The default is the registry default if still listed, else the newest plain fast model (Gemini flash, then flash-lite; OpenAI small alias; OpenRouter `openrouter/auto`). The editable text field stays and is kept in sync.
+* A 404, or a 400/403/410 whose message says the model is retired or unknown, is the error kind `model_unavailable`: the dialog shows the provider's own message, a specific hint and a "Load available models" button.
+* Filtering is by id and by the fields the list returns. Gemini and OpenRouter give capability fields; OpenAI does not, so its filter is by name and an id can still be rejected at generation time (then the retired-model message appears).
+* Pagination: Gemini is asked for `pageSize=1000`; `nextPageToken` is not followed.
