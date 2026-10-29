@@ -23,7 +23,7 @@ import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { initTheme } from '@/modules/theme';
 import { initOfflineBanner } from '@/modules/offlineBanner';
-import { createBaseMap, switchBaseMapTheme } from '@/modules/baseMap';
+import { createBaseMap, destroyMap, switchBaseMapTheme } from '@/modules/baseMap';
 import { createOverviewMap, type OverviewMap, type OverviewStop } from '@/modules/overviewMap';
 import { DeclutteredMarker, declutterMarkers } from '@/modules/declutter';
 import { initCountdown } from '@/modules/countdown';
@@ -216,7 +216,7 @@ let slowTimer: ReturnType<typeof setTimeout> | undefined;
 function teardownMaps(): void {
   overviewMap?.destroy();
   overviewMap = null;
-  cityMap?.remove();
+  if (cityMap) destroyMap(cityMap);
   cityMap = null;
   cityTileLayer = null;
   window.currentMap = null;
