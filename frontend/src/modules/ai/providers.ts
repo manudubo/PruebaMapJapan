@@ -79,7 +79,7 @@ export function buildBody(provider: AiProvider, model: string, system: string, u
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: user }] }],
       generationConfig: {
-        temperature: 0.7,
+        ...(provider.sendTemperature ? { temperature: 0.7 } : {}),
         [provider.maxTokensParam]: MAX_OUTPUT_TOKENS,
         ...(provider.jsonMode ? { responseMimeType: 'application/json' } : {}),
       },
@@ -91,7 +91,7 @@ export function buildBody(provider: AiProvider, model: string, system: string, u
       { role: 'system', content: system },
       { role: 'user', content: user },
     ],
-    temperature: 0.7,
+    ...(provider.sendTemperature ? { temperature: 0.7 } : {}),
     [provider.maxTokensParam]: MAX_OUTPUT_TOKENS,
     ...(provider.jsonMode ? { response_format: { type: 'json_object' } } : {}),
   };
