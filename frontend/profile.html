@@ -227,6 +227,27 @@
           <div id="passkey-status" class="status-msg" hidden></div>
         </section>
 
+        <!-- Your data and deleting the account (ACC-01) -->
+        <section class="profile-section" aria-labelledby="section-data-title">
+          <h2 class="profile-section-title" id="section-data-title">Your data</h2>
+          <div class="profile-row">
+            <div>
+              <span class="profile-row-label">Download my data</span>
+              <p class="profile-row-note">Your profile and all your trips as one JSON file. Passkeys and passwords cannot be exported.</p>
+            </div>
+            <button id="btn-export" class="btn btn-secondary" type="button" disabled>Download my data</button>
+          </div>
+          <div id="export-status" class="status-msg" hidden></div>
+          <div class="profile-row">
+            <div>
+              <span class="profile-row-label">Delete my account</span>
+              <p class="profile-row-note">Erases your trips and your sign-in right away. You will be asked to sign in again first. Backups keep a copy for up to 14 days.</p>
+            </div>
+            <button id="btn-delete-account" class="btn btn-danger" type="button" disabled>Delete my account…</button>
+          </div>
+          <div id="delete-status" class="status-msg" hidden></div>
+        </section>
+
         <!-- Danger zone -->
         <section class="profile-section" aria-labelledby="section-danger-title">
           <h2 class="profile-section-title" id="section-danger-title">Session</h2>

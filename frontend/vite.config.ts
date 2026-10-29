@@ -39,6 +39,7 @@ export default defineConfig({
         profile: resolve(__dirname, 'profile.html'),
         recover: resolve(__dirname, 'recover.html'),
         privacy: resolve(__dirname, 'privacy.html'),
+        'account-deleted': resolve(__dirname, 'account-deleted.html'),
         'trip-edit': resolve(__dirname, 'trip-edit.html'),
       },
       output: {
