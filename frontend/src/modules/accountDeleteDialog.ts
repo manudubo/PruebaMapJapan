@@ -10,6 +10,7 @@
  * and focus returns to the opener. Errors are role=alert text inside the dialog and say whether anything was
  * deleted; state is never conveyed by colour alone. One request at a time (aria-busy). Text via textContent only.
  */
+import { t } from '@/i18n';
 import { deleteMyAccount, exportMyData } from '@/api/client';
 import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import { confirmationOk, exportFilename, expectedConfirmation } from '@/modules/accountDelete';
@@ -133,11 +134,11 @@ export interface IntroOptions {
 /** Step 1. */
 export function openDeleteIntroDialog(options: IntroOptions, deps: AccountDialogDeps = {}): { close(): void } {
   if (current) return current;
-  const s = shell('Delete your account?');
+  const s = shell(t('accountDelete.intro.title'));
   s.body.append(
-    para('This erases your account right away: your trips, destinations, days and places, the links of shared trips, and your sign-in (password and passkeys). It cannot be undone.'),
-    para('What stays for a while: encrypted backups made before today keep a copy for up to 14 days and are not read for any purpose; if one is restored, your deletion is applied again. Server logs hold no e-mail address and rotate out by themselves. E-mails already sent stay with the mail provider.'),
-    para('Download your data first if you want to keep it. Next we will ask you to sign in again, then to type your e-mail address.'),
+    para(t('accountDelete.intro.erases')),
+    para(t('accountDelete.intro.stays')),
+    para(t('accountDelete.intro.next')),
   );
   const status = document.createElement('p');
   status.className = 'delete-account-export-status';
@@ -145,9 +146,9 @@ export function openDeleteIntroDialog(options: IntroOptions, deps: AccountDialog
   status.setAttribute('aria-live', 'polite');
   s.body.appendChild(status);
 
-  const exportBtn = button('delete-account-export', 'Download my data (JSON)', 'btn-secondary');
-  const cancel = button('delete-account-cancel', 'Cancel', 'btn-secondary');
-  const next = button('delete-account-continue', 'Continue to sign in again', 'btn-danger btn-danger--filled');
+  const exportBtn = button('delete-account-export', t('accountDelete.intro.export'), 'btn-secondary');
+  const cancel = button('delete-account-cancel', t('common.cancel'), 'btn-secondary');
+  const next = button('delete-account-continue', t('accountDelete.intro.continue'), 'btn-danger btn-danger--filled');
   s.actions.append(exportBtn, cancel, next);
 
   let busy = false;
@@ -186,7 +187,7 @@ export function openDeleteIntroDialog(options: IntroOptions, deps: AccountDialog
     s.modal.focus();
     options.onContinue().catch(() => {
       setBusy(false);
-      s.error.textContent = 'Could not start the sign-in. Nothing was deleted. Try again.';
+      s.error.textContent = t('accountDelete.signInFailed');
       next.focus();
     });
     // On success the browser is leaving for Keycloak: the dialog stays busy until the page unloads.
@@ -212,16 +213,16 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
   if (current) return current;
   const remove = deps.remove ?? deleteMyAccount;
   const wanted = expectedConfirmation(options.email);
-  const s = shell('Confirm: delete your account for good');
-  s.body.append(para(`To confirm, type ${options.email.trim() === '' ? 'the word' : 'your e-mail address'} below. Your account and everything in it will be erased right now.`));
+  const s = shell(t('accountDelete.confirm.title'));
+  s.body.append(para(t(options.email.trim() === '' ? 'accountDelete.confirm.bodyWord' : 'accountDelete.confirm.bodyEmail')));
   const label = document.createElement('label');
   label.htmlFor = 'delete-account-confirm-input';
   label.className = 'delete-account-label';
-  label.textContent = options.email.trim() === '' ? `Type ${wanted}` : 'Your e-mail address';
+  label.textContent = options.email.trim() === '' ? t('accountDelete.confirm.labelWord', { wanted }) : t('accountDelete.confirm.labelEmail');
   const hint = document.createElement('span');
   hint.id = 'delete-account-confirm-hint';
   hint.className = 'delete-account-hint';
-  hint.textContent = `Expected: ${wanted}`;
+  hint.textContent = t('accountDelete.confirm.hint', { wanted });
   const input = document.createElement('input');
   input.type = options.email.trim() === '' ? 'text' : 'email';
   input.id = 'delete-account-confirm-input';
@@ -232,8 +233,8 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
   input.setAttribute('aria-describedby', `${hint.id} ${s.error.id}`);
   s.body.append(label, input, hint);
 
-  const cancel = button('delete-account-cancel', 'Cancel', 'btn-secondary');
-  const confirm = button('delete-account-confirm', 'Delete my account permanently', 'btn-danger btn-danger--filled');
+  const cancel = button('delete-account-cancel', t('common.cancel'), 'btn-secondary');
+  const confirm = button('delete-account-confirm', t('accountDelete.confirm.submit'), 'btn-danger btn-danger--filled');
   confirm.disabled = true;
   s.actions.append(cancel, confirm);
 
@@ -250,7 +251,7 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
     cancel.disabled = on;
     confirm.disabled = on || !confirmationOk(input.value, options.email);
     input.disabled = on;
-    confirm.textContent = on ? 'Deleting…' : 'Delete my account permanently';
+    confirm.textContent = on ? t('common.deleting') : t('accountDelete.confirm.submit');
     if (on) s.modal.setAttribute('aria-busy', 'true');
     else s.modal.removeAttribute('aria-busy');
   };
@@ -269,12 +270,12 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
     s.error.textContent = DELETE_MESSAGES[kind];
     s.actions.querySelector('#delete-account-reauth')?.remove();
     if (kind === 'reauth') {
-      const again = button('delete-account-reauth', 'Sign in again', 'btn-primary');
+      const again = button('delete-account-reauth', t('accountDelete.confirm.signInAgain'), 'btn-primary');
       again.addEventListener('click', () => {
         again.disabled = true;
         options.onReauth().catch(() => {
           again.disabled = false;
-          s.error.textContent = 'Could not start the sign-in. Nothing was deleted. Try again.';
+          s.error.textContent = t('accountDelete.signInFailed');
         });
       });
       s.actions.appendChild(again);

@@ -12,7 +12,6 @@
  */
 
 import { en } from './catalog/en';
-import { es } from './catalog/es';
 import type { CatalogValue, PluralForms } from './catalog/types';
 import { formatNumber } from './format';
 import { intlLocale, locale, syncHtmlLang, type Locale } from './locale';
@@ -29,7 +28,18 @@ export type PluralKey = Exclude<keyof English, MessageKey>;
 
 export type Vars = Readonly<Record<string, string | number>>;
 
-const CATALOGS: Record<Locale, Readonly<Record<string, CatalogValue>>> = { en, es };
+// English is always bundled (default and fallback). Spanish is its own chunk, fetched only when the resolved language is
+// Spanish (below), so English visitors never download it. Until it is registered, lookups fall back to English.
+const CATALOGS: Record<Locale, Readonly<Record<string, CatalogValue>>> = { en, es: {} };
+
+/** Install a language's messages. Called once for Spanish at start-up; tests register it up front (tests/setup.ts). */
+export function registerCatalog(forLocale: Locale, messages: Readonly<Record<string, CatalogValue>>): void {
+  CATALOGS[forLocale] = messages;
+}
+
+// Top-level await: every module that imports this one waits for the Spanish chunk, so the first t() already speaks
+// Spanish (the nav bar renders as soon as its element is defined). Only a Spanish page pays for it.
+if (locale() === 'es') registerCatalog('es', (await import('./catalog/es')).es);
 
 /** Test-only: the raw catalogs (tests/i18n-catalog.test.ts checks parity). */
 export const __CATALOGS_FOR_TESTS = CATALOGS;
@@ -104,9 +114,13 @@ export function tNodes(key: MessageKey, parts: Readonly<Record<string, string | 
  * Keys that are not in the catalog are left alone.
  */
 export function applyI18n(root: ParentNode = document): void {
+  // On a page that is not translated as a whole, <html lang> stays "en": the filled elements say their own language.
+  const own = typeof document !== 'undefined' && document.documentElement.lang !== locale() ? locale() : null;
   root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.dataset['i18n'] ?? '';
-    if (isMessageKey(key)) el.textContent = t(key);
+    if (!isMessageKey(key)) return;
+    el.textContent = t(key);
+    if (own) el.lang = own;
   });
   root.querySelectorAll<HTMLElement>('[data-i18n-attr]').forEach((el) => {
     for (const pair of (el.dataset['i18nAttr'] ?? '').split(';')) {
@@ -116,8 +130,12 @@ export function applyI18n(root: ParentNode = document): void {
   });
 }
 
-/** Page start-up: `<html lang>` and the static text. */
-export function initI18n(): void {
-  syncHtmlLang();
+/**
+ * Page start-up: the static text and, for a page that is translated as a whole, `<html lang>`. A page that is only
+ * partly translated passes `{ htmlLang: false }` (its shared chrome, such as the skip link and the footer, still
+ * follows the language and carries its own `lang`).
+ */
+export function initI18n(options: { htmlLang?: boolean } = {}): void {
+  if (options.htmlLang !== false) syncHtmlLang();
   applyI18n(document);
 }

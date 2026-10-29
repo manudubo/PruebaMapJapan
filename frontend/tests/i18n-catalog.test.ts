@@ -26,7 +26,11 @@ const ES = CATALOGS.es;
 const KEYS = Object.keys(EN);
 
 /** Spanish may equal English only for a brand, a symbol or a loanword, and only if listed here with the reason. */
-const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([]);
+const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
+  'search.type.hotel', // "hotel" is the same word in both languages
+  'profile.passkeys.title', // "passkeys" is the product word in both languages
+  'profile.passkeys.default',
+]);
 
 const holes = (s: string): string[] => (s.match(/\{\w+\}/g) ?? []).sort();
 const forms = (v: string | { one: string; other: string }): string[] => (typeof v === 'string' ? [v] : [v.one, v.other]);
@@ -296,5 +300,20 @@ describe('key hygiene', () => {
         for (const text of forms(value)) expect(emoji.test(text), `${locale}.${key}`).toBe(false);
       }
     }
+  });
+});
+
+describe('the Spanish catalog is fetched only for a Spanish page', () => {
+  it('a fresh English page never loads it, a fresh Spanish page has it before the first t()', async () => {
+    vi.resetModules();
+    const english = await import('@/i18n');
+    expect(Object.keys(english.__CATALOGS_FOR_TESTS.es)).toEqual([]);
+    expect(english.t('common.dismiss', undefined, 'es')).toBe('Dismiss'); // falls back to English until registered
+
+    vi.resetModules();
+    vi.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['es-AR']);
+    const spanish = await import('@/i18n');
+    expect(spanish.t('common.dismiss')).toBe('Cerrar');
+    expect(Object.keys(spanish.__CATALOGS_FOR_TESTS.es).length).toBe(Object.keys(spanish.__CATALOGS_FOR_TESTS.en).length);
   });
 });

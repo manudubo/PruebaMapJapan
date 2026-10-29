@@ -5,7 +5,7 @@ import {
   renderPasskeyList,
   renderPasskeyListError,
   buildPasskeyItem,
-  EMPTY_PASSKEYS_MESSAGE,
+  emptyPasskeysMessage,
   type PasskeyCredential,
 } from '@/modules/passkeyList';
 
@@ -98,7 +98,7 @@ describe('renderPasskeyList — behaviour', () => {
   it('empty list shows the empty state', () => {
     renderPasskeyList(list, [], vi.fn());
     expect(list.children).toHaveLength(1);
-    expect(list.textContent).toBe(EMPTY_PASSKEYS_MESSAGE);
+    expect(list.textContent).toBe(emptyPasskeysMessage());
   });
 
   it('re-rendering replaces previous items (no duplicates)', () => {

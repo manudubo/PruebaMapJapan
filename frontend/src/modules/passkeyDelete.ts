@@ -12,6 +12,8 @@
  * Pure apart from the storage handed in. Tests: tests/passkey-delete.test.ts.
  */
 
+import { t } from '@/i18n';
+
 export const DELETE_MARKER_KEY = 'travelmap.passkeyDelete.pending';
 
 export type DeleteDecision = 'ok' | 'last' | 'gone';
@@ -51,9 +53,7 @@ export function deleteOutcome(markerId: string | null, currentIds: readonly stri
   return currentIds.includes(markerId) ? 'refused' : 'removed';
 }
 
-export const DELETE_REFUSED_MESSAGE =
-  'That passkey was not removed. Removing passkeys may be turned off for this sign-in service, or the request was cancelled. Nothing was changed.';
-export const DELETE_LAST_MESSAGE =
-  'You must register another passkey on another device before deleting this one.';
-export const DELETE_GONE_MESSAGE = 'That passkey was already removed. The list has been refreshed.';
-export const DELETE_CHECK_FAILED_MESSAGE = 'Could not check your passkeys just now, so nothing was deleted. Try again.';
+export const deleteRefusedMessage = (): string => t('profile.passkeys.refused');
+export const deleteLastMessage = (): string => t('profile.passkeys.last');
+export const deleteGoneMessage = (): string => t('profile.passkeys.gone');
+export const deleteCheckFailedMessage = (): string => t('profile.passkeys.checkFailed');

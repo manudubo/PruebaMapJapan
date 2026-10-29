@@ -21,11 +21,20 @@ import {
 import { TRIPS_CHANGED_EVENT } from '@/modules/tripsChanged';
 import { getAuthStatus, initKeycloak, login, onAuthStatusChange, retryAuth } from '@/auth/keycloak';
 import { SEARCH_BAR_CSS } from './searchBarStyles';
+import { locale, plural, t, type MessageKey } from '@/i18n';
 
-const KEYBOARD_HINT_HTML = `
-  <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
-  <span><kbd>↵</kbd> select</span>
-  <span><kbd>esc</kbd> close</span>
+const TYPE_LABEL: Record<SearchResult['type'], MessageKey> = {
+  activity: 'search.type.place',
+  city: 'search.type.city',
+  hotel: 'search.type.hotel',
+  day: 'search.type.day',
+  trip: 'search.type.trip',
+};
+
+const keyboardHintHtml = (): string => `
+  <span><kbd>↑</kbd><kbd>↓</kbd> ${t('search.hint.navigate')}</span>
+  <span><kbd>↵</kbd> ${t('search.hint.select')}</span>
+  <span><kbd>esc</kbd> ${t('search.hint.close')}</span>
 `;
 
 const DEBOUNCE_MS = 150;
@@ -74,6 +83,7 @@ class SearchBar extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.lang = locale(); // pages that are not translated as a whole keep lang="en" on <html>
     this.render();
     this.setupEventListeners();
     this.updateScope();
@@ -141,7 +151,7 @@ class SearchBar extends HTMLElement {
             aria-autocomplete="list"
             autocomplete="off"
           >
-          <button class="clear-btn" type="button" aria-label="Clear search">
+          <button class="clear-btn" type="button" aria-label="${t('search.clear')}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18"/>
               <line x1="6" y1="6" x2="18" y2="18"/>
@@ -149,7 +159,7 @@ class SearchBar extends HTMLElement {
           </button>
         </div>
 
-        <div class="search-dropdown" id="search-dropdown" role="listbox" aria-label="Search results">
+        <div class="search-dropdown" id="search-dropdown" role="listbox" aria-label="${t('search.results')}">
           <ul class="search-results" role="presentation"></ul>
         </div>
         <div class="sr-only" role="status" aria-live="polite" id="search-live"></div>
@@ -295,7 +305,7 @@ class SearchBar extends HTMLElement {
 
     // Account pages: wait (bounded) for the sign-in check so we know whose trips to search.
     if (this.pageKind === 'account' && getAuthStatus() === 'pending') {
-      this.paintStatus({ kind: 'loading', title: 'Checking sign-in…' });
+      this.paintStatus({ kind: 'loading', title: t('search.checkingSignIn') });
       await Promise.race([
         initKeycloak().catch(() => false),
         new Promise<void>((resolve) => abort.signal.addEventListener('abort', () => resolve(), { once: true })),
@@ -311,7 +321,7 @@ class SearchBar extends HTMLElement {
     }
 
     if (retry || userSearchIndex.needsNetwork()) {
-      this.paintStatus({ kind: 'loading', title: 'Loading your trips…' });
+      this.paintStatus({ kind: 'loading', title: t('search.loadingTrips') });
     }
 
     let snapshot: UserIndexSnapshot;
@@ -352,8 +362,8 @@ class SearchBar extends HTMLElement {
       this.results = [];
       this.paintStatus({
         kind: 'empty-account',
-        title: 'No trips yet',
-        detail: 'Create a trip and you can search its cities, days and activities here.',
+        title: t('search.empty.title'),
+        detail: t('search.empty.detail'),
       });
       return;
     }
@@ -363,7 +373,7 @@ class SearchBar extends HTMLElement {
       const trips = snapshot.tripEntries.slice();
       if (current) trips.sort((a, b) => Number(b.tripId === current) - Number(a.tripId === current));
       this.results = trips.slice(0, SUGGESTION_LIMIT);
-      this.paintResults({ suggestionsHeader: 'Your trips', partial: snapshot.partial });
+      this.paintResults({ suggestionsHeader: t('search.user.chip'), partial: snapshot.partial });
       return;
     }
 
@@ -374,10 +384,10 @@ class SearchBar extends HTMLElement {
   private paintError(err: unknown): void {
     const kind = err instanceof UserIndexError ? err.kind : 'network';
     const copy: Record<string, string> = {
-      timeout: 'Your trips are taking too long to load.',
-      unauthorized: 'Your session has expired.',
-      'email-not-verified': 'Verify your email to search your trips.',
-      network: "Couldn't load your trips.",
+      timeout: t('search.error.timeout'),
+      unauthorized: t('search.error.unauthorized'),
+      'email-not-verified': t('search.error.emailNotVerified'),
+      network: t('search.error.network'),
     };
     this.paintStatus({ kind: 'error', title: copy[kind] ?? copy['network']!, errorKind: kind });
   }
@@ -395,13 +405,13 @@ class SearchBar extends HTMLElement {
 
     if (this.fallback === 'signed-out') {
       li.append(
-        this.note('Sign in to search your own trips.'),
-        this.actionButton('Sign in', () => void login().catch(() => undefined)),
+        this.note(t('search.note.signedOut')),
+        this.actionButton(t('nav.signIn'), () => void login().catch(() => undefined)),
       );
     } else if (this.fallback === 'auth-unavailable') {
       li.append(
-        this.note("Can't reach sign-in right now, so this is the demo."),
-        this.actionButton('Retry', () => {
+        this.note(t('search.note.authDown')),
+        this.actionButton(t('search.retry'), () => {
           void retryAuth()
             .catch(() => false)
             .then(() => {
@@ -467,13 +477,13 @@ class SearchBar extends HTMLElement {
       const link = document.createElement('a');
       link.className = 'link-btn';
       link.href = 'dashboard.html';
-      link.textContent = 'Create your first trip';
+      link.textContent = t('cards.empty.create');
       li.appendChild(link);
     } else if (status.kind === 'error') {
       if (status.errorKind === 'unauthorized') {
-        li.appendChild(this.actionButton('Sign in', () => void login().catch(() => undefined)));
+        li.appendChild(this.actionButton(t('nav.signIn'), () => void login().catch(() => undefined)));
       } else if (status.errorKind !== 'email-not-verified') {
-        li.appendChild(this.actionButton('Retry', () => this.retryLoad()));
+        li.appendChild(this.actionButton(t('search.retry'), () => this.retryLoad()));
       }
     }
 
@@ -512,7 +522,7 @@ class SearchBar extends HTMLElement {
           <div class="empty-text"></div>
       `;
       empty.querySelector('.empty-text')!.textContent =
-        this.scope === 'user' ? 'No results found in your trips' : 'No results found';
+        this.scope === 'user' ? t('search.noResultsUser') : t('search.noResults');
       frag.appendChild(empty);
     } else {
       // SEC-10: build result items with DOM APIs — titles, subtitles and the
@@ -524,7 +534,7 @@ class SearchBar extends HTMLElement {
         if (options.groupByCurrentTrip) {
           const inCurrent = result.tripId === this.currentTripId;
           if (inCurrent !== lastGroup) {
-            frag.appendChild(this.sectionHeader(inCurrent ? 'This trip' : 'Other trips'));
+            frag.appendChild(this.sectionHeader(inCurrent ? t('search.group.current') : t('search.group.other')));
             lastGroup = inCurrent;
           }
         }
@@ -536,7 +546,7 @@ class SearchBar extends HTMLElement {
         hint.className = 'keyboard-hint';
         hint.setAttribute('role', 'presentation');
         // Static markup only — no data interpolated.
-        hint.innerHTML = KEYBOARD_HINT_HTML;
+        hint.innerHTML = keyboardHintHtml();
         frag.appendChild(hint);
       }
     }
@@ -546,16 +556,16 @@ class SearchBar extends HTMLElement {
       note.className = 'search-note';
       note.setAttribute('role', 'presentation');
       const text = document.createElement('span');
-      text.textContent = 'Some trips could not be fully loaded.';
-      note.append(text, this.actionButton('Retry', () => this.retryLoad()));
+      text.textContent = t('search.partial');
+      note.append(text, this.actionButton(t('search.retry'), () => this.retryLoad()));
       frag.appendChild(note);
     }
 
     list.replaceChildren(frag);
     this.announce(
       this.results.length === 0
-        ? 'No results'
-        : `${this.results.length} ${this.results.length === 1 ? 'result' : 'results'}`,
+        ? t('search.live.none')
+        : plural('search.live.count', this.results.length),
     );
   }
 
@@ -606,7 +616,7 @@ class SearchBar extends HTMLElement {
 
     const badge = document.createElement('span');
     badge.className = 'result-badge';
-    badge.textContent = result.type === 'activity' ? 'place' : result.type;
+    badge.textContent = t(TYPE_LABEL[result.type]);
 
     a.append(icon, content, badge);
     a.addEventListener('click', (e) => {

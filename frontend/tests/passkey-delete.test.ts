@@ -54,10 +54,10 @@ describe('delete marker', () => {
 describe('profile wiring (source pins)', () => {
   const src = readFileSync(resolve(__dirname, '../src/pages/profile.ts'), 'utf8');
   it('re-reads the passkey list before sending the delete action, and fails closed', () => {
-    const confirm = src.slice(src.indexOf("freshConfirm.textContent = 'Checking…'"));
+    const confirm = src.slice(src.indexOf("freshConfirm.textContent = t('profile.passkeys.checking')"));
     expect(confirm.indexOf('fetchPasskeys()')).toBeGreaterThan(-1);
     expect(confirm.indexOf('fetchPasskeys()')).toBeLessThan(confirm.indexOf('delete_credential:'));
-    expect(confirm).toContain('DELETE_CHECK_FAILED_MESSAGE');
+    expect(confirm).toContain('deleteCheckFailedMessage()');
   });
   it('the only delete_credential action goes through that check', () => {
     expect(src.match(/delete_credential:/g)).toHaveLength(1);
