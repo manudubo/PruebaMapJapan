@@ -21,6 +21,7 @@ export type AiErrorKind =
   | 'network' // fetch failed (offline, blocked by CORS or CSP)
   | 'timeout' // we gave up waiting
   | 'aborted' // the person cancelled
+  | 'model_unavailable' // 404, or the provider says the model is retired / unknown
   | 'blocked' // the provider declined to answer (safety / refusal)
   | 'truncated' // the answer hit the length cap before it was complete
   | 'too_large' // more text than we accept
@@ -97,7 +98,7 @@ export function buildBody(provider: AiProvider, model: string, system: string, u
   };
 }
 
-function headers(provider: AiProvider, apiKey: string): Record<string, string> {
+export function headers(provider: AiProvider, apiKey: string): Record<string, string> {
   const h: Record<string, string> = { 'Content-Type': 'application/json' };
   if (provider.style === 'gemini') h['x-goog-api-key'] = apiKey;
   else h['Authorization'] = `Bearer ${apiKey}`;
@@ -120,7 +121,7 @@ function clipError(text: string, apiKey: string): string {
 }
 
 /** Read the body as text, giving up as soon as it passes the cap (a hostile or runaway answer). */
-async function readCapped(res: Response, maxChars: number): Promise<string> {
+export async function readCapped(res: Response, maxChars: number): Promise<string> {
   const declared = Number(res.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxChars * 4) {
     throw new AiProviderError('too_large', 'The answer is larger than this page accepts.');
@@ -171,9 +172,15 @@ function providerMessage(text: string): string {
   return text;
 }
 
-function statusError(res: Response, bodyText: string, apiKey: string): AiProviderError {
+/** Provider wording for a retired or unknown model (Google, OpenAI, OpenRouter). */
+const MODEL_GONE = /no longer available|is not found|not found for api version|model[^.]{0,80}does not exist|decommission|has been deprecated|is not a valid model/i;
+
+export function statusError(res: Response, bodyText: string, apiKey: string): AiProviderError {
   const detail = clipError(providerMessage(bodyText), apiKey);
   const s = res.status;
+  if (s === 404 || ((s === 400 || s === 403 || s === 410) && MODEL_GONE.test(detail))) {
+    return new AiProviderError('model_unavailable', detail || 'The provider does not know this model.', s);
+  }
   if (s === 429) {
     return new AiProviderError('rate_limit', detail || 'The provider says too many requests or the quota is used up.', s, parseRetryAfter(res));
   }
