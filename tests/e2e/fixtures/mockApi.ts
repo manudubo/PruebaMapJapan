@@ -62,6 +62,12 @@ export interface MockApiOptions {
    * mockAuthFlows(), whose confirm endpoint flips it.
    */
   verification?: { verified: boolean };
+  /**
+   * DELETE /users/me and GET /users/me/export (ACC-01), as the backend answers them. `fresh: false` is a sign-in
+   * older than 300 s (403 reauth_required); a wrong typed `confirm` is 422; `outcome` picks 200 deleted, 202
+   * deleting, 503 (deployment cannot delete) or 429. A refused deletion changes nothing: `deleted` stays false.
+   */
+  account?: { fresh?: boolean; outcome?: 'deleted' | 'deleting' | 'unavailable' | 'rate'; exportStatus?: number; deleted?: boolean };
   /** GET /city-feed (news and events on the trip city view): behaviour and recorded requests. Default: a believable answer. */
   cityFeed?: CityFeedMock;
 }
@@ -162,6 +168,28 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
     if (path === '/city-feed') {
       if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on /city-feed');
       return answerCityFeed(route, feed);
+    }
+    if (path === '/users/me/export') {
+      if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on /users/me/export');
+      if (options.account?.exportStatus === 429) return route.fulfill({ ...apiError('rateLimited', { retryAfter: 30 }), headers: { 'retry-after': '30' } });
+      const doc = { format: 'travelmap-export', version: 1, exported_at: '2026-10-28T12:00:00.000Z', account: { email: String(me['email'] ?? ''), name: String(me['name'] ?? ''), created_at: '2026-01-01T00:00:00.000Z', preferences: {} }, trips: [] };
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=UTF-8',
+        headers: { 'content-disposition': 'attachment; filename="travelmap-export-2026-10-28.json"', 'cache-control': 'no-store' },
+        body: JSON.stringify(doc, null, 2),
+      });
+    }
+    if (path === '/users/me' && request.method() === 'DELETE') {
+      const acc = options.account ?? {};
+      if (acc.outcome === 'rate') return route.fulfill({ ...apiError('rateLimited', { retryAfter: 3600 }), headers: { 'retry-after': '3600' } });
+      if (acc.outcome === 'unavailable') return route.fulfill(json(503, { success: false, error: 'try_again_later', code: 'try_again_later' }));
+      if (acc.fresh === false) return route.fulfill(apiError('reauthRequired'));
+      const typed = typeof payload['confirm'] === 'string' ? payload['confirm'].trim().toLowerCase() : '';
+      if (typed === '' || typed !== String(me['email'] ?? '').trim().toLowerCase()) return route.fulfill(apiError('confirmationMismatch'));
+      acc.deleted = true;
+      const pending = acc.outcome === 'deleting';
+      return route.fulfill(json(pending ? S['accountDeletePending']! : S['accountDelete']!, { success: true, data: { state: pending ? 'deleting' : 'deleted' } }));
     }
     if (path === '/users/me') {
       if (request.method() !== 'GET' && request.method() !== 'PATCH') return unmodelled(route, request.method(), path, 'only GET and PATCH are modelled on /users/me');

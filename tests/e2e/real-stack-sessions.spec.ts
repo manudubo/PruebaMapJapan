@@ -234,10 +234,12 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         expect(me.status()).toBe(409);
         expect(((await me.json()) as Api).code).toBe('email_conflict');
         expect(secondApi.some((c) => c.path === '/api/users/me' && c.status === 409)).toBe(true);
-        // KNOWN GAP (docs/design/REAL-STACK-COVERAGE.md, finding F1): that user is locked out and the dashboard blames the
-        // connection ("Your trips are safe. Check your connection"), though no retry can ever succeed. Pinned as it is today.
-        await expect(second.getByText("We couldn't load your trips")).toBeVisible();
-        test.info().annotations.push({ type: 'known-gap', description: 'F1: re-registered address of a deleted Keycloak user -> 409 email_conflict on every call, misleading "check your connection" state' });
+        // F1 (ACC-01): this stack has no travelmap-recovery client, so the backend cannot ask Keycloak whether the old
+        // identity is gone and keeps the 409 (with a deployment that has it, a verified sign-up heals instead: the old row
+        // is erased and the dashboard is empty; backend/src/routes/account-f1.test.ts). What changed is the page: it no
+        // longer blames the connection for something no retry can fix.
+        await expect(second.getByText('This address already has an account')).toBeVisible();
+        await expect(second.getByText("We couldn't load your trips")).toHaveCount(0);
       });
     } finally {
       await again.close();

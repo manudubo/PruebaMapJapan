@@ -40,6 +40,23 @@
       "status": 500,
       "body": { "success": false, "error": "Internal server error", "code": "internal_error" }
     },
+    "reauthRequired": {
+      "_note": "DELETE /users/me with a sign-in older than 300 s or no auth_time. 403, not 401: the SPA reads every 401 as a dead session.",
+      "status": 403,
+      "body": { "success": false, "error": "reauth_required", "code": "reauth_required" }
+    },
+    "confirmationMismatch": {
+      "status": 422,
+      "body": { "success": false, "error": "confirmation_mismatch", "code": "confirmation_mismatch" }
+    },
+    "accountDeleting": {
+      "status": 409,
+      "body": { "success": false, "error": "account_deleting", "code": "account_deleting" }
+    },
+    "emailConflict": {
+      "status": 409,
+      "body": { "success": false, "error": "This address already has an account with a different sign-in. Contact the owner of this site.", "code": "email_conflict" }
+    },
     "rateLimited": {
       "status": 429,
       "body": { "success": false, "error": "rate_limited" },
@@ -65,6 +82,9 @@
     "reorderActivities": 200,
     "list": 200,
     "detail": 200,
+    "accountDelete": 200,
+    "accountDeletePending": 202,
+    "accountExport": 200,
     "meFirstCall": 201,
     "me": 200
   },
