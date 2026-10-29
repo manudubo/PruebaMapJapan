@@ -13,6 +13,8 @@ vi.mock('@/auth/keycloak', () => ({
   getAuthUnavailableReason: vi.fn().mockReturnValue(null),
   onAuthStatusChange: vi.fn().mockReturnValue(() => {}),
   getUserInfo: vi.fn().mockReturnValue({ id: 'u1', email: 'a@b.c', name: 'A' }),
+  // The dashboard reads the account's saved language from the token (Keycloak `locale` claim).
+  getTokenParsed: vi.fn().mockReturnValue(undefined),
   getToken: vi.fn().mockResolvedValue('tok'),
   isAuthenticated: vi.fn().mockReturnValue(true),
   login: vi.fn(),

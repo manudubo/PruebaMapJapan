@@ -313,7 +313,7 @@ test.describe('@qa-noauth "can\'t reach the sign-in service" explains the browse
     idp.down = true;
     await page.goto('dashboard.html');
     await expect(page.locator('#auth-unavailable .auth-unavailable-hint')).toHaveText(
-      'Si tu navegador te pidió acceder a dispositivos de tu red local, elige Permitir: es la forma en que este navegador llega al servicio de inicio de sesión desde aquí.',
+      'Si tu navegador te pidió acceder a dispositivos de tu red local, elegí Permitir: es la forma en que este navegador llega al servicio de inicio de sesión desde aquí.',
       { timeout: 10_000 },
     );
     await context.close();

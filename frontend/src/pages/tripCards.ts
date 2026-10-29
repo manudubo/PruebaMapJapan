@@ -6,6 +6,7 @@
  */
 
 import { HOME_HREF } from '@/auth/homeIntent';
+import { t } from '@/i18n';
 import type { ApiTrip } from '@/types';
 import { setStyle, setText } from '@/modules/dom';
 import { safeHttpUrl } from '@/modules/tripAdapter';
@@ -52,7 +53,7 @@ function buildCover(trip: ApiTrip, phaseLabel: string, phase: string): HTMLEleme
   if (trip.is_public) {
     const badge = document.createElement('span');
     badge.className = 'trip-card-badge trip-card-badge--public';
-    badge.textContent = 'Public';
+    badge.textContent = t('cards.public');
     cover.appendChild(badge);
   }
   if (phase !== 'undated') {
@@ -116,12 +117,12 @@ export function renderTripCard(trip: ApiTrip, now: Date = new Date()): HTMLEleme
 
   const dates = document.createElement('p');
   dates.className = 'trip-card-dates';
-  setText(dates, sum.dateRange || 'Dates not set yet');
+  setText(dates, sum.dateRange || t('cards.noDates'));
   body.appendChild(dates);
 
   const meta = document.createElement('ul');
   meta.className = 'trip-card-meta';
-  meta.setAttribute('aria-label', 'Trip at a glance');
+  meta.setAttribute('aria-label', t('cards.glance'));
   for (const text of describeCounts(sum)) {
     const li = document.createElement('li');
     li.textContent = text;
@@ -133,7 +134,7 @@ export function renderTripCard(trip: ApiTrip, now: Date = new Date()): HTMLEleme
     const bar = document.createElement('div');
     bar.className = 'trip-card-progress';
     bar.setAttribute('role', 'progressbar');
-    bar.setAttribute('aria-label', `Progress of ${trip.name}`);
+    bar.setAttribute('aria-label', t('cards.progress', { name: trip.name }));
     bar.setAttribute('aria-valuemin', '0');
     bar.setAttribute('aria-valuemax', '100');
     bar.setAttribute('aria-valuenow', String(sum.progress ?? 0));
@@ -151,8 +152,8 @@ export function renderTripCard(trip: ApiTrip, now: Date = new Date()): HTMLEleme
   const edit = document.createElement('a');
   edit.href = `trip-edit.html?tripId=${encodeURIComponent(trip.id)}`;
   edit.className = 'btn btn-secondary btn-small trip-card-edit';
-  edit.textContent = 'Edit';
-  edit.setAttribute('aria-label', `Edit ${trip.name}`);
+  edit.textContent = t('cards.edit');
+  edit.setAttribute('aria-label', t('cards.editNamed', { name: trip.name }));
   actions.appendChild(edit);
   card.appendChild(actions);
 
@@ -194,7 +195,7 @@ export function renderSkeletonCards(grid: HTMLElement, count = 3): void {
   const status = document.createElement('p');
   status.className = 'sr-only';
   status.setAttribute('role', 'status');
-  status.textContent = 'Loading your trips';
+  status.textContent = t('cards.loading');
   grid.appendChild(status);
   for (let i = 0; i < count; i++) {
     const card = document.createElement('div');
@@ -222,8 +223,8 @@ export function showSlowNotice(grid: HTMLElement, onRetry: () => void): void {
   notice.className = 'trips-notice';
   notice.setAttribute('role', 'status');
   const text = document.createElement('span');
-  text.textContent = 'Still loading your trips. The server is taking longer than usual.';
-  notice.append(text, button('trips-slow-retry', 'Try again', 'secondary', onRetry));
+  text.textContent = t('cards.slow');
+  notice.append(text, button('trips-slow-retry', t('common.tryAgain'), 'secondary', onRetry));
   grid.prepend(notice);
 }
 
@@ -240,19 +241,18 @@ export function renderEmptyState(grid: HTMLElement, onCreate: () => void, demoHr
     '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>';
 
   const heading = document.createElement('h2');
-  heading.textContent = 'Plan your first trip';
+  heading.textContent = t('cards.empty.title');
   const p = document.createElement('p');
-  p.textContent =
-    "You don't have any trips saved yet. Add the cities you will visit and see them on a map, day by day, just like the demo.";
+  p.textContent = t('cards.empty.body');
 
   const actions = document.createElement('div');
   actions.className = 'trips-state-actions';
-  const create = button('empty-state-create-btn', 'Create your first trip', 'primary', onCreate);
+  const create = button('empty-state-create-btn', t('cards.empty.create'), 'primary', onCreate);
   const demo = document.createElement('a');
   demo.className = 'btn btn-secondary';
   demo.id = 'empty-state-demo-link';
   demo.href = demoHref;
-  demo.textContent = 'See the demo';
+  demo.textContent = t('cards.empty.demo');
   actions.append(create, demo);
 
   empty.append(mark, heading, p, actions);
@@ -267,12 +267,12 @@ export function renderLoadError(grid: HTMLElement, onRetry: () => void): void {
   box.id = 'trips-error';
   box.setAttribute('role', 'alert');
   const heading = document.createElement('h2');
-  heading.textContent = "We couldn't load your trips";
+  heading.textContent = t('cards.error.title');
   const p = document.createElement('p');
-  p.textContent = 'Your trips are safe. Check your connection and try again.';
+  p.textContent = t('cards.error.body');
   const actions = document.createElement('div');
   actions.className = 'trips-state-actions';
-  actions.appendChild(button('trips-retry-btn', 'Try again', 'primary', onRetry));
+  actions.appendChild(button('trips-retry-btn', t('common.tryAgain'), 'primary', onRetry));
   box.append(heading, p, actions);
   grid.appendChild(box);
 }

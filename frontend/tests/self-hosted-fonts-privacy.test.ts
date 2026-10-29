@@ -78,7 +78,8 @@ describe('privacy page', () => {
 
   it('is linked from the footer of every other page', () => {
     for (const p of pages.filter((f) => f !== 'privacy.html')) {
-      expect(read(p), p).toContain('<footer class="site-footer"><a href="privacy.html">Privacy</a></footer>');
+      // Migrated pages (I18N-01) mark the link text for the catalog with data-i18n.
+      expect(read(p), p).toMatch(/<footer class="site-footer"><a href="privacy\.html"(?: data-i18n="common\.privacy")?>Privacy<\/a><\/footer>/);
     }
   });
 });

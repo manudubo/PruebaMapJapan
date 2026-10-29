@@ -106,7 +106,7 @@ describe('session-ended notice', () => {
     killSession();
     const notice = document.getElementById('session-ended-notice')!;
     expect(notice.lang).toBe('es');
-    expect(notice.textContent).toContain('Tu sesión terminó. Inicia sesión para continuar.');
+    expect(notice.textContent).toContain('Tu sesión terminó. Iniciá sesión para continuar.');
     expect(document.getElementById('session-ended-notice-signin')!.textContent).toBe('Iniciar sesión');
   });
 
@@ -186,12 +186,12 @@ describe('"can\'t reach the sign-in service": the local-network line', () => {
   const EN =
     'If your browser asked to access devices on your local network, choose Allow: it is how this browser reaches the sign-in service from here.';
   const ES =
-    'Si tu navegador te pidió acceder a dispositivos de tu red local, elige Permitir: es la forma en que este navegador llega al servicio de inicio de sesión desde aquí.';
+    'Si tu navegador te pidió acceder a dispositivos de tu red local, elegí Permitir: es la forma en que este navegador llega al servicio de inicio de sesión desde aquí.';
 
   it('wording, English and Spanish', () => {
     expect(authText('unavailableLocalNetwork', 'en')).toBe(EN);
     expect(authText('unavailableLocalNetwork', 'es')).toBe(ES);
-    expect(authText('sessionEnded', 'es')).toBe('Tu sesión terminó. Inicia sesión para continuar.');
+    expect(authText('sessionEnded', 'es')).toBe('Tu sesión terminó. Iniciá sesión para continuar.');
   });
 
   it('timeout (a blocked request never answers): a second paragraph under the body', async () => {

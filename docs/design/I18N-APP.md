@@ -1,6 +1,7 @@
 # Spanish for the app pages (I18N-01): scoping
 
-Status: **scoping only, no code.** Written 2026-10-24 on `main` at `f392658`. The Keycloak pages and the e-mails are
+Status: **in progress, steps 1 to 3 built (section 7).** Scoped 2026-10-24 on `main` at `f392658`; the first three
+steps landed 2026-10-28 on a local branch (not pushed, not merged, nothing deployed). The Keycloak pages and the e-mails are
 already en/es (`docs/design/I18N.md`, KC-I18N-01, MAIL-02); this covers the app pages, which are English only apart
 from the sign-in, sign-up, verification, recovery and passkey-onboarding blocks. Counts below come from the
 commands in the appendix; they are heuristics (a literal that reads like a sentence or a label), good to within a
@@ -130,6 +131,9 @@ Total about 3 to 4 weeks of focused work, dominated by the editor; steps 1 to 3 
 week. Spanish wording is the owner's to approve (tone: `tu` like the current auth catalog). Dependencies: step 7
 needs KC-UP-01; nothing else blocks.
 
+Owner decisions of 2026-10-28 (section 6) fixed the order of the pages: dashboard, then profile, then the trip view,
+then the editor last. The table is kept as scoped; section 7 says what is done.
+
 ## 5. Guard tests ("no literal strings in templates")
 
 1. **Parity by type:** `es` typed against `en` (compile error for a missing key) plus a runtime test that every `{placeholder}`
@@ -161,6 +165,48 @@ OWNER DECISIONS: (1) is Spanish the only second language, and is English still t
 get an English version or stay as they are; (4) whether a language switch inside the app is wanted or only
 browser and account language; (5) `tu` or `usted`, and who reviews the Spanish; (6) whether backend API messages are
 mapped by `code` in the frontend (recommended) or translated by the server.
+
+## 7. Progress (2026-10-28)
+
+Owner decisions taken (they answer section 6): (1) Spanish is the only second language and English stays the default;
+(2) page order: dashboard, profile, trip view, editor last; (3) the demo itinerary's notes stay as they are for now;
+(4) no language selector in this step: the saved-choice storage exists in the module (`setLocale`) but nothing in the UI
+writes it yet; the order is saved choice, then the Keycloak `locale` claim, then `navigator.languages`, then English;
+(5) informal singular second person (see "Register" below); (6) API errors are mapped in the frontend, the server
+never translates.
+
+| Step | State | What exists |
+|---|---|---|
+| 1 `src/i18n/` core | **done** | `locale.ts` (resolution, `<html lang>`, storage guarded against blocked storage), `catalog/{types,en,es}.ts` (`es` typed against `en`), `index.ts` (`t`, `plural` on `Intl.PluralRules`, `tNodes` for placeholders that are DOM nodes, `applyI18n` for `data-i18n` and `data-i18n-attr`), `format.ts` (`formatNumber`, `formatDay`, `formatDateTime`, `formatList`, `formatRelativeDays`). `authLocale()` delegates to the same resolution. Not done: `authMessages.ts` still lives in `src/auth/` as its own catalog (its parity test is unchanged); folding it into the catalog as `auth.*` is left. |
+| 2 Ratchet guard | **done** | `tests/i18n-ratchet.test.ts`, `tests/i18n-ratchet.json`, `tests/helpers/i18nScan.ts` (TypeScript compiler API; HTML pages too). Baseline when the dashboard was migrated: 529 hard-coded literals in 53 files and 207 HTML texts, down from 629 and 241. `UPDATE_I18N_RATCHET=1 npx vitest run tests/i18n-ratchet.test.ts` rewrites the allowances after a migration. The BIZ-10 test (`i18n-residue.test.ts`) now allows Spanish only in `src/i18n/catalog/` and `src/auth/authMessages.ts`. |
+| 3 Dashboard | **done, with gaps** | `dashboard.html`, `pages/dashboard.ts` (greeting, today card built with DOM nodes instead of `innerHTML`, create-trip dialog, e-mail code dialog), `pages/tripCards.ts`, the trip summaries shared with the trip page (`modules/tripView.ts`: phases, counts, group titles, ranges, stop labels), the trip form validation messages (`pages/trip-edit/model.ts`: only the ones the dashboard dialog and the server 422 mapping use), `modules/toast.ts`, `modules/offlineBanner.ts`, `modules/tripDeletedNotice.ts`. Dates and counts go through `Intl`; the today card now shows "13 Mar 2027" instead of the raw ISO date and counts calendar days locally. Gaps: `Navbar` and `SearchBar` are step 4, so the dashboard still shows an English nav bar and search box in Spanish mode; the delete dialog is used by the editor; the theme toggle is in the `Navbar`. |
+| 4 Navbar, SearchBar, widgets, city pages, `index.html` | open | Next after the profile page, because the nav bar is on every page. |
+| 5 Trip page, map modules, `code` to text mapping | open | `tripView.ts` already has its summaries migrated; `describeTripError`, `tripDetail`, `todayCard`, weather and the map modules remain. |
+| 6 Trip editor | open | `model.ts` keeps 27 literals, the views 200 or so. |
+| 7 Locale source | **partly done** | `applyLocaleClaim` stores the token's `locale` claim for the next load (called by the dashboard); the selector and `ui_locales` pass-through are not built. The claim is not in the token today (KC-UP-01), so this path is tested with unit tests only. |
+| 8 `Intl` everywhere, manifest, owner review, 320 px review | open | The hard-coded `en-GB`/`en-US` outside the dashboard path remain (`passkeyList`, `tripWeather`, the editor's `model.ts`, `utils.formatDate`). |
+
+Order from here, following the owner's page order: the profile page (`profile.html`, `profile.ts`, `passkeyList`,
+`passkeyDelete`), then step 4 (the nav bar and search, needed on every page), then the trip view (step 5), then the editor
+(step 6), then 7 and 8.
+
+**Register.** Owner decision 2026-10-28: the whole product uses the Argentine "vos" ("iniciá", "revisá", "podés", "tenés"), like
+the Keycloak theme and the e-mails. `src/i18n/catalog/es.ts` and the Spanish half of `authMessages.ts` were converted, and
+`tests/i18n-voseo.test.ts` fails when a typical "tú" form ("revisa", "puedes", "tienes"...) appears in either catalog
+(documented exceptions list, empty today). Vocabulary: "correo", "clima", "administrar", "Finalizado", "Crear cuenta".
+
+**Bundle.** Both catalogs ship in every page through the toast and the offline banner: about 2.4 KB (en) and 2.6 KB (es)
+gzip for 98 keys, so the per-page ceilings of `build/bundle-budget.json` were raised by 1.5 to 3.5 KB. The catalog will
+grow with every step (about 700 strings at the end). Before the editor, load the Spanish catalog only when `locale()` is
+`es` (a dynamic import resolved before the first `t()` call), which keeps English users from paying for it.
+
+**Verified:** unit tests (catalog parity, plural and `Intl` formats, resolution order, the Spanish dashboard pieces),
+`tests/e2e/dashboard-es.spec.ts` (es-ES and es-AR render, Spanish validation, 320 px, English kept for en-US and
+fr-FR), the existing dashboard specs unchanged (English), `csp.spec.ts` and `offline-banner.spec.ts`, axe on the
+Spanish dashboard (light and dark, signed out and signed in with the dialog open) with no violations.
+**Not verified:** a real Keycloak token with a `locale` claim, Safari and Firefox rendering of the Spanish dates,
+screen-reader pronunciation, and the Spanish wording itself (the owner reads every string in
+`src/i18n/catalog/es.ts`).
 
 ## Appendix: how the counts were made
 
