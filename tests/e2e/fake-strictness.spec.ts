@@ -37,14 +37,14 @@ test.describe('the fakes refuse what they do not model', () => {
     await host(page);
     const calls = await mockApi(page, { allowUnmodelled: true });
     loud(await call(page, 'POST', '/trips/1/publish-typo', {}));
-    loud(await call(page, 'DELETE', '/users/me'));
+    loud(await call(page, 'PUT', '/users/me'));
     loud(await call(page, 'PUT', '/trips'));
     loud(await call(page, 'PUT', '/trips/1'));
     loud(await call(page, 'DELETE', '/trips/1/destinations'));
     loud(await call(page, 'POST', '/trips/1/destinations/1'));
     loud(await call(page, 'POST', '/public/trips/00000000-0000-0000-0000-000000000000'));
     expect(calls.violations.map((v) => `${v.method} ${v.path}`)).toEqual([
-      'POST /trips/1/publish-typo', 'DELETE /users/me', 'PUT /trips', 'PUT /trips/1', 'DELETE /trips/1/destinations', 'POST /trips/1/destinations/1',
+      'POST /trips/1/publish-typo', 'PUT /users/me', 'PUT /trips', 'PUT /trips/1', 'DELETE /trips/1/destinations', 'POST /trips/1/destinations/1',
       'POST /public/trips/00000000-0000-0000-0000-000000000000',
     ]);
   });
@@ -53,7 +53,7 @@ test.describe('the fakes refuse what they do not model', () => {
     await host(page);
     const calls = await mockApi(page);
     for (const [method, path] of [
-      ['GET', '/users/me'], ['PATCH', '/users/me'], ['GET', '/trips'], ['POST', '/trips'], ['GET', '/trips/1'], ['PATCH', '/trips/1'], ['DELETE', '/trips/1'],
+      ['GET', '/users/me'], ['PATCH', '/users/me'], ['DELETE', '/users/me'], ['GET', '/users/me/export'], ['GET', '/trips'], ['POST', '/trips'], ['GET', '/trips/1'], ['PATCH', '/trips/1'], ['DELETE', '/trips/1'],
       ['GET', '/trips/1/destinations'], ['POST', '/trips/1/destinations'], ['PATCH', '/trips/1/destinations/1'], ['DELETE', '/trips/1/destinations/1'],
       ['GET', '/trips/1/destinations/1/hotel'], ['PUT', '/trips/1/destinations/1/hotel'], ['DELETE', '/trips/1/destinations/1/hotel'],
       ['GET', '/trips/1/destinations/1/days'], ['POST', '/trips/1/destinations/1/days'], ['PATCH', '/trips/1/destinations/1/days/1'], ['DELETE', '/trips/1/destinations/1/days/1'],
@@ -71,7 +71,7 @@ test.describe('the fakes refuse what they do not model', () => {
     await host(page);
     const store = await mockTripStore(page, { trips: [emptyTrip()], allowUnmodelled: true });
     loud(await call(page, 'POST', '/trips/1/publish-typo', {}));
-    loud(await call(page, 'DELETE', '/users/me'));
+    loud(await call(page, 'PUT', '/users/me'));
     loud(await call(page, 'GET', '/somewhere/else'));
     loud(await call(page, 'PUT', '/trips/1'));
     expect(store.violations).toHaveLength(4);

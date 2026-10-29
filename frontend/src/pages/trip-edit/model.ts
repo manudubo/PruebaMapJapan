@@ -9,6 +9,7 @@ import { isTransitMode, sortTransits, toLocalInput } from '@/modules/transits';
 import { addDays, daysBetween, formatIsoDate, isIsoDate } from '@/modules/dates';
 import { safeHttpUrl, toCoords } from '@/modules/tripAdapter';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
+import { t } from '@/i18n';
 
 // One ordering for the editor and the viewers: modules/destinationOrder.ts.
 export { isUndatedDestination, sortDestinationsChronologically } from '@/modules/destinationOrder';
@@ -424,26 +425,26 @@ export function isStorableDate(value: string | null | undefined): boolean {
   return typeof value === 'string' && isIsoDate(value) && !value.startsWith('0000-');
 }
 
-const YEAR_MESSAGE = 'The year must have four digits, from 0001 to 9999.';
+const yearMessage = (): string => t('validation.year');
 
 /** Plain-language problem with a date value, or null when it can be stored. */
 function dateProblem(value: string, which: 'start' | 'end'): string | null {
   if (isStorableDate(value)) return null;
   // A mobile date picker lets the year run past four digits ("20260-10-13").
-  if (/^[+-]?\d{5,}-/.test(value) || value.startsWith('0000-')) return YEAR_MESSAGE;
-  return `Enter a valid ${which} date.`;
+  if (/^[+-]?\d{5,}-/.test(value) || value.startsWith('0000-')) return yearMessage();
+  return t(which === 'start' ? 'validation.startInvalid' : 'validation.endInvalid');
 }
 
 export function validateTripFields(f: { name: string; start_date: string | null; end_date: string | null }): FieldErrors<'name' | 'start_date' | 'end_date'> {
   const errors: FieldErrors<'name' | 'start_date' | 'end_date'> = {};
   const name = f.name.trim();
-  if (!name) errors.name = 'Give your trip a name.';
-  else if (name.includes('\u0000')) errors.name = 'The name has a character that cannot be saved.';
-  else if (name.length > LIMITS.tripName) errors.name = `Keep the name under ${LIMITS.tripName} characters.`;
+  if (!name) errors.name = t('validation.nameRequired');
+  else if (name.includes('\u0000')) errors.name = t('validation.nameNul');
+  else if (name.length > LIMITS.tripName) errors.name = t('validation.nameTooLong', { max: LIMITS.tripName });
   if (f.start_date) { const m = dateProblem(f.start_date, 'start'); if (m) errors.start_date = m; }
   if (f.end_date) { const m = dateProblem(f.end_date, 'end'); if (m) errors.end_date = m; }
   if (!errors.start_date && !errors.end_date && f.start_date && f.end_date && f.start_date > f.end_date) {
-    errors.end_date = 'The trip cannot end before it starts.';
+    errors.end_date = t('validation.endBeforeStart');
   }
   return errors;
 }
@@ -502,19 +503,18 @@ export function mapServerIssues(issues: ReadonlyArray<{ path: string; message: s
     if (!field || out[field]) continue;
     const m = String(issue.message).toLowerCase();
     if (field === 'name') {
-      out.name = m.includes('at least 1') ? 'Give your trip a name.'
-        : m.includes('at most') ? `Keep the name under ${LIMITS.tripName} characters.`
-          : m.includes('nul') ? 'The name has a character that cannot be saved.'
-            : 'Check the trip name.';
+      out.name = m.includes('at least 1') ? t('validation.nameRequired')
+        : m.includes('at most') ? t('validation.nameTooLong', { max: LIMITS.tripName })
+          : m.includes('nul') ? t('validation.nameNul')
+            : t('validation.nameCheck');
     } else if (field === 'start_date' || field === 'end_date') {
-      const which = field === 'start_date' ? 'start' : 'end';
-      out[field] = m.includes('on or after') ? 'The trip cannot end before it starts.'
-        : m.includes('year') ? YEAR_MESSAGE
-          : `Enter a valid ${which} date.`;
+      out[field] = m.includes('on or after') ? t('validation.endBeforeStart')
+        : m.includes('year') ? yearMessage()
+          : t(field === 'start_date' ? 'validation.startInvalid' : 'validation.endInvalid');
     } else if (field === 'cover') {
-      out.cover = 'The link must start with http:// or https://';
+      out.cover = t('validation.coverScheme');
     } else {
-      out.description = 'The description has a character that cannot be saved.';
+      out.description = t('validation.descriptionNul');
     }
   }
   return out;
@@ -545,7 +545,7 @@ export function validateActivityFields(f: {
   else if (name.length > LIMITS.activityName) errors.name = `Keep it under ${LIMITS.activityName} characters.`;
   if (f.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(f.time)) errors.time = 'Use a time like 09:30.';
   const url = (f.maps_url ?? '').trim();
-  if (url && !safeHttpUrl(url)) errors.maps_url = 'The link must start with http:// or https://';
+  if (url && !safeHttpUrl(url)) errors.maps_url = t('validation.coverScheme');
   return errors;
 }
 
@@ -558,7 +558,7 @@ export function cleanText(s: string): string {
 export function validateHttpUrl(value: string): string | null {
   const v = value.trim();
   if (!v) return null;
-  return safeHttpUrl(v) ? null : 'The link must start with http:// or https://';
+  return safeHttpUrl(v) ? null : t('validation.coverScheme');
 }
 
 /** True when `errors` has no messages. */

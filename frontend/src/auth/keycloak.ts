@@ -846,6 +846,37 @@ export async function register(target?: string, options: { probe?: boolean } = {
 }
 
 /**
+ * Ask Keycloak for a fresh sign-in (the passkey or password again) and come back to `target`: the
+ * OIDC `prompt=login` with `max_age=0`, so an existing SSO session is not enough. Used before an
+ * irreversible action (account deletion); the backend checks the token's auth_time.
+ */
+export async function reauthenticate(target?: string): Promise<void> {
+  if (!attempt) bounded = withTimeout(startAttempt());
+  await keycloak.login({
+    redirectUri: loginRedirectUri(target),
+    scope: 'openid profile email',
+    prompt: 'login',
+    maxAge: 0,
+  });
+}
+
+/** The access token's `auth_time` (seconds of the last interactive sign-in), or null when it has none. */
+export function getAuthTime(): number | null {
+  const t = keycloak.tokenParsed?.['auth_time'];
+  return typeof t === 'number' && Number.isFinite(t) ? t : null;
+}
+
+/**
+ * The account was deleted by the server: this browser keeps nothing about it (hint, per-account keys)
+ * and the other tabs are told, so they find out their session is gone.
+ */
+export function accountDeleted(): void {
+  setSessionHint(false);
+  clearUserStorage();
+  getSignals().post('logout');
+}
+
+/**
  * Force a token refresh now (e.g. right after the email was verified, so the
  * new token carries email_verified=true). False when it could not refresh.
  */

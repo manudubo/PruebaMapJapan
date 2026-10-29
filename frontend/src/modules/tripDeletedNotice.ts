@@ -6,6 +6,8 @@
  * can be blocked (private windows, site data off) and the flow must work without it.
  */
 
+import { t } from '@/i18n';
+
 const KEY = 'travelmap:trip-deleted';
 
 export function setTripDeletedNotice(name: string): void {
@@ -30,5 +32,5 @@ export function takeTripDeletedNotice(): string | null {
 
 export function tripDeletedMessage(name: string): string {
   const trimmed = name.trim();
-  return trimmed ? `Trip “${trimmed}” was deleted` : 'Trip deleted';
+  return trimmed ? t('tripDeleted.named', { name: trimmed }) : t('tripDeleted.plain');
 }

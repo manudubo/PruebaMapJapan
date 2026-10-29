@@ -81,3 +81,18 @@ export function switchBaseMapTheme(layer: L.TileLayer): L.TileLayer {
   layer.setUrl(getThemeConfig().tileUrl);
   return layer;
 }
+
+/**
+ * Remove a map without leaving work behind for Leaflet to run on the destroyed instance.
+ *
+ * `map.remove()` stops pan and fly animations, but not the zoom animation of `setView`/`flyTo`: Leaflet
+ * schedules `_onZoomTransitionEnd` with a 250 ms `setTimeout` (a WebKit workaround) and that callback only
+ * checks the private `_animatingZoom` flag, so it runs `_move` on a map whose panes are gone and throws
+ * "Cannot read properties of undefined (reading '_leaflet_pos')". Clearing the flag turns the late callback
+ * into the no-op its own guard already makes it (BUG-LEAFLET-01). Leaflet has no public API for this.
+ */
+export function destroyMap(map: L.Map): void {
+  map.stop();
+  (map as unknown as { _animatingZoom?: boolean })._animatingZoom = false;
+  map.remove();
+}

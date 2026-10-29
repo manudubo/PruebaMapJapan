@@ -1,3 +1,4 @@
+import { plural, t } from '@/i18n';
 import type { ApiTrip } from '@/types';
 import type { SearchResult } from './search';
 import { formatIsoDate } from './dates';
@@ -36,7 +37,7 @@ export function buildTripEntries(trip: ApiTrip): SearchResult[] {
   out.push({
     type: 'trip',
     title: trip.name,
-    subtitle: [range, cityCount ? `${cityCount} ${cityCount === 1 ? 'city' : 'cities'}` : '']
+    subtitle: [range, cityCount ? plural('trip.count.cities', cityCount) : '']
       .filter(Boolean)
       .join(' · '),
     city: '',
@@ -65,7 +66,7 @@ export function buildTripEntries(trip: ApiTrip): SearchResult[] {
           ...base,
           type: 'hotel',
           title: dest.hotel.name,
-          subtitle: `Hotel in ${dest.city_name} · ${trip.name}`,
+          subtitle: `${t('search.hotelIn', { city: dest.city_name })} · ${trip.name}`,
           coords: toCoords(dest.hotel.lat, dest.hotel.lng),
           url: cityUrl,
         });

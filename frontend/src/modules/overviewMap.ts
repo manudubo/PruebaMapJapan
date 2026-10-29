@@ -3,7 +3,7 @@ import * as L from 'leaflet';
 import DOMPurify from 'dompurify';
 import { ITINERARY } from '@/data/itinerary';
 import { getThemeConfig } from './theme';
-import { createBaseMap } from './baseMap';
+import { createBaseMap, destroyMap } from './baseMap';
 import { DeclutteredMarker, declutterMarkers } from './declutter';
 import { announceToScreenReader, escapeHtml } from './utils';
 import { setStyle } from './dom';
@@ -204,7 +204,7 @@ export function createOverviewMap(
     },
     destroy() {
       window.removeEventListener('theme-changed', onTheme);
-      map.remove();
+      destroyMap(map);
     },
   };
 }

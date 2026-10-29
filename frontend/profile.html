@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="My Profile – Travel Planner">
+  <meta name="description" content="My Profile – Travel Planner" data-i18n-attr="content:profile.metaDescription">
 
 
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
-  <title>My Profile</title>
+  <title data-i18n="profile.title">My Profile</title>
 
   <style>
     html { background: #f5f5f7; }
@@ -169,7 +169,7 @@
   </style>
 </head>
 <body>
-  <a href="#main-content" class="skip-link">Skip to main content</a>
+  <a href="#main-content" class="skip-link" data-i18n="common.skipToMain">Skip to main content</a>
 
   <div class="container">
     <travel-nav></travel-nav>
@@ -178,43 +178,39 @@
     <main id="main-content">
       <div class="page-card">
         <div class="profile-header">
-          <h1 id="profile-name">My Profile</h1>
+          <h1 id="profile-name" data-i18n="profile.title">My Profile</h1>
           <p id="profile-email"></p>
         </div>
 
         <!-- Account info -->
         <section class="profile-section" aria-labelledby="section-info-title">
-          <h2 class="profile-section-title" id="section-info-title">Account Information</h2>
+          <h2 class="profile-section-title" id="section-info-title" data-i18n="profile.info.title">Account Information</h2>
           <div class="profile-row">
-            <span class="profile-row-label">Name</span>
+            <span class="profile-row-label" data-i18n="profile.info.name">Name</span>
             <span class="profile-row-value" id="info-name">—</span>
           </div>
           <div class="profile-row">
-            <span class="profile-row-label">Email</span>
+            <span class="profile-row-label" data-i18n="profile.info.email">Email</span>
             <span class="profile-row-value" id="info-email">—</span>
           </div>
           <div class="profile-row">
-            <span class="profile-row-label">Username</span>
+            <span class="profile-row-label" data-i18n="profile.info.username">Username</span>
             <span class="profile-row-value" id="info-username">—</span>
           </div>
           <div class="profile-row">
-            <span class="profile-row-label">Password</span>
-            <button id="btn-change-password" class="btn btn-secondary" type="button" disabled>
-              Change password
-            </button>
+            <span class="profile-row-label" data-i18n="profile.info.password">Password</span>
+            <button id="btn-change-password" class="btn btn-secondary" type="button" disabled data-i18n="profile.info.changePassword">Change password</button>
           </div>
         </section>
 
         <!-- Passkeys -->
         <section class="profile-section" aria-labelledby="section-passkeys-title">
-          <h2 class="profile-section-title" id="section-passkeys-title">Passkeys</h2>
-          <p class="profile-note">
-            Passkeys let you sign in without a password using your fingerprint, Face ID, or security key.
-          </p>
+          <h2 class="profile-section-title" id="section-passkeys-title" data-i18n="profile.passkeys.title">Passkeys</h2>
+          <p class="profile-note" data-i18n="profile.passkeys.note">Passkeys let you sign in without a password using your fingerprint, Face ID, or security key.</p>
           <ul class="passkey-list" id="passkey-list">
             <li class="loading-row">
               <div class="loading-bar" aria-hidden="true"></div>
-              Loading passkeys…
+              <span data-i18n="profile.passkeys.loading">Loading passkeys…</span>
             </li>
           </ul>
           <button id="btn-add-passkey" class="btn btn-primary" type="button" disabled>
@@ -222,20 +218,41 @@
               <line x1="12" y1="5" x2="12" y2="19"/>
               <line x1="5" y1="12" x2="19" y2="12"/>
             </svg>
-            Add passkey
+            <span data-i18n="profile.passkeys.add">Add passkey</span>
           </button>
           <div id="passkey-status" class="status-msg" hidden></div>
         </section>
 
-        <!-- Danger zone -->
-        <section class="profile-section" aria-labelledby="section-danger-title">
-          <h2 class="profile-section-title" id="section-danger-title">Session</h2>
+        <!-- Your data and deleting the account (ACC-01) -->
+        <section class="profile-section" aria-labelledby="section-data-title">
+          <h2 class="profile-section-title" id="section-data-title" data-i18n="profile.data.title">Your data</h2>
           <div class="profile-row">
             <div>
-              <span class="profile-row-label">Sign out</span>
-              <p class="profile-row-note">Signs you out on this device.</p>
+              <span class="profile-row-label" data-i18n="profile.data.export">Download my data</span>
+              <p class="profile-row-note" data-i18n="profile.data.exportNote">Your profile and all your trips as one JSON file. Passkeys and passwords cannot be exported.</p>
             </div>
-            <button id="btn-logout" class="btn btn-danger" type="button">Sign out</button>
+            <button id="btn-export" class="btn btn-secondary" type="button" disabled data-i18n="profile.data.export">Download my data</button>
+          </div>
+          <div id="export-status" class="status-msg" hidden></div>
+          <div class="profile-row">
+            <div>
+              <span class="profile-row-label" data-i18n="profile.data.delete">Delete my account</span>
+              <p class="profile-row-note" data-i18n="profile.data.deleteNote">Erases your trips and your sign-in right away. You will be asked to sign in again first. Backups keep a copy for up to 14 days.</p>
+            </div>
+            <button id="btn-delete-account" class="btn btn-danger" type="button" disabled data-i18n="profile.data.deleteButton">Delete my account…</button>
+          </div>
+          <div id="delete-status" class="status-msg" hidden></div>
+        </section>
+
+        <!-- Danger zone -->
+        <section class="profile-section" aria-labelledby="section-danger-title">
+          <h2 class="profile-section-title" id="section-danger-title" data-i18n="profile.session.title">Session</h2>
+          <div class="profile-row">
+            <div>
+              <span class="profile-row-label" data-i18n="nav.signOut">Sign out</span>
+              <p class="profile-row-note" data-i18n="profile.session.signOutNote">Signs you out on this device.</p>
+            </div>
+            <button id="btn-logout" class="btn btn-danger" type="button" data-i18n="nav.signOut">Sign out</button>
           </div>
         </section>
       </div>
@@ -243,6 +260,6 @@
   </div>
 
   <script type="module" src="/src/pages/profile.ts"></script>
-  <footer class="site-footer"><a href="privacy.html">Privacy</a></footer>
+  <footer class="site-footer"><a href="privacy.html" data-i18n="common.privacy">Privacy</a></footer>
 </body>
 </html>

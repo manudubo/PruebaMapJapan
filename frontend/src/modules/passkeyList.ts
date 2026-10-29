@@ -1,3 +1,4 @@
+import { intlLocale, locale, t } from '@/i18n';
 /**
  * Passkey list rendering for the profile page (SEC-09).
  *
@@ -14,13 +15,14 @@ export interface PasskeyCredential {
   createdDate?: number;
 }
 
-export const EMPTY_PASSKEYS_MESSAGE = "You don't have any passkeys registered yet.";
+export const emptyPasskeysMessage = (): string => t('profile.passkeys.empty');
 
 function formatCreated(createdDate: number | undefined): string {
   if (!createdDate) return '';
   const d = new Date(createdDate);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+  // English keeps its month-first date ("Jan 15, 2026"); Spanish gets day-first through Intl.
+  return d.toLocaleDateString(locale() === 'es' ? intlLocale() : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function emptyItem(message: string): HTMLLIElement {
@@ -44,14 +46,14 @@ export function buildPasskeyItem(
   const name = document.createElement('span');
   name.className = 'passkey-name';
   // Empty/whitespace labels fall back like a missing one.
-  name.textContent = c.userLabel && c.userLabel.trim() !== '' ? c.userLabel : 'Passkey';
+  name.textContent = c.userLabel && c.userLabel.trim() !== '' ? c.userLabel : t('profile.passkeys.default');
   info.appendChild(name);
 
   const created = formatCreated(c.createdDate);
   if (created) {
     const meta = document.createElement('span');
     meta.className = 'passkey-meta';
-    meta.textContent = `Registered: ${created}`;
+    meta.textContent = t('profile.passkeys.registered', { date: created });
     info.appendChild(meta);
   }
 
@@ -60,7 +62,7 @@ export function buildPasskeyItem(
   btn.type = 'button';
   btn.dataset.credentialId = c.id;
   btn.setAttribute('data-passkey-delete', '');
-  btn.textContent = 'Delete';
+  btn.textContent = t('common.delete');
   btn.addEventListener('click', () => {
     if (c.id) onDelete(c.id);
   });
@@ -76,12 +78,12 @@ export function renderPasskeyList(
   onDelete: (credentialId: string) => void,
 ): void {
   if (credentials.length === 0) {
-    list.replaceChildren(emptyItem(EMPTY_PASSKEYS_MESSAGE));
+    list.replaceChildren(emptyItem(emptyPasskeysMessage()));
     return;
   }
   list.replaceChildren(...credentials.map((c) => buildPasskeyItem(c, onDelete)));
 }
 
 export function renderPasskeyListError(list: HTMLElement): void {
-  list.replaceChildren(emptyItem('Could not load passkey list.'));
+  list.replaceChildren(emptyItem(t('profile.passkeys.loadError')));
 }

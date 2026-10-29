@@ -27,9 +27,10 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'function otp_issue(purpose)', // 0011 — 6th arg: the OTP purpose
   'column users.tokens_valid_after', // 0013 — security epoch read on every authenticated request
   'column trips.countries', // 0014 — chosen trip countries, selected and returned with every trip
-  'table transits', // 0017 — read by every GET /api/trips/:id and by the public share payload
-  'table trip_collaborators', // 0019 — collaborators; every trip route resolves the caller's role through it
-  'table trip_calendar_feeds', // 0020 — the public calendar feed and the owner's switch for it
+  'column users.deletion_state', // 0017 — account deletion marker, selected with every user row
+  'table transits', // 0018 — read by every GET /api/trips/:id and by the public share payload
+  'table trip_collaborators', // 0020 — collaborators; every trip route resolves the caller's role through it
+  'table trip_calendar_feeds', // 0021 — the public calendar feed and the owner's switch for it
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -48,6 +49,7 @@ interface CatalogRow extends Record<string, unknown> {
   otp_issue_purpose: boolean;
   tokens_valid_after: boolean;
   trip_countries: boolean;
+  deletion_state: boolean;
   transits: boolean;
   trip_collaborators: boolean;
   trip_calendar_feeds: boolean;
@@ -83,6 +85,9 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
       EXISTS (SELECT 1 FROM pg_attribute a
                WHERE a.attrelid = to_regclass('trips') AND a.attname = 'countries'
                  AND NOT a.attisdropped) AS trip_countries,
+      EXISTS (SELECT 1 FROM pg_attribute a
+               WHERE a.attrelid = to_regclass('users') AND a.attname = 'deletion_state'
+                 AND NOT a.attisdropped) AS deletion_state,
       to_regclass('transits') IS NOT NULL AS transits,
       to_regclass('trip_collaborators') IS NOT NULL AS trip_collaborators,
       to_regclass('trip_calendar_feeds') IS NOT NULL AS trip_calendar_feeds`);
@@ -99,6 +104,7 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.otp_issue_purpose,
     row.tokens_valid_after,
     row.trip_countries,
+    row.deletion_state,
     row.transits,
     row.trip_collaborators,
     row.trip_calendar_feeds,

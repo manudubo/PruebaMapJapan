@@ -76,6 +76,36 @@ function expectErrorAnswer(a: Answer, name: keyof typeof C.errors, extra: Record
 }
 
 test.describe('API fakes follow contracts/api-fidelity.json', () => {
+  test('mockApi: DELETE /users/me and the export answer the account contract (403 reauth, 422, 200, 202, 503, 429)', async ({ page }) => {
+    await host(page);
+    const account: { fresh?: boolean; outcome?: 'deleted' | 'deleting' | 'unavailable' | 'rate'; deleted?: boolean } = { fresh: false };
+    await mockApi(page, { account });
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me', { confirm: 'test@example.com' }), 'reauthRequired');
+    expect(account.deleted).toBeUndefined();
+    account.fresh = true;
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me', { confirm: 'nobody@example.com' }), 'confirmationMismatch');
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me', {}), 'confirmationMismatch');
+    const ok = await call(page, 'DELETE', '/users/me', { confirm: ' TEST@example.com ' });
+    expect(ok.status).toBe(C.statuses['accountDelete']);
+    expect(ok.body).toEqual({ success: true, data: { state: 'deleted' } });
+    account.outcome = 'deleting';
+    const pending = await call(page, 'DELETE', '/users/me', { confirm: 'test@example.com' });
+    expect(pending.status).toBe(C.statuses['accountDeletePending']);
+    expect(pending.body).toEqual({ success: true, data: { state: 'deleting' } });
+    account.outcome = 'unavailable';
+    expect((await call(page, 'DELETE', '/users/me', { confirm: 'test@example.com' })).status).toBe(503);
+    account.outcome = 'rate';
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me', { confirm: 'x' }), 'rateLimited', { retryAfter: 3600 });
+
+    const file = await call(page, 'GET', '/users/me/export');
+    expect(file.status).toBe(C.statuses['accountExport']);
+    expect(file.headers['content-disposition']).toMatch(/^attachment; filename="travelmap-export-\d{4}-\d{2}-\d{2}\.json"$/);
+    expect(file.headers['cache-control']).toBe('no-store');
+    expect(Object.keys(file.body as object).sort()).toEqual(['account', 'exported_at', 'format', 'trips', 'version']);
+    expect(JSON.stringify(file.body)).not.toMatch(/public_slug|keycloak_id|"id"/);
+  });
+
+
   test('every exported fake trip conforms to the real trip-detail shape (numeric-string coordinates, all columns)', () => {
     // noCoordsTrip is left out on purpose: it carries blank-string coordinates ('' / '  ') to prove the
     // app tolerates what a numeric column can never hold. Everything else must be a possible backend answer.

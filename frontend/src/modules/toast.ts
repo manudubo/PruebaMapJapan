@@ -1,4 +1,5 @@
 import { installClientErrorReporter } from '@/modules/clientErrors';
+import { t } from '@/i18n';
 
 export type ToastType = 'error' | 'success' | 'info';
 
@@ -17,7 +18,7 @@ export function installGlobalErrorHandler(): void {
     // A 401 already produced the "session ended" notice in
     // the API client; do not stack a generic error toast on top of it.
     if (isUnauthorizedApiError(event.reason)) return;
-    showToast('An unexpected error occurred', 'error');
+    showToast(t('common.unexpectedError'), 'error');
   });
 }
 
@@ -34,7 +35,7 @@ function getOrCreateContainer(): HTMLElement {
   const container = document.createElement('div');
   container.id = 'toast-container';
   container.setAttribute('role', 'region');
-  container.setAttribute('aria-label', 'Notifications');
+  container.setAttribute('aria-label', t('common.notifications'));
   container.setAttribute('aria-live', 'polite');
   document.body.appendChild(container);
   return container;
@@ -52,7 +53,7 @@ function buildCard(message: string, type: ToastType): HTMLElement {
 
   const btn = document.createElement('button');
   btn.className = 'toast-close';
-  btn.setAttribute('aria-label', 'Dismiss');
+  btn.setAttribute('aria-label', t('common.dismiss'));
   btn.textContent = '×';
 
   card.appendChild(msg);

@@ -6,22 +6,22 @@ Tags: VERIFIED = read in this repo (file given); SOURCED = stated by a page I se
 
 ## 1. Summary
 
-A budget feature is mostly a money-arithmetic problem. The design below stores every amount as an **integer in the currency's minor unit**, keeps the exchange rate as an explicit, per-trip, **manually entered** value (no paid API, and no API at all in v1), converts and rounds in one documented place, and draws the breakdown as an SVG bar chart with square bars, text labels and a data table so that no information depends on colour. It needs one migration (number 0018) and depends on the transport entity of TRANSIT-01 only for one optional link, so it can ship before it.
+A budget feature is mostly a money-arithmetic problem. The design below stores every amount as an **integer in the currency's minor unit**, keeps the exchange rate as an explicit, per-trip, **manually entered** value (no paid API, and no API at all in v1), converts and rounds in one documented place, and draws the breakdown as an SVG bar chart with square bars, text labels and a data table so that no information depends on colour. It needs one migration (number 0019) and depends on the transport entity of TRANSIT-01 only for one optional link, so it can ship before it.
 
 ## 2. Context (VERIFIED)
 
-* Trip tree: `trips -> destinations -> days -> activities`, plus `hotels` (one per destination). No money column exists anywhere (`backend/src/db/schema.ts`). Migrations run 0000 to 0014; 0015 and 0016 are `app_events` and `client_errors` (APPEV-01, CLIENTERR-01), 0017 is TRANSIT-01; BUDGET-01 took 0018.
+* Trip tree: `trips -> destinations -> days -> activities`, plus `hotels` (one per destination). No money column exists anywhere (`backend/src/db/schema.ts`). Migrations run 0000 to 0014; 0015 and 0016 are `app_events` and `client_errors` (APPEV-01, CLIENTERR-01), 0017 is ACC-01 (account deletion), 0018 is TRANSIT-01; BUDGET-01 took 0019.
 * Validation is Zod in `backend/src/validation/schemas.ts`, with helpers for text (no NUL), decimal coordinates and dates; ownership is one query by trip and owner (`backend/src/db/queries/ownership.ts`, SEC-22).
 * TRANSIT-01 is **not defined in the repo**: `grep` finds no such roadmap item and no `transit` table. It exists only as the audit's idea (section 13.1, an entity between destinations with type, number, stations, PNR). This document therefore treats it as a proposed future table and keeps the link optional.
 * UI rules guarded by tests: `--jp-radius: 0` and no non-zero `border-radius` (`frontend/tests/ui-square-corners.test.ts`, which scans for `border-radius`; it does not mention SVG `rx`/`ry`), no emoji (`frontend/tests/ui-no-emoji.test.ts`), state never by glyph or colour alone (CLAUDE.md).
 * No paid services (`.planning/NEXT-STEPS.md` section 4: Google Places dropped for cost; no paid GitHub Actions).
 
-## 3. Data model (migration 0018, proposal)
+## 3. Data model (migration 0019, proposal)
 
 Two kinds of numbers: the money the user spends (an expense) and the rate they use to compare currencies.
 
 ```sql
--- 0018_trip_budget.sql  (forward-only, idempotent like 0014)
+-- 0019_trip_budget.sql  (forward-only, idempotent like 0014)
 ALTER TABLE trips ADD COLUMN IF NOT EXISTS base_currency char(3);   -- ISO 4217, NULL = budget not enabled
 ALTER TABLE trips ADD CONSTRAINT trips_base_currency_chk
   CHECK (base_currency IS NULL OR base_currency ~ '^[A-Z]{3}$') NOT VALID;  -- then VALIDATE
@@ -120,7 +120,7 @@ The audit asks for a bar chart that respects the no-rounded-corners rule. Design
 
 * Transport cost is the category users most want to record (flight, Shinkansen ticket), and the natural owner of it is the transit row. Until TRANSIT-01 exists, a transport expense is a normal expense with `category = 'transport'`, optionally linked to the origin or destination stop by `destination_id`.
 * When TRANSIT-01 lands, its migration adds `transit_id` to `trip_expenses` (nullable, `SET NULL`) and may add a price form that creates the matching expense row. That is an additive change in that migration, so BUDGET-01 does **not** need to wait.
-* If the owner prefers a single combined migration, the order is TRANSIT-01 first, BUDGET-01 second, and the migration numbers would shift (as built: 0017 transits, 0018 trip_budget, 0019 trip_collaborators, after main's 0015 app_events and 0016 client_errors).
+* If the owner prefers a single combined migration, the order is TRANSIT-01 first, BUDGET-01 second, and the migration numbers would shift (as built: 0018 transits, 0019 trip_budget, 0020 trip_collaborators, after main's 0015 app_events, 0016 client_errors and 0017 account_deletion).
 * TRANSIT-01 is not in `.planning/ROADMAP.md`; it must be created there, with its own design, before this dependency is real.
 
 ## 9. Risks
@@ -137,7 +137,7 @@ The audit asks for a bar chart that respects the no-rounded-corners rule. Design
 
 ## 10. Slices, effort and open questions
 
-1. Slice 1 (M): migration 0018 for the expense table and `base_currency` only (rates table can come with slice 2), CRUD routes, parsing and rounding module with tests, the Budget tab with a list and a per-category total in the trip's own currency. No conversion yet: expenses in other currencies are listed but not totalled.
+1. Slice 1 (M): migration 0019 for the expense table and `base_currency` only (rates table can come with slice 2), CRUD routes, parsing and rounding module with tests, the Budget tab with a list and a per-category total in the trip's own currency. No conversion yet: expenses in other currencies are listed but not totalled.
 2. Slice 2 (M): manual rates, conversion, totals, planned vs actual.
 3. Slice 3 (S/M): SVG chart, table twin, pattern fills, tests and axe.
 4. Later: optional ECB suggestion (B), CSV export (ties to the audit's export item), TRANSIT-01 link.
@@ -155,4 +155,4 @@ Open questions for the owner: which categories; whether planned and actual both 
 
 **GO, in slices, starting with slice 1 only.** Manual exchange rates, integer minor units, per-line rounding, owner-only, never in the public payload; no FX API in v1; the chart is a square-bar SVG with text labels, patterns and a table twin. TRANSIT-01 is a later, optional link, not a blocker.
 
-Exact owner decision needed: "Approve BUDGET-01 slice 1 (migration 0018 with `trips.base_currency` and `trip_expenses`, owner-only CRUD, per-category totals in the trip currency), with manual exchange rates only and no external FX service, and confirm that budget data is never exposed on public share links? Yes / No. And: should the planned-versus-actual comparison be in slice 1 or slice 2?"
+Exact owner decision needed: "Approve BUDGET-01 slice 1 (migration 0019 with `trips.base_currency` and `trip_expenses`, owner-only CRUD, per-category totals in the trip currency), with manual exchange rates only and no external FX service, and confirm that budget data is never exposed on public share links? Yes / No. And: should the planned-versus-actual comparison be in slice 1 or slice 2?"

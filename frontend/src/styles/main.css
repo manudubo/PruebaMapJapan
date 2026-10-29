@@ -2811,6 +2811,37 @@ travel-nav:not(:defined) {
   display: none;
 }
 
+/* Delete-account dialogs (src/modules/accountDeleteDialog.ts): same body rhythm as the delete-trip dialog. */
+.delete-account-modal p {
+  margin: 0 0 12px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.delete-account-modal:focus {
+  outline: none;
+}
+
+.delete-account-label {
+  display: block;
+  margin: 12px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.delete-account-hint {
+  display: block;
+  margin: 6px 0 12px;
+  font-size: 13px;
+  color: var(--jp-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.delete-account-error:empty,
+.delete-account-export-status:empty {
+  display: none;
+}
+
 /* The confirm button is the one filled red control, so it is not mistaken for the outline trigger. */
 .btn-danger--filled {
   background: var(--jp-danger);

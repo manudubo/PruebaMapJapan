@@ -1,4 +1,5 @@
 import { toggleTheme, getTheme } from '@/modules/theme';
+import { locale, t } from '@/i18n';
 import { escapeHtml } from '@/modules/utils';
 import { initKeycloak, isAuthenticated, getUserInfo, login, logout, HOME_HREF, onAuthStatusChange } from '@/auth/keycloak';
 import { registrationEnabled, wireSignUpButton } from '@/auth/registration';
@@ -32,6 +33,7 @@ class TravelNav extends HTMLElement {
       }
     }
 
+    this.lang = locale(); // pages that are not translated as a whole keep lang="en" on <html>
     this.render();
     this.setupEventListeners();
 
@@ -389,23 +391,23 @@ class TravelNav extends HTMLElement {
           .nav-auth { margin-left: auto; }
         }
       </style>
-      <nav aria-label="Main navigation" class="${this.destinations.length > 0 ? 'has-dest' : ''}">
+      <nav aria-label="${t('nav.main')}" class="${this.destinations.length > 0 ? 'has-dest' : ''}">
         <div class="nav-inner">
-          <a href="${HOME_HREF}" class="nav-brand" aria-label="Go to home">
+          <a href="${HOME_HREF}" class="nav-brand" aria-label="${t('nav.goHome')}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
               <polyline points="9 22 9 12 15 12 15 22"/>
             </svg>
-            <span>Home</span>
+            <span>${t('nav.home')}</span>
           </a>
           <ul class="top-nav">${this.renderNavLinks(currentPage)}</ul>
           <div class="nav-auth">
             <a class="nav-auth-user" hidden></a>
-            <button type="button" class="nav-auth-btn nav-auth-login ${registrationEnabled() ? 'nav-auth-outline' : 'nav-auth-primary'}" hidden>Sign in</button>
-            <button type="button" class="nav-auth-btn nav-auth-signup nav-auth-primary" hidden>Sign up</button>
-            <button type="button" class="nav-auth-btn nav-auth-logout" hidden>Sign out</button>
+            <button type="button" class="nav-auth-btn nav-auth-login ${registrationEnabled() ? 'nav-auth-outline' : 'nav-auth-primary'}" hidden>${t('nav.signIn')}</button>
+            <button type="button" class="nav-auth-btn nav-auth-signup nav-auth-primary" hidden>${t('nav.signUp')}</button>
+            <button type="button" class="nav-auth-btn nav-auth-logout" hidden>${t('nav.signOut')}</button>
           </div>
-          <button class="theme-toggle" type="button" aria-label="Toggle theme">${this.getThemeIcon(theme)}<span>${theme === 'dark' ? 'Light' : 'Dark'}</span></button>
+          <button class="theme-toggle" type="button" aria-label="${t('nav.toggleTheme')}">${this.getThemeIcon(theme)}<span>${theme === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}</span></button>
         </div>
       </nav>`;
   }
@@ -414,7 +416,7 @@ class TravelNav extends HTMLElement {
     const dashboardActive = currentPage === 'dashboard';
 
     let links = '';
-    links += `<li><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''} title="My Trips">My Trips</a></li>`;
+    links += `<li><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''} title="${t('dashboard.title')}">${t('dashboard.title')}</a></li>`;
 
     // Dynamic destination links
     if (this.destinations.length > 0) {
@@ -456,7 +458,7 @@ class TravelNav extends HTMLElement {
       themeBtn.addEventListener('click', () => {
         toggleTheme();
         const currentTheme = getTheme();
-        themeBtn.innerHTML = `${this.getThemeIcon(currentTheme)}<span>${currentTheme === 'dark' ? 'Light' : 'Dark'}</span>`;
+        themeBtn.innerHTML = `${this.getThemeIcon(currentTheme)}<span>${currentTheme === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}</span>`;
       });
     }
 

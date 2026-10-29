@@ -60,6 +60,8 @@ const SELFHOST: RawEnv = {
   NOMINATIM_URL: 'https://nominatim.openstreetmap.org/search',
   NOMINATIM_USER_AGENT: 'TravelMap-selfhost/1.0',
   EVENTS_HMAC_SECRET: 'e'.repeat(64),
+  DELETION_LEDGER_PATH: '/ledger/deleted-subs.log',
+  ACCOUNT_SWEEP_INTERVAL_MIN: '15',
   LOG_LEVEL: 'warn',
   LOG_REQUESTS: 'false',
   PORT: '8787',

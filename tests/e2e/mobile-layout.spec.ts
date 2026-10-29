@@ -127,6 +127,24 @@ test('profile: the delete-passkey dialog fits a 320px phone and keeps 44px butto
   }
 });
 
+test('profile: the delete-account dialogs fit a 320px phone, keep 44px buttons and need no horizontal scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await SCREEN('profile').open(page);
+  await page.locator('#btn-delete-account').tap();
+  const intro = page.getByRole('alertdialog', { name: 'Delete your account?' });
+  await expect(intro).toBeVisible();
+  const box = (await intro.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  for (const id of ['#delete-account-export', '#delete-account-cancel', '#delete-account-continue']) {
+    expect((await page.locator(id).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  // The long explanation must stay reachable: the dialog scrolls inside itself, the page does not scroll sideways.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.locator('#delete-account-continue').scrollIntoViewIfNeeded();
+  await expect(page.locator('#delete-account-continue')).toBeInViewport();
+});
+
 test('editor drop-a-pin hint uses touch wording and a 44px Cancel button', async ({ page }) => {
   await mockKeycloakLoggedIn(page);
   await stubMapThirdParty(page);

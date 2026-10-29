@@ -1,9 +1,11 @@
 /**
  * Strings for the shared auth UI (sign-in status, sign-up, email verification, passkey
  * onboarding, account recovery), in the two languages the
- * app's audience uses (English UI, Spanish-speaking travellers). The language follows
- * the browser; the rendered block carries its own `lang` so screen readers switch voice.
+ * app's audience uses (English UI, Spanish-speaking travellers). The language is the
+ * app's (src/i18n/locale.ts); the rendered block carries its own `lang` so screen readers switch voice.
  */
+
+import { locale as appLocale } from '@/i18n/locale';
 
 const MESSAGES = {
   en: {
@@ -125,25 +127,25 @@ const MESSAGES = {
   es: {
     unavailableTitle: 'No se puede conectar con el servicio de inicio de sesión',
     unavailableBody:
-      'Esta página requiere iniciar sesión y el servicio de inicio de sesión no responde en este momento. Revisa tu conexión e inténtalo de nuevo.',
-    offlineBody: 'Parece que no tienes conexión. Volveremos a intentarlo automáticamente cuando vuelvas a estar en línea.',
+      'Esta página requiere iniciar sesión y el servicio de inicio de sesión no responde en este momento. Revisá tu conexión e intentá de nuevo.',
+    offlineBody: 'Parece que no tenés conexión. Volveremos a intentarlo automáticamente cuando vuelvas a estar en línea.',
     unavailableLocalNetwork:
-      'Si tu navegador te pidió acceder a dispositivos de tu red local, elige Permitir: es la forma en que este navegador llega al servicio de inicio de sesión desde aquí.',
-    sessionEnded: 'Tu sesión terminó. Inicia sesión para continuar.',
+      'Si tu navegador te pidió acceder a dispositivos de tu red local, elegí Permitir: es la forma en que este navegador llega al servicio de inicio de sesión desde aquí.',
+    sessionEnded: 'Tu sesión terminó. Iniciá sesión para continuar.',
     stillUnavailable: 'El servicio de inicio de sesión sigue sin responder.',
     retry: 'Reintentar',
     retrying: 'Reintentando…',
     home: 'Volver al inicio',
     checking: 'Comprobando la sesión…',
-    notice: 'No se puede conectar con el servicio de inicio de sesión. Puedes seguir viendo la demo.',
+    notice: 'No se puede conectar con el servicio de inicio de sesión. Podés seguir viendo la demo.',
     dismiss: 'Cerrar',
     signupIncomplete:
-      'El registro no se completó. Si la página de registro mostró un error, puede que no se estén aceptando cuentas nuevas ahora. Inténtalo más tarde, o inicia sesión si ya tienes una cuenta.',
-    signupCancelled: 'Se interrumpió el registro. Puedes intentarlo de nuevo cuando quieras.',
-    signupUnavailable: 'El registro no está disponible en este momento. Inténtalo más tarde.',
-    verifyTitle: 'Verifica tu correo',
-    verifyBody: 'Enviamos un código de 6 dígitos a {email}. Escríbelo abajo para terminar de crear tu cuenta.',
-    verifyBodyNoEmail: 'Enviamos un código de 6 dígitos a tu correo. Escríbelo abajo para terminar de crear tu cuenta.',
+      'El registro no se completó. Si la página de registro mostró un error, puede que no se estén aceptando cuentas nuevas ahora. Intentalo más tarde, o iniciá sesión si ya tenés una cuenta.',
+    signupCancelled: 'Se interrumpió el registro. Podés intentarlo de nuevo cuando quieras.',
+    signupUnavailable: 'El registro no está disponible en este momento. Intentalo más tarde.',
+    verifyTitle: 'Verificá tu correo',
+    verifyBody: 'Enviamos un código de 6 dígitos a {email}. Escribilo abajo para terminar de crear tu cuenta.',
+    verifyBodyNoEmail: 'Enviamos un código de 6 dígitos a tu correo. Escribilo abajo para terminar de crear tu cuenta.',
     codeLegend: 'Código de verificación',
     codeDigit: 'Dígito {n} de 6',
     verifySubmit: 'Verificar',
@@ -151,42 +153,42 @@ const MESSAGES = {
     resendCode: 'Reenviar código',
     resendIn: 'Reenviar código en {s} s',
     codeSent: 'Te enviamos un código nuevo.',
-    codeWrong: 'Ese código no es correcto. Revísalo e inténtalo de nuevo.',
+    codeWrong: 'Ese código no es correcto. Revisalo e intentá de nuevo.',
     codeWrongAttempts: 'Ese código no es correcto. Intentos restantes: {n}.',
-    codeExpired: 'Ese código venció. Pide uno nuevo.',
-    codeLocked: 'Demasiados intentos. Pide un código nuevo.',
-    rateLimited: 'Demasiadas solicitudes. Inténtalo de nuevo en {s} s.',
-    networkError: 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
-    genericError: 'Algo salió mal. Inténtalo de nuevo.',
-    codeIncomplete: 'Escribe los 6 dígitos del código.',
-    spamHint: '¿No te llegó? Revisa la carpeta de spam o reenvía el código.',
+    codeExpired: 'Ese código venció. Pedí uno nuevo.',
+    codeLocked: 'Demasiados intentos. Pedí un código nuevo.',
+    rateLimited: 'Demasiadas solicitudes. Intentá de nuevo en {s} s.',
+    networkError: 'No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo.',
+    genericError: 'Algo salió mal. Intentá de nuevo.',
+    codeIncomplete: 'Escribí los 6 dígitos del código.',
+    spamHint: '¿No te llegó? Revisá la carpeta de spam o reenviá el código.',
     otherAccount: 'Usar otra cuenta',
     verified: 'Correo verificado. ¡Bienvenido!',
-    onboardTitle: '¡Bienvenido! Inicia sesión más rápido con una passkey',
+    onboardTitle: '¡Bienvenido! Iniciá sesión más rápido con una passkey',
     onboardBody:
       'Una passkey te permite iniciar sesión con tu huella, tu rostro o el bloqueo de pantalla, sin contraseñas que recordar ni filtrar.',
     onboardCreate: 'Crear una passkey',
     onboardLater: 'Ahora no',
     onboardNever: 'No volver a preguntar',
-    onboardPwTitle: 'Crea una contraseña de respaldo',
+    onboardPwTitle: 'Creá una contraseña de respaldo',
     onboardPwBody:
-      'Este dispositivo no puede crear una passkey, así que una contraseña es la forma de entrar aquí la próxima vez. Créala ahora, solo toma un momento.',
+      'Este dispositivo no puede crear una passkey, así que una contraseña es la forma de entrar aquí la próxima vez. Creala ahora, solo toma un momento.',
     onboardPwAction: 'Crear una contraseña',
-    onboardStartFailed: 'No se pudo abrir la configuración de la passkey. Inténtalo de nuevo.',
-    passkeyNotCreated: 'No se creó ninguna passkey. Puedes crear una cuando quieras desde tu perfil.',
-    passkeyCreated: 'Passkey creada. Úsala la próxima vez que inicies sesión.',
-    recoverTitle: '¿No puedes usar tu passkey?',
-    recoverIntro: 'Recibe un código por correo y crea una contraseña para iniciar sesión en este dispositivo.',
+    onboardStartFailed: 'No se pudo abrir la configuración de la passkey. Intentá de nuevo.',
+    passkeyNotCreated: 'No se creó ninguna passkey. Podés crear una cuando quieras desde tu perfil.',
+    passkeyCreated: 'Passkey creada. Usala la próxima vez que inicies sesión.',
+    recoverTitle: '¿No podés usar tu passkey?',
+    recoverIntro: 'Recibí un código por correo y creá una contraseña para iniciar sesión en este dispositivo.',
     emailLabel: 'Correo electrónico',
     sendCode: 'Enviar código',
     sending: 'Enviando…',
     sendCodeIn: 'Enviar código en {s} s',
-    retryIn: 'Inténtalo de nuevo en {s} s',
+    retryIn: 'Intentá de nuevo en {s} s',
     recoverSent:
-      'Si existe una cuenta para {email}, le enviamos un código de 6 dígitos. Escríbelo abajo junto con tu nueva contraseña.',
+      'Si existe una cuenta para {email}, le enviamos un código de 6 dígitos. Escribilo abajo junto con tu nueva contraseña.',
     differentEmail: 'Usar otro correo',
     newPassword: 'Nueva contraseña',
-    confirmPassword: 'Confirma la nueva contraseña',
+    confirmPassword: 'Confirmá la nueva contraseña',
     showPassword: 'Mostrar contraseña',
     hidePassword: 'Ocultar contraseña',
     show: 'Mostrar',
@@ -201,32 +203,32 @@ const MESSAGES = {
     setPassword: 'Establecer contraseña',
     saving: 'Guardando…',
     recoverDoneTitle: 'Tu contraseña está lista',
-    recoverDoneBody: 'Ya puedes iniciar sesión con tu correo y tu nueva contraseña.',
+    recoverDoneBody: 'Ya podés iniciar sesión con tu correo y tu nueva contraseña.',
     signIn: 'Iniciar sesión',
-    invalidEmail: 'Escribe un correo válido.',
+    invalidEmail: 'Escribí un correo válido.',
     passwordUnmet: 'Tu contraseña todavía no cumple los requisitos.',
-    recoverCodeInvalid: 'Ese código no es válido o venció. Revísalo o pide uno nuevo.',
-    passwordRejected: 'Esa contraseña no se puede usar. Elige otra.',
-    pwBackupTitle: 'Crea una contraseña de respaldo',
+    recoverCodeInvalid: 'Ese código no es válido o venció. Revisalo o pedí uno nuevo.',
+    passwordRejected: 'Esa contraseña no se puede usar. Elegí otra.',
+    pwBackupTitle: 'Creá una contraseña de respaldo',
     pwBackupBody: 'Si alguna vez inicias sesión en un dispositivo sin passkeys, una contraseña te permitirá entrar.',
     pwBackupAction: 'Crear una contraseña',
     pwBackupLater: 'Ahora no',
-    pwBackupStartFailed: 'No se pudo abrir la configuración de la contraseña. Inténtalo de nuevo.',
+    pwBackupStartFailed: 'No se pudo abrir la configuración de la contraseña. Intentá de nuevo.',
     codeComplete: 'Código completo',
     pwChangeTitle: 'Cambiar contraseña',
     pwSetTitle: 'Crear una contraseña',
-    pwChangeSent: 'Enviamos un código de 6 dígitos a {email}. Escríbelo abajo junto con tu nueva contraseña.',
-    pwChangeSentNoEmail: 'Enviamos un código de 6 dígitos a tu correo. Escríbelo abajo junto con tu nueva contraseña.',
+    pwChangeSent: 'Enviamos un código de 6 dígitos a {email}. Escribilo abajo junto con tu nueva contraseña.',
+    pwChangeSentNoEmail: 'Enviamos un código de 6 dígitos a tu correo. Escribilo abajo junto con tu nueva contraseña.',
     pwChangeSending: 'Enviando un código a tu correo…',
-    pwChangePending: 'Ya enviamos un código a {email}. Revisa tu bandeja de entrada y el spam.',
+    pwChangePending: 'Ya enviamos un código a {email}. Revisá tu bandeja de entrada y el spam.',
     pwChangeCodeLabel: 'Código de 6 dígitos',
     pwChangeSubmit: 'Cambiar contraseña',
     pwChangeCancel: 'Volver',
     pwChangeDone: 'Contraseña cambiada.',
-    pwChangeSendFailed: 'No pudimos enviar el código. Inténtalo de nuevo en un momento.',
-    pwChangeUnavailable: 'Cambiar la contraseña no está disponible ahora. Inténtalo más tarde.',
-    pwChangeAccount: 'Tu cuenta no puede cambiar su contraseña aquí. Contacta a soporte.',
-    pwChangeNotVerified: 'Verifica tu correo antes de cambiar la contraseña.',
+    pwChangeSendFailed: 'No pudimos enviar el código. Intentá de nuevo en un momento.',
+    pwChangeUnavailable: 'Cambiar la contraseña no está disponible ahora. Intentalo más tarde.',
+    pwChangeAccount: 'Tu cuenta no puede cambiar su contraseña aquí. Contactá a soporte.',
+    pwChangeNotVerified: 'Verificá tu correo antes de cambiar la contraseña.',
   },
 } as const;
 
@@ -238,8 +240,12 @@ export const AUTH_LOCALES = Object.keys(MESSAGES) as AuthLocale[];
 /** Test-only: the raw table (tests/auth-messages.test.ts checks key parity). */
 export const __MESSAGES_FOR_TESTS = MESSAGES;
 
-/** First supported browser language, English otherwise. */
-export function authLocale(languages: readonly string[] = navigatorLanguages()): AuthLocale {
+/**
+ * The app's language (saved choice, then the account's `locale` claim, then the browser, else English; see
+ * src/i18n/locale.ts). Pass `languages` to apply only the browser rule to that list.
+ */
+export function authLocale(languages?: readonly string[]): AuthLocale {
+  if (!languages) return appLocale();
   for (const tag of languages) {
     const base = tag.toLowerCase().split('-')[0] as AuthLocale;
     if (base in MESSAGES) return base;
@@ -260,10 +266,4 @@ export function authFormat(
   return authText(key, locale).replace(/\{(\w+)\}/g, (m, name: string) =>
     name in vars ? String(vars[name]) : m,
   );
-}
-
-function navigatorLanguages(): readonly string[] {
-  if (typeof navigator === 'undefined') return [];
-  if (navigator.languages?.length) return navigator.languages;
-  return navigator.language ? [navigator.language] : [];
 }

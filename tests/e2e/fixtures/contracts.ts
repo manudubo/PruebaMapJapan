@@ -29,7 +29,8 @@ export type Skeleton = string | Skeleton[] | { [key: string]: Skeleton };
 export interface ApiContract {
   errors: Record<
     | 'unauthorizedMissing' | 'unauthorizedInvalid' | 'emailNotVerified' | 'validation' | 'tripNotFound'
-    | 'invalidTripId' | 'invalidSlug' | 'hotelNotFound' | 'internal' | 'rateLimited',
+    | 'invalidTripId' | 'invalidSlug' | 'hotelNotFound' | 'internal' | 'rateLimited'
+    | 'reauthRequired' | 'confirmationMismatch' | 'accountDeleting' | 'emailConflict',
     ApiErrorContract
   >;
   deleteMessages: Record<'trip' | 'destination' | 'day' | 'activity' | 'hotel', string>;

@@ -13,7 +13,7 @@ import '@/components/SearchBar';
 
 import { initTheme } from '@/modules/theme';
 import { initOfflineBanner } from '@/modules/offlineBanner';
-import { getUserInfo, login, getToken, keycloak, loginRedirectUri, hasSessionHint } from '@/auth/keycloak';
+import { getUserInfo, getTokenParsed, login, getToken, keycloak, loginRedirectUri, hasSessionHint } from '@/auth/keycloak';
 import {
   watchAuth,
   showAuthPending,
@@ -27,16 +27,18 @@ import { checkPasskeyCampaign, createPrefsStore, runNewUserOnboarding } from '@/
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { loadShared } from './sharedTrips';
 import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
-import { escapeHtml } from '@/modules/utils';
+import { t, tNodes, plural, formatDay, initI18n, applyLocaleClaim } from '@/i18n';
 import { extendSearchIndexWithApiTrip } from '@/modules/search';
 import type { ApiTrip, ApiUser } from '@/types';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
 import { takeTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
+import { daysBetween, toIsoDate } from '@/modules/dates';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
   renderEmptyState,
+  renderAccountConflict,
   renderLoadError,
   renderSkeletonCards,
   renderTripGroups,
@@ -51,15 +53,16 @@ import {
  * Renders a "What's happening today" widget (active trip) or a departure
  * countdown (next upcoming trip) above the trips grid.
  */
-function renderTodayWidget(trips: ApiTrip[]): void {
+// Exported for dashboard-es.test.ts.
+export function renderTodayWidget(trips: ApiTrip[]): void {
   const el = document.getElementById('today-widget');
   if (!el) return;
 
-  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const today = toIsoDate(new Date()); // local calendar day, YYYY-MM-DD (BIZ-11)
 
-  // 1. Look for an active trip (start_date ≤ today ≤ end_date)
+  // 1. Look for an active trip (start_date <= today <= end_date)
   const active = trips.find(
-    (t) => t.start_date && t.end_date && t.start_date <= today && today <= t.end_date,
+    (trip) => trip.start_date && trip.end_date && trip.start_date <= today && today <= trip.end_date,
   );
 
   if (active) {
@@ -69,44 +72,76 @@ function renderTodayWidget(trips: ApiTrip[]): void {
       (s) => s.start_date && s.end_date && s.start_date <= today && today <= s.end_date,
     );
     const cityName = currentStop?.city_name ?? null;
-    const cityLine = cityName
-      ? `Currently in <strong>${escapeHtml(cityName)}</strong>`
-      : 'Trip in progress';
-
-    el.innerHTML = `<section class="today-widget" aria-labelledby="today-widget-title">
-      <p class="today-widget-eyebrow">In progress</p>
-      <h2 class="today-widget-title" id="today-widget-title">${escapeHtml(active.name)} is happening now</h2>
-      <p class="today-widget-line">${cityLine}</p>
-      <a href="trip.html?tripId=${encodeURIComponent(active.id)}" class="btn btn-primary today-widget-cta">Open itinerary</a>
-    </section>`;
+    const line = document.createElement('p');
+    line.className = 'today-widget-line';
+    if (cityName) {
+      const strong = document.createElement('strong');
+      strong.textContent = cityName;
+      line.append(...tNodes('today.currentlyIn', { city: strong }));
+    } else {
+      line.textContent = t('today.tripInProgress');
+    }
+    el.replaceChildren(
+      todaySection('today.inProgress', t('today.activeTitle', { name: active.name }), line, 'today.open', active.id, 'btn-primary'),
+    );
     el.removeAttribute('hidden');
     return;
   }
 
-  // 2. No active trip — find the next upcoming trip (soonest start_date > today)
+  // 2. No active trip: find the next upcoming trip (soonest start_date > today)
   const upcoming = trips
-    .filter((t) => t.start_date && t.start_date > today)
+    .filter((trip) => trip.start_date && trip.start_date > today)
     .sort((a, b) => (a.start_date! < b.start_date! ? -1 : 1))[0] ?? null;
 
   if (upcoming && upcoming.start_date) {
-    const startDate = new Date(upcoming.start_date);
-    const todayDate = new Date(today);
-    const daysUntil = Math.ceil((startDate.getTime() - todayDate.getTime()) / 86_400_000);
-    const label = daysUntil === 1 ? '1 day' : `${daysUntil} days`;
-
-    el.innerHTML = `<section class="today-widget" aria-labelledby="today-widget-title">
-      <p class="today-widget-eyebrow">Upcoming</p>
-      <h2 class="today-widget-title" id="today-widget-title">Next trip: ${escapeHtml(upcoming.name)}</h2>
-      <p class="today-widget-line">Departing in <strong>${label}</strong> on ${escapeHtml(upcoming.start_date)}</p>
-      <a href="trip.html?tripId=${encodeURIComponent(upcoming.id)}" class="btn btn-secondary today-widget-cta">View itinerary</a>
-    </section>`;
+    const daysUntil = daysBetween(today, upcoming.start_date) ?? 0;
+    const countdown = document.createElement('strong');
+    countdown.textContent = plural('common.days', daysUntil);
+    const line = document.createElement('p');
+    line.className = 'today-widget-line';
+    line.append(
+      ...tNodes('today.departing', {
+        countdown,
+        date: formatDay(upcoming.start_date, { day: 'numeric', month: 'short', year: 'numeric' }),
+      }),
+    );
+    el.replaceChildren(
+      todaySection('today.upcoming', t('today.nextTrip', { name: upcoming.name }), line, 'today.view', upcoming.id, 'btn-secondary'),
+    );
     el.removeAttribute('hidden');
     return;
   }
 
-  // 3. No active or upcoming trip — hide the widget
+  // 3. No active or upcoming trip: hide the widget
   el.setAttribute('hidden', '');
-  el.innerHTML = '';
+  el.replaceChildren();
+}
+
+/** One card of the "today" widget: eyebrow, title, a line, and a link to the trip. */
+function todaySection(
+  eyebrow: 'today.inProgress' | 'today.upcoming',
+  title: string,
+  line: HTMLElement,
+  cta: 'today.open' | 'today.view',
+  tripId: string | number,
+  ctaClass: 'btn-primary' | 'btn-secondary',
+): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'today-widget';
+  section.setAttribute('aria-labelledby', 'today-widget-title');
+  const eyebrowEl = document.createElement('p');
+  eyebrowEl.className = 'today-widget-eyebrow';
+  eyebrowEl.textContent = t(eyebrow);
+  const heading = document.createElement('h2');
+  heading.className = 'today-widget-title';
+  heading.id = 'today-widget-title';
+  heading.textContent = title;
+  const link = document.createElement('a');
+  link.href = `trip.html?tripId=${encodeURIComponent(String(tripId))}`;
+  link.className = `btn ${ctaClass} today-widget-cta`;
+  link.textContent = t(cta);
+  section.append(eyebrowEl, heading, line, link);
+  return section;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,9 +211,13 @@ export async function loadTrips(retry = false): Promise<void> {
     showTripsLoaded(trips);
     // Extend search index with the user's trips
     trips.forEach((t) => extendSearchIndexWithApiTrip(t));
-  } catch {
+  } catch (err) {
     if (tripsShown || seq !== tripsSeq) return; // answered meanwhile, or superseded by a retry
     endLoading();
+    if (err instanceof ApiError && err.status === 409 && err.code === 'email_conflict') {
+      renderAccountConflict(grid); // F1: no retry can fix it, and "check your connection" would be a lie
+      return;
+    }
     renderLoadError(grid, () => { void loadTrips(true); });
   }
 }
@@ -187,7 +226,7 @@ function renderUserGreeting(user: ApiUser | null): void {
   const greeting = document.getElementById('dashboard-greeting');
   if (!greeting) return;
   const name = user?.name ?? getUserInfo()?.name ?? null;
-  greeting.textContent = name ? `Hello, ${name.split(' ')[0]}` : 'My Trips';
+  greeting.textContent = name ? t('dashboard.greeting', { name: name.split(' ')[0] ?? name }) : t('dashboard.title');
   if (name) greeting.title = name;
   else greeting.removeAttribute('title');
 }
@@ -267,18 +306,18 @@ function showCreateFailure(err: unknown): void {
   const e = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
   if (e?.status === 422) {
     const mapped = mapServerIssues(e.issues);
-    if (!showFieldErrors(mapped)) setFormError('Check the name and the dates.');
+    if (!showFieldErrors(mapped)) setFormError(t('create.checkFields'));
     return;
   }
   if (e?.status === 429) {
-    setFormError('You are creating trips too quickly. Wait a moment and try again.');
+    setFormError(t('create.tooFast'));
     return;
   }
   if (err instanceof TypeError) {
-    setFormError('Could not reach the server. Check your connection and try again.');
+    setFormError(t('create.network'));
     return;
   }
-  showToast('Something went wrong. Please try again.', 'error');
+  showToast(t('common.somethingWrong'), 'error');
 }
 
 // Exported for dashboard-create-trip.test.ts.
@@ -385,15 +424,15 @@ function buildOtpModal(): void {
   modal.setAttribute('aria-modal', 'true');
 
   const h2 = document.createElement('h2');
-  h2.textContent = 'Verify your email';
+  h2.textContent = t('otp.title');
 
   const desc = document.createElement('p');
-  desc.textContent = 'Check your email for a 6-digit code.';
+  desc.textContent = t('otp.description');
 
   const label = document.createElement('label');
   label.htmlFor = 'otp-code-input';
   label.className = 'sr-only';
-  label.textContent = '6-digit code';
+  label.textContent = t('otp.label');
 
   const input = document.createElement('input');
   input.className = 'otp-input';
@@ -418,12 +457,12 @@ function buildOtpModal(): void {
   resendBtn.className = 'btn btn-secondary';
   resendBtn.id = 'otp-resend-btn';
   resendBtn.disabled = true;
-  resendBtn.textContent = 'Resend';
+  resendBtn.textContent = t('otp.resend');
 
   const verifyBtn = document.createElement('button');
   verifyBtn.className = 'btn btn-primary';
   verifyBtn.id = 'otp-verify-btn';
-  verifyBtn.textContent = 'Verify';
+  verifyBtn.textContent = t('otp.verify');
 
   // The click handler is bound once here: binding it on every open (with { once: true }) left the
   // button dead after the first failed attempt.
@@ -472,7 +511,7 @@ async function handleSendOtp(): Promise<void> {
     } else if (res.status === 429 && body.retryAfter) {
       const resendBtn = document.getElementById('otp-resend-btn') as HTMLButtonElement | null;
       if (resendBtn) {
-        resendBtn.textContent = `Resend (${body.retryAfter}s)`;
+        resendBtn.textContent = t('otp.resendIn', { s: body.retryAfter });
         resendBtn.disabled = true;
       }
       openOtpModal();
@@ -494,7 +533,7 @@ export async function handleVerifyOtp(capable: boolean): Promise<void> {
   if (verifyingOtp) return; // auto-submit, Enter and the button must not stack requests
   const code = normalizeOtp(codeInput.value);
   if (code.length !== 6) {
-    if (errEl) { errEl.textContent = 'Enter a 6-digit code'; errEl.removeAttribute('hidden'); }
+    if (errEl) { errEl.textContent = t('otp.enterSix'); errEl.removeAttribute('hidden'); }
     return;
   }
 
@@ -517,16 +556,16 @@ export async function handleVerifyOtp(capable: boolean): Promise<void> {
       const body = await res.json() as { success: boolean; error?: string };
       if (errEl) {
         const msg = body.error === 'max_attempts'
-          ? 'Too many attempts. Request a new code.'
+          ? t('otp.tooMany')
           : body.error === 'otp_not_found'
-          ? 'Code expired. Request a new one.'
-          : 'Incorrect code. Try again.';
+          ? t('otp.expired')
+          : t('otp.incorrect');
         errEl.textContent = msg;
         errEl.removeAttribute('hidden');
       }
     }
   } catch {
-    if (errEl) { errEl.textContent = 'Verification failed. Try again.'; errEl.removeAttribute('hidden'); }
+    if (errEl) { errEl.textContent = t('otp.failed'); errEl.removeAttribute('hidden'); }
   } finally {
     verifyingOtp = false;
     otpHandle?.rearm(); // the same digits may be retried after an error
@@ -541,12 +580,12 @@ function buildOtpBanner(): void {
   banner.id = 'otp-banner';
 
   const p = document.createElement('p');
-  p.textContent = "Your device doesn't support passkeys. Verify your email to set a password.";
+  p.textContent = t('otp.banner');
 
   const sendBtn = document.createElement('button');
   sendBtn.className = 'btn btn-primary';
   sendBtn.id = 'otp-send-btn';
-  sendBtn.textContent = 'Send code';
+  sendBtn.textContent = t('otp.sendCode');
 
   banner.appendChild(p);
   banner.appendChild(sendBtn);
@@ -615,6 +654,8 @@ async function loadAuthenticated(): Promise<void> {
   // Only for a loaded account: the passkey campaign navigates to Keycloak, and nothing may
   // navigate there after a failed account load (docs/design/SESSION-MANAGEMENT.md, G5).
   if (info && user) startCampaigns(info.id, user);
+  // The account's saved language (Keycloak `locale` claim) applies from the next page load: no flip after sign-in.
+  applyLocaleClaim(getTokenParsed()?.['locale']);
   renderUserGreeting(user);
 
   await loadTrips();
@@ -622,6 +663,7 @@ async function loadAuthenticated(): Promise<void> {
 }
 
 function init(): void {
+  initI18n();
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();

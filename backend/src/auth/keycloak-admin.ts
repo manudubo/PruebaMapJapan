@@ -3,10 +3,12 @@ import { noteRecoveryClientUse } from '../observability/recovery-usage';
 import type { Env } from '../types';
 
 /**
- * Keycloak Admin API client for ONE operation: set a user's password, after a
+ * Keycloak Admin API client. Its first job: set a user's password, after a
  * mailbox code proved it is the owner asking: account recovery by e-mail address
  * (routes/recovery.ts) and a signed-in user's password change by user id
- * (routes/password-change.ts, changeKeycloakPasswordById).
+ * (routes/password-change.ts, changeKeycloakPasswordById). Its second (ACC-01, the last
+ * section of this file): end the sessions of, disable and delete the account of the caller
+ * (account/deletion.ts), all under the same role.
  *
  * Authentication: client_credentials for a dedicated confidential client
  * (KEYCLOAK_RECOVERY_CLIENT_ID, default `travelmap-recovery`, secret in
@@ -348,4 +350,107 @@ async function afterReset(
   // There is no `sid` to keep here: the caller proved the mailbox, not a session. This also revokes the
   // refresh tokens of those sessions.
   await attempt('logout', () => send('logout', `${base}/logout`, { method: 'POST', headers: auth }));
+}
+
+// ---------------------------------------------------------------------------
+// ACC-01: account deletion (docs/design/ACCOUNT-DELETION.md, sections 5 and 6)
+//
+// The same service account and the same role (realm-management/manage-users): no new role is asked for.
+// Every call is addressed by the Keycloak user id (the token `sub`), never by e-mail, and every one is
+// idempotent: a user that is already gone answers 404 and that counts as done, so a retry (or the
+// sweeper) can repeat any step. Anything other than success or 404 is `unavailable`.
+// ---------------------------------------------------------------------------
+
+async function prepare(env: AdminEnv): Promise<{ admin: string; auth: Record<string, string> }> {
+  const cfg = recoveryClientConfig(env);
+  if (!cfg) throw new KeycloakAdminError('unavailable');
+  const admin = `${cfg.base}/admin/realms/${encodeURIComponent(cfg.realm)}`;
+  const token = await serviceToken(cfg);
+  return { admin, auth: { Authorization: `Bearer ${token}`, Accept: 'application/json' } };
+}
+
+/**
+ * Does the Keycloak user `userId` exist? A Keycloak `sub` is always a UUID: anything else cannot exist,
+ * so it is absent without a call. Throws KeycloakAdminError('unavailable') when Keycloak cannot answer,
+ * because "I could not ask" must never be read as "it is gone".
+ */
+export async function keycloakUserExists(env: AdminEnv, userId: string): Promise<boolean> {
+  if (!UUID_RE.test(userId)) return false;
+  const { admin, auth } = await prepare(env);
+  const res = await send('user_exists', `${admin}/users/${userId}`, { method: 'GET', headers: auth });
+  if (res.status === 404) return false;
+  if (res.status === 200) return true;
+  log.error('account_deletion.keycloak_failed', { stage: 'user_exists', status: res.status });
+  throw new KeycloakAdminError('unavailable');
+}
+
+/**
+ * Every user id of the realm (service accounts included), for the sweeper's comparison with the app's
+ * users. Paged; `maxUsers` bounds the work and a realm bigger than that is `unavailable` (the comparison
+ * would be wrong, so nothing may be deleted on it).
+ */
+export async function listKeycloakUserIds(env: AdminEnv, maxUsers = 10_000): Promise<Set<string>> {
+  const { admin, auth } = await prepare(env);
+  const ids = new Set<string>();
+  const page = 100;
+  for (let first = 0; ; first += page) {
+    const query = new URLSearchParams({ first: String(first), max: String(page), briefRepresentation: 'true' });
+    const res = await send('list_users', `${admin}/users?${query}`, { method: 'GET', headers: auth });
+    if (res.status !== 200) {
+      log.error('account_deletion.keycloak_failed', { stage: 'list_users', status: res.status });
+      throw new KeycloakAdminError('unavailable');
+    }
+    const body = parseJson('list_users', res.text);
+    if (!Array.isArray(body)) throw new KeycloakAdminError('unavailable');
+    for (const u of body) {
+      const id = (u as { id?: unknown }).id;
+      if (typeof id === 'string' && UUID_RE.test(id)) ids.add(id);
+    }
+    if (ids.size > maxUsers) {
+      log.error('account_deletion.keycloak_failed', { stage: 'list_users', reason: 'realm larger than the cap' });
+      throw new KeycloakAdminError('unavailable');
+    }
+    if (body.length < page) return ids;
+  }
+}
+
+/**
+ * Step 2 of a deletion: nobody can sign in with the account (enabled=false) and every session and
+ * refresh token it holds ends. Returns 'gone' when the user does not exist (nothing to do). Disabling
+ * comes first so a session cannot be replaced by a new sign-in between the two calls.
+ */
+export async function disableKeycloakUser(env: AdminEnv, userId: string): Promise<'disabled' | 'gone'> {
+  if (!UUID_RE.test(userId)) return 'gone';
+  const { admin, auth } = await prepare(env);
+  const base = `${admin}/users/${userId}`;
+  const off = await send('disable_user', base, {
+    method: 'PUT',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: false }),
+  });
+  if (off.status === 404) return 'gone';
+  if (off.status !== 204 && off.status !== 200) {
+    log.error('account_deletion.keycloak_failed', { stage: 'disable_user', status: off.status });
+    throw new KeycloakAdminError('unavailable');
+  }
+  const out = await send('logout_user', `${base}/logout`, { method: 'POST', headers: auth });
+  if (out.status !== 204 && out.status !== 200 && out.status !== 404) {
+    log.error('account_deletion.keycloak_failed', { stage: 'logout_user', status: out.status });
+    throw new KeycloakAdminError('unavailable');
+  }
+  return 'disabled';
+}
+
+/**
+ * Step 4 of a deletion: remove the Keycloak user (credentials, passkeys, consents and sessions go with it).
+ * 204 and 404 are both "done".
+ */
+export async function deleteKeycloakUser(env: AdminEnv, userId: string): Promise<'deleted' | 'gone'> {
+  if (!UUID_RE.test(userId)) return 'gone';
+  const { admin, auth } = await prepare(env);
+  const res = await send('delete_user', `${admin}/users/${userId}`, { method: 'DELETE', headers: auth });
+  if (res.status === 204 || res.status === 200) return 'deleted';
+  if (res.status === 404) return 'gone';
+  log.error('account_deletion.keycloak_failed', { stage: 'delete_user', status: res.status });
+  throw new KeycloakAdminError('unavailable');
 }

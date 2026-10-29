@@ -41,7 +41,7 @@ The feed is a URL that anyone holding it can read **without signing in**, becaus
 
 ## 3. Data model and the token
 
-`trip_calendar_feeds` (migration `0020_trip_calendar_feeds`): `trip_id` (primary key, FK to trips with cascade), `token` (varchar(64) with a CHECK for exactly 43 URL-safe characters, unique index), `created_at`, `rotated_at`, `content_hash`, `modified_at`.
+`trip_calendar_feeds` (migration `0021_trip_calendar_feeds`): `trip_id` (primary key, FK to trips with cascade), `token` (varchar(64) with a CHECK for exactly 43 URL-safe characters, unique index), `created_at`, `rotated_at`, `content_hash`, `modified_at`.
 
 * **A separate table, not columns on `trips`.** Trip rows are selected whole and spread into API responses in several places (`SELECT *`, `.returning()`, the trip tree). A credential on that row would reach a browser by accident the first time someone forgot a projection. VERIFIED: a migration test asserts `trips` gained no column.
 * **A row exists exactly while the feed is on.** There is no `enabled` flag to forget: "Turn off" deletes the row, "Reset link" replaces the token. Fewer states, fewer bugs.

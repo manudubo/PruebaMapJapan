@@ -209,6 +209,37 @@ describe('loadServerConfig', () => {
   });
 });
 
+describe('account deletion settings (ACC-01)', () => {
+  it('defaults: no ledger, a sweep every 15 minutes', () => {
+    const config = loadServerConfig(VALID);
+    expect(config.deletionLedgerPath).toBeNull();
+    expect(config.accountSweepIntervalMin).toBe(15);
+  });
+
+  it('accepts an absolute ledger path and a sweep interval of 0 (off)', () => {
+    const config = loadServerConfig({ ...VALID, DELETION_LEDGER_PATH: '/ledger/deleted-subs.log', ACCOUNT_SWEEP_INTERVAL_MIN: '0' });
+    expect(config.deletionLedgerPath).toBe('/ledger/deleted-subs.log');
+    expect(config.accountSweepIntervalMin).toBe(0);
+  });
+
+  it.each([
+    ['a relative ledger path', { DELETION_LEDGER_PATH: 'ledger/deleted.log' }, /DELETION_LEDGER_PATH must be an absolute path/],
+    ['a negative interval', { ACCOUNT_SWEEP_INTERVAL_MIN: '-1' }, /ACCOUNT_SWEEP_INTERVAL_MIN must be a whole number/],
+    ['a text interval', { ACCOUNT_SWEEP_INTERVAL_MIN: 'often' }, /ACCOUNT_SWEEP_INTERVAL_MIN must be a whole number/],
+    ['an interval over a day', { ACCOUNT_SWEEP_INTERVAL_MIN: '5000' }, /ACCOUNT_SWEEP_INTERVAL_MIN must be between/],
+  ])('refuses %s at boot', (_label, env, message) => {
+    expect(problemsFor(env).join('\n')).toMatch(message);
+  });
+
+  it('the startup summary says whether deleting is possible, and never prints the path', () => {
+    const without = describeConfig(loadServerConfig(VALID));
+    expect(String(without['accountDeletion'])).toContain('refused');
+    const withLedger = describeConfig(loadServerConfig({ ...VALID, DELETION_LEDGER_PATH: '/ledger/deleted-subs.log' }));
+    expect(withLedger['accountDeletion']).toBe('available');
+    expect(JSON.stringify(withLedger)).not.toContain('/ledger');
+  });
+});
+
 describe('describeConfig', () => {
   it('never prints secrets or DB credentials', () => {
     const text = JSON.stringify(

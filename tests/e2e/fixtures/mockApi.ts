@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mockTrip, mockUserApiResponse, toTripListItem } from './mockTrip';
 import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
@@ -14,7 +15,10 @@ export interface ApiCall {
 }
 
 /** The recorded calls, plus the requests the fake does not model (answered 599, see fixtures/unmodelled.ts). */
-export type MockApiCalls = WithViolations<ApiCall[]>;
+export type MockApiCalls = WithViolations<ApiCall[]> & {
+  /** Raw bodies the page posted to /client-errors (uncaught errors and rejections). Not part of the array members. */
+  clientErrors: string[];
+};
 
 export interface MockApiOptions {
   /**
@@ -22,6 +26,12 @@ export interface MockApiOptions {
    * running test (soft assertion). Set this only in a spec that probes them on purpose, and assert on `violations`.
    */
   allowUnmodelled?: boolean;
+  /**
+   * An uncaught error or rejection in the page is reported to POST /client-errors (modules/clientErrors.ts); by
+   * default that fails the running test (soft assertion). Set this only in a spec that provokes one on purpose and
+   * assert on `calls.clientErrors` (BUG-LEAFLET-01).
+   */
+  allowClientErrors?: boolean;
   /** Trips with their full tree; GET /trips serves them in the list shape (summary, no `destinations`). */
   trips?: unknown[];
   /** Trip returned for GET /trips/:id and /public/trips/:slug. */
@@ -52,6 +62,12 @@ export interface MockApiOptions {
    * mockAuthFlows(), whose confirm endpoint flips it.
    */
   verification?: { verified: boolean };
+  /**
+   * DELETE /users/me and GET /users/me/export (ACC-01), as the backend answers them. `fresh: false` is a sign-in
+   * older than 300 s (403 reauth_required); a wrong typed `confirm` is 422; `outcome` picks 200 deleted, 202
+   * deleting, 503 (deployment cannot delete) or 429. A refused deletion changes nothing: `deleted` stays false.
+   */
+  account?: { fresh?: boolean; outcome?: 'deleted' | 'deleting' | 'unavailable' | 'rate'; exportStatus?: number; deleted?: boolean };
   /** GET /city-feed (news and events on the trip city view): behaviour and recorded requests. Default: a believable answer. */
   cityFeed?: CityFeedMock;
 }
@@ -90,7 +106,9 @@ const withoutChildren = (row: Tree | undefined, ...children: string[]): Tree => 
  */
 export async function mockApi(page: Page, options: MockApiOptions = {}): Promise<MockApiCalls> {
   const violations: Violation[] = [];
-  const calls: MockApiCalls = withViolations([] as ApiCall[], violations);
+  const clientErrors: string[] = [];
+  const calls = withViolations([] as ApiCall[], violations) as MockApiCalls;
+  Object.defineProperty(calls, 'clientErrors', { value: clientErrors, enumerable: false });
   const unmodelled = (route: import('@playwright/test').Route, method: string, path: string, reason: string) =>
     rejectUnmodelled(route, violations, { method, path, reason }, options.allowUnmodelled);
   const trips = options.trips ?? [mockTrip];
@@ -104,8 +122,17 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(/^.*?\/api/, '');
     // The error reporter (modules/clientErrors.ts) posts here on an uncaught error; the real route answers 204
-    // and the page never reads it. Not recorded in `calls`: specs assert on what the UI sends on purpose.
+    // and the page never reads it. Not recorded in `calls` (specs assert on what the UI sends on purpose) but in `calls.clientErrors`.
     if (request.method() === 'POST' && path === '/client-errors') {
+      const report = request.postData() ?? '';
+      clientErrors.push(report);
+      if (!options.allowClientErrors) {
+        try {
+          expect.soft(report, 'the page reported an uncaught client error (POST /client-errors)').toBe('');
+        } catch {
+          // Outside a running test (a late report after teardown): it stays recorded in `clientErrors`.
+        }
+      }
       return route.fulfill({ status: 204 });
     }
     const raw = request.postData();
@@ -141,6 +168,28 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
     if (path === '/city-feed') {
       if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on /city-feed');
       return answerCityFeed(route, feed);
+    }
+    if (path === '/users/me/export') {
+      if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on /users/me/export');
+      if (options.account?.exportStatus === 429) return route.fulfill({ ...apiError('rateLimited', { retryAfter: 30 }), headers: { 'retry-after': '30' } });
+      const doc = { format: 'travelmap-export', version: 1, exported_at: '2026-10-28T12:00:00.000Z', account: { email: String(me['email'] ?? ''), name: String(me['name'] ?? ''), created_at: '2026-01-01T00:00:00.000Z', preferences: {} }, trips: [] };
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=UTF-8',
+        headers: { 'content-disposition': 'attachment; filename="travelmap-export-2026-10-28.json"', 'cache-control': 'no-store' },
+        body: JSON.stringify(doc, null, 2),
+      });
+    }
+    if (path === '/users/me' && request.method() === 'DELETE') {
+      const acc = options.account ?? {};
+      if (acc.outcome === 'rate') return route.fulfill({ ...apiError('rateLimited', { retryAfter: 3600 }), headers: { 'retry-after': '3600' } });
+      if (acc.outcome === 'unavailable') return route.fulfill(json(503, { success: false, error: 'try_again_later', code: 'try_again_later' }));
+      if (acc.fresh === false) return route.fulfill(apiError('reauthRequired'));
+      const typed = typeof payload['confirm'] === 'string' ? payload['confirm'].trim().toLowerCase() : '';
+      if (typed === '' || typed !== String(me['email'] ?? '').trim().toLowerCase()) return route.fulfill(apiError('confirmationMismatch'));
+      acc.deleted = true;
+      const pending = acc.outcome === 'deleting';
+      return route.fulfill(json(pending ? S['accountDeletePending']! : S['accountDelete']!, { success: true, data: { state: pending ? 'deleting' : 'deleted' } }));
     }
     if (path === '/users/me') {
       if (request.method() !== 'GET' && request.method() !== 'PATCH') return unmodelled(route, request.method(), path, 'only GET and PATCH are modelled on /users/me');

@@ -383,6 +383,8 @@ Base URL (local): `http://localhost:8787`
 | PATCH | `/api/trips/:id/transits/:tId` | Yes | Update a leg (a single changed time is checked against the stored other) |
 | DELETE | `/api/trips/:id/transits/:tId` | Yes | Delete a leg (also deleted with its trip or either stop) |
 
-Transit legs (TRANSIT-01, migration 0017): `GET /api/trips/:id` returns them as `transits`. The public share payload (`GET /api/public/trips/:slug`) includes them as it does the hotels, because the route is part of the itinerary the owner chose to share, but projects out `reference_code`: whoever holds a booking reference can manage the booking.
+Transit legs (TRANSIT-01, migration 0018): `GET /api/trips/:id` returns them as `transits`. The public share payload (`GET /api/public/trips/:slug`) includes them as it does the hotels, because the route is part of the itinerary the owner chose to share, but projects out `reference_code`: whoever holds a booking reference can manage the booking.
+
+Migration numbers 0018 to 0021 (transits, trip_budget, trip_collaborators, trip_calendar_feeds) were renumbered when main took 0015 to 0017. Their SQL files were NOT edited (drizzle identifies a migration by the hash of its content), so comments inside them may still cite the old number (for example `Number 0016` in `0019_trip_budget.sql`). The owner's server applied these four before the renumbering, with the old `when` values and a newest `created_at` of 1791306000000: nothing is applied twice, because drizzle compares `when`, not names.
 
 **Auth header**: `Authorization: Bearer <keycloak-access-token>`

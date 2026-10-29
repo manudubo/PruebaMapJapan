@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="What the Travel Planner stores about you, what it does not collect, and how to ask for your data to be deleted.">
+  <meta name="description" content="What the Travel Planner stores about you, what it does not collect, how to download your data and how deleting your account works.">
 
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -36,7 +36,7 @@
     <main id="main-content">
       <article class="page-card privacy-card">
         <h1>Privacy</h1>
-        <p class="privacy-updated">Last updated 24 October 2026. This is a private trip planner run by one person for friends and family, not a company.</p>
+        <p class="privacy-updated">Last updated 29 October 2026. This is a private trip planner run by one person for friends and family, not a company.</p>
 
         <h2>What is stored about you</h2>
         <ul>
@@ -47,7 +47,10 @@
         </ul>
 
         <h2>Server logs</h2>
-        <p>The server keeps technical logs to find faults: the page or API route, the status code and how long it took. The logs do not contain query strings, e-mail addresses, passwords, codes or tokens. The backend log holds no IP address; the web server log keeps only a shortened one (the last part is zeroed, for example <code>198.51.100.0</code>). Old lines are dropped automatically: the server keeps only the most recent ones.</p>
+        <p>The server keeps technical logs to find faults: the page or API route, the status code and how long it took. The logs do not contain query strings, e-mail addresses, passwords, codes or tokens. The backend log holds no IP address; the web server log keeps only a shortened one (the last part is zeroed, for example <code>198.51.100.0</code>). Old lines are dropped automatically: the server keeps only the most recent ones, so how long a line lives depends on how busy the site is, not on the calendar. Deleting your account does not rewrite the logs; they hold nothing that names you.</p>
+
+        <h2>E-mail</h2>
+        <p>Sign-in codes and security notices are sent through an e-mail provider. Messages already sent stay in that provider's own records, which this site cannot edit or delete, so deleting your account does not remove them.</p>
 
         <h2>What is not collected</h2>
         <ul>
@@ -59,8 +62,18 @@
         <h2>Services your browser contacts</h2>
         <p>Some features load content from other services, and those services see your IP address when they do: map tiles from OpenStreetMap, weather from Open-Meteo, news through public RSS proxies, and place photos from Wikimedia. They are used only for the map, weather, news and photos on the page.</p>
 
-        <h2>Asking for your data to be deleted</h2>
-        <p>For now, deletion is done by hand: contact the person who invited you or runs this site and ask them to delete your account. They remove the account and your trips from the sign-in service and the database. Backups are overwritten on their normal rotation. A self-service delete and export button is planned.</p>
+        <h2>Downloading your data</h2>
+        <p>On your profile page, <strong>Download my data</strong> gives you one JSON file with your profile and all your trips (destinations, hotels, days and places). It does not contain your password or passkeys, which cannot be exported, and it does not contain the addresses of shared links. It is generated when you ask and is never e-mailed.</p>
+
+        <h2>Deleting your account</h2>
+        <p>On your profile page, <strong>Delete my account</strong> erases your account right away, after you sign in again and type your e-mail address. It removes your trips, places, shared links and one-time codes from the database, the product events recorded under your account, and your sign-in (password and passkeys) from the sign-in service. It cannot be undone, and you may download your data first. There is no waiting period.</p>
+        <p>What is kept, and for how long:</p>
+        <ul>
+          <li><strong>Backups:</strong> the server makes an encrypted backup every day and keeps the last 14, so a copy of your account can remain in backups for up to 14 days after you delete it. Backups are not read for any purpose. If one is ever restored, your deletion is applied again before the service starts.</li>
+          <li><strong>The deletion record:</strong> the random identifier your account had in the sign-in service (it contains no e-mail address or name and points to nobody once the account is gone) is kept in a short list, so that a restored backup can delete your account again.</li>
+          <li><strong>Logs and e-mails already sent:</strong> see above.</li>
+        </ul>
+        <p>If you cannot sign in, contact the person who runs this site and ask them to delete your account: they remove it from the sign-in service and your trips are erased with it.</p>
       </article>
     </main>
   </div>

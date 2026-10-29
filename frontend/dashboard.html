@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="My Trips – Interactive travel itinerary">
+  <meta name="description" content="My Trips – Interactive travel itinerary" data-i18n-attr="content:dashboard.metaDescription">
   <meta name="view-transition" content="same-origin">
 
 
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
-  <title>My Trips</title>
+  <title data-i18n="dashboard.title">My Trips</title>
 
   <!-- Critical CSS to prevent FOUC -->
   <style>
@@ -78,7 +78,7 @@
   </style>
 </head>
 <body>
-  <a href="#main-content" class="skip-link">Skip to main content</a>
+  <a href="#main-content" class="skip-link" data-i18n="common.skipToMain">Skip to main content</a>
 
   <div class="container">
     <travel-nav></travel-nav>
@@ -87,26 +87,26 @@
     <main id="main-content">
       <div class="page-card">
         <div class="dashboard-header">
-          <h1 id="dashboard-greeting">My Trips</h1>
+          <h1 id="dashboard-greeting" data-i18n="dashboard.title">My Trips</h1>
           <div class="dashboard-actions">
             <button id="new-trip-btn" class="btn btn-primary" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="15" height="15" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"/>
                 <line x1="5" y1="12" x2="19" y2="12"/>
               </svg>
-              New Trip
+              <span data-i18n="dashboard.newTrip">New Trip</span>
             </button>
           </div>
         </div>
 
         <!-- Login prompt shown to unauthenticated users (managed by dashboard.ts) -->
         <div id="dashboard-login-prompt" class="login-prompt" hidden>
-          <p>Sign in to view and manage your trips, or sign up to start planning.</p>
+          <p data-i18n="dashboard.signedOut.prompt">Sign in to view and manage your trips, or sign up to start planning.</p>
           <div class="login-prompt-actions">
-            <button id="auth-signup-prompt-btn" class="btn btn-primary" type="button" data-signup>Sign up</button>
-            <button id="auth-login-prompt-btn" class="btn btn-secondary" type="button">Sign in</button>
+            <button id="auth-signup-prompt-btn" class="btn btn-primary" type="button" data-signup data-i18n="dashboard.signedOut.signUp">Sign up</button>
+            <button id="auth-login-prompt-btn" class="btn btn-secondary" type="button" data-i18n="dashboard.signedOut.signIn">Sign in</button>
           </div>
-          <p class="login-prompt-help" data-signup><a id="auth-recover-link" href="recover.html">Can't use your passkey? Recover your account</a></p>
+          <p class="login-prompt-help" data-signup><a id="auth-recover-link" href="recover.html" data-i18n="dashboard.signedOut.recover">Can't use your passkey? Recover your account</a></p>
         </div>
 
         <!-- F8: Today widget — filled by dashboard.ts when a trip is active or upcoming -->
@@ -118,9 +118,9 @@
 
         <!-- COLLAB-01: invitations and trips other people own; filled by sharedTrips.ts, hidden when empty -->
         <section class="shared-section" id="shared-section" aria-labelledby="shared-heading" hidden>
-          <h2 id="shared-heading" tabindex="-1">Shared with me</h2>
+          <h2 id="shared-heading" tabindex="-1" data-i18n="sharedWithMe.heading">Shared with me</h2>
           <div id="invitations" hidden>
-            <h3 id="invitations-heading">Invitations</h3>
+            <h3 id="invitations-heading" data-i18n="sharedWithMe.invitations">Invitations</h3>
             <ul class="invitation-list" id="invitations-list" aria-labelledby="invitations-heading"></ul>
           </div>
           <div class="trips-grid" id="shared-grid"></div>
@@ -133,49 +133,49 @@
   <!-- Create-trip overlay -->
   <div class="overlay" id="create-trip-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="create-trip-title">
     <div class="modal">
-      <h2 id="create-trip-title">Create New Trip</h2>
+      <h2 id="create-trip-title" data-i18n="create.title">Create New Trip</h2>
       <div class="ai-entry">
-        <p id="plan-with-ai-text">Want a first draft? Describe the trip and let your own AI provider key draft it. You review it before anything is saved.</p>
+        <p id="plan-with-ai-text" data-i18n="create.aiText">Want a first draft? Describe the trip and let your own AI provider key draft it. You review it before anything is saved.</p>
         <button type="button" id="plan-with-ai-btn" class="btn btn-secondary" aria-describedby="plan-with-ai-text">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" width="15" height="15" aria-hidden="true">
             <path d="M12 3v6"/><path d="M12 15v6"/><path d="M3 12h6"/><path d="M15 12h6"/>
           </svg>
-          Plan with AI
+          <span data-i18n="create.aiButton">Plan with AI</span>
         </button>
       </div>
       <form id="create-trip-form" novalidate>
         <div class="form-group">
-          <label for="trip-name">Trip name *</label>
-          <input type="text" id="trip-name" name="name" required maxlength="255" placeholder="e.g. Japan 2027" autocomplete="off" aria-describedby="trip-name-error">
+          <label for="trip-name" data-i18n="create.name">Trip name *</label>
+          <input type="text" id="trip-name" name="name" required maxlength="255" placeholder="e.g. Japan 2027" data-i18n-attr="placeholder:create.namePlaceholder" autocomplete="off" aria-describedby="trip-name-error">
           <p class="field-error" id="trip-name-error" role="alert" hidden></p>
         </div>
         <div class="form-group">
-          <label for="trip-description">Description</label>
-          <textarea id="trip-description" name="description" rows="2" placeholder="Optional description" aria-describedby="trip-description-error"></textarea>
+          <label for="trip-description" data-i18n="create.description">Description</label>
+          <textarea id="trip-description" name="description" rows="2" placeholder="Optional description" data-i18n-attr="placeholder:create.descriptionPlaceholder" aria-describedby="trip-description-error"></textarea>
           <p class="field-error" id="trip-description-error" role="alert" hidden></p>
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label for="trip-start">Start date</label>
+            <label for="trip-start" data-i18n="create.start">Start date</label>
             <input type="date" id="trip-start" name="start_date" aria-describedby="trip-start-error">
             <p class="field-error" id="trip-start-error" role="alert" hidden></p>
           </div>
           <div class="form-group">
-            <label for="trip-end">End date</label>
+            <label for="trip-end" data-i18n="create.end">End date</label>
             <input type="date" id="trip-end" name="end_date" aria-describedby="trip-end-error">
             <p class="field-error" id="trip-end-error" role="alert" hidden></p>
           </div>
         </div>
         <p class="field-error" id="create-trip-error" role="alert" hidden></p>
         <div class="form-actions">
-          <button type="button" id="create-trip-cancel" class="btn btn-secondary">Cancel</button>
-          <button type="submit" class="btn btn-primary">Create trip</button>
+          <button type="button" id="create-trip-cancel" class="btn btn-secondary" data-i18n="common.cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="create.submit">Create trip</button>
         </div>
       </form>
     </div>
   </div>
 
   <script type="module" src="/src/pages/dashboard.ts"></script>
-  <footer class="site-footer"><a href="privacy.html">Privacy</a></footer>
+  <footer class="site-footer"><a href="privacy.html" data-i18n="common.privacy">Privacy</a></footer>
 </body>
 </html>

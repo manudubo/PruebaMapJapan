@@ -171,6 +171,16 @@ test.describe('Backend contract (what the API fakes encode)', () => {
 
       expect(await expectShape(await request.get(api('/trips'), as(owner)), C.statuses['list']!, [C.shapes.tripListItem])).toEqual([]);
 
+      // ACC-01. The export is a file, not an envelope: its top-level keys are the contract.
+      const exportRes = await request.get(api('/users/me/export'), as(owner));
+      expect(exportRes.status()).toBe(C.statuses['accountExport']);
+      expect(exportRes.headers()['cache-control']).toBe('no-store');
+      expect(Object.keys((await exportRes.json()) as object).sort()).toEqual(['account', 'exported_at', 'format', 'trips', 'version']);
+      // A WRONG typed e-mail never deletes anything. Whether the real token carries a fresh auth_time is only known
+      // against a real Keycloak, so both documented refusals are accepted: 403 reauth_required or 422 confirmation_mismatch.
+      const refused = await request.delete(api('/users/me'), { ...as(owner), data: { confirm: 'not-the-address@example.invalid' } });
+      await expectError(refused, refused.status() === 403 ? 'reauthRequired' : 'confirmationMismatch');
+
       const trip = await expectShape(await request.post(api('/trips'), { ...as(owner), data: { name: 'Contract trip', start_date: '2026-02-01', end_date: '2026-02-10' } }), C.statuses['createTrip']!, C.shapes.trip) as { id: number; public_slug: string; is_public: boolean };
       expect(trip.is_public).toBe(false);
       const base = `/trips/${trip.id}`;

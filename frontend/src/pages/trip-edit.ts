@@ -1,3 +1,4 @@
+import { initI18n } from '@/i18n';
 import '@/styles/main.css';
 import '@/styles/trip-edit.css';
 import '@/components/Navbar';
@@ -31,6 +32,7 @@ import { mountEditor } from './trip-edit/app';
 export function initTripEdit(
   navigate: (url: string) => void = (url) => window.location.replace(url),
 ): void {
+  initI18n({ htmlLang: false }); // shared chrome only: the rest of this page is not translated yet
   initTheme();
   installGlobalErrorHandler();
 

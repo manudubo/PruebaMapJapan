@@ -1583,6 +1583,16 @@ logs, `deploy/selfhost/tests/scripts.test.sh`).
 `pg_restore -l` when it is written. Afterwards the newest `BACKUP_KEEP` (14)
 backups are kept and older ones deleted; `backup.sh --no-rotate` never deletes.
 
+**Retention is a promise to the people who use the site.** The privacy page says a
+deleted account stays in backups for up to 14 days. `BACKUP_KEEP=14` is a *count*, so
+it is 14 days only while the timer runs once a day (`backup-timer.sh install` does).
+Do not raise `BACKUP_KEEP`, or run `backup.sh` more often than daily, without changing
+the sentence in `frontend/privacy.html` and `frontend/account-deleted.html`. The
+off-site copy (below) is **not** rotated by this script: `backup.sh` only copies to it.
+If you use `BACKUP_RCLONE_REMOTE`, make its own retention at most 14 days (for example
+`rclone delete --min-age 14d gdrive-crypt:travelmap` in a daily cron, which is yours to
+set up; this repo does not configure it), or the promise is false for that copy.
+
 **Off-site copy** (recommended: a disk failure or theft takes local backups
 too): `sudo apt install rclone`, `rclone config` (e.g. Google Drive, then
 add a *crypt* remote on top so the copy is encrypted, because it contains
@@ -1607,7 +1617,11 @@ never destroy its own source:
    does not match `20*`, so rotation ignores it; removed when the script ends);
 2. a safety backup of the current data is taken with `--no-rotate`;
 3. checksums of the copy and `pg_restore -l` of every dump are checked again;
-4. only then backend and Keycloak are stopped and the databases replaced.
+4. only then backend and Keycloak are stopped and the databases replaced;
+5. the **deletion ledger** is replayed (see "Deleting an account"): the app rows of every
+   account deleted since the backup are deleted again before anything starts, and their
+   Keycloak users once Keycloak is healthy, before the backend starts. If that fails the
+   backend stays stopped.
 
 If a step fails after a database was dropped, the services stay **stopped on
 purpose** and the script prints the exact recovery command, e.g.
@@ -1641,13 +1655,70 @@ purpose** and the script prints the exact recovery command, e.g.
 - **RPO.** Data and identity are each as old as the last backup (daily timer: up
   to ~24 h, plus the seconds between the two dumps). Changes since the last backup
   are lost on restore; a backup can also resurrect state removed afterwards
-  (deleted users, retired passkeys, changed passwords): after a restore, review
-  recent account changes and revoke sessions if needed.
+  (retired passkeys, changed passwords): after a restore, review recent account
+  changes and revoke sessions if needed. Deleted accounts are the exception: the
+  deletion ledger deletes them again (`restore.sh`, `replay-ledger.sh`).
 
 **New server from scratch:** clone the repo (step 1), copy a backup folder to
 `deploy/selfhost/backups/`, `cp backups/<name>/env .env && chmod 600 .env`,
 `./scripts/deploy.sh`, `./scripts/restore.sh <name> --yes`,
 `./scripts/keycloak-apply.sh` (expects `No changes`), `./scripts/funnel.sh enable`.
+
+## Deleting an account and exporting data (ACC-01)
+
+Design and failure table: `docs/design/ACCOUNT-DELETION.md`. Owner decisions built in: deletion is
+immediate after an export offer; there is **no** admin endpoint (you delete other people in the Keycloak
+console and the sweep erases their data); the export is JSON only and has no share link; backups keep a
+deleted person for at most 14 days; the one thing kept after a deletion is the person's random Keycloak id
+in the deletion ledger.
+
+**What people do.** Profile page, "Your data": *Download my data* (`GET /api/users/me/export`, one JSON
+file: profile and trips, no ids, no share link, no credentials) and *Delete my account*. Deleting asks them to
+sign in again (`prompt=login`, `max_age=0`; the backend needs a token whose `auth_time` is at most 300 s old),
+then to type their e-mail. `DELETE /api/users/me` then fences the account (every older token is refused),
+ends the Keycloak sessions and disables the login, erases the trips, codes and product events in one
+statement, appends the Keycloak id to the ledger, deletes the Keycloak user and marks the row finished. A
+placeholder row (no personal field) stays for an hour so a stale token cannot re-create the account, then it
+is purged. If Keycloak is down the request answers `202 deleting` and the backend finishes it by itself.
+
+**Needs.** Nothing new to install: the service account is the existing `travelmap-recovery` (role
+`manage-users`; no Terraform change), and the `ledger` Docker volume is created by compose. Without
+`KEYCLOAK_RECOVERY_CLIENT_SECRET` or without the ledger, the backend answers 503 and changes nothing.
+
+| Variable | Meaning |
+|---|---|
+| `DELETION_LEDGER_PATH` | Set by the compose file to `/ledger/deleted-subs.log` (the `ledger` volume). Do not move it into the backup folder. Production refuses to delete an account without it. |
+| `ACCOUNT_SWEEP_INTERVAL_MIN` | Minutes between the passes that finish half-done deletions (default 15, 0 = off). |
+
+**The ledger.** One line per deleted account: the Keycloak id and a UTC time, nothing else (a random UUID
+that points to nobody once the user is gone). It lives in the Docker volume `<project>_ledger`, outside
+`backups/`, and is never rotated. `restore.sh` replays it (`replay-ledger.sh --app`, then `--keycloak`) so an
+older backup does not bring a deleted person back. To read it: `docker cp travelmap-backend:/ledger/deleted-subs.log -
+| tar -xO`. Lines older than `BACKUP_KEEP` days plus a margin are no longer needed; trimming is optional and
+by hand.
+
+**Accounts you delete in the Keycloak console.** Their trips stay in the database until
+`./scripts/sweep-accounts.sh` (dry run: counts only) and then `./scripts/sweep-accounts.sh --apply`. It erases
+only rows whose Keycloak user is gone, and erases **nothing** when Keycloak cannot list its users, when the
+realm looks empty, or when more than `--max` (20) rows look orphaned: a Keycloak restored from an older backup
+looks exactly like that, so read the dry run first. If the same person signs up again with a verified
+address before you sweep, the backend heals it by itself (it asks Keycloak whether the old identity is gone,
+erases the old row and creates the new account; an address whose old identity still exists stays a
+409 with a message that says to contact you).
+
+**Looking for stuck deletions.** `./scripts/sweep-accounts.sh` prints "N stuck": rows that failed 10 times
+(the backend log has `account_deletion.step_failed`). Fix the cause (usually Keycloak or the ledger volume),
+then `docker exec travelmap-postgres psql -U postgres -d travelmap -c "UPDATE users SET deletion_attempts = 0
+WHERE deletion_state IS NOT NULL"` and run the sweep again.
+
+**What deletion does not touch** (and the privacy page says so): backups (up to 14 days, see Backups),
+server logs (no e-mail or token by construction; they rotate by size), Keycloak credential events if you
+enabled them (they expire by `credential_events_retention_days`), and e-mails already sent, which stay with
+your mail provider.
+
+**Unverified against a real Keycloak 26.8.1:** that `manage-users` alone allows `DELETE /users/{id}`, that the
+access token carries `auth_time`, and that `prompt=login&max_age=0` works with the passkey-first login page.
+Test with a throwaway account before relying on it (owner steps in the ACC-01 line of `.planning/ROADMAP.md`).
 
 ---
 

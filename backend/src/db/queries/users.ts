@@ -48,6 +48,12 @@ export async function getUserByKeycloakId(
   return results[0];
 }
 
+/** A user by primary key (the account deletion steps address the row they are working on by id). */
+export async function getUserById(db: Db, id: number): Promise<User | undefined> {
+  const results = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return results[0];
+}
+
 /**
  * The account that owns `email` (case-insensitive; users_email_unique_idx
  * guarantees at most one). Empty/blank addresses match nothing.
@@ -145,7 +151,8 @@ export const USERS_EMAIL_UNIQUE_IDX = 'users_email_unique_idx';
  */
 export class EmailConflictError extends Error {
   constructor() {
-    super('Email already belongs to another account');
+    // Shown to the person (the frontend maps `code: email_conflict` to it): honest, and says who can help.
+    super('This address already has an account with a different sign-in. Contact the owner of this site.');
     this.name = 'EmailConflictError';
   }
 }
@@ -177,6 +184,9 @@ export async function upsertUser(
   claims: UserClaims,
 ): Promise<{ user: User; created: boolean }> {
   const existing = await getUserByKeycloakId(db, claims.keycloak_id);
+  // ACC-01: a row in (or after) a deletion is never refreshed from the token: a stale token would write the
+  // e-mail and name of a person who asked to be erased straight back into the placeholder.
+  if (existing?.deletion_state) return { user: existing, created: false };
   if (existing) return { user: await refreshProfile(db, existing, claims), created: false };
 
   let inserted: User | undefined;

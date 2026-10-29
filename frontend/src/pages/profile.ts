@@ -1,3 +1,4 @@
+import { initI18n, t } from '@/i18n';
 import '@/styles/main.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
@@ -10,6 +11,10 @@ import {
   keycloak,
   keycloakBaseUrl,
   loginRedirectUri,
+  reauthenticate,
+  getAuthTime,
+  accountDeleted,
+  appPageUrl,
 } from '@/auth/keycloak';
 import { watchAuth, showAuthUnavailableState, clearAuthUnavailableState } from '@/auth/authStatusUI';
 import { getMe, updateMe } from '@/api/client';
@@ -17,6 +22,12 @@ import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
+import {
+  accountDeletedUrl,
+  isFreshSignIn,
+  rememberDeleteReauth,
+  takeDeleteReauth,
+} from '@/modules/accountDelete';
 import { openPasswordChangeDialog } from '@/modules/passwordChangeDialog';
 import {
   renderPasskeyList,
@@ -24,10 +35,10 @@ import {
   type PasskeyCredential,
 } from '@/modules/passkeyList';
 import {
-  DELETE_CHECK_FAILED_MESSAGE,
-  DELETE_GONE_MESSAGE,
-  DELETE_LAST_MESSAGE,
-  DELETE_REFUSED_MESSAGE,
+  deleteCheckFailedMessage,
+  deleteGoneMessage,
+  deleteLastMessage,
+  deleteRefusedMessage,
   deleteDecision,
   deleteOutcome,
   rememberDelete,
@@ -38,6 +49,8 @@ const KEYCLOAK_URL = keycloakBaseUrl(import.meta.env['VITE_KEYCLOAK_URL'] as str
 const KEYCLOAK_REALM = import.meta.env['VITE_KEYCLOAK_REALM'] as string ?? 'japan-trip';
 
 let credentialCount = 0;
+/** The account's address as the server has it (what the deletion asks to be typed). */
+let accountEmail = '';
 
 // ---------------------------------------------------------------------------
 // DOM helpers
@@ -112,7 +125,7 @@ async function loadPasskeys(): Promise<void> {
 
     // ID-D05: we sent the person to Keycloak to delete a passkey; say so when it is still there.
     if (deleteOutcome(takeDeleteMarker(), credentials.map((c) => c.id)) === 'refused') {
-      showLastingStatus('passkey-status', DELETE_REFUSED_MESSAGE);
+      showLastingStatus('passkey-status', deleteRefusedMessage());
     }
   } catch {
     renderPasskeyListError(list);
@@ -129,7 +142,7 @@ async function registerPasskey(): Promise<void> {
       redirectUri: loginRedirectUri(),
     });
   } catch {
-    showStatus('passkey-status', 'Error starting passkey registration.', 'error');
+    showStatus('passkey-status', t('profile.passkeys.registerError'), 'error');
     if (btn) btn.disabled = false;
   }
 }
@@ -168,6 +181,51 @@ function changePassword(): void {
 }
 
 // ---------------------------------------------------------------------------
+// Export and account deletion (ACC-01)
+// ---------------------------------------------------------------------------
+
+/** Send the person to Keycloak to sign in again; the marker lets the page continue when it comes back. */
+function startDeleteReauth(): Promise<void> {
+  rememberDeleteReauth();
+  return reauthenticate(appPageUrl('profile.html'));
+}
+
+// The dialogs load on first use: most visits to the profile never open them (bundle budget).
+const dialogs = () => import('@/modules/accountDeleteDialog');
+
+async function openAccountDeleteConfirm(opener: HTMLElement | null): Promise<void> {
+  (await dialogs()).openDeleteConfirmDialog({
+    email: accountEmail,
+    opener,
+    onReauth: startDeleteReauth,
+    onDeleted: (pending) => {
+      accountDeleted();
+      window.location.replace(new URL(accountDeletedUrl('account-deleted.html', pending), window.location.href).href);
+    },
+  });
+}
+
+async function exportData(): Promise<void> {
+  const btn = document.getElementById('btn-export') as HTMLButtonElement | null;
+  if (btn) btn.disabled = true;
+  const result = await (await dialogs()).runExport();
+  if (btn) btn.disabled = false;
+  if (result.ok) showStatus('export-status', result.message, 'success');
+  else showLastingStatus('export-status', result.message);
+  btn?.focus();
+}
+
+/** Back from the Keycloak round trip of a deletion: continue only with a sign-in that really is fresh. */
+function resumeDeleteAfterReauth(): void {
+  if (!takeDeleteReauth()) return;
+  if (!isFreshSignIn(getAuthTime())) {
+    showLastingStatus('delete-status', t('profile.data.notFresh'));
+    return;
+  }
+  void openAccountDeleteConfirm(document.getElementById('btn-delete-account'));
+}
+
+// ---------------------------------------------------------------------------
 // Delete passkey modal
 // ---------------------------------------------------------------------------
 
@@ -182,14 +240,22 @@ function buildDeleteModal(): void {
   modal.className = 'modal';
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
-  modal.innerHTML = `
-    <h2>Delete passkey?</h2>
-    <p>This action cannot be undone.</p>
-    <div class="form-actions">
-      <button class="btn btn-secondary" id="passkey-delete-cancel">Cancel</button>
-      <button class="btn btn-danger" id="passkey-delete-confirm">Delete</button>
-    </div>
-  `;
+  const heading = document.createElement('h2');
+  heading.textContent = t('profile.passkeys.deleteTitle');
+  const note = document.createElement('p');
+  note.textContent = t('profile.passkeys.deleteNote');
+  const actions = document.createElement('div');
+  actions.className = 'form-actions';
+  const cancel = document.createElement('button');
+  cancel.className = 'btn btn-secondary';
+  cancel.id = 'passkey-delete-cancel';
+  cancel.textContent = t('common.cancel');
+  const confirm = document.createElement('button');
+  confirm.className = 'btn btn-danger';
+  confirm.id = 'passkey-delete-confirm';
+  confirm.textContent = t('common.delete');
+  actions.append(cancel, confirm);
+  modal.append(heading, note, actions);
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
 }
@@ -215,7 +281,7 @@ function openDeleteConfirm(credentialId: string): void {
     // Reset guard state so the modal is clean for the next open
     overlay.querySelector('[data-passkey-guard]')?.remove();
     const modalP = overlay.querySelector('p');
-    if (modalP) modalP.textContent = 'This action cannot be undone.';
+    if (modalP) modalP.textContent = t('profile.passkeys.deleteNote');
     freshConfirm.removeAttribute('hidden');
   };
   const onEscape = (e: KeyboardEvent): void => { if (e.key === 'Escape') close(); };
@@ -230,7 +296,7 @@ function openDeleteConfirm(credentialId: string): void {
     // Use the AIA flow instead: KC deletes the credential server-side and redirects back.
     freshConfirm.addEventListener('click', () => {
       freshConfirm.disabled = true;
-      freshConfirm.textContent = 'Checking…';
+      freshConfirm.textContent = t('profile.passkeys.checking');
       // ID-D05: the count from page load can be stale (another tab, another device): decide on a fresh read.
       void fetchPasskeys().then(
         (fresh) => {
@@ -238,31 +304,31 @@ function openDeleteConfirm(credentialId: string): void {
           if (decision !== 'ok') {
             credentialCount = fresh.length;
             freshConfirm.disabled = false;
-            freshConfirm.textContent = 'Delete';
+            freshConfirm.textContent = t('common.delete');
             if (decision === 'last') {
               showLastGuard(overlay, freshConfirm);
             } else {
               close();
-              showLastingStatus('passkey-status', DELETE_GONE_MESSAGE);
+              showLastingStatus('passkey-status', deleteGoneMessage());
               void loadPasskeys();
             }
             return;
           }
-          freshConfirm.textContent = 'Deleting…';
+          freshConfirm.textContent = t('common.deleting');
           rememberDelete(credentialId);
           keycloak.login({
             action: `delete_credential:${credentialId}`,
             redirectUri: loginRedirectUri(),
           }).catch(() => {
             freshConfirm.disabled = false;
-            freshConfirm.textContent = 'Delete';
+            freshConfirm.textContent = t('common.delete');
           });
         },
         () => {
           // Fail closed: without a fresh list nothing is deleted.
           freshConfirm.disabled = false;
-          freshConfirm.textContent = 'Delete';
-          showLastingStatus('passkey-status', DELETE_CHECK_FAILED_MESSAGE);
+          freshConfirm.textContent = t('common.delete');
+          showLastingStatus('passkey-status', deleteCheckFailedMessage());
           close();
         },
       );
@@ -273,14 +339,14 @@ function openDeleteConfirm(credentialId: string): void {
 /** D-17/D-18: last credential guard: hide Delete, offer to register another passkey first. */
 function showLastGuard(overlay: HTMLElement, confirmBtn: HTMLElement): void {
   const modalP = overlay.querySelector('p');
-  if (modalP) modalP.textContent = DELETE_LAST_MESSAGE;
+  if (modalP) modalP.textContent = deleteLastMessage();
   confirmBtn.setAttribute('hidden', '');
   if (overlay.querySelector('[data-passkey-guard]')) return;
 
   const guardBtn = document.createElement('button');
   guardBtn.className = 'btn btn-primary';
   guardBtn.setAttribute('data-passkey-guard', '');
-  guardBtn.textContent = 'Register another passkey first';
+  guardBtn.textContent = t('profile.passkeys.registerFirst');
   confirmBtn.parentNode?.insertBefore(guardBtn, confirmBtn);
 
   // D-19: same AIA call as registerPasskey()
@@ -297,6 +363,7 @@ function showLastGuard(overlay: HTMLElement, confirmBtn: HTMLElement): void {
 // ---------------------------------------------------------------------------
 
 function init(): void {
+  initI18n();
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();
@@ -324,6 +391,14 @@ function wireActions(): void {
   const add = document.getElementById('btn-add-passkey') as HTMLButtonElement | null;
   const change = document.getElementById('btn-change-password') as HTMLButtonElement | null;
   add?.addEventListener('click', registerPasskey);
+  const exportBtn = document.getElementById('btn-export') as HTMLButtonElement | null;
+  const deleteBtn = document.getElementById('btn-delete-account') as HTMLButtonElement | null;
+  exportBtn?.addEventListener('click', () => { void exportData(); });
+  deleteBtn?.addEventListener('click', () => {
+    void dialogs().then((m) => m.openDeleteIntroDialog({ opener: deleteBtn, onContinue: startDeleteReauth }));
+  });
+  if (exportBtn) exportBtn.disabled = false;
+  if (deleteBtn) deleteBtn.disabled = false;
   change?.addEventListener('click', changePassword);
   document.getElementById('btn-logout')?.addEventListener('click', () => {
     logout(new URL('index.html', window.location.href).href);
@@ -336,8 +411,9 @@ async function loadProfile(): Promise<void> {
   // Fill header info from token (fast)
   const info = getUserInfo();
   if (info) {
-    setText('profile-name', info.name || info.preferredUsername || 'Mi perfil');
+    setText('profile-name', info.name || info.preferredUsername || t('profile.title'));
     setText('profile-email', info.email);
+    accountEmail = info.email ?? '';
     setText('info-name', info.name || '—');
     setText('info-email', info.email || '—');
     setText('info-username', info.preferredUsername || '—');
@@ -361,6 +437,7 @@ async function loadProfile(): Promise<void> {
       setText('info-name', user.name);
     }
     if (user.email) {
+      accountEmail = user.email;
       setText('profile-email', user.email);
       setText('info-email', user.email);
     }
@@ -372,6 +449,7 @@ async function loadProfile(): Promise<void> {
   await loadPasskeys();
   buildDeleteModal();
   void offerPasswordBackup(info?.id ?? null, accountPrefs);
+  resumeDeleteAfterReauth();
 
   document.body.classList.add('ready');
 }

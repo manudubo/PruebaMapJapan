@@ -82,7 +82,7 @@ Requirements that must survive:
 
 ## 8. Migration sketch (numbers are provisional)
 
-Migration numbers 0015 to 0018 are taken (app_events, client_errors, transits, trip_budget), so collaboration is 0019 (`0019_trip_collaborators.sql`).
+Migration numbers 0015 to 0019 are taken (app_events, client_errors, account_deletion, transits, trip_budget), so collaboration is 0020 (`0020_trip_collaborators.sql`; later renumbered from 0019 when main took 0017).
 
 ```sql
 -- 00NN_trip_members.sql

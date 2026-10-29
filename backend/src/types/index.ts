@@ -104,6 +104,14 @@ export interface Env {
    * Unset or too short: events are still counted, with no actor. Never logged or returned.
    */
   EVENTS_HMAC_SECRET?: string;
+  /**
+   * File (Node server only) where the Keycloak ids of deleted accounts are appended, one per line, so a
+   * restore of an older backup can delete those people again (ACC-01, deploy/selfhost restore.sh). It must
+   * live OUTSIDE the backups. Production refuses to delete an account without it; development does not need it.
+   */
+  DELETION_LEDGER_PATH?: string;
+  /** Minutes between the sweeps that finish half-done account deletions (default 15, 0 = off). Node server only. */
+  ACCOUNT_SWEEP_INTERVAL_MIN?: string;
   /** Contact (email or URL) for the Nominatim User-Agent; required outside development (SEC-18). */
   NOMINATIM_CONTACT?: string;
   /** Product token(s) for the Nominatim User-Agent (default TravelMap-PruebaMapJapan/1.0). */
@@ -135,6 +143,11 @@ export interface KeycloakJwtPayload {
   iat: number;
   exp: number;
   nbf?: number;
+  /**
+   * Seconds since the epoch of the user's last interactive sign-in (OIDC `auth_time`). A refresh keeps
+   * it, so it is older than `iat` after one. ACC-01 asks for a recent one before deleting an account.
+   */
+  auth_time?: number;
 }
 
 // ---------------------------------------------------------------------------

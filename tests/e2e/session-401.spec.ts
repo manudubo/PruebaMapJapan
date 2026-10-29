@@ -137,7 +137,7 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
       await mockSessionIdp(context, { alive: true });
       await mockApi(page, { trips: [], unauthorized: { first: Infinity, rejected: 0 } });
       await page.goto('dashboard.html');
-      await expect(page.locator(NOTICE)).toContainText('Tu sesión terminó. Inicia sesión para continuar.', { timeout: 15_000 });
+      await expect(page.locator(NOTICE)).toContainText('Tu sesión terminó. Iniciá sesión para continuar.', { timeout: 15_000 });
     } finally {
       await context.close();
     }
