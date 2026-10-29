@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import {
+  ARRIVAL_BEFORE_DEPARTURE,
   TRANSIT_LIMITS,
+  arriveDateOf,
+  composeLegTime,
+  departDateOf,
+  isNextDayArrival,
+  legDateLabel,
+  timeOfDay,
   describeTransitName,
   describeTransitTimes,
   mapTransitIssues,
@@ -43,7 +50,7 @@ describe('toLocalInput', () => {
 
 describe('validateTransitFields', () => {
   it('accepts a leg with nothing but a mode', () => {
-    expect(validateTransitFields(draft())).toEqual({ errors: {}, warnings: {} });
+    expect(validateTransitFields(draft())).toEqual({ errors: {} });
   });
 
   it('needs a known mode', () => {
@@ -52,7 +59,7 @@ describe('validateTransitFields', () => {
 
   it('flags arrival before departure on the arrival field, accepts equal and later', () => {
     const base = { depart_at: '2026-03-01T10:00' };
-    expect(validateTransitFields(draft({ ...base, arrive_at: '2026-03-01T09:59' })).errors.arrive_at).toBe('Arrival cannot be before departure.');
+    expect(validateTransitFields(draft({ ...base, arrive_at: '2026-03-01T09:59' })).errors.arrive_at).toBe(ARRIVAL_BEFORE_DEPARTURE);
     expect(validateTransitFields(draft({ ...base, arrive_at: '2026-03-01T10:00' })).errors).toEqual({});
     expect(validateTransitFields(draft({ ...base, arrive_at: '2026-03-02T06:10' })).errors).toEqual({});
   });
@@ -80,14 +87,52 @@ describe('validateTransitFields', () => {
     expect(validateTransitFields(draft({ [name]: 'x'.repeat(max + 1) })).errors[name]).toBe(`Keep it under ${max} characters.`);
   });
 
-  it('warns, without blocking, about times outside the trip dates', () => {
-    const trip = { start_date: '2026-02-22', end_date: '2026-03-01' };
-    const early = validateTransitFields(draft({ depart_at: '2026-02-21T22:00' }), trip);
-    expect(early.errors).toEqual({});
-    expect(early.warnings.depart_at).toBe('This is outside the trip dates.');
-    expect(validateTransitFields(draft({ arrive_at: '2026-03-02T01:00' }), trip).warnings.arrive_at).toBeTruthy();
-    expect(validateTransitFields(draft({ depart_at: '2026-03-01T23:00' }), trip).warnings).toEqual({});
-    expect(validateTransitFields(draft({ depart_at: '2030-01-01T00:00' }), { start_date: null, end_date: null }).warnings).toEqual({});
+  it('has no "outside the trip dates" warning: the days come from the stops', () => {
+    expect(validateTransitFields(draft({ depart_at: '2030-01-01T00:00', arrive_at: '2030-01-01T10:00' }))).toEqual({ errors: {} });
+  });
+
+  it('tells the user how to fix an arrival before departure', () => {
+    expect(ARRIVAL_BEFORE_DEPARTURE).toContain('Arrives the next day');
+  });
+});
+
+describe('days derived from the stops', () => {
+  const tokyo = { start_date: '2026-01-28', end_date: '2026-01-30' };
+  const kyoto = { start_date: '2026-01-30', end_date: '2026-02-02' };
+
+  it('departs on the last day of the stop it leaves, arrives on the first day of the next', () => {
+    expect(departDateOf(tokyo)).toBe('2026-01-30');
+    expect(arriveDateOf(kyoto)).toBe('2026-01-30');
+    expect(arriveDateOf(kyoto, true)).toBe('2026-01-31');
+  });
+
+  it('falls back to the one date a stop has and gives null without any', () => {
+    expect(departDateOf({ start_date: '2026-01-28', end_date: null })).toBe('2026-01-28');
+    expect(arriveDateOf({ start_date: null, end_date: '2026-02-02' })).toBe('2026-02-02');
+    expect(departDateOf({ start_date: null, end_date: null })).toBeNull();
+    expect(arriveDateOf({ start_date: 'bad', end_date: null }, true)).toBeNull();
+  });
+
+  it('composes the stored value; no time means 00:00, which reads back as no time', () => {
+    expect(composeLegTime('2026-01-30', '10:30')).toBe('2026-01-30T10:30');
+    expect(composeLegTime('2026-01-30', '')).toBe('2026-01-30T00:00');
+    expect(composeLegTime('2026-01-30', 'junk')).toBe('2026-01-30T00:00');
+    expect(composeLegTime(null, '10:30')).toBeNull();
+    expect(timeOfDay('2026-01-30T00:00')).toBe('');
+    expect(timeOfDay('2026-01-30 10:30:00')).toBe('10:30');
+    expect(timeOfDay(null)).toBe('');
+  });
+
+  it('knows an overnight arrival from the stored day', () => {
+    expect(isNextDayArrival('2026-01-31T06:10', kyoto)).toBe(true);
+    expect(isNextDayArrival('2026-01-30T06:10', kyoto)).toBe(false);
+    expect(isNextDayArrival('2026-01-31T06:10', { start_date: '2026-01-30', end_date: null })).toBe(true);
+    expect(isNextDayArrival('', kyoto)).toBe(false);
+  });
+
+  it('labels a day', () => {
+    expect(legDateLabel('2026-01-30')).toBe('Fri 30 Jan');
+    expect(legDateLabel(null)).toBe('');
   });
 });
 
@@ -99,7 +144,7 @@ describe('mapTransitIssues', () => {
       { path: 'depart_at.date', message: 'x' },
       { path: 'unknown', message: 'x' },
     ])).toEqual({
-      arrive_at: 'Arrival cannot be before departure.',
+      arrive_at: ARRIVAL_BEFORE_DEPARTURE,
       reference_code: 'Check the booking reference.',
       depart_at: 'Enter a valid departure date and time.',
     });
@@ -121,6 +166,14 @@ describe('descriptions', () => {
     expect(describeTransitTimes({ depart_at: '2026-03-01T09:30', arrive_at: null })).toBe('Sun 1 Mar, 09:30');
     expect(describeTransitTimes({ depart_at: null, arrive_at: '2026-03-01T09:30' })).toBe('Arrives Sun 1 Mar, 09:30');
     expect(describeTransitTimes({ depart_at: null, arrive_at: null })).toBe('');
+  });
+
+  it('shows only the day when a side has no time (00:00)', () => {
+    expect(describeTransitTimes({ depart_at: '2026-03-01T00:00', arrive_at: '2026-03-01T00:00' })).toBe('Sun 1 Mar');
+    expect(describeTransitTimes({ depart_at: '2026-03-01T00:00', arrive_at: '2026-03-02T00:00' })).toBe('Sun 1 Mar to Mon 2 Mar');
+    expect(describeTransitTimes({ depart_at: '2026-03-01T09:30', arrive_at: '2026-03-01T00:00' })).toBe('Sun 1 Mar, 09:30');
+    expect(describeTransitTimes({ depart_at: '2026-03-01T00:00', arrive_at: '2026-03-01T11:45' })).toBe('Sun 1 Mar, arrives 11:45');
+    expect(describeTransitTimes({ depart_at: '2026-03-01T22:00', arrive_at: '2026-03-02T00:00' })).toBe('Sun 1 Mar, 22:00 to Mon 2 Mar');
   });
 });
 

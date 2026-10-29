@@ -71,13 +71,31 @@ async function mount(api: BudgetApi, t?: ApiTrip) {
   return view;
 }
 
-async function fillExpense(v: { kind?: string; category?: string; description?: string; amount?: string; currency?: string }) {
+async function fillExpense(v: { kind?: string; category?: string; description?: string; amount?: string; currency?: string; rate?: string }) {
   if (v.kind) $<HTMLSelectElement>('#expense-kind').value = v.kind;
   if (v.category) $<HTMLSelectElement>('#expense-category').value = v.category;
   if (v.description !== undefined) $<HTMLInputElement>('#expense-description').value = v.description;
   if (v.amount !== undefined) $<HTMLInputElement>('#expense-amount').value = v.amount;
-  if (v.currency) $<HTMLSelectElement>('#expense-currency').value = v.currency;
+  if (v.currency) await pickOtherCurrency(v.currency, v.rate);
   $<HTMLFormElement>('#expense-form').requestSubmit();
+  await flush();
+}
+
+/** Open "Different currency?", choose `code` and (when given) type the rate, the way a person would. */
+async function pickOtherCurrency(code: string, rate?: string) {
+  const toggle = $<HTMLButtonElement>('#expense-foreign-toggle');
+  if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+  const sel = $<HTMLSelectElement>('#expense-currency');
+  sel.value = code;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+  if (rate !== undefined) $<HTMLInputElement>('#expense-rate').value = rate;
+}
+
+/** Choose the main currency the way the select does it now: by changing it. */
+async function chooseBase(code: string) {
+  const sel = $<HTMLSelectElement>('#budget-base');
+  sel.value = code;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
   await flush();
 }
 
@@ -102,25 +120,35 @@ describe('budget view: main currency', () => {
     expect($('#budget-summary').hidden).toBe(true);
   });
 
-  it('saves the currency, then shows the form and the totals in that currency', async () => {
+  it('saves as soon as it is chosen (no save button), announces it, then shows the form and the totals', async () => {
     const api = fakeApi();
     await mount(api);
-    $<HTMLSelectElement>('#budget-base').value = 'USD';
-    $<HTMLButtonElement>('#budget-base-save').click();
-    await flush();
+    expect(document.querySelector('#budget-base-save')).toBeNull();
+    await chooseBase('USD');
     expect(api.setBaseCurrency).toHaveBeenCalledWith('7', 'USD');
     expect($<HTMLFormElement>('#expense-form').hidden).toBe(false);
     expect(text('#total-actual')).toBe('$0.00');
-    expect($<HTMLSelectElement>('#expense-currency').value).toBe('USD');
+    expect(text('#budget-status')).toBe('Main currency set to USD');
+    expect($('#budget-status').getAttribute('role')).toBe('status');
   });
 
-  it('refuses to save without choosing one', async () => {
-    const api = fakeApi();
+  it('does not save the placeholder, and puts the old value back when the server refuses', async () => {
+    const api = fakeApi({ base: 'USD' });
     await mount(api);
-    $<HTMLButtonElement>('#budget-base-save').click();
-    await flush();
+    await chooseBase('');
     expect(api.setBaseCurrency).not.toHaveBeenCalled();
-    expect(text('#budget-base-error')).toBe('Choose a currency.');
+    (api.setBaseCurrency as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('down'));
+    await chooseBase('EUR');
+    expect(text('#budget-base-error')).toContain('Could not save');
+    expect($<HTMLSelectElement>('#budget-base').value).toBe('USD');
+  });
+
+  it('labels every currency in English, with its code, never a mixed-language name', async () => {
+    await mount(fakeApi());
+    const labels = [...document.querySelectorAll<HTMLOptionElement>('#budget-base option')].map((o) => o.textContent!);
+    expect(labels).toContain('USD - US Dollar');
+    expect(labels).toContain('EUR - Euro');
+    expect(labels.some((l) => /estadounidense|dólar|yen japon/i.test(l))).toBe(false);
   });
 
   it('suggests yen for a trip to Japan, nothing otherwise', async () => {
@@ -136,6 +164,7 @@ describe('budget view: main currency', () => {
   it('warns that changing the main currency removes the rates', async () => {
     await mount(fakeApi({ base: 'USD', rates: [{ currency: 'JPY', rate_e8: 660000, as_of: '2026-03-01' }] }));
     expect(text('#budget-base-note')).toContain('removes your saved exchange rates');
+    expect(document.querySelector('#budget-base-save')).toBeNull();
   });
 });
 
@@ -143,7 +172,7 @@ describe('budget view: expenses', () => {
   it('turns "12.50" into 1250 minor units and lists the expense', async () => {
     const api = fakeApi({ base: 'USD' });
     await mount(api);
-    await fillExpense({ kind: 'planned', category: 'lodging', description: 'Hotel', amount: '12.50', currency: 'USD' });
+    await fillExpense({ kind: 'planned', category: 'lodging', description: 'Hotel', amount: '12.50' });
     expect(api.createExpense).toHaveBeenCalledWith('7', { kind: 'planned', category: 'lodging', description: 'Hotel', amount_minor: 1250, currency: 'USD', paid_on: null });
     expect(document.querySelectorAll('#expense-list > li')).toHaveLength(1);
     expect(text('#expense-list')).toContain('$12.50');
@@ -153,7 +182,7 @@ describe('budget view: expenses', () => {
   it('JPY has no decimals: 1500 is 1500, 1.5 is refused in words', async () => {
     const api = fakeApi({ base: 'JPY' });
     await mount(api);
-    await fillExpense({ description: 'Ramen', amount: '1.5', currency: 'JPY' });
+    await fillExpense({ description: 'Ramen', amount: '1.5' });
     expect(api.createExpense).not.toHaveBeenCalled();
     expect(text('#expense-amount-error')).toBe('Too many decimal places for this currency.');
     await fillExpense({ amount: '1,500' });
@@ -163,7 +192,7 @@ describe('budget view: expenses', () => {
   it('refuses a comma typed as a decimal separator in English instead of misreading it', async () => {
     const api = fakeApi({ base: 'USD' });
     await mount(api);
-    await fillExpense({ description: 'x', amount: '12,5', currency: 'USD' });
+    await fillExpense({ description: 'x', amount: '12,5' });
     expect(api.createExpense).not.toHaveBeenCalled();
     expect($('#expense-amount').getAttribute('aria-invalid')).toBe('true');
   });
@@ -181,9 +210,89 @@ describe('budget view: expenses', () => {
     const api = fakeApi({ base: 'USD' });
     (api.createExpense as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new ApiError(422, 'validation_error', 'Validation failed', [{ path: 'currency', message: 'unknown currency code' }]));
     await mount(api);
-    await fillExpense({ description: 'x', amount: '5', currency: 'USD' });
+    await fillExpense({ description: 'x', amount: '5' });
     expect(text('#expense-form-error')).toBe('unknown currency code');
     expect($<HTMLInputElement>('#expense-description').value).toBe('x');
+  });
+
+  it('asks for the currency once: the form has no currency select until "Different currency?" is opened', async () => {
+    await mount(fakeApi({ base: 'EUR' }));
+    expect($('#expense-foreign').hidden).toBe(true);
+    expect($('#expense-suffix').textContent).toBe('EUR');
+    expect($('#expense-form label[for="expense-amount"]').textContent).toBe('Amount (EUR)');
+    expect($('#expense-foreign-toggle').textContent).toBe('Different currency?');
+    expect($('#expense-foreign-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect([...document.querySelectorAll('#expense-currency option')].some((o) => (o as HTMLOptionElement).value === 'EUR')).toBe(false);
+  });
+
+  it('reveals the currency and the rate with the hint "how many EUR for 1 USD", and the suffix follows', async () => {
+    await mount(fakeApi({ base: 'EUR' }));
+    await pickOtherCurrency('USD');
+    expect($('#expense-foreign').hidden).toBe(false);
+    expect($('#expense-suffix').textContent).toBe('USD');
+    expect(text('#expense-rate-hint')).toContain('How many EUR for 1 USD');
+    expect($('#expense-foreign-toggle').textContent).toBe('Use EUR instead');
+    $<HTMLButtonElement>('#expense-foreign-toggle').click();
+    expect($('#expense-foreign').hidden).toBe(true);
+    expect($('#expense-suffix').textContent).toBe('EUR');
+  });
+
+  it('saves the typed rate first, then the expense in that currency', async () => {
+    const api = fakeApi({ base: 'EUR' });
+    await mount(api);
+    await fillExpense({ description: 'Souvenir', amount: '20', currency: 'USD', rate: '0.92' });
+    expect(api.setRate).toHaveBeenCalledWith('7', 'USD', 92000000, '2026-03-01');
+    expect(api.createExpense).toHaveBeenCalledWith('7', expect.objectContaining({ currency: 'USD', amount_minor: 2000 }));
+    expect((api.setRate as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]).toBeLessThan((api.createExpense as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]!);
+    expect(text('#total-planned')).toBe('€18.40');
+    expect(text('#budget-rates')).toContain('Saved: 1 USD = 0.92 EUR');
+    // the form is back on the main currency
+    expect($('#expense-foreign').hidden).toBe(true);
+  });
+
+  it('prefills the rate already entered for that currency and does not save it again', async () => {
+    const api = fakeApi({ base: 'EUR', rates: [{ currency: 'USD', rate_e8: 92000000, as_of: '2026-02-01' }] });
+    await mount(api);
+    await pickOtherCurrency('USD');
+    expect($<HTMLInputElement>('#expense-rate').value).toBe('0.92');
+    await fillExpense({ description: 'Taxi', amount: '10' });
+    expect(api.setRate).not.toHaveBeenCalled();
+    expect(api.createExpense).toHaveBeenCalledWith('7', expect.objectContaining({ currency: 'USD', amount_minor: 1000 }));
+    // a rate changed in the form is saved
+    await pickOtherCurrency('USD', '0.95');
+    await fillExpense({ description: 'Bus', amount: '4' });
+    expect(api.setRate).toHaveBeenCalledWith('7', 'USD', 95000000, '2026-03-01');
+  });
+
+  it('needs the currency and a valid rate when the currency is different, each with its message', async () => {
+    const api = fakeApi({ base: 'EUR' });
+    await mount(api);
+    await fillExpense({ description: 'x', amount: '5' });
+    $<HTMLButtonElement>('#expense-foreign-toggle').click();
+    $<HTMLFormElement>('#expense-form').requestSubmit();
+    await flush();
+    expect(text('#expense-currency-error')).toBe('Choose the currency of this expense.');
+    await pickOtherCurrency('USD', '');
+    $<HTMLFormElement>('#expense-form').requestSubmit();
+    await flush();
+    expect(text('#expense-rate-error')).toBe('Enter the exchange rate: how many EUR for 1 USD.');
+    $<HTMLInputElement>('#expense-rate').value = '0';
+    $<HTMLFormElement>('#expense-form').requestSubmit();
+    await flush();
+    expect(text('#expense-rate-error')).toBe('Must be greater than zero.');
+    expect($('#expense-rate').getAttribute('aria-invalid')).toBe('true');
+    expect(api.setRate).not.toHaveBeenCalled();
+  });
+
+  it('editing a foreign expense opens the currency part with its stored rate', async () => {
+    const api = fakeApi({ base: 'USD', rates: [{ currency: 'JPY', rate_e8: 660000, as_of: '2026-03-01' }], expenses: [E(1, { currency: 'JPY', amount_minor: 1500 })] });
+    await mount(api);
+    $<HTMLButtonElement>('#expense-list .btn-link').click();
+    expect($('#expense-foreign').hidden).toBe(false);
+    expect($<HTMLSelectElement>('#expense-currency').value).toBe('JPY');
+    expect($<HTMLInputElement>('#expense-rate').value).toBe('0.0066');
+    expect($<HTMLInputElement>('#expense-amount').value).toBe('1500');
+    expect($('#expense-suffix').textContent).toBe('JPY');
   });
 
   it('renders hostile descriptions as text', async () => {
@@ -219,18 +328,29 @@ describe('budget view: expenses', () => {
 });
 
 describe('budget view: rates, conversion and summary', () => {
-  it('does not count a foreign expense until a rate exists, and says so in words', async () => {
+  it('does not count a foreign expense until a rate exists, and says how to enter one', async () => {
     await mount(fakeApi({ base: 'USD', expenses: [E(1, { currency: 'JPY', amount_minor: 1500 })] }));
-    expect(text('.bd-uncounted')).toBe('1 expense in JPY is not counted until you enter an exchange rate for JPY below.');
+    expect(text('.bd-uncounted')).toBe('1 expense in JPY is not counted until you enter an exchange rate for JPY: edit it and open "Different currency?".');
     expect(text('#total-actual')).toBe('$0.00');
     expect(text('#expense-list')).toContain('Needs a JPY rate');
-    expect($('#rate-JPY')).not.toBeNull();
   });
 
-  it('saves a typed rate (0.0066 -> 660000) and converts per line', async () => {
-    const api = fakeApi({ base: 'USD', expenses: [E(1, { currency: 'JPY', amount_minor: 1500 })] });
+  it('the rates section lists only rates already entered, and says so when there are none', async () => {
+    await mount(fakeApi({ base: 'USD', expenses: [E(1, { currency: 'JPY' })] }));
+    expect($('#rate-JPY')).toBeNull();
+    expect(text('#budget-rates-empty')).toContain('No exchange rates yet');
+    document.body.innerHTML = '';
+    await mount(fakeApi({ base: 'USD', rates: [{ currency: 'EUR', rate_e8: 108000000, as_of: '2026-03-01' }] }));
+    expect(document.querySelectorAll('#budget-rates .bd-rate')).toHaveLength(1);
+    expect($('#rate-EUR')).not.toBeNull();
+  });
+
+  it('edits a listed rate (0.0066 -> 660000) and converts per line', async () => {
+    const api = fakeApi({ base: 'USD', rates: [{ currency: 'JPY', rate_e8: 500000, as_of: '2026-01-01' }], expenses: [E(1, { currency: 'JPY', amount_minor: 1500 })] });
     await mount(api);
+    expect(text('#total-actual')).toBe('$7.50');
     $<HTMLInputElement>('#rate-JPY').value = '0.0066';
+    $<HTMLInputElement>('#rate-date-JPY').value = '2026-03-01';
     $<HTMLButtonElement>('#rate-save-JPY').click();
     await flush();
     expect(api.setRate).toHaveBeenCalledWith('7', 'JPY', 660000, '2026-03-01');
@@ -241,7 +361,7 @@ describe('budget view: rates, conversion and summary', () => {
   });
 
   it('refuses an invalid rate without calling the server', async () => {
-    const api = fakeApi({ base: 'USD', expenses: [E(1)] });
+    const api = fakeApi({ base: 'USD', rates: [{ currency: 'JPY', rate_e8: 660000, as_of: '2026-03-01' }], expenses: [E(1)] });
     await mount(api);
     for (const bad of ['', '0', 'abc', '0.000000001']) {
       $<HTMLInputElement>('#rate-JPY').value = bad;

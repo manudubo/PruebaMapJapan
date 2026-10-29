@@ -6,6 +6,7 @@ import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
 import { mountRouteView } from '@/pages/trip-edit/views/routeView';
 import { isTempId, normalizeTrip } from '@/pages/trip-edit/model';
 import type { ViewCtx } from '@/pages/trip-edit/views/types';
+import { ARRIVAL_BEFORE_DEPARTURE } from '@/modules/transits';
 import type { ApiTransit, ApiTrip } from '@/types';
 
 const REF = 'PNR-PRIVATE-42';
@@ -151,7 +152,7 @@ describe('TransitEditor.patch', () => {
     const { store, editor, calls, queue } = setup();
     const leg = editor.from(store.trip.destinations[0]!._key)[0]!;
     const bad = editor.patch(leg._key, { arrive_at: '2026-02-24T08:00' })!;
-    expect(bad.errors.arrive_at).toBe('Arrival cannot be before departure.');
+    expect(bad.errors.arrive_at).toBe(ARRIVAL_BEFORE_DEPARTURE);
     vi.advanceTimersByTime(700);
     await queue.idle();
     expect(calls).toEqual([]);
@@ -161,17 +162,88 @@ describe('TransitEditor.patch', () => {
     expect(calls).toEqual([{ fn: 'updateTransit', args: ['1', '70', { arrive_at: '2026-02-24T12:00' }] }]);
   });
 
-  it('warns about a date outside the trip without blocking', async () => {
-    const { store, editor, calls, queue } = setup();
+  it('never warns about the trip dates: the days come from the stops', async () => {
+    const { store, editor } = setup();
     const leg = editor.from(store.trip.destinations[0]!._key)[0]!;
     const r = editor.patch(leg._key, { depart_at: '2026-02-20T09:00', arrive_at: '2026-02-20T10:00' })!;
-    expect(r.errors).toEqual({});
-    expect(r.warnings.depart_at).toBeTruthy();
+    expect(r).toEqual({ errors: {} });
+  });
+});
+
+describe('TransitEditor times derived from the stops', () => {
+  const first = (store: EditorStore, editor: ReturnType<typeof setup>['editor']) => editor.from(store.trip.destinations[0]!._key)[0]!;
+
+  it('a typed time keeps the day of the stop: depart on its last day, arrive on the next stop\'s first day', async () => {
+    const { store, editor, calls, queue } = setup();
+    const leg = first(store, editor);
+    editor.setTimes(leg._key, { depart: '10:30', arrive: '12:00' });
+    expect(leg).toMatchObject({ depart_at: '2026-02-24T10:30', arrive_at: '2026-02-24T12:00' });
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    expect(calls).toEqual([{ fn: 'updateTransit', args: ['1', '70', { depart_at: '2026-02-24T10:30', arrive_at: '2026-02-24T12:00' }] }]);
+  });
+
+  it('clearing a time keeps the day, stored at 00:00 (no time)', () => {
+    const { store, editor } = setup();
+    const leg = first(store, editor);
+    editor.setTimes(leg._key, { depart: '' });
+    expect(leg.depart_at).toBe('2026-02-24T00:00');
+  });
+
+  it('blocks an arrival before the departure and the overnight flag fixes it', async () => {
+    const { store, editor, calls, queue } = setup();
+    const leg = first(store, editor);
+    expect(editor.setTimes(leg._key, { depart: '22:00', arrive: '06:10' })!.errors.arrive_at).toBe(ARRIVAL_BEFORE_DEPARTURE);
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    expect(calls).toEqual([]);
+    expect(editor.setTimes(leg._key, { nextDay: true })!.errors).toEqual({});
+    expect(leg).toMatchObject({ depart_at: '2026-02-24T22:00', arrive_at: '2026-02-25T06:10' });
     vi.advanceTimersByTime(700);
     await queue.idle();
     expect(calls).toHaveLength(1);
+    expect((calls[0]!.args[2] as Record<string, string>).arrive_at).toBe('2026-02-25T06:10');
   });
 
+  it('follows a stop whose dates moved, keeping time and overnight flag, and saves only what changed', async () => {
+    const { store, editor, calls, queue } = setup();
+    const leg = first(store, editor);
+    editor.setTimes(leg._key, { depart: '22:00', arrive: '06:10', nextDay: true });
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    calls.length = 0;
+
+    const [tokyo, kyoto] = store.trip.destinations;
+    store.patchDestination(tokyo!._key, { end_date: '2026-02-25' });
+    store.patchDestination(kyoto!._key, { start_date: '2026-02-25' });
+    editor.syncDates();
+    expect(leg).toMatchObject({ depart_at: '2026-02-25T22:00', arrive_at: '2026-02-26T06:10' });
+    expect(editor.isOvernight(leg)).toBe(true);
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    const patches = calls.filter((c) => c.fn === 'updateTransit');
+    expect(patches).toEqual([{ fn: 'updateTransit', args: ['1', '70', { depart_at: '2026-02-25T22:00', arrive_at: '2026-02-26T06:10' }] }]);
+
+    // nothing moved: nothing is sent
+    calls.length = 0;
+    editor.syncDates();
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    expect(calls.filter((c) => c.fn === 'updateTransit')).toEqual([]);
+  });
+
+  it('leaves a leg alone while its stop has no date, and a leg with no day stays without one', () => {
+    const { store, editor } = setup(trip({ transits: [apiLeg({ depart_at: null, arrive_at: null })] }));
+    const leg = first(store, editor);
+    editor.syncDates();
+    expect(leg).toMatchObject({ depart_at: '', arrive_at: '' });
+    store.patchDestination(store.trip.destinations[0]!._key, { start_date: null, end_date: null });
+    expect(editor.setTimes(leg._key, { depart: '10:00' })!.errors).toEqual({});
+    expect(leg.depart_at).toBe('');
+  });
+});
+
+describe('TransitEditor.patch (late edits)', () => {
   it('edits typed before the create answered are sent right after it', async () => {
     const { store, editor, calls, queue } = setup(trip({ transits: [] }));
     const [a, b] = store.trip.destinations;
@@ -293,7 +365,8 @@ describe('route view', () => {
     // the last stop has nothing to travel to
     expect(osaka!.querySelector('.te-transit-zone')!.hasAttribute('hidden')).toBe(true);
     expect((tokyo!.querySelector('input[name="transit-number"]') as HTMLInputElement).value).toBe('Hikari 503');
-    expect((tokyo!.querySelector('input[name="transit-depart"]') as HTMLInputElement).value).toBe('2026-02-24T09:30');
+    expect((tokyo!.querySelector('input[name="transit-depart"]') as HTMLInputElement).value).toBe('09:30');
+    expect(tokyo!.querySelector('.te-transit-date')!.textContent).toBe('Tue 24 Feb, 09:30');
     view.destroy();
   });
 
@@ -309,23 +382,71 @@ describe('route view', () => {
     const { view, calls, queue } = mount();
     const tokyo = rows()[0]!;
     const arrive = tokyo.querySelector('input[name="transit-arrive"]') as HTMLInputElement;
-    arrive.value = '2026-02-24T08:00';
+    arrive.value = '08:00';
     arrive.dispatchEvent(new Event('input', { bubbles: true }));
     const err = arrive.closest('.te-field')!.querySelector('.field-error') as HTMLElement;
     expect(err.hidden).toBe(false);
-    expect(err.textContent).toBe('Arrival cannot be before departure.');
+    expect(err.textContent).toBe(ARRIVAL_BEFORE_DEPARTURE);
     expect(arrive.getAttribute('aria-invalid')).toBe('true');
     vi.advanceTimersByTime(700);
     await queue.idle();
     expect(calls).toEqual([]);
 
-    arrive.value = '2026-02-24T12:10';
+    arrive.value = '12:10';
     arrive.dispatchEvent(new Event('input', { bubbles: true }));
     expect(err.hidden).toBe(true);
     expect(arrive.hasAttribute('aria-invalid')).toBe(false);
     vi.advanceTimersByTime(700);
     await queue.idle();
     expect(calls).toEqual([{ fn: 'updateTransit', args: ['1', '70', { arrive_at: '2026-02-24T12:10' }] }]);
+    view.destroy();
+  });
+
+  it('asks for a time only: read-only days, an overnight box, no trip-dates warning', () => {
+    const { view } = mount();
+    const tokyo = rows()[0]!;
+    expect((tokyo.querySelector('input[name="transit-depart"]') as HTMLInputElement).type).toBe('time');
+    expect((tokyo.querySelector('input[name="transit-arrive"]') as HTMLInputElement).type).toBe('time');
+    expect(tokyo.querySelector('input[type="datetime-local"]')).toBeNull();
+    const dates = [...tokyo.querySelectorAll('.te-transit-date')].map((e) => e.textContent);
+    expect(dates).toEqual(['Tue 24 Feb, 09:30', 'Tue 24 Feb, 11:45']);
+    expect(tokyo.querySelector('label.checkbox-label')!.textContent).toBe('Arrives the next day');
+    expect(tokyo.textContent).not.toContain('outside the trip dates');
+    view.destroy();
+  });
+
+  it('ticking "Arrives the next day" moves the arrival day and the read-only text', async () => {
+    const { view, calls, queue } = mount();
+    const tokyo = rows()[0]!;
+    const box = tokyo.querySelector('input[name="transit-next-day"]') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(tokyo.querySelectorAll('.te-transit-date')[1]!.textContent).toBe('Wed 25 Feb, 11:45');
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    expect(calls).toEqual([{ fn: 'updateTransit', args: ['1', '70', { arrive_at: '2026-02-25T11:45' }] }]);
+    view.destroy();
+  });
+
+  it('shows "no time" for a leg that only has its day', () => {
+    const { view } = mount(trip({ transits: [apiLeg({ depart_at: '2026-02-24 00:00:00', arrive_at: null })] }));
+    const tokyo = rows()[0]!;
+    expect((tokyo.querySelector('input[name="transit-depart"]') as HTMLInputElement).value).toBe('');
+    expect(tokyo.querySelectorAll('.te-transit-date')[0]!.textContent).toBe('Tue 24 Feb, no time');
+    view.destroy();
+  });
+
+  it('re-derives a leg when its stop moves, on the next render', async () => {
+    const { view, store, calls, queue } = mount();
+    store.patchDestination(store.trip.destinations[0]!._key, { end_date: '2026-02-25' });
+    store.patchDestination(store.trip.destinations[1]!._key, { start_date: '2026-02-25' });
+    view.update({ kind: 'structure' });
+    await vi.advanceTimersByTimeAsync(1000);
+    await queue.idle();
+    const patch = calls.filter((c) => c.fn === 'updateTransit');
+    expect(patch).toEqual([{ fn: 'updateTransit', args: ['1', '70', { depart_at: '2026-02-25T09:30', arrive_at: '2026-02-25T11:45' }] }]);
+    expect(rows()[0]!.querySelectorAll('.te-transit-date')[0]!.textContent).toBe('Wed 25 Feb, 09:30');
     view.destroy();
   });
 

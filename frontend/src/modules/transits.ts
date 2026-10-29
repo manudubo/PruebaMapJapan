@@ -12,7 +12,7 @@
  */
 
 import type { ApiTransit, ApiTransitMode } from '@/types';
-import { formatIsoDate, isIsoDate } from '@/modules/dates';
+import { addDays, formatIsoDate, isIsoDate } from '@/modules/dates';
 
 export const TRANSIT_MODES: ReadonlyArray<{ value: ApiTransitMode; label: string }> = [
   { value: 'flight', label: 'Flight' },
@@ -73,17 +73,17 @@ const textLimit: Array<[TransitField, number]> = [
   ['notes', TRANSIT_LIMITS.notes],
 ];
 
+/** What the arrival field says when the leg would arrive before it leaves. */
+export const ARRIVAL_BEFORE_DEPARTURE = 'Arrival is before departure. Check the times, or tick "Arrives the next day".';
+
 /**
- * Client-side mirror of CreateTransitSchema (blocking problems) plus, apart, notes that do not
- * block saving. Same date rules as the rest of the editor: a real calendar date, and the end not
- * before the start (equal is fine, like a one-day stop).
+ * Client-side mirror of CreateTransitSchema (blocking problems only). Same date rules as the rest of
+ * the editor: a real calendar date, and the end not before the start (equal is fine, like a one-day
+ * stop). The dates of a leg come from its stops (see `composeLegTime`), so there is no "outside the
+ * trip dates" check: a stop's own dates are already checked where they are edited.
  */
-export function validateTransitFields(
-  f: TransitDraft,
-  trip?: { start_date: string | null; end_date: string | null },
-): { errors: TransitErrors; warnings: TransitErrors } {
+export function validateTransitFields(f: TransitDraft): { errors: TransitErrors } {
   const errors: TransitErrors = {};
-  const warnings: TransitErrors = {};
 
   if (!isTransitMode(f.mode)) errors.mode = 'Choose the kind of transport.';
   for (const [field, max] of textLimit) {
@@ -95,24 +95,60 @@ export function validateTransitFields(
   if (depart && !toLocalInput(depart)) errors.depart_at = 'Enter a valid departure date and time.';
   if (arrive && !toLocalInput(arrive)) errors.arrive_at = 'Enter a valid arrival date and time.';
   if (!errors.depart_at && !errors.arrive_at && depart && arrive && toLocalInput(arrive) < toLocalInput(depart)) {
-    errors.arrive_at = 'Arrival cannot be before departure.';
+    errors.arrive_at = ARRIVAL_BEFORE_DEPARTURE;
   }
+  return { errors };
+}
 
-  // Not blocking (the API does not enforce it): a leg that leaves before the trip starts or
-  // arrives after it ends is usually a typo, but also a legitimate flight home the next morning.
-  if (trip && !errors.depart_at && depart) {
-    const day = toLocalInput(depart).slice(0, 10);
-    if ((trip.start_date && day < trip.start_date) || (trip.end_date && day > trip.end_date)) {
-      warnings.depart_at = 'This is outside the trip dates.';
-    }
-  }
-  if (trip && !errors.arrive_at && arrive) {
-    const day = toLocalInput(arrive).slice(0, 10);
-    if ((trip.start_date && day < trip.start_date) || (trip.end_date && day > trip.end_date)) {
-      warnings.arrive_at = 'This is outside the trip dates.';
-    }
-  }
-  return { errors, warnings };
+// ---------------------------------------------------------------------------
+// Dates come from the stops; the user only types a time of day
+// ---------------------------------------------------------------------------
+
+/**
+ * The API column is a timestamp, so a leg with a date but no time of day is stored at 00:00 and
+ * 00:00 reads as "no time" everywhere (editor and viewers). A flight at exactly midnight is
+ * therefore shown as "no time"; a minute later it is not.
+ */
+export const NO_TIME = '00:00';
+
+type StopDates = { start_date: string | null; end_date: string | null };
+
+/** The day a leg leaves: the last day of the stop it leaves. Null while that stop has no date. */
+export function departDateOf(from: StopDates): string | null {
+  const d = from.end_date && isIsoDate(from.end_date) ? from.end_date : from.start_date;
+  return d && isIsoDate(d) ? d : null;
+}
+
+/** The day a leg arrives: the first day of the stop it reaches (+1 for an overnight leg). Null while that stop has no date. */
+export function arriveDateOf(to: StopDates, nextDay = false): string | null {
+  const d = to.start_date && isIsoDate(to.start_date) ? to.start_date : to.end_date;
+  if (!d || !isIsoDate(d)) return null;
+  return nextDay ? addDays(d, 1) : d;
+}
+
+/** `HH:MM` the user typed or the stored value carries; '' for no value or for 00:00 ("no time"). */
+export function timeOfDay(value: string | null | undefined): string {
+  const t = toLocalInput(value).slice(11);
+  return t === NO_TIME ? '' : t;
+}
+
+/** The stored `YYYY-MM-DDTHH:MM` for a derived date plus an optional time of day (null: no date yet). */
+export function composeLegTime(date: string | null, time: string): string | null {
+  if (!date) return null;
+  const t = /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : NO_TIME;
+  return `${date}T${t}`;
+}
+
+/** Does the stored arrival fall after the day the destination stop starts (an overnight leg)? */
+export function isNextDayArrival(arriveAt: string, to: StopDates): boolean {
+  const arrive = toLocalInput(arriveAt).slice(0, 10);
+  const base = arriveDateOf(to);
+  return !!arrive && !!base && arrive > base;
+}
+
+/** "Fri 30 Jan" for a derived date, or '' when the stop has none. */
+export function legDateLabel(date: string | null): string {
+  return date ? formatIsoDate(date, { weekday: 'short', day: 'numeric', month: 'short' }, 'en-GB') : '';
 }
 
 /** Plain-language messages for the `issues` of a 422 from the transit endpoints, by draft field. */
@@ -120,7 +156,7 @@ export function mapTransitIssues(issues: ReadonlyArray<{ path: string; message: 
   const out: TransitErrors = {};
   for (const issue of issues ?? []) {
     const field = issue.path.split('.')[0] as string;
-    if (field === 'arrive_at' && !out.arrive_at) out.arrive_at = 'Arrival cannot be before departure.';
+    if (field === 'arrive_at' && !out.arrive_at) out.arrive_at = ARRIVAL_BEFORE_DEPARTURE;
     else if (field === 'depart_at' && !out.depart_at) out.depart_at = 'Enter a valid departure date and time.';
     else if (field === 'mode' && !out.mode) out.mode = 'Choose the kind of transport.';
     else if (field in LABELS && !out[field as TransitField]) out[field as TransitField] = `Check the ${LABELS[field]}.`;
@@ -153,15 +189,20 @@ function dayLabel(local: string): string {
 
 /**
  * When a leg runs, as text: "Sun 1 Mar, 09:30 to 11:45", "Sun 1 Mar, 22:00 to Mon 2 Mar, 06:10",
- * "Sun 1 Mar, 09:30" (departure only), "Arrives Sun 1 Mar, 11:45", or '' with no times.
+ * "Sun 1 Mar, 09:30" (departure only), "Sun 1 Mar" (a day without a time), "Arrives Sun 1 Mar, 11:45", or '' with no times.
  * Wall-clock readings, so no duration is derived (the stops may sit in different time zones).
  */
 export function describeTransitTimes(leg: Pick<ApiTransit, 'depart_at' | 'arrive_at'>): string {
   const dep = toLocalInput(leg.depart_at);
   const arr = toLocalInput(leg.arrive_at);
-  const part = (v: string): string => `${dayLabel(v)}, ${v.slice(11)}`;
+  // 00:00 is "no time": only the day is shown.
+  const part = (v: string): string => (v.slice(11) === NO_TIME ? dayLabel(v) : `${dayLabel(v)}, ${v.slice(11)}`);
   if (dep && arr) {
-    return dep.slice(0, 10) === arr.slice(0, 10) ? `${part(dep)} to ${arr.slice(11)}` : `${part(dep)} to ${part(arr)}`;
+    if (dep.slice(0, 10) === arr.slice(0, 10)) {
+      if (arr.slice(11) === NO_TIME) return part(dep);
+      return dep.slice(11) === NO_TIME ? `${dayLabel(dep)}, arrives ${arr.slice(11)}` : `${part(dep)} to ${arr.slice(11)}`;
+    }
+    return `${part(dep)} to ${part(arr)}`;
   }
   if (dep) return part(dep);
   if (arr) return `Arrives ${part(arr)}`;

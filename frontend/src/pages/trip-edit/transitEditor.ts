@@ -7,6 +7,11 @@
  * joins, because those were queued first). Field edits are debounced per leg and coalesced into one
  * PATCH; a leg with a blocking validation problem is kept on screen with its message and not sent.
  *
+ * Dates: a leg's departure day is the last day of the stop it leaves and its arrival day is the first
+ * day of the stop it reaches (plus one for an overnight leg); the user only types times of day. The
+ * stored model is unchanged (`depart_at` / `arrive_at` timestamps, 00:00 meaning "no time"), and
+ * `syncDates` re-derives the stored days whenever the stops' dates have moved.
+ *
  * PII: a leg's booking reference is user data. It is only ever put in the request body; it never
  * reaches a queue label, an announcement or a log line.
  */
@@ -14,7 +19,10 @@
 import type * as Client from '@/api/client';
 import { SkipOp } from './saveQueue';
 import { isTempId, newKey, newTempId, nextOrderIndex, type EDest, type ETransit } from './model';
-import { validateTransitFields, type TransitDraft, type TransitErrors } from '@/modules/transits';
+import {
+  arriveDateOf, composeLegTime, departDateOf, isNextDayArrival, timeOfDay, validateTransitFields,
+  type TransitDraft, type TransitErrors,
+} from '@/modules/transits';
 import type { EditorStore } from './store';
 
 export type TransitApi = Pick<typeof Client, 'createTransit' | 'updateTransit' | 'deleteTransit'>;
@@ -24,7 +32,6 @@ export type TransitFields = Partial<Pick<ETransit, keyof TransitDraft>>;
 
 export interface TransitCheck {
   errors: TransitErrors;
-  warnings: TransitErrors;
 }
 
 const DEBOUNCE_MS = 600;
@@ -42,6 +49,8 @@ export class TransitEditor {
   private timers = new Map<string, { timer: ReturnType<typeof setTimeout>; fields: Set<string> }>();
   /** Edits made to a leg whose create call has not answered yet. */
   private awaiting = new Map<string, Set<string>>();
+  /** Per leg: does it arrive the day after its destination stop starts? */
+  private overnight = new Map<string, boolean>();
 
   constructor(private readonly store: EditorStore, private readonly api: TransitApi) {}
 
@@ -78,7 +87,76 @@ export class TransitEditor {
   }
 
   check(leg: ETransit): TransitCheck {
-    return validateTransitFields(leg, this.store.trip);
+    return validateTransitFields(leg);
+  }
+
+  // ---- dates derived from the stops ------------------------------------------------------
+
+  /** The stops of a leg, or null when one is gone. */
+  stops(leg: ETransit): { from: EDest; to: EDest } | null {
+    const from = this.store.dest(leg.from_key);
+    const to = this.store.dest(leg.to_key);
+    return from && to ? { from, to } : null;
+  }
+
+  /** "Arrives the next day": remembered per leg (the stored day alone cannot tell once the stops move). */
+  isOvernight(leg: ETransit): boolean {
+    let v = this.overnight.get(leg._key);
+    if (v === undefined) {
+      const stops = this.stops(leg);
+      v = !!stops && isNextDayArrival(leg.arrive_at, stops.to);
+      this.overnight.set(leg._key, v);
+    }
+    return v;
+  }
+
+  /** The derived day each end of a leg falls on (null while its stop has no date). */
+  derivedDates(leg: ETransit): { depart: string | null; arrive: string | null } {
+    const stops = this.stops(leg);
+    if (!stops) return { depart: null, arrive: null };
+    return { depart: departDateOf(stops.from), arrive: arriveDateOf(stops.to, this.isOvernight(leg)) };
+  }
+
+  /**
+   * Set the time of day of one end and/or the overnight flag. '' clears the time: the leg keeps its
+   * day (stored at 00:00). Does nothing for an end whose stop has no date yet.
+   */
+  setTimes(key: string, change: { depart?: string; arrive?: string; nextDay?: boolean }): TransitCheck | null {
+    const leg = this.find(key);
+    if (!leg || !this.stops(leg)) return null;
+    if (change.nextDay !== undefined) this.overnight.set(key, change.nextDay);
+    const d = this.derivedDates(leg);
+    const fields: TransitFields = {};
+    if (change.depart !== undefined) {
+      const v = composeLegTime(d.depart, change.depart);
+      if (v !== null) fields.depart_at = v;
+    }
+    if (change.arrive !== undefined || change.nextDay !== undefined) {
+      const v = composeLegTime(d.arrive, change.arrive ?? timeOfDay(leg.arrive_at));
+      if (v !== null) fields.arrive_at = v;
+    }
+    return Object.keys(fields).length ? this.patch(key, fields) : this.check(leg);
+  }
+
+  /**
+   * Follow the stops: a leg that has a day stored gets the day its stops now give it, keeping its
+   * time of day and overnight flag; the change is saved like any other edit. A leg with no day, or
+   * whose stop has no date, is left alone.
+   */
+  syncDates(): void {
+    for (const leg of [...this.legs]) {
+      const d = this.derivedDates(leg);
+      const fields: TransitFields = {};
+      if (leg.depart_at && d.depart) {
+        const v = composeLegTime(d.depart, timeOfDay(leg.depart_at));
+        if (v && v !== leg.depart_at) fields.depart_at = v;
+      }
+      if (leg.arrive_at && d.arrive) {
+        const v = composeLegTime(d.arrive, timeOfDay(leg.arrive_at));
+        if (v && v !== leg.arrive_at) fields.arrive_at = v;
+      }
+      if (Object.keys(fields).length) this.patch(leg._key, fields);
+    }
   }
 
   // ---- unsynced work ---------------------------------------------------------------

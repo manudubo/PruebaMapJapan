@@ -5,6 +5,7 @@ import {
   formatMoney,
   formatPermille,
   formatRate,
+  listCurrencies,
   minorToDecimalString,
   parseAmount,
   parseRate,
@@ -269,5 +270,23 @@ describe('summarize (totals, per category, planned versus actual)', () => {
   it('a base without decimals works (JPY total from USD lines)', () => {
     const s = summarize('JPY', [ex(1, { currency: 'USD', amount_minor: 1250 })], [{ currency: 'USD', rate_e8: 15_000_000_000, as_of: '2026-03-01' }]);
     expect(s.actual).toBe(1875n);
+  });
+});
+
+describe('listCurrencies', () => {
+  it('names currencies in English by default, whatever the page locale is', () => {
+    const list = listCurrencies();
+    expect(list.find((c) => c.code === 'USD')!.name).toBe('US Dollar');
+    expect(list.find((c) => c.code === 'JPY')!.name).toBe('Japanese Yen');
+    // a Spanish locale is only used when asked for, so a caller that wants English labels passes nothing or 'en'
+    expect(listCurrencies('es').find((c) => c.code === 'USD')!.name).not.toBe('US Dollar');
+  });
+
+  it('is sorted by name, leaves out codes the app does not offer, and has one entry per code', () => {
+    const list = listCurrencies('en');
+    const names = list.map((c) => c.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
+    expect(list.some((c) => c.code === 'XDR')).toBe(false);
+    expect(new Set(list.map((c) => c.code)).size).toBe(list.length);
   });
 });
