@@ -64,6 +64,8 @@ import { renderTodayCard } from '@/modules/todayCard';
 import { mountTripWeather } from '@/modules/tripWeather';
 import { mountCityFeed } from '@/modules/cityFeed';
 import { buildTripIcs, countIcsEvents, icsFileName } from '@/modules/icsExport';
+import { mountCalendarPanel } from '@/modules/calendarPanel';
+import { calendarFeedUrl, realCalendarApi } from '@/api/calendarApi';
 import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
@@ -1063,15 +1065,25 @@ function downloadIcs(t: ApiTrip): void {
   setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
 }
 
+/**
+ * EXPORT-02: the "Add to calendar" panel. The owner subscribes a calendar app to a private link; everyone else
+ * who can read the trip (a collaborator, a visitor of a public link) can only download the file.
+ */
 function wireExportControl(t: ApiTrip): void {
-  const btn = byId<HTMLButtonElement>('export-ics-btn');
-  if (!btn) return;
-  // Nothing dated to export: leave the button out rather than download an empty calendar.
-  if (countIcsEvents(t) === 0) return;
-  btn.removeAttribute('hidden');
-  btn.addEventListener('click', () => {
-    downloadIcs(t);
-    announceToScreenReader('Calendar file downloaded');
+  const host = byId<HTMLElement>('calendar-panel');
+  if (!host) return;
+  const isOwner = mode !== 'public' && accessOf(t).can('calendar');
+  mountCalendarPanel({
+    host,
+    tripId: t.id,
+    isOwner,
+    // Nothing dated to export: no file to offer (and a subscription would stay empty).
+    hasEvents: countIcsEvents(t) > 0,
+    api: realCalendarApi,
+    feedUrl: calendarFeedUrl,
+    download: () => { downloadIcs(t); },
+    announce: announceToScreenReader,
+    copy: (text) => navigator.clipboard.writeText(text),
   });
 }
 
