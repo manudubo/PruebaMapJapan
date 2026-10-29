@@ -104,9 +104,13 @@ export function tNodes(key: MessageKey, parts: Readonly<Record<string, string | 
  * Keys that are not in the catalog are left alone.
  */
 export function applyI18n(root: ParentNode = document): void {
+  // On a page that is not translated as a whole, <html lang> stays "en": the filled elements say their own language.
+  const own = typeof document !== 'undefined' && document.documentElement.lang !== locale() ? locale() : null;
   root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.dataset['i18n'] ?? '';
-    if (isMessageKey(key)) el.textContent = t(key);
+    if (!isMessageKey(key)) return;
+    el.textContent = t(key);
+    if (own) el.lang = own;
   });
   root.querySelectorAll<HTMLElement>('[data-i18n-attr]').forEach((el) => {
     for (const pair of (el.dataset['i18nAttr'] ?? '').split(';')) {
@@ -116,8 +120,12 @@ export function applyI18n(root: ParentNode = document): void {
   });
 }
 
-/** Page start-up: `<html lang>` and the static text. */
-export function initI18n(): void {
-  syncHtmlLang();
+/**
+ * Page start-up: the static text and, for a page that is translated as a whole, `<html lang>`. A page that is only
+ * partly translated passes `{ htmlLang: false }` (its shared chrome, such as the skip link and the footer, still
+ * follows the language and carries its own `lang`).
+ */
+export function initI18n(options: { htmlLang?: boolean } = {}): void {
+  if (options.htmlLang !== false) syncHtmlLang();
   applyI18n(document);
 }

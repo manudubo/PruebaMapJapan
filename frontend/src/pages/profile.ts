@@ -1,3 +1,4 @@
+import { initI18n } from '@/i18n';
 import '@/styles/main.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
@@ -354,6 +355,7 @@ function showLastGuard(overlay: HTMLElement, confirmBtn: HTMLElement): void {
 // ---------------------------------------------------------------------------
 
 function init(): void {
+  initI18n({ htmlLang: false }); // shared chrome only: the rest of this page is not translated yet
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();

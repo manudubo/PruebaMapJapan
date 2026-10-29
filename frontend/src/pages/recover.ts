@@ -1,3 +1,4 @@
+import { initI18n } from '@/i18n';
 import '@/styles/main.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
@@ -8,6 +9,7 @@ import { installGlobalErrorHandler } from '@/modules/toast';
 import { mountRecover, takeEmailPrefill } from '@/pages/recoverView';
 
 function init(): void {
+  initI18n({ htmlLang: false }); // shared chrome only: the rest of this page is not translated yet
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();

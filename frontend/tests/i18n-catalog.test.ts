@@ -26,7 +26,9 @@ const ES = CATALOGS.es;
 const KEYS = Object.keys(EN);
 
 /** Spanish may equal English only for a brand, a symbol or a loanword, and only if listed here with the reason. */
-const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([]);
+const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
+  'search.type.hotel', // "hotel" is the same word in both languages
+]);
 
 const holes = (s: string): string[] => (s.match(/\{\w+\}/g) ?? []).sort();
 const forms = (v: string | { one: string; other: string }): string[] => (typeof v === 'string' ? [v] : [v.one, v.other]);

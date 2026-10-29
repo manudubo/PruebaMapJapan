@@ -7,6 +7,7 @@
  * Everything here is pure (no DOM, no network) so the rules are unit-testable.
  */
 
+import { t } from '@/i18n';
 import type { AuthStatus } from '@/auth/keycloak';
 
 export type SearchScope = 'demo' | 'user';
@@ -96,13 +97,13 @@ export interface ScopeLabels {
 export function scopeLabels(scope: SearchScope): ScopeLabels {
   return scope === 'user'
     ? {
-        placeholder: 'Search your trips',
-        chip: 'Your trips',
-        ariaLabel: 'Search your trips: cities, days, activities',
+        placeholder: t('search.user.placeholder'),
+        chip: t('search.user.chip'),
+        ariaLabel: t('search.user.label'),
       }
     : {
-        placeholder: 'Search the demo',
-        chip: 'Demo trip',
-        ariaLabel: 'Search the demo itinerary: places, days, activities',
+        placeholder: t('search.demo.placeholder'),
+        chip: t('search.demo.chip'),
+        ariaLabel: t('search.demo.label'),
       };
 }

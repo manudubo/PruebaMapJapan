@@ -14,6 +14,7 @@
  * attribution), modules/overviewMap.ts and modules/declutter.ts, like the demo pages.
  */
 
+import { initI18n } from '@/i18n';
 import '@/styles/main.css';
 import '@/styles/trip-view.css';
 import '@/components/Navbar';
@@ -1026,6 +1027,7 @@ function wireOwnerControls(t: ApiTrip): void {
 // ---------------------------------------------------------------------------
 
 function init(): void {
+  initI18n({ htmlLang: false }); // shared chrome only: the rest of this page is not translated yet
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();
