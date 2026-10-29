@@ -5,6 +5,10 @@
  *
  * Money is parsed and converted by modules/money.ts and modules/budgetSummary.ts (integers only). The locale is
  * injected so tests are not tied to the machine's language.
+ *
+ * Currency is asked once. The main currency saves as soon as it is chosen. An expense is in the main currency
+ * (shown as a suffix of the amount) unless "Different currency?" is opened, which asks for that currency and
+ * the rate of the day right there; the "Exchange rates" section only lists the rates already entered.
  */
 
 import '@/styles/budget.css';
@@ -21,7 +25,6 @@ import {
 } from '@/modules/money';
 import {
   CATEGORIES,
-  currenciesNeedingRate,
   standing,
   summarize,
   type BudgetExpense,
@@ -81,13 +84,16 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const locale = deps.locale ?? defaultLocale();
   const today = deps.today ?? localToday;
   const tripId = ctx.store.trip.id;
-  const currencies = listCurrencies(locale);
+  // Currency names are always English (the UI is); only numbers follow the injected locale.
+  const currencies = listCurrencies('en');
 
   let destroyed = false;
   let base: string | null = null;
   let rates: BudgetRate[] = [];
   let expenses: BudgetExpense[] = [];
   let editingId: number | null = null;
+  let foreign = false;
+  let savingBase = false;
 
   const status = h('p', { class: 'form-hint', id: 'budget-status', attrs: { role: 'status' } });
   const loadError = h('div', { class: 'te-banner te-banner--error', id: 'budget-load-error', hidden: true, attrs: { role: 'alert' } });
@@ -104,26 +110,27 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
 
   // ---- main currency -------------------------------------------------------------------------------
   const baseSelect = h('select', { id: 'budget-base', name: 'base_currency' });
-  const fBase = field('Main currency', baseSelect, { hint: 'All totals are shown in this currency.' });
+  const fBase = field('Main currency', baseSelect, { hint: 'All totals are shown in this currency. It saves as soon as you choose it.' });
   const baseNote = h('p', { class: 'form-hint', id: 'budget-base-note' });
-  const baseSave = h('button', { type: 'button', class: 'btn btn-primary', id: 'budget-base-save', text: 'Save main currency' });
 
-  baseSave.addEventListener('click', async () => {
+  baseSelect.addEventListener('change', async () => {
     const code = baseSelect.value;
-    if (!code) { fBase.setError('Choose a currency.'); return; }
+    if (!code || code === base || savingBase) return;
     fBase.setError(null);
-    baseSave.disabled = true;
+    savingBase = true;
     try {
       const next: BudgetState = await api.setBaseCurrency(tripId, code);
       if (destroyed) return;
       base = next.base_currency;
       rates = next.rates;
-      say(`Main currency set to ${code}.`);
+      setForeign(false);
+      say(`Main currency set to ${code}`);
       renderAll();
     } catch (err) {
       fBase.setError(serverMessage(err));
+      baseSelect.value = base ?? '';
     } finally {
-      baseSave.disabled = false;
+      savingBase = false;
     }
   });
 
@@ -141,8 +148,22 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const fCat = field('Category', catSel);
   const fDesc = field('Description', descIn);
   const fAmount = field('Amount', amountIn);
+  // The amount carries its currency as a suffix; the currency is only asked for when it is not the main one.
+  const suffix = h('span', { class: 'bd-suffix', id: 'expense-suffix', attrs: { 'aria-hidden': 'true' } });
+  const amountWrap = h('div', { class: 'bd-amount' });
+  fAmount.el.insertBefore(amountWrap, amountIn);
+  amountWrap.append(amountIn, suffix);
+  const amountLabel = fAmount.el.querySelector('label')!;
+  const rateIn = h('input', { type: 'text', id: 'expense-rate', name: 'rate', inputMode: 'decimal', autocomplete: 'off', placeholder: '0.0066' });
   const fCur = field('Currency', curSel);
+  const fRate = field('Exchange rate', rateIn);
+  const rateHint = h('p', { class: 'form-hint', id: 'expense-rate-hint' });
+  fRate.el.insertBefore(rateHint, fRate.el.querySelector('.field-error'));
+  rateIn.setAttribute('aria-describedby', `${rateHint.id} ${rateIn.id}-error`);
+  const foreignBtn = h('button', { type: 'button', class: 'btn-link bd-foreign-toggle', id: 'expense-foreign-toggle', text: 'Different currency?', attrs: { 'aria-expanded': 'false', 'aria-controls': 'expense-foreign' } });
+  const foreignEl = h('div', { class: 'bd-foreign', id: 'expense-foreign', hidden: true }, h('div', { class: 'form-row' }, fCur.el, fRate.el));
   const fDate = field('Date (optional)', dateIn);
+  const allFields = () => [fDesc, fAmount, fCur, fRate, fKind, fCat, fDate];
   const formError = h('p', { class: 'field-error', id: 'expense-form-error', hidden: true, attrs: { role: 'alert' } });
   const submitBtn = h('button', { type: 'submit', class: 'btn btn-primary', id: 'expense-save', text: 'Add expense' });
   const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary', id: 'expense-cancel', text: 'Cancel', hidden: true });
@@ -151,38 +172,88 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const form = h('form', { class: 'te-form bd-form', id: 'expense-form', noValidate: true },
     h('div', { class: 'form-row' }, fKind.el, fCat.el),
     fDesc.el,
-    h('div', { class: 'form-row' }, fAmount.el, fCur.el),
+    fAmount.el,
+    foreignBtn,
+    foreignEl,
     fDate.el,
     formError,
     h('div', { class: 'te-actions' }, submitBtn, cancelBtn),
   );
+
+  /** Open or close the "Different currency?" part; closing goes back to the main currency. */
+  function setForeign(on: boolean, code = ''): void {
+    foreign = on;
+    foreignEl.hidden = !on;
+    foreignBtn.setAttribute('aria-expanded', String(on));
+    if (on) {
+      if (code) curSel.value = code;
+      prefillRate();
+    } else {
+      curSel.value = '';
+      rateIn.value = '';
+    }
+    syncCurrency();
+  }
+
+  /** A rate already entered for the chosen currency is offered again, not asked a second time. */
+  function prefillRate(): void {
+    const stored = rates.find((r) => r.currency === curSel.value);
+    rateIn.value = stored ? formatRate(stored.rate_e8, locale) : '';
+  }
+
+  /** The suffix, the labels and the rate hint follow the currency the expense is in. */
+  function syncCurrency(): void {
+    const code = foreign && curSel.value ? curSel.value : base ?? '';
+    suffix.textContent = code;
+    amountLabel.textContent = code ? `Amount (${code})` : 'Amount';
+    foreignBtn.textContent = foreign && base ? `Use ${base} instead` : 'Different currency?';
+    const other = curSel.value;
+    rateHint.textContent = base && other ? `How many ${base} for 1 ${other}. You enter it yourself; the app never looks up a rate.` : '';
+  }
+
+  foreignBtn.addEventListener('click', () => {
+    setForeign(!foreign);
+    if (foreign) curSel.focus();
+    else amountIn.focus();
+  });
+  curSel.addEventListener('change', () => { prefillRate(); syncCurrency(); });
 
   function resetForm(): void {
     editingId = null;
     descIn.value = '';
     amountIn.value = '';
     dateIn.value = '';
-    for (const f of [fDesc, fAmount, fCur, fKind, fCat, fDate]) f.setError(null);
+    setForeign(false);
+    for (const f of allFields()) f.setError(null);
     formError.hidden = true;
     submitBtn.textContent = 'Add expense';
     cancelBtn.hidden = true;
     formTitle.textContent = 'Add an expense';
-    if (base) curSel.value = base;
   }
 
   cancelBtn.addEventListener('click', () => { resetForm(); descIn.focus(); });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    for (const f of [fDesc, fAmount, fCur, fKind, fCat, fDate]) f.setError(null);
+    if (!base) return;
+    for (const f of allFields()) f.setError(null);
     formError.hidden = true;
     const description = descIn.value.trim();
-    const currency = curSel.value;
-    let ok = true;
-    if (!description) { fDesc.setError('Enter a description.'); ok = false; }
-    const parsed = parseAmount(amountIn.value, currency, locale);
-    if (!parsed.ok) { fAmount.setError(PARSE_MESSAGE[parsed.reason]); ok = false; }
-    if (!ok || !parsed.ok) { (fDesc.control.getAttribute('aria-invalid') ? descIn : amountIn).focus(); return; }
+    const currency = foreign ? curSel.value : base;
+    const invalid: HTMLElement[] = [];
+    if (!description) { fDesc.setError('Enter a description.'); invalid.push(descIn); }
+    const parsed = parseAmount(amountIn.value, currency || base, locale);
+    if (!parsed.ok) { fAmount.setError(PARSE_MESSAGE[parsed.reason]); invalid.push(amountIn); }
+    let rateE8: number | null = null;
+    if (foreign) {
+      if (!currency) { fCur.setError('Choose the currency of this expense.'); invalid.push(curSel); }
+      else {
+        const r = parseRate(rateIn.value, locale);
+        if (r.ok) rateE8 = r.value;
+        else { fRate.setError(r.reason === 'empty' ? `Enter the exchange rate: how many ${base} for 1 ${currency}.` : PARSE_MESSAGE[r.reason]); invalid.push(rateIn); }
+      }
+    }
+    if (invalid.length > 0 || !parsed.ok) { invalid[0]?.focus(); return; }
 
     const payload = {
       kind: kindSel.value as Kind,
@@ -194,6 +265,13 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     };
     submitBtn.disabled = true;
     try {
+      // The rate typed here is the rate of that currency for the whole trip: saved first, only when it changed.
+      const stored = rates.find((r) => r.currency === currency);
+      if (foreign && rateE8 !== null && stored?.rate_e8 !== rateE8) {
+        const saved = await api.setRate(tripId, currency, rateE8, today());
+        if (destroyed) return;
+        rates = [...rates.filter((r) => r.currency !== currency), saved];
+      }
       if (editingId === null) {
         const created = await api.createExpense(tripId, payload);
         if (destroyed) return;
@@ -237,17 +315,16 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     );
     summaryEl.dataset['standing'] = standing(s.difference);
     for (const g of s.uncounted) {
-      summaryEl.append(h('p', { class: 'form-hint bd-uncounted', text: `${g.count} expense${g.count === 1 ? '' : 's'} in ${g.currency} ${g.count === 1 ? 'is' : 'are'} not counted until you enter an exchange rate for ${g.currency} below.` }));
+      summaryEl.append(h('p', { class: 'form-hint bd-uncounted', text: `${g.count} expense${g.count === 1 ? '' : 's'} in ${g.currency} ${g.count === 1 ? 'is' : 'are'} not counted until you enter an exchange rate for ${g.currency}: edit ${g.count === 1 ? 'it' : 'one of them'} and open "Different currency?".` }));
     }
   }
 
   function renderRates(): void {
     ratesEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-rates-title', text: 'Exchange rates' }));
     if (!base) return;
-    const needing = currenciesNeedingRate(base, expenses, rates);
-    const codes = [...new Set([...rates.map((r) => r.currency), ...needing])].sort();
+    const codes = rates.map((r) => r.currency).sort();
     if (codes.length === 0) {
-      ratesEl.append(h('p', { class: 'form-hint', text: `No rates needed. Expenses in ${base} are never converted. When you add an expense in another currency, enter the rate you got here.` }));
+      ratesEl.append(h('p', { class: 'form-hint', id: 'budget-rates-empty', text: `No exchange rates yet. When you add an expense in another currency than ${base}, you enter its rate there and it is listed here to change.` }));
       return;
     }
     ratesEl.append(h('p', { class: 'form-hint', text: `How many ${base} you got for 1 unit of the other currency. You enter it yourself; the app never looks up a rate.` }));
@@ -266,7 +343,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     const remove = stored
       ? h('button', { type: 'button', class: 'btn btn-secondary', id: `rate-remove-${code}`, text: 'Remove rate', attrs: { 'aria-label': `Remove ${code} rate` } })
       : null;
-    const state = h('p', { class: 'form-hint', text: stored ? `Saved: 1 ${code} = ${formatRate(stored.rate_e8, locale)} ${base}, dated ${stored.as_of}.` : 'No rate yet. Expenses in this currency are not counted.' });
+    const state = h('p', { class: 'form-hint', text: stored ? `Saved: 1 ${code} = ${formatRate(stored.rate_e8, locale)} ${base}, dated ${stored.as_of}.` : '' });
 
     save.addEventListener('click', async () => {
       fRate.setError(null); fWhen.setError(null);
@@ -352,7 +429,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     kindSel.value = x.kind;
     catSel.value = x.category;
     descIn.value = x.description;
-    curSel.value = x.currency;
+    setForeign(base !== null && x.currency !== base, x.currency);
     amountIn.value = formatAmountInput(x.amount_minor, x.currency, locale);
     dateIn.value = x.paid_on ?? '';
     submitBtn.textContent = 'Save changes';
@@ -377,14 +454,16 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     const hasBase = base !== null;
     // Main currency block.
     currencyOptions(baseSelect, base ?? suggestedBase(), !hasBase);
-    baseSave.textContent = hasBase ? 'Change main currency' : 'Save main currency';
     baseNote.textContent = hasBase && rates.length > 0
       ? 'Changing the main currency removes your saved exchange rates, because they are relative to it.'
       : hasBase ? '' : 'Choose it first. It is the currency of your totals, usually the one you pay your bills in.';
-    // Expense form follows the main currency.
+    // The other-currency choice never lists the main currency (that is the default, without a question).
     const keep = curSel.value;
-    currencyOptions(curSel, keep && currencies.some((c) => c.code === keep) ? keep : base ?? 'USD');
-    if (editingId === null && base && !keep) curSel.value = base;
+    curSel.replaceChildren(h('option', { value: '', text: 'Choose a currency' }));
+    for (const c of currencies) if (c.code !== base) curSel.append(h('option', { value: c.code, text: `${c.code} - ${c.name}` }));
+    curSel.value = keep && keep !== base && currencies.some((c) => c.code === keep) ? keep : '';
+    if (foreign && !curSel.value) setForeign(false);
+    syncCurrency();
     for (const el of [formTitle, form, summaryEl, ratesEl, listEl, chartEl]) el.hidden = !hasBase;
     renderSummary();
     renderRates();
@@ -409,7 +488,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   content.append(
     h('section', { class: 'bd-section', id: 'budget-currency', attrs: { 'aria-labelledby': 'budget-currency-title' } },
       h('h3', { class: 'te-h3', id: 'budget-currency-title', text: 'Currency' }),
-      fBase.el, baseNote, h('div', { class: 'te-actions' }, baseSave)),
+      fBase.el, baseNote),
     summaryEl,
     chartEl,
     ratesEl,
@@ -431,7 +510,6 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       status.textContent = '';
       content.hidden = false;
       renderAll();
-      if (base && curSel.value !== base) curSel.value = base;
     } catch (err) {
       if (destroyed) return;
       status.textContent = '';

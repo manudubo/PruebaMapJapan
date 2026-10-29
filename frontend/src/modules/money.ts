@@ -134,8 +134,12 @@ export function formatAmountInput(minor: Money, currency: string, locale: string
 /** Codes the app does not offer: not spendable (SDR, ADB unit), or retired and replaced. Backend list: validation/budget.ts. */
 const NOT_OFFERED = new Set(['XDR', 'XSU', 'CUC', 'HRK', 'SLL', 'ZWL']);
 
-/** Currencies to pick from, by display name in the locale. */
-export function listCurrencies(locale: string): { code: string; name: string }[] {
+/**
+ * Currencies to pick from, by display name. `locale` is the language of the names: the app's UI is English, so
+ * callers pass 'en' to keep every option label in one language ("USD - US Dollar", never a Spanish name inside
+ * an English page).
+ */
+export function listCurrencies(locale = 'en'): { code: string; name: string }[] {
   const names = new Intl.DisplayNames([locale], { type: 'currency' });
   const codes = (Intl as unknown as { supportedValuesOf(key: string): string[] }).supportedValuesOf('currency');
   return codes
