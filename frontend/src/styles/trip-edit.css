@@ -476,7 +476,10 @@ button.te-num-btn:disabled { cursor: default; }
 .te-transit { border: 1px solid var(--jp-border); border-left-width: 4px; background: var(--jp-surface); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .te-transit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .te-transit-title { font-size: 14px; overflow-wrap: anywhere; }
-.te-transit-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 8px; }
+/* 390px: transport and number share a row (the select keeps room for "Transport"), the two times share the next, the overnight box takes a full row. */
+.te-transit-main { display: grid; grid-template-columns: minmax(8.5rem, 0.9fr) minmax(0, 1.1fr); gap: 0 8px; }
+.te-transit-main > .te-check { grid-column: 1 / -1; }
+.te-transit-date { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
 .te-transit-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 8px; padding-top: 6px; }
 .te-transit .te-field { margin-bottom: 6px; }
 .te-transit .input { box-sizing: border-box; width: 100%; min-width: 0; }
@@ -484,7 +487,7 @@ button.te-num-btn:disabled { cursor: default; }
 .te-transit-warn { margin: 0; }
 .te-transit-add { align-self: flex-start; gap: 6px; }
 @media (min-width: 640px) {
-  .te-transit-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) repeat(2, minmax(0, 1.6fr)); }
+  .te-transit-main { grid-template-columns: minmax(8.5rem, 1fr) minmax(0, 1.4fr) repeat(2, minmax(0, 1.2fr)); }
   .te-transit-extra { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

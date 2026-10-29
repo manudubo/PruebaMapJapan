@@ -8,16 +8,21 @@
 
 import type { EDest, ETransit } from '../model';
 import type { TransitEditor } from '../transitEditor';
-import { describeTransitName, TRANSIT_LIMITS, TRANSIT_MODES, type TransitErrors, type TransitField } from '@/modules/transits';
+import { describeTransitName, legDateLabel, timeOfDay, TRANSIT_LIMITS, TRANSIT_MODES, type TransitErrors, type TransitField } from '@/modules/transits';
 import { cleanText } from '../model';
-import { h, icon, announce } from '../ui/h';
-import { field, type Field } from '../ui/fields';
+import { h, icon, announce, uid } from '../ui/h';
+import { checkbox, field, type Field } from '../ui/fields';
 import { byKey, reconcile } from '../ui/reconcile';
 
 interface Row {
   fields: Record<TransitField, Field<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>;
   title: HTMLElement;
-  warn: HTMLElement;
+  /** Read-only derived days ('Fri 30 Jan, 10:30') under the time inputs. */
+  departDate: HTMLElement;
+  arriveDate: HTMLElement;
+  nextDay: HTMLInputElement;
+  /** Shown while a stop has no date, so there is no day to attach a time to. */
+  note: HTMLElement;
   remove: HTMLButtonElement;
 }
 
@@ -29,31 +34,40 @@ export interface TransitZone {
 
 const FIELD_ORDER: TransitField[] = ['mode', 'number', 'depart_at', 'arrive_at', 'carrier', 'from_place', 'to_place', 'reference_code', 'notes'];
 
-/** `showReference` is false for collaborators: the booking reference is the owner's private data (COLLAB-01). */
-export function createTransitZone(editor: TransitEditor, showReference = true): TransitZone {
+/**
+ * `showReference` is false for collaborators: the booking reference is the owner's private data
+ * (COLLAB-01). `canEdit` false (viewer role) never re-derives and saves the legs' days.
+ */
+export function createTransitZone(editor: TransitEditor, showReference = true, canEdit = true): TransitZone {
   const list = h('ul', { class: 'te-transit-list' });
   const addBtn = h('button', { type: 'button', class: 'btn btn-secondary te-transit-add' }, icon('plus', 16), h('span', { class: 'te-transit-add-text' }));
   const el = h('div', { class: 'te-transit-zone' }, list, addBtn);
   const rows = new WeakMap<HTMLElement, Row>();
   let current: { self: EDest; next: EDest | null } | null = null;
 
-  function show(row: Row, errors: TransitErrors, warnings: TransitErrors): void {
+  function show(row: Row, errors: TransitErrors): void {
     for (const name of FIELD_ORDER) row.fields[name].setError(errors[name] ?? null);
-    const message = warnings.depart_at ?? warnings.arrive_at ?? '';
-    row.warn.textContent = message ? `Check the dates: ${message.charAt(0).toLowerCase()}${message.slice(1)}` : '';
-    row.warn.hidden = !message;
+  }
+
+  /** "Fri 30 Jan, 10:30" / "Fri 30 Jan, no time" / "No date yet" for one end of a leg. */
+  function dateText(day: string | null, stored: string): string {
+    if (!day) return 'No date yet';
+    return `${legDateLabel(day)}, ${timeOfDay(stored) || 'no time'}`;
   }
 
   function build(leg: ETransit): HTMLElement {
     const key = leg._key;
     const onInput = (name: TransitField) => (e: Event): void => {
       const target = e.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-      const value = name === 'mode' || name === 'depart_at' || name === 'arrive_at' ? target.value : cleanText(target.value);
-      const result = editor.patch(key, { [name]: value });
+      const result = name === 'depart_at' ? editor.setTimes(key, { depart: target.value })
+        : name === 'arrive_at' ? editor.setTimes(key, { arrive: target.value })
+        : editor.patch(key, { [name]: name === 'mode' ? target.value : cleanText(target.value) });
       const r = rows.get(li);
-      if (result && r) {
-        show(r, result.errors, result.warnings);
+      const leg = editor.find(key);
+      if (result && r && leg) {
+        show(r, result.errors);
         syncTitle(r, key);
+        syncDates(r, leg);
       }
     };
     const text = (name: TransitField, label: string, max: number, extra: Record<string, unknown> = {}) => {
@@ -64,18 +78,29 @@ export function createTransitZone(editor: TransitEditor, showReference = true): 
 
     const mode = h('select', { class: 'input', name: 'transit-mode' }, ...TRANSIT_MODES.map((m) => h('option', { value: m.value, text: m.label })));
     mode.addEventListener('change', onInput('mode'));
-    const depart = h('input', { type: 'datetime-local', class: 'input', name: 'transit-depart' });
+    // Only the time of day is typed: the day comes from the stops (shown read-only under the input).
+    const depart = h('input', { type: 'time', class: 'input', name: 'transit-depart' });
     depart.addEventListener('input', onInput('depart_at'));
-    const arrive = h('input', { type: 'datetime-local', class: 'input', name: 'transit-arrive' });
+    const arrive = h('input', { type: 'time', class: 'input', name: 'transit-arrive' });
     arrive.addEventListener('input', onInput('arrive_at'));
+    const departDate = h('p', { class: 'form-hint te-transit-date' });
+    const arriveDate = h('p', { class: 'form-hint te-transit-date' });
+    const next = checkbox(uid('tnext'), 'Arrives the next day');
+    next.input.name = 'transit-next-day';
+    next.input.addEventListener('change', () => {
+      const result = editor.setTimes(key, { nextDay: next.input.checked });
+      const r = rows.get(li);
+      const leg = editor.find(key);
+      if (result && r && leg) { show(r, result.errors); syncDates(r, leg); }
+    });
     const notes = h('textarea', { class: 'input', rows: 2, maxLength: TRANSIT_LIMITS.notes, name: 'transit-notes' });
     notes.addEventListener('input', onInput('notes'));
 
     const fields = {
       mode: field('Transport', mode),
       number: text('number', 'Number', TRANSIT_LIMITS.number, { placeholder: 'e.g. Hikari 503 or JL 082', autocomplete: 'off' }),
-      depart_at: field('Departs', depart),
-      arrive_at: field('Arrives', arrive),
+      depart_at: field('Departs (time, optional)', depart),
+      arrive_at: field('Arrives (time, optional)', arrive),
       carrier: text('carrier', 'Carrier', TRANSIT_LIMITS.carrier, { placeholder: 'e.g. JR Central', autocomplete: 'off' }),
       from_place: text('from_place', 'From (station or airport)', TRANSIT_LIMITS.place, { autocomplete: 'off' }),
       to_place: text('to_place', 'To (station or airport)', TRANSIT_LIMITS.place, { autocomplete: 'off' }),
@@ -91,17 +116,19 @@ export function createTransitZone(editor: TransitEditor, showReference = true): 
       editor.remove(key);
       announce(`Removed ${leg ? describeTransitName(leg) : 'transport'}. Undo is available.`);
     });
-    const warn = h('p', { class: 'form-hint te-transit-warn', hidden: true, attrs: { role: 'status' } });
+    const note = h('p', { class: 'form-hint te-transit-warn', hidden: true, text: 'Set the dates of both stops to add times.' });
+    fields.depart_at.el.append(departDate);
+    fields.arrive_at.el.append(arriveDate);
     const li = h('li', { class: 'te-transit' },
       h('div', { class: 'te-transit-head' }, title, remove),
-      h('div', { class: 'te-transit-main' }, fields.mode.el, fields.number.el, fields.depart_at.el, fields.arrive_at.el),
-      warn,
+      h('div', { class: 'te-transit-main' }, fields.mode.el, fields.number.el, fields.depart_at.el, fields.arrive_at.el, next.el),
+      note,
       h('details', { class: 'te-transit-more' },
         h('summary', { text: 'More details' }),
         h('div', { class: 'te-transit-extra' }, fields.carrier.el, fields.from_place.el, fields.to_place.el, showReference ? fields.reference_code.el : null, fields.notes.el),
       ),
     );
-    rows.set(li, { fields, title, warn, remove });
+    rows.set(li, { fields, title, departDate, arriveDate, nextDay: next.input, note, remove });
     return li;
   }
 
@@ -114,6 +141,18 @@ export function createTransitZone(editor: TransitEditor, showReference = true): 
     row.remove.setAttribute('aria-label', `Remove ${describeTransitName(leg)} from ${from} to ${to}`);
   }
 
+  /** The read-only days, the overnight box and the time inputs' availability, from the stops. */
+  function syncDates(row: Row, leg: ETransit): void {
+    const d = editor.derivedDates(leg);
+    row.departDate.textContent = dateText(d.depart, leg.depart_at);
+    row.arriveDate.textContent = dateText(d.arrive, leg.arrive_at);
+    row.nextDay.checked = editor.isOvernight(leg);
+    row.fields.depart_at.control.disabled = !d.depart;
+    row.fields.arrive_at.control.disabled = !d.arrive;
+    row.nextDay.disabled = !d.arrive;
+    row.note.hidden = !!d.depart && !!d.arrive;
+  }
+
   /** Put the model's values into the controls, except the one being typed in. */
   function sync(li: HTMLElement, leg: ETransit): void {
     const row = rows.get(li);
@@ -121,11 +160,12 @@ export function createTransitZone(editor: TransitEditor, showReference = true): 
     const active = document.activeElement;
     for (const name of FIELD_ORDER) {
       const control = row.fields[name].control;
-      if (control !== active && control.value !== leg[name]) control.value = leg[name];
+      const value = name === 'depart_at' || name === 'arrive_at' ? timeOfDay(leg[name]) : leg[name];
+      if (control !== active && control.value !== value) control.value = value;
     }
     syncTitle(row, leg._key);
-    const { errors, warnings } = editor.check(leg);
-    show(row, errors, warnings);
+    syncDates(row, leg);
+    show(row, editor.check(leg).errors);
   }
 
   addBtn.addEventListener('click', () => {
@@ -140,6 +180,7 @@ export function createTransitZone(editor: TransitEditor, showReference = true): 
     el,
     update(self, next) {
       current = { self, next };
+      if (canEdit) editor.syncDates();
       const legs = editor.from(self._key);
       list.setAttribute('aria-label', `Transport leaving ${self.city_name}`);
       reconcile(list, legs, (t) => t._key, build, sync);
