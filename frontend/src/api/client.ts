@@ -14,6 +14,7 @@ import { resolveConfigUrl } from '@/config/configUrl';
 import type { TripDraft } from '@/modules/ai/draft';
 
 export { EMAIL_NOT_VERIFIED_EVENT };
+import type { CollaboratorRole, TripRole } from '@/modules/collaboration';
 import type {
   ApiTrip,
   ApiDestination,
@@ -488,6 +489,72 @@ export async function moveActivityToDay(
 /** Fetch a public trip without authentication. */
 export async function getPublicTrip(slug: string): Promise<ApiTrip> {
   return request<ApiTrip>(`/public/trips/${slug}`, { auth: false });
+}
+
+// ---------------------------------------------------------------------------
+// Collaborators (COLLAB-01)
+// ---------------------------------------------------------------------------
+
+/** A trip someone else owns that the caller collaborates on. `role` is the caller's. */
+export type ApiSharedTrip = ApiTrip & { role: CollaboratorRole; owner_name: string };
+
+export interface ApiInvitation {
+  id: number;
+  trip_id: number;
+  trip_name: string;
+  role: CollaboratorRole;
+  /** Display name of the person who owns the trip and invited you. */
+  invited_by_name: string;
+  created_at: string;
+}
+
+/** The owner's view of one collaborator (e-mail included) or, for a member, name and role only. */
+export interface ApiCollaborator {
+  id?: number;
+  name: string;
+  email?: string;
+  role: CollaboratorRole;
+  status?: 'pending' | 'accepted';
+}
+
+export interface ApiCollaboratorList {
+  role: TripRole;
+  owner_name: string | undefined;
+  collaborators: ApiCollaborator[];
+}
+
+/** Trips shared with the caller (accepted invitations). Distinct from getMyTrips(). */
+export async function getSharedTrips(): Promise<ApiSharedTrip[]> {
+  return request<ApiSharedTrip[]>('/trips/shared', { auth: true });
+}
+
+export async function getInvitations(): Promise<ApiInvitation[]> {
+  return request<ApiInvitation[]>('/trips/invitations', { auth: true });
+}
+
+export async function answerInvitation(id: number, answer: 'accept' | 'decline'): Promise<void> {
+  await request<unknown>(`/trips/invitations/${id}/${answer}`, { method: 'POST', auth: true });
+}
+
+export async function getCollaborators(tripId: string): Promise<ApiCollaboratorList> {
+  return request<ApiCollaboratorList>(`/trips/${tripId}/collaborators`, { auth: true });
+}
+
+/** Always resolves the same way for any address: the server never says whether an account exists. */
+export async function inviteCollaborator(tripId: string, email: string, role: CollaboratorRole): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/collaborators`, { method: 'POST', body: { email, role }, auth: true });
+}
+
+export async function updateCollaboratorRole(tripId: string, collaboratorId: number, role: CollaboratorRole): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/collaborators/${collaboratorId}`, { method: 'PATCH', body: { role }, auth: true });
+}
+
+export async function removeCollaborator(tripId: string, collaboratorId: number): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/collaborators/${collaboratorId}`, { method: 'DELETE', auth: true });
+}
+
+export async function leaveTrip(tripId: string): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/membership`, { method: 'DELETE', auth: true });
 }
 
 // ---------------------------------------------------------------------------

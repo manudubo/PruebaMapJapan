@@ -1,3 +1,4 @@
+import { accessOf } from '@/modules/collaboration';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue } from '@/pages/trip-edit/saveQueue';
@@ -26,6 +27,7 @@ function setup(createTrip: ViewCtx['createTrip']) {
     publicPageUrl: (s) => `https://x/trip.html?slug=${s}`,
     copyText: vi.fn(async () => true),
     highlight: vi.fn(),
+    access: accessOf(null),
     confirmDeleteTrip: vi.fn(),
   };
   const view = mountTripView(ctx);

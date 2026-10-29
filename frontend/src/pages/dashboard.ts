@@ -24,6 +24,7 @@ import {
 import { registrationEnabled, takeSignUpOutcome, wireSignUpButton } from '@/auth/registration';
 import { checkPasskeyCampaign, createPrefsStore, runNewUserOnboarding } from '@/modules/passkeyCampaign';
 import { showEmailVerification } from '@/auth/verifyEmail';
+import { loadShared } from './sharedTrips';
 import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
 import { escapeHtml } from '@/modules/utils';
 import { extendSearchIndexWithApiTrip } from '@/modules/search';
@@ -616,6 +617,7 @@ async function loadAuthenticated(): Promise<void> {
   renderUserGreeting(user);
 
   await loadTrips();
+  void loadShared();
 }
 
 function init(): void {

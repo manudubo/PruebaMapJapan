@@ -1,3 +1,4 @@
+import { accessOf } from '@/modules/collaboration';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue } from '@/pages/trip-edit/saveQueue';
@@ -38,7 +39,7 @@ function setup(t: ApiTrip = trip(), isNew = false) {
   const scopes: Array<(() => SearchScope) | undefined> = [];
   const createTrip = vi.fn(async (_fields: TripFieldsInput) => {});
   const ctx: ViewCtx = {
-    store, go: vi.fn(),
+    store, go: vi.fn(), access: accessOf(null),
     createSearch: (scope) => { scopes.push(scope); return new PlaceSearch({ search: async () => [], mode: 'direct' }); },
     pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), isNew, createTrip,
     tripPageUrl: (id) => `https://x/trip.html?tripId=${id}`,

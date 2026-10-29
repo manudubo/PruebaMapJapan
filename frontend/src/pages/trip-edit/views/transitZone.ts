@@ -29,7 +29,8 @@ export interface TransitZone {
 
 const FIELD_ORDER: TransitField[] = ['mode', 'number', 'depart_at', 'arrive_at', 'carrier', 'from_place', 'to_place', 'reference_code', 'notes'];
 
-export function createTransitZone(editor: TransitEditor): TransitZone {
+/** `showReference` is false for collaborators: the booking reference is the owner's private data (COLLAB-01). */
+export function createTransitZone(editor: TransitEditor, showReference = true): TransitZone {
   const list = h('ul', { class: 'te-transit-list' });
   const addBtn = h('button', { type: 'button', class: 'btn btn-secondary te-transit-add' }, icon('plus', 16), h('span', { class: 'te-transit-add-text' }));
   const el = h('div', { class: 'te-transit-zone' }, list, addBtn);
@@ -97,7 +98,7 @@ export function createTransitZone(editor: TransitEditor): TransitZone {
       warn,
       h('details', { class: 'te-transit-more' },
         h('summary', { text: 'More details' }),
-        h('div', { class: 'te-transit-extra' }, fields.carrier.el, fields.from_place.el, fields.to_place.el, fields.reference_code.el, fields.notes.el),
+        h('div', { class: 'te-transit-extra' }, fields.carrier.el, fields.from_place.el, fields.to_place.el, showReference ? fields.reference_code.el : null, fields.notes.el),
       ),
     );
     rows.set(li, { fields, title, warn, remove });

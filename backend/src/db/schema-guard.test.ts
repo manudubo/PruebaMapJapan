@@ -25,6 +25,7 @@ const V0011 = ['column users.email_verified_at', 'column email_otp_codes.purpose
 const V0013 = ['column users.tokens_valid_after'];
 const V0014 = ['column trips.countries'];
 const V0015 = ['table transits'];
+const V0017 = ['table trip_collaborators'];
 
 beforeEach(() => resetSchemaGuardCache());
 afterEach(async () => {
@@ -61,18 +62,18 @@ describe('findMissingSchemaObjects', () => {
       'function otp_issue()',
       ...V0011,
       ...V0013,
-      ...V0014, ...V0015,
+      ...V0014, ...V0015, ...V0017,
     ]);
   });
 
   it('reports otp_issue() and the 0011 objects on a database at 0008', async () => {
     scratch = await scratchDbAt('0008_date_coherence');
-    expect(await findMissingSchemaObjects(scratchDb())).toEqual(['function otp_issue()', ...V0011, ...V0013, ...V0014, ...V0015]);
+    expect(await findMissingSchemaObjects(scratchDb())).toEqual(['function otp_issue()', ...V0011, ...V0013, ...V0014, ...V0015, ...V0017]);
   });
 
   it('reports exactly the 0011 objects (verified e-mail column, OTP purpose column + function) at 0010', async () => {
     scratch = await scratchDbAt('0010_reconcile_push_built_schema');
-    expect(await findMissingSchemaObjects(scratchDb())).toEqual([...V0011, ...V0013, ...V0014, ...V0015]);
+    expect(await findMissingSchemaObjects(scratchDb())).toEqual([...V0011, ...V0013, ...V0014, ...V0015, ...V0017]);
   });
 
   it.each([

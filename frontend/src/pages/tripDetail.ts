@@ -71,6 +71,7 @@ import { transitLegViews } from '@/modules/transits';
 import { renderTransitList } from '@/modules/transitView';
 import type { ApiDestination, ApiHotel, ApiTrip, CityData, Activity, Day, Hotel } from '@/types';
 import DOMPurify from 'dompurify';
+import { accessOf } from '@/modules/collaboration';
 import { setText, setStyle } from '@/modules/dom';
 import { installGlobalErrorHandler } from '@/modules/toast';
 
@@ -1074,15 +1075,30 @@ function wireExportControl(t: ApiTrip): void {
 }
 
 function wireOwnerControls(t: ApiTrip): void {
+  const access = accessOf(t);
   const editLink = byId<HTMLAnchorElement>('trip-edit-link');
   if (editLink) {
     editLink.href = `trip-edit.html?tripId=${encodeURIComponent(t.id)}`;
-    editLink.removeAttribute('hidden');
+    // COLLAB-01: a Viewer has nothing to edit; say so in words next to where the button would be.
+    if (access.readOnly) {
+      editLink.setAttribute('hidden', '');
+      if (!byId('trip-role-note')) {
+        const note = document.createElement('p');
+        note.id = 'trip-role-note';
+        note.className = 'form-hint';
+        note.setAttribute('role', 'note');
+        note.textContent = `View only: you are a Viewer on this trip${t.owner_name ? `, shared by ${t.owner_name}` : ''}.`;
+        editLink.after(note);
+      }
+    } else {
+      editLink.removeAttribute('hidden');
+      if (!access.isOwner) editLink.textContent = 'Edit trip content';
+    }
   }
 
   // Copy-link button only for public trips with a slug
   const copyLinkBtn = byId<HTMLButtonElement>('copy-link-btn');
-  if (copyLinkBtn && t.is_public && t.public_slug) {
+  if (copyLinkBtn && access.can('share') && t.is_public && t.public_slug) {
     copyLinkBtn.removeAttribute('hidden');
     const url = `${window.location.origin}${window.location.pathname}?slug=${encodeURIComponent(t.public_slug)}`;
     copyLinkBtn.addEventListener('click', async () => {

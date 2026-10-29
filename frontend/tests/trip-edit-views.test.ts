@@ -1,3 +1,4 @@
+import { accessOf } from '@/modules/collaboration';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue } from '@/pages/trip-edit/saveQueue';
@@ -29,6 +30,7 @@ function setup() {
     publicPageUrl: (s) => `https://x/trip.html?slug=${s}`,
     copyText: vi.fn(async () => true),
     highlight: vi.fn(),
+    access: accessOf(null),
     confirmDeleteTrip: vi.fn(),
   };
   return { store, ctx, go };
@@ -202,6 +204,42 @@ describe('share view', () => {
     store.trip.public_slug = 'abc';
     view.update({ kind: 'trip' });
     expect((document.getElementById('public-link') as HTMLInputElement).value).toBe('https://x/trip.html?slug=abc');
+  });
+
+  it('Stop sharing appears only while public, makes the trip private and drops the old link at once (F8)', () => {
+    const { store, ctx } = setup();
+    const view = mountShareView(ctx);
+    document.body.append(view.el);
+    const stop = document.getElementById('stop-sharing') as HTMLButtonElement;
+    expect(stop.hidden).toBe(true);
+
+    store.trip.is_public = true;
+    store.trip.public_slug = 'old-link';
+    view.update({ kind: 'trip' });
+    expect(stop.hidden).toBe(false);
+    expect(stop.textContent).toBe('Stop sharing');
+    expect(document.getElementById(stop.getAttribute('aria-describedby')!)!.textContent).toMatch(/stops working for good/);
+    expect((document.getElementById('public-link') as HTMLInputElement).value).toContain('old-link');
+
+    stop.click();
+    expect(store.trip.is_public).toBe(false);
+    expect(store.trip.public_slug).toBeNull();
+    expect(stop.hidden).toBe(true);
+    expect(document.getElementById('public-link')!.closest('.te-link-row')!.hasAttribute('hidden')).toBe(true);
+    expect(document.getElementById('trip-public-hint')!.textContent).toMatch(/new link/);
+  });
+
+  it('sharing again never shows the previous address while the new one is being made (F8)', () => {
+    const { store, ctx } = setup();
+    store.trip.public_slug = 'revoked';
+    const view = mountShareView(ctx);
+    document.body.append(view.el);
+    const box = document.getElementById('trip-public') as HTMLInputElement;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    expect(store.trip.public_slug).toBeNull();
+    expect((document.getElementById('public-link') as HTMLInputElement).value).toBe('');
+    expect(document.getElementById('trip-public-hint')!.textContent).toMatch(/Creating your link/);
   });
 
   it('the checklist says what is missing', () => {

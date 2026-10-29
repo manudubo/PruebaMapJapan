@@ -1,3 +1,4 @@
+import { accessOf } from '@/modules/collaboration';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -22,7 +23,7 @@ function ctxFor(t: ApiTrip = trip()): ViewCtx {
   const api = new Proxy({}, { get: () => vi.fn(async () => ({})) }) as unknown as EditorApi;
   const store = new EditorStore(t, api, new SaveQueue({ retryDelaysMs: [] }), { debounceMs: 10 });
   return {
-    store, go: vi.fn(),
+    store, go: vi.fn(), access: accessOf(null),
     createSearch: () => new PlaceSearch({ search: async () => [], mode: 'direct' }),
     pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), isNew: false,
     createTrip: vi.fn(async () => {}),

@@ -373,6 +373,23 @@ describe('trips CRUD (owner)', () => {
     expect(res.body['data']).toMatchObject({ id: A.trip, name: 'New', is_public: true });
   });
 
+  it('F8: stop sharing then share again → the first public link answers 404, the new one 200', async () => {
+    const { A } = await world();
+    const publicGet = async (slug: string) => (await call('GET', `/api/public/trips/${slug}`)).status;
+    const shared = await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: true } });
+    const first = (shared.body['data'] as { public_slug: string }).public_slug;
+    expect(await publicGet(first)).toBe(200);
+
+    await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: false } });
+    expect(await publicGet(first)).toBe(404);
+
+    const again = await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: true } });
+    const second = (again.body['data'] as { public_slug: string }).public_slug;
+    expect(second).not.toBe(first);
+    expect(await publicGet(first)).toBe(404);
+    expect(await publicGet(second)).toBe(200);
+  });
+
   it('DELETE /api/trips/:id → 200 and cascades the whole tree, other trips intact', async () => {
     const { A, B } = await world();
     const res = await call('DELETE', T(A as Ids), { sub: 'owner' });

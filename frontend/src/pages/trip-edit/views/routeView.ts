@@ -211,7 +211,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       actions,
     );
     controls.set(li, { grip, up, down, actions });
-    const zone = createTransitZone(store.transitEditor);
+    const zone = createTransitZone(store.transitEditor, ctx.access.can('owner_data'));
     zones.set(li, zone);
     li.append(zone.el);
     open.addEventListener('click', () => ctx.go({ step: 'city', destKey: dest._key, date: null }));

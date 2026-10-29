@@ -229,7 +229,10 @@ export class EditorStore {
         label: 'Save trip details',
         run: async () => {
           const res = await this.api.updateTrip(this.tripId(), pick(this.trip, keys) as Parameters<EditorApi['updateTrip']>[1]);
-          const slug = (res as { public_slug?: string | null } | undefined)?.public_slug;
+          // F8: the slug rotates on every visibility change, so the one the server returns for a private
+          // trip is never a live link; keep none rather than a stale one.
+          const saved = res as { public_slug?: string | null; is_public?: boolean } | undefined;
+          const slug = saved?.is_public === false ? null : saved?.public_slug;
           if (slug !== undefined && slug !== this.trip.public_slug) {
             this.trip.public_slug = slug;
             this.emit('trip');

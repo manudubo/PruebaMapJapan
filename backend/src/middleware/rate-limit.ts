@@ -241,6 +241,10 @@ export const POLICIES = {
   // A whole trip tree per call (AI import): far rarer than single trip creation.
   tripImportPerIp: { name: 'trip-import-ip', limit: 20, windowMs: HOUR, key: byIp },
   tripImportPerUser: { name: 'trip-import-user', limit: 10, windowMs: HOUR, key: byUser },
+  // Collaborator invitations: counts ATTEMPTS (whether or not the address has an account), so the cap
+  // cannot be used to tell registered addresses from unregistered ones.
+  collabInvitePerIp: { name: 'collab-invite-ip', limit: 60, windowMs: HOUR, key: byIp },
+  collabInvitePerUser: { name: 'collab-invite-user', limit: 30, windowMs: 24 * HOUR, key: byUser },
   geocodePerIp: { name: 'geocode-ip', limit: 30, windowMs: MIN, key: byIp },
   geocodePerUser: { name: 'geocode-user', limit: 20, windowMs: MIN, key: byUser },
   // Wikidata suggestions: a third-party upstream like Nominatim.

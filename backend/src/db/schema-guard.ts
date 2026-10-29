@@ -28,6 +28,7 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'column users.tokens_valid_after', // 0013 — security epoch read on every authenticated request
   'column trips.countries', // 0014 — chosen trip countries, selected and returned with every trip
   'table transits', // 0015 — read by every GET /api/trips/:id and by the public share payload
+  'table trip_collaborators', // 0017 — collaborators; every trip route resolves the caller's role through it
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -47,6 +48,7 @@ interface CatalogRow extends Record<string, unknown> {
   tokens_valid_after: boolean;
   trip_countries: boolean;
   transits: boolean;
+  trip_collaborators: boolean;
 }
 
 /** One round-trip; returns the names of required objects that are absent. */
@@ -79,7 +81,8 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
       EXISTS (SELECT 1 FROM pg_attribute a
                WHERE a.attrelid = to_regclass('trips') AND a.attname = 'countries'
                  AND NOT a.attisdropped) AS trip_countries,
-      to_regclass('transits') IS NOT NULL AS transits`);
+      to_regclass('transits') IS NOT NULL AS transits,
+      to_regclass('trip_collaborators') IS NOT NULL AS trip_collaborators`);
   const row = rows[0];
   if (!row) throw new Error('schema guard: catalog query returned no row');
   const present = [
@@ -94,6 +97,7 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.tokens_valid_after,
     row.trip_countries,
     row.transits,
+    row.trip_collaborators,
   ];
   return REQUIRED_SCHEMA_OBJECTS.filter((_, i) => present[i] !== true);
 }

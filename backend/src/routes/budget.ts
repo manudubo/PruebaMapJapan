@@ -30,8 +30,8 @@ type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 
 /**
  * Trip budget (BUDGET-01). Mounted by routes/trips.ts at `/:tripId`, so authMiddleware, dbMiddleware,
- * user provisioning and the verified-e-mail gate already ran. Owner only: the trip is resolved by
- * (id, owner) in one query and anything else, a foreign trip included, answers 404 (SEC-22). The
+ * user provisioning and the verified-e-mail gate already ran. Owner only (COLLAB-01: the `owner_data`
+ * action; a collaborator gets 403, anyone without a role 404, SEC-22). The
  * budget is never returned by the public share route.
  */
 const budgetRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
@@ -61,7 +61,17 @@ async function ownedTrip(c: Ctx): Promise<number | Response> {
     const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
     return c.json(response, 400);
   }
-  if ('error' in (await resolveTrip(c.get('db'), tripId, c.get('dbUserId')))) return notFound(c, 'Trip');
+  const access = await resolveTrip(c.get('db'), tripId, c.get('dbUserId'), 'owner_data');
+  if ('error' in access) {
+    // A collaborator knows the trip exists: 403. Anyone else cannot tell it from a missing one (SEC-22).
+    if (access.error === 'forbidden') {
+      return c.json(
+        { success: false, error: 'Your role on this trip does not allow this', code: 'insufficient_role', role: access.role },
+        403,
+      );
+    }
+    return notFound(c, 'Trip');
+  }
   return tripId;
 }
 

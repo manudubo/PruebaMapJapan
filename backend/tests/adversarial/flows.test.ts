@@ -66,11 +66,15 @@ describeDb('flows', () => {
       ]);
 
       // private trip is not visible by slug
-      const slug = full.body.data.public_slug as string;
-      expect((await req('GET', `/api/public/trips/${slug}`)).status).toBe(404);
+      const privateSlug = full.body.data.public_slug as string;
+      expect((await req('GET', `/api/public/trips/${privateSlug}`)).status).toBe(404);
 
-      // share
-      expect((await req('PATCH', `/api/trips/${trip}`, { token: user.token, body: { is_public: true } })).status).toBe(200);
+      // share: publishing issues a fresh slug (F8), the private one never becomes live
+      const shared = await req('PATCH', `/api/trips/${trip}`, { token: user.token, body: { is_public: true } });
+      expect(shared.status).toBe(200);
+      const slug = shared.body.data.public_slug as string;
+      expect(slug).not.toBe(privateSlug);
+      expect((await req('GET', `/api/public/trips/${privateSlug}`)).status).toBe(404);
       const pub = await req('GET', `/api/public/trips/${slug}`);
       expect(pub.status).toBe(200);
       expect(pub.body.data.destinations[0].days[0].activities).toHaveLength(3);

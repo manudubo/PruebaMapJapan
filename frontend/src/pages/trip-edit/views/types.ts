@@ -1,6 +1,9 @@
 import type { EditorStore, StoreEvent } from '../store';
 import type { PlaceSearch } from '../placeSearch';
 import type { SearchScope } from '@/modules/placeScope';
+import type { Access } from '@/modules/collaboration';
+import type { ApiCollaboratorList } from '@/api/client';
+import type { CollaboratorRole } from '@/modules/collaboration';
 
 /** Internal navigation state (the URL hash is derived from it, see app.ts). */
 export type View =
@@ -20,9 +23,21 @@ export interface TripFieldsInput {
   countries?: string[];
 }
 
+/** The collaborator calls the owner's panel needs (injectable so tests never touch the network). */
+export interface CollaboratorsApi {
+  list(tripId: string): Promise<ApiCollaboratorList>;
+  invite(tripId: string, email: string, role: CollaboratorRole): Promise<void>;
+  setRole(tripId: string, collaboratorId: number, role: CollaboratorRole): Promise<void>;
+  remove(tripId: string, collaboratorId: number): Promise<void>;
+}
+
 /** What the views may ask of the app shell. */
 export interface ViewCtx {
   store: EditorStore;
+  /** What the signed-in person may do on this trip (COLLAB-01). Owner when the server sent no role. */
+  access: Access;
+  /** Present in the real editor; the collaborators panel is not shown without it. */
+  collaborators?: CollaboratorsApi;
   go(view: View): void;
   /** Search box state machines are injectable so tests never touch the network. */
   createSearch(scope?: () => SearchScope): PlaceSearch;

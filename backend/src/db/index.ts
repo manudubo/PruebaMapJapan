@@ -121,3 +121,5 @@ export * from './queries/days';
 export * from './queries/activities';
 export * from './queries/transits';
 export * from './queries/otp';
+export * from './queries/collaborators';
+export * from './queries/access';

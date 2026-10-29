@@ -199,6 +199,12 @@ export interface ApiTrip {
   activity_count?: number;
   /** List only: destinations in visiting order. */
   route?: ApiRouteStop[];
+  /** COLLAB-01: the caller's role on this trip. Absent on older backends and on public trips: treated as owner. */
+  role?: 'owner' | 'editor' | 'viewer';
+  /** GET /trips/:id only: what the role allows (the server still enforces). */
+  permissions?: Array<'read' | 'edit_content' | 'edit_trip' | 'share' | 'manage_collaborators' | 'delete_trip' | 'owner_data'>;
+  /** Shared trips only: the owner's display name. */
+  owner_name?: string;
 }
 
 export interface ApiUser {

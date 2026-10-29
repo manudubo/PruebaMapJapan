@@ -1,0 +1,299 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { accessOf, readOnlyReason, ROLE_LABEL } from '@/modules/collaboration';
+import { enforceReadOnly, lockControls, READONLY_NOTE_ID } from '@/pages/trip-edit/ui/readOnly';
+import { INVITE_SENT_TEXT, inviteErrorText, mountCollaboratorsPanel } from '@/pages/trip-edit/views/collaboratorsPanel';
+import { invitationSentence, loadShared, renderSharedTripCard, type SharedApi } from '@/pages/sharedTrips';
+import { mountShareView } from '@/pages/trip-edit/views/shareView';
+import { mountTripView } from '@/pages/trip-edit/views/tripView';
+import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
+import { SaveQueue } from '@/pages/trip-edit/saveQueue';
+import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
+import type { CollaboratorsApi, ViewCtx } from '@/pages/trip-edit/views/types';
+import type { ApiInvitation, ApiSharedTrip } from '@/api/client';
+import type { ApiTrip } from '@/types';
+
+beforeEach(() => { document.body.innerHTML = ''; });
+const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); };
+
+describe('accessOf', () => {
+  it('a trip without a role is the owner\'s (older backend, new trip)', () => {
+    const a = accessOf({});
+    expect(a.role).toBe('owner');
+    expect(a.isOwner && !a.readOnly && a.can('delete_trip') && a.can('share')).toBe(true);
+    expect(accessOf(null).can('manage_collaborators')).toBe(true);
+  });
+
+  it('an editor edits content only; a viewer only reads', () => {
+    const e = accessOf({ role: 'editor' });
+    expect(e.readOnly).toBe(false);
+    expect(['edit_trip', 'share', 'manage_collaborators', 'delete_trip'].some((p) => e.can(p as 'share'))).toBe(false);
+    const v = accessOf({ role: 'viewer' });
+    expect(v.readOnly).toBe(true);
+    expect(v.can('read') && !v.can('edit_content')).toBe(true);
+  });
+
+  it('trusts the permissions the server sent', () => {
+    expect(accessOf({ role: 'editor', permissions: ['read'] }).readOnly).toBe(true);
+  });
+
+  it('reads the reason in words, only when read only', () => {
+    expect(readOnlyReason({ role: 'editor' })).toBeNull();
+    expect(readOnlyReason({ role: 'viewer', owner_name: 'Maria' })).toMatch(/^View only\. .*Viewer.*owned by Maria.*Editor role/);
+    expect(ROLE_LABEL.viewer).toBe('Viewer');
+  });
+});
+
+describe('read-only editor', () => {
+  it('disables editing controls with a visible reason, keeps navigation, and locks rows added later', async () => {
+    const host = document.createElement('div');
+    host.innerHTML = `<input id="a"><select id="b"></select><button id="del">Delete</button>
+      <button id="day-chips-x" data-allow-readonly>Day 1</button><button data-role="toggle">Details</button>
+      <input id="ro" readonly value="link">`;
+    document.body.append(host);
+    const stop = enforceReadOnly(host, 'View only. Ask the owner.');
+
+    const note = document.getElementById(READONLY_NOTE_ID)!;
+    expect(note.textContent).toContain('View only.');
+    expect(note.getAttribute('role')).toBe('note');
+    for (const id of ['a', 'b', 'del']) {
+      const c = document.getElementById(id) as HTMLInputElement;
+      expect(c.disabled).toBe(true);
+      expect(c.getAttribute('aria-describedby')).toBe(READONLY_NOTE_ID);
+    }
+    expect((document.getElementById('day-chips-x') as HTMLButtonElement).disabled).toBe(false);
+    expect((host.querySelector('[data-role="toggle"]') as HTMLButtonElement).disabled).toBe(false);
+    expect((document.getElementById('ro') as HTMLInputElement).disabled).toBe(false);
+
+    const late = document.createElement('textarea');
+    host.append(late);
+    await flush();
+    expect(late.disabled).toBe(true);
+    stop();
+  });
+
+  it('lockControls leaves the note itself alone', () => {
+    const host = document.createElement('div');
+    host.append(Object.assign(document.createElement('div'), { id: READONLY_NOTE_ID }));
+    lockControls(host);
+    expect(host.querySelector('button')).toBeNull();
+  });
+});
+
+describe('collaborators panel (owner)', () => {
+  const list = [
+    { id: 1, name: 'Ana', email: 'ana@example.com', role: 'editor' as const, status: 'accepted' as const },
+    { id: 2, name: 'Bo', email: 'bo@example.com', role: 'viewer' as const, status: 'pending' as const },
+  ];
+  function api(over: Partial<CollaboratorsApi> = {}): CollaboratorsApi {
+    return {
+      list: vi.fn(async () => ({ role: 'owner' as const, owner_name: 'Me', collaborators: list.map((c) => ({ ...c })) })),
+      invite: vi.fn(async () => {}),
+      setRole: vi.fn(async () => {}),
+      remove: vi.fn(async () => {}),
+      ...over,
+    };
+  }
+
+  it('lists people with role and state in words, and renders hostile names as text', async () => {
+    const a = api({ list: vi.fn(async () => ({ role: 'owner' as const, owner_name: 'Me', collaborators: [{ ...list[1]!, name: '<img src=x onerror=alert(1)>' }] })) });
+    const p = mountCollaboratorsPanel(a, '7');
+    document.body.append(p.el);
+    await flush();
+    expect(document.querySelector('#collab-list img')).toBeNull();
+    expect(document.querySelector('.te-collab-state')!.textContent).toBe('Pending: has not accepted yet');
+    expect((document.querySelector('.te-collab-role') as HTMLSelectElement).getAttribute('aria-label')).toMatch(/^Role of /);
+  });
+
+  it('invites with the chosen role and answers the same sentence whatever happens to the address', async () => {
+    const a = api();
+    const p = mountCollaboratorsPanel(a, '7');
+    document.body.append(p.el);
+    await flush();
+    (document.getElementById('collab-email') as HTMLInputElement).value = ' New@Example.com ';
+    (document.getElementById('collab-role') as HTMLSelectElement).value = 'editor';
+    document.getElementById('collab-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(a.invite).toHaveBeenCalledWith('7', 'New@Example.com', 'editor');
+    expect(document.getElementById('collab-status')!.textContent).toBe(INVITE_SENT_TEXT);
+    expect(INVITE_SENT_TEXT).toMatch(/if that person has an account/i);
+    expect((document.getElementById('collab-email') as HTMLInputElement).value).toBe('');
+  });
+
+  it('refuses an empty address without calling the server, and explains each failure in words', async () => {
+    const a = api();
+    document.body.append(mountCollaboratorsPanel(a, '7').el);
+    await flush();
+    document.getElementById('collab-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(a.invite).not.toHaveBeenCalled();
+    expect(document.getElementById('collab-email')!.getAttribute('aria-invalid')).toBe('true');
+    expect(inviteErrorText(409)).toMatch(/limit/);
+    expect(inviteErrorText(422)).toMatch(/valid e-mail/);
+    expect(inviteErrorText(429)).toMatch(/Wait/);
+    expect(inviteErrorText(undefined)).toMatch(/connection/);
+  });
+
+  it('changes a role and removes a person, and reverts the select when the change fails', async () => {
+    const a = api({ setRole: vi.fn(async () => { throw new Error('x'); }) });
+    document.body.append(mountCollaboratorsPanel(a, '7').el);
+    await flush();
+    const select = document.querySelector('.te-collab-role') as HTMLSelectElement;
+    select.value = 'viewer';
+    select.dispatchEvent(new Event('change'));
+    await flush();
+    expect(a.setRole).toHaveBeenCalledWith('7', 1, 'viewer');
+    expect(select.value).toBe('editor');
+    expect(document.getElementById('collab-status')!.textContent).toMatch(/Could not change/);
+
+    (document.querySelector('.te-collab-row button') as HTMLButtonElement).click();
+    await flush();
+    expect(a.remove).toHaveBeenCalledWith('7', 1);
+  });
+
+  it('offers Try again when the list cannot load', async () => {
+    const a = api({ list: vi.fn(async () => { throw new Error('x'); }) });
+    document.body.append(mountCollaboratorsPanel(a, '7').el);
+    await flush();
+    expect((document.getElementById('collab-retry') as HTMLElement).hidden).toBe(false);
+    expect(document.getElementById('collab-load')!.textContent).toMatch(/Could not load/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+const baseTrip = (over: Partial<ApiTrip> = {}): ApiTrip => ({
+  id: '1', user_id: '1', name: 'T', description: null, start_date: '2026-02-22', end_date: '2026-02-24',
+  cover_image_url: null, is_public: false, public_slug: null, destinations: [], ...over,
+});
+
+function editorCtx(trip: ApiTrip, collaborators?: CollaboratorsApi) {
+  const api = new Proxy({}, { get: () => vi.fn(async () => ({ id: 1 })) }) as unknown as EditorApi;
+  const store = new EditorStore(trip, api, new SaveQueue({ retryDelaysMs: [] }), { debounceMs: 10 });
+  const ctx: ViewCtx = {
+    store, access: accessOf(trip), ...(collaborators ? { collaborators } : {}), go: vi.fn(),
+    createSearch: () => new PlaceSearch({ search: async () => [], mode: 'direct' }),
+    pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), isNew: false,
+    createTrip: vi.fn(async () => {}),
+    tripPageUrl: (id) => `https://x/trip.html?tripId=${id}`,
+    publicPageUrl: (s) => `https://x/trip.html?slug=${s}`,
+    copyText: vi.fn(async () => true), highlight: vi.fn(), confirmDeleteTrip: vi.fn(),
+  };
+  return ctx;
+}
+
+describe('editor views by role', () => {
+  const collabApi: CollaboratorsApi = {
+    list: vi.fn(async () => ({ role: 'owner' as const, owner_name: 'Me', collaborators: [] })),
+    invite: vi.fn(), setRole: vi.fn(), remove: vi.fn(),
+  };
+
+  it('the owner sees the visibility toggle, the collaborators panel and the danger zone', () => {
+    const ctx = editorCtx(baseTrip({ role: 'owner' }), collabApi);
+    document.body.append(mountShareView(ctx).el, mountTripView(ctx).el);
+    expect(document.getElementById('trip-public')).not.toBeNull();
+    expect(document.getElementById('collaborators-panel')).not.toBeNull();
+    expect(document.getElementById('danger-zone')).not.toBeNull();
+  });
+
+  it('an editor has no sharing, no panel and no delete; owner-only reasons are written out; trip facts are locked', () => {
+    const ctx = editorCtx(baseTrip({ role: 'editor' }), collabApi);
+    document.body.append(mountShareView(ctx).el, mountTripView(ctx).el);
+    expect(document.getElementById('trip-public')).toBeNull();
+    expect(document.getElementById('collaborators-panel')).toBeNull();
+    expect(document.getElementById('danger-zone')).toBeNull();
+    expect(document.getElementById('share-owner-only')!.textContent).toMatch(/Only the owner/);
+    const name = document.getElementById('trip-name') as HTMLInputElement;
+    expect(name.disabled).toBe(true);
+    expect(document.getElementById(name.getAttribute('aria-describedby')!)!.textContent).toMatch(/Only the owner can change the name/);
+  });
+
+  it('the panel is not offered without the API (tests, new trip)', () => {
+    const ctx = editorCtx(baseTrip({ role: 'owner' }));
+    document.body.append(mountShareView(ctx).el);
+    expect(document.getElementById('collaborators-panel')).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+const shared = (over: Partial<ApiSharedTrip> = {}): ApiSharedTrip => ({
+  ...baseTrip({ id: '9', name: 'Japan' }), role: 'viewer', owner_name: 'Maria', ...over,
+});
+const inv: ApiInvitation = { id: 5, trip_id: 9, trip_name: 'Japan', role: 'editor', invited_by_name: 'Maria', created_at: '2026-01-01T00:00:00Z' };
+
+function sharedDom() {
+  document.body.innerHTML = `<section id="shared-section" hidden><h2 id="shared-heading" tabindex="-1"></h2>
+    <div id="invitations" hidden><ul id="invitations-list"></ul></div><div id="shared-grid"></div><p id="shared-status"></p></section>`;
+}
+const fakeApi = (over: Partial<SharedApi> = {}): SharedApi => ({
+  getInvitations: vi.fn(async () => [inv]),
+  getSharedTrips: vi.fn(async () => [shared()]),
+  answerInvitation: vi.fn(async () => {}),
+  leaveTrip: vi.fn(async () => {}),
+  ...over,
+});
+
+describe('dashboard: Shared with me', () => {
+  it('says who invited you, to what and as which role', () => {
+    expect(invitationSentence(inv)).toBe('Maria invited you to “Japan” as Editor.');
+  });
+
+  it('shows the invitation and the shared trip with owner and role in words', async () => {
+    sharedDom();
+    await loadShared(fakeApi());
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(false);
+    expect(document.querySelector('.invitation-text')!.textContent).toContain('as Editor');
+    expect(document.querySelector('.trip-card-shared')!.textContent).toBe('Shared by Maria. Your role: Viewer.');
+    expect(document.querySelector('.invitation button')!.getAttribute('aria-label')).toBe('Accept the invitation to Japan');
+  });
+
+  it('stays hidden when there is nothing, or when loading fails', async () => {
+    sharedDom();
+    await loadShared(fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => []) }));
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(true);
+    await loadShared(fakeApi({ getSharedTrips: vi.fn(async () => { throw new Error('x'); }) }));
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(true);
+  });
+
+  it('accepting answers the server, removes the invitation and refreshes the trips', async () => {
+    sharedDom();
+    const api = fakeApi();
+    await loadShared(api);
+    (document.querySelector('.invitation .btn-primary') as HTMLButtonElement).click();
+    await flush();
+    expect(api.answerInvitation).toHaveBeenCalledWith(5, 'accept');
+    expect(document.querySelector('.invitation')).toBeNull();
+    expect(api.getSharedTrips).toHaveBeenCalledTimes(2);
+    expect(document.getElementById('shared-status')!.textContent).toMatch(/You joined/);
+  });
+
+  it('declining removes it; a failed answer re-enables the buttons and says why in words', async () => {
+    sharedDom();
+    const api = fakeApi({ answerInvitation: vi.fn(async () => { throw new Error('x'); }) });
+    await loadShared(api);
+    (document.querySelector('.invitation .btn-secondary') as HTMLButtonElement).click();
+    await flush();
+    expect((document.querySelector('.invitation .btn-primary') as HTMLButtonElement).disabled).toBe(false);
+    expect(document.getElementById('shared-status')!.textContent).toMatch(/withdrawn/);
+  });
+
+  it('leaving asks to confirm first, then calls the server and removes the card', async () => {
+    sharedDom();
+    const api = fakeApi({ getInvitations: vi.fn(async () => []) });
+    await loadShared(api);
+    const leave = document.querySelector('.trip-card-leave') as HTMLButtonElement;
+    leave.click();
+    expect(api.leaveTrip).not.toHaveBeenCalled();
+    expect(leave.textContent).toMatch(/^Confirm/);
+    leave.click();
+    await flush();
+    expect(api.leaveTrip).toHaveBeenCalledWith('9');
+    expect(document.querySelector('.trip-card-leave')).toBeNull();
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(true);
+  });
+
+  it('a shared card renders hostile owner and trip names as text', () => {
+    const card = renderSharedTripCard(shared({ name: '<b>x</b>', owner_name: '<i>y</i>' }), () => {});
+    expect(card.querySelector('b, i')).toBeNull();
+    expect(card.textContent).toContain('<i>y</i>');
+  });
+});

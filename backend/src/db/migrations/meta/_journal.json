@@ -120,6 +120,13 @@
       "when": 1791046000000,
       "tag": "0016_trip_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1791219600000,
+      "tag": "0017_trip_collaborators",
+      "breakpoints": true
     }
   ]
 }

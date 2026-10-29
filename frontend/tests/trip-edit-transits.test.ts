@@ -1,3 +1,4 @@
+import { accessOf } from '@/modules/collaboration';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue } from '@/pages/trip-edit/saveQueue';
@@ -266,7 +267,7 @@ describe('route view', () => {
   function mount(t: ApiTrip = trip()) {
     const env = setup(t);
     const ctx: ViewCtx = {
-      store: env.store, go: vi.fn(),
+      store: env.store, go: vi.fn(), access: accessOf(null),
       createSearch: () => new PlaceSearch({ search: async () => [], mode: 'direct' }),
       pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), isNew: false,
       createTrip: vi.fn(async () => {}),

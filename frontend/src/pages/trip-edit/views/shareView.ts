@@ -5,6 +5,8 @@
 
 import { publishChecklist, tripSummary, type ChecklistItem } from '../model';
 import { h, icon, announce } from '../ui/h';
+import { OWNER_ONLY_SHARING } from '@/modules/collaboration';
+import { mountCollaboratorsPanel } from './collaboratorsPanel';
 import type { MountedView, View, ViewCtx } from './types';
 
 const FIX_TARGET: Record<ChecklistItem['id'], View | null> = {
@@ -28,15 +30,27 @@ export function mountShareView(ctx: ViewCtx): MountedView {
   const copyBtn = h('button', { type: 'button', class: 'btn btn-secondary', id: 'copy-link' }, icon('copy', 16), 'Copy link');
   const copyStatus = h('p', { class: 'form-hint', id: 'copy-status', attrs: { role: 'status' } });
   const linkRow = h('div', { class: 'te-link-row', hidden: true }, linkInput, copyBtn);
+  // F8: "stop sharing" is permanent for the link: the server issues a new address on every change.
+  const stopBtn = h('button', { type: 'button', class: 'btn btn-secondary', id: 'stop-sharing', text: 'Stop sharing', hidden: true });
+  const stopHint = h('p', { class: 'form-hint', id: 'stop-sharing-hint', text: 'The current link stops working for good. Sharing again creates a new link.', hidden: true });
+  stopBtn.setAttribute('aria-describedby', 'stop-sharing-hint');
 
   const viewLink = h('a', { class: 'btn btn-primary', id: 'view-trip', text: 'View trip' });
   viewLink.setAttribute('href', ctx.tripPageUrl(store.trip.id));
   const trips = h('a', { class: 'btn btn-secondary', href: 'dashboard.html', text: 'Back to my trips' });
 
-  publicInput.addEventListener('change', () => {
-    store.patchTrip({ is_public: publicInput.checked }, true);
-    announce(publicInput.checked ? 'Trip is now public' : 'Trip is now private');
+  function setShared(shared: boolean): void {
+    // The address changes with every switch, so never show the old one while the new one is being made.
+    store.trip.public_slug = null;
+    store.patchTrip({ is_public: shared }, true);
+    announce(shared ? 'Trip is now public. Creating a new link.' : 'Sharing stopped. The old link no longer works.');
     render();
+  }
+
+  publicInput.addEventListener('change', () => setShared(publicInput.checked));
+  stopBtn.addEventListener('click', () => {
+    setShared(false);
+    publicInput.focus();
   });
   copyBtn.addEventListener('click', async () => {
     const ok = await ctx.copyText(linkInput.value);
@@ -66,7 +80,9 @@ export function mountShareView(ctx: ViewCtx): MountedView {
     const slug = t.public_slug;
     publicHint.textContent = t.is_public
       ? 'Anyone with the link can view this trip. They can’t edit it.'
-      : 'Only you can see this trip. Turn this on to get a link you can share.';
+      : 'Only you can see this trip. Turn this on to get a link you can share. Every time you share, you get a new link; links you stopped sharing never work again.';
+    stopBtn.hidden = !t.is_public;
+    stopHint.hidden = !t.is_public;
     if (t.is_public && slug) {
       linkInput.value = ctx.publicPageUrl(slug);
       linkRow.hidden = false;
@@ -80,17 +96,34 @@ export function mountShareView(ctx: ViewCtx): MountedView {
     }
   }
 
+  const canShare = ctx.access.can('share');
+  const visibility = canShare
+    ? [
+        h('h3', { class: 'te-h3', text: 'Visibility' }),
+        h('div', { class: 'form-group form-group--checkbox te-check' },
+          h('label', { class: 'checkbox-label' }, publicInput, 'Make this trip public'),
+          publicHint),
+        linkRow,
+        copyStatus,
+        stopBtn,
+        stopHint,
+      ]
+    : [
+        h('h3', { class: 'te-h3', text: 'Visibility' }),
+        h('p', { class: 'te-readonly-note', id: 'share-owner-only', attrs: { role: 'note' }, text: OWNER_ONLY_SHARING }),
+      ];
+
+  const panel = ctx.access.can('manage_collaborators') && ctx.collaborators && !ctx.isNew
+    ? mountCollaboratorsPanel(ctx.collaborators, store.trip.id)
+    : null;
+
   const el = h('div', { class: 'te-view te-share' },
     h('h2', { class: 'te-h2', text: 'Review and share' }),
     stats,
     h('h3', { class: 'te-h3', text: 'Before you share' }),
     checklist,
-    h('h3', { class: 'te-h3', text: 'Visibility' }),
-    h('div', { class: 'form-group form-group--checkbox te-check' },
-      h('label', { class: 'checkbox-label' }, publicInput, 'Make this trip public'),
-      publicHint),
-    linkRow,
-    copyStatus,
+    ...visibility,
+    panel?.el ?? null,
     h('div', { class: 'te-actions te-actions--split' }, trips, viewLink),
   );
   render();
@@ -98,6 +131,6 @@ export function mountShareView(ctx: ViewCtx): MountedView {
   return {
     el,
     update() { render(); },
-    destroy() { /* nothing */ },
+    destroy() { panel?.destroy(); },
   };
 }
