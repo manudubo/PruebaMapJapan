@@ -812,6 +812,7 @@ expect_eq "drill fails when the restored Keycloak has no realm" 1 "$rc"
 # replayed: app rows right after the app database is restored, Keycloak users once Keycloak is healthy, and the
 # backend starts only after both.
 ID1=0b1f6c2e-8d3a-4c55-9a40-2f6a7d1e9b10; ID2=11111111-2222-4333-8444-555555555555
+# shellcheck disable=SC2016  # the command is run later by bash -c, $1 must stay literal
 KCDEL='echo "KC-DELETE $1" >> "$FAKE_LOG"'
 fake_reset; mk_backup 20250101-000000 SRC1
 printf '%s 2026-10-28T12:00:00.000Z\n%s 2026-10-29T01:02:03.000Z\n%s 2026-10-29T05:00:00.000Z\n' "$ID1" "$ID2" "$ID1" > "$FAKE/ledger"
