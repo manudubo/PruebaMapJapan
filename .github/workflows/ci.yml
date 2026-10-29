@@ -203,6 +203,8 @@ jobs:
           VITE_KEYCLOAK_URL: http://localhost:8080
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          # The Spanish specs need the language on; public builds leave it off (frontend/src/i18n/locale.ts).
+          VITE_SPANISH_UI: 'true'
       - name: Run E2E tests (chromium only)
         run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=chromium
         working-directory: tests
@@ -305,6 +307,8 @@ jobs:
           VITE_KEYCLOAK_URL: http://localhost:8080
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          # The Spanish specs need the language on; public builds leave it off (frontend/src/i18n/locale.ts).
+          VITE_SPANISH_UI: 'true'
       - name: Run mobile E2E tests (iPhone 13 + Pixel 7 descriptors, Chromium engine)
         run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=mobile --project=mobile-android
         working-directory: tests
@@ -344,6 +348,8 @@ jobs:
           VITE_KEYCLOAK_URL: http://localhost:8080
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          # The Spanish specs need the language on; public builds leave it off (frontend/src/i18n/locale.ts).
+          VITE_SPANISH_UI: 'true'
       - name: Run WebKit E2E tests (Desktop Safari + iPhone 13)
         run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=webkit --project=mobile-webkit
         working-directory: tests

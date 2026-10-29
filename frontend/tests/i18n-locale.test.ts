@@ -33,6 +33,12 @@ describe('parseLocale', () => {
   it.each(['fr', 'ja-JP', '', 'e', undefined, null, 42])('%s is unsupported', (tag) => expect(parseLocale(tag)).toBeNull());
 });
 
+describe('resolveLocale: Spanish switched off', () => {
+  it('stays English whatever the saved choice, the claim or the browser say', () => {
+    expect(resolveLocale({ saved: 'es', claim: 'es', languages: ['es-ES'], spanishEnabled: false })).toBe('en');
+  });
+});
+
 describe('resolveLocale: saved choice, then the claim, then the browser, then English', () => {
   it('prefers the saved choice over everything', () => {
     expect(resolveLocale({ saved: 'en', claim: 'es', languages: ['es-ES'] })).toBe('en');
