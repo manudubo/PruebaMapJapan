@@ -70,6 +70,19 @@ describe('privacy page', () => {
     expect(html).toMatch(/contact the person who/);
   });
 
+  it('states what happens to backups, logs, the e-mail provider, deletion and export (ACC-01)', () => {
+    expect(html).toMatch(/Delete my account/);
+    expect(html).toMatch(/Download my data/);
+    expect(html).toMatch(/last 14/);
+    expect(html).toMatch(/up to 14 days/);
+    expect(html).toMatch(/e-mail provider/);
+    expect(html).toMatch(/Deleting your account does not rewrite the logs/);
+    expect(html).toMatch(/random identifier/);
+    // The page and the operator docs make the same promise: change them together.
+    expect(read('../docs/SELF-HOSTING.md')).toMatch(/BACKUP_KEEP=14/);
+    expect(read('account-deleted.html')).toMatch(/up to 14 days/);
+  });
+
   it('has no inline script except the theme bootstrap and no third-party script', () => {
     const inline = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter((m) => !/\bsrc=/.test(m[1]!));
     expect(inline).toHaveLength(1);

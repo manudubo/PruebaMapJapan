@@ -364,7 +364,7 @@ describe('Keycloak failing at each call', () => {
     const logged = JSON.stringify(vi.mocked(console.warn).mock.calls) + JSON.stringify(vi.mocked(console.error).mock.calls);
     expect(logged).not.toContain('do-not-leak');
     expect(logged).not.toContain(a.user.email);
-    expect(logged).not.toContain('svc-token-abc');
+    expect(logged).not.toContain('fake-service-token');
   });
 
   it('a database error is NOT swallowed as "deleting": it is counted and rethrown (a 500, not a false 202)', async () => {

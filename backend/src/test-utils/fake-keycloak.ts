@@ -66,10 +66,10 @@ export function installFakeKeycloak(overrides: Partial<Env> = {}): FakeKeycloak 
 
     if (isToken) {
       record('token');
-      return injected('token') ?? json(200, { access_token: 'svc-token-abc', token_type: 'Bearer' });
+      return injected('token') ?? json(200, { access_token: 'fake-service-token', token_type: 'Bearer' });
     }
     const headers = new Headers(init.headers);
-    if (headers.get('authorization') !== 'Bearer svc-token-abc') return json(401, { error: 'no token' });
+    if (headers.get('authorization') !== 'Bearer fake-service-token') return json(401, { error: 'no token' });
 
     if (method === 'GET' && /\/users\?/.test(url)) {
       record('list');
