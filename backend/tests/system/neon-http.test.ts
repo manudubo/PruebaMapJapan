@@ -247,6 +247,7 @@ describe('neon-http static audit of src/', () => {
     const offenders: string[] = [];
     for (const f of files(SRC)) {
       if (f.endsWith(path.join('db', 'seed.ts'))) continue; // CLI script on node-postgres
+      if (f.endsWith(path.join('calendar', 'ics.ts'))) continue; // pure text: BEGIN:VEVENT is an iCalendar keyword, not SQL
       const text = fs.readFileSync(f, 'utf8');
       for (const [i, line] of text.split('\n').entries()) {
         if (line.trim().startsWith('//') || line.trim().startsWith('*')) continue;

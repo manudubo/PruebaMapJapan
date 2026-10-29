@@ -36,11 +36,11 @@ afterAll(async () => {
 });
 
 type Caller = 'owner' | 'editor' | 'viewer' | 'pending' | 'stranger';
-type Need = 'read' | 'edit_content' | 'edit_trip' | 'share' | 'manage_collaborators' | 'delete_trip' | 'owner_data';
+type Need = 'read' | 'edit_content' | 'edit_trip' | 'share' | 'manage_collaborators' | 'delete_trip' | 'owner_data' | 'calendar';
 
 /** Who may do what, written independently of backend/src/db/queries/access.ts. */
 const MAY: Record<Caller, readonly Need[]> = {
-  owner: ['read', 'edit_content', 'edit_trip', 'share', 'manage_collaborators', 'delete_trip', 'owner_data'],
+  owner: ['read', 'edit_content', 'edit_trip', 'share', 'manage_collaborators', 'delete_trip', 'owner_data', 'calendar'],
   editor: ['read', 'edit_content'],
   viewer: ['read'],
   pending: [],
@@ -200,6 +200,11 @@ const ROWS: Row[] = [
   { method: 'POST', template: `${T}/expenses`, needs: 'owner_data', ok: 201, body: () => ({ kind: 'planned', category: 'food', description: 'Sushi', amount_minor: 2000, currency: 'EUR' }) },
   { method: 'PATCH', template: `${T}/expenses/:expenseId`, needs: 'owner_data', ok: 200, body: () => ({ description: 'Renamed' }) },
   { method: 'DELETE', template: `${T}/expenses/:expenseId`, needs: 'owner_data', ok: 200 },
+  // Calendar subscription link (EXPORT-02): holding the link shows the whole plan, so it is the owner's alone
+  { method: 'GET', template: `${T}/calendar`, needs: 'calendar', ok: 200 },
+  { method: 'POST', template: `${T}/calendar`, needs: 'calendar', ok: 201 },
+  { method: 'POST', template: `${T}/calendar/reset`, needs: 'calendar', ok: 200 },
+  { method: 'DELETE', template: `${T}/calendar`, needs: 'calendar', ok: 200 },
   // Collaborators
   { method: 'GET', template: `${T}/collaborators`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/collaborators`, needs: 'manage_collaborators', ok: 202, body: () => ({ email: 'nobody@example.com', role: 'viewer' }) },

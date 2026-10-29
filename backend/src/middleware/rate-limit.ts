@@ -127,6 +127,16 @@ export const byIp = (c: Context): string => {
   return ip ? `ip:${ipKey(ip)}` : 'ip:unknown';
 };
 
+/**
+ * Count by the calendar link in the path (`:file` = `<43 URL-safe characters>.ics`). The key is the first 16
+ * characters of the token, held in memory only and never logged (the limiter logs the bucket kind, `link`).
+ * A malformed name is not counted here: it never reaches the database anyway.
+ */
+export const byCalendarLink = (c: Context): string | null => {
+  const file = c.req.param('file');
+  return file && /^[A-Za-z0-9_-]{43}\.ics$/.test(file) ? `link:${file.slice(0, 16)}` : null;
+};
+
 /** Count by authenticated Keycloak subject (mount after authMiddleware). */
 export const byUser = (c: Context): string | null => {
   const user = (c.get as (k: string) => { sub?: string } | undefined)('user');
@@ -241,6 +251,12 @@ export const POLICIES = {
   tripCreatePerUser: { name: 'trip-create-user', limit: 30, windowMs: HOUR, key: byUser },
   // Budget writes (expenses, rates, base currency): a busy session adds a few dozen entries.
   budgetWritePerUser: { name: 'budget-write-user', limit: 300, windowMs: HOUR, key: byUser },
+  // Calendar link (EXPORT-02): turning it on, resetting and turning it off are rare owner actions.
+  calendarLinkWritePerUser: { name: 'calendar-link-write-user', limit: 30, windowMs: HOUR, key: byUser },
+  // The public feed. Per IP is only a flood ceiling: Google fetches every subscriber's feed from a few shared
+  // addresses, so it must stay well above one person's polling. Per link is the real bound on one feed.
+  calendarFeedPerIp: { name: 'calendar-feed-ip', limit: 300, windowMs: MIN, key: byIp },
+  calendarFeedPerLink: { name: 'calendar-feed-link', limit: 120, windowMs: HOUR, key: byCalendarLink },
   // A whole trip tree per call (AI import): far rarer than single trip creation.
   tripImportPerIp: { name: 'trip-import-ip', limit: 20, windowMs: HOUR, key: byIp },
   tripImportPerUser: { name: 'trip-import-user', limit: 10, windowMs: HOUR, key: byUser },
