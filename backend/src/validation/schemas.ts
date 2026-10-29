@@ -147,7 +147,7 @@ function atLeastOneField(data: Record<string, unknown>, ctx: z.RefinementCtx): v
  * as YYYY-MM-DD, so string comparison is calendar order (no Date/timezone
  * parsing involved). Equal dates are allowed (single-day ranges).
  */
-function dateOrder<K extends string>(startKey: K, endKey: K) {
+export function dateOrder<K extends string>(startKey: K, endKey: K) {
   return (data: Partial<Record<K, string | null | undefined>>, ctx: z.RefinementCtx): void => {
     const start = data[startKey];
     const end = data[endKey];
@@ -185,7 +185,7 @@ export const tripCountries = z
   .max(MAX_TRIP_COUNTRIES, `at most ${MAX_TRIP_COUNTRIES} countries`)
   .transform((codes) => [...new Set(codes)]);
 
-const TripFields = z.object({
+export const TripFields = z.object({
   name: text().min(1).max(255),
   description: text().nullable().optional(),
   start_date: isoDate().nullable().optional(),
@@ -207,7 +207,7 @@ export const UpdateTripSchema = TripFields.partial()
 // Destination schemas
 // ---------------------------------------------------------------------------
 
-const DestinationFields = z.object({
+export const DestinationFields = z.object({
   city_name: text().min(1).max(255),
   country: text().min(1).max(100),
   start_date: isoDate().nullable().optional(),
@@ -276,16 +276,96 @@ export const MoveActivitySchema = z.object({
 // Hotel schema
 // ---------------------------------------------------------------------------
 
-export const UpsertHotelSchema = z
-  .object({
-    name: text().min(1).max(255),
-    lat: coordinate('lat').nullable().optional(),
-    lng: coordinate('lng').nullable().optional(),
-    check_in_date: isoDate().nullable().optional(),
-    check_out_date: isoDate().nullable().optional(),
-    url: httpUrl.nullable().optional(),
-  })
-  .superRefine(dateOrder('check_in_date', 'check_out_date'));
+export const HotelFields = z.object({
+  name: text().min(1).max(255),
+  lat: coordinate('lat').nullable().optional(),
+  lng: coordinate('lng').nullable().optional(),
+  check_in_date: isoDate().nullable().optional(),
+  check_out_date: isoDate().nullable().optional(),
+  url: httpUrl.nullable().optional(),
+});
+
+const hotelDateOrder = dateOrder('check_in_date', 'check_out_date');
+
+export const UpsertHotelSchema = HotelFields.superRefine(hotelDateOrder);
+
+// ---------------------------------------------------------------------------
+// Transit schemas (TRANSIT-01)
+// ---------------------------------------------------------------------------
+
+/** Kinds of leg between two stops; mirrors the transits_mode_check constraint. */
+export const TRANSIT_MODE_VALUES = ['flight', 'train', 'bus', 'car', 'ferry', 'other'] as const;
+
+/**
+ * Local date and time of a leg: `YYYY-MM-DDTHH:MM` (what <input type="datetime-local"> produces),
+ * optionally with seconds, `T` or a space between date and time. It is a wall-clock reading at the
+ * place it refers to, with no zone or offset (a trailing `Z` or `+09:00` is rejected rather than
+ * silently shifted). The output is normalised to `YYYY-MM-DDTHH:MM:SS`, so two values compare
+ * correctly as plain strings.
+ */
+export const localDateTime = z
+  .string()
+  .regex(
+    /^\d{4}-\d{2}-\d{2}[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/,
+    'must be a local date and time like 2026-03-01T09:30',
+  )
+  .refine((v) => isoDate().safeParse(v.slice(0, 10)).success, 'must be a real calendar date')
+  .transform((v) => {
+    const time = v.slice(11);
+    return `${v.slice(0, 10)}T${time.length === 5 ? `${time}:00` : time}`;
+  });
+
+/** arrive_at must not be before depart_at; only compared when both are present. */
+export function transitTimesOrder(
+  data: { depart_at?: string | null | undefined; arrive_at?: string | null | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  if (typeof data.depart_at === 'string' && typeof data.arrive_at === 'string' && data.arrive_at < data.depart_at) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['arrive_at'],
+      message: 'arrive_at must be on or after depart_at',
+    });
+  }
+}
+
+const optionalText = (max: number) => text().max(max).nullable().optional();
+
+const TransitFields = z.object({
+  from_destination_id: z.number().int().positive().max(2_147_483_647),
+  to_destination_id: z.number().int().positive().max(2_147_483_647),
+  mode: z.enum(TRANSIT_MODE_VALUES),
+  carrier: optionalText(100),
+  number: optionalText(40),
+  from_place: optionalText(255),
+  to_place: optionalText(255),
+  depart_at: localDateTime.nullable().optional(),
+  arrive_at: localDateTime.nullable().optional(),
+  // User data (booking reference / PNR): bounded, never logged.
+  reference_code: optionalText(64),
+  notes: optionalText(2000),
+  order_index: orderIndex().optional(),
+});
+
+function distinctStops(
+  data: { from_destination_id?: number | undefined; to_destination_id?: number | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  if (data.from_destination_id !== undefined && data.from_destination_id === data.to_destination_id) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['to_destination_id'],
+      message: 'a leg must connect two different stops',
+    });
+  }
+}
+
+export const CreateTransitSchema = TransitFields.superRefine(distinctStops).superRefine(transitTimesOrder);
+
+export const UpdateTransitSchema = TransitFields.partial()
+  .superRefine(atLeastOneField)
+  .superRefine(distinctStops)
+  .superRefine(transitTimesOrder);
 
 // ---------------------------------------------------------------------------
 // User schemas

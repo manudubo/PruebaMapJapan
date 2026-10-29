@@ -11,6 +11,7 @@ import { clearTripCache } from '@/modules/tripCache';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
 import { resolveConfigUrl } from '@/config/configUrl';
+import type { TripDraft } from '@/modules/ai/draft';
 
 export { EMAIL_NOT_VERIFIED_EVENT };
 import type { CollaboratorRole, TripRole } from '@/modules/collaboration';
@@ -20,6 +21,7 @@ import type {
   ApiDay,
   ApiActivity,
   ApiHotel,
+  ApiTransit,
   ApiUser,
 } from '@/types';
 
@@ -142,7 +144,7 @@ function endSession(): never {
   throw new ApiError(401, 'unauthorized', 'Session expired');
 }
 
-async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, auth = true, signal } = options;
 
   const headers = await buildHeaders(auth);
@@ -220,6 +222,17 @@ export async function createTrip(
   data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations'>>
 ): Promise<ApiTrip> {
   return request<ApiTrip>('/trips', { method: 'POST', body: data, auth: true });
+}
+
+/** What POST /trips/import answers: the new trip row plus what was written. */
+export type ImportedTrip = ApiTrip & { counts: { destinations: number; days: number; activities: number } };
+
+/**
+ * Save a whole trip tree in one all-or-nothing call (AI-BYOK-01). `draft` is the body checked by
+ * modules/ai/draft.ts; the server validates it again with the editor's own rules.
+ */
+export async function importTrip(draft: TripDraft): Promise<ImportedTrip> {
+  return request<ImportedTrip>('/trips/import', { method: 'POST', body: draft, auth: true });
 }
 
 /** Update an existing trip. */
@@ -356,6 +369,30 @@ export async function deleteHotel(tripId: string, destId: string): Promise<void>
     `/trips/${tripId}/destinations/${destId}/hotel`,
     { method: 'DELETE', auth: true }
   );
+}
+
+// ---------------------------------------------------------------------------
+// Transit endpoints (legs between two stops of a trip)
+// ---------------------------------------------------------------------------
+
+/** Body of a leg: stops by server id, times as local `YYYY-MM-DDTHH:MM`. */
+export type TransitBody = Partial<
+  Omit<ApiTransit, 'id' | 'trip_id' | 'from_destination_id' | 'to_destination_id'>
+> & { from_destination_id?: number; to_destination_id?: number };
+
+/** Add a leg between two stops of a trip. */
+export async function createTransit(tripId: string, data: TransitBody): Promise<ApiTransit> {
+  return request<ApiTransit>(`/trips/${tripId}/transits`, { method: 'POST', body: data, auth: true });
+}
+
+/** Update a leg. */
+export async function updateTransit(tripId: string, transitId: string, data: TransitBody): Promise<ApiTransit> {
+  return request<ApiTransit>(`/trips/${tripId}/transits/${transitId}`, { method: 'PATCH', body: data, auth: true });
+}
+
+/** Delete a leg. */
+export async function deleteTransit(tripId: string, transitId: string): Promise<void> {
+  return request<void>(`/trips/${tripId}/transits/${transitId}`, { method: 'DELETE', auth: true });
 }
 
 // ---------------------------------------------------------------------------

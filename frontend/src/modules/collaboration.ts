@@ -15,11 +15,12 @@ export type Permission =
   | 'edit_trip'
   | 'share'
   | 'manage_collaborators'
-  | 'delete_trip';
+  | 'delete_trip'
+  | 'owner_data';
 
 /** Same table as backend/src/db/queries/access.ts; used only when the server did not send `permissions`. */
 const FALLBACK: Record<TripRole, readonly Permission[]> = {
-  owner: ['read', 'edit_content', 'edit_trip', 'share', 'manage_collaborators', 'delete_trip'],
+  owner: ['read', 'edit_content', 'edit_trip', 'share', 'manage_collaborators', 'delete_trip', 'owner_data'],
   editor: ['read', 'edit_content'],
   viewer: ['read'],
 };

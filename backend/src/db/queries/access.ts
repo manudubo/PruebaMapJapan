@@ -26,8 +26,9 @@ export type Role = 'owner' | CollaboratorRole;
  *  - share                : public/private visibility and the public link
  *  - manage_collaborators : invite, change role, remove
  *  - delete_trip          : delete the whole trip
+ *  - owner_data           : the owner's private data on the trip: the budget and booking reference codes
  */
-export const ACTIONS = ['read', 'edit_content', 'edit_trip', 'share', 'manage_collaborators', 'delete_trip'] as const;
+export const ACTIONS = ['read', 'edit_content', 'edit_trip', 'share', 'manage_collaborators', 'delete_trip', 'owner_data'] as const;
 export type Action = (typeof ACTIONS)[number];
 
 const GRANTS: Record<Role, readonly Action[]> = {

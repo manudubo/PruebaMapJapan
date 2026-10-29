@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
-import { activities, days, destinations, tripCollaborators, trips, users } from '../schema';
+import { activities, days, destinations, transits, tripCollaborators, trips, users } from '../schema';
 import { can, type Role } from './access';
+import { PUBLIC_TRANSIT_COLUMNS } from './transits';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -192,6 +193,7 @@ export async function getTripById(db: Db, tripId: number, userId: number) {
           },
         },
       },
+      transits: { orderBy: [asc(transits.order_index), asc(transits.id)] },
       collaborators: { where: mine, columns: { role: true } },
     },
   });
@@ -199,7 +201,16 @@ export async function getTripById(db: Db, tripId: number, userId: number) {
 
   const { collaborators, ...trip } = result;
   const role: Role = trip.user_id === userId ? 'owner' : (collaborators[0]?.role ?? 'viewer');
-  return { ...trip, public_slug: can(role, 'share') ? trip.public_slug : null, role };
+  // Booking references are the owner's private data (anyone holding one can manage the booking).
+  const transitRows = can(role, 'owner_data')
+    ? trip.transits
+    : trip.transits.map(({ reference_code: _ref, ...leg }) => leg);
+  return {
+    ...trip,
+    transits: transitRows,
+    public_slug: can(role, 'share') ? trip.public_slug : null,
+    role,
+  };
 }
 
 /**
@@ -284,6 +295,9 @@ export async function deleteTrip(
  *  - Hotel name/coordinates/check-in/out dates and day dates ARE returned on
  *    purpose: sharing the full itinerary is the feature (the owner opts in
  *    per trip via is_public, and the slug is an unguessable UUID).
+ *  - Transit legs (TRANSIT-01) are returned like the hotels: the route is part of the itinerary
+ *    the owner chose to share. `reference_code` (booking reference) is NOT: it is projected out
+ *    of every public leg because holding it lets anyone manage the booking.
  *  - Numeric row ids (trip/destination/day/activity/hotel and their FKs) are
  *    kept: the frontend adapter keys days by id when a date is missing, and
  *    ids grant nothing — every authenticated route re-checks ownership.
@@ -306,6 +320,10 @@ export async function getTripBySlug(db: Db, slug: string) {
             },
           },
         },
+      },
+      transits: {
+        columns: PUBLIC_TRANSIT_COLUMNS,
+        orderBy: [asc(transits.order_index), asc(transits.id)],
       },
     },
   });

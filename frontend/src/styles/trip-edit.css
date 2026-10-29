@@ -468,6 +468,26 @@ button.te-num-btn:disabled { cursor: default; }
 /* A day tab a dragged place is over: a dashed frame (shape, not only colour). */
 .te-day.is-drop-target { outline: 2px dashed var(--jp-accent); outline-offset: 2px; }
 
+/* TRANSIT-01: the legs that leave a stop sit under its row, full width. */
+.te-dest { flex-wrap: wrap; }
+.te-transit-zone { flex: 0 0 100%; display: flex; flex-direction: column; gap: 8px; padding: 4px 4px 4px 8px; border-top: 1px dashed var(--jp-border); }
+.te-transit-zone[hidden], .te-transit-list[hidden] { display: none; }
+.te-transit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.te-transit { border: 1px solid var(--jp-border); border-left-width: 4px; background: var(--jp-surface); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.te-transit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.te-transit-title { font-size: 14px; overflow-wrap: anywhere; }
+.te-transit-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 8px; }
+.te-transit-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 8px; padding-top: 6px; }
+.te-transit .te-field { margin-bottom: 6px; }
+.te-transit .input { box-sizing: border-box; width: 100%; min-width: 0; }
+.te-transit-more > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-size: 13px; color: var(--jp-text-tertiary); }
+.te-transit-warn { margin: 0; }
+.te-transit-add { align-self: flex-start; gap: 6px; }
+@media (min-width: 640px) {
+  .te-transit-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) repeat(2, minmax(0, 1.6fr)); }
+  .te-transit-extra { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .te-act { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .te-act-main { display: flex; align-items: center; gap: 6px; }
 .te-act-name {

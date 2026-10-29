@@ -4,7 +4,7 @@
  * save indicator, recovery banners and the undo snackbar.
  */
 
-import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, removeCollaborator, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay } from '@/api/client';
+import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, removeCollaborator, createTrip, updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit } from '@/api/client';
 import { setText } from '@/modules/dom';
 import { accessOf, readOnlyReason } from '@/modules/collaboration';
 import { enforceReadOnly } from './ui/readOnly';
@@ -28,11 +28,13 @@ import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
 import { mountShareView } from './views/shareView';
+import { mountBudgetView } from './views/budgetView';
 import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types';
 
 export const realApi: EditorApi = {
   updateTrip, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
   upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay,
+  createTransit, updateTransit, deleteTransit,
 };
 
 export interface EditorDeps {
@@ -52,7 +54,7 @@ export const realDeps: EditorDeps = {
 
 const BLANK_TRIP: ApiTrip = {
   id: '', user_id: '', name: '', description: null, start_date: null, end_date: null,
-  cover_image_url: null, countries: [], is_public: false, public_slug: null, destinations: [],
+  cover_image_url: null, countries: [], is_public: false, public_slug: null, destinations: [], transits: [],
 };
 
 const NARROW = '(max-width: 959px)';
@@ -222,12 +224,14 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   };
 
   function mountView(): void {
+    if (view.step === 'budget' && !ctx.access.can('owner_data')) view = { step: 'route' };
     mounted?.destroy();
     planHost.replaceChildren();
     let m: MountedView;
     if (view.step === 'trip') m = mountTripView(ctx);
     else if (view.step === 'route') m = mountRouteView(ctx);
     else if (view.step === 'city') m = mountCityView(ctx, view.destKey, view.date);
+    else if (view.step === 'budget') m = mountBudgetView(ctx);
     else m = mountShareView(ctx);
     mounted = m;
     planHost.append(m.el);
@@ -312,6 +316,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (current) btn.setAttribute('aria-current', 'step'); else btn.removeAttribute('aria-current');
       btn.classList.toggle('is-current', current);
       btn.disabled = isNew && s !== 'trip';
+      // The budget is the owner's private data (COLLAB-01): collaborators do not get the tab.
+      if (s === 'budget') btn.hidden = !ctx.access.can('owner_data');
     });
   }
 
@@ -419,7 +425,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-step]');
     if (!btn || btn.disabled) return;
     const s = btn.dataset['step'];
-    if (s === 'trip' || s === 'route' || s === 'share') go({ step: s });
+    if (s === 'trip' || s === 'route' || s === 'share' || s === 'budget') go({ step: s });
   });
 
   // ---- page lifecycle ------------------------------------------------------------------------------------

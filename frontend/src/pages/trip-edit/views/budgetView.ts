@@ -1,0 +1,453 @@
+/**
+ * Budget tab (BUDGET-01): the trip's main currency, manual exchange rates, planned and actual expenses, the
+ * totals with a planned-versus-actual summary, a square-bar chart and its table. Owner only; the data lives in
+ * its own endpoints (api/budgetApi.ts) and never in the trip or the public share.
+ *
+ * Money is parsed and converted by modules/money.ts and modules/budgetSummary.ts (integers only). The locale is
+ * injected so tests are not tied to the machine's language.
+ */
+
+import '@/styles/budget.css';
+import { ApiError } from '@/api/client';
+import { realBudgetApi, type BudgetApi, type BudgetState } from '@/api/budgetApi';
+import {
+  formatAmountInput,
+  formatMoney,
+  formatRate,
+  listCurrencies,
+  parseAmount,
+  parseRate,
+  type ParseFailure,
+} from '@/modules/money';
+import {
+  CATEGORIES,
+  currenciesNeedingRate,
+  standing,
+  summarize,
+  type BudgetExpense,
+  type BudgetRate,
+  type Category,
+  type Kind,
+} from '@/modules/budgetSummary';
+import { h, announce } from '../ui/h';
+import { field } from '../ui/fields';
+import { buildBudgetChart, buildBudgetTable, CATEGORY_LABEL, differenceText } from '../ui/budgetChart';
+import type { MountedView, ViewCtx } from './types';
+
+export interface BudgetViewDeps {
+  api?: BudgetApi;
+  /** BCP 47 tag used for every number and currency shown or typed. */
+  locale?: string;
+  /** Today as YYYY-MM-DD (the default date of a new rate). */
+  today?: () => string;
+}
+
+const KIND_LABEL: Record<Kind, string> = { planned: 'Planned', actual: 'Actual' };
+
+function defaultLocale(): string {
+  const tag = typeof navigator !== 'undefined' ? navigator.language : 'en';
+  try {
+    return Intl.NumberFormat.supportedLocalesOf([tag]).length > 0 ? tag : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+function localToday(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const PARSE_MESSAGE: Record<ParseFailure, string> = {
+  empty: 'Enter a number.',
+  invalid: 'Use digits only, with one decimal separator (for example 12.50).',
+  too_many_decimals: 'Too many decimal places for this currency.',
+  too_large: 'That number is too large.',
+  not_positive: 'Must be greater than zero.',
+};
+
+function serverMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 422 && err.issues.length > 0) return err.issues.map((i) => i.message).join(' ');
+    if (err.status === 404) return 'This trip or item no longer exists. Reload the page.';
+    if (err.status === 429) return 'Too many changes in a short time. Wait a moment and try again.';
+  }
+  return 'Could not save. Check your connection and try again.';
+}
+
+export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): MountedView {
+  const api = deps.api ?? realBudgetApi;
+  const locale = deps.locale ?? defaultLocale();
+  const today = deps.today ?? localToday;
+  const tripId = ctx.store.trip.id;
+  const currencies = listCurrencies(locale);
+
+  let destroyed = false;
+  let base: string | null = null;
+  let rates: BudgetRate[] = [];
+  let expenses: BudgetExpense[] = [];
+  let editingId: number | null = null;
+
+  const status = h('p', { class: 'form-hint', id: 'budget-status', attrs: { role: 'status' } });
+  const loadError = h('div', { class: 'te-banner te-banner--error', id: 'budget-load-error', hidden: true, attrs: { role: 'alert' } });
+  const content = h('div', { class: 'bd-content', hidden: true });
+
+  const say = (msg: string) => { status.textContent = msg; announce(msg); };
+
+  const currencyOptions = (select: HTMLSelectElement, selected: string, withPlaceholder = false) => {
+    select.replaceChildren();
+    if (withPlaceholder) select.append(h('option', { value: '', text: 'Choose a currency' }));
+    for (const c of currencies) select.append(h('option', { value: c.code, text: `${c.code} - ${c.name}` }));
+    select.value = selected;
+  };
+
+  // ---- main currency -------------------------------------------------------------------------------
+  const baseSelect = h('select', { id: 'budget-base', name: 'base_currency' });
+  const fBase = field('Main currency', baseSelect, { hint: 'All totals are shown in this currency.' });
+  const baseNote = h('p', { class: 'form-hint', id: 'budget-base-note' });
+  const baseSave = h('button', { type: 'button', class: 'btn btn-primary', id: 'budget-base-save', text: 'Save main currency' });
+
+  baseSave.addEventListener('click', async () => {
+    const code = baseSelect.value;
+    if (!code) { fBase.setError('Choose a currency.'); return; }
+    fBase.setError(null);
+    baseSave.disabled = true;
+    try {
+      const next: BudgetState = await api.setBaseCurrency(tripId, code);
+      if (destroyed) return;
+      base = next.base_currency;
+      rates = next.rates;
+      say(`Main currency set to ${code}.`);
+      renderAll();
+    } catch (err) {
+      fBase.setError(serverMessage(err));
+    } finally {
+      baseSave.disabled = false;
+    }
+  });
+
+  // ---- expense form ----------------------------------------------------------------------------------------
+  const kindSel = h('select', { id: 'expense-kind', name: 'kind' },
+    h('option', { value: 'planned', text: KIND_LABEL.planned }), h('option', { value: 'actual', text: KIND_LABEL.actual }));
+  const catSel = h('select', { id: 'expense-category', name: 'category' },
+    ...CATEGORIES.map((c) => h('option', { value: c, text: CATEGORY_LABEL[c] })));
+  const descIn = h('input', { type: 'text', id: 'expense-description', name: 'description', maxLength: 255, autocomplete: 'off', placeholder: 'e.g. Ramen dinner' });
+  const amountIn = h('input', { type: 'text', id: 'expense-amount', name: 'amount', inputMode: 'decimal', autocomplete: 'off', placeholder: '0' });
+  const curSel = h('select', { id: 'expense-currency', name: 'currency' });
+  const dateIn = h('input', { type: 'date', id: 'expense-date', name: 'paid_on' });
+
+  const fKind = field('Type', kindSel);
+  const fCat = field('Category', catSel);
+  const fDesc = field('Description', descIn);
+  const fAmount = field('Amount', amountIn);
+  const fCur = field('Currency', curSel);
+  const fDate = field('Date (optional)', dateIn);
+  const formError = h('p', { class: 'field-error', id: 'expense-form-error', hidden: true, attrs: { role: 'alert' } });
+  const submitBtn = h('button', { type: 'submit', class: 'btn btn-primary', id: 'expense-save', text: 'Add expense' });
+  const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary', id: 'expense-cancel', text: 'Cancel', hidden: true });
+  const formTitle = h('h3', { class: 'te-h3', id: 'expense-form-title', text: 'Add an expense' });
+
+  const form = h('form', { class: 'te-form bd-form', id: 'expense-form', noValidate: true },
+    h('div', { class: 'form-row' }, fKind.el, fCat.el),
+    fDesc.el,
+    h('div', { class: 'form-row' }, fAmount.el, fCur.el),
+    fDate.el,
+    formError,
+    h('div', { class: 'te-actions' }, submitBtn, cancelBtn),
+  );
+
+  function resetForm(): void {
+    editingId = null;
+    descIn.value = '';
+    amountIn.value = '';
+    dateIn.value = '';
+    for (const f of [fDesc, fAmount, fCur, fKind, fCat, fDate]) f.setError(null);
+    formError.hidden = true;
+    submitBtn.textContent = 'Add expense';
+    cancelBtn.hidden = true;
+    formTitle.textContent = 'Add an expense';
+    if (base) curSel.value = base;
+  }
+
+  cancelBtn.addEventListener('click', () => { resetForm(); descIn.focus(); });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    for (const f of [fDesc, fAmount, fCur, fKind, fCat, fDate]) f.setError(null);
+    formError.hidden = true;
+    const description = descIn.value.trim();
+    const currency = curSel.value;
+    let ok = true;
+    if (!description) { fDesc.setError('Enter a description.'); ok = false; }
+    const parsed = parseAmount(amountIn.value, currency, locale);
+    if (!parsed.ok) { fAmount.setError(PARSE_MESSAGE[parsed.reason]); ok = false; }
+    if (!ok || !parsed.ok) { (fDesc.control.getAttribute('aria-invalid') ? descIn : amountIn).focus(); return; }
+
+    const payload = {
+      kind: kindSel.value as Kind,
+      category: catSel.value as Category,
+      description,
+      amount_minor: parsed.value,
+      currency,
+      paid_on: dateIn.value || null,
+    };
+    submitBtn.disabled = true;
+    try {
+      if (editingId === null) {
+        const created = await api.createExpense(tripId, payload);
+        if (destroyed) return;
+        expenses = [...expenses, created];
+        say('Expense added.');
+      } else {
+        const updated = await api.updateExpense(tripId, editingId, payload);
+        if (destroyed) return;
+        expenses = expenses.map((x) => (x.id === updated.id ? updated : x));
+        say('Expense updated.');
+      }
+      resetForm();
+      renderAll();
+      descIn.focus();
+    } catch (err) {
+      formError.textContent = serverMessage(err);
+      formError.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  // ---- sections that are rebuilt on every change ------------------------------------------------------------------
+  const summaryEl = h('section', { class: 'bd-section', id: 'budget-summary', attrs: { 'aria-labelledby': 'budget-summary-title' } });
+  const ratesEl = h('section', { class: 'bd-section', id: 'budget-rates', attrs: { 'aria-labelledby': 'budget-rates-title' } });
+  const listEl = h('section', { class: 'bd-section', id: 'budget-expenses', attrs: { 'aria-labelledby': 'budget-list-title' } });
+  const chartEl = h('section', { class: 'bd-section', id: 'budget-breakdown', attrs: { 'aria-labelledby': 'budget-chart-title' } });
+
+  function renderSummary(): void {
+    summaryEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-summary-title', text: 'Planned versus actual' }));
+    if (!base) return;
+    const s = summarize(base, expenses, rates);
+    const row = (label: string, value: string, id: string) =>
+      h('div', { class: 'bd-total' }, h('dt', { text: label }), h('dd', { id, text: value }));
+    summaryEl.append(
+      h('dl', { class: 'bd-totals' },
+        row('Planned', formatMoney(s.planned, base, locale), 'total-planned'),
+        row('Actual', formatMoney(s.actual, base, locale), 'total-actual'),
+        row('Result', s.planned === 0n && s.actual === 0n ? 'No expenses counted yet' : differenceText(s.difference, base, locale), 'total-difference'),
+      ),
+    );
+    summaryEl.dataset['standing'] = standing(s.difference);
+    for (const g of s.uncounted) {
+      summaryEl.append(h('p', { class: 'form-hint bd-uncounted', text: `${g.count} expense${g.count === 1 ? '' : 's'} in ${g.currency} ${g.count === 1 ? 'is' : 'are'} not counted until you enter an exchange rate for ${g.currency} below.` }));
+    }
+  }
+
+  function renderRates(): void {
+    ratesEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-rates-title', text: 'Exchange rates' }));
+    if (!base) return;
+    const needing = currenciesNeedingRate(base, expenses, rates);
+    const codes = [...new Set([...rates.map((r) => r.currency), ...needing])].sort();
+    if (codes.length === 0) {
+      ratesEl.append(h('p', { class: 'form-hint', text: `No rates needed. Expenses in ${base} are never converted. When you add an expense in another currency, enter the rate you got here.` }));
+      return;
+    }
+    ratesEl.append(h('p', { class: 'form-hint', text: `How many ${base} you got for 1 unit of the other currency. You enter it yourself; the app never looks up a rate.` }));
+    const list = h('ul', { class: 'bd-rates' });
+    for (const code of codes) list.append(rateRow(code));
+    ratesEl.append(list);
+  }
+
+  function rateRow(code: string): HTMLElement {
+    const stored = rates.find((r) => r.currency === code);
+    const input = h('input', { type: 'text', inputMode: 'decimal', id: `rate-${code}`, autocomplete: 'off', value: stored ? formatRate(stored.rate_e8, locale) : '' });
+    const when = h('input', { type: 'date', id: `rate-date-${code}`, value: stored?.as_of ?? today() });
+    const fRate = field(`1 ${code} equals (in ${base})`, input);
+    const fWhen = field('Rate date', when);
+    const save = h('button', { type: 'button', class: 'btn btn-secondary', id: `rate-save-${code}`, text: 'Save rate', attrs: { 'aria-label': `Save ${code} rate` } });
+    const remove = stored
+      ? h('button', { type: 'button', class: 'btn btn-secondary', id: `rate-remove-${code}`, text: 'Remove rate', attrs: { 'aria-label': `Remove ${code} rate` } })
+      : null;
+    const state = h('p', { class: 'form-hint', text: stored ? `Saved: 1 ${code} = ${formatRate(stored.rate_e8, locale)} ${base}, dated ${stored.as_of}.` : 'No rate yet. Expenses in this currency are not counted.' });
+
+    save.addEventListener('click', async () => {
+      fRate.setError(null); fWhen.setError(null);
+      const parsed = parseRate(input.value, locale);
+      if (!parsed.ok) { fRate.setError(PARSE_MESSAGE[parsed.reason]); input.focus(); return; }
+      if (!when.value) { fWhen.setError('Choose the date of this rate.'); when.focus(); return; }
+      save.disabled = true;
+      try {
+        const saved = await api.setRate(tripId, code, parsed.value, when.value);
+        if (destroyed) return;
+        rates = [...rates.filter((r) => r.currency !== code), saved];
+        say(`${code} rate saved.`);
+        renderAll();
+      } catch (err) {
+        fRate.setError(serverMessage(err));
+        save.disabled = false;
+      }
+    });
+    remove?.addEventListener('click', async () => {
+      remove.disabled = true;
+      try {
+        await api.deleteRate(tripId, code);
+        if (destroyed) return;
+        rates = rates.filter((r) => r.currency !== code);
+        say(`${code} rate removed. Its expenses are no longer counted.`);
+        renderAll();
+      } catch (err) {
+        fRate.setError(serverMessage(err));
+        remove.disabled = false;
+      }
+    });
+
+    return h('li', { class: 'bd-rate' }, h('div', { class: 'form-row' }, fRate.el, fWhen.el), state, h('div', { class: 'te-actions' }, save, remove));
+  }
+
+  function renderList(): void {
+    listEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-list-title', text: 'Expenses' }));
+    if (expenses.length === 0) {
+      listEl.append(h('p', { class: 'form-hint', id: 'budget-empty', text: 'No expenses yet. Add what you plan to spend and what you actually spend.' }));
+      return;
+    }
+    const s = base ? summarize(base, expenses, rates) : null;
+    const list = h('ul', { class: 'bd-list', id: 'expense-list' });
+    for (const x of expenses) {
+      const own = formatMoney(x.amount_minor, x.currency, locale);
+      const conv = s?.converted.get(x.id);
+      let converted: string | null = null;
+      if (base && x.currency !== base) converted = conv == null ? `Needs a ${x.currency} rate` : `${formatMoney(conv, base, locale)} in ${base}`;
+      const edit = h('button', { type: 'button', class: 'btn-link', text: 'Edit', attrs: { 'aria-label': `Edit ${x.description}` } });
+      const del = h('button', { type: 'button', class: 'btn-link', text: 'Delete', attrs: { 'aria-label': `Delete ${x.description}` } });
+      edit.addEventListener('click', () => startEdit(x));
+      del.addEventListener('click', async () => {
+        del.disabled = true;
+        try {
+          await api.deleteExpense(tripId, x.id);
+          if (destroyed) return;
+          expenses = expenses.filter((e) => e.id !== x.id);
+          if (editingId === x.id) resetForm();
+          say(`Deleted ${x.description}.`);
+          renderAll();
+        } catch (err) {
+          del.disabled = false;
+          say(serverMessage(err));
+        }
+      });
+      list.append(h('li', { class: 'bd-item', attrs: { 'data-id': x.id } },
+        h('div', { class: 'bd-item-main' },
+          h('strong', { class: 'bd-item-name', text: x.description }),
+          h('span', { class: 'bd-item-meta', text: `${KIND_LABEL[x.kind]} · ${CATEGORY_LABEL[x.category]}${x.paid_on ? ` · ${x.paid_on}` : ''}` }),
+        ),
+        h('div', { class: 'bd-item-amount' },
+          h('span', { text: own }),
+          converted ? h('span', { class: 'form-hint', text: converted }) : null,
+        ),
+        h('div', { class: 'bd-item-actions' }, edit, del),
+      ));
+    }
+    listEl.append(list);
+  }
+
+  function startEdit(x: BudgetExpense): void {
+    editingId = x.id;
+    kindSel.value = x.kind;
+    catSel.value = x.category;
+    descIn.value = x.description;
+    curSel.value = x.currency;
+    amountIn.value = formatAmountInput(x.amount_minor, x.currency, locale);
+    dateIn.value = x.paid_on ?? '';
+    submitBtn.textContent = 'Save changes';
+    cancelBtn.hidden = false;
+    formTitle.textContent = 'Edit expense';
+    form.scrollIntoView?.({ block: 'center' });
+    descIn.focus();
+  }
+
+  function renderChart(): void {
+    chartEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-chart-title', text: 'Breakdown by category' }));
+    if (!base) return;
+    const s = summarize(base, expenses, rates);
+    if (s.planned === 0n && s.actual === 0n) {
+      chartEl.append(h('p', { class: 'form-hint', id: 'budget-chart-empty', text: 'The breakdown appears once an expense is counted.' }));
+      return;
+    }
+    chartEl.append(buildBudgetChart(s, { locale }), h('div', { class: 'bd-table-wrap' }, buildBudgetTable(s, { locale })));
+  }
+
+  function renderAll(): void {
+    const hasBase = base !== null;
+    // Main currency block.
+    currencyOptions(baseSelect, base ?? suggestedBase(), !hasBase);
+    baseSave.textContent = hasBase ? 'Change main currency' : 'Save main currency';
+    baseNote.textContent = hasBase && rates.length > 0
+      ? 'Changing the main currency removes your saved exchange rates, because they are relative to it.'
+      : hasBase ? '' : 'Choose it first. It is the currency of your totals, usually the one you pay your bills in.';
+    // Expense form follows the main currency.
+    const keep = curSel.value;
+    currencyOptions(curSel, keep && currencies.some((c) => c.code === keep) ? keep : base ?? 'USD');
+    if (editingId === null && base && !keep) curSel.value = base;
+    for (const el of [formTitle, form, summaryEl, ratesEl, listEl, chartEl]) el.hidden = !hasBase;
+    renderSummary();
+    renderRates();
+    renderList();
+    renderChart();
+  }
+
+  /** Japan trips start on yen; nothing else is guessed. */
+  function suggestedBase(): string {
+    const t = ctx.store.trip;
+    const inJapan = (t.countries ?? []).includes('JP') || t.destinations.some((d) => d.country === 'Japan');
+    return inJapan ? 'JPY' : '';
+  }
+
+  const el = h('div', { class: 'te-view te-budget' },
+    h('h2', { class: 'te-h2', text: 'Budget' }),
+    h('p', { class: 'form-hint', text: 'Only you can see this. It is never part of a shared link.' }),
+    status,
+    loadError,
+    content,
+  );
+  content.append(
+    h('section', { class: 'bd-section', id: 'budget-currency', attrs: { 'aria-labelledby': 'budget-currency-title' } },
+      h('h3', { class: 'te-h3', id: 'budget-currency-title', text: 'Currency' }),
+      fBase.el, baseNote, h('div', { class: 'te-actions' }, baseSave)),
+    summaryEl,
+    chartEl,
+    ratesEl,
+    formTitle,
+    form,
+    listEl,
+  );
+
+  async function load(): Promise<void> {
+    loadError.hidden = true;
+    content.hidden = true;
+    status.textContent = 'Loading your budget…';
+    try {
+      const [state, list] = await Promise.all([api.getBudget(tripId), api.listExpenses(tripId)]);
+      if (destroyed) return;
+      base = state.base_currency;
+      rates = state.rates;
+      expenses = list;
+      status.textContent = '';
+      content.hidden = false;
+      renderAll();
+      if (base && curSel.value !== base) curSel.value = base;
+    } catch (err) {
+      if (destroyed) return;
+      status.textContent = '';
+      const retry = h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'budget-retry', text: 'Try again', on: { click: () => void load() } });
+      loadError.replaceChildren(
+        h('div', { class: 'te-banner-text' }, h('strong', { text: 'Could not load the budget' }), h('span', { text: serverMessage(err) })),
+        h('div', { class: 'te-banner-actions' }, retry),
+      );
+      loadError.hidden = false;
+    }
+  }
+  void load();
+
+  return {
+    el,
+    update() { /* the budget does not depend on the trip store */ },
+    destroy() { destroyed = true; },
+  };
+}

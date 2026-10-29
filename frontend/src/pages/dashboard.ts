@@ -633,6 +633,12 @@ function init(): void {
   createForm?.addEventListener('submit', handleCreateTrip);
   if (createForm) wireCreateFormFeedback(createForm);
   document.getElementById('create-trip-cancel')?.addEventListener('click', closeCreateForm);
+  // "Plan with AI" (AI-BYOK-01): the planner and its provider code load only when asked for.
+  document.getElementById('plan-with-ai-btn')?.addEventListener('click', () => {
+    if (creatingTrip) return;
+    closeCreateForm();
+    void import('@/pages/aiPlanner').then((m) => m.openAiPlanner());
+  });
   document.getElementById('create-trip-overlay')?.addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeCreateForm();
   });

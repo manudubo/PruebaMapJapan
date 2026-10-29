@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { zValidator } from '../validation/validator';
 import { eq } from 'drizzle-orm';
 import {
@@ -36,10 +37,17 @@ import {
   reorderActivities,
   moveActivityToDay,
   InvalidActivityOrderError,
+  getTransitsByTrip,
+  getTransit,
+  stopsBelongToTrip,
+  createTransit,
+  updateTransit,
+  deleteTransit,
 } from '../db';
+import { importTrip } from '../db/queries/import';
 import { hotels } from '../db/schema';
 import { resolveActivity, resolveDay, resolveDestination, resolveTrip, resolveTripDay, type OwnershipError } from '../db/queries/ownership';
-import { permissionsOf, type Action } from '../db/queries/access';
+import { can, permissionsOf, type Action } from '../db/queries/access';
 import { authMiddleware } from '../middleware/auth';
 import { dbMiddleware } from '../middleware/db';
 import { ensureUserProvisioned } from '../middleware/user';
@@ -57,11 +65,15 @@ import {
   ReorderActivitiesSchema,
   MoveActivitySchema,
   UpsertHotelSchema,
+  CreateTransitSchema,
+  UpdateTransitSchema,
   InviteCollaboratorSchema,
   UpdateCollaboratorSchema,
 } from '../validation/schemas';
 import { parseId } from '../validation/ids';
+import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import budgetRoute from './budget';
 
 const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 
@@ -69,7 +81,12 @@ const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 // Trip creation is the only unbounded-growth write a new account can spam.
 tripsRoute.on('POST', '/', rateLimit(POLICIES.tripCreatePerIp));
 tripsRoute.on('POST', '/:tripId/collaborators', rateLimit(POLICIES.collabInvitePerIp));
+tripsRoute.on('POST', '/import', rateLimit(POLICIES.tripImportPerIp));
 tripsRoute.use('*', authMiddleware, dbMiddleware, ensureUserProvisioned, requireVerifiedEmail);
+
+// Budget and expenses (BUDGET-01): /:tripId/budget[/rates/:currency] and /:tripId/expenses[/:id].
+// Mounted here so the auth chain above applies; owner only.
+tripsRoute.route('/:tripId', budgetRoute);
 
 // Ownership checks (trip → destination → day → activity) are single-JOIN
 // queries in db/queries/ownership.ts (M-02). A resource that exists but
@@ -123,6 +140,36 @@ tripsRoute.post('/', rateLimit(POLICIES.tripCreatePerUser), zValidator('json', C
   const response: ApiResponse<typeof trip> = { success: true, data: trip };
   return c.json(response, 201);
 });
+
+/** A whole imported trip is a few tens of KB; this is well under the global 1 MB cap. */
+const IMPORT_MAX_BODY_BYTES = 256 * 1024;
+
+/**
+ * POST /api/trips/import
+ * Creates a complete trip (destinations, hotels, days, activities) from one validated body, in one
+ * all-or-nothing write. The server does not know or care that a model drafted it: the body is held
+ * to the same field rules as hand-typed data plus size and date-coherence limits
+ * (validation/import.ts). The trip is always private and owned by the caller.
+ */
+tripsRoute.post(
+  '/import',
+  rateLimit(POLICIES.tripImportPerUser),
+  bodyLimit({
+    maxSize: IMPORT_MAX_BODY_BYTES,
+    onError: (c) => c.json({ success: false, error: 'Payload too large' }, 413),
+  }),
+  zValidator('json', ImportTripSchema),
+  async (c) => {
+    const db = c.get('db');
+    const userId = c.get('dbUserId');
+    const result = await importTrip(db, userId, c.req.valid('json'));
+    const response: ApiResponse<typeof result.trip & { counts: typeof result.counts }> = {
+      success: true,
+      data: { ...result.trip, counts: result.counts },
+    };
+    return c.json(response, 201);
+  },
+);
 
 /**
  * GET /api/trips/shared
@@ -818,6 +865,162 @@ tripsRoute.delete(
     return c.json(response);
   },
 );
+
+// ===========================================================================
+// TRANSIT LEGS (TRANSIT-01)
+// ===========================================================================
+// A leg connects two stops of one trip. Authorization is the trip cascade: the trip must be the
+// caller's (resolveTrip), the leg is always looked up inside that trip, and both stops must belong
+// to it. A foreign or missing trip, leg or stop answers the same 404/422 as a missing one (SEC-21/22).
+// Booking references (reference_code) are user data: no handler here logs a request or row body.
+
+const TRANSIT_NOT_FOUND = 'Transit not found';
+
+/**
+ * Booking references are the owner's private data. A collaborator with edit rights can change a leg but
+ * neither reads nor writes its reference_code: it is dropped from their request body and from their answer.
+ */
+function withoutReference<T extends { reference_code?: unknown }>(row: T): Omit<T, 'reference_code'> {
+  const { reference_code: _ref, ...rest } = row;
+  return rest;
+}
+
+/** 422 in the validation-error shape, so the editor can show it next to the field. */
+function transitInvalid(path: string, message: string) {
+  return {
+    success: false as const,
+    error: 'Validation failed',
+    code: 'validation_error' as const,
+    issues: [{ path, message }],
+  };
+}
+
+/**
+ * GET /api/trips/:tripId/transits
+ * Legs of the trip in route order.
+ */
+tripsRoute.get('/:tripId/transits', async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+
+  if (isNaN(tripId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
+    return c.json(response, 400);
+  }
+  const access = await resolveTrip(db, tripId, userId, 'read');
+  if ('error' in access) return denied(c, access, 'Trip not found');
+
+  // Booking references are the owner's private data: a collaborator gets the leg without them.
+  const rows = await getTransitsByTrip(db, tripId);
+  const legs = can(access.role, 'owner_data') ? rows : rows.map(withoutReference);
+  const response: ApiResponse<typeof legs> = { success: true, data: legs };
+  return c.json(response);
+});
+
+/**
+ * POST /api/trips/:tripId/transits
+ * Adds a leg between two stops of the trip.
+ */
+tripsRoute.post('/:tripId/transits', zValidator('json', CreateTransitSchema), async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  const body = c.req.valid('json');
+
+  if (isNaN(tripId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
+    return c.json(response, 400);
+  }
+  const access = await resolveTrip(db, tripId, userId, 'edit_content');
+  if ('error' in access) return denied(c, access, 'Trip not found');
+  if (!(await stopsBelongToTrip(db, tripId, [body.from_destination_id, body.to_destination_id]))) {
+    return c.json(transitInvalid('from_destination_id', 'both stops must belong to this trip'), 422);
+  }
+
+  const owner = can(access.role, 'owner_data');
+  const leg = await createTransit(db, tripId, owner ? body : withoutReference(body));
+  const out = owner ? leg : withoutReference(leg);
+  const response: ApiResponse<typeof out> = { success: true, data: out };
+  return c.json(response, 201);
+});
+
+/**
+ * PATCH /api/trips/:tripId/transits/:transitId
+ * Updates a leg. A PATCH that sends only one of the two times is checked against the stored other.
+ */
+tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransitSchema), async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  const transitId = parseId(c.req.param('transitId'));
+  const body = c.req.valid('json');
+
+  if (isNaN(tripId) || isNaN(transitId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+  const access = await resolveTrip(db, tripId, userId, 'edit_content');
+  if ('error' in access) return denied(c, access, TRANSIT_NOT_FOUND);
+  const current = await getTransit(db, tripId, transitId);
+  if (!current) {
+    const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
+    return c.json(response, 404);
+  }
+
+  const fromId = body.from_destination_id ?? current.from_destination_id;
+  const toId = body.to_destination_id ?? current.to_destination_id;
+  if (fromId === toId) {
+    return c.json(transitInvalid('to_destination_id', 'a leg must connect two different stops'), 422);
+  }
+  const moved = [body.from_destination_id, body.to_destination_id].filter((id): id is number => id !== undefined);
+  if (moved.length > 0 && !(await stopsBelongToTrip(db, tripId, moved))) {
+    return c.json(transitInvalid('from_destination_id', 'both stops must belong to this trip'), 422);
+  }
+
+  // Stored times read back with a space; the schema normalises input to 'T'. Compare on one format.
+  const stored = (v: string | null) => (v ? v.replace(' ', 'T') : v);
+  const departAt = body.depart_at !== undefined ? body.depart_at : stored(current.depart_at);
+  const arriveAt = body.arrive_at !== undefined ? body.arrive_at : stored(current.arrive_at);
+  if (departAt && arriveAt && arriveAt < departAt) {
+    return c.json(transitInvalid('arrive_at', 'arrive_at must be on or after depart_at'), 422);
+  }
+
+  const owner = can(access.role, 'owner_data');
+  const updated = await updateTransit(db, tripId, transitId, owner ? body : withoutReference(body));
+  if (!updated) {
+    // Deleted (e.g. with its trip or stop) between the check and the write.
+    const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
+    return c.json(response, 404);
+  }
+  const out = owner ? updated : withoutReference(updated);
+  const response: ApiResponse<typeof out> = { success: true, data: out };
+  return c.json(response);
+});
+
+/**
+ * DELETE /api/trips/:tripId/transits/:transitId
+ */
+tripsRoute.delete('/:tripId/transits/:transitId', async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  const transitId = parseId(c.req.param('transitId'));
+
+  if (isNaN(tripId) || isNaN(transitId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+  const access = await resolveTrip(db, tripId, userId, 'edit_content');
+  if ('error' in access) return denied(c, access, TRANSIT_NOT_FOUND);
+  if (!(await deleteTransit(db, tripId, transitId))) {
+    const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
+    return c.json(response, 404);
+  }
+
+  const response: ApiResponse<never> = { success: true, message: 'Transit deleted' };
+  return c.json(response);
+});
 
 // ===========================================================================
 // COLLABORATORS (COLLAB-01)

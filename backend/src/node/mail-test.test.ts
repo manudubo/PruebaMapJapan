@@ -84,4 +84,29 @@ describe('mail test (MAIL-01)', () => {
     expect(lines.join('\n')).not.toContain('efgh');
     expect(lines.join('\n')).toContain('smtp.gmail.com:587 (starttls)');
   });
+
+  it('--alert sends the subject and body from the environment, labelled and sanitised', async () => {
+    sink = await startSmtpSink({ mode: 'plain' });
+    const t = io();
+    const code = await runMailTest(
+      ['traveller@example.org', '--alert'],
+      { ...base(sink.port), ALERT_SUBJECT: 'Recovery client burst\r\nBcc: evil@example.org', ALERT_BODY: 'recovery anomalies: 1\n5xx: 0' },
+      t.io,
+    );
+    expect(code).toBe(0);
+    const data = sink.messages[0]!.data;
+    expect(data).not.toMatch(/^Bcc:/im);
+    const subject = /Subject: (.*)\r\n/.exec(data)![1]!;
+    expect(subject).toContain('[TravelMap alert]');
+    const plain = /Content-Type: text\/plain[^\r]*\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/.exec(data)![1]!;
+    expect(Buffer.from(plain.replace(/\s/g, ''), 'base64').toString()).toContain('recovery anomalies: 1');
+  });
+
+  it('--alert without ALERT_SUBJECT/ALERT_BODY is a usage error and sends nothing', async () => {
+    sink = await startSmtpSink({ mode: 'plain' });
+    const t = io();
+    const code = await runMailTest(['traveller@example.org', '--alert'], base(sink.port), t.io);
+    expect(code).toBe(2);
+    expect(sink.messages).toHaveLength(0);
+  });
 });

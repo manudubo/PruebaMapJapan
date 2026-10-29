@@ -36,11 +36,11 @@ afterAll(async () => {
 });
 
 type Caller = 'owner' | 'editor' | 'viewer' | 'pending' | 'stranger';
-type Need = 'read' | 'edit_content' | 'edit_trip' | 'share' | 'manage_collaborators' | 'delete_trip';
+type Need = 'read' | 'edit_content' | 'edit_trip' | 'share' | 'manage_collaborators' | 'delete_trip' | 'owner_data';
 
 /** Who may do what, written independently of backend/src/db/queries/access.ts. */
 const MAY: Record<Caller, readonly Need[]> = {
-  owner: ['read', 'edit_content', 'edit_trip', 'share', 'manage_collaborators', 'delete_trip'],
+  owner: ['read', 'edit_content', 'edit_trip', 'share', 'manage_collaborators', 'delete_trip', 'owner_data'],
   editor: ['read', 'edit_content'],
   viewer: ['read'],
   pending: [],
@@ -60,6 +60,9 @@ interface World {
   viewerRowId: number;
   /** a trip of the owner that nobody collaborates on. */
   otherTripId: number;
+  dest2Id: number;
+  transitId: number;
+  expenseId: number;
 }
 
 async function user(sub: string) {
@@ -95,6 +98,19 @@ async function world(): Promise<World> {
   const act = await insertActivity(day.id, { order_index: 0 });
   const act2 = await insertActivity(day.id, { order_index: 1 });
   const other = await insertTrip(owner.id);
+  const dest2 = await insertDestination(trip.id);
+  const { rows: transitRows } = await testPool().query(
+    `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, reference_code)
+     VALUES ($1, $2, $3, 'train', 'PNR-SECRET') RETURNING id`,
+    [trip.id, dest.id, dest2.id],
+  );
+  await testPool().query(`INSERT INTO trip_budgets (trip_id, base_currency) VALUES ($1, 'EUR')`, [trip.id]);
+  await testPool().query(`INSERT INTO trip_fx_rates (trip_id, currency, rate_e8, as_of) VALUES ($1, 'USD', 92000000, '2026-01-01')`, [trip.id]);
+  const { rows: expenseRows } = await testPool().query(
+    `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency)
+     VALUES ($1, 'planned', 'food', 'Ramen', 1500, 'EUR') RETURNING id`,
+    [trip.id],
+  );
 
   await addCollaborator(trip.id, editor.id, 'editor', 'accepted', owner.id);
   const viewerRowId = await addCollaborator(trip.id, viewer.id, 'viewer', 'accepted', owner.id);
@@ -110,6 +126,9 @@ async function world(): Promise<World> {
     pendingRowId,
     viewerRowId,
     otherTripId: other.id,
+    dest2Id: dest2.id,
+    transitId: transitRows[0].id as number,
+    expenseId: expenseRows[0].id as number,
   };
 }
 
@@ -136,6 +155,8 @@ const ROWS: Row[] = [
   { method: 'POST', template: '/api/trips', needs: 'self', ok: 201, body: () => ({ name: 'Mine' }) },
   { method: 'GET', template: '/api/trips/shared', needs: 'self', ok: 200 },
   { method: 'GET', template: '/api/trips/invitations', needs: 'self', ok: 200 },
+  // Imports create a NEW trip owned by the caller: there is no cascade to resolve.
+  { method: 'POST', template: '/api/trips/import', needs: 'self', ok: 201 },
   { method: 'POST', template: '/api/trips/invitations/:invitationId/accept', needs: 'self', ok: 200 },
   { method: 'POST', template: '/api/trips/invitations/:invitationId/decline', needs: 'self', ok: 200 },
   // Trip
@@ -164,6 +185,20 @@ const ROWS: Row[] = [
   { method: 'GET', template: `${D}/hotel`, needs: 'read', ok: 200 },
   { method: 'PUT', template: `${D}/hotel`, needs: 'edit_content', ok: 200, body: () => ({ name: 'Ryokan' }) },
   { method: 'DELETE', template: `${D}/hotel`, needs: 'edit_content', ok: 200 },
+  // Transit legs (TRANSIT-01): read for every role, writes are content
+  { method: 'GET', template: `${T}/transits`, needs: 'read', ok: 200 },
+  { method: 'POST', template: `${T}/transits`, needs: 'edit_content', ok: 201, body: (w) => ({ from_destination_id: w.destId, to_destination_id: w.dest2Id, mode: 'bus' }) },
+  { method: 'PATCH', template: `${T}/transits/:transitId`, needs: 'edit_content', ok: 200, body: () => ({ carrier: 'JR' }) },
+  { method: 'DELETE', template: `${T}/transits/:transitId`, needs: 'edit_content', ok: 200 },
+  // Budget (BUDGET-01): the owner's private data
+  { method: 'GET', template: `${T}/budget`, needs: 'owner_data', ok: 200 },
+  { method: 'PUT', template: `${T}/budget`, needs: 'owner_data', ok: 200, body: () => ({ base_currency: 'EUR' }) },
+  { method: 'PUT', template: `${T}/budget/rates/:currency`, needs: 'owner_data', ok: 200, body: () => ({ rate_e8: 91000000, as_of: '2026-02-01' }) },
+  { method: 'DELETE', template: `${T}/budget/rates/:currency`, needs: 'owner_data', ok: 200 },
+  { method: 'GET', template: `${T}/expenses`, needs: 'owner_data', ok: 200 },
+  { method: 'POST', template: `${T}/expenses`, needs: 'owner_data', ok: 201, body: () => ({ kind: 'planned', category: 'food', description: 'Sushi', amount_minor: 2000, currency: 'EUR' }) },
+  { method: 'PATCH', template: `${T}/expenses/:expenseId`, needs: 'owner_data', ok: 200, body: () => ({ description: 'Renamed' }) },
+  { method: 'DELETE', template: `${T}/expenses/:expenseId`, needs: 'owner_data', ok: 200 },
   // Collaborators
   { method: 'GET', template: `${T}/collaborators`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/collaborators`, needs: 'manage_collaborators', ok: 202, body: () => ({ email: 'nobody@example.com', role: 'viewer' }) },
@@ -178,6 +213,9 @@ function fill(template: string, w: World, tripId = w.tripId): string {
     .replace(':destId', String(w.destId))
     .replace(':dayId', String(w.dayId))
     .replace(':actId', String(w.actId))
+    .replace(':transitId', String(w.transitId))
+    .replace(':expenseId', String(w.expenseId))
+    .replace(':currency', 'USD')
     .replace(':collaboratorId', String(w.pendingRowId))
     .replace(':invitationId', String(w.pendingRowId));
 }
@@ -263,5 +301,55 @@ describe('every /api/trips route is in the matrix (COLLAB-01)', () => {
 
   it('the matrix names no route that no longer exists', () => {
     expect([...new Set(ROWS.map((r) => `${r.method} ${r.template}`))].filter((k) => !real.has(k)).sort()).toEqual([]);
+  });
+});
+
+describe('private data never reaches a collaborator (COLLAB-01)', () => {
+  it('GET /api/trips/:id: no public slug, no booking reference, no budget for editor and viewer; the owner keeps them', async () => {
+    const w = await world();
+    await call('PATCH', `/api/trips/${w.tripId}`, { sub: 'owner', body: { is_public: true } });
+    const owner = (await call('GET', `/api/trips/${w.tripId}`, { sub: 'owner' })).body['data'] as Record<string, unknown>;
+    expect(typeof owner['public_slug']).toBe('string');
+    expect(JSON.stringify(owner['transits'])).toContain('PNR-SECRET');
+    for (const sub of ['editor', 'viewer']) {
+      const res = await call('GET', `/api/trips/${w.tripId}`, { sub });
+      const text = JSON.stringify(res.body);
+      expect(res.status).toBe(200);
+      expect((res.body['data'] as Record<string, unknown>)['public_slug']).toBeNull();
+      expect(text).not.toContain(String(owner['public_slug']));
+      expect(text).not.toContain('PNR-SECRET');
+      expect(text).not.toContain('reference_code');
+      expect(text).not.toMatch(/budget|expense|Ramen|base_currency/i);
+      expect((res.body['data'] as { transits: unknown[] }).transits).toHaveLength(1);
+    }
+  });
+
+  it('GET transits strips the booking reference for collaborators; an editor cannot write one', async () => {
+    const w = await world();
+    const list = await call('GET', `/api/trips/${w.tripId}/transits`, { sub: 'viewer' });
+    expect(JSON.stringify(list.body)).not.toContain('PNR-SECRET');
+    const patched = await call('PATCH', `/api/trips/${w.tripId}/transits/${w.transitId}`, {
+      sub: 'editor',
+      body: { carrier: 'JR', reference_code: 'EDITOR-WROTE' },
+    });
+    expect(patched.status).toBe(200);
+    expect(JSON.stringify(patched.body)).not.toMatch(/reference_code|PNR-SECRET|EDITOR-WROTE/);
+    const { rows } = await testPool().query('SELECT carrier, reference_code FROM transits WHERE id = $1', [w.transitId]);
+    expect(rows[0]).toEqual({ carrier: 'JR', reference_code: 'PNR-SECRET' });
+    const created = await call('POST', `/api/trips/${w.tripId}/transits`, {
+      sub: 'editor',
+      body: { from_destination_id: w.destId, to_destination_id: w.dest2Id, mode: 'car', reference_code: 'EDITOR-NEW' },
+    });
+    expect(created.status).toBe(201);
+    const { rows: all } = await testPool().query(`SELECT count(*)::int AS n FROM transits WHERE reference_code = 'EDITOR-NEW'`);
+    expect(all[0].n).toBe(0);
+  });
+
+  it('the public page carries no budget and no booking reference', async () => {
+    const w = await world();
+    const shared = await call('PATCH', `/api/trips/${w.tripId}`, { sub: 'owner', body: { is_public: true } });
+    const slug = (shared.body['data'] as { public_slug: string }).public_slug;
+    const pub = JSON.stringify((await call('GET', `/api/public/trips/${slug}`)).body);
+    expect(pub).not.toMatch(/PNR-SECRET|reference_code|Ramen|base_currency|user_id/);
   });
 });

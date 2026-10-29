@@ -1,0 +1,1713 @@
+{
+ "_comment": "AI trip draft corpus shared by the frontend (frontend/tests/ai-draft-corpus.test.ts: validateDraft on `draft` with `window`, output equal to `sent`) and the backend (backend/src/validation/ai-draft-corpus.test.ts: ImportTripSchema on `draft` gives `server`, and on `sent` always ok). So the browser check and POST /api/trips/import cannot drift: whatever the client sends, the server accepts. Several cases differ on purpose: the client repairs or removes values the server refuses (coordinates, times, NUL, long text) but never repairs dates.",
+ "cases": [
+  {
+   "id": "full",
+   "note": "a normal two-stop trip",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "notes": "Go early",
+          "is_optional": true
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "days": [
+       {
+        "date": "2026-04-03",
+        "activities": []
+       }
+      ]
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "ok",
+   "sent": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "notes": null,
+          "is_optional": false,
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "time": null,
+          "notes": "Go early",
+          "is_optional": true,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": [
+       {
+        "date": "2026-04-03",
+        "label": null,
+        "activities": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "minimal",
+   "note": "one stop, no days",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "T",
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan"
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "ok",
+   "sent": {
+    "name": "T",
+    "description": null,
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": null,
+      "end_date": null,
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "no-destinations",
+   "note": "nothing to import",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": []
+   },
+   "server": "reject",
+   "client": "reject"
+  },
+  {
+   "id": "day-outside-stop",
+   "note": "a day after its stop ends",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "days": [
+       {
+        "date": "2026-04-03"
+       }
+      ]
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "reject"
+  },
+  {
+   "id": "overlap",
+   "note": "two stops overlap in time",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "A",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-03"
+     },
+     {
+      "city_name": "B",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04"
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "reject"
+  },
+  {
+   "id": "touching-ok",
+   "note": "two stops share a boundary day",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "A",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02"
+     },
+     {
+      "city_name": "B",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04"
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "ok",
+   "sent": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "A",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": []
+     },
+     {
+      "city_name": "B",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "same-date-twice",
+   "note": "two days on one date",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "days": [
+       {
+        "date": "2026-04-01"
+       },
+       {
+        "date": "2026-04-01"
+       }
+      ]
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "reject"
+  },
+  {
+   "id": "trip-reversed",
+   "note": "trip ends before it starts",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-04",
+    "end_date": "2026-04-01",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "notes": "Go early",
+          "is_optional": true
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "days": [
+       {
+        "date": "2026-04-03",
+        "activities": []
+       }
+      ]
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "reject"
+  },
+  {
+   "id": "outside-window",
+   "note": "valid for the server, but outside the dates the person asked for",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": null,
+    "end_date": null,
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "days": [
+       {
+        "date": "2026-05-01"
+       }
+      ]
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "reject"
+  },
+  {
+   "id": "year-zero",
+   "note": "year 0000 cannot be stored",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "0000-02-29",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "notes": "Go early",
+          "is_optional": true
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "days": [
+       {
+        "date": "2026-04-03",
+        "activities": []
+       }
+      ]
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "reject"
+  },
+  {
+   "id": "lat-out-of-range",
+   "note": "latitude 91: client removes it, server refuses it",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "lat": 91,
+      "lng": 10
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "ok",
+   "sent": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": null,
+      "end_date": null,
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "null-island",
+   "note": "0,0 is \"unknown\": client removes it, server stores it",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "days": [
+       {
+        "date": "2026-04-01",
+        "activities": [
+         {
+          "name": "X",
+          "lat": 0,
+          "lng": 0
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "ok",
+   "sent": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-01",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": null,
+        "activities": [
+         {
+          "name": "X",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "far-activity",
+   "note": "an activity 8000 km from its stop loses its coordinates",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "days": [
+       {
+        "date": "2026-04-01",
+        "activities": [
+         {
+          "name": "Eiffel Tower",
+          "lat": 48.8584,
+          "lng": 2.2945
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "ok",
+   "sent": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-01",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": null,
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": null,
+        "activities": [
+         {
+          "name": "Eiffel Tower",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "bad-time",
+   "note": "25:00: client removes it, server refuses it",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "days": [
+       {
+        "date": "2026-04-01",
+        "activities": [
+         {
+          "name": "X",
+          "time": "25:00"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "ok",
+   "sent": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-01",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": null,
+        "activities": [
+         {
+          "name": "X",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "seconds-time",
+   "note": "09:30:00 is accepted by both",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "days": [
+       {
+        "date": "2026-04-01",
+        "activities": [
+         {
+          "name": "X",
+          "time": "09:30:00"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "ok",
+   "sent": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-01",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": null,
+        "activities": [
+         {
+          "name": "X",
+          "time": "09:30",
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "nul-in-name",
+   "note": "NUL: client cleans it, server refuses it",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "a\u0000b",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "notes": "Go early",
+          "is_optional": true
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "days": [
+       {
+        "date": "2026-04-03",
+        "activities": []
+       }
+      ]
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "ok",
+   "sent": {
+    "name": "a b",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "notes": null,
+          "is_optional": false,
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "time": null,
+          "notes": "Go early",
+          "is_optional": true,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": [
+       {
+        "date": "2026-04-03",
+        "label": null,
+        "activities": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "long-name",
+   "note": "300 characters: client clamps to 255, server refuses",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "notes": "Go early",
+          "is_optional": true
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "days": [
+       {
+        "date": "2026-04-03",
+        "activities": []
+       }
+      ]
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "ok",
+   "sent": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "notes": null,
+          "is_optional": false,
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "time": null,
+          "notes": "Go early",
+          "is_optional": true,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": [
+       {
+        "date": "2026-04-03",
+        "label": null,
+        "activities": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "thirteen-activities",
+   "note": "over the per-day cap",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "days": [
+       {
+        "date": "2026-04-01",
+        "activities": [
+         {
+          "name": "A0"
+         },
+         {
+          "name": "A1"
+         },
+         {
+          "name": "A2"
+         },
+         {
+          "name": "A3"
+         },
+         {
+          "name": "A4"
+         },
+         {
+          "name": "A5"
+         },
+         {
+          "name": "A6"
+         },
+         {
+          "name": "A7"
+         },
+         {
+          "name": "A8"
+         },
+         {
+          "name": "A9"
+         },
+         {
+          "name": "A10"
+         },
+         {
+          "name": "A11"
+         },
+         {
+          "name": "A12"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "server": "reject",
+   "client": "reject"
+  },
+  {
+   "id": "twelve-activities",
+   "note": "at the per-day cap",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "days": [
+       {
+        "date": "2026-04-01",
+        "activities": [
+         {
+          "name": "A0"
+         },
+         {
+          "name": "A1"
+         },
+         {
+          "name": "A2"
+         },
+         {
+          "name": "A3"
+         },
+         {
+          "name": "A4"
+         },
+         {
+          "name": "A5"
+         },
+         {
+          "name": "A6"
+         },
+         {
+          "name": "A7"
+         },
+         {
+          "name": "A8"
+         },
+         {
+          "name": "A9"
+         },
+         {
+          "name": "A10"
+         },
+         {
+          "name": "A11"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "ok",
+   "sent": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-01",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": null,
+        "activities": [
+         {
+          "name": "A0",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A1",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A2",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A3",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A4",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A5",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A6",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A7",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A8",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A9",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A10",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         },
+         {
+          "name": "A11",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "extra-keys",
+   "note": "order_index, colour, urls and unknown keys are ignored",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "order_index": 9,
+      "evil": "<script>",
+      "hotel": {
+       "name": "H",
+       "url": "javascript:alert(1)"
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "color_hex": "#000000",
+        "order_index": 3,
+        "activities": [
+         {
+          "name": "X",
+          "maps_url": "javascript:alert(1)",
+          "order_index": 5
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "ok",
+   "sent": {
+    "name": "Kansai",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-01",
+      "lat": null,
+      "lng": null,
+      "hotel": {
+       "name": "H",
+       "lat": null,
+       "lng": null
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": null,
+        "activities": [
+         {
+          "name": "X",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "html-in-text",
+   "note": "markup stays text; both sides store it as is",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": {
+    "name": "<img src=x onerror=alert(1)>",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "jp"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "notes": "Go early",
+          "is_optional": true
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "days": [
+       {
+        "date": "2026-04-03",
+        "activities": []
+       }
+      ]
+     }
+    ]
+   },
+   "server": "ok",
+   "client": "ok",
+   "sent": {
+    "name": "<img src=x onerror=alert(1)>",
+    "description": "Temples and food",
+    "start_date": "2026-04-01",
+    "end_date": "2026-04-04",
+    "countries": [
+     "JP"
+    ],
+    "destinations": [
+     {
+      "city_name": "Kyoto",
+      "country": "Japan",
+      "start_date": "2026-04-01",
+      "end_date": "2026-04-02",
+      "lat": 35.0116,
+      "lng": 135.7681,
+      "hotel": {
+       "name": "Machiya Inn",
+       "lat": 35.01,
+       "lng": 135.76
+      },
+      "days": [
+       {
+        "date": "2026-04-01",
+        "label": "Temples",
+        "activities": [
+         {
+          "name": "Fushimi Inari",
+          "time": "08:00",
+          "notes": null,
+          "is_optional": false,
+          "lat": 34.9671,
+          "lng": 135.7727
+         },
+         {
+          "name": "Kiyomizu-dera",
+          "time": null,
+          "notes": "Go early",
+          "is_optional": true,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       },
+       {
+        "date": "2026-04-02",
+        "label": null,
+        "activities": [
+         {
+          "name": "Bamboo grove",
+          "time": null,
+          "notes": null,
+          "is_optional": false,
+          "lat": null,
+          "lng": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "city_name": "Osaka",
+      "country": "Japan",
+      "start_date": "2026-04-02",
+      "end_date": "2026-04-04",
+      "lat": null,
+      "lng": null,
+      "hotel": null,
+      "days": [
+       {
+        "date": "2026-04-03",
+        "label": null,
+        "activities": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "not-an-object",
+   "note": "a list instead of a trip",
+   "window": {
+    "start": "2026-04-01",
+    "end": "2026-04-04"
+   },
+   "draft": [
+    1,
+    2
+   ],
+   "server": "reject",
+   "client": "reject"
+  }
+ ]
+}

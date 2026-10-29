@@ -1,0 +1,92 @@
+/**
+ * AI providers the "Plan with AI" dialog can call straight from the browser with the user's own key
+ * (docs/design/AI-ITINERARY-BYOK.md, design A). The single source of truth for the adapters, the
+ * provider picker and the CSP connect-src (build/cspPlugin.ts imports this file), so the dialog can
+ * never offer a host the policy blocks and the policy never allows a host the dialog does not use.
+ *
+ * Must stay free of path aliases and DOM imports: the CSP plugin loads it in Node while Vite's
+ * config is being resolved.
+ *
+ * Every origin below answered a CORS preflight (OPTIONS with the Origin of a foreign page and the
+ * request headers the adapter sends) with an Access-Control-Allow-Origin that admits it, checked on
+ * 2026-10-27 with curl. That is the only thing verified: a real generation with a real key was not
+ * made (see docs/design/AI-BYOK-IMPLEMENTATION.md).
+ */
+
+export type AiProviderId = 'gemini' | 'openai' | 'openrouter';
+
+/** Wire format of the provider: Google's generateContent, or the OpenAI chat-completions shape. */
+export type AiApiStyle = 'gemini' | 'openai-chat';
+
+export interface AiProvider {
+  id: AiProviderId;
+  label: string;
+  style: AiApiStyle;
+  /** Bare origin, https only: exactly what is allowed in connect-src. */
+  origin: string;
+  /** Path appended to the origin. `{model}` is replaced by the (encoded) model id. */
+  path: string;
+  /** Ask for JSON output natively (response_format / responseMimeType). OpenRouter models differ, so it is left out there. */
+  jsonMode: boolean;
+  /** Name of the output-length cap in the request body (OpenAI renamed it; Gemini nests it in generationConfig). */
+  maxTokensParam: 'maxOutputTokens' | 'max_completion_tokens' | 'max_tokens';
+  /** Model asked for when the user does not type one. Model ids churn: the field stays editable. */
+  defaultModel: string;
+  /** Where the person gets a key (the provider's own page; shown as a link, never fetched). */
+  keyPageUrl: string;
+  /** One sentence about cost, honest about what is not known. */
+  costNote: string;
+}
+
+export const AI_PROVIDERS: readonly AiProvider[] = [
+  {
+    id: 'gemini',
+    label: 'Google AI Studio (Gemini)',
+    style: 'gemini',
+    origin: 'https://generativelanguage.googleapis.com',
+    path: '/v1beta/models/{model}:generateContent',
+    jsonMode: true,
+    maxTokensParam: 'maxOutputTokens',
+    defaultModel: 'gemini-2.0-flash',
+    keyPageUrl: 'https://aistudio.google.com/apikey',
+    costNote: 'Google sets the limits and any charges for your key; free-tier limits vary by model and change.',
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    style: 'openai-chat',
+    origin: 'https://api.openai.com',
+    path: '/v1/chat/completions',
+    jsonMode: true,
+    maxTokensParam: 'max_completion_tokens',
+    defaultModel: 'gpt-4o-mini',
+    keyPageUrl: 'https://platform.openai.com/api-keys',
+    costNote: 'Calls are billed to your OpenAI account.',
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    style: 'openai-chat',
+    origin: 'https://openrouter.ai',
+    path: '/api/v1/chat/completions',
+    jsonMode: false,
+    maxTokensParam: 'max_tokens',
+    defaultModel: 'openai/gpt-4o-mini',
+    keyPageUrl: 'https://openrouter.ai/keys',
+    costNote: 'OpenRouter bills your account; some models there are free, which depends on OpenRouter and changes.',
+  },
+];
+
+export function providerById(id: string): AiProvider | undefined {
+  return AI_PROVIDERS.find((p) => p.id === id);
+}
+
+/** CSP connect-src sources for the providers: the exact origins above, nothing broader. */
+export function aiProviderCspSources(providers: readonly AiProvider[] = AI_PROVIDERS): string[] {
+  return providers.map((p) => p.origin);
+}
+
+/** Full request URL for a provider and model (the model is path-encoded). */
+export function providerUrl(provider: AiProvider, model: string): string {
+  return provider.origin + provider.path.replace('{model}', encodeURIComponent(model));
+}

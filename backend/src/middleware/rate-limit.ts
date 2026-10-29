@@ -236,6 +236,11 @@ export const POLICIES = {
   passwordChangeConfirmPerUser: { name: 'password-change-confirm-user', limit: 10, windowMs: 15 * MIN, key: byUser },
   tripCreatePerIp: { name: 'trip-create-ip', limit: 60, windowMs: HOUR, key: byIp },
   tripCreatePerUser: { name: 'trip-create-user', limit: 30, windowMs: HOUR, key: byUser },
+  // Budget writes (expenses, rates, base currency): a busy session adds a few dozen entries.
+  budgetWritePerUser: { name: 'budget-write-user', limit: 300, windowMs: HOUR, key: byUser },
+  // A whole trip tree per call (AI import): far rarer than single trip creation.
+  tripImportPerIp: { name: 'trip-import-ip', limit: 20, windowMs: HOUR, key: byIp },
+  tripImportPerUser: { name: 'trip-import-user', limit: 10, windowMs: HOUR, key: byUser },
   // Collaborator invitations: counts ATTEMPTS (whether or not the address has an account), so the cap
   // cannot be used to tell registered addresses from unregistered ones.
   collabInvitePerIp: { name: 'collab-invite-ip', limit: 60, windowMs: HOUR, key: byIp },

@@ -1,0 +1,17 @@
+# EXAMPLE ONLY (RECOVERY-ALERT-01). Nothing in this repo installs it and no script enables it:
+# whether to run a timer on your server is your decision. See docs/SELF-HOSTING.md "Recovery client alert".
+# To use it: copy both files without the ".example" suffix to /etc/systemd/system/, replace
+# @USER@ (a user in the docker group) and @SELFHOST_DIR@ (the deploy/selfhost folder), set
+# ALERT_HOOK in .env, then `sudo systemctl daemon-reload && sudo systemctl enable --now travelmap-alert.timer`.
+[Unit]
+Description=TravelMap alert check (recovery client bursts, server errors)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=NO_COLOR=1
+# ALERT_SINCE (default 15m) must equal the timer interval, so each event alerts once.
+ExecStart=@SELFHOST_DIR@/scripts/alert-hook.sh
+Nice=10

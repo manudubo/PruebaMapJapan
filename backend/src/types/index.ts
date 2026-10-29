@@ -95,6 +95,10 @@ export interface Env {
   /** Confidential service-account client allowed to reset passwords (default travelmap-recovery). */
   KEYCLOAK_RECOVERY_CLIENT_ID?: string;
   KEYCLOAK_RECOVERY_CLIENT_SECRET?: string;
+  /** Uses of the recovery client per window above which `recovery.client_anomaly` is logged (default 5; 0 = off). See observability/recovery-usage.ts. */
+  RECOVERY_ALERT_THRESHOLD?: string;
+  /** Window of that detection in minutes (default 60). */
+  RECOVERY_ALERT_WINDOW_MIN?: string;
   /** Contact (email or URL) for the Nominatim User-Agent; required outside development (SEC-18). */
   NOMINATIM_CONTACT?: string;
   /** Product token(s) for the Nominatim User-Agent (default TravelMap-PruebaMapJapan/1.0). */
