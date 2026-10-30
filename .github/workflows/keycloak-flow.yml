@@ -59,7 +59,7 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.stack == 'true'
     runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,6 +108,11 @@ jobs:
         with:
           path: ${{ runner.temp }}/docker-images
           key: docker-images-${{ runner.os }}-${{ hashFiles('scripts/ci/keycloak-flow.sh', 'scripts/ci/registration-stack.sh') }}
+      # Keycloak :8080, Mailpit :1025, backend :8787 and preview :5173 are fixed, and shared by every job on this host.
+      - name: Wait for the shared local ports
+        run: scripts/ci/port-lock.sh acquire
+        env:
+          PORT_LOCK_TIMEOUT: '1200'
       - name: Start Keycloak 26.8.1 and Mailpit
         env:
           DOCKER_IMAGE_CACHE_DIR: ${{ runner.temp }}/docker-images
@@ -246,3 +251,6 @@ jobs:
       - name: Remove Keycloak and generated secrets
         if: always()
         run: scripts/ci/keycloak-flow.sh stop
+      - name: Release the shared local ports
+        if: always()
+        run: scripts/ci/port-lock.sh release
