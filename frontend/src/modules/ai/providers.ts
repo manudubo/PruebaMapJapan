@@ -13,6 +13,7 @@
  */
 
 import { providerUrl, type AiProvider } from '@/data/aiProviders';
+import { SseOverflowError, SseParser, type SseEvent } from './sse';
 
 export type AiErrorKind =
   | 'auth' // 400/401/403: the provider refused the key
@@ -46,8 +47,12 @@ export class AiProviderError extends Error {
 export const MAX_RESPONSE_CHARS = 400_000;
 /** Cap on the output length asked of the model (tokens). */
 export const MAX_OUTPUT_TOKENS = 16_000;
-/** How long one generation may take before we stop waiting. */
+/** Total wait for a plain (non-streamed) request such as the model list. */
 export const DEFAULT_TIMEOUT_MS = 120_000;
+/** Generation: give up when the stream sends nothing at all for this long (keep-alive comments count as something). */
+export const IDLE_TIMEOUT_MS = 60_000;
+/** Generation: absolute cap for one attempt, however alive the stream is. */
+export const TOTAL_TIMEOUT_MS = 360_000;
 /** Longest provider error text kept for display. */
 const MAX_ERROR_CHARS = 300;
 
@@ -59,7 +64,18 @@ export interface CallOptions {
   system: string;
   user: string;
   signal?: AbortSignal;
-  timeoutMs?: number;
+  /** Silence allowed on the stream before giving up (default IDLE_TIMEOUT_MS). */
+  idleTimeoutMs?: number;
+  /** Cap for one attempt (default TOTAL_TIMEOUT_MS). */
+  totalTimeoutMs?: number;
+  /** Called with the number of answer characters received so far, each time more arrive. */
+  onProgress?: (chars: number) => void;
+  /** Called just before waiting to retry a transient overload. */
+  onRetry?: (info: RetryInfo) => void;
+  /** Pauses before each retry (default RETRY_DELAYS_MS); [] turns retrying off. */
+  retryDelaysMs?: readonly number[];
+  /** Jitter source in [0, 1) (tests). */
+  random?: () => number;
   fetchImpl?: typeof fetch;
 }
 
@@ -74,7 +90,13 @@ export function normalizeModel(provider: AiProvider, model: string | undefined):
 }
 
 /** The request body for a provider (exported for tests; contains no key). */
-export function buildBody(provider: AiProvider, model: string, system: string, user: string): Record<string, unknown> {
+export function buildBody(
+  provider: AiProvider,
+  model: string,
+  system: string,
+  user: string,
+  opts: { stream?: boolean; thinking?: boolean } = {},
+): Record<string, unknown> {
   if (provider.style === 'gemini') {
     return {
       systemInstruction: { parts: [{ text: system }] },
@@ -83,6 +105,9 @@ export function buildBody(provider: AiProvider, model: string, system: string, u
         ...(provider.sendTemperature ? { temperature: 0.7 } : {}),
         [provider.maxTokensParam]: MAX_OUTPUT_TOKENS,
         ...(provider.jsonMode ? { responseMimeType: 'application/json' } : {}),
+        // Less thinking = a much shorter wait before the first token. Unconfirmed field for generateContent:
+        // a 400 that names it makes callProvider ask once more without it (docs/design/AI-BYOK-IMPLEMENTATION.md).
+        ...(opts.thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
       },
     };
   }
@@ -95,6 +120,7 @@ export function buildBody(provider: AiProvider, model: string, system: string, u
     ...(provider.sendTemperature ? { temperature: 0.7 } : {}),
     [provider.maxTokensParam]: MAX_OUTPUT_TOKENS,
     ...(provider.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+    ...(opts.stream ? { stream: true } : {}),
   };
 }
 
@@ -176,13 +202,16 @@ function providerMessage(text: string): string {
 const MODEL_GONE = /no longer available|is not found|not found for api version|model[^.]{0,80}does not exist|decommission|has been deprecated|is not a valid model/i;
 
 export function statusError(res: Response, bodyText: string, apiKey: string): AiProviderError {
-  const detail = clipError(providerMessage(bodyText), apiKey);
-  const s = res.status;
+  return classifyFailure(res.status, clipError(providerMessage(bodyText), apiKey), parseRetryAfter(res));
+}
+
+/** HTTP status (or the status a mid-stream error object stands for) + scrubbed detail -> typed error. */
+function classifyFailure(s: number, detail: string, retryAfterS?: number): AiProviderError {
   if (s === 404 || ((s === 400 || s === 403 || s === 410) && MODEL_GONE.test(detail))) {
     return new AiProviderError('model_unavailable', detail || 'The provider does not know this model.', s);
   }
   if (s === 429) {
-    return new AiProviderError('rate_limit', detail || 'The provider says too many requests or the quota is used up.', s, parseRetryAfter(res));
+    return new AiProviderError('rate_limit', detail || 'The provider says too many requests or the quota is used up.', s, retryAfterS);
   }
   if (s === 401 || s === 403 || s === 400) {
     // Google answers a wrong key with 400 "API key not valid"; a plain 400 can also be a bad request.
@@ -236,68 +265,339 @@ export function extractText(provider: AiProvider, json: unknown): string {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Streaming (SSE). Reasoning models can think for minutes before the first token, and a whole trip is
+// a long answer: one blind total timeout failed on real keys. We stream, so "still alive" is visible,
+// and give up on silence (idle timeout) or on a generous overall cap instead.
+// ---------------------------------------------------------------------------
+
+/** Mid-stream error objects name a Google status instead of an HTTP code. */
+const GOOGLE_STATUS: Record<string, number> = {
+  INVALID_ARGUMENT: 400,
+  UNAUTHENTICATED: 401,
+  PERMISSION_DENIED: 403,
+  NOT_FOUND: 404,
+  RESOURCE_EXHAUSTED: 429,
+  INTERNAL: 500,
+  UNAVAILABLE: 503,
+  DEADLINE_EXCEEDED: 504,
+};
+
+/** `{ error: { code, status, message } }` inside a stream event -> typed error (key scrubbed). */
+function errorFromObject(err: unknown, apiKey: string): AiProviderError {
+  const o = (typeof err === 'object' && err !== null ? err : {}) as Record<string, unknown>;
+  const message = typeof err === 'string' ? err : typeof o['message'] === 'string' ? o['message'] : '';
+  const code = typeof o['code'] === 'number' ? o['code'] : typeof o['code'] === 'string' && /^\d{3}$/.test(o['code']) ? Number(o['code']) : undefined;
+  const named = typeof o['status'] === 'string' ? GOOGLE_STATUS[o['status']] : undefined;
+  const http = code !== undefined && code >= 100 && code <= 599 ? code : (named ?? 500);
+  return classifyFailure(http, clipError(message, apiKey));
+}
+
+interface StreamState {
+  text: string;
+  finish: string | null;
+  /** The chat APIs end with `data: [DONE]`. */
+  done: boolean;
+}
+
+/** Fold one decoded SSE data payload into the running state; provider errors and blocks throw. */
+function applyStreamData(provider: AiProvider, data: string, st: StreamState, apiKey: string): void {
+  if (provider.style !== 'gemini' && data.trim() === '[DONE]') {
+    st.done = true;
+    return;
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(data);
+  } catch {
+    throw new AiProviderError('bad_response', 'The provider sent a part of the answer this page cannot read.');
+  }
+  if (typeof json !== 'object' || json === null) throw new AiProviderError('bad_response', 'The provider answered in a shape this page does not understand.');
+  const o = json as Record<string, unknown>;
+  if (o['error'] !== undefined && o['error'] !== null) throw errorFromObject(o['error'], apiKey);
+
+  if (provider.style === 'gemini') {
+    const feedback = o['promptFeedback'] as Record<string, unknown> | undefined;
+    if (feedback && typeof feedback['blockReason'] === 'string') {
+      throw new AiProviderError('blocked', `The provider declined this request (${feedback['blockReason']}).`);
+    }
+    const cand = Array.isArray(o['candidates']) ? (o['candidates'][0] as Record<string, unknown> | undefined) : undefined;
+    if (!cand) return; // a usage-only chunk
+    const parts = (cand['content'] as { parts?: unknown } | undefined)?.parts;
+    if (Array.isArray(parts)) {
+      for (const p of parts as Array<Record<string, unknown> | null>) {
+        if (p?.['thought'] === true) continue; // a thought summary is not part of the answer
+        const t = text(p?.['text']);
+        if (t) st.text += t;
+      }
+    }
+    const reason = text(cand['finishReason']);
+    if (reason) st.finish = reason;
+    return;
+  }
+
+  const choice = Array.isArray(o['choices']) ? (o['choices'][0] as Record<string, unknown> | undefined) : undefined;
+  if (!choice) return; // the final usage chunk has `choices: []`
+  const delta = (choice['delta'] ?? choice['message']) as Record<string, unknown> | undefined;
+  if (delta && typeof delta['refusal'] === 'string' && delta['refusal']) {
+    throw new AiProviderError('blocked', 'The model refused this request.');
+  }
+  const piece = text(delta?.['content']);
+  if (piece) st.text += piece;
+  const finish = text(choice['finish_reason']);
+  if (finish) st.finish = finish;
+}
+
+/** The same verdicts as extractText, for the text accumulated from a stream. */
+function finishStream(provider: AiProvider, st: StreamState): string {
+  const cut = new AiProviderError('truncated', 'The answer was cut off before the trip was complete. Try fewer days.');
+  if (provider.style === 'gemini') {
+    if (st.finish === 'MAX_TOKENS') throw cut;
+    if (st.finish && ['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'].includes(st.finish)) {
+      throw new AiProviderError('blocked', `The provider declined to answer (${st.finish}).`);
+    }
+  } else {
+    if (st.finish === 'length') throw cut;
+    if (st.finish === 'content_filter') throw new AiProviderError('blocked', 'The provider filtered this answer.');
+    if (st.finish === 'error') throw new AiProviderError('server', 'The provider stopped in the middle of the answer.');
+  }
+  if (!st.text.trim()) throw new AiProviderError('bad_response', 'The provider answered in a shape this page does not understand.');
+  if (!st.finish && !st.done) throw new AiProviderError('network', 'The connection to the provider dropped before the answer was complete.');
+  return st.text;
+}
+
+// ---------------------------------------------------------------------------
+// Retry of transient overload
+// ---------------------------------------------------------------------------
+
+/** Pauses before retry 1, 2 and 3 (each gets +-25 % jitter); only for 503 / overloaded and transient 429. */
+export const RETRY_DELAYS_MS: readonly number[] = [2_000, 5_000, 12_000];
+/** A Retry-After longer than this is not waited out silently: the error is shown instead. */
+const MAX_RETRY_AFTER_MS = 30_000;
+
+export interface RetryInfo {
+  /** 1-based number of the retry about to happen. */
+  retry: number;
+  of: number;
+  delayMs: number;
+  error: AiProviderError;
+}
+
+/** Overload (503, "high demand") or a rate limit that says "wait a bit"; never a quota that is used up. */
+export function isTransient(err: AiProviderError): boolean {
+  if (err.kind === 'server') return err.status === 503 || /overloaded|high demand|unavailable/i.test(err.message);
+  if (err.kind === 'rate_limit') {
+    if (err.retryAfterS !== undefined) return err.retryAfterS * 1000 <= MAX_RETRY_AFTER_MS;
+    return !/quota|billing|per day|daily|exceeded your current/i.test(err.message);
+  }
+  return false;
+}
+
+function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new AiProviderError('aborted', 'Cancelled.'));
+      return;
+    }
+    const onAbort = (): void => {
+      clearTimeout(t);
+      reject(new AiProviderError('aborted', 'Cancelled.'));
+    };
+    const t = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Gemini 3.x and 2.5 take a thinking level; older ids are left alone. */
+function thinkingApplies(provider: AiProvider, model: string): boolean {
+  return provider.style === 'gemini' && /^gemini-(?:3|[4-9]|2\.5)/.test(model);
+}
+
+interface Attempt {
+  /** True once any answer text arrived: from then on a failure is not retried. */
+  gotText: boolean;
+}
+
 /**
  * Send the prompt and return the model's text. Resolves only with non-empty text; every other outcome
  * throws an AiProviderError whose message is safe to show (the key is scrubbed from it).
+ *
+ * The answer is streamed. `idleTimeoutMs` bounds silence (any byte, keep-alive comments included, resets
+ * it); `totalTimeoutMs` bounds one whole attempt. A 503 / overload or transient 429 that arrives before
+ * any answer text is retried with exponential backoff and jitter; nothing else is.
  */
 export async function callProvider(opts: CallOptions): Promise<string> {
-  const { provider, apiKey, system, user, signal, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = opts;
+  const { provider, apiKey, signal, fetchImpl = fetch } = opts;
   if (!apiKey.trim()) throw new AiProviderError('auth', 'Enter your API key first.');
   const model = normalizeModel(provider, opts.model);
   // The URL is built from the registry origin plus an encoded model: it cannot leave the provider's host.
-  const url = providerUrl(provider, model);
+  const url = providerUrl(provider, model, true);
+  const delays = opts.retryDelaysMs ?? RETRY_DELAYS_MS;
+  const random = opts.random ?? Math.random;
+  let thinking = thinkingApplies(provider, model);
+  let retried = 0;
+  let droppedThinking = false;
+
+  for (;;) {
+    if (signal?.aborted) throw new AiProviderError('aborted', 'Cancelled.');
+    const attempt: Attempt = { gotText: false };
+    try {
+      return await attemptOnce({ ...opts, apiKey, model, url, fetchImpl, thinking }, attempt);
+    } catch (err) {
+      if (!(err instanceof AiProviderError)) throw err;
+      if (signal?.aborted) throw new AiProviderError('aborted', 'Cancelled.');
+      // A wrong thinking field is a 400 that names it: ask once more without it.
+      if (thinking && !droppedThinking && err.status === 400 && /thinking/i.test(err.message)) {
+        thinking = false;
+        droppedThinking = true;
+        continue;
+      }
+      if (attempt.gotText || !isTransient(err) || retried >= delays.length) throw err;
+      const base = delays[retried]!;
+      const delayMs =
+        err.retryAfterS !== undefined ? Math.min(MAX_RETRY_AFTER_MS, Math.max(err.retryAfterS * 1000, 1000)) : Math.round(base * (0.75 + random() * 0.5));
+      retried += 1;
+      opts.onRetry?.({ retry: retried, of: delays.length, delayMs, error: err });
+      await sleep(delayMs, signal);
+    }
+  }
+}
+
+async function attemptOnce(
+  o: CallOptions & { apiKey: string; model: string; url: string; fetchImpl: typeof fetch; thinking: boolean },
+  attempt: Attempt,
+): Promise<string> {
+  const { provider, apiKey, model, url, fetchImpl, signal } = o;
+  const idleMs = o.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
+  const totalMs = o.totalTimeoutMs ?? TOTAL_TIMEOUT_MS;
 
   const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
+  let why: 'idle' | 'total' | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const touch = (): void => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      why = 'idle';
+      controller.abort();
+    }, idleMs);
+  };
+  const totalTimer = setTimeout(() => {
+    why = 'total';
     controller.abort();
-  }, timeoutMs);
-  const onAbort = () => controller.abort();
+  }, totalMs);
+  const onAbort = (): void => controller.abort();
   if (signal) {
     if (signal.aborted) controller.abort();
     else signal.addEventListener('abort', onAbort, { once: true });
   }
+  const stopped = (): AiProviderError => {
+    if (why === 'idle') return new AiProviderError('timeout', `The provider stopped answering for ${Math.round(idleMs / 1000)} seconds.`);
+    if (why === 'total') return new AiProviderError('timeout', `The provider was still working after ${Math.round(totalMs / 60_000)} minutes, so we stopped waiting.`);
+    return new AiProviderError('aborted', 'Cancelled.');
+  };
+  // Rejects when the attempt is stopped, so a stalled read ends even if the stream ignores the signal.
+  const whenStopped = new Promise<never>((_, reject) => {
+    controller.signal.addEventListener('abort', () => reject(stopped()), { once: true });
+  });
+  whenStopped.catch(() => undefined);
 
   try {
+    touch();
     let res: Response;
     try {
-      res = await fetchImpl(url, {
-        method: 'POST',
-        headers: headers(provider, apiKey.trim()),
-        body: JSON.stringify(buildBody(provider, model, system, user)),
-        signal: controller.signal,
-        // Nothing of ours goes along: no cookies, no referrer to the provider, no cache.
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        cache: 'no-store',
-        redirect: 'error',
-      });
+      res = await Promise.race([
+        fetchImpl(url, {
+          method: 'POST',
+          headers: headers(provider, apiKey.trim()),
+          body: JSON.stringify(buildBody(provider, model, o.system, o.user, { stream: true, thinking: o.thinking })),
+          signal: controller.signal,
+          // Nothing of ours goes along: no cookies, no referrer to the provider, no cache.
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          cache: 'no-store',
+          redirect: 'error',
+        }),
+        whenStopped,
+      ]);
     } catch (err) {
-      if (timedOut) throw new AiProviderError('timeout', 'The provider took too long to answer.');
-      if (controller.signal.aborted) throw new AiProviderError('aborted', 'Cancelled.');
-      void err;
+      if (err instanceof AiProviderError) throw err;
+      if (controller.signal.aborted) throw stopped();
       throw new AiProviderError('network', 'Could not reach the provider. Check your connection and try again.');
     }
+    touch();
 
-    const body = await readCapped(res, MAX_RESPONSE_CHARS).catch((err: unknown) => {
-      if (err instanceof AiProviderError) throw err;
-      if (timedOut) throw new AiProviderError('timeout', 'The provider took too long to answer.');
-      if (controller.signal.aborted) throw new AiProviderError('aborted', 'Cancelled.');
-      throw new AiProviderError('network', 'The connection to the provider dropped.');
-    });
-
-    if (!res.ok) throw statusError(res, body, apiKey);
-
-    let json: unknown;
-    try {
-      json = JSON.parse(body);
-    } catch {
-      throw new AiProviderError('bad_response', 'The provider did not answer with JSON.');
+    if (!res.ok) {
+      const body = await Promise.race([readCapped(res, MAX_RESPONSE_CHARS), whenStopped]).catch((err: unknown) => {
+        if (err instanceof AiProviderError) throw err;
+        if (controller.signal.aborted) throw stopped();
+        throw new AiProviderError('network', 'The connection to the provider dropped.');
+      });
+      throw statusError(res, body, apiKey);
     }
-    return extractText(provider, json);
+
+    if (!(res.headers.get('content-type') ?? '').includes('text/event-stream')) {
+      // A provider (or proxy) that answered with one plain JSON document instead of a stream.
+      const body = await Promise.race([readCapped(res, MAX_RESPONSE_CHARS), whenStopped]).catch((err: unknown) => {
+        if (err instanceof AiProviderError) throw err;
+        if (controller.signal.aborted) throw stopped();
+        throw new AiProviderError('network', 'The connection to the provider dropped.');
+      });
+      let json: unknown;
+      try {
+        json = JSON.parse(body);
+      } catch {
+        throw new AiProviderError('bad_response', 'The provider did not answer with JSON.');
+      }
+      return extractText(provider, json);
+    }
+
+    if (!res.body) throw new AiProviderError('bad_response', 'The provider sent no answer body.');
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    const parser = new SseParser(MAX_RESPONSE_CHARS);
+    const st: StreamState = { text: '', finish: null, done: false };
+    const handle = (events: SseEvent[]): void => {
+      const before = st.text.length;
+      for (const ev of events) {
+        applyStreamData(provider, ev.data, st, apiKey);
+        if (st.text.length > MAX_RESPONSE_CHARS) throw new AiProviderError('too_large', 'The answer is larger than this page accepts.');
+        if (st.done) break;
+      }
+      if (st.text.length > before) {
+        attempt.gotText = true;
+        o.onProgress?.(st.text.length);
+      }
+    };
+    try {
+      while (!st.done) {
+        let chunk: ReadableStreamReadResult<Uint8Array>;
+        try {
+          chunk = await Promise.race([reader.read(), whenStopped]);
+        } catch (err) {
+          if (err instanceof AiProviderError) throw err;
+          if (controller.signal.aborted) throw stopped();
+          throw new AiProviderError('network', 'The connection to the provider dropped.');
+        }
+        if (chunk.done) break;
+        touch();
+        try {
+          handle(parser.push(decoder.decode(chunk.value, { stream: true })));
+        } catch (err) {
+          if (err instanceof SseOverflowError) throw new AiProviderError('too_large', 'The answer is larger than this page accepts.');
+          throw err;
+        }
+      }
+      if (!st.done) handle(parser.push(decoder.decode()) .concat(parser.finish()));
+    } finally {
+      void reader.cancel().catch(() => undefined);
+    }
+    return finishStream(provider, st);
   } finally {
-    clearTimeout(timer);
+    clearTimeout(idleTimer);
+    clearTimeout(totalTimer);
     signal?.removeEventListener('abort', onAbort);
   }
 }

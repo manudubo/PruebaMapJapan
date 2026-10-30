@@ -125,6 +125,20 @@ export function pickDefaultModel(provider: AiProvider, models: readonly ModelCho
   return best?.id ?? provider.defaultModel;
 }
 
+/**
+ * A model other than `failedId` to try when that one is overloaded: a lighter ("lite", "mini", "nano")
+ * sibling first, since those are usually less busy, then the best ranked of the rest. Null when the list
+ * has nothing else.
+ */
+export function pickAlternativeModel(provider: AiProvider, models: readonly ModelChoice[], failedId: string): string | null {
+  const others = models.filter((m) => m.id !== failedId);
+  if (others.length === 0) return null;
+  const score = (id: string): number => (/-(lite|mini|nano)(-|$)/.test(id) && !/(preview|exp)/.test(id) ? 10_000 : 0) + rank(provider, id);
+  let best = others[0]!;
+  for (const m of others) if (score(m.id) > score(best.id)) best = m;
+  return best.id;
+}
+
 /** Fetch the provider's model list. Throws AiProviderError (key scrubbed) on any failure. */
 export async function listModels(opts: ListModelsOptions): Promise<ModelChoice[]> {
   const { provider, apiKey, signal, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = opts;
