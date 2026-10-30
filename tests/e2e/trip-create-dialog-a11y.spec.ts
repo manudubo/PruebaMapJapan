@@ -48,8 +48,10 @@ test.describe('create-trip dialog: keyboard and focus', () => {
     }
     expect([...seen]).toEqual(expect.arrayContaining(['trip-description', 'trip-start', 'trip-end', 'create-trip-cancel']));
     await expect(submit).toBeFocused();
+    // The first control in the dialog is the "Plan with AI" entry (above the form), not the name field.
+    const first = page.locator('#plan-with-ai-btn');
     await page.keyboard.press('Tab'); // wraps forwards
-    await expect(page.locator('#trip-name')).toBeFocused();
+    await expect(first).toBeFocused();
     await page.keyboard.press('Shift+Tab'); // wraps backwards
     await expect(submit).toBeFocused();
     await page.keyboard.press('Shift+Tab');
