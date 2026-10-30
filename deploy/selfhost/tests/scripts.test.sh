@@ -1612,7 +1612,7 @@ out="$(env -u PUBLIC_HOST SELFHOST_ENV_FILE="$SM/none.env" "$SCRIPTS/smoke.sh" -
 expect_eq "smoke --public-only without PUBLIC_HOST fails" 1 "$rc"
 expect_has "  and says what to set" "--public-only needs PUBLIC_HOST" "$out"
 # Nothing listens: still ends (timeouts) and fails.
-out="$(env SELFHOST_ENV_FILE="$SM/env" SMOKE_PUBLIC_BASE="http://127.0.0.1:1" FRONTEND_ORIGIN="http://127.0.0.1:1" PROXY_PORT=1 SMOKE_TIMEOUT=2 "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
+out="$(env SELFHOST_ENV_FILE="$SM/env" SMOKE_PUBLIC_BASE="http://127.0.0.1:1" FRONTEND_ORIGIN="http://127.0.0.1:1" PROXY_PORT=1 SMOKE_TIMEOUT=2 SMOKE_RETRY_WAIT=0 "$SCRIPTS/smoke.sh" 2>&1)"; rc=$?
 expect_eq "smoke: nothing answering fails (exit 1)" 1 "$rc"
 expect_has "  summary is loud" "SMOKE TEST FAILED" "$out"
 expect_has "  and says nothing was rolled back" "Nothing was rolled back" "$out"
