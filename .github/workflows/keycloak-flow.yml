@@ -111,6 +111,8 @@ jobs:
       # Keycloak :8080, Mailpit :1025, backend :8787 and preview :5173 are fixed, and shared by every job on this host.
       - name: Wait for the shared local ports
         run: scripts/ci/port-lock.sh acquire
+        env:
+          PORT_LOCK_TIMEOUT: '1200'
       - name: Start Keycloak 26.8.1 and Mailpit
         env:
           DOCKER_IMAGE_CACHE_DIR: ${{ runner.temp }}/docker-images

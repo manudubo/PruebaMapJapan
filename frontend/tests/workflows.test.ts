@@ -409,7 +409,8 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(job).toBeDefined();
     expect(job['runs-on']).toBe(RUNS_ON);
     expect(job['timeout-minutes']).toBeGreaterThan(0);
-    expect(job['timeout-minutes']).toBeLessThanOrEqual(30);
+    // 30 minutes of work plus up to 20 waiting for the shared-ports lock (scripts/ci/port-lock.sh).
+    expect(job['timeout-minutes']).toBeLessThanOrEqual(50);
   });
 
   it('runs on pull requests and pushes to main', () => {
@@ -605,8 +606,12 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     const upload = steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'));
     expect(upload?.if).toBe('failure()');
     expect(upload?.with?.['path']).toBe('tests/playwright-report/');
-    expect(steps.at(-1)?.run).toBe('scripts/ci/keycloak-flow.sh stop');
-    expect(steps.at(-1)?.if).toBe('always()');
+    // The last cleanup removes Keycloak; only the release of the shared-ports lock may come after it.
+    const last = steps.at(-1);
+    expect(last?.run).toBe('scripts/ci/port-lock.sh release');
+    expect(last?.if).toBe('always()');
+    expect(steps.at(-2)?.run).toBe('scripts/ci/keycloak-flow.sh stop');
+    expect(steps.at(-2)?.if).toBe('always()');
   });
 
   it('copies the module with config/deploy-defaults.json where main.tf reads it (../../config)', () => {
