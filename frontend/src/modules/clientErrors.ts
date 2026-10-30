@@ -136,6 +136,21 @@ function isIgnorable(reason: unknown): boolean {
   return (reason as { name?: unknown }).name === 'ApiError';
 }
 
+/** Browser wording of a dynamic `import()` that could not fetch its chunk (Chromium, Firefox, WebKit). */
+const DYNAMIC_IMPORT_FAILURE =
+  /importing a module script failed|failed to fetch dynamically imported module|error loading dynamically imported module/i;
+
+/**
+ * A dynamic import cut off because the user is leaving the page: WebKit (and sometimes Chromium) aborts the
+ * in-flight chunk request on navigation and rejects the import. That is not a bug anyone can act on. Only
+ * while the page is unloading or hidden: a failed chunk load on a page that stays alive is a real fault
+ * (stale deploy, offline) and is still reported.
+ */
+export function isNavigationAbortedImport(reason: unknown, leaving: boolean): boolean {
+  if (!leaving || !(reason instanceof Error)) return false;
+  return DYNAMIC_IMPORT_FAILURE.test(reason.message);
+}
+
 let installed = false;
 
 /**
@@ -160,9 +175,19 @@ export function installClientErrorReporter(win: Window = window): () => void {
     reporter.report('error', event.message || (err instanceof Error ? err.message : ''), err instanceof Error ? err.stack : undefined);
   };
 
+  // `pagehide` fires on every unload (also bfcache); `pageshow` clears it if the page is restored.
+  let unloading = false;
+  const onPageHide = (): void => {
+    unloading = true;
+  };
+  const onPageShow = (): void => {
+    unloading = false;
+  };
+  const leaving = (): boolean => unloading || win.document.visibilityState === 'hidden';
+
   const onRejection = (event: PromiseRejectionEvent): void => {
     const reason: unknown = event.reason;
-    if (isIgnorable(reason)) return;
+    if (isIgnorable(reason) || isNavigationAbortedImport(reason, leaving())) return;
     if (reason instanceof Error) reporter.report('unhandledrejection', reason.message, reason.stack);
     else if (typeof reason === 'string') reporter.report('unhandledrejection', reason);
     else reporter.report('unhandledrejection', 'non-error rejection');
@@ -170,7 +195,11 @@ export function installClientErrorReporter(win: Window = window): () => void {
 
   win.addEventListener('error', onError);
   win.addEventListener('unhandledrejection', onRejection);
+  win.addEventListener('pagehide', onPageHide);
+  win.addEventListener('pageshow', onPageShow);
   return () => {
+    win.removeEventListener('pagehide', onPageHide);
+    win.removeEventListener('pageshow', onPageShow);
     win.removeEventListener('error', onError);
     win.removeEventListener('unhandledrejection', onRejection);
     installed = false;
