@@ -213,12 +213,6 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       }
       return route.fulfill(json(S['createTrip']!, { success: true, data: tripRow({ ...payload, id: 99 }) }));
     }
-    // The dashboard also lists trips shared with the account and its pending invitations (COLLAB-01).
-    // The fake account has none of either: the same empty list the Worker answers.
-    if (path === '/trips/shared' || path === '/trips/invitations') {
-      if (request.method() !== 'GET') return unmodelled(route, request.method(), path, `only GET is modelled on ${path}`);
-      return route.fulfill(json(S['list']!, { success: true, data: [] }));
-    }
     if (path === '/trips') {
       if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET and POST are modelled on /trips');
       return route.fulfill(json(S['list']!, { success: true, data: trips.map(toTripListItem) }));
