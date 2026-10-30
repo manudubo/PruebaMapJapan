@@ -12,22 +12,28 @@
  */
 
 import type { ApiTransit, ApiTransitMode } from '@/types';
-import { addDays, formatIsoDate, isIsoDate } from '@/modules/dates';
+import { addDays, isIsoDate } from '@/modules/dates';
+import { formatDay, t, type MessageKey } from '@/i18n';
 
-export const TRANSIT_MODES: ReadonlyArray<{ value: ApiTransitMode; label: string }> = [
-  { value: 'flight', label: 'Flight' },
-  { value: 'train', label: 'Train' },
-  { value: 'bus', label: 'Bus' },
-  { value: 'car', label: 'Car' },
-  { value: 'ferry', label: 'Ferry' },
-  { value: 'other', label: 'Other' },
+const modeEntry = (value: ApiTransitMode, key: MessageKey): { value: ApiTransitMode; readonly label: string } => ({
+  value,
+  get label(): string { return t(key); },
+});
+
+export const TRANSIT_MODES: ReadonlyArray<{ value: ApiTransitMode; readonly label: string }> = [
+  modeEntry('flight', 'transit.mode.flight'),
+  modeEntry('train', 'transit.mode.train'),
+  modeEntry('bus', 'transit.mode.bus'),
+  modeEntry('car', 'transit.mode.car'),
+  modeEntry('ferry', 'transit.mode.ferry'),
+  modeEntry('other', 'transit.mode.other'),
 ];
 
 /** The API's column limits (backend/src/validation/schemas.ts). */
 export const TRANSIT_LIMITS = { carrier: 100, number: 40, place: 255, reference: 64, notes: 2000 } as const;
 
 export function transitModeLabel(mode: string): string {
-  return TRANSIT_MODES.find((m) => m.value === mode)?.label ?? 'Transport';
+  return TRANSIT_MODES.find((m) => m.value === mode)?.label ?? t('transit.mode.unknown');
 }
 
 export function isTransitMode(value: unknown): value is ApiTransitMode {
@@ -148,7 +154,7 @@ export function isNextDayArrival(arriveAt: string, to: StopDates): boolean {
 
 /** "Fri 30 Jan" for a derived date, or '' when the stop has none. */
 export function legDateLabel(date: string | null): string {
-  return date ? formatIsoDate(date, { weekday: 'short', day: 'numeric', month: 'short' }, 'en-GB') : '';
+  return date ? formatDay(date, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
 }
 
 /** Plain-language messages for the `issues` of a 422 from the transit endpoints, by draft field. */
@@ -184,7 +190,7 @@ export function sortTransits<T extends Pick<ApiTransit, 'order_index' | 'id'>>(l
 
 /** "Sun 1 Mar" for a stored local time; '' when unusable. */
 function dayLabel(local: string): string {
-  return formatIsoDate(local.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'short' }, 'en-GB');
+  return formatDay(local.slice(0, 10), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /**
@@ -200,12 +206,12 @@ export function describeTransitTimes(leg: Pick<ApiTransit, 'depart_at' | 'arrive
   if (dep && arr) {
     if (dep.slice(0, 10) === arr.slice(0, 10)) {
       if (arr.slice(11) === NO_TIME) return part(dep);
-      return dep.slice(11) === NO_TIME ? `${dayLabel(dep)}, arrives ${arr.slice(11)}` : `${part(dep)} to ${arr.slice(11)}`;
+      return dep.slice(11) === NO_TIME ? t('transit.arrivesAt', { day: dayLabel(dep), time: arr.slice(11) }) : t('transit.range', { from: part(dep), to: arr.slice(11) });
     }
-    return `${part(dep)} to ${part(arr)}`;
+    return t('transit.range', { from: part(dep), to: part(arr) });
   }
   if (dep) return part(dep);
-  if (arr) return `Arrives ${part(arr)}`;
+  if (arr) return t('transit.arrives', { when: part(arr) });
   return '';
 }
 

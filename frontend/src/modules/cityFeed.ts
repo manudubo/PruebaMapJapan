@@ -19,6 +19,7 @@
 import { ApiError, getCityFeed } from '@/api/client';
 import { isAuthenticated } from '@/auth/keycloak';
 import { formatDate } from './utils';
+import { t } from '@/i18n';
 
 export type FeedKind = 'news' | 'events';
 
@@ -37,18 +38,18 @@ const CACHE_MAX = 40;
 /** Languages the endpoint accepts; anything else asks for English. */
 const LANGS = ['en', 'es', 'fr', 'de', 'it', 'pt', 'ja'];
 
-const KINDS: Record<FeedKind, { heading: string; loading: string; empty: (city: string) => string; unavailable: string }> = {
+const KINDS: Record<FeedKind, { heading: () => string; loading: () => string; empty: (city: string) => string; unavailable: () => string }> = {
   news: {
-    heading: 'News',
-    loading: 'Loading news...',
-    empty: (city) => `No recent news found for ${city}.`,
-    unavailable: 'News unavailable right now.',
+    heading: () => t('tripPage.news'),
+    loading: () => t('feed.news.loading'),
+    empty: (city) => t('feed.news.empty', { city }),
+    unavailable: () => t('feed.news.unavailable'),
   },
   events: {
-    heading: 'Events',
-    loading: 'Loading events...',
-    empty: (city) => `No recent events or festivals found for ${city}.`,
-    unavailable: 'Events unavailable right now.',
+    heading: () => t('tripPage.events'),
+    loading: () => t('feed.events.loading'),
+    empty: (city) => t('feed.events.empty', { city }),
+    unavailable: () => t('feed.events.unavailable'),
   },
 };
 
@@ -125,7 +126,7 @@ export function renderFeedItems(container: HTMLElement, items: FeedItem[]): void
       time.setAttribute('datetime', item.publishedAt);
       meta.appendChild(time);
     }
-    link.append(el('span', 'widget-link-title', item.title), meta, el('span', 'sr-only', ' (opens in a new tab)'));
+    link.append(el('span', 'widget-link-title', item.title), meta, el('span', 'sr-only', t('feed.newTab')));
 
     const text = el('div', 'widget-text-content');
     text.appendChild(link);
@@ -140,7 +141,7 @@ export function renderFeedItems(container: HTMLElement, items: FeedItem[]): void
 function renderLoading(container: HTMLElement, kind: FeedKind): void {
   const loader = el('div', 'loader');
   loader.setAttribute('role', 'status');
-  loader.appendChild(el('span', 'sr-only', KINDS[kind].loading));
+  loader.appendChild(el('span', 'sr-only', KINDS[kind].loading()));
   container.replaceChildren(loader);
   container.setAttribute('aria-busy', 'true');
 }
@@ -154,19 +155,19 @@ function renderEmpty(container: HTMLElement, kind: FeedKind, city: string): void
 
 export function problemMessage(kind: FeedKind, err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.code === 'email_not_verified') return 'Verify your e-mail address to see this.';
-    if (err.status === 429) return 'Too many requests. Try again in a minute.';
+    if (err.code === 'email_not_verified') return t('feed.notVerified');
+    if (err.status === 429) return t('feed.rate');
   }
-  return KINDS[kind].unavailable;
+  return KINDS[kind].unavailable();
 }
 
 function renderProblem(container: HTMLElement, kind: FeedKind, err: unknown, onRetry: () => void): void {
   const message = el('p', 'widget-empty widget-error', problemMessage(kind, err));
   message.setAttribute('role', 'status');
-  const retry = el('button', 'btn btn-secondary feed-retry', 'Try again');
+  const retry = el('button', 'btn btn-secondary feed-retry', t('common.tryAgain'));
   retry.type = 'button';
   retry.id = `trip-${kind}-retry`;
-  retry.setAttribute('aria-label', `Try again: ${KINDS[kind].heading.toLowerCase()}`);
+  retry.setAttribute('aria-label', t('feed.retryLabel', { kind: KINDS[kind].heading().toLowerCase() }));
   retry.addEventListener('click', onRetry);
   container.replaceChildren(message, retry);
   container.setAttribute('aria-busy', 'false');

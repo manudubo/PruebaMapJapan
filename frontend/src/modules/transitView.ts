@@ -3,6 +3,7 @@
  * carriers, places and notes are typed by the trip's owner and shown to whoever opens the link.
  */
 
+import { t } from '@/i18n';
 import type { TransitLegView } from '@/modules/transits';
 
 /**
@@ -29,7 +30,7 @@ export function buildTransitItem(leg: TransitLegView, forStop?: number): HTMLLIE
   const route = document.createElement('span');
   route.className = 'transit-route';
   const direction =
-    forStop === undefined ? '' : leg.toIndex === forStop ? 'Arriving: ' : leg.fromIndex === forStop ? 'Leaving: ' : '';
+    forStop === undefined ? '' : leg.toIndex === forStop ? t('transit.arriving') : leg.fromIndex === forStop ? t('transit.leaving') : '';
   route.textContent = ` ${direction}${leg.route}`;
   head.appendChild(route);
   li.appendChild(head);
@@ -37,7 +38,7 @@ export function buildTransitItem(leg: TransitLegView, forStop?: number): HTMLLIE
   const rows: Array<[string, string]> = [
     ['transit-when', leg.when],
     ['transit-places', leg.places],
-    ['transit-ref', leg.reference ? `Booking reference ${leg.reference}` : ''],
+    ['transit-ref', leg.reference ? t('transit.reference', { code: leg.reference }) : ''],
     ['transit-notes', leg.notes],
   ];
   for (const [cls, text] of rows) {

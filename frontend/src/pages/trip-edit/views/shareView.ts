@@ -6,7 +6,7 @@
 import { publishChecklist, tripSummary, type ChecklistItem } from '../model';
 import { publishedPreview, previewSummary } from '../sharePreview';
 import { h, icon, announce } from '../ui/h';
-import { OWNER_ONLY_SHARING } from '@/modules/collaboration';
+import { ownerOnlySharing } from '@/modules/collaboration';
 import { mountCollaboratorsPanel } from './collaboratorsPanel';
 import type { MountedView, View, ViewCtx } from './types';
 
@@ -175,7 +175,7 @@ export function mountShareView(ctx: ViewCtx): MountedView {
       ]
     : [
         h('h3', { class: 'te-h3', text: 'Visibility' }),
-        h('p', { class: 'te-readonly-note', id: 'share-owner-only', attrs: { role: 'note' }, text: OWNER_ONLY_SHARING }),
+        h('p', { class: 'te-readonly-note', id: 'share-owner-only', attrs: { role: 'note' }, text: ownerOnlySharing() }),
       ];
 
   // Revoking replaces the link for good, so it is a sharing action like the checkbox: owner only.

@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="Trip detail – interactive itinerary">
+  <meta name="description" content="Trip detail – interactive itinerary" data-i18n-attr="content:tripPage.metaDescription">
   <meta name="view-transition" content="same-origin">
 
 
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
-  <title>Trip – Itinerary</title>
+  <title data-i18n="tripPage.title">Trip – Itinerary</title>
 
   <!-- Critical CSS to prevent FOUC -->
   <style>
@@ -44,16 +44,16 @@
         <header class="header trip-header" id="trip-header">
           <a class="trip-back" id="trip-back" href="dashboard.html" hidden></a>
           <p class="trip-chip" id="trip-chip" hidden></p>
-          <h1 id="trip-title">Loading trip…</h1>
+          <h1 id="trip-title" data-i18n="tripPage.loading">Loading trip…</h1>
           <p id="trip-subtitle"></p>
           <p class="trip-countries" id="trip-countries" hidden></p>
           <p class="trip-description" id="trip-description" hidden></p>
-          <ul class="trip-stats" id="trip-stats" aria-label="Trip at a glance" hidden></ul>
+          <ul class="trip-stats" id="trip-stats" aria-label="Trip at a glance" data-i18n-attr="aria-label:cards.glance" hidden></ul>
           <div class="trip-actions">
-            <button id="copy-link-btn" class="btn btn-secondary" type="button" hidden>Copy public link</button>
+            <button id="copy-link-btn" class="btn btn-secondary" type="button" data-i18n="tripPage.copyLink" hidden>Copy public link</button>
             <!-- EXPORT-02: filled by modules/calendarPanel.ts. Owner: private subscription link (Google, Apple, Outlook, copy). Anyone else: one-time file. -->
             <div class="calendar-panel" id="calendar-panel" hidden></div>
-            <a id="trip-edit-link" href="#" class="btn btn-secondary" data-owner-only hidden>Edit trip</a>
+            <a id="trip-edit-link" href="#" class="btn btn-secondary" data-owner-only data-i18n="tripPage.edit" hidden>Edit trip</a>
           </div>
         </header>
 
@@ -67,19 +67,19 @@
           </div>
         </div>
         <div class="trip-slow" id="trip-slow" role="status" hidden>
-          <p>This is taking longer than usual. The trip will appear as soon as the server answers.</p>
-          <button type="button" class="btn btn-secondary" id="trip-slow-retry">Try again</button>
+          <p data-i18n="tripPage.slow">This is taking longer than usual. The trip will appear as soon as the server answers.</p>
+          <button type="button" class="btn btn-secondary" id="trip-slow-retry" data-i18n="common.tryAgain">Try again</button>
         </div>
 
         <!-- Overview: the whole trip, like the demo (numbered cities joined by a dashed line + a card per city) -->
         <section class="trip-view" id="view-overview" aria-labelledby="overview-cities-title" hidden>
           <div class="trip-countdown-wrap" id="demo-countdown-wrap" hidden>
-            <p class="trip-countdown-title" id="demo-countdown-title">Until the trip</p>
+            <p class="trip-countdown-title" id="demo-countdown-title" data-i18n="tripPage.countdownTitle">Until the trip</p>
             <div class="trip-countdown" id="demo-countdown" role="timer" aria-live="off" aria-atomic="true" aria-labelledby="demo-countdown-title cd-sr">
               <span class="sr-only" id="cd-sr"></span>
-              <div class="countdown-unit" aria-hidden="true"><span class="countdown-value" id="cd-days">--</span><span class="countdown-label">days</span></div>
-              <div class="countdown-unit" aria-hidden="true"><span class="countdown-value" id="cd-hours">--</span><span class="countdown-label">hours</span></div>
-              <div class="countdown-unit" aria-hidden="true"><span class="countdown-value" id="cd-mins">--</span><span class="countdown-label">min</span></div>
+              <div class="countdown-unit" aria-hidden="true"><span class="countdown-value" id="cd-days">--</span><span class="countdown-label" data-i18n="tripPage.unit.days">days</span></div>
+              <div class="countdown-unit" aria-hidden="true"><span class="countdown-value" id="cd-hours">--</span><span class="countdown-label" data-i18n="tripPage.unit.hours">hours</span></div>
+              <div class="countdown-unit" aria-hidden="true"><span class="countdown-value" id="cd-mins">--</span><span class="countdown-label" data-i18n="tripPage.unit.min">min</span></div>
             </div>
           </div>
           <div class="trip-progress" id="trip-progress" hidden>
@@ -87,49 +87,49 @@
             <p id="trip-progress-label"></p>
           </div>
 
-          <p class="sr-only" id="overview-map-help">Numbered markers follow the visiting order. Tab to a marker and press Enter for its dates and a link. The same cities are listed below.</p>
+          <p class="sr-only" id="overview-map-help" data-i18n="tripPage.mapHelp">Numbered markers follow the visiting order. Tab to a marker and press Enter for its dates and a link. The same cities are listed below.</p>
           <div class="map-container" id="overview-map-slot">
-            <div id="map" role="application" aria-label="Map of the trip" aria-describedby="overview-map-help"></div>
+            <div id="map" role="application" aria-label="Map of the trip" data-i18n-attr="aria-label:tripPage.mapTrip" aria-describedby="overview-map-help"></div>
           </div>
           <p class="trip-map-note" id="overview-map-note" role="status" hidden></p>
 
           <section class="quick-links" aria-labelledby="overview-cities-title">
-            <h2 id="overview-cities-title">Cities</h2>
+            <h2 id="overview-cities-title" data-i18n="tripPage.cities">Cities</h2>
             <div class="cities-grid" id="overview-cities"></div>
             <div class="trip-empty" id="trip-empty" hidden></div>
           </section>
 
           <!-- Legs between stops (flights, trains...): hidden when the trip has none -->
           <section class="quick-links trip-transits" data-transits aria-labelledby="overview-transits-title" hidden>
-            <h2 id="overview-transits-title">Getting around</h2>
+            <h2 id="overview-transits-title" data-i18n="tripPage.transits">Getting around</h2>
             <ol class="transit-list" id="overview-transit-list"></ol>
           </section>
         </section>
 
         <!-- One city: day filter, map, activities by day -->
-        <section class="trip-view" id="view-city" aria-label="City itinerary" hidden>
-          <nav class="dest-tabs" id="dest-tabs" aria-label="Cities in this trip"></nav>
+        <section class="trip-view" id="view-city" aria-label="City itinerary" data-i18n-attr="aria-label:tripPage.cityItinerary" hidden>
+          <nav class="dest-tabs" id="dest-tabs" aria-label="Cities in this trip" data-i18n-attr="aria-label:tripPage.citiesInTrip"></nav>
           <section class="trip-transits trip-transits--city" data-transits aria-labelledby="city-transits-title" hidden>
-            <h2 id="city-transits-title">Getting here and moving on</h2>
+            <h2 id="city-transits-title" data-i18n="tripPage.transitsCity">Getting here and moving on</h2>
             <ul class="transit-list" id="city-transit-list"></ul>
           </section>
-          <div class="day-selector" id="day-selector" role="group" aria-label="Filter by day"></div>
+          <div class="day-selector" id="day-selector" role="group" aria-label="Filter by day" data-i18n-attr="aria-label:tripPage.filterDay"></div>
           <div class="map-container" id="city-map-slot">
-            <button class="hotel-btn" id="hotel-btn" type="button" title="Go to hotel" aria-label="Center map on hotel">H</button>
+            <button class="hotel-btn" id="hotel-btn" type="button" title="Go to hotel" aria-label="Center map on hotel" data-i18n-attr="title:tripPage.goHotel;aria-label:tripPage.centerHotel">H</button>
           </div>
           <p class="trip-map-note" id="city-map-note" role="status" hidden></p>
-          <div class="legend" aria-label="Legend">
-            <h2>Activities</h2>
+          <div class="legend" aria-label="Legend" data-i18n-attr="aria-label:tripPage.legend">
+            <h2 data-i18n="tripPage.activities">Activities</h2>
             <div class="legend-grid" id="legend-grid"></div>
             <div class="hotel-info" id="hotel-info"></div>
           </div>
 
           <!-- Weather for the city, same card as the demo's (filled by modules/tripWeather.ts; stays hidden without coordinates or when the API is unreachable) -->
           <section class="widgets-section trip-weather" id="trip-weather" aria-labelledby="trip-weather-title" hidden>
-            <h3 class="widgets-title" id="trip-weather-title">Weather</h3>
+            <h3 class="widgets-title" id="trip-weather-title" data-i18n="tripPage.weather">Weather</h3>
             <div class="widgets-grid">
               <article class="widget-card" id="widget-weather" aria-labelledby="weather-title">
-                <div class="widget-header"><h4 id="weather-title">Weather &amp; Forecast</h4></div>
+                <div class="widget-header"><h4 id="weather-title" data-i18n="tripPage.weatherCard">Weather &amp; Forecast</h4></div>
                 <div class="widget-content" aria-busy="true" aria-live="polite"></div>
               </article>
             </div>
@@ -137,15 +137,15 @@
 
           <!-- News and events for the city, same cards as the demo's (filled by modules/cityFeed.ts; hidden for a signed-out viewer) -->
           <section class="widgets-section trip-feed" id="trip-feed" aria-labelledby="trip-feed-title" hidden>
-            <h3 class="widgets-title" id="trip-feed-title">News and events</h3>
-            <p class="trip-feed-note">Headlines from Google News. Events are news items about events, festivals and concerts, not a calendar, and a small town may have none.</p>
+            <h3 class="widgets-title" id="trip-feed-title" data-i18n="tripPage.feed">News and events</h3>
+            <p class="trip-feed-note" data-i18n="tripPage.feedNote">Headlines from Google News. Events are news items about events, festivals and concerts, not a calendar, and a small town may have none.</p>
             <div class="widgets-grid">
               <article class="widget-card" id="widget-news" aria-labelledby="news-title">
-                <div class="widget-header"><h4 id="news-title">News</h4></div>
+                <div class="widget-header"><h4 id="news-title" data-i18n="tripPage.news">News</h4></div>
                 <div class="widget-content" aria-busy="true" aria-live="polite"></div>
               </article>
               <article class="widget-card" id="widget-events" aria-labelledby="events-title">
-                <div class="widget-header"><h4 id="events-title">Events</h4></div>
+                <div class="widget-header"><h4 id="events-title" data-i18n="tripPage.events">Events</h4></div>
                 <div class="widget-content" aria-busy="true" aria-live="polite"></div>
               </article>
             </div>

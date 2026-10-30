@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import DOMPurify from 'dompurify';
 import type { ApiDestination, ApiTrip, Activity } from '@/types';
 import { daysBetween, toIsoDate } from './dates';
@@ -63,18 +64,18 @@ function activeHtml(stop: ApiDestination, today: string): string {
   const acts = activitiesForToday(stop, today);
   const items = acts.length
     ? acts.map((a) => `<li>${escapeHtml(a.name)}</li>`).join('')
-    : '<li>No activities planned yet.</li>';
-  return `<div class="today-card"><h2>Today in ${escapeHtml(stop.city_name)}</h2><ul class="today-activities">${items}</ul></div>`;
+    : `<li>${escapeHtml(t('todayCard.none'))}</li>`;
+  return `<div class="today-card"><h2>${escapeHtml(t('todayCard.today', { city: stop.city_name }))}</h2><ul class="today-activities">${items}</ul></div>`;
 }
 
 function upcomingHtml(trip: ApiTrip, daysUntil: number): string {
-  const when = daysUntil === 1 ? 'tomorrow' : `in ${daysUntil} days`;
+  const title = daysUntil === 1 ? t('todayCard.startsTomorrow') : t('todayCard.startsIn', { n: daysUntil });
   const first = findFirstStop(trip);
   const dates = first ? formatShortRange(first.start_date, first.end_date) : '';
   const line = first
-    ? `<p class="today-widget-line">First stop: ${escapeHtml(first.city_name)}${dates ? `, ${escapeHtml(dates)}` : ''}</p>`
+    ? `<p class="today-widget-line">${escapeHtml(dates ? t('todayCard.firstStopDates', { city: first.city_name, dates }) : t('todayCard.firstStop', { city: first.city_name }))}</p>`
     : '';
-  return `<div class="today-card today-card-upcoming">${CALENDAR_ICON}<h2>Trip starts ${when}</h2>${line}</div>`;
+  return `<div class="today-card today-card-upcoming">${CALENDAR_ICON}<h2>${escapeHtml(title)}</h2>${line}</div>`;
 }
 
 /** Fill (or hide) `el` for `trip` as of `now`. */

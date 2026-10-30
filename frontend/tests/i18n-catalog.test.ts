@@ -30,6 +30,12 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'search.type.hotel', // "hotel" is the same word in both languages
   'profile.passkeys.title', // "passkeys" is the product word in both languages
   'profile.passkeys.default',
+  'tripPage.unit.min', // the abbreviation is the same
+  'collab.role.editor', // "Editor" is the same word
+  'transit.mode.ferry',
+  'weather.condition.other', // "Variable" is the same word
+  'calendar.google', // product names
+  'calendar.apple',
 ]);
 
 const holes = (s: string): string[] => (s.match(/\{\w+\}/g) ?? []).sort();

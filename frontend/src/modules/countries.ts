@@ -4,6 +4,7 @@
  * Pure: no DOM, no network (tests/countries.test.ts).
  */
 
+import { formatList, intlLocale, locale, t } from '@/i18n';
 import { COUNTRIES, countryName, isCountryCode, type Country } from '@/data/countries';
 
 /** Same cap as the API (backend/src/validation/schemas.ts, MAX_TRIP_COUNTRIES). */
@@ -135,13 +136,24 @@ export function tripCountryCodes(trip: {
   return derived.length > 0 ? { codes: derived, source: 'derived' } : { codes: [], source: 'none' };
 }
 
+/** A country's name for display: the English list in English, the Spanish name (Intl) in Spanish. */
+export function displayCountryName(code: string): string {
+  if (locale() !== 'es') return countryName(code);
+  try {
+    const name = new Intl.DisplayNames([intlLocale()], { type: 'region' }).of(code);
+    if (name && name !== code) return name;
+  } catch {
+    /* no Intl.DisplayNames: the English name is better than none */
+  }
+  return countryName(code);
+}
+
 /** "Spain", "Spain and Portugal", "Spain, Portugal and France", "Spain, Portugal, France and 2 more". */
 export function describeCountries(codes: readonly string[]): string {
-  const names = codes.map(countryName);
+  const names = codes.map(displayCountryName);
   if (names.length <= 1) return names[0] ?? '';
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
-  return `${names[0]}, ${names[1]}, ${names[2]} and ${names.length - 3} more`;
+  if (names.length <= 3) return formatList(names);
+  return t('countries.more', { list: names.slice(0, 3).join(', '), n: names.length - 3 });
 }
 
 /**
@@ -153,7 +165,7 @@ export function tripCountryLabels(trip: {
   destinations: ReadonlyArray<{ country?: string | null }>;
 }): string[] {
   const chosen = tripCountryCodes({ countries: trip.countries, destinations: [] });
-  if (chosen.source === 'chosen') return chosen.codes.map(countryName);
+  if (chosen.source === 'chosen') return chosen.codes.map(displayCountryName);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const d of trip.destinations) {

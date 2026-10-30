@@ -1,3 +1,4 @@
+import { lazyMessages, t } from '@/i18n';
 /**
  * Pure helpers for the calendar subscription panel (EXPORT-02): the addresses each calendar app needs, the
  * words the panel uses and the error messages. No DOM, no network: unit tested on their own.
@@ -52,52 +53,49 @@ export function isPrivateHost(feedUrl: string): boolean {
   );
 }
 
-export const CALENDAR_TEXT = {
-  toggle: 'Add to calendar',
-  intro:
-    'Add this trip to Google Calendar, Apple Calendar, Outlook or another calendar app once, and it keeps itself up to date when you change the plan. For that, this makes a private link that your calendar app reads.',
-  contents:
-    'The link lists activities with their times, hotel check-in and check-out, your stays and the legs between them. Booking codes, the budget and the people on the trip are never included.',
-  refresh:
-    'Calendar apps check the link by themselves, so a change can take a while to appear: Apple Calendar and Outlook usually within a few hours, Google Calendar can take much longer.',
-  privacy:
-    'Anyone who has this link can see the whole plan. Do not post it. If it gets out, use Reset link: the old link stops working.',
-  privateHost:
-    'This site is reachable only from a private network or this computer. Google Calendar reads the link from the internet, so it cannot use it. Apple Calendar and Outlook on a device inside that network can.',
-  enable: 'Create calendar link',
-  google: 'Google Calendar',
-  googleHint: 'Opens Google Calendar in a new tab to add the link',
-  apple: 'Apple Calendar / Outlook',
-  appleHint: 'Opens the calendar app on this device to add the link',
-  copy: 'Copy link',
-  copied: 'Link copied',
-  copyFailed: 'Could not copy. Select the link in the box and copy it.',
-  linkLabel: 'Calendar link, for any other calendar app',
-  reset: 'Reset link',
-  turnOff: 'Turn off',
-  download: 'Download file',
-  downloadHint: 'A one-time copy of the trip as an .ics file. It does not update by itself.',
-  downloaded: 'Calendar file downloaded',
-  loading: 'Checking the calendar link',
-  loadFailed: 'Could not check the calendar link.',
-  retry: 'Try again',
-  stateOn: 'Calendar link is on.',
-  stateOff: 'Calendar link is off. Nothing is shared.',
-  enabledDone: 'Calendar link created.',
-  resetDone: 'New calendar link created. The old link no longer works.',
-  offDone: 'Calendar link turned off. The link no longer works.',
-  confirmReset:
-    'Reset the link? Calendars that use the old link stop updating, and you add the trip again with the new link.',
-  confirmOff: 'Turn off the calendar link? Calendars that use it stop updating and the link stops working. You can create a new link later.',
-  confirmYesReset: 'Yes, reset the link',
-  confirmYesOff: 'Yes, turn it off',
-  cancel: 'Cancel',
-} as const;
+/** The panel's words. Properties read the catalog when used, so they follow the active language. */
+export const CALENDAR_TEXT = lazyMessages({
+  toggle: 'calendar.toggle',
+  intro: 'calendar.intro',
+  contents: 'calendar.contents',
+  refresh: 'calendar.refresh',
+  privacy: 'calendar.privacy',
+  privateHost: 'calendar.privateHost',
+  enable: 'calendar.enable',
+  google: 'calendar.google',
+  googleHint: 'calendar.googleHint',
+  apple: 'calendar.apple',
+  appleHint: 'calendar.appleHint',
+  copy: 'calendar.copy',
+  copied: 'calendar.copied',
+  copyFailed: 'calendar.copyFailed',
+  linkLabel: 'calendar.linkLabel',
+  reset: 'calendar.reset',
+  turnOff: 'calendar.turnOff',
+  download: 'calendar.download',
+  downloadHint: 'calendar.downloadHint',
+  downloaded: 'calendar.downloaded',
+  loading: 'calendar.loading',
+  loadFailed: 'calendar.loadFailed',
+  stateOn: 'calendar.stateOn',
+  stateOff: 'calendar.stateOff',
+  enabledDone: 'calendar.enabledDone',
+  resetDone: 'calendar.resetDone',
+  offDone: 'calendar.offDone',
+  confirmReset: 'calendar.confirmReset',
+  confirmOff: 'calendar.confirmOff',
+  confirmYesReset: 'calendar.confirmYesReset',
+  confirmYesOff: 'calendar.confirmYesOff',
+  downloadFile: 'calendar.downloadFile',
+  groupLabel: 'calendar.groupLabel',
+  retry: 'common.tryAgain',
+  cancel: 'common.cancel',
+});
 
 /** What went wrong, in words, for an ApiError status (or none for a network failure). */
 export function calendarErrorText(status: number | undefined): string {
-  if (status === 429) return 'Too many changes in a short time. Wait a little and try again.';
-  if (status === 403) return 'Only the owner of the trip can change the calendar link.';
-  if (status === 404) return 'This trip was not found. Reload the page.';
-  return 'Could not reach the server. Check your connection and try again.';
+  if (status === 429) return t('calendar.error.rate');
+  if (status === 403) return t('calendar.error.forbidden');
+  if (status === 404) return t('calendar.error.notFound');
+  return t('common.network');
 }

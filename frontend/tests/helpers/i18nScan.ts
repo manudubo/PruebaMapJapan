@@ -40,10 +40,12 @@ const HOLE = '\u0001';
 /** A CSS value, a class list or a url: text that is code, not words. */
 function isCodeLike(clean: string): boolean {
   if (/\.(json|html|css|js|svg|png|txt)$/.test(clean)) return true; // a file name
+  if (/^\/[\w-]+\//.test(clean)) return true; // an API path such as /trips/${}/days
   if (/^[a-z-]+\(/.test(clean)) return true; // hsl(...), url(...), linear-gradient(...)
   const words = clean.split(' ');
+  if (words.some((w) => w.includes('_'))) return true; // snake_case keys such as trip_weather_v1_...
   // "btn btn-secondary": every word is a lowercase kebab token and one has a hyphen
-  return words.length > 1 && words.every((w) => /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(w)) && words.some((w) => w.includes('-'));
+  return words.length > 1 && words.every((w) => /^[a-z][a-z0-9]*([-_][a-z0-9]+)*$/.test(w)) && words.some((w) => /[-_]/.test(w));
 }
 
 /** Two or more letters, and either several words or a capitalised word: a label or a sentence, not a token. */

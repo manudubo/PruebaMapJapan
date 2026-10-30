@@ -41,6 +41,16 @@ export function registerCatalog(forLocale: Locale, messages: Readonly<Record<str
 // Spanish (the nav bar renders as soon as its element is defined). Only a Spanish page pays for it.
 if (locale() === 'es') registerCatalog('es', (await import('./catalog/es')).es);
 
+/**
+ * An object whose properties read the catalog when asked, so a table that is exported as a constant still speaks the
+ * language that is active at the moment of use (and tests can switch language).
+ */
+export function lazyMessages<K extends string>(keys: Readonly<Record<K, MessageKey>>): Readonly<Record<K, string>> {
+  const out = {} as Record<K, string>;
+  for (const name of Object.keys(keys) as K[]) Object.defineProperty(out, name, { enumerable: true, get: () => t(keys[name]) });
+  return out;
+}
+
 /** Test-only: the raw catalogs (tests/i18n-catalog.test.ts checks parity). */
 export const __CATALOGS_FOR_TESTS = CATALOGS;
 
