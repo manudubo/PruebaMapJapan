@@ -404,6 +404,13 @@ test.describe('Self-registration (REG-01..07)', () => {
       const { verifier, challenge } = pkce();
       try {
         const codes = trackCodes(page);
+        // Diagnostic (idp-flow failed twice on a 429 otp_pending here): who else calls the API for this
+        // account? Every request any page of this context sends to the API, and every page it opens.
+        const seen: string[] = [];
+        page.context().on('request', (r) => {
+          if (API_URL && r.url().startsWith(API_URL)) seen.push(`${new Date().toISOString()} ${r.method()} ${r.url()} from ${r.frame()?.url() ?? '?'}`);
+        });
+        page.context().on('page', (p) => seen.push(`${new Date().toISOString()} new page ${p.url()}`));
         // Only the code in the redirect matters here. Letting the app load would make its own
         // dashboard request an e-mail code for the unverified user and race the explicit
         // request below (429 cooldown), so the redirect target is never served.
@@ -422,7 +429,9 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect(trips.status()).toBe(403);
         expect(JSON.stringify(await trips.json())).toContain('email_not_verified');
 
-        await requestVerifyCode(request, auth);
+        await requestVerifyCode(request, auth).catch((e: unknown) => {
+          throw new Error(`${String(e)}\nbrowser calls to the API before the spec's own request:\n${seen.join('\n') || '(none)'}`);
+        });
         const code = await latestCode(request, email, /confirm|confirmar/i);
         const confirm = await request.post(`${API_URL}/api/auth/email-verify/confirm`, { headers: auth, data: { code } });
         expect(confirm.ok(), await confirm.text()).toBe(true);
