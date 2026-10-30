@@ -58,7 +58,8 @@ type MockDestination = {
  * nested tree only exists on GET /api/trips/:id.
  */
 export function toTripListItem(trip: unknown): Record<string, unknown> {
-  const { destinations, ...row } = trip as { destinations?: MockDestination[] } & Record<string, unknown>;
+  // The tree, the legs and the caller's role/permissions exist only on GET /api/trips/:id.
+  const { destinations, transits: _legs, role: _role, permissions: _permissions, ...row } = trip as { destinations?: MockDestination[] } & Record<string, unknown>;
   const dests = (destinations ?? []).slice().sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
   const days = dests.flatMap((d) => d.days ?? []);
   return {

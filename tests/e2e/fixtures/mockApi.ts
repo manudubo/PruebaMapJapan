@@ -235,8 +235,10 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
     if (request.method() === 'GET' && publicSlug !== undefined) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(publicSlug)) return route.fulfill(apiError('invalidSlug'));
       if (options.tripStatus && options.tripStatus !== 200) return route.fulfill(apiError('tripNotFound'));
-      const { user_id: _owner, ...visible } = trip as Tree;
-      return route.fulfill(json(S['detail']!, { success: true, data: visible }));
+      // What the real route leaves out: the owner's id, the caller's role and permissions, the legs' booking reference.
+      const { user_id: _owner, role: _role, permissions: _permissions, ...visible } = trip as Tree;
+      const publicLegs = ((visible['transits'] as Array<Record<string, unknown>> | undefined) ?? []).map(({ reference_code: _ref, ...leg }) => leg);
+      return route.fulfill(json(S['detail']!, { success: true, data: { ...visible, transits: publicLegs } }));
     }
     if (request.method() === 'GET' && /^\/trips\/\d+$/.test(path)) {
       if (options.tripStatus && options.tripStatus !== 200) {
