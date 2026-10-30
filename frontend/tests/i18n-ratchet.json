@@ -51,7 +51,7 @@
     "src/modules/userSearchIndex.ts": 1,
     "src/modules/utils.ts": 1,
     "src/modules/widgets.ts": 16,
-    "src/pages/aiPlanner.ts": 69,
+    "src/pages/aiPlanner.ts": 76,
     "src/pages/aiPlannerView.ts": 9,
     "src/pages/landing.ts": 1,
     "src/pages/sharedTrips.ts": 13,

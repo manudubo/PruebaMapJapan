@@ -134,7 +134,7 @@ describe('the form', () => {
   it('refuses an incomplete form with field errors, no network call', async () => {
     openAiPlanner();
     const f = vi.fn();
-    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip, navigate });
+    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip, navigate, retryDelaysMs: [] });
     byId<HTMLInputElement>('ai-key').value = '';
     byId<HTMLTextAreaElement>('ai-prompt').value = '  ';
     byId<HTMLInputElement>('ai-days').value = '0';
@@ -154,7 +154,7 @@ describe('the form', () => {
 describe('the key', () => {
   it('lives in memory only: not in any storage, the URL, or the request body', async () => {
     const f = vi.fn(async () => geminiAnswer(xssTrip));
-    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip, navigate });
+    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip, navigate, retryDelaysMs: [] });
     openAiPlanner();
     fill();
     await generate();
@@ -329,7 +329,7 @@ describe('saving', () => {
 describe('failures', () => {
   it('a provider 429 is shown as the provider said it, with its wait time', async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'You exceeded your current quota, please check your plan.' } }), { status: 429, headers: { 'Retry-After': '30' } }));
-    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip, navigate });
+    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip, navigate, retryDelaysMs: [] });
     openAiPlanner();
     fill();
     await generate();

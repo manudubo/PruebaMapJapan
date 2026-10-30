@@ -14,7 +14,7 @@ import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import { clearAiKey, getAiKey, setAiKey } from '@/modules/ai/keyStore';
 import { cleanText, cleanNotes, validateDraft, type DraftWarning, type DraftWindow, type TripDraft } from '@/modules/ai/draft';
 import { planTrip } from '@/modules/ai/plan';
-import { listModels, pickDefaultModel } from '@/modules/ai/models';
+import { listModels, pickAlternativeModel, pickDefaultModel, type ModelChoice } from '@/modules/ai/models';
 import {
   endDateOf,
   MAX_PROMPT_CHARS,
@@ -26,7 +26,7 @@ import {
   type RequestProblem,
   type TripStyle,
 } from '@/modules/ai/prompt';
-import { AiProviderError } from '@/modules/ai/providers';
+import { AiProviderError, isTransient, type RetryInfo } from '@/modules/ai/providers';
 import { el, field, renderPreview, setFieldError } from './aiPlannerView';
 
 /** Seams for tests; production uses fetch, the API client and a real navigation. */
@@ -34,6 +34,8 @@ export interface PlannerDeps {
   fetchImpl?: typeof fetch;
   importTrip?: (draft: TripDraft) => Promise<{ id: number | string }>;
   navigate?: (url: string) => void;
+  /** Test seam: pauses before each automatic retry of an overloaded provider. */
+  retryDelaysMs?: readonly number[];
 }
 
 let deps: PlannerDeps = {};
@@ -53,7 +55,12 @@ interface State {
   warnings: DraftWarning[];
   window: DraftWindow | null;
   saving: boolean;
+  /** Model of the last generation that failed, so "Try another model" can avoid it. */
+  failedModel: string;
 }
+
+/** Above this many days the form warns that the answer takes longer. */
+export const LONG_TRIP_DAYS = 10;
 
 let state: State | null = null;
 
@@ -123,7 +130,11 @@ export function describeError(err: unknown, provider: AiProvider): ErrorText {
         hint: 'Check your connection. A VPN, firewall or browser extension that blocks requests to the provider can also cause this.',
       };
     case 'timeout':
-      return { title: 'The provider took too long', detail: '', hint: 'Try fewer days, or try again.' };
+      return {
+        title: 'The provider stopped answering',
+        detail: err.message,
+        hint: 'Nothing was lost on your side. Try again, ask for fewer days, or pick a faster model (a "flash" or "mini" one).',
+      };
     case 'server':
       return { title: `${provider.label} had a problem`, detail: err.message, hint: 'This is on the provider side. Try again later.' };
     case 'blocked':
@@ -186,6 +197,19 @@ function buildSetup(): HTMLElement {
   const start = el('input', { type: 'date', name: 'ai-start', min: todayIso() });
   const days = el('input', { type: 'number', name: 'ai-days', min: '1', max: String(MAX_REQUEST_DAYS), step: '1', inputmode: 'numeric' });
   days.value = '5';
+  const daysHint = (): void => {
+    const hint = document.getElementById('ai-days-hint');
+    if (!hint) return;
+    const n = Number(days.value);
+    if (n > LONG_TRIP_DAYS) {
+      hint.textContent = `Trips of more than ${LONG_TRIP_DAYS} days take longer to write, often several minutes. You can follow the progress and cancel at any time. For a faster answer, plan the trip in parts.`;
+      hint.removeAttribute('hidden');
+    } else {
+      hint.textContent = '';
+      hint.setAttribute('hidden', '');
+    }
+  };
+  days.addEventListener('input', daysHint);
   const style = el('select', { name: 'ai-style' });
   for (const s of TRIP_STYLES) style.append(el('option', { value: s }, STYLE_LABELS[s]));
   style.value = 'balanced';
@@ -237,6 +261,7 @@ function buildSetup(): HTMLElement {
     modelListGroup,
     field({ id: 'ai-prompt', label: 'What kind of trip do you want?', control: prompt, hint: `Up to ${MAX_PROMPT_CHARS} characters. Only this text is sent to the provider.` }),
     el('div', { class: 'form-row' }, field({ id: 'ai-start', label: 'First day', control: start }), field({ id: 'ai-days', label: `Number of days (1 to ${MAX_REQUEST_DAYS})`, control: days })),
+    el('p', { class: 'ai-hint', id: 'ai-days-hint', role: 'status', hidden: true }),
     field({ id: 'ai-style', label: 'Pace', control: style }),
     el('p', { class: 'field-error', id: 'ai-setup-error', role: 'alert', hidden: true }),
     el(
@@ -260,9 +285,9 @@ function buildWorking(): HTMLElement {
     'section',
     { 'data-pane': 'working', hidden: true, 'aria-busy': 'true' },
     el('h2', { tabindex: '-1', 'data-heading': true }, 'Drafting your trip'),
-    el('p', { id: 'ai-working-text', role: 'status' }, 'Asking the provider. This can take up to a minute.'),
+    el('p', { id: 'ai-working-text', role: 'status', 'aria-live': 'polite' }, 'Asking the provider. The first words can take a minute.'),
     el('progress', { 'aria-label': 'Waiting for the provider' }),
-    el('p', { class: 'ai-hint', id: 'ai-elapsed' }, 'Waiting: 0 seconds'),
+    el('p', { class: 'ai-hint', id: 'ai-elapsed' }, 'Elapsed: 0 seconds'),
     el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-stop' }, 'Cancel')),
   );
 }
@@ -280,6 +305,7 @@ function buildError(): HTMLElement {
       { class: 'form-actions' },
       el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-back' }, 'Back to request'),
       el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-load', hidden: true }, 'Load available models'),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-alt', hidden: true }, 'Try another model'),
       el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-retry' }, 'Try again'),
     ),
   );
@@ -345,7 +371,10 @@ function showSetupErrors(problems: RequestProblem[], keyMissing: boolean): boole
   return first !== null;
 }
 
-function showFailure(title: string, detail: string, hint: string, list: readonly string[] = [], offerModels = false): void {
+function showFailure(title: string, detail: string, hint: string, list: readonly string[] = [], offerModels = false, offerAlt = false): void {
+  const altBtn = document.getElementById('ai-error-alt')!;
+  if (offerAlt) altBtn.removeAttribute('hidden');
+  else altBtn.setAttribute('hidden', '');
   const loadBtn = document.getElementById('ai-error-load')!;
   if (offerModels) loadBtn.removeAttribute('hidden');
   else loadBtn.setAttribute('hidden', '');
@@ -371,15 +400,30 @@ async function generate(): Promise<void> {
   state.window = windowRange;
 
   const started = Date.now();
-  document.getElementById('ai-working-text')!.textContent = `Asking ${parsed.provider.label}. This can take up to a minute.`;
-  document.getElementById('ai-elapsed')!.textContent = 'Waiting: 0 seconds';
+  const working = document.getElementById('ai-working-text')!;
+  const setWorking = (text: string): void => {
+    if (working.textContent !== text) working.textContent = text;
+  };
+  setWorking(`Asking ${parsed.provider.label}. The first words can take a minute.`);
+  document.getElementById('ai-elapsed')!.textContent = 'Elapsed: 0 seconds';
   show('working');
   stopTick();
+  // Progress arrives many times a second; the live region is refreshed once a second at most.
+  let received = 0;
+  let announced = 0;
   state.tick = setInterval(() => {
     const s = Math.floor((Date.now() - started) / 1000);
     const node = document.getElementById('ai-elapsed');
-    if (node) node.textContent = `Waiting: ${s} ${s === 1 ? 'second' : 'seconds'}`;
+    if (node) node.textContent = `Elapsed: ${s} ${s === 1 ? 'second' : 'seconds'}`;
+    if (received !== announced) {
+      announced = received;
+      setWorking(`Receiving the plan... ${received.toLocaleString('en-US')} characters`);
+    }
   }, 1000);
+  const onRetry = (info: RetryInfo): void => {
+    const secs = Math.max(1, Math.round(info.delayMs / 1000));
+    setWorking(`The provider is busy. Retrying in ${secs} ${secs === 1 ? 'second' : 'seconds'} (retry ${info.retry} of ${info.of})...`);
+  };
 
   try {
     const result = await planTrip({
@@ -389,6 +433,11 @@ async function generate(): Promise<void> {
       request: parsed.request,
       signal: abort.signal,
       fetchImpl: deps.fetchImpl,
+      onProgress: (chars) => {
+        received = chars;
+      },
+      onRetry,
+      retryDelaysMs: deps.retryDelaysMs,
     });
     if (!state || state.abort !== abort) return; // cancelled or closed meanwhile
     stopTick();
@@ -413,11 +462,62 @@ async function generate(): Promise<void> {
       return;
     }
     const t = describeError(err, parsed.provider);
-    showFailure(t.title, t.detail, t.hint, [], err instanceof AiProviderError && err.kind === 'model_unavailable');
+    const overloaded = err instanceof AiProviderError && isTransient(err);
+    state.failedModel = parsed.model || parsed.provider.defaultModel;
+    showFailure(t.title, t.detail, t.hint, [], err instanceof AiProviderError && err.kind === 'model_unavailable', overloaded);
   }
 }
 
 let loadingModels: AbortController | null = null;
+
+/** Fill the model select from a provider list and select (and type into the model field) `chosen`. */
+function applyModelList(models: readonly ModelChoice[], chosen: string): string {
+  const select = document.getElementById('ai-model-list') as HTMLSelectElement;
+  select.replaceChildren(...models.map((m) => el('option', { value: m.id }, m.label)));
+  select.value = chosen;
+  (document.getElementById('ai-model') as HTMLInputElement).value = chosen;
+  select.closest('.form-group')?.removeAttribute('hidden');
+  return chosen;
+}
+
+let switchingModel = false;
+
+/** After an overload that outlasted the retries: list the models, pick a different one and run again. */
+async function tryAnotherModel(): Promise<void> {
+  if (!state || switchingModel) return;
+  const provider = readRequest().provider;
+  const key = getAiKey();
+  const hint = document.getElementById('ai-error-hint')!;
+  const btn = document.getElementById('ai-error-alt') as HTMLButtonElement;
+  switchingModel = true;
+  btn.disabled = true;
+  hint.textContent = `Asking ${provider.label} which other models your key can use...`;
+  const abort = new AbortController();
+  loadingModels?.abort();
+  loadingModels = abort;
+  try {
+    const models = await listModels({ provider, apiKey: key, signal: abort.signal, fetchImpl: deps.fetchImpl });
+    if (!state || loadingModels !== abort) return;
+    const failed = state.failedModel || provider.defaultModel;
+    const alt = pickAlternativeModel(provider, models, failed);
+    if (!alt) {
+      hint.textContent = 'No other model was found for your key. Go back to the request, pick or type a model, or try again later.';
+      return;
+    }
+    applyModelList(models, alt);
+    document.getElementById('ai-model-status')!.textContent = `${models.length} ${models.length === 1 ? 'model' : 'models'} available. Selected: ${alt}.`;
+    void generate();
+  } catch (err) {
+    if (!state || loadingModels !== abort) return;
+    if (err instanceof AiProviderError && err.kind === 'aborted') return;
+    const t = describeError(err, provider);
+    hint.textContent = [t.title, t.detail].filter(Boolean).join(': ') + (t.hint ? `. ${t.hint}` : '');
+  } finally {
+    switchingModel = false;
+    if (loadingModels === abort) loadingModels = null;
+    btn.disabled = false;
+  }
+}
 
 /** Ask the chosen provider which models the key can use, fill the select and preselect a good default. */
 async function loadModels(): Promise<void> {
@@ -442,15 +542,9 @@ async function loadModels(): Promise<void> {
     const models = await listModels({ provider, apiKey: keyValue, signal: abort.signal, fetchImpl: deps.fetchImpl });
     if (!state || loadingModels !== abort) return;
     setAiKey(keyValue);
-    const select = document.getElementById('ai-model-list') as HTMLSelectElement;
-    select.replaceChildren(...models.map((m) => el('option', { value: m.id }, m.label)));
-    const modelInput = document.getElementById('ai-model') as HTMLInputElement;
-    const typed = modelInput.value.trim();
+    const typed = (document.getElementById('ai-model') as HTMLInputElement).value.trim();
     // Keep what the person typed when the provider still has it; otherwise choose the best default.
-    const chosen = models.some((m) => m.id === typed) ? typed : pickDefaultModel(provider, models);
-    select.value = chosen;
-    modelInput.value = chosen;
-    select.closest('.form-group')?.removeAttribute('hidden');
+    const chosen = applyModelList(models, models.some((m) => m.id === typed) ? typed : pickDefaultModel(provider, models));
     status.textContent = `${models.length} ${models.length === 1 ? 'model' : 'models'} available. Selected: ${chosen}.`;
   } catch (err) {
     if (!state || loadingModels !== abort) return;
@@ -598,7 +692,7 @@ export function openAiPlanner(): HTMLElement {
       closeAiPlanner();
     },
   });
-  state = { root, focus, pane: 'setup', abort: null, tick: null, draft: null, warnings: [], window: null, saving: false };
+  state = { root, focus, pane: 'setup', abort: null, tick: null, draft: null, warnings: [], window: null, saving: false, failedModel: '' };
 
   root.addEventListener('click', (e) => {
     if (e.target === root && state && (state.pane === 'setup' || state.pane === 'error')) closeAiPlanner();
@@ -614,6 +708,7 @@ export function openAiPlanner(): HTMLElement {
     show('setup');
     void loadModels();
   });
+  document.getElementById('ai-error-alt')!.addEventListener('click', () => void tryAnotherModel());
   document.getElementById('ai-retry')!.addEventListener('click', () => void generate());
   document.getElementById('ai-edit-request')!.addEventListener('click', () => show('setup'));
   document.getElementById('ai-save')!.addEventListener('click', () => void save());
