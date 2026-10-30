@@ -16,6 +16,7 @@
  */
 
 import { h } from '@/pages/trip-edit/ui/h';
+import { t } from '@/i18n';
 import type { CalendarApi, CalendarLinkState } from '@/api/calendarApi';
 import { CALENDAR_TEXT as T, calendarErrorText, googleSubscribeUrl, isPrivateHost, webcalUrl } from './calendarLink';
 
@@ -73,7 +74,7 @@ export function mountCalendarPanel(o: CalendarPanelOptions): { destroy(): void }
   // ---- Not the owner: only the one-time file -------------------------------------------------
   if (!o.isOwner) {
     const control = o.hasEvents
-      ? h('button', { type: 'button', class: 'btn btn-secondary', id: 'calendar-download', text: 'Add to calendar: download file', on: { click: () => { o.download(); o.announce(T.downloaded); } }, attrs: { 'aria-describedby': 'calendar-download-help' } })
+      ? h('button', { type: 'button', class: 'btn btn-secondary', id: 'calendar-download', text: T.downloadFile, on: { click: () => { o.download(); o.announce(T.downloaded); } }, attrs: { 'aria-describedby': 'calendar-download-help' } })
       : null;
     if (!control) return { destroy() {} };
     host.replaceChildren(control, h('span', { class: 'sr-only', id: 'calendar-download-help', text: T.downloadHint }));
@@ -157,7 +158,7 @@ export function mountCalendarPanel(o: CalendarPanelOptions): { destroy(): void }
     const url = view.url;
     const parts: HTMLElement[] = [
       h('p', { class: 'calendar-state', id: 'calendar-state', text: T.stateOn }),
-      h('div', { class: 'calendar-actions', attrs: { role: 'group', 'aria-label': 'Add the trip to a calendar app' } },
+      h('div', { class: 'calendar-actions', attrs: { role: 'group', 'aria-label': T.groupLabel } },
         h('a', { class: 'btn btn-secondary', id: 'calendar-google', href: googleSubscribeUrl(url), target: '_blank', rel: 'noopener noreferrer', attrs: { 'aria-describedby': 'calendar-google-hint' } },
           h('span', { text: T.google })),
         h('span', { class: 'sr-only', id: 'calendar-google-hint', text: T.googleHint }),
@@ -169,7 +170,7 @@ export function mountCalendarPanel(o: CalendarPanelOptions): { destroy(): void }
         h('label', { for: 'calendar-url', text: T.linkLabel }),
         h('input', { type: 'text', id: 'calendar-url', readOnly: true, value: url, autocomplete: 'off', spellcheck: false, attrs: { 'aria-describedby': 'calendar-privacy' }, on: { focus: (e) => (e.target as HTMLInputElement).select() } })),
     ];
-    if (isPrivateHost(url)) parts.push(h('p', { class: 'calendar-note calendar-note-warning', id: 'calendar-private-host', text: `Note: ${T.privateHost}` }));
+    if (isPrivateHost(url)) parts.push(h('p', { class: 'calendar-note calendar-note-warning', id: 'calendar-private-host', text: t('calendar.note', { text: T.privateHost }) }));
     parts.push(
       h('p', { class: 'form-hint', id: 'calendar-refresh', text: T.refresh }),
       h('p', { class: 'form-hint', id: 'calendar-privacy', text: T.privacy }),
@@ -219,7 +220,7 @@ export function mountCalendarPanel(o: CalendarPanelOptions): { destroy(): void }
       const children: Array<HTMLElement | null> = [];
       children.push(h('p', { class: 'form-hint', id: 'calendar-intro', text: T.intro }));
       children.push(h('p', { class: 'form-hint', id: 'calendar-contents', text: T.contents }));
-      if (!o.hasEvents) children.push(h('p', { class: 'calendar-note', id: 'calendar-empty', text: 'Note: this trip has no dated activities, hotel dates or stays yet, so a calendar would stay empty.' }));
+      if (!o.hasEvents) children.push(h('p', { class: 'calendar-note', id: 'calendar-empty', text: t('calendar.note', { text: t('calendar.empty') }) }));
       if (view.kind === 'loading') {
         children.push(h('p', { class: 'calendar-state', id: 'calendar-loading', text: `${T.loading}…`, attrs: { role: 'status' } }));
       } else if (view.kind === 'failed') {

@@ -3,6 +3,7 @@
  * (pages/tripDetail.ts): select a day, then open one of its activities on the map and in the
  * legend. Kept apart from map.ts so the trip page does not pull in the demo itinerary data.
  */
+import { t } from '@/i18n';
 import * as L from 'leaflet';
 import type { CityData } from '@/types';
 import { announceToScreenReader } from './utils';
@@ -98,9 +99,9 @@ export function selectDayAndFocusActivity(
     map.flyTo(marker.getLatLng(), 15, { animate: !reduced, duration: 0.8 });
     setTimeout(openPopup, 2000); // never leave the visitor without the popup if no move event comes
     map.getContainer().scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
-    announceToScreenReader(`${activity.name}, ${day.label}. Opened on the map.`);
+    announceToScreenReader(t('map.focusOpened', { name: activity.name, day: day.label }));
   } else {
-    announceToScreenReader(`${activity.name}, ${day.label}. This place has no location on the map.`);
+    announceToScreenReader(t('map.focusNoLocation', { name: activity.name, day: day.label }));
   }
   return { ...target, onMap };
 }

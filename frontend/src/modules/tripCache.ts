@@ -15,6 +15,7 @@
  *
  * Only owner trips are stored. A shared (public) trip needs no sign-in and is not per-user data.
  */
+import { intlLocale, locale as appLocale, t } from '@/i18n';
 import type { ApiTrip } from '@/types';
 
 export const MAX_TRIPS = 3;
@@ -191,8 +192,8 @@ export function clearTripCache(): void {
 
 /** Text of the offline banner. Words only: the state is never carried by colour or a glyph. */
 export function offlineBannerText(savedAt: number, locale?: string): string {
-  const when = new Date(savedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
-  return `Offline: showing the copy saved at ${when}`;
+  const when = new Date(savedAt).toLocaleString(locale ?? (appLocale() === 'es' ? intlLocale() : undefined), { dateStyle: 'medium', timeStyle: 'short' });
+  return t('tripPage.offline', { when });
 }
 
 /** True when a failed load is a connectivity/server problem (a copy is useful), not a verdict on access. */

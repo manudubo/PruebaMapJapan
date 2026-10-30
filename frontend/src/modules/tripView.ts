@@ -367,36 +367,36 @@ const statusOf = (err: unknown): number | null => {
 export function describeTripError(err: unknown, mode: 'owner' | 'public'): TripProblem {
   const status = statusOf(err);
   if (status === 401) {
-    return { kind: 'session', title: 'Session expired', message: 'Your session ended. Sign in to continue.', retryable: false };
+    return { kind: 'session', title: t('tripError.session.title'), message: t('tripError.session.message'), retryable: false };
   }
   if (mode === 'public' && (status === 404 || status === 400)) {
     return {
       kind: 'not-found',
-      title: 'Shared trip not available',
-      message: 'This link is not valid, or the owner has stopped sharing the trip.',
+      title: t('tripError.shared.title'),
+      message: t('tripError.shared.message'),
       retryable: false,
     };
   }
   if (mode === 'owner' && status === 404) {
     return {
       kind: 'not-found',
-      title: 'Trip not found',
-      message: "This trip doesn't exist, or you don't have access to it. Ask the owner for the public link.",
+      title: t('tripError.notFound.title'),
+      message: t('tripError.notFound.message'),
       retryable: false,
     };
   }
   if (status === 403) {
     return {
       kind: 'forbidden',
-      title: 'No access to this trip',
-      message: "You don't have access to this trip. Ask the owner for the public link.",
+      title: t('tripError.forbidden.title'),
+      message: t('tripPage.noAccess'),
       retryable: false,
     };
   }
   return {
     kind: 'unavailable',
-    title: "Couldn't load the trip",
-    message: 'The server did not answer as expected. Check your connection and try again.',
+    title: t('tripError.unavailable.title'),
+    message: t('tripError.unavailable.message'),
     retryable: true,
   };
 }

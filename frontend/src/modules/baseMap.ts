@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import * as L from 'leaflet';
 import { TILE_PROVIDER } from '@/data/tiles';
 import { getThemeConfig } from './theme';
@@ -37,7 +38,7 @@ function watchTileFailures(container: HTMLElement, layer: L.TileLayer): void {
     const notice = document.createElement('p');
     notice.className = NOTICE_CLASS;
     notice.setAttribute('role', 'status');
-    notice.textContent = 'Map imagery could not load. Markers and links still work.';
+    notice.textContent = t('map.imageryFailed');
     container.appendChild(notice);
   });
   layer.on('tileload', () => {

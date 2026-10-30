@@ -1,3 +1,4 @@
+import { locale as appLocale, t } from '@/i18n';
 import type * as L from 'leaflet';
 
 /**
@@ -18,25 +19,12 @@ export const HINT_MS = 1500;
 export type GestureLocale = 'en' | 'es';
 export type HintKind = 'wheel' | 'touch';
 
-const MESSAGES: Record<GestureLocale, { wheel: string; wheelMac: string; touch: string; zoomIn: string; zoomOut: string }> = {
-  en: {
-    wheel: 'Use Ctrl + scroll to zoom the map',
-    wheelMac: 'Use Cmd + scroll to zoom the map',
-    touch: 'Use two fingers to move the map',
-    zoomIn: 'Zoom in',
-    zoomOut: 'Zoom out',
-  },
-  es: {
-    wheel: 'Usa Ctrl + desplazamiento para hacer zoom en el mapa',
-    wheelMac: 'Usa Cmd + desplazamiento para hacer zoom en el mapa',
-    touch: 'Usa dos dedos para mover el mapa',
-    zoomIn: 'Acercar',
-    zoomOut: 'Alejar',
-  },
-};
-
-/** `es*` browsers get Spanish, everything else English (the app's default). */
-export function gestureLocale(languages: readonly string[] = typeof navigator === 'undefined' ? [] : navigator.languages ?? [navigator.language]): GestureLocale {
+/**
+ * The app's language (saved choice, account, browser; Spanish only when the build enables it). Given a list, only the
+ * browser rule applies to it: `es*` gets Spanish, everything else English.
+ */
+export function gestureLocale(languages?: readonly string[]): GestureLocale {
+  if (!languages) return appLocale();
   for (const tag of languages) {
     const base = tag.toLowerCase().split('-')[0];
     if (base === 'es') return 'es';
@@ -50,12 +38,11 @@ export function isApplePlatform(): boolean {
 }
 
 export function hintText(kind: HintKind, locale: GestureLocale = gestureLocale(), apple: boolean = isApplePlatform()): string {
-  const m = MESSAGES[locale];
-  return kind === 'touch' ? m.touch : apple ? m.wheelMac : m.wheel;
+  return t(kind === 'touch' ? 'map.gesture.touch' : apple ? 'map.gesture.wheelMac' : 'map.gesture.wheel', undefined, locale);
 }
 
 export function zoomTitles(locale: GestureLocale = gestureLocale()): { zoomInTitle: string; zoomOutTitle: string } {
-  return { zoomInTitle: MESSAGES[locale].zoomIn, zoomOutTitle: MESSAGES[locale].zoomOut };
+  return { zoomInTitle: t('map.zoomIn', undefined, locale), zoomOutTitle: t('map.zoomOut', undefined, locale) };
 }
 
 /** True on phones/tablets, where one finger must scroll the page rather than drag the map. */

@@ -109,7 +109,7 @@ describe('hint', () => {
     expect(hintText('wheel', 'en', false)).toBe('Use Ctrl + scroll to zoom the map');
     expect(hintText('wheel', 'en', true)).toBe('Use Cmd + scroll to zoom the map');
     expect(hintText('touch', 'en')).toBe('Use two fingers to move the map');
-    expect(hintText('touch', 'es')).toBe('Usa dos dedos para mover el mapa');
+    expect(hintText('touch', 'es')).toBe('Usá dos dedos para mover el mapa');
     expect(hintText('wheel', 'es', false)).toContain('Ctrl');
     expect(gestureLocale(['es-AR', 'en'])).toBe('es');
     expect(gestureLocale(['fr', 'en-GB'])).toBe('en');

@@ -14,7 +14,8 @@
  * The decision logic (which days, which URL, what a payload means) is pure and unit-tested.
  */
 
-import { addDays, formatIsoDate, isIsoDate, toIsoDate } from './dates';
+import { addDays, isIsoDate, toIsoDate } from './dates';
+import { formatDay, t, type MessageKey } from '@/i18n';
 import { toCoords } from './tripAdapter';
 import { clearCache, getCache, setCache } from './utils';
 import { getWeatherCondition, getWeatherIcon } from './weatherIcons';
@@ -153,20 +154,20 @@ export function parseForecast(payload: unknown, period: ForecastWindow, today: s
   };
 }
 
-const CURRENT_NOTES: Record<CurrentReason, string> = {
-  undated: 'No dates for this stay yet, so this is the current weather.',
-  past: 'This stay is over. Showing the current weather.',
-  beyond: 'This stay is more than two weeks away, beyond the forecast. Showing the current weather.',
+const CURRENT_NOTES: Record<CurrentReason, MessageKey> = {
+  undated: 'tripWeather.undated',
+  past: 'tripWeather.past',
+  beyond: 'tripWeather.beyond',
 };
 
 /** One line saying which days the card is about. */
 export function describePeriod(period: ForecastWindow): string {
-  if (period.kind === 'current') return CURRENT_NOTES[period.reason];
-  const fmt = (iso: string, o: Intl.DateTimeFormatOptions): string => formatIsoDate(iso, o, 'en-GB');
-  if (period.start === period.end) return `Forecast for ${fmt(period.start, { day: 'numeric', month: 'short' })}`;
+  if (period.kind === 'current') return t(CURRENT_NOTES[period.reason]);
+  const fmt = (iso: string, o: Intl.DateTimeFormatOptions): string => formatDay(iso, o);
+  if (period.start === period.end) return t('tripWeather.forecastDay', { date: fmt(period.start, { day: 'numeric', month: 'short' }) });
   const sameMonth = period.start.slice(0, 7) === period.end.slice(0, 7);
   const from = fmt(period.start, sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'short' });
-  return `Forecast for ${from}–${fmt(period.end, { day: 'numeric', month: 'short' })}`;
+  return t('tripWeather.forecastRange', { from, to: fmt(period.end, { day: 'numeric', month: 'short' }) });
 }
 
 // ---------------------------------------------------------------------------
@@ -192,8 +193,8 @@ export function renderWeatherView(container: HTMLElement, view: WeatherView): vo
   const temp = el('div', 'weather-temp', `${Math.round(headline.temp)}°`);
   const label =
     headline.kind === 'now'
-      ? `Current temperature ${Math.round(headline.temp)} degrees`
-      : `High on ${formatIsoDate(headline.date, { weekday: 'long', day: 'numeric', month: 'long' }, 'en-GB')}: ${Math.round(headline.temp)} degrees`;
+      ? t('tripWeather.current', { n: Math.round(headline.temp) })
+      : t('tripWeather.highOnLong', { date: formatDay(headline.date, { weekday: 'long', day: 'numeric', month: 'long' }), n: Math.round(headline.temp) });
   temp.setAttribute('role', 'img');
   temp.setAttribute('aria-label', label);
 
@@ -205,19 +206,19 @@ export function renderWeatherView(container: HTMLElement, view: WeatherView): vo
   const caption = el('p', 'weather-caption weather-period', describePeriod(view.period));
   const parts: HTMLElement[] = [current, caption];
   if (headline.kind === 'high') {
-    parts.splice(1, 0, el('p', 'weather-caption weather-headline-day', `High on ${formatIsoDate(headline.date, { weekday: 'short', day: 'numeric', month: 'short' }, 'en-GB')}`));
+    parts.splice(1, 0, el('p', 'weather-caption weather-headline-day', t('tripWeather.highOn', { date: formatDay(headline.date, { weekday: 'short', day: 'numeric', month: 'short' }) })));
   }
 
   if (view.days.length > 0) {
     const list = el('div', 'weather-forecast');
     list.setAttribute('role', 'list');
-    list.setAttribute('aria-label', `${view.days.length}-day forecast`);
+    list.setAttribute('aria-label', t('tripWeather.forecastList', { n: view.days.length }));
     for (const day of view.days) {
       const item = el('div', 'forecast-day');
       item.setAttribute('role', 'listitem');
       const temps = el('div', 'forecast-temp');
       temps.append(el('span', 'forecast-max', `${Math.round(day.max)}°`), el('span', 'forecast-min', `${Math.round(day.min)}°`));
-      item.append(el('div', 'forecast-date', formatIsoDate(day.date, { weekday: 'short' })), icon(day.code, 'forecast-icon'), temps);
+      item.append(el('div', 'forecast-date', formatDay(day.date, { weekday: 'short' })), icon(day.code, 'forecast-icon'), temps);
       list.appendChild(item);
     }
     parts.push(list);
@@ -230,15 +231,15 @@ export function renderWeatherView(container: HTMLElement, view: WeatherView): vo
 function renderLoading(container: HTMLElement): void {
   const loader = el('div', 'loader');
   loader.setAttribute('role', 'status');
-  loader.appendChild(el('span', 'sr-only', 'Loading weather...'));
+  loader.appendChild(el('span', 'sr-only', t('tripWeather.loading')));
   container.replaceChildren(loader);
   container.setAttribute('aria-busy', 'true');
 }
 
 function renderProblem(container: HTMLElement, onRetry: () => void): void {
-  const message = el('p', 'widget-empty widget-error', 'Weather unavailable right now.');
+  const message = el('p', 'widget-empty widget-error', t('tripWeather.unavailable'));
   message.setAttribute('role', 'status');
-  const retry = el('button', 'btn btn-secondary weather-retry', 'Try again');
+  const retry = el('button', 'btn btn-secondary weather-retry', t('common.tryAgain'));
   retry.type = 'button';
   retry.id = 'trip-weather-retry';
   retry.addEventListener('click', onRetry);

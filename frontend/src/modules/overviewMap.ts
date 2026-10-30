@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import 'leaflet/dist/leaflet.css';
 import * as L from 'leaflet';
 import DOMPurify from 'dompurify';
@@ -83,7 +84,7 @@ function stopIcon(stop: OverviewStop): L.DivIcon {
 
 function popupHtml(stop: OverviewStop): string {
   return DOMPurify.sanitize(
-    `<h4>${escapeHtml(stop.name)}</h4>${stop.dates ? `<p>${escapeHtml(stop.dates)}</p>` : ''}<p><a href="${escapeHtml(stop.link)}" class="overview-popup-link">View itinerary</a></p>`,
+    `<h4>${escapeHtml(stop.name)}</h4>${stop.dates ? `<p>${escapeHtml(stop.dates)}</p>` : ''}<p><a href="${escapeHtml(stop.link)}" class="overview-popup-link">${escapeHtml(t('map.viewItinerary'))}</a></p>`,
   );
 }
 
@@ -150,7 +151,7 @@ export function createOverviewMap(
       .bindPopup(popupHtml(stop))
       .addTo(map);
     const icon = marker.getElement();
-    icon?.setAttribute('aria-label', `${stop.number}. ${stop.label}${stop.dates ? `, ${stop.dates}` : ''} – show details`);
+    icon?.setAttribute('aria-label', stop.dates ? t('map.markerLabelDates', { number: stop.number, label: stop.label, dates: stop.dates }) : t('map.markerLabel', { number: stop.number, label: stop.label }));
     icon?.setAttribute('data-city', stop.key);
 
     // Opened from the keyboard (Enter on the focused marker): move focus into the
@@ -193,7 +194,7 @@ export function createOverviewMap(
   list?.addEventListener('mouseover', (e) => highlight(e.target, true));
   list?.addEventListener('mouseout', (e) => highlight(e.target, false));
 
-  announceToScreenReader(`Overview map loaded with ${stops.length} cities`);
+  announceToScreenReader(t('map.overviewLoaded', { n: stops.length }));
 
   return {
     map,

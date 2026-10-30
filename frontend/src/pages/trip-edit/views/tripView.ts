@@ -7,7 +7,7 @@
 import { daysBetween } from '@/modules/dates';
 import { mapServerIssues, validateTripForm, isValid, LIMITS } from '../model';
 import type { TripPayload } from '../model';
-import { OWNER_ONLY_DETAILS } from '@/modules/collaboration';
+import { ownerOnlyDetails } from '@/modules/collaboration';
 import { h } from '../ui/h';
 import { createCountryPicker } from '../ui/countryPicker';
 import { field } from '../ui/fields';
@@ -177,7 +177,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   // COLLAB-01: deleting is the owner's; an editor never sees the control (the API answers 403 anyway).
   // An editor also cannot change the trip's own facts, so those fields are locked with the reason in words.
   if (!ctx.isNew && !ctx.access.readOnly && !ctx.access.can('edit_trip')) {
-    const note = h('p', { class: 'te-readonly-note', id: 'trip-details-locked', attrs: { role: 'note' }, text: OWNER_ONLY_DETAILS });
+    const note = h('p', { class: 'te-readonly-note', id: 'trip-details-locked', attrs: { role: 'note' }, text: ownerOnlyDetails() });
     form.prepend(note);
     for (const control of form.querySelectorAll<HTMLElement>('input, select, textarea, button')) {
       (control as HTMLInputElement).disabled = true;

@@ -1,3 +1,4 @@
+import { plural, t } from '@/i18n';
 import { parseLocalDate, toIsoDate, daysBetween } from './dates';
 
 /**
@@ -45,8 +46,6 @@ export function getCountdown(now: Date | number, start: Date): CountdownParts | 
   return { days, hours, minutes };
 }
 
-const plural = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? '' : 's'}`;
-
 export function formatCountdown({ days, hours, minutes }: CountdownParts): {
   days: string; hours: string; minutes: string; spoken: string;
 } {
@@ -54,7 +53,7 @@ export function formatCountdown({ days, hours, minutes }: CountdownParts): {
     days: String(days),
     hours: String(hours).padStart(2, '0'),
     minutes: String(minutes).padStart(2, '0'),
-    spoken: `${plural(days, 'day')}, ${plural(hours, 'hour')} and ${plural(minutes, 'minute')} until the trip`,
+    spoken: t('countdown.spoken', { days: plural('common.days', days), hours: plural('countdown.hours', hours), minutes: plural('countdown.minutes', minutes) }),
   };
 }
 
