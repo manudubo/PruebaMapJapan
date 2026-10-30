@@ -8,6 +8,10 @@
  *   3. `navigator.languages`, first supported language;
  *   4. English.
  *
+ * Spanish is switched off in public builds (`VITE_SPANISH_UI` unset): the app is translated page by page and a
+ * half-translated site is worse than an English one, so every input resolves to English until the flag is set
+ * on release (docs/design/I18N-APP.md, "Switch-on"). Tests and the Spanish Playwright specs build with it on.
+ *
  * Pages render once and never switch live: a new value (the claim, a future selector) applies from the next
  * page load. Storage can be blocked, so every access is guarded and the module works without it.
  */
@@ -32,7 +36,12 @@ export function parseLocale(tag: unknown): Locale | null {
   return (LOCALES as readonly string[]).includes(base) ? (base as Locale) : null;
 }
 
+/** Build-time switch for Spanish; off unless `VITE_SPANISH_UI=true`. */
+export const SPANISH_ENABLED = import.meta.env['VITE_SPANISH_UI'] === 'true';
+
 export interface LocaleInputs {
+  /** Defaults to the build flag; tests pass it to cover both states. */
+  spanishEnabled?: boolean;
   saved?: unknown;
   claim?: unknown;
   languages?: readonly string[];
@@ -40,6 +49,7 @@ export interface LocaleInputs {
 
 /** Pure resolution, in the documented order. */
 export function resolveLocale(inputs: LocaleInputs): Locale {
+  if (!(inputs.spanishEnabled ?? SPANISH_ENABLED)) return DEFAULT_LOCALE;
   const saved = parseLocale(inputs.saved);
   if (saved) return saved;
   const claim = parseLocale(inputs.claim);
