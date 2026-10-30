@@ -7,18 +7,22 @@
 
 import { getToken, isAuthenticated, revalidateSession } from '@/auth/keycloak';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
+import { clearTripCache } from '@/modules/tripCache';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
 import { reportApiFailure, reportApiStatus } from '@/modules/offlineBanner';
 import { resolveConfigUrl } from '@/config/configUrl';
+import type { TripDraft } from '@/modules/ai/draft';
 
 export { EMAIL_NOT_VERIFIED_EVENT };
+import type { CollaboratorRole, TripRole } from '@/modules/collaboration';
 import type {
   ApiTrip,
   ApiDestination,
   ApiDay,
   ApiActivity,
   ApiHotel,
+  ApiTransit,
   ApiUser,
 } from '@/types';
 
@@ -138,11 +142,12 @@ function revalidateOnce(): Promise<boolean> {
  * click and returns to this page (return-to).
  */
 function endSession(): never {
+  clearTripCache(); // the offline trip copy belongs to a session that is over (OFFLINE-02)
   showSessionEndedNotice();
   throw new ApiError(401, 'unauthorized', 'Session expired');
 }
 
-async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, auth = true, signal, parse = 'json' } = options;
 
   const headers = await buildHeaders(auth);
@@ -228,6 +233,17 @@ export async function createTrip(
   data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations'>>
 ): Promise<ApiTrip> {
   return request<ApiTrip>('/trips', { method: 'POST', body: data, auth: true });
+}
+
+/** What POST /trips/import answers: the new trip row plus what was written. */
+export type ImportedTrip = ApiTrip & { counts: { destinations: number; days: number; activities: number } };
+
+/**
+ * Save a whole trip tree in one all-or-nothing call (AI-BYOK-01). `draft` is the body checked by
+ * modules/ai/draft.ts; the server validates it again with the editor's own rules.
+ */
+export async function importTrip(draft: TripDraft): Promise<ImportedTrip> {
+  return request<ImportedTrip>('/trips/import', { method: 'POST', body: draft, auth: true });
 }
 
 /** Update an existing trip. */
@@ -392,6 +408,30 @@ export async function deleteHotel(tripId: string, destId: string): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
+// Transit endpoints (legs between two stops of a trip)
+// ---------------------------------------------------------------------------
+
+/** Body of a leg: stops by server id, times as local `YYYY-MM-DDTHH:MM`. */
+export type TransitBody = Partial<
+  Omit<ApiTransit, 'id' | 'trip_id' | 'from_destination_id' | 'to_destination_id'>
+> & { from_destination_id?: number; to_destination_id?: number };
+
+/** Add a leg between two stops of a trip. */
+export async function createTransit(tripId: string, data: TransitBody): Promise<ApiTransit> {
+  return request<ApiTransit>(`/trips/${tripId}/transits`, { method: 'POST', body: data, auth: true });
+}
+
+/** Update a leg. */
+export async function updateTransit(tripId: string, transitId: string, data: TransitBody): Promise<ApiTransit> {
+  return request<ApiTransit>(`/trips/${tripId}/transits/${transitId}`, { method: 'PATCH', body: data, auth: true });
+}
+
+/** Delete a leg. */
+export async function deleteTransit(tripId: string, transitId: string): Promise<void> {
+  return request<void>(`/trips/${tripId}/transits/${transitId}`, { method: 'DELETE', auth: true });
+}
+
+// ---------------------------------------------------------------------------
 // Activity endpoints
 // ---------------------------------------------------------------------------
 
@@ -452,6 +492,32 @@ export async function reorderActivities(
   );
 }
 
+export interface MoveActivityResult {
+  activity: ApiActivity;
+  target: ApiActivity[];
+  source: ApiActivity[];
+}
+
+/**
+ * Move an activity to another day of the same trip (`index` 0-based, omitted =
+ * last). The server renumbers both days in one transaction. 404 when the
+ * activity or the target day is gone or not the caller's; 422 when the target
+ * is the activity's own day.
+ */
+export async function moveActivityToDay(
+  tripId: string,
+  destId: string,
+  dayId: string,
+  actId: string,
+  targetDayId: number,
+  index?: number
+): Promise<MoveActivityResult> {
+  return request<MoveActivityResult>(
+    `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/${actId}/move`,
+    { method: 'POST', body: { target_day_id: targetDayId, ...(index === undefined ? {} : { index }) }, auth: true }
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Public trip endpoint (no auth required)
 // ---------------------------------------------------------------------------
@@ -459,6 +525,72 @@ export async function reorderActivities(
 /** Fetch a public trip without authentication. */
 export async function getPublicTrip(slug: string): Promise<ApiTrip> {
   return request<ApiTrip>(`/public/trips/${slug}`, { auth: false });
+}
+
+// ---------------------------------------------------------------------------
+// Collaborators (COLLAB-01)
+// ---------------------------------------------------------------------------
+
+/** A trip someone else owns that the caller collaborates on. `role` is the caller's. */
+export type ApiSharedTrip = ApiTrip & { role: CollaboratorRole; owner_name: string };
+
+export interface ApiInvitation {
+  id: number;
+  trip_id: number;
+  trip_name: string;
+  role: CollaboratorRole;
+  /** Display name of the person who owns the trip and invited you. */
+  invited_by_name: string;
+  created_at: string;
+}
+
+/** The owner's view of one collaborator (e-mail included) or, for a member, name and role only. */
+export interface ApiCollaborator {
+  id?: number;
+  name: string;
+  email?: string;
+  role: CollaboratorRole;
+  status?: 'pending' | 'accepted';
+}
+
+export interface ApiCollaboratorList {
+  role: TripRole;
+  owner_name: string | undefined;
+  collaborators: ApiCollaborator[];
+}
+
+/** Trips shared with the caller (accepted invitations). Distinct from getMyTrips(). */
+export async function getSharedTrips(): Promise<ApiSharedTrip[]> {
+  return request<ApiSharedTrip[]>('/trips/shared', { auth: true });
+}
+
+export async function getInvitations(): Promise<ApiInvitation[]> {
+  return request<ApiInvitation[]>('/trips/invitations', { auth: true });
+}
+
+export async function answerInvitation(id: number, answer: 'accept' | 'decline'): Promise<void> {
+  await request<unknown>(`/trips/invitations/${id}/${answer}`, { method: 'POST', auth: true });
+}
+
+export async function getCollaborators(tripId: string): Promise<ApiCollaboratorList> {
+  return request<ApiCollaboratorList>(`/trips/${tripId}/collaborators`, { auth: true });
+}
+
+/** Always resolves the same way for any address: the server never says whether an account exists. */
+export async function inviteCollaborator(tripId: string, email: string, role: CollaboratorRole): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/collaborators`, { method: 'POST', body: { email, role }, auth: true });
+}
+
+export async function updateCollaboratorRole(tripId: string, collaboratorId: number, role: CollaboratorRole): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/collaborators/${collaboratorId}`, { method: 'PATCH', body: { role }, auth: true });
+}
+
+export async function removeCollaborator(tripId: string, collaboratorId: number): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/collaborators/${collaboratorId}`, { method: 'DELETE', auth: true });
+}
+
+export async function leaveTrip(tripId: string): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/membership`, { method: 'DELETE', auth: true });
 }
 
 // ---------------------------------------------------------------------------

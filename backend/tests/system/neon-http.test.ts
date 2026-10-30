@@ -74,6 +74,17 @@ describe('neon-http driver: full owner flow', () => {
     expect(re.status, re.text).toBe(200);
     expect(re.body.data.map((a: { id: number }) => a.id)).toEqual(order);
 
+    // DND-01: the cross-day move is ONE statement (no transaction) on this driver too.
+    const day2 = await req('POST', `/api/trips/${tree.tripId}/destinations/${tree.destId}/days`, { token: u.token, body: { date: '2026-03-03' } });
+    expect(day2.status, day2.text).toBe(201);
+    const moved = await req('POST', `${tree.base}/activities/${order[0]}/move`, {
+      token: u.token,
+      body: { target_day_id: day2.body.data.id, index: 0 },
+    });
+    expect(moved.status, moved.text).toBe(200);
+    expect(moved.body.data.activity).toMatchObject({ id: order[0], day_id: day2.body.data.id, order_index: 0 });
+    expect(moved.body.data.source.map((a: { id: number }) => a.id)).toEqual(order.slice(1));
+
     const share = await req('PATCH', `/api/trips/${tree.tripId}`, { token: u.token, body: { is_public: true } });
     expect(share.status).toBe(200);
     const slug = share.body.data.public_slug as string;
@@ -91,6 +102,30 @@ describe('neon-http driver: full owner flow', () => {
     expect(used.length).toBeGreaterThan(10);
     expect(used.filter((s) => SESSION_ONLY.test(s))).toEqual([]);
     expect(neon.batches).toBe(0);
+  });
+
+  it('AI-BYOK-01: POST /api/trips/import writes the tree without any session statement', async () => {
+    const u = await makeUser(signer);
+    const day = (date: string) => ({ date, activities: [{ name: 'Spot', lat: 35.0, lng: 135.7 }] });
+    const body = {
+      name: 'Imported',
+      start_date: '2026-06-01',
+      end_date: '2026-06-06',
+      destinations: [
+        { city_name: 'Kyoto', country: 'Japan', start_date: '2026-06-01', end_date: '2026-06-03', days: [day('2026-06-01'), day('2026-06-02')] },
+        { city_name: 'Osaka', country: 'Japan', start_date: '2026-06-03', end_date: '2026-06-06', hotel: { name: 'H' }, days: [day('2026-06-04')] },
+      ],
+    };
+    const start = neon.statements.length;
+    const ok = await req('POST', '/api/trips/import', { token: u.token, body });
+    expect(ok.status, ok.text).toBe(201);
+    expect(ok.body.data.counts).toEqual({ destinations: 2, days: 3, activities: 3 });
+    const used = neon.statements.slice(start);
+    expect(used.filter((s) => SESSION_ONLY.test(s))).toEqual([]);
+    expect(neon.batches).toBe(0);
+    expect(await sql(dbUrl, 'SELECT id FROM trips WHERE id = $1', [ok.body.data.id])).toHaveLength(1);
+    expect(await sql(dbUrl, BIZ07_VIOLATIONS_SQL)).toEqual([]);
+
   });
 
   it('BIZ-07 trigger errors keep SQLSTATE and COLUMN through NeonDbError → 422 date_conflict with the field', async () => {
@@ -212,9 +247,14 @@ describe('neon-http static audit of src/', () => {
     const offenders: string[] = [];
     for (const f of files(SRC)) {
       if (f.endsWith(path.join('db', 'seed.ts'))) continue; // CLI script on node-postgres
+      if (f.endsWith(path.join('calendar', 'ics.ts'))) continue; // pure text: BEGIN:VEVENT is an iCalendar keyword, not SQL
       const text = fs.readFileSync(f, 'utf8');
       for (const [i, line] of text.split('\n').entries()) {
         if (line.trim().startsWith('//') || line.trim().startsWith('*')) continue;
+        // AI-BYOK-01: the one sanctioned transaction. importTrip() takes it only when detectAtomicity()
+        // sees node-postgres; on the Neon HTTP handle it writes statement by statement and compensates
+        // (proved by "never opens a transaction on the neon handle" in routes/trips-import.test.ts).
+        if (f.endsWith(path.join('db', 'queries', 'import.ts')) && /asPgDatabase\(db\)\.transaction\(/.test(line)) continue;
         if (/\.transaction\(|\.batch\(|pg_advisory_lock\(|pg_try_advisory_lock\(|\bFOR UPDATE\b|\bSET (LOCAL|SESSION)\b|\bBEGIN\b/.test(line)) {
           offenders.push(`${path.relative(SRC, f)}:${i + 1}: ${line.trim()}`);
         }

@@ -112,6 +112,19 @@ fi
 mapfile -t ids < <(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
 [ "${#ids[@]}" -eq 0 ] || docker stats --no-stream --format '  {{.Name}}: mem {{.MemUsage}} cpu {{.CPUPerc}}' "${ids[@]}" 2>/dev/null
 
+# OBS-02 / RECOVERY-ALERT-01: counts from the backend's JSON logs; a recovery-client anomaly is a failure.
+if command -v jq >/dev/null 2>&1; then
+  "$SELFHOST_DIR/scripts/logs-report.sh" --since 24h
+  case $? in
+    0) ;;
+    1) problems=$((problems + 1)) ;;
+    *) warn "log report unavailable (see above)" ;;
+  esac
+else
+  step "Log report"
+  warn "jq is not installed: no log report (sudo apt install jq)"
+fi
+
 step "Conflicts with other things on this server"
 ours="$(our_published_ports)"
 for port in $(planned_host_ports); do

@@ -51,6 +51,8 @@
           <ul class="trip-stats" id="trip-stats" aria-label="Trip at a glance" hidden></ul>
           <div class="trip-actions">
             <button id="copy-link-btn" class="btn btn-secondary" type="button" hidden>Copy public link</button>
+            <!-- EXPORT-02: filled by modules/calendarPanel.ts. Owner: private subscription link (Google, Apple, Outlook, copy). Anyone else: one-time file. -->
+            <div class="calendar-panel" id="calendar-panel" hidden></div>
             <a id="trip-edit-link" href="#" class="btn btn-secondary" data-owner-only hidden>Edit trip</a>
           </div>
         </header>
@@ -96,11 +98,21 @@
             <div class="cities-grid" id="overview-cities"></div>
             <div class="trip-empty" id="trip-empty" hidden></div>
           </section>
+
+          <!-- Legs between stops (flights, trains...): hidden when the trip has none -->
+          <section class="quick-links trip-transits" data-transits aria-labelledby="overview-transits-title" hidden>
+            <h2 id="overview-transits-title">Getting around</h2>
+            <ol class="transit-list" id="overview-transit-list"></ol>
+          </section>
         </section>
 
         <!-- One city: day filter, map, activities by day -->
         <section class="trip-view" id="view-city" aria-label="City itinerary" hidden>
           <nav class="dest-tabs" id="dest-tabs" aria-label="Cities in this trip"></nav>
+          <section class="trip-transits trip-transits--city" data-transits aria-labelledby="city-transits-title" hidden>
+            <h2 id="city-transits-title">Getting here and moving on</h2>
+            <ul class="transit-list" id="city-transit-list"></ul>
+          </section>
           <div class="day-selector" id="day-selector" role="group" aria-label="Filter by day"></div>
           <div class="map-container" id="city-map-slot">
             <button class="hotel-btn" id="hotel-btn" type="button" title="Go to hotel" aria-label="Center map on hotel">H</button>

@@ -24,7 +24,8 @@ The kit lives in `deploy/selfhost/`:
 | `scripts/purge-events.sh` | Delete product events older than 90 days (dry run by default); timer: `purge-timer.sh install events` |
 | `scripts/stats.sh` | Owner statistics, read only: events per day, active users per week, browser errors (run on the server) |
 | `scripts/funnel.sh` | Publish the server with Tailscale Funnel (port 443 only) |
-| `scripts/status.sh` | One-screen health report (containers, disk, backups) |
+| `scripts/status.sh` | One-screen health report (containers, disk, backups, log summary) |
+| `scripts/logs-report.sh`, `alert-hook.sh` | Summary of the backend JSON logs (5xx, 429, `auth.jwt_rejected`, recovery client use); optional e-mail or ntfy alert, off by default ([Recovery client alert](#recovery-client-alert)) |
 | `scripts/smoke.sh` | Read-only end-to-end check of the live site: API, login redirect pages, realm, headers, CORS, optional real sign-in |
 | `scripts/backup.sh`, `restore.sh`, `backup-timer.sh` | Backups, restore, restore drill, daily timer |
 | `scripts/update.sh` | Backup, pull new code, redeploy |
@@ -441,6 +442,7 @@ migrated. (`/api/health` only proves the backend process answers.)
 |---|---|
 | Health report (includes which From is in effect and whether SMTP is set) | `./scripts/status.sh` |
 | Send one test e-mail (`--dry-run` = show settings only) | `./scripts/mail-test.sh you@example.com` |
+| Summary of the backend logs: 5xx, 429, `auth.jwt_rejected`, recovery client use (`--since 1h`, `--json`) | `./scripts/logs-report.sh` |
 | Logs (one JSON object per line) | `./scripts/compose.sh logs -f --tail=100 backend` (or `keycloak`, `proxy`, `postgres`) |
 | Summary of the backend logs: 5xx, 429, rejected tokens, rate limits, slowest routes (no e-mails, IPs or ids) | `./scripts/logs-report.sh` (`--since 7d`, or a saved file: `./scripts/logs-report.sh backend.log`; needs `jq`) |
 | Restart one service | `./scripts/compose.sh restart backend` |
@@ -460,7 +462,9 @@ only go forward; if an update damaged data, restore the backup it took.
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query
-string** (it can carry the OIDC `code`/`state` and the share `public_slug`), no `Referer`,
+string** (it can carry the OIDC `code`/`state` and the share `public_slug`) and, for a calendar
+subscription, **not the token** (`/api/calendar/<token>.ics` is logged as `/api/calendar/`: the token in the
+path is that link's only credential, see `docs/design/CALENDAR-SUBSCRIPTION.md`), no `Referer`,
 `X-Forwarded-For` or Tailscale identity header, no source port, and the client address is cut to /24 for
 IPv4 and /48 for IPv6 (`198.51.100.0`): enough to see a burst, not a person. Authorization and cookie
 values are `REDACTED` by Caddy itself. `tests/caddy-access-log.test.sh` pins this with a real Caddy; what
@@ -994,7 +998,7 @@ app's **Sign up** button. Read this section before turning it on.
 | Someone registers **your** address first ("squatting") | they cannot use the API (no code), and `purge-unverified.sh` deletes never-verified accounts after `PURGE_UNVERIFIED_AFTER_HOURS` (24); the owner can also take the address back through e-mail recovery |
 | Checking whether an address has an account | the sign-up form says "Email already exists." — the same information the sign-in page already gives (keycloak/README.md, "Username enumeration"). Recovery always answers the same |
 | Password guessing | lockouts after 10 failures (Terraform refuses open sign-up with a laxer setting), 12-character minimum |
-| The backend can set passwords | `travelmap-recovery` holds `manage-users`: whoever controls the backend can reset any password. Its secret lives only in `.env` (mode 600) and the backend reaches Keycloak on the internal network; the public URL blocks `/auth/admin` |
+| The backend can set passwords | `travelmap-recovery` holds `manage-users`: whoever controls the backend can reset any password. Its secret lives only in `.env` (mode 600) and the backend reaches Keycloak on the internal network; the public URL blocks `/auth/admin`. Every use of the client is logged and counted, and a burst raises an alert ([Recovery client alert](#recovery-client-alert)) |
 
 **reCAPTCHA is optional, and sign-up is validated without it.** With `RECAPTCHA_SITE_KEY` and
 `RECAPTCHA_SECRET_KEY` empty, `REGISTRATION_ENABLED=true` plans, applies and works: nothing in the
@@ -1512,6 +1516,62 @@ Recovery sends a code to the account's e-mail (same SMTP/Resend settings as the
 login code) and, with the code, sets a new password in Keycloak. It does not
 log or store passwords; codes are single-use, expire after 10 minutes and allow
 5 guesses.
+
+### Recovery client alert
+
+Detection for the one powerful credential in the backend (RECOVERY-ALERT-01; the cheaper option of
+`docs/design/DPOP-AND-RECOVERY-SCOPE.md` section 3.6. Narrowing the client with Keycloak fine-grained admin
+permissions stays an optional spike, nothing here depends on it).
+
+What the backend logs (JSON lines, no e-mail, password, secret or token; `user_ref` is only the first 8
+characters of a user id and appears only for a signed-in password change):
+
+| Event | Level | When |
+|---|---|---|
+| `recovery.client_used` | info | Each time the backend asks Keycloak for a `travelmap-recovery` token to reset a password (e-mail recovery: `operation=account_recovery`; signed-in change: `password_change`). Fields: `client_id`, `uses_in_window`, `window_min`, `total` |
+| `recovery.client_anomaly` | warn | More than `RECOVERY_ALERT_THRESHOLD` uses inside `RECOVERY_ALERT_WINDOW_MIN` minutes; at most once per window |
+| `recovery.keycloak_token_failed` | error | Keycloak refused the client's token (rotated or wrong secret, Keycloak down) |
+
+| Variable (`.env`) | Default | Meaning |
+|---|---|---|
+| `RECOVERY_ALERT_THRESHOLD` | `5` | Uses per window above which the anomaly is logged; `0` = never. The recovery endpoints allow 3 per hour per address and 10 per hour per IP, so a handful of uses an hour is a person |
+| `RECOVERY_ALERT_WINDOW_MIN` | `60` | Sliding window in minutes (1 to 1440) |
+
+A value that is not a whole number or is out of range stops the server at startup (the Node wrapper
+validates it). The counters live in the backend process (a restart resets them); the log lines are the record.
+
+**See it:** `./scripts/logs-report.sh` (also part of `./scripts/status.sh`, which counts an anomaly in the last
+24 hours as a failed check) prints counts of 5xx, 429, `auth.jwt_rejected`, slow requests and recovery client
+use. Needs `jq`. `--since 1h`, `--file saved.log` (or `-` for stdin) and `--json` are available. 5xx, 429 and
+slow-request counts need `LOG_REQUESTS=true`; the recovery and `auth.jwt_rejected` counts do not.
+
+**Get told (optional, off by default):** `./scripts/alert-hook.sh` reads the last `ALERT_SINCE` (default 15m)
+of logs and sends one short message when there is a recovery client anomaly, a refused recovery token, more than
+`ALERT_5XX_MAX` (20) server errors or more than `ALERT_JWT_REJECTED_MAX` (100) rejected tokens. It sends nothing
+unless you set, in `.env`:
+
+```
+ALERT_HOOK=email            # or ntfy; off (default) does nothing
+ALERT_EMAIL_TO=you@example.org
+# ALERT_HOOK=ntfy
+# ALERT_NTFY_URL=https://ntfy.sh/a-hard-to-guess-topic     # a secret: the script never prints it
+```
+
+* `email` goes through the same sender as the sign-in codes (`mail-test.sh` shows the settings); the message
+  is a plain summary. `ntfy` posts to the URL you give (ntfy.sh is free, or your own server).
+* `./scripts/alert-hook.sh --dry-run` shows the decision and the text and sends nothing; `--test` sends a
+  labelled test alert so you can check the channel.
+* The message holds counts and names, never a log line.
+* Nothing runs it by itself. To run it every 15 minutes, example units are in
+  `deploy/selfhost/systemd/examples/` (`travelmap-alert.service.example`, `travelmap-alert.timer.example`).
+  **No script installs them**: installing a timer on your server is your decision. If you do, copy them without
+  the `.example` suffix to `/etc/systemd/system/`, fill in `@USER@` and `@SELFHOST_DIR@`, then
+  `sudo systemctl daemon-reload && sudo systemctl enable --now travelmap-alert.timer`. Keep `ALERT_SINCE` equal
+  to the timer interval so an event alerts once. Remove with `sudo systemctl disable --now travelmap-alert.timer`.
+
+Not verified on the live server: the real `docker compose logs` output of the backend through
+`logs-report.sh`, the e-mail and ntfy delivery, and the timer examples (tested only with stubs and fake
+logs, `deploy/selfhost/tests/scripts.test.sh`).
 
 ---
 

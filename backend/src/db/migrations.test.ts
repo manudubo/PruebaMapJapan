@@ -469,3 +469,224 @@ describe('0017 account deletion marker (ACC-01)', () => {
     expect(await q('SELECT deletion_state, deletion_attempts FROM users')).toEqual([{ deletion_state: 'deleting', deletion_attempts: 3 }]);
   });
 });
+
+describe('0018 transits', () => {
+  it('applies on a populated database: existing trips and stops are untouched, legs start empty', async () => {
+    db = await scratchDbAt('0014_trip_countries');
+    const u = await seedUser('t@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Old') RETURNING id`, [u]);
+    await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Kyoto', 'JP'), ($1, 'Osaka', 'JP')`, [trip.id]);
+    await db.migrateToLatest();
+    expect(await q('SELECT city_name FROM destinations ORDER BY id')).toEqual([{ city_name: 'Kyoto' }, { city_name: 'Osaka' }]);
+    expect(await q('SELECT count(*)::int AS n FROM transits')).toEqual([{ n: 0 }]);
+  });
+
+  it('enforces its rules and cascades from the stop', async () => {
+    db = await scratchDbAt('0018_transits');
+    const u = await seedUser('c@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'T') RETURNING id`, [u]);
+    const [a] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'A', 'JP') RETURNING id`, [trip.id]);
+    const [b] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'B', 'JP') RETURNING id`, [trip.id]);
+    const insert = (mode: string, dep: string | null, arr: string | null) =>
+      q(
+        `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, depart_at, arrive_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [trip.id, a.id, b.id, mode, dep, arr],
+      );
+    await insert('train', '2026-03-01 09:00', '2026-03-01 11:00');
+    await insert('ferry', null, '2026-03-01 11:00');
+    await expect(insert('rocket', null, null)).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('bus', '2026-03-01 12:00', '2026-03-01 11:00')).rejects.toMatchObject({ code: '23514' });
+    await q('DELETE FROM destinations WHERE id = $1', [b.id]);
+    expect(await q('SELECT count(*)::int AS n FROM transits')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again on a database that already has the table (drizzle-kit push)', async () => {
+    db = await scratchDbAt('0018_transits');
+    const file = readFileSync(new URL('./migrations/0018_transits.sql', import.meta.url).pathname, 'utf8');
+    await q(file);
+    expect(await q('SELECT count(*)::int AS n FROM transits')).toEqual([{ n: 0 }]);
+  });
+});
+
+describe('0019 trip budget', () => {
+  it('adds the budget tables to a populated database without touching its trips', async () => {
+    db = await scratchDbAt('0014_trip_countries');
+    const u = await seedUser('a@example.com');
+    await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Old trip')`, [u]);
+    await db.migrateToLatest();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Old trip' }]);
+    const tables = await q(
+      `SELECT table_name FROM information_schema.tables WHERE table_name IN ('trip_budgets','trip_expenses','trip_fx_rates') ORDER BY 1`,
+    );
+    expect(tables.map((t) => t.table_name)).toEqual(['trip_budgets', 'trip_expenses', 'trip_fx_rates']);
+    // No budget column leaks onto trips (every trip query and the public payload select it whole).
+    expect(await q(`SELECT 1 FROM information_schema.columns WHERE table_name = 'trips' AND column_name = 'base_currency'`)).toEqual([]);
+  });
+
+  it('the database refuses bad money: negative, over the cap, bad currency, bad kind, zero rate', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const u = await seedUser('b@example.com');
+    const [{ id: trip }] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'T') RETURNING id`, [u]);
+    const insert = (kind: string, amount: number, cur: string) =>
+      q(
+        `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency) VALUES ($1, $2, 'food', 'x', $3, $4)`,
+        [trip, kind, amount, cur],
+      );
+    await expect(insert('actual', 1500, 'JPY')).resolves.toBeDefined();
+    for (const [kind, amount, cur] of [['actual', -1, 'JPY'], ['actual', 1_000_000_000_001, 'JPY'], ['actual', 1, 'jpy'], ['actual', 1, 'JP'], ['guess', 1, 'JPY']] as [string, number, string][]) {
+      await expect(insert(kind, amount, cur)).rejects.toMatchObject({ code: expect.stringMatching(/^(23514|22001)$/) });
+    }
+    await expect(
+      q(`INSERT INTO trip_fx_rates (trip_id, currency, rate_e8, as_of) VALUES ($1, 'JPY', 0, '2026-03-01')`, [trip]),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('is idempotent: the file can run again over existing data', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const u = await seedUser('c@example.com');
+    const [{ id: trip }] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'T') RETURNING id`, [u]);
+    await q(`INSERT INTO trip_budgets (trip_id, base_currency) VALUES ($1, 'EUR')`, [trip]);
+    const file = readFileSync(new URL('./migrations/0019_trip_budget.sql', import.meta.url).pathname, 'utf8');
+    await q(file);
+    expect(await q('SELECT base_currency FROM trip_budgets')).toEqual([{ base_currency: 'EUR' }]);
+  });
+});
+
+describe('0020 trip_collaborators (COLLAB-01)', () => {
+  async function setup() {
+    db = await scratchDbAt('0014_trip_countries');
+    const owner = await seedUser('owner@example.com');
+    const guest = await seedUser('guest@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    await db.migrateToLatest();
+    return { owner, guest, trip: trip.id as number };
+  }
+
+  it('is additive: existing trips are untouched and the table starts empty', async () => {
+    await setup();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Trip' }]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_collaborators')).toEqual([{ n: 0 }]);
+  });
+
+  it('defaults to a pending row and accepts the two roles', async () => {
+    const { owner, guest, trip } = await setup();
+    const [row] = await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by) VALUES ($1, $2, 'viewer', $3)
+       RETURNING status, accepted_at`,
+      [trip, guest, owner],
+    );
+    expect(row).toEqual({ status: 'pending', accepted_at: null });
+    await q(`UPDATE trip_collaborators SET role = 'editor'`);
+  });
+
+  it('refuses an unknown role, an unknown status and a second row for the same pair', async () => {
+    const { owner, guest, trip } = await setup();
+    const insert = (role: string, status = 'pending') =>
+      q(
+        `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status) VALUES ($1, $2, $3, $4, $5)`,
+        [trip, guest, role, owner, status],
+      );
+    await expect(insert('owner')).rejects.toSatisfy((e) => pgErrorCode(e) === '23514');
+    await expect(insert('viewer', 'declined')).rejects.toSatisfy((e) => pgErrorCode(e) === '23514');
+    await insert('viewer');
+    await expect(insert('editor')).rejects.toSatisfy((e) => pgErrorCode(e) === '23505');
+  });
+
+  it('rows go with the trip and with either user', async () => {
+    const { owner, guest, trip } = await setup();
+    const third = await seedUser('third@example.com');
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status) VALUES ($1, $2, 'viewer', $3, 'accepted')`,
+      [trip, guest, owner],
+    );
+    await q(`DELETE FROM users WHERE id = $1`, [third]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_collaborators')).toEqual([{ n: 1 }]);
+    await q(`DELETE FROM users WHERE id = $1`, [guest]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_collaborators')).toEqual([{ n: 0 }]);
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by) VALUES ($1, $2, 'editor', $2)`,
+      [trip, owner],
+    );
+    await q(`DELETE FROM trips WHERE id = $1`, [trip]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_collaborators')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again, and on a database that already has the table (drizzle-kit push)', async () => {
+    const { owner, guest, trip } = await setup();
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by) VALUES ($1, $2, 'viewer', $3)`,
+      [trip, guest, owner],
+    );
+    const file = readFileSync(new URL('./migrations/0020_trip_collaborators.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT role FROM trip_collaborators')).toEqual([{ role: 'viewer' }]);
+  });
+});
+
+describe('0021 trip_calendar_feeds (EXPORT-02)', () => {
+  const TOKEN_A = 'A'.repeat(43);
+  const TOKEN_LONG = 'B'.repeat(44);
+
+  async function setup() {
+    db = await scratchDbAt('0020_trip_collaborators');
+    const owner = await seedUser('owner@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    await db.migrateToLatest();
+    return { owner, trip: trip.id as number };
+  }
+
+  it('journal: `when` is greater than the newest migration the server already applied (drizzle skips lower ones) and strictly increasing', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const whens = journal.entries.map((e) => e.when);
+    for (let i = 1; i < whens.length; i++) expect(whens[i]!).toBeGreaterThan(whens[i - 1]!);
+    const mine = journal.entries.find((e) => e.tag === '0021_trip_calendar_feeds');
+    expect(mine!.when).toBeGreaterThan(1791219600000);
+  });
+
+  it('is additive: existing trips are untouched and no feed exists until the owner turns it on', async () => {
+    await setup();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Trip' }]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_calendar_feeds')).toEqual([{ n: 0 }]);
+  });
+
+  it('keeps the credential out of trips: the trips table gained no column', async () => {
+    await setup();
+    const cols = await q(`SELECT column_name FROM information_schema.columns WHERE table_name = 'trips'`);
+    expect(cols.map((c) => c.column_name).join(',')).not.toMatch(/token|calendar/);
+  });
+
+  it('accepts a 256-bit URL-safe token, refuses any other shape and a token shared by two trips', async () => {
+    const { owner, trip } = await setup();
+    const [other] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Other') RETURNING id`, [owner]);
+    await q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [trip, TOKEN_A]);
+    await expect(q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [other.id, TOKEN_A])).rejects.toSatisfy(
+      (e) => pgErrorCode(e) === '23505',
+    );
+    for (const bad of ['short', TOKEN_LONG, 'A'.repeat(42) + '/', 'A'.repeat(42) + '.']) {
+      await expect(q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [other.id, bad])).rejects.toSatisfy(
+        (e) => pgErrorCode(e) === '23514',
+      );
+    }
+  });
+
+  it('one feed per trip, and it goes with the trip', async () => {
+    const { trip } = await setup();
+    await q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [trip, TOKEN_A]);
+    await expect(q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [trip, 'C'.repeat(43)])).rejects.toSatisfy(
+      (e) => pgErrorCode(e) === '23505',
+    );
+    await q(`DELETE FROM trips WHERE id = $1`, [trip]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_calendar_feeds')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again, and on a database that already has the table (drizzle-kit push)', async () => {
+    const { trip } = await setup();
+    await q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [trip, TOKEN_A]);
+    const file = readFileSync(new URL('./migrations/0021_trip_calendar_feeds.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT token FROM trip_calendar_feeds')).toEqual([{ token: TOKEN_A }]);
+  });
+});

@@ -18,7 +18,15 @@ export interface DestinationRow extends Row { id: number; trip_id: number; city_
 export interface TripRow extends Row { id: number; user_id: number; name: string; description: string | null; start_date: string | null; end_date: string | null; cover_image_url: string | null; countries: string[]; is_public: boolean; public_slug: string; created_at: string; updated_at: string }
 export interface TripDetail extends TripRow {
   destinations: Array<DestinationRow & { hotel: HotelRow | null; days: Array<DayRow & { activities: ActivityRow[] }> }>;
+  /** Legs between stops (none by default). */
+  transits: Row[];
+  /** The caller's role on the trip and what it allows: the fakes sign in as the owner. */
+  role: string;
+  permissions: string[];
 }
+
+/** backend/src/db/queries/access.ts ACTIONS: an owner may take every one (GET /trips/:id sends them). */
+export const OWNER_PERMISSIONS = ['read', 'edit_content', 'edit_trip', 'share', 'manage_collaborators', 'delete_trip', 'owner_data', 'calendar'] as const;
 
 export const FIXED_TIMESTAMP = '2026-01-01T00:00:00.000Z';
 /** A stable public_slug (a UUID, never null: the column has a default). */
@@ -76,12 +84,19 @@ export function tripRow(over: Row = {}): TripRow {
  */
 export function tripDetail(over: Row = {}, destinations?: TripDetail['destinations']): TripDetail {
   const { destinations: given, ...rest } = over;
-  return { ...tripRow(rest), destinations: destinations ?? (given as TripDetail['destinations'] | undefined) ?? [] };
+  const { transits, ...row } = rest;
+  return {
+    role: 'owner',
+    permissions: [...OWNER_PERMISSIONS],
+    ...tripRow(row),
+    destinations: destinations ?? (given as TripDetail['destinations'] | undefined) ?? [],
+    transits: (transits as Row[] | undefined) ?? [],
+  };
 }
 
 /** A trip row as GET /trips lists it (no children), whatever a builder attached. */
 export function asListRow(trip: unknown): Row {
-  const { destinations: _children, ...row } = trip as Row;
+  const { destinations: _children, transits: _legs, role: _role, permissions: _permissions, ...row } = trip as Row;
   return row;
 }
 

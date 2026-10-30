@@ -242,8 +242,11 @@ test.describe('Backend contract (what the API fakes encode)', () => {
 
       // Public sharing: by slug (a UUID, not the numeric id), no token, no user_id.
       await expectError(await request.get(api(`/public/trips/${trip.public_slug}`)), 'tripNotFound'); // still private
-      await expectShape(await request.patch(api(base), { ...as(owner), data: { is_public: true } }), C.statuses['patch']!, C.shapes.trip);
-      await expectShape(await request.get(api(`/public/trips/${trip.public_slug}`)), 200, publicTripShape);
+      // F8: turning sharing on rotates the slug (a link from before the flip never works), so the live link is the one the PATCH answers.
+      const published = await expectShape(await request.patch(api(base), { ...as(owner), data: { is_public: true } }), C.statuses['patch']!, C.shapes.trip) as { public_slug: string };
+      expect(published.public_slug).not.toBe(trip.public_slug);
+      await expectError(await request.get(api(`/public/trips/${trip.public_slug}`)), 'tripNotFound');
+      await expectShape(await request.get(api(`/public/trips/${published.public_slug}`)), 200, publicTripShape);
       await expectError(await request.get(api('/public/trips/abc')), 'invalidSlug');
 
       // Deletes: 200 with a message (not 204), children first.

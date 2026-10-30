@@ -4,7 +4,8 @@
  * No DOM, no network — everything here is unit-tested (tests/trip-edit-model.test.ts).
  */
 
-import type { ApiActivity, ApiDay, ApiDestination, ApiHotel, ApiTrip } from '@/types';
+import type { ApiActivity, ApiDay, ApiDestination, ApiHotel, ApiTransit, ApiTransitMode, ApiTrip } from '@/types';
+import { isTransitMode, sortTransits, toLocalInput } from '@/modules/transits';
 import { addDays, daysBetween, formatIsoDate, isIsoDate } from '@/modules/dates';
 import { safeHttpUrl, toCoords } from '@/modules/tripAdapter';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
@@ -25,7 +26,26 @@ export type EActivity = ApiActivity & { _key: string };
 export type EDay = Omit<ApiDay, 'activities'> & { _key: string; activities: EActivity[] };
 export type EHotel = ApiHotel & { _key: string };
 export type EDest = Omit<ApiDestination, 'days' | 'hotel'> & { _key: string; days: EDay[]; hotel?: EHotel | null };
-export type ETrip = Omit<ApiTrip, 'destinations'> & { destinations: EDest[] };
+/**
+ * A leg between two stops. The stops are held by their client `_key` (a stop's server id changes
+ * when its create call answers), text fields are '' when empty and times are `YYYY-MM-DDTHH:MM`
+ * or '' (what the inputs hold).
+ */
+export type ETransit = Omit<ApiTransit, 'trip_id' | 'from_destination_id' | 'to_destination_id' | 'mode' | 'depart_at' | 'arrive_at' | 'carrier' | 'number' | 'from_place' | 'to_place' | 'reference_code' | 'notes'> & {
+  _key: string;
+  from_key: string;
+  to_key: string;
+  mode: ApiTransitMode;
+  carrier: string;
+  number: string;
+  from_place: string;
+  to_place: string;
+  depart_at: string;
+  arrive_at: string;
+  reference_code: string;
+  notes: string;
+};
+export type ETrip = Omit<ApiTrip, 'destinations' | 'transits'> & { destinations: EDest[]; transits: ETransit[] };
 
 let keyCounter = 0;
 /** A client-only, never reused key. */
@@ -66,6 +86,37 @@ export function normalizeDestination(d: ApiDestination): EDest {
   };
 }
 
+/**
+ * The legs of a trip as the editor holds them: stops by key (a leg whose stop is not in the trip
+ * is dropped), a mode the editor does not know reads as 'other', empty text as ''.
+ */
+export function normalizeTransits(legs: readonly ApiTransit[] | undefined, destinations: readonly EDest[]): ETransit[] {
+  const keyOf = new Map(destinations.map((d) => [d.id, d._key]));
+  const out: ETransit[] = [];
+  for (const t of sortTransits(legs ?? [])) {
+    const from = keyOf.get(str(t.from_destination_id));
+    const to = keyOf.get(str(t.to_destination_id));
+    if (!from || !to) continue;
+    out.push({
+      id: str(t.id),
+      _key: newKey('t'),
+      from_key: from,
+      to_key: to,
+      mode: isTransitMode(t.mode) ? t.mode : 'other',
+      carrier: t.carrier ?? '',
+      number: t.number ?? '',
+      from_place: t.from_place ?? '',
+      to_place: t.to_place ?? '',
+      depart_at: toLocalInput(t.depart_at),
+      arrive_at: toLocalInput(t.arrive_at),
+      reference_code: t.reference_code ?? '',
+      notes: t.notes ?? '',
+      order_index: t.order_index,
+    });
+  }
+  return out;
+}
+
 /** Stringify ids, attach client keys, order everything the way the views do. */
 export function normalizeTrip(t: ApiTrip): ETrip {
   // Chronological, not by order_index: a trip saved in another order must still list, number and
@@ -75,7 +126,14 @@ export function normalizeTrip(t: ApiTrip): ETrip {
     d.days.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.order_index - b.order_index);
     for (const day of d.days) day.activities.sort((a, b) => a.order_index - b.order_index);
   }
-  return { ...t, id: str(t.id), user_id: str(t.user_id), countries: [...(t.countries ?? [])], destinations };
+  return {
+    ...t,
+    id: str(t.id),
+    user_id: str(t.user_id),
+    countries: [...(t.countries ?? [])],
+    destinations,
+    transits: normalizeTransits(t.transits, destinations),
+  };
 }
 
 // ---------------------------------------------------------------------------

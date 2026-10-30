@@ -32,6 +32,10 @@ export interface MockApiOptions {
    * assert on `calls.clientErrors` (BUG-LEAFLET-01).
    */
   allowClientErrors?: boolean;
+  /** Rows GET /trips/shared serves (trips other people shared with the caller); none by default. */
+  sharedTrips?: unknown[];
+  /** Rows GET /trips/invitations serves (pending invitations for the caller); none by default. */
+  invitations?: unknown[];
   /** Trips with their full tree; GET /trips serves them in the list shape (summary, no `destinations`). */
   trips?: unknown[];
   /** Trip returned for GET /trips/:id and /public/trips/:slug. */
@@ -213,12 +217,28 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET and POST are modelled on /trips');
       return route.fulfill(json(S['list']!, { success: true, data: trips.map(toTripListItem) }));
     }
+    // The dashboard's lazily imported "Shared with me" section (collaboration, backend/src/routes/collaboration.ts).
+    if (path === '/trips/shared' || path === '/trips/invitations') {
+      if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on this route');
+      const rows = path === '/trips/shared' ? options.sharedTrips : options.invitations;
+      return route.fulfill(json(S['list']!, { success: true, data: rows ?? [] }));
+    }
+    // The editor's share step: collaborator panel and "Add to calendar" panel (both lazily imported). The caller owns the
+    // trip; nobody else is invited and no calendar link exists until a spec turns one on.
+    const tripSharing = /^\/trips\/\d+\/(collaborators|calendar)$/.exec(path)?.[1];
+    if (tripSharing !== undefined) {
+      if (request.method() !== 'GET') return unmodelled(route, request.method(), path, `only GET is modelled on /trips/:id/${tripSharing}`);
+      const data = tripSharing === 'collaborators' ? { role: 'owner', owner_name: undefined, collaborators: [] } : { enabled: false };
+      return route.fulfill(json(S['detail']!, { success: true, data }));
+    }
     const publicSlug = /^\/public\/trips\/([^/]+)$/.exec(path)?.[1];
     if (request.method() === 'GET' && publicSlug !== undefined) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(publicSlug)) return route.fulfill(apiError('invalidSlug'));
       if (options.tripStatus && options.tripStatus !== 200) return route.fulfill(apiError('tripNotFound'));
-      const { user_id: _owner, ...visible } = trip as Tree;
-      return route.fulfill(json(S['detail']!, { success: true, data: visible }));
+      // What the real route leaves out: the owner's id, the caller's role and permissions, the legs' booking reference.
+      const { user_id: _owner, role: _role, permissions: _permissions, ...visible } = trip as Tree;
+      const publicLegs = ((visible['transits'] as Array<Record<string, unknown>> | undefined) ?? []).map(({ reference_code: _ref, ...leg }) => leg);
+      return route.fulfill(json(S['detail']!, { success: true, data: { ...visible, transits: publicLegs } }));
     }
     if (request.method() === 'GET' && /^\/trips\/\d+$/.test(path)) {
       if (options.tripStatus && options.tripStatus !== 200) {

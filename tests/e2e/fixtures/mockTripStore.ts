@@ -204,6 +204,12 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
 
     if (parts[0] !== 'trips') return unmodelled('no such route in the fake');
 
+    // The dashboard's lazily imported "Shared with me" section: nothing is shared with the caller and nothing is pending.
+    if (parts.length === 2 && (parts[1] === 'shared' || parts[1] === 'invitations')) {
+      if (method !== 'GET') return unmodelled(`only GET is modelled on /trips/${parts[1]}`);
+      return ok([]);
+    }
+
     if (parts.length === 1) {
       if (method === 'GET') return ok(trips.map(view));
       if (method === 'POST') {
@@ -236,6 +242,13 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
         return ok(bare(view(trip), 'destinations'));
       }
       if (method === 'DELETE') { trips.splice(trips.indexOf(trip), 1); return deleted('trip'); }
+    }
+
+    // The editor's share step: collaborator panel and "Add to calendar" panel (lazily imported). The caller owns the trip,
+    // nobody else is invited and no calendar link exists.
+    if (parts.length === 3 && (parts[2] === 'collaborators' || parts[2] === 'calendar')) {
+      if (method !== 'GET') return unmodelled(`only GET is modelled on /trips/:id/${parts[2]}`);
+      return ok(parts[2] === 'collaborators' ? { role: 'owner', owner_name: undefined, collaborators: [] } : { enabled: false });
     }
 
     if (parts[2] === 'destinations') {

@@ -6,12 +6,14 @@
  *   #route             step 2, the destinations list
  *   #city/<id>/<date>  a destination (server id), optionally a day
  *   #share             step 3
+ *   #budget            the budget tab (existing trips only)
  */
 
 export type NavState =
   | { step: 'trip' }
   | { step: 'route' }
   | { step: 'city'; destId: string; date: string | null }
+  | { step: 'budget' }
   | { step: 'share' };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -21,6 +23,7 @@ export function parseHash(hash: string): NavState | null {
   if (h === 'trip') return { step: 'trip' };
   if (h === 'route') return { step: 'route' };
   if (h === 'share') return { step: 'share' };
+  if (h === 'budget') return { step: 'budget' };
   const m = /^city\/([A-Za-z0-9-]{1,40})(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(h);
   if (m) return { step: 'city', destId: m[1]!, date: m[2] && DATE_RE.test(m[2]) ? m[2] : null };
   return null;
@@ -31,6 +34,7 @@ export function formatHash(nav: NavState): string {
     case 'trip': return '#trip';
     case 'route': return '#route';
     case 'share': return '#share';
+    case 'budget': return '#budget';
     case 'city': return `#city/${nav.destId}${nav.date ? `/${nav.date}` : ''}`;
   }
 }

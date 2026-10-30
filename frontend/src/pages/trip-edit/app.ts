@@ -4,8 +4,10 @@
  * save indicator, recovery banners and the undo snackbar.
  */
 
-import { getTrip, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities } from '@/api/client';
+import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit } from '@/api/client';
 import { setText } from '@/modules/dom';
+import { accessOf, readOnlyReason } from '@/modules/collaboration';
+import { enforceReadOnly } from './ui/readOnly';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import type { ApiTrip } from '@/types';
@@ -26,12 +28,12 @@ import { byKey } from './ui/reconcile';
 import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
-import { mountShareView } from './views/shareView';
 import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types';
 
 export const realApi: EditorApi = {
   updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay,
-  upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities,
+  upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay,
+  createTransit, updateTransit, deleteTransit,
 };
 
 export interface EditorDeps {
@@ -51,7 +53,7 @@ export const realDeps: EditorDeps = {
 
 const BLANK_TRIP: ApiTrip = {
   id: '', user_id: '', name: '', description: null, start_date: null, end_date: null,
-  cover_image_url: null, countries: [], is_public: false, public_slug: null, destinations: [],
+  cover_image_url: null, countries: [], is_public: false, public_slug: null, destinations: [], transits: [],
 };
 
 const NARROW = '(max-width: 959px)';
@@ -94,6 +96,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   let view: View = isNew ? { step: 'trip' } : viewFromHash(location.hash);
   let showAll = false;
   let mounted: MountedView | null = null;
+  let stopReadOnly: (() => void) | null = null;
   let pickCb: ((lat: number, lng: number) => void) | null = null;
   let pickSwitchedTab = false;
   let previewQueued = false;
@@ -165,6 +168,13 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   // ---- views ------------------------------------------------------------------------------
   const ctx: ViewCtx = {
     get store() { return store; },
+    get access() { return accessOf(store.trip); },
+    collaborators: {
+      list: getCollaborators,
+      invite: inviteCollaborator,
+      setRole: updateCollaboratorRole,
+      remove: removeCollaborator,
+    },
     go,
     createSearch: (scope) => deps.createSearch(scope),
     pickOnMap(cb) {
@@ -212,16 +222,28 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     },
   };
 
+  // The budget and share views (and their modules) are fetched on first use: most edits never open them.
+  let mountSeq = 0;
   function mountView(): void {
+    if (view.step === 'budget' && !ctx.access.can('owner_data')) view = { step: 'route' };
+    const seq = ++mountSeq;
+    const step = view.step;
+    if (step === 'budget') void import('./views/budgetView').then((v) => { if (seq === mountSeq) place(v.mountBudgetView(ctx)); });
+    else if (step === 'share') void import('./views/shareView').then((v) => { if (seq === mountSeq) place(v.mountShareView(ctx)); });
+    else if (step === 'trip') place(mountTripView(ctx));
+    else if (step === 'route') place(mountRouteView(ctx));
+    else place(mountCityView(ctx, view.destKey, view.date));
+  }
+
+  function place(m: MountedView): void {
     mounted?.destroy();
     planHost.replaceChildren();
-    let m: MountedView;
-    if (view.step === 'trip') m = mountTripView(ctx);
-    else if (view.step === 'route') m = mountRouteView(ctx);
-    else if (view.step === 'city') m = mountCityView(ctx, view.destKey, view.date);
-    else m = mountShareView(ctx);
     mounted = m;
     planHost.append(m.el);
+    stopReadOnly?.();
+    stopReadOnly = null;
+    const reason = readOnlyReason(store.trip);
+    if (reason) stopReadOnly = enforceReadOnly(planHost, reason);
     if (view.step === 'city' && !store.dest(view.destKey)) { view = { step: 'route' }; mountView(); }
   }
 
@@ -234,8 +256,9 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       row?.classList.add('is-new');
       window.setTimeout(() => row?.classList.remove('is-new'), 1200);
     },
-    onPick: (lat, lng) => pickCb?.(lat, lng),
+    onPick: (lat, lng) => { if (ctx.access.can('edit_content')) pickCb?.(lat, lng); },
     onDragEnd: (key, lat, lng) => {
+      if (!ctx.access.can('edit_content')) return;
       store.patchActivity(key, { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 }, true);
       announce('Pin moved');
     },
@@ -264,7 +287,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (dest) {
         const city = cityPreview(dest);
         const groups = visibleGroups(city, view.date, showAll);
-        map.render({ kind: 'city', city, groups, editable: true });
+        map.render({ kind: 'city', city, groups, editable: ctx.access.can('edit_content') });
         renderCityCards(cardsHost, { city, groups, activeDate: view.date, showAll }, handlers);
         mapEmpty.textContent = 'Places with a map location show up here as numbered markers.';
         mapEmpty.hidden = map.hasMarkers();
@@ -298,6 +321,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (current) btn.setAttribute('aria-current', 'step'); else btn.removeAttribute('aria-current');
       btn.classList.toggle('is-current', current);
       btn.disabled = isNew && s !== 'trip';
+      // The budget is the owner's private data (COLLAB-01): collaborators do not get the tab.
+      if (s === 'budget') btn.hidden = !ctx.access.can('owner_data');
     });
   }
 
@@ -339,10 +364,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   }
 
   let snackTimer: ReturnType<typeof setTimeout> | null = null;
-  function onUndo(u: { label: string } | null): void {
+  function onUndo(u: { label: string; verb?: string } | null): void {
     if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
     if (!u) { snackbar.hidden = true; return; }
-    setText(snackbarMsg, `Deleted “${u.label}”`);
+    setText(snackbarMsg, `${u.verb ?? 'Deleted'} “${u.label}”`);
     snackbar.hidden = false;
   }
   undoBtn.addEventListener('click', () => {
@@ -405,7 +430,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-step]');
     if (!btn || btn.disabled) return;
     const s = btn.dataset['step'];
-    if (s === 'trip' || s === 'route' || s === 'share') go({ step: s });
+    if (s === 'trip' || s === 'route' || s === 'share' || s === 'budget') go({ step: s });
   });
 
   // ---- page lifecycle ------------------------------------------------------------------------------------

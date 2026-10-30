@@ -376,6 +376,15 @@ Base URL (local): `http://localhost:8787`
 | PATCH | `…/activities/:actId` | Yes | Update activity |
 | DELETE | `…/activities/:actId` | Yes | Delete activity |
 | POST | `…/activities/reorder` | Yes | Reorder activities |
+| POST | `…/activities/:actId/move` | Yes | Move an activity to another day of the trip (`target_day_id`, `index?`) |
 | PUT | `…/hotel` | Yes | Upsert hotel for destination |
+| GET | `/api/trips/:id/transits` | Yes | Legs of the trip in route order |
+| POST | `/api/trips/:id/transits` | Yes | Add a leg: `from_destination_id`, `to_destination_id` (both stops of this trip, different), `mode` (flight, train, bus, car, ferry, other), optional `carrier`, `number`, `from_place`, `to_place`, `depart_at`, `arrive_at` (local wall-clock `YYYY-MM-DDTHH:MM`, no zone; arrive not before depart), `reference_code` (booking reference, max 64, never logged), `notes`, `order_index` |
+| PATCH | `/api/trips/:id/transits/:tId` | Yes | Update a leg (a single changed time is checked against the stored other) |
+| DELETE | `/api/trips/:id/transits/:tId` | Yes | Delete a leg (also deleted with its trip or either stop) |
+
+Transit legs (TRANSIT-01, migration 0018): `GET /api/trips/:id` returns them as `transits`. The public share payload (`GET /api/public/trips/:slug`) includes them as it does the hotels, because the route is part of the itinerary the owner chose to share, but projects out `reference_code`: whoever holds a booking reference can manage the booking.
+
+Migration numbers 0018 to 0021 (transits, trip_budget, trip_collaborators, trip_calendar_feeds) were renumbered when main took 0015 to 0017. Their SQL files were NOT edited (drizzle identifies a migration by the hash of its content), so comments inside them may still cite the old number (for example `Number 0016` in `0019_trip_budget.sql`). The owner's server applied these four before the renumbering, with the old `when` values and a newest `created_at` of 1791306000000: nothing is applied twice, because drizzle compares `when`, not names.
 
 **Auth header**: `Authorization: Bearer <keycloak-access-token>`

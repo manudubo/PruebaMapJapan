@@ -48,6 +48,10 @@ export const en = {
   'today.view': 'View itinerary',
 
   // Create-trip dialog
+  'sharedWithMe.heading': 'Shared with me',
+  'sharedWithMe.invitations': 'Invitations',
+  'create.aiText': 'Want a first draft? Describe the trip and let your own AI provider key draft it. You review it before anything is saved.',
+  'create.aiButton': 'Plan with AI',
   'create.title': 'Create New Trip',
   'create.name': 'Trip name *',
   'create.namePlaceholder': 'e.g. Japan 2027',

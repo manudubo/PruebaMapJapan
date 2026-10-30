@@ -3,7 +3,7 @@ import { createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
-import { createFetchHandler, gracefulShutdown, installJsonConsole, logLine } from './runtime';
+import { createFetchHandler, gracefulShutdown, installJsonConsole, logLine, redactSecretPath } from './runtime';
 
 function collect() {
   const lines: { line: string; level: string }[] = [];
@@ -62,6 +62,19 @@ describe('createFetchHandler', () => {
     expect(first).toMatchObject({ msg: 'request', method: 'GET', path: '/api/trips', status: 204 });
     expect(lines[0]!.line).not.toContain('secret');
     expect(JSON.parse(lines[1]!.line)).toMatchObject({ level: 'error', status: 503 });
+  });
+
+  it('never writes a calendar feed token to the access log: the path is /api/calendar/:token', async () => {
+    const token = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v';
+    const app = { fetch: () => new Response(null, { status: 404 }) };
+    const { lines, sink } = collect();
+    const handler = createFetchHandler(app, {}, sink);
+    await handler(new Request(`http://h/api/calendar/${token}.ics?x=1`));
+    await handler(new Request('http://h/api/calendar/not-a-token'));
+    expect(lines).toHaveLength(2);
+    for (const l of lines) expect(JSON.parse(l.line)).toMatchObject({ path: '/api/calendar/:token', status: 404 });
+    expect(lines[0]!.line).not.toContain(token);
+    expect(redactSecretPath('/api/trips/5/calendar')).toBe('/api/trips/5/calendar');
   });
 
   it('logs a 500 when the app throws', async () => {

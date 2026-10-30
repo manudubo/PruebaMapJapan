@@ -73,7 +73,7 @@ All under `/api/users/me`, all behind the existing auth and user middleware, all
 | `GET /api/users/me/delete` | State for a page that came back after a failure: `none`, `scheduled` (grace, section 7), `deleting`. After `deleted` the token is refused, so there is nothing to ask. |
 | `DELETE /api/users/me/delete` | Cancel a scheduled deletion (grace option only). |
 
-A new migration (0015 or later, **not** 0015 if APPEV-01 takes it first) adds to `users`:
+Built as `0017_account_deletion` (main); the later migrations were renumbered 0018 and up.
 `deletion_state text null check in ('scheduled','deleting')`, `deletion_requested_at timestamptz null`,
 `deletion_attempts int not null default 0`. No other table changes.
 

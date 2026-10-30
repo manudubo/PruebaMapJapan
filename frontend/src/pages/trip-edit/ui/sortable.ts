@@ -26,6 +26,9 @@ export interface SortableOptions {
   /** Selector (relative to a row) of the drag handle. */
   handle: string;
   onMove: (fromIndex: number, toIndex: number) => void;
+  /** Selector (document-wide) of elements a row can be dropped on. */
+  dropTarget?: string;
+  onDropOn?: (fromIndex: number, target: HTMLElement) => void;
 }
 
 const ROW_SELECTOR = ':scope > [data-key]';
@@ -35,7 +38,20 @@ function rows(container: HTMLElement): HTMLElement[] {
 }
 
 export function makeSortable(container: HTMLElement, opts: SortableOptions): () => void {
-  let drag: { row: HTMLElement; from: number; to: number; pointerId: number } | null = null;
+  let drag: { row: HTMLElement; from: number; to: number; pointerId: number; over: HTMLElement | null } | null = null;
+
+  const setOver = (el: HTMLElement | null): void => {
+    if (!drag || drag.over === el) return;
+    drag.over?.classList.remove('is-drop-target');
+    drag.over = el;
+    el?.classList.add('is-drop-target');
+  };
+
+  const targetAt = (x: number, y: number): HTMLElement | null => {
+    if (!opts.dropTarget) return null;
+    const hit = document.elementFromPoint?.(x, y);
+    return (hit as HTMLElement | null)?.closest<HTMLElement>(opts.dropTarget) ?? null;
+  };
 
   const clearMarks = (): void => {
     for (const r of rows(container)) r.classList.remove('is-drop-before', 'is-drop-after', 'is-dragging');
@@ -58,7 +74,7 @@ export function makeSortable(container: HTMLElement, opts: SortableOptions): () 
     const row = handle.closest<HTMLElement>('[data-key]');
     if (!row || row.parentElement !== container) return;
     const from = rows(container).indexOf(row);
-    drag = { row, from, to: from, pointerId: e.pointerId };
+    drag = { row, from, to: from, pointerId: e.pointerId, over: null };
     row.classList.add('is-dragging');
     handle.setPointerCapture?.(e.pointerId);
     e.preventDefault();
@@ -70,16 +86,20 @@ export function makeSortable(container: HTMLElement, opts: SortableOptions): () 
       const b = r.getBoundingClientRect();
       return b.top + b.height / 2;
     });
-    drag.to = dropIndex(mids, e.clientY, drag.from);
+    setOver(targetAt(e.clientX, e.clientY));
+    drag.to = drag.over ? drag.from : dropIndex(mids, e.clientY, drag.from);
     mark();
   };
 
   const finish = (e: PointerEvent, commit: boolean): void => {
     if (!drag || e.pointerId !== drag.pointerId) return;
-    const { from, to } = drag;
+    const { from, to, over } = drag;
+    over?.classList.remove('is-drop-target');
     drag = null;
     clearMarks();
-    if (commit && from !== to) opts.onMove(from, to);
+    if (!commit) return;
+    if (over && opts.onDropOn) opts.onDropOn(from, over);
+    else if (from !== to) opts.onMove(from, to);
   };
 
   const onPointerUp = (e: PointerEvent): void => finish(e, true);

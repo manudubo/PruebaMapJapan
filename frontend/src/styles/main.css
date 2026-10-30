@@ -2118,25 +2118,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
 }
 
 /* ============================================
-   Print Styles
-   ============================================ */
-@media print {
-  .top-nav,
-  .theme-toggle,
-  .day-selector,
-  .hotel-btn,
-  .legend-actions,
-  .widgets-section {
-    display: none;
-  }
-
-  .page-card {
-    box-shadow: none;
-    border: 1px solid #ddd;
-  }
-}
-
-/* ============================================
    Accessibility & Enhancement Styles
    ============================================ */
 
@@ -2217,13 +2198,122 @@ input.sr-only { font-size: 16px; }
   color: var(--jp-danger);
 }
 
+/* ============================================
+   Print: a clean pocket itinerary
+   Black on white whatever the theme, no chrome (navigation, search, buttons, maps, widgets, toasts),
+   days and activities kept, and a day is never split across two pages.
+   ============================================ */
 @media print {
-  nav, .theme-toggle, .hotel-btn, .legend-actions, .widgets-section, search-bar {
+  @page { margin: 12mm; }
+
+  html, body {
+    background: #fff !important;
+    color: #000 !important;
+    min-height: 0;
+  }
+
+  .container { max-width: none; padding: 0; }
+
+  /* Chrome that is useless on paper */
+  travel-nav,
+  search-bar,
+  nav,
+  .skip-link,
+  .theme-toggle,
+  .hotel-btn,
+  .trip-back,
+  .trip-actions,
+  .trip-skeleton,
+  .trip-slow,
+  .trip-progress,
+  .trip-countdown-wrap,
+  .trip-map-note,
+  .trip-feed,
+  .trip-weather,
+  .widgets-section,
+  .dest-tabs,
+  .day-selector,
+  .map-container,
+  .leaflet-control-container,
+  .legend-actions,
+  .legend-action-btn,
+  #today-section,
+  #toast-container,
+  .auth-notice {
     display: none !important;
   }
+
   .page-card {
+    background: #fff !important;
     box-shadow: none;
+    border: 0;
+    overflow: visible;
+  }
+
+  .header, .trip-header { padding: 0 0 12px; }
+
+  /* Every day prints, even if the on-screen day filter hid some */
+  .day-group[hidden] { display: block !important; }
+
+  .legend { padding: 0; }
+  .legend-grid { display: block; }
+
+  .day-group {
+    background: #fff !important;
     border: 1px solid #000;
+    margin: 0 0 12px;
+    overflow: visible;
+    animation: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .day-group-header {
+    background: #fff !important;
+    border-bottom: 1px solid #000;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .legend-item {
+    background: #fff !important;
+    border-bottom: 1px solid #999;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .legend-item:last-child { border-bottom: 0; }
+
+  /* Browsers drop backgrounds when printing: numbered markers become outlined, not invisible */
+  .legend-marker {
+    background: #fff !important;
+    color: #000 !important;
+    border: 1px solid #000;
+  }
+
+  .day-group-color { border: 1px solid #000; }
+
+  .day-group-label,
+  .legend-content strong,
+  .legend-content small,
+  .legend-time,
+  .hotel-info,
+  .trip-header p,
+  .trip-header h1 {
+    color: #000 !important;
+  }
+
+  .day-group-badge {
+    background: #fff !important;
+    color: #000 !important;
+    border: 1px solid #000;
+  }
+
+  /* Overview: the city cards keep their text and stay in one piece */
+  .city-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none;
   }
 }
 
@@ -2975,72 +3065,6 @@ travel-nav:not(:defined) {
   }
 }
 
-/* ---- Suggestions (F5) -------------------------------------------------------- */
-.te-suggestions { margin-top: 1.5rem; }
-.te-suggestions-title { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; color: var(--jp-text-tertiary); }
-.te-suggestions-list { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; }
-.te-suggestion-card { flex: 0 0 180px; border: 1px solid var(--jp-border); border-radius: var(--jp-radius); overflow: hidden; font-size: 0.85rem; }
-.te-suggestion-img { width: 100%; height: 90px; object-fit: cover; background: var(--jp-surface-subtle); display: block; }
-.te-suggestion-body { padding: 0.5rem; }
-.te-suggestion-name { display: block; font-weight: 600; margin-bottom: 0.2rem; }
-.te-suggestion-desc { margin: 0 0 0.4rem; color: var(--jp-text-tertiary); font-size: 0.78rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-
-/* ---- Inline date sub-form of the route view ("Dates for <city>") ------------------------------ */
-.te-add-dates {
-  margin: 12px 0;
-  padding: 16px;
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-border-strong);
-  border-radius: var(--jp-radius);
-}
-
-.te-add-dates-title {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--jp-text-secondary);
-}
-
-.te-add-dates-title strong {
-  color: var(--jp-text);
-  overflow-wrap: anywhere;
-}
-
-.te-date-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-}
-
-.te-date-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--jp-text-secondary);
-}
-
-.te-date-row .input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  margin-bottom: 8px;
-}
-
-.te-date-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-@media (min-width: 600px) {
-  /* Two columns, label above its field: arrival | departure. */
-  .te-date-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto auto;
-    grid-auto-flow: column;
-    column-gap: 12px;
-  }
-}
 
 /* ============================================
    Site footer and the privacy page (PRIV-01)

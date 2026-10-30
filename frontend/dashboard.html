@@ -115,6 +115,17 @@
         <div class="trips-grid" id="trips-grid" hidden aria-live="polite">
           <!-- Trip cards rendered by dashboard.ts -->
         </div>
+
+        <!-- COLLAB-01: invitations and trips other people own; filled by sharedTrips.ts, hidden when empty -->
+        <section class="shared-section" id="shared-section" aria-labelledby="shared-heading" hidden>
+          <h2 id="shared-heading" tabindex="-1" data-i18n="sharedWithMe.heading">Shared with me</h2>
+          <div id="invitations" hidden>
+            <h3 id="invitations-heading" data-i18n="sharedWithMe.invitations">Invitations</h3>
+            <ul class="invitation-list" id="invitations-list" aria-labelledby="invitations-heading"></ul>
+          </div>
+          <div class="trips-grid" id="shared-grid"></div>
+          <p class="sr-only" id="shared-status" role="status"></p>
+        </section>
       </div>
     </main>
   </div>
@@ -123,6 +134,15 @@
   <div class="overlay" id="create-trip-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="create-trip-title">
     <div class="modal">
       <h2 id="create-trip-title" data-i18n="create.title">Create New Trip</h2>
+      <div class="ai-entry">
+        <p id="plan-with-ai-text" data-i18n="create.aiText">Want a first draft? Describe the trip and let your own AI provider key draft it. You review it before anything is saved.</p>
+        <button type="button" id="plan-with-ai-btn" class="btn btn-secondary" aria-describedby="plan-with-ai-text">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" width="15" height="15" aria-hidden="true">
+            <path d="M12 3v6"/><path d="M12 15v6"/><path d="M3 12h6"/><path d="M15 12h6"/>
+          </svg>
+          <span data-i18n="create.aiButton">Plan with AI</span>
+        </button>
+      </div>
       <form id="create-trip-form" novalidate>
         <div class="form-group">
           <label for="trip-name" data-i18n="create.name">Trip name *</label>

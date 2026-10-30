@@ -1,4 +1,5 @@
 import { log } from '../observability/logger';
+import { noteRecoveryClientUse } from '../observability/recovery-usage';
 import type { Env } from '../types';
 
 /**
@@ -27,7 +28,8 @@ import type { Env } from '../types';
  *   ambiguous      more than one does (never guess which to reset).
  *   rejected       Keycloak refused the password (its own realm policy).
  * Nothing here logs the e-mail, the password, the secret or a token; log
- * lines carry the stage and HTTP status only.
+ * lines carry the stage and HTTP status only. Every use of the client is also counted and logged
+ * as `recovery.client_used`, with a burst alert (observability/recovery-usage.ts, RECOVERY-ALERT-01).
  */
 export type KeycloakAdminFailure = 'unavailable' | 'user_not_found' | 'ambiguous' | 'rejected';
 
@@ -56,7 +58,8 @@ export function __setKeycloakAdminTimeoutForTests(ms: number | undefined): void 
 type AdminEnv = Pick<
   Env,
   'KEYCLOAK_URL' | 'KEYCLOAK_REALM' | 'KEYCLOAK_ADMIN_URL' | 'KEYCLOAK_RECOVERY_CLIENT_ID' | 'KEYCLOAK_RECOVERY_CLIENT_SECRET'
->;
+> &
+  Partial<Pick<Env, 'RECOVERY_ALERT_THRESHOLD' | 'RECOVERY_ALERT_WINDOW_MIN'>>;
 
 const trimSlashes = (u: string) => u.trim().replace(/\/+$/, '');
 
@@ -145,6 +148,7 @@ export async function resetKeycloakPassword(
   const cfg = recoveryClientConfig(env);
   if (!cfg) throw new KeycloakAdminError('unavailable');
   const admin = `${cfg.base}/admin/realms/${encodeURIComponent(cfg.realm)}`;
+  noteRecoveryClientUse(env, { operation: 'account_recovery', clientId: cfg.clientId });
   const token = await serviceToken(cfg);
   const auth = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
 
@@ -226,6 +230,7 @@ export async function changeKeycloakPasswordById(
   if (!cfg) throw new KeycloakAdminError('unavailable');
   if (!UUID_RE.test(userId)) throw new KeycloakAdminError('user_not_found');
   const admin = `${cfg.base}/admin/realms/${encodeURIComponent(cfg.realm)}`;
+  noteRecoveryClientUse(env, { operation: 'password_change', clientId: cfg.clientId, userId });
   const token = await serviceToken(cfg);
   const auth = { Authorization: `Bearer ${token}`, Accept: 'application/json' };
   const base = `${admin}/users/${userId}`;

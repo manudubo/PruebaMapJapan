@@ -1,6 +1,8 @@
 import Keycloak from 'keycloak-js';
 import { createAuthSignals, type AuthSignal, type AuthSignals } from './crossTab';
 import { clearUserStorage } from './clientState';
+import { clearTripCache } from '@/modules/tripCache';
+import { clearAiKey } from '@/modules/ai/keyStore';
 import { resolveConfigUrl } from '@/config/configUrl';
 import { __resetSessionTimingForTests, endSessionCheck, startSessionCheck } from './sessionTiming';
 
@@ -902,7 +904,9 @@ export async function forceRefreshToken(): Promise<boolean> {
  */
 export async function logout(redirectUri?: string): Promise<void> {
   setSessionHint(false);
+  clearAiKey(); // the AI provider key lives in memory only; it must not outlive the account
   clearUserStorage(); // per-account keys (SESS-AUDIT-09): a shared browser keeps nothing about who used it
+  clearTripCache(); // offline trip copy (OFFLINE-02): same rule
   putMarker(LOGOUT_PENDING_KEY, '1');
   await keycloak.logout({
     redirectUri: redirectUri ?? appPageUrl('index.html'),

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Unit tests for deploy/selfhost/scripts (no Docker daemon, no network):
 # .env parsing, HOST_MODE/INGRESS derivation, the single mail sender, mail-test.sh
-# and the status e-mail section, smoke.sh against a fake local stack, backup.sh/restore.sh against a stateful fake docker, gen-secrets.sh, funnel.sh
+# and the status e-mail section, logs-report.sh/alert-hook.sh (RECOVERY-ALERT-01) against fake logs and stub curl/docker, smoke.sh against a fake local stack, backup.sh/restore.sh against a stateful fake docker, gen-secrets.sh, funnel.sh
 # against a stub `tailscale`, and `docker compose config` for every mode when
 # the docker CLI is available.
 #
@@ -1245,7 +1245,8 @@ if [ -n "${caddy_bin:-}" ]; then
   expect_has "  and ran its checks" " passed, 0 failed" "$out"
 fi
 # Without Caddy the rules are still pinned in the source, and the retention stays declared.
-expect_has "access_log drops the query string" 'request>uri regexp \?.* ""' "$snip"
+# shellcheck disable=SC2016  # the literal "$1" is Caddy's placeholder text in the snippet, not a shell expansion
+expect_has "access_log drops the query string and the calendar feed token (EXPORT-02)" 'request>uri regexp ^(/api/calendar/)[^?]*(?:\?.*)?$|\?.* "$1"' "$snip"
 expect_has "access_log truncates client addresses" "ipv4 24" "$snip"
 expect_has "access_log drops Referer and X-Forwarded-For" "request>headers>Referer delete" "$snip"
 case "$snip" in *"output file"*) t_fail "access_log stays on stdout (retention is Docker's json-file)" ;; *) t_ok "access_log stays on stdout (retention is Docker's json-file)" ;; esac
@@ -1706,6 +1707,172 @@ expect_eq "  smoke not called" 0 "$(grep -c '^smoke' "$WORK/upd.log")"
 # shellcheck disable=SC2016  # literal text of deploy.sh is what is checked
 expect_has "deploy.sh runs smoke.sh and only warns on failure" 'if ! "$SELFHOST_DIR/scripts/smoke.sh"; then' "$(cat "$SCRIPTS/deploy.sh")"
 expect_has "deploy.sh has --no-smoke" "--no-smoke) SMOKE=0" "$(cat "$SCRIPTS/deploy.sh")"
+
+# --- logs-report.sh and alert-hook.sh (OBS-02, RECOVERY-ALERT-01) --------------------------
+# Fake log files and stub docker/curl; no Docker daemon, no network, nothing is installed.
+LR="$SCRIPTS/logs-report.sh"; AH="$SCRIPTS/alert-hook.sh"
+if ! command -v jq >/dev/null 2>&1; then
+  t_ok "logs-report.sh / alert-hook.sh tests skipped (jq not installed; the scripts say so and exit 3)"
+else
+  mkdir -p "$WORK/lr" "$WORK/abin"
+  # A quiet log, and a noisy one in `docker compose logs` format (service prefix) with a non-JSON line,
+  # a PII-looking field and every event the report counts.
+  printf '%s\n' '{"level":"info","ts":"2026-10-27T10:00:00.000Z","event":"recovery.client_used","operation":"account_recovery","uses_in_window":1}' \
+    '{"level":"info","event":"request","method":"GET","path":"/api/trips","status":200,"ms":12}' > "$WORK/lr/quiet.log"
+  {
+    echo 'backend  | {"level":"info","ts":"2026-10-27T10:00:00.000Z","event":"recovery.client_used","operation":"account_recovery","uses_in_window":1}'
+    echo 'backend  | {"level":"info","ts":"2026-10-27T10:01:00.000Z","event":"recovery.client_used","operation":"password_change","user_ref":"933d5198","uses_in_window":2}'
+    echo 'backend  | {"level":"warn","ts":"2026-10-27T10:05:00.000Z","event":"recovery.client_anomaly","uses_in_window":6,"threshold":5}'
+    echo 'backend  | {"level":"error","event":"recovery.keycloak_token_failed","status":401}'
+    echo 'backend  | {"level":"warn","event":"auth.jwt_rejected","reason":"expired","email":"leak@example.com"}'
+    echo 'backend  | {"level":"warn","event":"ratelimit.exceeded","policy":"recovery-ip","bucket":"ip"}'
+    echo 'backend  | {"level":"error","event":"http.unhandled_error","status":500}'
+    echo 'backend  | {"level":"error","event":"request","method":"GET","path":"/api/x","status":503,"ms":1500}'
+    echo 'backend  | {"level":"info","event":"request","method":"POST","path":"/api/y","status":429,"ms":3}'
+    echo 'backend  | listening on :8787 (not JSON)'
+  } > "$WORK/lr/noisy.log"
+  lr() { out="$(env NO_COLOR=1 "$LR" "$@" 2>&1)"; rc=$?; }
+
+  lr --file "$WORK/lr/quiet.log"
+  expect_eq "logs-report.sh: a quiet log exits 0" 0 "$rc"
+  expect_has "  says there is no recovery client anomaly" "no recovery client anomaly" "$out"
+  expect_has "  counts one recovery client use" "recovery client used:   1" "$out"
+  lr --file "$WORK/lr/noisy.log"
+  expect_eq "logs-report.sh: a recovery client anomaly exits 1" 1 "$rc"
+  expect_has "  reports the 5xx request" "5xx responses:          1" "$out"
+  expect_has "  reports the unhandled error" "unhandled errors:       1" "$out"
+  expect_has "  reports the 429" "429 responses:          1" "$out"
+  expect_has "  reports the rate limit hit with its policy" "recovery-ip x1" "$out"
+  expect_has "  reports auth.jwt_rejected with the reason" "expired x1" "$out"
+  expect_has "  reports the slow request" "slow requests (>=1000 ms): 1" "$out"
+  expect_has "  reports recovery use by operation" "password_change x1" "$out"
+  expect_has "  warns about the refused recovery token" "token refused 1" "$out"
+  expect_has "  names the anomaly and the doc section" "Recovery client alert" "$out"
+  expect_not_has "  never prints a log field (no e-mail)" "leak@example.com" "$out"
+  expect_not_has "  never prints a user reference" "933d5198" "$out"
+  json="$("$LR" --json --file "$WORK/lr/noisy.log" 2>&1)"; rc=$?
+  expect_eq "logs-report.sh --json: exit 1 on anomaly, like the text report" 1 "$rc"
+  expect_eq "  is one JSON object with the counts" "9|2|1|1|1|6" "$(printf '%s' "$json" | jq -r '[.lines, .recovery.used, .recovery.anomalies, .http_5xx, .jwt_rejected, (.recovery.anomalies + .status_429 + .slow_requests + .unhandled_errors + .ratelimit_exceeded + .recovery.token_failed)] | join("|")' 2>&1)"
+  expect_eq "  logs-report.sh --json on a quiet log exits 0" 0 "$("$LR" --json --file "$WORK/lr/quiet.log" >/dev/null 2>&1; echo $?)"
+  expect_eq "logs-report.sh reads stdin with --file -" 1 "$(cat "$WORK/lr/noisy.log" | "$LR" --file - >/dev/null 2>&1; echo $?)"
+  lr --file "$WORK/lr/missing.log"
+  expect_eq "logs-report.sh: unreadable file exits 3" 3 "$rc"
+  lr --since 'a b'
+  expect_eq "logs-report.sh: bad --since exits 2" 2 "$rc"
+  lr --bogus
+  expect_eq "logs-report.sh: unknown argument exits 2" 2 "$rc"
+  lr --help
+  expect_eq "logs-report.sh --help exits 0" 0 "$rc"
+  : > "$WORK/lr/empty.log"
+  lr --file "$WORK/lr/empty.log"
+  expect_eq "logs-report.sh: an empty log is not an error" 0 "$rc"
+  expect_has "  but says no JSON lines were found" "no JSON log lines" "$out"
+  # shellcheck disable=SC2016  # literal text of status.sh is what is checked
+  expect_has "status.sh calls logs-report.sh" '"$SELFHOST_DIR/scripts/logs-report.sh" --since 24h' "$(cat "$SCRIPTS/status.sh")"
+
+  # alert-hook.sh: stub curl and docker record their calls; the ntfy URL is a secret and must never be printed.
+  cat > "$WORK/abin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "curl $*" >> "$ALERT_LOG"
+[ "${CURL_STUB_RC:-0}" = 0 ] || { echo "curl: (22) The requested URL returned error: 404 for ${*: -1}" >&2; exit "$CURL_STUB_RC"; }
+EOF
+  cat > "$WORK/abin/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*" >> "$ALERT_LOG"
+printf '%s' "$ALERT_SUBJECT" > "$ALERT_LOG.subject"; printf '%s' "$ALERT_BODY" > "$ALERT_LOG.body"
+exit "${DOCKER_STUB_RC:-0}"
+EOF
+  chmod +x "$WORK/abin/curl" "$WORK/abin/docker"
+  export ALERT_LOG="$WORK/alert.log"
+  NTFY_URL="https://ntfy.example.net/very-secret-topic-123"
+  ah() { : > "$ALERT_LOG"; out="$(env PATH="$WORK/abin:$PATH" NO_COLOR=1 "$@" 2>&1)"; rc=$?; alog="$(cat "$ALERT_LOG")"; }
+  ntfy_env=(ALERT_HOOK=ntfy "ALERT_NTFY_URL=$NTFY_URL")
+
+  ah "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh is off by default (exit 0)" 0 "$rc"
+  expect_has "  says alerts are off" "Alerts are off" "$out"
+  expect_eq "  and calls nothing" "" "$alog"
+  ah env ALERT_HOOK=off "ALERT_NTFY_URL=$NTFY_URL" "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh: ALERT_HOOK=off sends nothing even with a URL set" "" "$alog"
+
+  ah env ALERT_HOOK=pigeon "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh: unknown ALERT_HOOK exits 2" 2 "$rc"
+  ah env ALERT_HOOK=email ALERT_EMAIL_TO= "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh: email without ALERT_EMAIL_TO exits 2" 2 "$rc"
+  ah env ALERT_HOOK=email "ALERT_EMAIL_TO=a@b.org,c@d.org" "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh: more than one recipient exits 2" 2 "$rc"
+  ah env ALERT_HOOK=ntfy ALERT_NTFY_URL=ftp://x/y "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh: ntfy needs an http(s) URL (exit 2)" 2 "$rc"
+  ah env "${ntfy_env[@]}" ALERT_5XX_MAX=lots "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh: non-numeric limit exits 2" 2 "$rc"
+
+  ah env "${ntfy_env[@]}" "$AH" --file "$WORK/lr/quiet.log"
+  expect_eq "alert-hook.sh: quiet logs exit 0" 0 "$rc"
+  expect_has "  say nothing to report" "Nothing to report" "$out"
+  expect_eq "  and send nothing" "" "$alog"
+
+  ah env "${ntfy_env[@]}" "$AH" --file "$WORK/lr/noisy.log" --dry-run
+  expect_eq "alert-hook.sh --dry-run exits 0" 0 "$rc"
+  expect_has "  shows the reason" "recovery client used in bursts" "$out"
+  expect_eq "  and sends nothing" "" "$alog"
+
+  ah env "${ntfy_env[@]}" "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh ntfy: anomaly in the logs sends one alert (exit 0)" 0 "$rc"
+  expect_eq "  curl called once" 1 "$(printf '%s' "$alog" | grep -c '^curl')"
+  expect_has "  posts to the configured URL" "$NTFY_URL" "$alog"
+  expect_has "  with the recovery reason in the body" "recovery client used in bursts" "$alog"
+  expect_has "  and the refused token" "recovery client token refused 1 time" "$alog"
+  expect_not_has "  never prints the ntfy URL" "very-secret-topic-123" "$out"
+  expect_has "  prints only the host" "ntfy.example.net" "$out"
+  expect_not_has "  never puts a log field in the message" "leak@example.com" "$alog$out"
+
+  ah env "${ntfy_env[@]}" CURL_STUB_RC=22 "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh: a failed delivery exits 1" 1 "$rc"
+  expect_has "  says NOT sent" "NOT sent" "$out"
+  expect_not_has "  and still does not print the URL" "very-secret-topic-123" "$out"
+
+  ah env "${ntfy_env[@]}" "$AH" --test --file "$WORK/lr/quiet.log"
+  expect_eq "alert-hook.sh --test sends even when the logs are quiet" 1 "$(printf '%s' "$alog" | grep -c '^curl')"
+  expect_has "  and is labelled as a test" "TEST alert" "$alog"
+
+  # Limits: 25 server errors alert at the default 20, not at 30.
+  {
+    i=0; while [ $i -lt 25 ]; do echo '{"level":"error","event":"request","method":"GET","path":"/api/x","status":500,"ms":5}'; i=$((i + 1)); done
+  } > "$WORK/lr/errors.log"
+  ah env "${ntfy_env[@]}" "$AH" --file "$WORK/lr/errors.log"
+  expect_has "alert-hook.sh alerts above ALERT_5XX_MAX (default 20)" "server errors: 25 (limit 20)" "$alog"
+  ah env "${ntfy_env[@]}" ALERT_5XX_MAX=30 "$AH" --file "$WORK/lr/errors.log"
+  expect_eq "  not when the limit is raised" "" "$alog"
+
+  ah env "${ntfy_env[@]}" "$AH" --file "$WORK/lr/missing.log"
+  expect_eq "alert-hook.sh: unreadable logs exit 3 and send nothing" "3|" "$rc|$alog"
+
+  base_env  # a clean .env for load_config (earlier sections rewrote it)
+  # E-mail goes through the backend image's mail tool (the one configured sender), subject/body via env.
+  ah env ALERT_HOOK=email ALERT_EMAIL_TO=owner@example.org SMTP_HOST=smtp.example.org SMTP_USER=u SMTP_PASS=pw \
+    MAIL_FROM=login@example.com "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh email: sends (exit 0)" 0 "$rc"
+  expect_has "  through the backend's mail tool in --alert mode" "run --rm --no-deps -T -e ALERT_SUBJECT -e ALERT_BODY backend node /app/mail-test.mjs owner@example.org --alert" "$alog"
+  expect_has "  with a subject naming the recovery client" "Recovery client burst" "$(cat "$ALERT_LOG.subject")"
+  expect_has "  and the counts in the body" "burst(s)" "$(cat "$ALERT_LOG.body")"
+  expect_not_has "  the SMTP password is never passed or printed" "pw" "$(printf '%s' "$alog" | sed 's/mail-test//g; s/--no-deps//g; s/ALERT//g')"
+  ah env ALERT_HOOK=email ALERT_EMAIL_TO=owner@example.org SMTP_HOST=smtp.example.org SMTP_USER=u SMTP_PASS=pw \
+    MAIL_FROM=login@example.com DOCKER_STUB_RC=1 "$AH" --file "$WORK/lr/noisy.log"
+  expect_eq "alert-hook.sh email: a failed send exits 1" 1 "$rc"
+  expect_has "  and points at mail-test.sh" "mail-test.sh" "$out"
+
+  # Not installed anywhere: examples only, and no script references them for installation.
+  ls "$SCRIPTS/../systemd/examples/" > "$WORK/examples.txt"
+  expect_has "the alert timer is shipped as an example only" "travelmap-alert.timer.example" "$(cat "$WORK/examples.txt")"
+  expect_eq "  no script installs it" "" "$(grep -ln 'travelmap-alert' "$SCRIPTS"/*.sh | grep -v 'alert-hook.sh' || true)"
+  expect_eq "  and the Daily systemd dir has no alert unit to be picked up by a timer script" "" "$(find "$SCRIPTS/../systemd" -maxdepth 1 -iname '*alert*' -print)"
+  expect_has "SELF-HOSTING.md documents the recovery client alert" "Recovery client alert" "$selfhost_doc"
+  expect_has "  and the thresholds" "RECOVERY_ALERT_THRESHOLD" "$selfhost_doc"
+  expect_has "  and that no script installs the timer" "No script installs them" "$selfhost_doc"
+  # shellcheck disable=SC2016  # the literal ${...} of the compose file is what is checked
+  expect_has "compose passes RECOVERY_ALERT_THRESHOLD to the backend" 'RECOVERY_ALERT_THRESHOLD: ${RECOVERY_ALERT_THRESHOLD:-}' "$compose_txt"
+  expect_has ".env.example documents RECOVERY_ALERT_WINDOW_MIN and the hook (off by default)" "ALERT_HOOK=off" "$envex"
+fi
 
 # smoke.sh is meant to run from a laptop (--public-only) and macOS ships bash 3.2: nothing it sources may need bash 4+.
 for f in smoke.sh lib/common.sh lib/checks.sh; do

@@ -94,10 +94,13 @@ Base URL (local): `http://localhost:8787`
 | POST | `/api/trips/:id/destinations` | Yes | Add destination |
 | PATCH/DELETE | `/api/trips/:id/destinations/:dId` | Yes | Update / delete destination |
 | PUT | `.../hotel` | Yes | Upsert hotel for destination |
+| GET/POST | `/api/trips/:id/transits` | Yes | List / add a transit leg between two stops of the trip (`mode` flight, train, bus, car, ferry, other; local `depart_at` / `arrive_at`; `reference_code`). `GET /api/trips/:id` also returns them as `transits` |
+| PATCH/DELETE | `/api/trips/:id/transits/:tId` | Yes | Update / delete a leg. The public share payload includes legs but never `reference_code` |
 | POST | `.../days` | Yes | Add day |
 | POST | `.../days/:dayId/activities` | Yes | Add activity |
 | PATCH/DELETE | `.../activities/:actId` | Yes | Update / delete activity |
 | POST | `.../activities/reorder` | Yes | Reorder activities |
+| POST | `.../activities/:actId/move` | Yes | Move an activity to another day of the trip |
 
 ## Running Tests
 

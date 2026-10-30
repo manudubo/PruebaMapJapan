@@ -95,6 +95,10 @@ export interface Env {
   /** Confidential service-account client allowed to reset passwords (default travelmap-recovery). */
   KEYCLOAK_RECOVERY_CLIENT_ID?: string;
   KEYCLOAK_RECOVERY_CLIENT_SECRET?: string;
+  /** Uses of the recovery client per window above which `recovery.client_anomaly` is logged (default 5; 0 = off). See observability/recovery-usage.ts. */
+  RECOVERY_ALERT_THRESHOLD?: string;
+  /** Window of that detection in minutes (default 60). */
+  RECOVERY_ALERT_WINDOW_MIN?: string;
   /**
    * HMAC key (at least 32 chars) that pseudonymises the actor of product events (app_events, APPEV-01).
    * Unset or too short: events are still counted, with no actor. Never logged or returned.

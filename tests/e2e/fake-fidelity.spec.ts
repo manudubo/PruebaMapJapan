@@ -127,6 +127,10 @@ test.describe('API fakes follow contracts/api-fidelity.json', () => {
     expect(shapeDiffs(activityRow({ lat: 1.5, lng: 2.5 }), C.shapes.activity)).toEqual([]);
     expect(shapeDiffs(meRow(), C.shapes.me)).toEqual([]);
     expect(shapeDiffs(tripDetail({ id: 3 }), C.shapes.tripDetail)).toEqual([]);
+    // GET /trips/:id carries the legs and the caller's role/permissions; the public payload and the list rows do not.
+    expect(tripDetail({ id: 3 })).toMatchObject({ transits: [], role: 'owner' });
+    expect(shapeDiffs(tripDetail({ id: 3 }), publicTripShape)).toEqual(['$.role: not in the contract', '$.permissions: not in the contract', '$.user_id: not in the contract']);
+    expect(Object.keys(asListRow(tripDetail({ id: 3 })))).not.toEqual(expect.arrayContaining(['transits', 'role', 'permissions']));
     // The checker itself: a numeric coordinate (what the fakes used to send) and a missing column are caught.
     expect(shapeDiffs({ ...activityRow(), lat: 35.7 }, C.shapes.activity)).not.toEqual([]);
     const { notes: _gone, ...missing } = activityRow();

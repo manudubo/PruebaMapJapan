@@ -144,7 +144,15 @@
             "order_index": "int", "time": "string|null"
           }]
         }]
-      }]
+      }],
+      "transits": [{
+        "id": "int", "trip_id": "int", "from_destination_id": "int", "to_destination_id": "int",
+        "mode": "string", "carrier": "string|null", "number": "string|null", "from_place": "string|null",
+        "to_place": "string|null", "depart_at": "string|null", "arrive_at": "string|null",
+        "reference_code": "string|null", "notes": "string|null", "order_index": "int", "created_at": "datetime"
+      }],
+      "role": "string",
+      "permissions": ["string"]
     },
     "me": {
       "id": "int", "keycloak_id": "string", "email": "string", "name": "string", "avatar_url": "string|null",

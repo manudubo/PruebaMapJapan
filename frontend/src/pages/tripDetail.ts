@@ -40,6 +40,8 @@ import {
   showSignUpNotice,
 } from '@/auth/authStatusUI';
 import { getTrip, getPublicTrip } from '@/api/client';
+import { getUserInfo } from '@/auth/keycloak';
+import { tripCache, offlineBannerText, isNetworkFailure, type TripRecord } from '@/modules/tripCache';
 import { apiDestinationToCityData, safeHttpUrl, toCoords } from '@/modules/tripAdapter';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import {
@@ -66,8 +68,11 @@ import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import { tripCountryLabels } from '@/modules/countries';
+import { transitLegViews } from '@/modules/transits';
+import { renderTransitList } from '@/modules/transitView';
 import type { ApiDestination, ApiHotel, ApiTrip, CityData, Activity, Day, Hotel } from '@/types';
 import DOMPurify from 'dompurify';
+import { accessOf } from '@/modules/collaboration';
 import { setText, setStyle } from '@/modules/dom';
 import { installGlobalErrorHandler } from '@/modules/toast';
 
@@ -212,6 +217,8 @@ let stopWeather: (() => void) | null = null;
 let stopFeed: (() => void) | null = null;
 
 let loadSeq = 0;
+/** True while the page shows the saved offline copy (a later network answer replaces it). */
+let showingOffline = false;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 
 function teardownMaps(): void {
@@ -457,6 +464,8 @@ function renderOverview(): void {
   empty.hidden = true;
   list.hidden = false;
   stops.forEach((s) => list.appendChild(buildCityCard(s, tripHref(ref, s.index))));
+  // Legs between the stops (TRANSIT-01); the section stays hidden when the trip has none.
+  renderTransitList(byId('overview-transit-list')!, transitLegViews(trip.transits, destinations));
 
   if (located.length === 0) {
     slot.hidden = true;
@@ -524,6 +533,12 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   byId('view-overview')!.hidden = true;
   byId('view-city')!.hidden = false;
   buildCityTabs(index);
+  // The legs that reach or leave this stop, between the tabs and the day filter.
+  renderTransitList(
+    byId('city-transit-list')!,
+    transitLegViews(trip.transits, destinations).filter((l) => l.fromIndex === index || l.toIndex === index),
+    index,
+  );
 
   const hotelInfo = dest.hotel ? hotelView(dest.hotel, dest.city_name) : null;
   const hasLocation =
@@ -956,16 +971,62 @@ function showError(problem: Pick<TripProblem, 'title' | 'message' | 'retryable'>
   document.body.classList.add('ready');
 }
 
+function removeOfflineBanner(): void {
+  byId('trip-offline-banner')?.remove();
+  showingOffline = false;
+}
+
+/** Text banner (role=status) above the trip card: words only, with a reload action. */
+function showOfflineBanner(savedAt: number): void {
+  removeOfflineBanner();
+  const card = byId('trip-card');
+  if (!card?.parentElement) return;
+  const banner = document.createElement('div');
+  banner.id = 'trip-offline-banner';
+  banner.className = 'page-card trip-offline-banner';
+  banner.setAttribute('role', 'status');
+  const text = document.createElement('p');
+  setText(text, offlineBannerText(savedAt));
+  const reload = document.createElement('button');
+  reload.type = 'button';
+  reload.className = 'btn btn-secondary';
+  reload.textContent = 'Try again';
+  reload.addEventListener('click', () => { window.location.reload(); });
+  banner.append(text, reload);
+  card.parentElement.insertBefore(banner, card);
+  showingOffline = true;
+}
+
+function showSavedCopy(record: TripRecord): void {
+  if (trip && !showingOffline) return;
+  onLoaded(record.trip);
+  showOfflineBanner(record.savedAt);
+}
+
 async function loadTrip(): Promise<void> {
   const seq = ++loadSeq;
   clearProblem();
   setLoading(true);
+  const sub = mode === 'owner' ? getUserInfo()?.id ?? '' : '';
   try {
     const loaded = mode === 'public' ? await getPublicTrip(ref.slug!) : await getTrip(ref.tripId!);
-    if (trip) return; // another attempt already answered
+    if (trip && !showingOffline) return; // another attempt already answered
+    removeOfflineBanner();
     onLoaded(loaded);
+    if (mode === 'owner') void tripCache().save(sub, loaded); // refresh the offline copy
   } catch (err) {
-    if (trip || seq !== loadSeq) return; // superseded by a retry, or already shown
+    if ((trip && !showingOffline) || seq !== loadSeq) return; // superseded by a retry, or already shown
+    if (mode === 'owner' && sub) {
+      if (isNetworkFailure(err)) {
+        const copy = await tripCache().load(sub, ref.tripId!);
+        if (copy) {
+          if (seq === loadSeq) showSavedCopy(copy);
+          return;
+        }
+      } else if ((err as { status?: number } | null)?.status === 404 || (err as { status?: number } | null)?.status === 403) {
+        void tripCache().forget(sub, ref.tripId!); // gone or no longer shared with this user
+      }
+    }
     showError(describeTripError(err, mode), { onRetry: () => { void loadTrip(); } });
   }
 }
@@ -985,19 +1046,77 @@ function onLoaded(loaded: ApiTrip): void {
   } else {
     wireOwnerControls(loaded);
   }
+  void wireExportControl(loaded);
   showFromLocation(false);
 }
 
+/** Download the trip as an .ics file, built in the browser (no request, no third party). */
+async function downloadIcs(t: ApiTrip): Promise<void> {
+  const { buildTripIcs, icsFileName } = await import('@/modules/icsExport');
+  const blob = new Blob([buildTripIcs(t)], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = icsFileName(t.name);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
+}
+
+/**
+ * EXPORT-02: the "Add to calendar" panel. The owner subscribes a calendar app to a private link; everyone else
+ * who can read the trip (a collaborator, a visitor of a public link) can only download the file.
+ */
+async function wireExportControl(t: ApiTrip): Promise<void> {
+  const host = byId<HTMLElement>('calendar-panel');
+  if (!host) return;
+  // Calendar export is a rarely used corner of the page: its code is fetched after the trip is on screen.
+  const [{ mountCalendarPanel }, { countIcsEvents }, { calendarFeedUrl, realCalendarApi }] = await Promise.all([
+    import('@/modules/calendarPanel'),
+    import('@/modules/icsExport'),
+    import('@/api/calendarApi'),
+  ]);
+  const isOwner = mode !== 'public' && accessOf(t).can('calendar');
+  mountCalendarPanel({
+    host,
+    tripId: t.id,
+    isOwner,
+    // Nothing dated to export: no file to offer (and a subscription would stay empty).
+    hasEvents: countIcsEvents(t) > 0,
+    api: realCalendarApi,
+    feedUrl: calendarFeedUrl,
+    download: () => { void downloadIcs(t); },
+    announce: announceToScreenReader,
+    copy: (text) => navigator.clipboard.writeText(text),
+  });
+}
+
 function wireOwnerControls(t: ApiTrip): void {
+  const access = accessOf(t);
   const editLink = byId<HTMLAnchorElement>('trip-edit-link');
   if (editLink) {
     editLink.href = `trip-edit.html?tripId=${encodeURIComponent(t.id)}`;
-    editLink.removeAttribute('hidden');
+    // COLLAB-01: a Viewer has nothing to edit; say so in words next to where the button would be.
+    if (access.readOnly) {
+      editLink.setAttribute('hidden', '');
+      if (!byId('trip-role-note')) {
+        const note = document.createElement('p');
+        note.id = 'trip-role-note';
+        note.className = 'form-hint';
+        note.setAttribute('role', 'note');
+        note.textContent = `View only: you are a Viewer on this trip${t.owner_name ? `, shared by ${t.owner_name}` : ''}.`;
+        editLink.after(note);
+      }
+    } else {
+      editLink.removeAttribute('hidden');
+      if (!access.isOwner) editLink.textContent = 'Edit trip content';
+    }
   }
 
   // Copy-link button only for public trips with a slug
   const copyLinkBtn = byId<HTMLButtonElement>('copy-link-btn');
-  if (copyLinkBtn && t.is_public && t.public_slug) {
+  if (copyLinkBtn && access.can('share') && t.is_public && t.public_slug) {
     copyLinkBtn.removeAttribute('hidden');
     const url = `${window.location.origin}${window.location.pathname}?slug=${encodeURIComponent(t.public_slug)}`;
     copyLinkBtn.addEventListener('click', async () => {
@@ -1083,7 +1202,20 @@ function init(): void {
       showSignUpNotice(takeSignUpOutcome(false));
     },
     unavailable: () => {
-      if (!started) showAuthUnavailableState();
+      if (started) return;
+      // Cannot tell who is signed in (offline, check failed): the copy saved by the last
+      // signed-in load of this trip is still better than a dead end. It is wiped on sign-out.
+      const tripId = parseTripLocation(window.location.search).tripId;
+      if (!tripId) return showAuthUnavailableState();
+      void tripCache().loadStored(tripId).then((copy) => {
+        if (started) return;
+        if (copy) {
+          hideAuthPending();
+          showSavedCopy(copy);
+        } else {
+          showAuthUnavailableState();
+        }
+      });
     },
   });
   document.body.classList.add('ready');

@@ -5,6 +5,7 @@ import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
 import { mountShareView } from '@/pages/trip-edit/views/shareView';
 import { publishedPreview, previewSummary } from '@/pages/trip-edit/sharePreview';
 import type { ViewCtx } from '@/pages/trip-edit/views/types';
+import { accessOf } from '@/modules/collaboration';
 import type { ApiTrip } from '@/types';
 
 const trip = (): ApiTrip => ({
@@ -31,7 +32,7 @@ function setup(revoke: () => Promise<Partial<ApiTrip>>) {
   } as unknown as EditorApi;
   const store = new EditorStore(trip(), api, new SaveQueue({ retryDelaysMs: [] }), { debounceMs: 10 });
   const ctx: ViewCtx = {
-    store, go: vi.fn(),
+    store, access: accessOf({}), go: vi.fn(),
     createSearch: () => new PlaceSearch({ search: async () => [], mode: 'direct' }),
     pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), isNew: false,
     createTrip: vi.fn(async () => {}),

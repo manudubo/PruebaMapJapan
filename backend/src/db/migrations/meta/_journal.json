@@ -127,6 +127,34 @@
       "when": 1791218800000,
       "tag": "0017_account_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1791219000000,
+      "tag": "0018_transits",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1791219100000,
+      "tag": "0019_trip_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1791219600000,
+      "tag": "0020_trip_collaborators",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1791306000000,
+      "tag": "0021_trip_calendar_feeds",
+      "breakpoints": true
     }
   ]
 }

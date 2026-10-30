@@ -49,6 +49,10 @@ export const es: CatalogOf<typeof en> = {
   'today.view': 'Ver itinerario',
 
   // Create-trip dialog
+  'sharedWithMe.heading': 'Compartidos conmigo',
+  'sharedWithMe.invitations': 'Invitaciones',
+  'create.aiText': '¿Querés un primer borrador? Describí el viaje y dejá que tu propia clave de proveedor de IA lo redacte. Lo revisás vos antes de guardar nada.',
+  'create.aiButton': 'Planear con IA',
   'create.title': 'Crear un viaje nuevo',
   'create.name': 'Nombre del viaje *',
   'create.namePlaceholder': 'p. ej., Japón 2027',

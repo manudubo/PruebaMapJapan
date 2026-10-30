@@ -14,6 +14,7 @@ import {
   insertTrip,
   insertUser,
   resetDb,
+  testEnv,
   testPool,
 } from '../test-utils/db';
 
@@ -82,6 +83,7 @@ const ENDPOINTS: Endpoint[] = [
   { name: 'list activities', method: 'GET', path: (i) => `${Y(i)}/activities`, level: 'day' },
   { name: 'create activity', method: 'POST', path: (i) => `${Y(i)}/activities`, level: 'day', body: () => ({ name: 'Temple' }) },
   { name: 'reorder activities', method: 'POST', path: (i) => `${Y(i)}/activities/reorder`, level: 'day', body: (i) => ({ ordered_ids: [Number(i.act2), Number(i.act)] }) },
+  { name: 'move activity', method: 'POST', path: (i) => `${A_(i)}/move`, level: 'act', body: () => ({ target_day_id: 999_998 }) },
   { name: 'update activity', method: 'PATCH', path: A_, level: 'act', body: () => ({ name: 'Renamed' }) },
   { name: 'delete activity', method: 'DELETE', path: A_, level: 'act' },
   { name: 'get hotel', method: 'GET', path: (i) => `${D(i)}/hotel`, level: 'dest' },
@@ -372,6 +374,23 @@ describe('trips CRUD (owner)', () => {
     expect(res.body['data']).toMatchObject({ id: A.trip, name: 'New', is_public: true });
   });
 
+  it('F8: stop sharing then share again → the first public link answers 404, the new one 200', async () => {
+    const { A } = await world();
+    const publicGet = async (slug: string) => (await call('GET', `/api/public/trips/${slug}`)).status;
+    const shared = await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: true } });
+    const first = (shared.body['data'] as { public_slug: string }).public_slug;
+    expect(await publicGet(first)).toBe(200);
+
+    await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: false } });
+    expect(await publicGet(first)).toBe(404);
+
+    const again = await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: true } });
+    const second = (again.body['data'] as { public_slug: string }).public_slug;
+    expect(second).not.toBe(first);
+    expect(await publicGet(first)).toBe(404);
+    expect(await publicGet(second)).toBe(200);
+  });
+
   it('POST /api/trips/:id/share/revoke makes the trip private with a NEW slug; the old slug is a 404 even after sharing again (F8)', async () => {
     const { A } = await world();
     const published = await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: true } });
@@ -391,11 +410,13 @@ describe('trips CRUD (owner)', () => {
     expect(gone.status).toBe(404);
     expect(gone.body).toEqual(unknown.body);
 
-    // Sharing again publishes the new slug, never the old one.
+    // Sharing again publishes a fresh slug (every visibility flip rotates it), never the old ones.
     const again = await call('PATCH', T(A as Ids), { sub: 'owner', body: { is_public: true } });
-    expect((again.body['data'] as { public_slug: string }).public_slug).toBe(data.public_slug);
+    const newest = (again.body['data'] as { public_slug: string }).public_slug;
+    expect([oldSlug, data.public_slug]).not.toContain(newest);
     expect((await call('GET', `/api/public/trips/${oldSlug}`)).status).toBe(404);
-    expect((await call('GET', `/api/public/trips/${data.public_slug}`)).status).toBe(200);
+    expect((await call('GET', `/api/public/trips/${data.public_slug}`)).status).toBe(404);
+    expect((await call('GET', `/api/public/trips/${newest}`)).status).toBe(200);
   });
 
   it('revoking a trip that was never shared still rotates the slug and leaves other trips alone', async () => {
@@ -758,5 +779,128 @@ describe('URL fields reject non-http(s) schemes', () => {
       const res = await call(method, path, { sub: 'owner', body: body(url) });
       expect(res.status).toBe(okStatus);
     });
+  });
+});
+
+// ===========================================================================
+// DND-01 — move an activity to another day
+// ===========================================================================
+
+describe('POST .../activities/:actId/move (DND-01)', () => {
+  const MOVE = (i: Ids) => `${A_(i)}/move`;
+
+  /** Owner trip A with a second day holding two activities, plus a day in another destination of A. */
+  async function moveWorld() {
+    const w = await world();
+    const day2 = await insertDay(w.A.dest, { date: '2026-03-02' });
+    const t0 = await insertActivity(day2.id, { order_index: 0 });
+    const t1 = await insertActivity(day2.id, { order_index: 1 });
+    const dest2 = await insertDestination(w.A.trip);
+    const farDay = await insertDay(dest2.id, { date: '2026-03-05' });
+    return { ...w, day2: day2.id, t0: t0.id, t1: t1.id, farDay: farDay.id };
+  }
+
+  async function order(dayId: number): Promise<number[]> {
+    const { rows } = await testPool().query('SELECT id FROM activities WHERE day_id = $1 ORDER BY order_index, id', [dayId]);
+    return rows.map((r) => r.id as number);
+  }
+
+  it('moves to the requested slot, renumbers both days 0..n-1 and reports both', async () => {
+    const { A, day2, t0, t1 } = await moveWorld();
+    const res = await call('POST', MOVE(A), { sub: 'owner', body: { target_day_id: day2, index: 1 } });
+    expect(res.status).toBe(200);
+    expect(await order(day2)).toEqual([t0, A.act, t1]);
+    expect(await order(A.day)).toEqual([A.act2]);
+    const { rows } = await testPool().query('SELECT id, day_id, order_index FROM activities ORDER BY day_id, order_index');
+    expect(rows.filter((r) => r.day_id === day2).map((r) => r.order_index)).toEqual([0, 1, 2]);
+    expect(rows.filter((r) => r.day_id === A.day).map((r) => r.order_index)).toEqual([0]);
+    const data = res.body['data'] as { activity: { id: number; day_id: number; order_index: number }; target: { id: number }[]; source: { id: number }[] };
+    expect(data.activity).toMatchObject({ id: A.act, day_id: day2, order_index: 1 });
+    expect(data.target.map((a) => a.id)).toEqual([t0, A.act, t1]);
+    expect(data.source.map((a) => a.id)).toEqual([A.act2]);
+  });
+
+  it('appends when index is omitted and clamps an index past the end', async () => {
+    const { A, day2, t0, t1 } = await moveWorld();
+    expect((await call('POST', MOVE(A), { sub: 'owner', body: { target_day_id: day2 } })).status).toBe(200);
+    expect(await order(day2)).toEqual([t0, t1, A.act]);
+    expect((await call('POST', MOVE({ ...A, act: A.act2 }), { sub: 'owner', body: { target_day_id: day2, index: 99 } })).status).toBe(200);
+    expect(await order(day2)).toEqual([t0, t1, A.act, A.act2]);
+    expect(await order(A.day)).toEqual([]);
+  });
+
+  it('moves to the front and into an empty day', async () => {
+    const { A, day2, t0, t1 } = await moveWorld();
+    await call('POST', MOVE(A), { sub: 'owner', body: { target_day_id: day2, index: 0 } });
+    expect(await order(day2)).toEqual([A.act, t0, t1]);
+    const empty = await insertDay(A.dest as number, { date: '2026-03-03' });
+    await call('POST', MOVE({ ...A, act: A.act2 }), { sub: 'owner', body: { target_day_id: empty.id } });
+    expect(await order(empty.id)).toEqual([A.act2]);
+  });
+
+  it('allows a day of another destination of the same trip', async () => {
+    const { A, farDay } = await moveWorld();
+    const res = await call('POST', MOVE(A), { sub: 'owner', body: { target_day_id: farDay } });
+    expect(res.status).toBe(200);
+    expect(await order(farDay)).toEqual([A.act]);
+  });
+
+  it("404 for a target day of the owner's OTHER trip, nothing written", async () => {
+    const { A, B } = await moveWorld();
+    const before = await snapshotDb();
+    const res = await call('POST', MOVE(A), { sub: 'owner', body: { target_day_id: B.day } });
+    expect(res.status).toBe(404);
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it("404 for another user's target day, identical to a missing one, nothing written", async () => {
+    const { A, X } = await moveWorld();
+    const before = await snapshotDb();
+    const foreign = await call('POST', MOVE(A), { sub: 'owner', body: { target_day_id: X.day } });
+    const missing = await call('POST', MOVE(A), { sub: 'owner', body: { target_day_id: 999_999 } });
+    expect(foreign.status).toBe(404);
+    expect(foreign.body).toEqual(missing.body);
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it('403 with email_not_verified for an unverified account, nothing written', async () => {
+    const { A, day2 } = await moveWorld();
+    const before = await snapshotDb();
+    const res = await call('POST', MOVE(A), { sub: 'owner', headers: { 'x-test-email-verified': 'false' }, env: testEnv({ REQUIRE_VERIFIED_EMAIL: 'true' }), body: { target_day_id: day2 } });
+    expect(res.status).toBe(403);
+    expect(res.body['code']).toBe('email_not_verified');
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it('422 when the target is the current day, nothing written', async () => {
+    const { A } = await moveWorld();
+    const before = await snapshotDb();
+    const res = await call('POST', MOVE(A), { sub: 'owner', body: { target_day_id: Number(A.day) } });
+    expect(res.status).toBe(422);
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it.each([
+    ['missing target', {}],
+    ['non-positive target', { target_day_id: 0 }],
+    ['string target', { target_day_id: '5' }],
+    ['negative index', { target_day_id: 5, index: -1 }],
+    ['fractional index', { target_day_id: 5, index: 0.5 }],
+  ])('422 for %s (schema)', async (_l, body) => {
+    const { A } = await moveWorld();
+    const before = await snapshotDb();
+    expect((await call('POST', MOVE(A), { sub: 'owner', body })).status).toBe(422);
+    expect(await snapshotDb()).toBe(before);
+  });
+
+  it('is atomic: a failure inside the statement leaves both days untouched', async () => {
+    const { A, day2 } = await moveWorld();
+    // Make the write fail midway: the renumbering hits a CHECK that rejects the new order_index.
+    await testPool().query('ALTER TABLE activities ADD CONSTRAINT dnd_tmp CHECK (order_index < 2)');
+    const before = await snapshotDb();
+    const res = await call('POST', MOVE(A), { sub: 'owner', body: { target_day_id: day2, index: 0 } }); // third row gets order_index 2
+    await testPool().query('ALTER TABLE activities DROP CONSTRAINT dnd_tmp');
+    expect(res.status).toBeGreaterThanOrEqual(400); // the statement was refused as a whole
+    expect(await snapshotDb()).toBe(before);
   });
 });

@@ -8,6 +8,7 @@
 import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import '@/styles/main.css';
 import '@/styles/trip-view.css';
+import '@/styles/dashboard.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
 
@@ -658,6 +659,10 @@ async function loadAuthenticated(): Promise<void> {
   renderUserGreeting(user);
 
   await loadTrips();
+  // Optional section: "shared with me" stays hidden when it cannot load. The import also rejects
+  // when the passkey campaign above navigates to Keycloak mid-load (WebKit aborts the in-flight
+  // chunk fetch), which is expected and must not surface as an uncaught client error.
+  void import('./sharedTrips').then((m) => m.loadShared()).catch(() => {});
 }
 
 function init(): void {
@@ -675,6 +680,12 @@ function init(): void {
   createForm?.addEventListener('submit', handleCreateTrip);
   if (createForm) wireCreateFormFeedback(createForm);
   document.getElementById('create-trip-cancel')?.addEventListener('click', closeCreateForm);
+  // "Plan with AI" (AI-BYOK-01): the planner and its provider code load only when asked for.
+  document.getElementById('plan-with-ai-btn')?.addEventListener('click', () => {
+    if (creatingTrip) return;
+    closeCreateForm();
+    void import('@/pages/aiPlanner').then((m) => m.openAiPlanner());
+  });
   document.getElementById('create-trip-overlay')?.addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeCreateForm();
   });
