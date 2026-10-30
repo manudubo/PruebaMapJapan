@@ -80,6 +80,7 @@ jobs:
           VITE_KEYCLOAK_URL: http://localhost:8080
           VITE_KEYCLOAK_REALM: japan-trip
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          VITE_SPANISH_UI: 'true'
       # PERF-01: gzip size of the built dist against frontend/build/bundle-budget.json (ceilings about 8% above the
       # sizes measured on 2026-10-24). BUNDLE_BUDGET_REQUIRE=1 makes a missing build a failure, not a skip.
       - name: Bundle budget

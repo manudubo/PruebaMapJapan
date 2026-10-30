@@ -215,6 +215,15 @@ guard), the ratchet (now 477 hard-coded literals in 45 files and 180 HTML texts,
 top-level `await` chunk, screen-reader pronunciation, `auth.spec` and the real-stack specs (they need a real Keycloak),
 and the Spanish wording itself (the owner reads every string in `src/i18n/catalog/es.ts`).
 
+## Switch-on (owner decision 2026-10-29)
+
+The site is never half Spanish. Spanish is behind the build flag `VITE_SPANISH_UI` (`frontend/src/i18n/locale.ts`,
+`SPANISH_ENABLED`), unset in the public build, so every visitor sees English whatever the saved choice, the Keycloak
+`locale` claim or the browser say. Unit tests (`vitest.config.ts`) and the e2e/axe/bundle jobs in CI build with it on,
+so the Spanish work stays tested. To go live, set `VITE_SPANISH_UI=true` in `deploy-frontend.yml` and the self-host
+build in the same release that finishes the last page (trip view, editor, landing, city pages, widgets,
+`privacy.html`). The Keycloak login and e-mails keep their own en/es choice, outside this flag.
+
 ## Appendix: how the counts were made
 
 Run from `frontend/`. The scripts are throwaway (not committed); the rules they apply are these, so the numbers can
