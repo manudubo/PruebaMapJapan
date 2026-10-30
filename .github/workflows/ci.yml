@@ -159,6 +159,9 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      # The two self-hosted runners share 4 cores: two workers keep headroom for the browser jobs running at the
+      # same time (4 workers made timing-sensitive idp-flow specs miss their 5 s waits). Locally the default is 4.
+      BACKEND_TEST_WORKERS: '2'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
