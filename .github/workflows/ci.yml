@@ -56,6 +56,7 @@ jobs:
       - run: bash terraform/keycloak/tests/import.test.sh
       # Retry helper used for every CI image pull (registry rate limits), against a stub docker.
       - run: bash scripts/ci/docker-pull-retry.test.sh
+      - run: bash scripts/ci/port-lock.test.sh
       # Self-hosting kit (docs/SELF-HOSTING.md): lint, then unit tests with a
       # stub tailscale, `docker compose config` per mode and Caddyfile parsing.
       - run: shellcheck -x deploy/selfhost/scripts/*.sh deploy/selfhost/scripts/lib/*.sh deploy/selfhost/tests/*.sh deploy/selfhost/postgres/init/*.sh deploy/selfhost/runner/*.sh
@@ -205,11 +206,17 @@ jobs:
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
           # The Spanish specs need the language on; public builds leave it off (frontend/src/i18n/locale.ts).
           VITE_SPANISH_UI: 'true'
+      # Preview :5173 is shared by every job on this host (scripts/ci/port-lock.sh).
+      - name: Wait for the shared local ports
+        run: scripts/ci/port-lock.sh acquire
       - name: Run E2E tests (chromium only)
         run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=chromium
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
+      - name: Release the shared local ports
+        if: always()
+        run: scripts/ci/port-lock.sh release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -309,11 +316,17 @@ jobs:
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
           # The Spanish specs need the language on; public builds leave it off (frontend/src/i18n/locale.ts).
           VITE_SPANISH_UI: 'true'
+      # Preview :5173 is shared by every job on this host (scripts/ci/port-lock.sh).
+      - name: Wait for the shared local ports
+        run: scripts/ci/port-lock.sh acquire
       - name: Run mobile E2E tests (iPhone 13 + Pixel 7 descriptors, Chromium engine)
         run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=mobile --project=mobile-android
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
+      - name: Release the shared local ports
+        if: always()
+        run: scripts/ci/port-lock.sh release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -350,11 +363,17 @@ jobs:
           VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
           # The Spanish specs need the language on; public builds leave it off (frontend/src/i18n/locale.ts).
           VITE_SPANISH_UI: 'true'
+      # Preview :5173 is shared by every job on this host (scripts/ci/port-lock.sh).
+      - name: Wait for the shared local ports
+        run: scripts/ci/port-lock.sh acquire
       - name: Run WebKit E2E tests (Desktop Safari + iPhone 13)
         run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=webkit --project=mobile-webkit
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
+      - name: Release the shared local ports
+        if: always()
+        run: scripts/ci/port-lock.sh release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

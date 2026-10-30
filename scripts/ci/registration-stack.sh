@@ -17,7 +17,7 @@
 # Environment (all optional; the ones of keycloak-flow.sh apply too):
 #   KC_WORK, KC_PORT, KC_CONTAINER, MAILPIT_SMTP_PORT   same meaning as in keycloak-flow.sh
 #   API_PORT              backend port (default 8787)
-#   PG_PORT               Postgres port on 127.0.0.1 (default 55432)
+#   PG_PORT               Postgres port on 127.0.0.1 (default: a free port, chosen at start)
 #   REG_DATABASE_URL      use this (already running, empty) database instead of starting a container
 #
 # Generated secrets (database password, OTP secret) live in mode-600 files under $KC_WORK and are
@@ -31,7 +31,7 @@ KC_PORT="${KC_PORT:-8080}"
 KC_CONTAINER="${KC_CONTAINER:-kc-flow}"
 MAILPIT_SMTP_PORT="${MAILPIT_SMTP_PORT:-1025}"
 API_PORT="${API_PORT:-8787}"
-PG_PORT="${PG_PORT:-55432}"
+PG_PORT="${PG_PORT:-}"
 PG_CONTAINER="${KC_CONTAINER}-pg"
 PG_IMAGE="public.ecr.aws/docker/library/postgres:16-alpine"
 if [ -z "${KC_WORK:-}" ]; then
@@ -40,6 +40,12 @@ if [ -z "${KC_WORK:-}" ]; then
 fi
 
 mask() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::add-mask::$1"; fi; }
+
+# A free TCP port on 127.0.0.1. The self-hosted runners share one Docker host, so a fixed Postgres port
+# collided with another job's container ("could not bind IPv4 address 127.0.0.1: Address in use").
+free_port() {
+  node -e 'const s = require("net").createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });'
+}
 
 wait_http_200() {
   local url="$1" tries="$2"
@@ -64,6 +70,7 @@ cmd_start() {
   local db_url="${REG_DATABASE_URL:-}" otp_secret
   if [ -z "$db_url" ]; then
     local pg_pass
+    [ -n "$PG_PORT" ] || PG_PORT="$(free_port)" || die "could not find a free port for Postgres"
     pg_pass="$(openssl rand -hex 24)"
     mask "$pg_pass"
     printf 'POSTGRES_PASSWORD=%s\n' "$pg_pass" > "$KC_WORK/pg.env"

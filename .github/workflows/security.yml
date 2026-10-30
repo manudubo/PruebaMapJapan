@@ -88,6 +88,9 @@ jobs:
         working-directory: frontend
         env:
           BUNDLE_BUDGET_REQUIRE: '1'
+      # Preview :4173 and :5173 are shared by every job on this host.
+      - name: Wait for the shared local ports
+        run: scripts/ci/port-lock.sh acquire
       - name: Serve production build
         run: |
           npm run preview --workspace=frontend -- --port 4173 &
@@ -127,3 +130,6 @@ jobs:
       - name: Lighthouse summary
         if: always()
         run: node scripts/ci/lhci-summary.mjs
+      - name: Release the shared local ports
+        if: always()
+        run: scripts/ci/port-lock.sh release
