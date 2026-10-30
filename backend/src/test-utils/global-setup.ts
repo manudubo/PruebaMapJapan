@@ -3,13 +3,17 @@
  *
  * TEST_DATABASE_URL points at a Postgres *server* (any database the role can
  * connect to, usually `postgres`). For each run we CREATE a uniquely named
- * database, apply every migration in src/db/migrations with Drizzle's
- * migrator (the same path as `npm run db:migrate`), hand its URL to the test
- * files via `provide`, and DROP it on teardown.
+ * template database, apply every migration in src/db/migrations with Drizzle's
+ * migrator (the same path as `npm run db:migrate`), clone it once per vitest
+ * worker (CREATE DATABASE ... TEMPLATE), hand the URLs to the test files via
+ * `provide`, and DROP everything on teardown. Files in one worker run one at a
+ * time on that worker's own database, so `resetDb()` still gives every test an
+ * empty schema while the workers run in parallel.
  *
  * No real server → the run fails with instructions. Tests are never skipped:
  * a skipped DB test is a green test that verified nothing.
  */
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -56,6 +60,28 @@ export async function createDatabase(serverUrl: string, name: string): Promise<s
   return withDatabase(serverUrl, name);
 }
 
+/** Number of vitest workers (and so of cloned databases); vitest.config.ts uses the same value. */
+export function testWorkerCount(): number {
+  const fromEnv = Number(process.env['BACKEND_TEST_WORKERS']);
+  if (Number.isInteger(fromEnv) && fromEnv >= 1) return fromEnv;
+  return Math.max(1, Math.min(4, os.availableParallelism()));
+}
+
+/** Name of the database worker `poolId` (1-based, vitest's VITEST_POOL_ID) uses. */
+export function workerDatabaseName(prefix: string, poolId: number): string {
+  return `${prefix}_w${poolId}`;
+}
+
+export async function cloneDatabase(serverUrl: string, template: string, name: string): Promise<void> {
+  const admin = new pg.Client({ connectionString: serverUrl });
+  await admin.connect();
+  try {
+    await admin.query(`CREATE DATABASE "${name}" TEMPLATE "${template}"`);
+  } finally {
+    await admin.end();
+  }
+}
+
 export async function dropDatabase(serverUrl: string, name: string): Promise<void> {
   const admin = new pg.Client({ connectionString: serverUrl });
   await admin.connect();
@@ -79,27 +105,42 @@ function redact(url: string): string {
 export default async function setup({ provide }: GlobalSetupContext) {
   const serverUrl = process.env['TEST_DATABASE_URL'] ?? DEFAULT_TEST_DATABASE_URL;
   const name = uniqueDatabaseName('travelmap_test');
-  const databaseUrl = await createDatabase(serverUrl, name);
+  const templateUrl = await createDatabase(serverUrl, name);
 
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
+  const pool = new pg.Pool({ connectionString: templateUrl, max: 1 });
   try {
     await migrate(drizzle(pool), { migrationsFolder: MIGRATIONS_FOLDER });
   } finally {
     await pool.end();
   }
 
-  provide('databaseUrl', databaseUrl);
+  const workers = testWorkerCount();
+  const clones: string[] = [];
+  for (let id = 1; id <= workers; id++) {
+    const clone = workerDatabaseName(name, id);
+    await cloneDatabase(serverUrl, name, clone);
+    clones.push(clone);
+  }
+
+  provide('databaseUrl', templateUrl);
+  provide('databasePrefix', name);
+  provide('databaseWorkers', workers);
   provide('serverDatabaseUrl', serverUrl);
 
   return async () => {
+    for (const clone of clones) await dropDatabase(serverUrl, clone);
     await dropDatabase(serverUrl, name);
   };
 }
 
 declare module 'vitest' {
   export interface ProvidedContext {
-    /** Migrated, per-run database shared by every test file. */
+    /** Migrated per-run template database; test files use their worker's clone (testDatabaseUrl()). */
     databaseUrl: string;
+    /** Name prefix of the template and of its per-worker clones. */
+    databasePrefix: string;
+    /** How many worker clones exist. */
+    databaseWorkers: number;
     /** Server-level URL, for tests that need their own scratch database. */
     serverDatabaseUrl: string;
   }

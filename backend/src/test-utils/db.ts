@@ -2,17 +2,22 @@
  * Helpers for tests that run against the real ephemeral Postgres database
  * created by global-setup.ts (ARCH-06).
  *
- * Test files run one at a time (vitest.config.ts: fileParallelism=false), so
- * `resetDb()` in a beforeEach gives every test an empty schema.
+ * Each vitest worker has its own clone of the migrated template database and runs its files one at a
+ * time, so `resetDb()` in a beforeEach gives every test an empty schema while workers run in parallel.
  */
 import { inject } from 'vitest';
 import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
 import type { Env } from '../types';
+import { withDatabase, workerDatabaseName } from './global-setup';
 
 export function testDatabaseUrl(): string {
-  return inject('databaseUrl');
+  const poolId = Number(process.env['VITEST_POOL_ID'] ?? 1);
+  if (!Number.isInteger(poolId) || poolId < 1 || poolId > inject('databaseWorkers')) {
+    throw new Error(`No test database for worker ${process.env['VITEST_POOL_ID']} (have ${inject('databaseWorkers')})`);
+  }
+  return withDatabase(inject('databaseUrl'), workerDatabaseName(inject('databasePrefix'), poolId));
 }
 
 /** Worker env bound to the test database; `overrides` win. */
