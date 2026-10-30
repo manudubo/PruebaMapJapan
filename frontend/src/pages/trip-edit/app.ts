@@ -28,8 +28,6 @@ import { byKey } from './ui/reconcile';
 import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
-import { mountShareView } from './views/shareView';
-import { mountBudgetView } from './views/budgetView';
 import type { MountedView, TripFieldsInput, View, ViewCtx } from './views/types';
 
 export const realApi: EditorApi = {
@@ -224,16 +222,22 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     },
   };
 
+  // The budget and share views (and their modules) are fetched on first use: most edits never open them.
+  let mountSeq = 0;
   function mountView(): void {
     if (view.step === 'budget' && !ctx.access.can('owner_data')) view = { step: 'route' };
+    const seq = ++mountSeq;
+    const step = view.step;
+    if (step === 'budget') void import('./views/budgetView').then((v) => { if (seq === mountSeq) place(v.mountBudgetView(ctx)); });
+    else if (step === 'share') void import('./views/shareView').then((v) => { if (seq === mountSeq) place(v.mountShareView(ctx)); });
+    else if (step === 'trip') place(mountTripView(ctx));
+    else if (step === 'route') place(mountRouteView(ctx));
+    else place(mountCityView(ctx, view.destKey, view.date));
+  }
+
+  function place(m: MountedView): void {
     mounted?.destroy();
     planHost.replaceChildren();
-    let m: MountedView;
-    if (view.step === 'trip') m = mountTripView(ctx);
-    else if (view.step === 'route') m = mountRouteView(ctx);
-    else if (view.step === 'city') m = mountCityView(ctx, view.destKey, view.date);
-    else if (view.step === 'budget') m = mountBudgetView(ctx);
-    else m = mountShareView(ctx);
     mounted = m;
     planHost.append(m.el);
     stopReadOnly?.();

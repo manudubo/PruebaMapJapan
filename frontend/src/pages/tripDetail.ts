@@ -64,9 +64,6 @@ import { findDestinationOfActivity, isEmptyRequest, type FocusRequest } from '@/
 import { renderTodayCard } from '@/modules/todayCard';
 import { mountTripWeather } from '@/modules/tripWeather';
 import { mountCityFeed } from '@/modules/cityFeed';
-import { buildTripIcs, countIcsEvents, icsFileName } from '@/modules/icsExport';
-import { mountCalendarPanel } from '@/modules/calendarPanel';
-import { calendarFeedUrl, realCalendarApi } from '@/api/calendarApi';
 import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
@@ -1049,12 +1046,13 @@ function onLoaded(loaded: ApiTrip): void {
   } else {
     wireOwnerControls(loaded);
   }
-  wireExportControl(loaded);
+  void wireExportControl(loaded);
   showFromLocation(false);
 }
 
 /** Download the trip as an .ics file, built in the browser (no request, no third party). */
-function downloadIcs(t: ApiTrip): void {
+async function downloadIcs(t: ApiTrip): Promise<void> {
+  const { buildTripIcs, icsFileName } = await import('@/modules/icsExport');
   const blob = new Blob([buildTripIcs(t)], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1070,9 +1068,15 @@ function downloadIcs(t: ApiTrip): void {
  * EXPORT-02: the "Add to calendar" panel. The owner subscribes a calendar app to a private link; everyone else
  * who can read the trip (a collaborator, a visitor of a public link) can only download the file.
  */
-function wireExportControl(t: ApiTrip): void {
+async function wireExportControl(t: ApiTrip): Promise<void> {
   const host = byId<HTMLElement>('calendar-panel');
   if (!host) return;
+  // Calendar export is a rarely used corner of the page: its code is fetched after the trip is on screen.
+  const [{ mountCalendarPanel }, { countIcsEvents }, { calendarFeedUrl, realCalendarApi }] = await Promise.all([
+    import('@/modules/calendarPanel'),
+    import('@/modules/icsExport'),
+    import('@/api/calendarApi'),
+  ]);
   const isOwner = mode !== 'public' && accessOf(t).can('calendar');
   mountCalendarPanel({
     host,
@@ -1082,7 +1086,7 @@ function wireExportControl(t: ApiTrip): void {
     hasEvents: countIcsEvents(t) > 0,
     api: realCalendarApi,
     feedUrl: calendarFeedUrl,
-    download: () => { downloadIcs(t); },
+    download: () => { void downloadIcs(t); },
     announce: announceToScreenReader,
     copy: (text) => navigator.clipboard.writeText(text),
   });

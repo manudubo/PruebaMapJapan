@@ -8,6 +8,7 @@
 import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import '@/styles/main.css';
 import '@/styles/trip-view.css';
+import '@/styles/dashboard.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
 
@@ -25,7 +26,6 @@ import {
 import { registrationEnabled, takeSignUpOutcome, wireSignUpButton } from '@/auth/registration';
 import { checkPasskeyCampaign, createPrefsStore, runNewUserOnboarding } from '@/modules/passkeyCampaign';
 import { showEmailVerification } from '@/auth/verifyEmail';
-import { loadShared } from './sharedTrips';
 import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
 import { t, tNodes, plural, formatDay, initI18n, applyLocaleClaim } from '@/i18n';
 import { extendSearchIndexWithApiTrip } from '@/modules/search';
@@ -659,7 +659,7 @@ async function loadAuthenticated(): Promise<void> {
   renderUserGreeting(user);
 
   await loadTrips();
-  void loadShared();
+  void import('./sharedTrips').then((m) => m.loadShared());
 }
 
 function init(): void {
