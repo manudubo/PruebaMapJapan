@@ -41,7 +41,7 @@ describe('request shape', () => {
     const out = await callProvider({ ...base, provider: gemini, fetchImpl: f });
     expect(out).toBe('{"x":1}');
     const [url, init] = (f as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]!;
-    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent');
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse');
     expect(url).not.toContain(KEY);
     expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe(KEY);
     expect(init.method).toBe('POST');
@@ -53,6 +53,7 @@ describe('request shape', () => {
     expect(body.contents[0].parts[0].text).toBe('USER');
     expect(body.generationConfig.responseMimeType).toBe('application/json');
     expect(body.generationConfig.maxOutputTokens).toBeGreaterThan(0);
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
     expect(JSON.stringify(body)).not.toContain(KEY);
   });
 
@@ -102,7 +103,7 @@ describe('request shape', () => {
 
 describe('provider failures are reported as they are', () => {
   const failing = (status: number, body: unknown, headers: Record<string, string> = {}) =>
-    callProvider({ ...base, provider: gemini, fetchImpl: fakeFetch(reply(body, { status, headers })) });
+    callProvider({ ...base, provider: gemini, fetchImpl: fakeFetch(reply(body, { status, headers })), retryDelaysMs: [] });
 
   it('429 is a rate_limit with the provider message and Retry-After, not hidden', async () => {
     const err = await failing(429, { error: { message: 'Quota exceeded for metric generate_content_free_tier_requests' } }, { 'Retry-After': '17' }).catch((e) => e);
@@ -184,7 +185,7 @@ describe('size, time and cancellation', () => {
   it('times out', async () => {
     vi.useFakeTimers();
     const f = fakeFetch((_u, init) => new Promise<Response>((_res, rej) => init.signal!.addEventListener('abort', () => rej(new DOMException('x', 'AbortError')))));
-    const p = callProvider({ ...base, provider: gemini, fetchImpl: f, timeoutMs: 1000 });
+    const p = callProvider({ ...base, provider: gemini, fetchImpl: f, idleTimeoutMs: 1000 });
     const caught = p.catch((e) => e);
     await vi.advanceTimersByTimeAsync(1001);
     expect(await caught).toMatchObject({ kind: 'timeout' });
