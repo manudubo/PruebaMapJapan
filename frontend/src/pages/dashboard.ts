@@ -659,7 +659,10 @@ async function loadAuthenticated(): Promise<void> {
   renderUserGreeting(user);
 
   await loadTrips();
-  void import('./sharedTrips').then((m) => m.loadShared());
+  // Optional section: "shared with me" stays hidden when it cannot load. The import also rejects
+  // when the passkey campaign above navigates to Keycloak mid-load (WebKit aborts the in-flight
+  // chunk fetch), which is expected and must not surface as an uncaught client error.
+  void import('./sharedTrips').then((m) => m.loadShared()).catch(() => {});
 }
 
 function init(): void {
