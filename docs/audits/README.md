@@ -8,7 +8,8 @@ Auditorías del 15–16/10/2026. Son diagnósticos con evidencia y límites, no 
 2. [Ampliación de identidad, UX, arquitectura y operaciones](2026-10-15-EXTENDED-AUDIT.md): brechas de la primera pasada y riesgos entre componentes.
 3. [Cobertura adicional y estado final](2026-10-15-COVERAGE-AND-STATUS.md): datos/privacidad, integraciones/releases, fidelidad de pruebas y lo que todavía no se validó.
 4. [Validación profunda y cierre de evidencias](2026-10-16-DEEP-VALIDATION.md): stack real, concurrencia, estado de navegador y artefacto. Actualiza la evidencia y los pendientes de las etapas anteriores.
-5. [Auditoría Gemini: IDP, Identidad Moderna, UX End-to-End y Modernización Visual](2026-10-26-AUDITORIA-GEMINI.md): Diagnóstico exhaustivo y unificado sobre Keycloak 26.8.1, referentes de mercado (Parecki, NIST, FIDO, OIDF), modelo Passwordless/Passkey-First, flujo end-to-end de viajes y modernización visual geométrica sin curvas.
+5. [Auditoría Gemini: IDP, Identidad Moderna, UX End-to-End y Modernización Visual](2026-10-26-AUDITORIA-GEMINI.md)
+6. [Re-Auditoría Gemini: Estado Operativo de TravelMap y sus Procesos](2026-10-30-REAUDITORIA-GEMINI.md): Radiografía operativa del homelab, estado de contenedores en vivo, verificación de la evolución v4.2 (transporte, presupuestos, colaboradores, IA BYOK, feeds iCal y exportación/eliminación de cuenta).: Diagnóstico exhaustivo y unificado sobre Keycloak 26.8.1, referentes de mercado (Parecki, NIST, FIDO, OIDF), modelo Passwordless/Passkey-First, flujo end-to-end de viajes y modernización visual geométrica sin curvas.
 
 ## Informes por área
 
