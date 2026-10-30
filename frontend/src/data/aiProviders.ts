@@ -26,6 +26,8 @@ export interface AiProvider {
   origin: string;
   /** Path appended to the origin. `{model}` is replaced by the (encoded) model id. */
   path: string;
+  /** Same, for the streamed answer (SSE). Gemini has its own method plus `alt=sse`; the chat APIs use `stream: true` on `path`. */
+  streamPath: string;
   /** Ask for JSON output natively (response_format / responseMimeType). OpenRouter models differ, so it is left out there. */
   jsonMode: boolean;
   /** Name of the output-length cap in the request body (OpenAI renamed it; Gemini nests it in generationConfig). */
@@ -49,6 +51,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     style: 'gemini',
     origin: 'https://generativelanguage.googleapis.com',
     path: '/v1beta/models/{model}:generateContent',
+    streamPath: '/v1beta/models/{model}:streamGenerateContent?alt=sse',
     modelsPath: '/v1beta/models?pageSize=1000',
     jsonMode: true,
     sendTemperature: true,
@@ -63,6 +66,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     style: 'openai-chat',
     origin: 'https://api.openai.com',
     path: '/v1/chat/completions',
+    streamPath: '/v1/chat/completions',
     modelsPath: '/v1/models',
     jsonMode: true,
     sendTemperature: false,
@@ -77,6 +81,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     style: 'openai-chat',
     origin: 'https://openrouter.ai',
     path: '/api/v1/chat/completions',
+    streamPath: '/api/v1/chat/completions',
     modelsPath: '/api/v1/models',
     jsonMode: false,
     sendTemperature: true,
@@ -97,6 +102,6 @@ export function aiProviderCspSources(providers: readonly AiProvider[] = AI_PROVI
 }
 
 /** Full request URL for a provider and model (the model is path-encoded). */
-export function providerUrl(provider: AiProvider, model: string): string {
-  return provider.origin + provider.path.replace('{model}', encodeURIComponent(model));
+export function providerUrl(provider: AiProvider, model: string, stream = false): string {
+  return provider.origin + (stream ? provider.streamPath : provider.path).replace('{model}', encodeURIComponent(model));
 }

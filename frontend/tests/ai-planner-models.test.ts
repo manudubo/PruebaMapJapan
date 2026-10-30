@@ -141,7 +141,7 @@ describe('a retired model', () => {
 
   it('other failures do not offer the button', async () => {
     const f = route({ generate: () => new Response(JSON.stringify({ error: { message: 'busy' } }), { status: 503 }) });
-    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch });
+    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
     openAiPlanner();
     byId<HTMLInputElement>('ai-key').value = KEY;
     byId<HTMLInputElement>('ai-prompt').value = 'Temples';

@@ -8,7 +8,7 @@
 import type { AiProvider } from '@/data/aiProviders';
 import { parseModelJson, validateDraft, type DraftResult } from './draft';
 import { buildPrompt, endDateOf, validateRequest, type PlanRequest } from './prompt';
-import { AiProviderError, callProvider } from './providers';
+import { AiProviderError, callProvider, type RetryInfo } from './providers';
 
 export type PlanResult = DraftResult;
 
@@ -19,7 +19,12 @@ export interface PlanOptions {
   request: PlanRequest;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
-  timeoutMs?: number;
+  idleTimeoutMs?: number;
+  totalTimeoutMs?: number;
+  onProgress?: (chars: number) => void;
+  onRetry?: (info: RetryInfo) => void;
+  retryDelaysMs?: readonly number[];
+  random?: () => number;
 }
 
 /**
@@ -40,7 +45,12 @@ export async function planTrip(opts: PlanOptions): Promise<PlanResult> {
     user,
     signal: opts.signal,
     fetchImpl: opts.fetchImpl,
-    timeoutMs: opts.timeoutMs,
+    idleTimeoutMs: opts.idleTimeoutMs,
+    totalTimeoutMs: opts.totalTimeoutMs,
+    onProgress: opts.onProgress,
+    onRetry: opts.onRetry,
+    retryDelaysMs: opts.retryDelaysMs,
+    random: opts.random,
   });
 
   const parsed = parseModelJson(text);
