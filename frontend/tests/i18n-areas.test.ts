@@ -94,6 +94,12 @@ describe('text areas', () => {
     expect(PAGES.map((p) => p.name)).toEqual(expect.arrayContaining(['dashboard.html', 'profile.html', 'trip.html', 'trip-edit.html', 'index.html']));
   });
 
+  it('no area is named like a lazy chunk the e2e specs block (map, overviewMap)', () => {
+    // tests/e2e/map-chunk-failure.spec.ts aborts /assets/map-*.js; an area called "map" would be blocked with it.
+    expect(AREAS).not.toContain('map');
+    expect(AREAS).not.toContain('overviewMap');
+  });
+
   it.each(PAGES.map((p) => [p.name, p] as const))('%s loads every area its code can reach', (_name, page) => {
     const loaded = loadedAreas(page);
     const missing: string[] = [];

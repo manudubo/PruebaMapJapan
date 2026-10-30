@@ -16,7 +16,7 @@
 
 import '@/i18n/areas/trip';
 import '@/i18n/areas/trips';
-import '@/i18n/areas/map';
+import '@/i18n/areas/mapText';
 import { initI18n, plural, t } from '@/i18n';
 import '@/styles/main.css';
 import '@/styles/trip-view.css';

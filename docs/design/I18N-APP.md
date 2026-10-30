@@ -219,7 +219,7 @@ Spanish page, as its own lazy chunk (a top-level `await`). `t()`, `plural()` and
 | `profile` | 63 | profile (and the account deletion dialogs) |
 | `deleted` | 15 | account-deleted |
 | `trip` | 140 | trip page |
-| `map` | 29 | demo pages, trip page, editor (maps, weather conditions, countdown) |
+| `mapText` | 29 | demo pages, trip page, editor (maps, weather conditions, countdown) |
 
 `tests/i18n-areas.test.ts` reads each page's import graph (static and dynamic imports) and fails when a page can reach a key whose
 area it does not load (the visitor would see the key), when an area has no page, when a page loads an area it cannot reach, and when

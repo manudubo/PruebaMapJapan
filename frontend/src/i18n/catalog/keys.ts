@@ -5,7 +5,7 @@ import type { en as dashboard } from './en/dashboard';
 import type { en as profile } from './en/profile';
 import type { en as deleted } from './en/deleted';
 import type { en as trip } from './en/trip';
-import type { en as map } from './en/map';
+import type { en as map } from './en/mapText';
 
 export type English = typeof core &
   typeof trips &
