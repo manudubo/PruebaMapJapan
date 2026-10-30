@@ -773,3 +773,70 @@ button.te-num-btn:disabled { cursor: default; }
 @media (max-width: 480px) {
   .te-collab-row { grid-template-columns: 1fr; }
 }
+
+/* ---- Suggestions (F5) -------------------------------------------------------- */
+.te-suggestions { margin-top: 1.5rem; }
+.te-suggestions-title { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; color: var(--jp-text-tertiary); }
+.te-suggestions-list { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; }
+.te-suggestion-card { flex: 0 0 180px; border: 1px solid var(--jp-border); border-radius: var(--jp-radius); overflow: hidden; font-size: 0.85rem; }
+.te-suggestion-img { width: 100%; height: 90px; object-fit: cover; background: var(--jp-surface-subtle); display: block; }
+.te-suggestion-body { padding: 0.5rem; }
+.te-suggestion-name { display: block; font-weight: 600; margin-bottom: 0.2rem; }
+.te-suggestion-desc { margin: 0 0 0.4rem; color: var(--jp-text-tertiary); font-size: 0.78rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---- Inline date sub-form of the route view ("Dates for <city>") ------------------------------ */
+.te-add-dates {
+  margin: 12px 0;
+  padding: 16px;
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border-strong);
+  border-radius: var(--jp-radius);
+}
+
+.te-add-dates-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--jp-text-secondary);
+}
+
+.te-add-dates-title strong {
+  color: var(--jp-text);
+  overflow-wrap: anywhere;
+}
+
+.te-date-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.te-date-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--jp-text-secondary);
+}
+
+.te-date-row .input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.te-date-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (min-width: 600px) {
+  /* Two columns, label above its field: arrival | departure. */
+  .te-date-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    column-gap: 12px;
+  }
+}
