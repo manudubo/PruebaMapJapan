@@ -185,12 +185,13 @@
 
 /* ---- Steps ----------------------------------------------------------------------------- */
 .te-steps ol { display: flex; gap: 0; list-style: none; margin: 0 0 20px; padding: 0; border-bottom: 1px solid var(--jp-border-strong); }
-.te-steps li { flex: 1; }
+.te-steps li { flex: 1 1 0; min-width: 0; }
 .te-step {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  flex-wrap: wrap; /* four steps: with enlarged text the number sits above the label instead of widening the page */
+  gap: 2px 8px;
   width: 100%;
   min-height: 44px;
   padding: 8px 6px;
@@ -459,7 +460,9 @@ button.te-num-btn:disabled { cursor: default; }
 .te-dest-open:hover .te-dest-name { color: var(--jp-accent-text); }
 .te-dest-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .te-dest-meta { font-size: 13px; color: var(--jp-text-tertiary); overflow-wrap: anywhere; }
-.te-row-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+/* Wraps instead of pushing the page sideways: a place row has the move-to-day select, Details and three icon buttons,
+   which do not fit one line in a 320-430px card. */
+.te-row-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 100%; min-width: 0; }
 .te-icon-btn { width: 36px; height: 36px; min-height: 36px; padding: 0; }
 .te-icon-btn:disabled { opacity: 0.35; }
 /* "Move to day" select: the keyboard / touch way to change a place's day (dragging onto a day tab is the pointer shortcut). */
