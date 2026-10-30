@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'fs';
 import { join, relative, resolve } from 'path';
 
 // BIZ-10 regression guard, updated on purpose for I18N-01. Spanish is now a real language of the app, but it
-// lives only in the catalogs: src/i18n/catalog/es.ts and the auth catalog src/auth/authMessages.ts. Spanish UI
+// lives only in the catalogs: src/i18n/catalog/es/*.ts and the auth catalog src/auth/authMessages.ts. Spanish UI
 // strings left in any other source file are strays from before the English pass (tripAdapter "Desde"/"Hasta",
 // hotel form "Nombre", legend badge "Opcional") and still fail: a Spanish word outside the catalogs is text that
 // no language switch can reach. Demo itinerary content in src/data/ is user data (notes in Spanish) and is excluded.

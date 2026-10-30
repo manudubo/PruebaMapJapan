@@ -11,8 +11,10 @@
  * stable `code` to a catalog key.
  */
 
-import { en } from './catalog/en';
+import './areas/core';
+import type { English } from './catalog/keys';
 import type { CatalogValue, PluralForms } from './catalog/types';
+import { CATALOGS, registerCatalog } from './registry';
 import { formatNumber } from './format';
 import { intlLocale, locale, syncHtmlLang, type Locale } from './locale';
 
@@ -20,7 +22,6 @@ export { LOCALES, DEFAULT_LOCALE, locale, setLocale, applyLocaleClaim, intlLocal
 export type { Locale } from './locale';
 export { formatNumber, formatDay, formatDateTime, formatList, formatRelativeDays } from './format';
 
-type English = typeof en;
 /** Keys of plain messages. */
 export type MessageKey = { [K in keyof English]: English[K] extends string ? K : never }[keyof English];
 /** Keys of messages with `one` and `other` forms. */
@@ -28,18 +29,10 @@ export type PluralKey = Exclude<keyof English, MessageKey>;
 
 export type Vars = Readonly<Record<string, string | number>>;
 
-// English is always bundled (default and fallback). Spanish is its own chunk, fetched only when the resolved language is
-// Spanish (below), so English visitors never download it. Until it is registered, lookups fall back to English.
-const CATALOGS: Record<Locale, Readonly<Record<string, CatalogValue>>> = { en, es: {} };
+export { registerCatalog };
 
-/** Install a language's messages. Called once for Spanish at start-up; tests register it up front (tests/setup.ts). */
-export function registerCatalog(forLocale: Locale, messages: Readonly<Record<string, CatalogValue>>): void {
-  CATALOGS[forLocale] = messages;
-}
-
-// Top-level await: every module that imports this one waits for the Spanish chunk, so the first t() already speaks
-// Spanish (the nav bar renders as soon as its element is defined). Only a Spanish page pays for it.
-if (locale() === 'es') registerCatalog('es', (await import('./catalog/es')).es);
+// The `core` area is loaded here, for every page. Other areas are loaded by the pages that show them (`areas/<name>.ts`),
+// in English now and in Spanish only for a Spanish page, as separate lazy chunks: a page carries only its own text.
 
 /**
  * An object whose properties read the catalog when asked, so a table that is exported as a constant still speaks the

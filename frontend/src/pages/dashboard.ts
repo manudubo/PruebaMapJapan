@@ -5,6 +5,8 @@
  * Unauthenticated users see a demo mode with the Japan 2026 trip.
  */
 
+import '@/i18n/areas/dashboard';
+import '@/i18n/areas/trips';
 import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import '@/styles/main.css';
 import '@/styles/trip-view.css';

@@ -11,6 +11,7 @@
  */
 
 // Import styles
+import '@/i18n/areas/map';
 import { initI18n } from '@/i18n';
 import { loadMapWithRetry } from '@/modules/mapLoadError';
 import './styles/main.css';
