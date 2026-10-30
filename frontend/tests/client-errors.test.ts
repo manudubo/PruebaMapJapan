@@ -9,6 +9,7 @@ import {
   __resetClientErrorReporterForTests,
   createReporter,
   installClientErrorReporter,
+  isNavigationAbortedImport,
   isOptedOut,
   pagePath,
   reportingEndpoint,
@@ -261,6 +262,59 @@ describe('installClientErrorReporter (window listeners)', () => {
     fire('unhandledrejection', { reason: { secret: 'token-abc', toString: () => 'token-abc' } });
     expect(bodies()[0]!['message']).toBe('non-error rejection');
     expect(JSON.stringify(bodies())).not.toContain('token-abc');
+  });
+
+  describe('dynamic imports aborted by a navigation', () => {
+    const MESSAGES = [
+      'Importing a module script failed.',
+      'Failed to fetch dynamically imported module: https://x/assets/a.js',
+      'error loading dynamically imported module: https://x/assets/a.js',
+    ];
+    const setVisibility = (state: 'visible' | 'hidden') =>
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    afterEach(() => setVisibility('visible'));
+
+    it('is not reported once the page is hiding (pagehide)', () => {
+      install();
+      window.dispatchEvent(new Event('pagehide'));
+      for (const m of MESSAGES) fire('unhandledrejection', { reason: new TypeError(m) });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('is not reported while the page is hidden', () => {
+      install();
+      setVisibility('hidden');
+      fire('unhandledrejection', { reason: new TypeError(MESSAGES[0]) });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('is still reported when the page stays alive (a genuine load failure)', () => {
+      install();
+      for (const m of MESSAGES) fire('unhandledrejection', { reason: new TypeError(m) });
+      expect(bodies().map((b) => b['message'])).toEqual(MESSAGES);
+    });
+
+    it('is reported again after the page is restored from the back/forward cache', () => {
+      install();
+      window.dispatchEvent(new Event('pagehide'));
+      window.dispatchEvent(new Event('pageshow'));
+      fire('unhandledrejection', { reason: new TypeError(MESSAGES[1]) });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('other rejections while hiding are still reported', () => {
+      install();
+      window.dispatchEvent(new Event('pagehide'));
+      fire('unhandledrejection', { reason: new Error('async boom') });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('isNavigationAbortedImport needs both the message and a leaving page', () => {
+      expect(isNavigationAbortedImport(new TypeError(MESSAGES[0]), true)).toBe(true);
+      expect(isNavigationAbortedImport(new TypeError(MESSAGES[0]), false)).toBe(false);
+      expect(isNavigationAbortedImport(new Error('boom'), true)).toBe(false);
+      expect(isNavigationAbortedImport('Importing a module script failed.', true)).toBe(false);
+    });
   });
 
   it('the opt-out switch stops reporting', () => {
