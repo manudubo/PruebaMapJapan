@@ -1,6 +1,6 @@
 # Spanish for the app pages (I18N-01): scoping
 
-Status: **in progress, steps 1 to 4 and the profile page built (section 7).** Scoped 2026-10-24 on `main` at `f392658`; the first three
+Status: **in progress, steps 1 to 5 built (section 7).** Scoped 2026-10-24 on `main` at `f392658`; the first three
 steps landed 2026-10-28 on a local branch (not pushed, not merged, nothing deployed). The Keycloak pages and the e-mails are
 already en/es (`docs/design/I18N.md`, KC-I18N-01, MAIL-02); this covers the app pages, which are English only apart
 from the sign-in, sign-up, verification, recovery and passkey-onboarding blocks. Counts below come from the
@@ -166,7 +166,7 @@ get an English version or stay as they are; (4) whether a language switch inside
 browser and account language; (5) `tu` or `usted`, and who reviews the Spanish; (6) whether backend API messages are
 mapped by `code` in the frontend (recommended) or translated by the server.
 
-## 7. Progress (2026-10-29)
+## 7. Progress (2026-10-30)
 
 Owner decisions taken (they answer section 6): (1) Spanish is the only second language and English stays the default;
 (2) page order: dashboard, profile, trip view, editor last; (3) the demo itinerary's notes stay as they are for now;
@@ -182,13 +182,13 @@ never translates.
 | 3 Dashboard | **done** | `dashboard.html`, `pages/dashboard.ts` (greeting, today card built with DOM nodes instead of `innerHTML`, create-trip dialog, e-mail code dialog), `pages/tripCards.ts`, the trip summaries shared with the trip page (`modules/tripView.ts`: phases, counts, group titles, ranges, stop labels), the trip form validation messages (`pages/trip-edit/model.ts`: only the ones the dashboard dialog and the server 422 mapping use), `modules/toast.ts`, `modules/offlineBanner.ts`, `modules/tripDeletedNotice.ts`. Dates and counts go through `Intl`; the today card now shows "13 Mar 2027" instead of the raw ISO date and counts calendar days locally. The profile page followed (below). |
 | 4 Navbar, SearchBar, widgets, city pages, `index.html` | **partly done** | Done: `components/Navbar.ts`, `components/SearchBar.ts` (states, result badges, keyboard hint, live-region count with a plural), `modules/theme.ts`, `modules/searchScope.ts`, the user-trip search entries (`modules/tripEntries.ts`), and the skip link and footer link of every page (`data-i18n`). On a page that is not translated as a whole `<html lang>` stays `en` and the filled elements (`travel-nav`, `search-bar`, marked links) carry their own `lang` (`initI18n({ htmlLang: false })`). Left: `widgets`, `cityFeed`, `countdown`, `index.html` (35 texts), the 9 city page shells, the demo search entries in `modules/search.ts` (demo content, English on purpose). |
 | Profile (step 3, owner's second page) | **done** | `profile.html`, `pages/profile.ts` (the passkey dialog is built with DOM nodes), `modules/passkeyList.ts`, `modules/passkeyDelete.ts`, and the whole of ACC-01: `accountDeleteDialog.ts`, `accountDeleteMessages.ts` (failures mapped by status and error `code`, never the server text), `account-deleted.html`, `pages/accountDeleted.ts`. Passkey dates stay `Jan 15, 2026` in English and use `Intl` in Spanish. |
-| 5 Trip page, map modules, `code` to text mapping | open | `tripView.ts` already has its summaries migrated; `describeTripError`, `tripDetail`, `todayCard`, weather and the map modules remain. |
+| 5 Trip page, map modules, `code` to text mapping | **done for the trip page** | `trip.html` and `pages/tripDetail.ts` as a whole page: states (loading, slow, errors by status through `describeTripError`, the saved offline copy, sign-in), cards and counts, popups, legend, day filter, map names and announcements, `todayCard`, `countdown`, `overviewMap`, `baseMap`, `mapGestures` (it had its own en/es table with "tu" that ignored the build flag; now the catalog), `mapLoadError`, `tripCache`, `activityFocus`, `tripWeather` and `weatherIcons` (shared with the demo pages), `cityFeed`, the viewer note and roles (`collaboration`), the legs between stops (`transits`, `transitView`: kinds, times, "Arriving", booking reference) and the "Add to calendar" panel (`calendarPanel`, `calendarLink`). Country names use `Intl.DisplayNames` in Spanish. Left on purpose: the contents of the `.ics` file and of the server-side calendar feed stay English (an exported document produced by the server too); the trip's own names, notes and news headlines are data. Left for step 6: `transits.ts` validation messages (the transit editor), `model.ts`. The map code of the demo pages (`map.ts`, `widgets.ts`) is still English. |
 | 6 Trip editor | open | `model.ts` keeps 27 literals, the views 200 or so. |
 | 7 Locale source | **partly done** | `applyLocaleClaim` stores the token's `locale` claim for the next load (called by the dashboard); the selector and `ui_locales` pass-through are not built. The claim is not in the token today (KC-UP-01), so this path is tested with unit tests only. |
-| 8 `Intl` everywhere, manifest, owner review, 320 px review | open | The hard-coded `en-GB`/`en-US` outside the dashboard path remain (`passkeyList`, `tripWeather`, the editor's `model.ts`, `utils.formatDate`). |
+| 8 `Intl` everywhere, manifest, owner review, 320 px review | open | Still fixed to `en-GB`/`en-US`: the editor's `model.ts`, `widgets.ts` and the demo `search.ts` entries. |
 
-Order from here, following the owner's page order: the trip view (step 5, with the rest of step 4 that it shows: weather, map
-modules), then the editor (step 6), then the landing page and city shells, then 7 and 8.
+Order from here, following the owner's page order: the editor (step 6, the biggest: about 300 strings, so split the catalogs by
+area first, see Bundle), then the landing page, the city shells and the widgets, then 7 and 8.
 `privacy.html` (42 texts, a legal page) stays English and is left for the end: the plan does not ask for it, and a Spanish
 privacy policy is a text the owner should write or approve, not a translation to generate; its nav bar and search are Spanish
 like everywhere else.
@@ -205,15 +205,21 @@ Without that, the pages were 3.2 KB higher (69181 B gzip for the dashboard again
 worth it before the editor adds about 300 strings. `build/bundle-budget.json` was raised to about 3% above the measured
 values (total JS counts the lazy chunk). The auth catalog (`authMessages.ts`) still carries both languages inline.
 
-**Verified:** unit tests (catalog parity, plural and `Intl` formats, resolution order, lazy loading of the Spanish chunk, the
-Spanish dashboard, nav bar, search bar, profile, passkey list, account deletion dialogs and error mapping, the voseo
-guard), the ratchet (now 477 hard-coded literals in 45 files and 180 HTML texts, from 629 and 241), Playwright
-`dashboard-es`, `profile-es` (es-AR, es-ES, 320 px, English kept for en-US), `csp`, `account-delete`, `offline-banner`,
-`session-401`, `search-scope`, `qa-followup`, `long-identity`, and `mobile-layout` and `mobile-touch` on a Pixel 7; axe
-(`scripts/a11y-axe.mjs` with a Spanish context, all 13 pages, light and dark) with no violations.
-**Not verified:** a real Keycloak token with a `locale` claim, Safari and Firefox rendering of the Spanish dates and of the
-top-level `await` chunk, screen-reader pronunciation, `auth.spec` and the real-stack specs (they need a real Keycloak),
-and the Spanish wording itself (the owner reads every string in `src/i18n/catalog/es.ts`).
+**Bundle (2026-10-30).** The English catalog is in every page and grew to 429 keys; the lazy Spanish chunk is 8.55 KB gzip.
+Ceilings in `build/bundle-budget.json` were raised to about 2.5% above the measured values (commit message of the trip page has the
+numbers). Before the editor adds about 300 keys, split the catalogs by area (`catalog/en/trip.ts`, `catalog/es/trip.ts`, ...) and let
+a page register only its own areas, English and Spanish, so a page stops paying for the others.
+
+**Verified (trip page):** unit tests in `tests/trip-view-es.test.ts` (trip.html with every marked text and attribute, popups, cards,
+errors by status, today card, countdown, countries, offline copy, roles, legs, weather, news, calendar, map hints; and a block that
+pins the English wording), the whole suite (4335 tests), the ratchet, Playwright `trip-es` (es-ES, es-AR, 320 px, English kept for
+en-US) on Chromium and a Pixel 7, with `trip-view`, `trip-deeplink`, `trip-weather`, `csp`, `offline-banner`, `session-401`,
+`account-delete`, `dashboard-es`, `profile-es`, `search-scope`, `trip-city-feed`, `trip-dest-tabs`, `mobile-layout` and `mobile-touch`
+(a build with `VITE_SPANISH_UI=true`; the English specs pass against it); axe in es-ES, light and dark, overview and city, with no
+violations.
+**Not verified:** a real Keycloak token with a `locale` claim, Safari and Firefox with the Spanish chunk and the top-level `await`,
+screen-reader pronunciation, `auth.spec` and the real-stack specs (they need a real Keycloak), the public (signed-out) trip link in a
+browser, and the Spanish wording (the owner reads `src/i18n/catalog/es.ts`).
 
 ## Switch-on (owner decision 2026-10-29)
 
