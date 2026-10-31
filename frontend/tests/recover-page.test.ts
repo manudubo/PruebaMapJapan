@@ -19,7 +19,7 @@ describe('recover.html', () => {
   it('has the shared shell: lang, viewport, title, skip link, navbar, one main landmark', () => {
     expect(html).toMatch(/<html lang="en">/);
     expect(html).toMatch(/name="viewport"/);
-    expect(html).toMatch(/<title>[^<]+<\/title>/);
+    expect(html).toMatch(/<title[^>]*>[^<]+<\/title>/);
     expect(html).toMatch(/<a href="#main-content" class="skip-link"( data-i18n="common.skipToMain")?>/);
     expect(html).toContain('<travel-nav></travel-nav>');
     expect(html.match(/<main\b/g)).toHaveLength(1);

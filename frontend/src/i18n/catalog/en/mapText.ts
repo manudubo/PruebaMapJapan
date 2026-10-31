@@ -28,6 +28,8 @@ export const en = {
   'map.gesture.touch': 'Use two fingers to move the map',
   'map.zoomIn': 'Zoom in',
   'map.zoomOut': 'Zoom out',
+  'map.showingOne': 'Showing {day}',
+  'landing.overview.return': '(return)',
   'weather.condition.0': 'Clear',
   'weather.condition.1': 'Mostly clear',
   'weather.condition.2': 'Partly cloudy',

@@ -1,3 +1,4 @@
+import { demoCityDates } from './demoLabels';
 import { t } from '@/i18n';
 import 'leaflet/dist/leaflet.css';
 import * as L from 'leaflet';
@@ -62,8 +63,8 @@ export function getOverviewStops(): OverviewStop[] {
       key,
       number: idx + 1,
       name: city.name,
-      label: visits > 1 ? `${city.name} (return)` : city.name,
-      dates: city.dates.replace(/\s+\d{4}$/, ''),
+      label: visits > 1 ? `${city.name} ${t('landing.overview.return')}` : city.name,
+      dates: demoCityDates(city).replace(/\s+\d{4}$/, ''),
       coords: STOP_COORDS[key] ?? city.center,
       color: PALETTE[idx % PALETTE.length]!,
       link: `${key}.html`,

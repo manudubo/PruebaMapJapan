@@ -13,6 +13,8 @@
  * - unavailable     -> small dismissible notice with Retry; the page stays usable
  */
 
+import '@/i18n/areas/site';
+import { t } from '@/i18n';
 import { login, isHomeIntent } from '@/auth/keycloak';
 import { watchAuth, showAuthNotice, hideAuthNotice, showSignUpNotice } from '@/auth/authStatusUI';
 import { registrationEnabled, takeSignUpOutcome, wireSignUpButton } from '@/auth/registration';
@@ -30,7 +32,7 @@ function showDashboardShortcut(
     e.stopImmediatePropagation();
     window.location.assign(dashboardUrl);
   };
-  loginBtn.textContent = 'Go to dashboard';
+  loginBtn.textContent = t('landing.goDashboard');
   loginBtn.setAttribute('data-signed-in', '');
   loginBtn.addEventListener('click', shortcut, true);
   // The session can end while the landing stays open (refresh refused, signed out in another

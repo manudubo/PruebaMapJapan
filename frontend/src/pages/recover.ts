@@ -9,7 +9,7 @@ import { installGlobalErrorHandler } from '@/modules/toast';
 import { mountRecover, takeEmailPrefill } from '@/pages/recoverView';
 
 function init(): void {
-  initI18n({ htmlLang: false }); // shared chrome only: the rest of this page is not translated yet
+  initI18n();
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();

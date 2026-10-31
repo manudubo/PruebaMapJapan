@@ -25,6 +25,8 @@ export const es: CatalogOf<typeof en> = {
   'map.gesture.touch': 'Usá dos dedos para mover el mapa',
   'map.zoomIn': 'Acercar',
   'map.zoomOut': 'Alejar',
+  'map.showingOne': 'Mostrando {day}',
+  'landing.overview.return': '(regreso)',
   'weather.condition.0': 'Despejado',
   'weather.condition.1': 'Mayormente despejado',
   'weather.condition.2': 'Parcialmente nublado',

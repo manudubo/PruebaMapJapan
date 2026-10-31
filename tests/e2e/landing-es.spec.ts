@@ -1,0 +1,125 @@
+import { test, expect, type Browser, type Page } from '@playwright/test';
+import { readFileSync } from 'fs';
+import { mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
+import { stubMapThirdParty } from './fixtures/mockThirdParty';
+
+/**
+ * The landing page and the demo city pages in Spanish (I18N-01 step 4, the rest): hero, demo, countdown, city cards, the city
+ * shell, the map's legend and popups, the widgets frames, 320 px, and axe-core in es-ES (light and dark) on the landing
+ * page and a city. Needs a build with VITE_SPANISH_UI=true (Spanish is off in public builds). The itinerary (city,
+ * activity and hotel names, notes) is data and stays as written. Hermetic (mocked Keycloak, tiles and feeds).
+ *
+ *   VITE_SPANISH_UI=true npm run build --workspace=frontend && npm run preview --workspace=frontend
+ *   cd tests && SKIP_REAL_AUTH=1 npx playwright test landing-es --project=chromium
+ */
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+const ENGLISH_ANCHORS = [
+  'Your next trip', 'perfectly planned', 'Sign up', 'Sign in', 'View demo', 'Until the trip', 'Cities', 'Activities',
+  'Local Information', 'Weather & Forecast', 'Go to hotel', 'Activity legend', 'Filter by day', 'Skip to main content', 'Privacy',
+];
+
+function loadAxe(): string | null {
+  const candidates = [process.env['AXE_CORE_PATH'] ?? ''];
+  try { candidates.push(require.resolve('axe-core/axe.min.js')); } catch { /* not installed */ }
+  for (const file of candidates.filter(Boolean)) {
+    try { return readFileSync(file, 'utf8'); } catch { /* next */ }
+  }
+  return null;
+}
+const AXE = loadAxe();
+
+async function spanishPage(browser: Browser, viewport?: { width: number; height: number }) {
+  const context = await browser.newContext({ locale: 'es-ES', storageState: { cookies: [], origins: [] }, ...(viewport ? { viewport } : {}) });
+  const page = await context.newPage();
+  await mockKeycloakLoggedOut(page);
+  await stubMapThirdParty(page);
+  return { page, close: () => context.close() };
+}
+
+const bodyText = (page: Page) => page.locator('#main-content, .skip-link, .site-footer').allInnerTexts().then((t) => t.join('\n'));
+
+test.describe('landing page in Spanish', () => {
+  test('lang, hero, demo, countdown and city cards', async ({ browser }) => {
+    const { page, close } = await spanishPage(browser);
+    try {
+      await page.goto('');
+      await expect(page.locator('#landing-hero')).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+      await expect(page.locator('.landing-title')).toHaveText(/Tu próximo viaje,\s*perfectamente planificado\./);
+      await expect(page.locator('.landing-tagline')).toContainText('Planificá tu próximo viaje');
+      await expect(page.locator('#landing-login-btn')).toHaveText('Iniciar sesión');
+      await expect(page.locator('.landing-btn--link')).toHaveText('Ver la demo');
+      await expect(page.locator('.demo-section-title')).toHaveText('Demo — Japan 2026');
+      await expect(page.locator('#demo-countdown-title')).toHaveText('Hasta el viaje');
+      await expect(page.locator('.countdown-label')).toHaveText(['días', 'horas', 'min']);
+      await expect(page.locator('#cd-sr')).toHaveText(/^\d+ días?, \d+ horas? y \d+ minutos? para el viaje$/);
+      await expect(page.locator('#overview-cities-title')).toHaveText('Ciudades');
+      await expect(page.locator('#overview-cities small').first()).toHaveText('22 feb – 1 mar');
+      await expect(page.locator('#overview-cities .city-card strong').first()).toHaveText('Tokyo'); // data
+      const text = await bodyText(page);
+      for (const anchor of ENGLISH_ANCHORS) expect(text, anchor).not.toContain(anchor);
+    } finally { await close(); }
+  });
+
+  test('320 px: no horizontal scroll', async ({ browser }) => {
+    const { page, close } = await spanishPage(browser, { width: 320, height: 700 });
+    try {
+      await page.goto('');
+      await expect(page.locator('#landing-hero')).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    } finally { await close(); }
+  });
+});
+
+test.describe('demo city page in Spanish', () => {
+  test('shell, day filter, legend, popup and widgets', async ({ browser }) => {
+    const { page, close } = await spanishPage(browser);
+    try {
+      await page.goto('kyoto.html');
+      await expect(page.locator('#map.leaflet-container')).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+      await expect(page.locator('.header p')).toHaveText('8–13 mar 2026 · 6 días');
+      await expect(page.locator('h1')).toHaveText('Kyoto'); // data
+      await expect(page.locator('.legend h2')).toHaveText('Actividades');
+      await expect(page.locator('#map')).toHaveAttribute('aria-label', 'Mapa de Kyoto');
+      await expect(page.locator('#hotel-btn')).toHaveAttribute('aria-label', 'Centrar el mapa en el hotel');
+      await expect(page.locator('#day-selector')).toHaveAttribute('aria-label', 'Filtrar por día');
+      await expect(page.locator('#day-selector .day-btn').first()).toHaveText(/^(dom|lun|mar|mié|jue|vie|sáb) \d+$/);
+      await expect(page.locator('#legend-grid .day-group-label').first()).toHaveText(/^(dom|lun|mar|mié|jue|vie|sáb) \d+$/);
+      await expect(page.locator('.widgets-title')).toHaveText('Información local: Kyoto');
+      await expect(page.locator('#weather-title')).toHaveText('Clima y pronóstico');
+      await page.locator('#legend-grid .legend-item').first().scrollIntoViewIfNeeded();
+      const text = await bodyText(page);
+      for (const anchor of ENGLISH_ANCHORS) expect(text, anchor).not.toContain(anchor);
+    } finally { await close(); }
+  });
+});
+
+test.describe('axe in es-ES', () => {
+  test.fixme(!AXE, 'axe-core is not installed: `npm i --no-save axe-core`, or set AXE_CORE_PATH');
+  for (const [name, path, ready] of [
+    ['landing', '', '#landing-hero'],
+    ['city', 'kyoto.html', '#map.leaflet-container'],
+  ] as const) {
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`${name} ${scheme}: 0 violations`, async ({ browser }) => {
+        const { page, close } = await spanishPage(browser, { width: 375, height: 740 });
+        try {
+          await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+          await page.goto(path);
+          await expect(page.locator(ready)).toBeVisible();
+          await page.evaluate(AXE!);
+          const violations = await page.evaluate(async () => {
+            const axe = (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; help: string; nodes: Array<{ target: string[] }> }> }> } }).axe;
+            const res = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } });
+            return res.violations.map((v) => ({ id: v.id, help: v.help, nodes: v.nodes.map((n) => n.target.join(' ')) }));
+          });
+          expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+        } finally { await close(); }
+      });
+    }
+  }
+});

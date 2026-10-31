@@ -4,6 +4,7 @@ import { getCache, setCache, clearCache, createElement, cleanTitle, formatDate, 
 import { formatIsoDate } from './dates';
 import { fetchBounded } from './boundedFetch';
 import { getWeatherCondition, getWeatherIcon } from './weatherIcons';
+import { dateLocale, t } from '@/i18n';
 
 const MAX_ITEMS = 4;
 
@@ -33,21 +34,21 @@ export function initWidgets(cityKey: string): void {
 
 function createWidgetsSection(cityName: string): HTMLElement {
   const section = createElement('section', 'widgets-section');
-  section.setAttribute('aria-label', `Local information for ${cityName}`);
+  section.setAttribute('aria-label', t('widgets.label', { city: cityName }));
   section.innerHTML = `
-    <h3 class="widgets-title">Local Information: ${cityName}</h3>
+    <h3 class="widgets-title">${t('widgets.title', { city: cityName })}</h3>
     <div class="widgets-grid" role="region" aria-live="polite">
       <article class="widget-card" id="widget-weather" aria-labelledby="weather-title">
-        <div class="widget-header"><h4 id="weather-title">Weather & Forecast</h4></div>
-        <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">Loading weather...</span></div></div>
+        <div class="widget-header"><h4 id="weather-title">${t('widgets.weather')}</h4></div>
+        <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">${t('widgets.loadingWeather')}</span></div></div>
       </article>
       <article class="widget-card" id="widget-news" aria-labelledby="news-title">
-        <div class="widget-header"><h4 id="news-title">News</h4></div>
-        <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">Loading news...</span></div></div>
+        <div class="widget-header"><h4 id="news-title">${t('widgets.news')}</h4></div>
+        <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">${t('widgets.loadingNews')}</span></div></div>
       </article>
       <article class="widget-card" id="widget-events" aria-labelledby="events-title">
-        <div class="widget-header"><h4 id="events-title">Events</h4></div>
-        <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">Loading events...</span></div></div>
+        <div class="widget-header"><h4 id="events-title">${t('widgets.events')}</h4></div>
+        <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">${t('widgets.loadingEvents')}</span></div></div>
       </article>
     </div>`;
   return section;
@@ -87,7 +88,7 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
     setCache(cacheKey, data);
     renderWeather(container, data);
   } catch {
-    renderError(container, 'Weather unavailable');
+    renderError(container, t('widgets.weatherUnavailable'));
   }
 }
 
@@ -119,7 +120,7 @@ function renderWeather(container: HTMLElement, data: WeatherData): void {
   
   const forecastDays = daily.time.slice(1, 5).map((time, i) => {
     const idx = i + 1;
-    const date = formatIsoDate(time, { weekday: 'short' });
+    const date = formatIsoDate(time, { weekday: 'short' }, dateLocale());
     const min = Math.round(daily.temperature_2m_min[idx]);
     const max = Math.round(daily.temperature_2m_max[idx]);
     const icon = getWeatherIcon(daily.weather_code[idx]);
@@ -129,10 +130,10 @@ function renderWeather(container: HTMLElement, data: WeatherData): void {
   container.setAttribute('aria-busy', 'false');
   container.innerHTML = `
     <div class="weather-current">
-      <div class="weather-temp" aria-label="Current temperature">${currentTemp}°</div>
+      <div class="weather-temp" aria-label="${t('widgets.current')}">${currentTemp}°</div>
       <div class="weather-condition"><div class="weather-icon-large" aria-hidden="true">${getWeatherIcon(current.weather_code)}</div><span>${condition}</span></div>
     </div>
-    <div class="weather-forecast" role="list" aria-label="4-day forecast">${forecastDays}</div>`;
+    <div class="weather-forecast" role="list" aria-label="${t('widgets.forecast')}">${forecastDays}</div>`;
 }
 
 async function loadDynamicData(city: string, type: 'news' | 'events'): Promise<void> {
@@ -157,7 +158,7 @@ async function loadDynamicData(city: string, type: 'news' | 'events'): Promise<v
       renderEmptyState(container, type);
     }
   } catch {
-    renderError(container, 'Reload to view content');
+    renderError(container, t('widgets.reload'));
   }
 }
 
@@ -235,8 +236,8 @@ export function renderList(container: HTMLElement, items: NewsItem[], type: 'new
       calA.setAttribute('target', '_blank');
       calA.setAttribute('rel', 'noopener');
       calA.className = 'calendar-btn';
-      calA.setAttribute('title', 'Add to calendar');
-      calA.setAttribute('aria-label', `Add ${cleanTitle(item.title)} to calendar`);
+      calA.setAttribute('title', t('widgets.addToCalendar'));
+      calA.setAttribute('aria-label', t('widgets.addNamed', { title: cleanTitle(item.title) }));
       // SVG is a hardcoded literal — not RSS data — safe to use innerHTML here
       calA.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>`;
       li.appendChild(calA);
@@ -251,7 +252,7 @@ export function renderList(container: HTMLElement, items: NewsItem[], type: 'new
 
 function renderEmptyState(container: HTMLElement, type: 'news' | 'events'): void {
   container.setAttribute('aria-busy', 'false');
-  container.innerHTML = `<p class="widget-empty" role="status">No recent ${type === 'news' ? 'news' : 'events'} found.</p>`;
+  container.innerHTML = `<p class="widget-empty" role="status">${type === 'news' ? t('widgets.emptyNews') : t('widgets.emptyEvents')}</p>`;
 }
 
 function renderError(container: HTMLElement, message: string): void {

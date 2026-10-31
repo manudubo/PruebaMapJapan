@@ -2,6 +2,8 @@ import { ITINERARY } from '@/data/itinerary';
 import type { ApiTrip } from '@/types';
 import { seedUserSearchIndex, upsertUserTrip } from './userSearchIndex';
 import { formatDateLabel } from './tripEntries';
+import { t } from '@/i18n';
+import { demoCityDates, demoDayLabel } from './demoLabels';
 
 export { buildTripEntries, tripUrl } from './tripEntries';
 export { seedUserSearchIndex };
@@ -47,7 +49,7 @@ export function buildDemoEntries(): SearchResult[] {
     out.push({
       type: 'city',
       title: cityData.name,
-      subtitle: cityData.dates,
+      subtitle: demoCityDates(cityData),
       city: cityData.name,
       cityKey,
       url: `${cityKey}.html`,
@@ -56,7 +58,7 @@ export function buildDemoEntries(): SearchResult[] {
     out.push({
       type: 'hotel',
       title: cityData.hotel.name,
-      subtitle: `Hotel in ${cityData.name}`,
+      subtitle: t('search.hotelIn', { city: cityData.name }),
       city: cityData.name,
       cityKey,
       coords: cityData.hotel.coords,
@@ -66,7 +68,7 @@ export function buildDemoEntries(): SearchResult[] {
     Object.entries(cityData.days).forEach(([dateKey, day]) => {
       out.push({
         type: 'day',
-        title: `${day.label} - ${cityData.name}`,
+        title: `${demoDayLabel(dateKey, day.label)} - ${cityData.name}`,
         subtitle: formatDateLabel(dateKey),
         city: cityData.name,
         cityKey,
@@ -80,7 +82,7 @@ export function buildDemoEntries(): SearchResult[] {
         out.push({
           type: 'activity',
           title: activity.name,
-          subtitle: activity.notes || `${day.label} · ${cityData.name}`,
+          subtitle: activity.notes || `${demoDayLabel(dateKey, day.label)} · ${cityData.name}`,
           city: cityData.name,
           cityKey,
           date: dateKey,

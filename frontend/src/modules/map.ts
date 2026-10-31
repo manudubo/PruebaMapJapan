@@ -9,6 +9,8 @@ import { createDirectionsUrl, announceToScreenReader } from './utils';
 import DOMPurify from 'dompurify';
 import { setText, setStyle } from '@/modules/dom';
 import { selectDayAndFocusActivity } from './activityFocus';
+import { t } from '@/i18n';
+import { demoDayLabel } from './demoLabels';
 
 export { selectDayAndFocusActivity, legendItemFor, type FocusOptions, type FocusResult } from './activityFocus';
 
@@ -45,22 +47,22 @@ function createHotelIcon(): L.DivIcon {
   });
 }
 
-export function createPopupContent(activity: Activity, day: Day, mapsUrl: string | null): string {
-  const optionalBadge = activity.optional ? `<span class="optional-badge">Option ${activity.optional}</span>` : '';
-  let content = `<div class="day-label">${day.label}${optionalBadge}</div><h4>${activity.name}</h4>`;
+export function createPopupContent(activity: Activity, day: Day, mapsUrl: string | null, dayLabel: string = day.label): string {
+  const optionalBadge = activity.optional ? `<span class="optional-badge">${t('demo.option', { label: activity.optional })}</span>` : '';
+  let content = `<div class="day-label">${dayLabel}${optionalBadge}</div><h4>${activity.name}</h4>`;
   if (activity.notes) content += `<p>${activity.notes}</p>`;
   if (!activity.isGeneric && mapsUrl && activity.coords) {
     const directionsUrl = createDirectionsUrl(activity.coords);
-    content += `<div class="popup-links"><a href="${mapsUrl}" target="_blank" rel="noopener" class="popup-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg><span>View on Maps</span></a><a href="${directionsUrl}" target="_blank" rel="noopener" class="popup-link directions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg><span>Directions</span></a></div>`;
+    content += `<div class="popup-links"><a href="${mapsUrl}" target="_blank" rel="noopener" class="popup-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg><span>${t('demo.viewOnMaps')}</span></a><a href="${directionsUrl}" target="_blank" rel="noopener" class="popup-link directions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg><span>${t('demo.directions')}</span></a></div>`;
   }
   return DOMPurify.sanitize(content);
 }
 
 export function createHotelPopup(hotel: Hotel, mapsUrl: string | null): string {
-  let content = `<h4>${hotel.name}</h4><p>Accommodation</p>`;
+  let content = `<h4>${hotel.name}</h4><p>${t('demo.accommodation')}</p>`;
   if (mapsUrl && hotel.coords) {
     const directionsUrl = createDirectionsUrl(hotel.coords);
-    content += `<div class="popup-links"><a href="${mapsUrl}" target="_blank" rel="noopener" class="popup-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg><span>View on Maps</span></a><a href="${directionsUrl}" target="_blank" rel="noopener" class="popup-link directions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg><span>Directions</span></a></div>`;
+    content += `<div class="popup-links"><a href="${mapsUrl}" target="_blank" rel="noopener" class="popup-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg><span>${t('demo.viewOnMaps')}</span></a><a href="${directionsUrl}" target="_blank" rel="noopener" class="popup-link directions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg><span>${t('demo.directions')}</span></a></div>`;
   }
   return DOMPurify.sanitize(content);
 }
@@ -80,16 +82,16 @@ export function initCityMap(city: string): L.Map | null {
 
   if (daySelector) {
     daySelector.setAttribute('role', 'tablist');
-    daySelector.setAttribute('aria-label', 'Filter by day');
+    daySelector.setAttribute('aria-label', t('city.filterDay'));
     
     Object.entries(data.days).forEach(([dateKey, day]) => {
       const btn = document.createElement('button');
       btn.className = 'day-btn' + (day.hasOptions ? ' has-options' : '');
-      btn.textContent = day.label;
+      btn.textContent = demoDayLabel(dateKey, day.label);
       btn.dataset.day = dateKey;
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', 'false');
-      if (day.hasOptions) btn.title = 'This day has alternative options';
+      if (day.hasOptions) btn.title = t('demo.altOptions');
       daySelector.appendChild(btn);
 
       markersByDay[dateKey] = [];
@@ -100,7 +102,7 @@ export function initCityMap(city: string): L.Map | null {
         const markerColor = isOptional ? '#af52de' : day.color;
         const marker = new DeclutteredMarker(activity.coords, { icon: createMarkerIcon(markerLabel, markerColor, isOptional), alt: activity.name });
         const mapsUrl = getMapsUrl(activity.name);
-        marker.bindPopup(createPopupContent(activity, day, mapsUrl));
+        marker.bindPopup(createPopupContent(activity, day, mapsUrl, demoDayLabel(dateKey, day.label)));
         markersByDay[dateKey].push(marker);
         allMarkers.push(marker);
       });
@@ -124,7 +126,7 @@ export function initCityMap(city: string): L.Map | null {
   const hotelBtn = document.getElementById('hotel-btn');
   const hotelCoords = data.hotel?.coords;
   if (hotelBtn && hotelCoords) {
-    hotelBtn.setAttribute('aria-label', 'Center map on hotel');
+    hotelBtn.setAttribute('aria-label', t('city.centerHotel'));
     hotelBtn.addEventListener('click', () => map.setView(hotelCoords, 15));
   }
 
@@ -146,7 +148,7 @@ export function initCityMap(city: string): L.Map | null {
     }, 300);
   }
 
-  announceToScreenReader(`Map of ${data.name} loaded with ${allMarkers.length} locations`);
+  announceToScreenReader(t('demo.loaded', { city: data.name, n: allMarkers.length }));
   return map;
 }
 
@@ -169,7 +171,7 @@ function setupDayFilter(
       map.setView(data.center, data.zoom);
       onMarkersChanged();
       document.querySelectorAll('.day-group').forEach(g => { (g as HTMLElement).style.display = 'block'; });
-      announceToScreenReader('Showing all days');
+      announceToScreenReader(t('demo.showingAll'));
       return;
     }
     
@@ -190,7 +192,7 @@ function setupDayFilter(
       (g as HTMLElement).style.display = (g as HTMLElement).dataset.day === selectedDay ? 'block' : 'none';
     });
     const dayData = data.days[selectedDay];
-    announceToScreenReader(`Showing ${dayData.label}: ${markersByDay[selectedDay].length} locations`);
+    announceToScreenReader(t('demo.showingDay', { day: demoDayLabel(selectedDay, dayData.label), n: markersByDay[selectedDay].length }));
   });
 }
 
@@ -199,7 +201,7 @@ function generateLegendByDay(data: CityData): void {
   if (!legendGrid) return;
   legendGrid.innerHTML = '';
   legendGrid.setAttribute('role', 'region');
-  legendGrid.setAttribute('aria-label', 'Activity list by day');
+  legendGrid.setAttribute('aria-label', t('demo.legendList'));
 
   Object.entries(data.days).forEach(([dateKey, day]) => {
     const dayGroup = document.createElement('div');
@@ -214,12 +216,12 @@ function generateLegendByDay(data: CityData): void {
     header.appendChild(colorDot);
     const labelSpan = document.createElement('span');
     labelSpan.className = 'day-group-label';
-    setText(labelSpan, day.label);
+    setText(labelSpan, demoDayLabel(dateKey, day.label));
     header.appendChild(labelSpan);
     if (day.hasOptions) {
       const badge = document.createElement('span');
       badge.className = 'day-group-badge';
-      badge.textContent = 'Options';
+      badge.textContent = t('demo.options');
       header.appendChild(badge);
     }
     dayGroup.appendChild(header);
@@ -269,7 +271,7 @@ function createLegendItem(activity: Activity, idx: number, day: Day): HTMLElemen
     mapsLink.target = '_blank';
     mapsLink.rel = 'noopener';
     mapsLink.className = 'legend-action-btn';
-    mapsLink.title = 'View on Google Maps';
+    mapsLink.title = t('demo.viewOnGoogleMaps');
     mapsLink.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>';
     actionsDiv.appendChild(mapsLink);
     const dirLink = document.createElement('a');
@@ -277,7 +279,7 @@ function createLegendItem(activity: Activity, idx: number, day: Day): HTMLElemen
     dirLink.target = '_blank';
     dirLink.rel = 'noopener';
     dirLink.className = 'legend-action-btn directions';
-    dirLink.title = 'Directions';
+    dirLink.title = t('demo.directions');
     dirLink.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>';
     actionsDiv.appendChild(dirLink);
     item.appendChild(actionsDiv);
@@ -310,7 +312,7 @@ function updateHotelInfo(hotel: Hotel): void {
     mapsLink.target = '_blank';
     mapsLink.rel = 'noopener';
     mapsLink.className = 'legend-action-btn';
-    mapsLink.title = 'View on Google Maps';
+    mapsLink.title = t('demo.viewOnGoogleMaps');
     mapsLink.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>';
     actionsDiv.appendChild(mapsLink);
     const dirLink = document.createElement('a');
@@ -318,7 +320,7 @@ function updateHotelInfo(hotel: Hotel): void {
     dirLink.target = '_blank';
     dirLink.rel = 'noopener';
     dirLink.className = 'legend-action-btn directions';
-    dirLink.title = 'Directions';
+    dirLink.title = t('demo.directions');
     dirLink.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>';
     actionsDiv.appendChild(dirLink);
     hotelInfo.appendChild(actionsDiv);

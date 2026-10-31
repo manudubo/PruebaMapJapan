@@ -98,4 +98,6 @@ export const en = {
   'editor.scope.onlyIn': 'Only searching in {countries}',
   'editor.scope.theCity': 'the city',
   'editor.scope.thisCity': 'this city',
+  'recover.title': 'Recover your account',
+  'recover.metaDescription': 'Recover access to your Travel Planner account with a code sent by email.',
 } as const satisfies Record<string, CatalogValue>;
