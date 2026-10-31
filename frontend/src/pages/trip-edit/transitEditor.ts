@@ -16,11 +16,12 @@
  * reaches a queue label, an announcement or a log line.
  */
 
+import { t as tr } from '@/i18n';
 import type * as Client from '@/api/client';
 import { SkipOp } from './saveQueue';
 import { isTempId, newKey, newTempId, nextOrderIndex, type EDest, type ETransit } from './model';
 import {
-  arriveDateOf, composeLegTime, departDateOf, isNextDayArrival, timeOfDay, validateTransitFields,
+  arriveDateOf, composeLegTime, departDateOf, isNextDayArrival, timeOfDay, transitModeLabel, validateTransitFields,
   type TransitDraft, type TransitErrors,
 } from '@/modules/transits';
 import type { EditorStore } from './store';
@@ -196,7 +197,7 @@ export class TransitEditor {
     this.legs.push(leg);
     this.emit();
     this.store.queue.enqueue({
-      label: `Add transport from ${from.city_name} to ${to.city_name}`,
+      label: tr('editor.op.addTransit', { from: from.city_name, to: to.city_name }),
       run: async () => {
         const body = this.stopIds(leg);
         if (!body) throw new SkipOp('stop gone');
@@ -255,7 +256,7 @@ export class TransitEditor {
     const leg = this.find(key);
     if (!leg) return;
     this.store.queue.enqueue({
-      label: `Save transport from ${this.nameOf(leg.from_key)} to ${this.nameOf(leg.to_key)}`,
+      label: tr('editor.op.saveTransit', { from: this.nameOf(leg.from_key), to: this.nameOf(leg.to_key) }),
       run: async () => {
         const live = this.find(key);
         if (!live) throw new SkipOp('deleted');
@@ -277,12 +278,12 @@ export class TransitEditor {
     this.awaiting.delete(key);
     this.legs.splice(i, 1);
     this.emit();
-    this.store.deferDelete(`${leg.mode === 'other' ? 'transport' : leg.mode}`, () => {
+    this.store.deferDelete((leg.mode === 'other' ? transitModeLabel('') : transitModeLabel(leg.mode)).toLowerCase(), () => {
       this.legs.splice(Math.min(i, this.legs.length), 0, leg);
       this.emit();
     }, () => {
       this.store.queue.enqueue({
-        label: 'Remove transport',
+        label: tr('editor.op.removeTransit'),
         run: async () => {
           // Never created (removed before its create ran): nothing to delete.
           if (isTempId(leg.id)) throw new SkipOp('never saved');
@@ -300,7 +301,7 @@ export class TransitEditor {
   // ---- request bodies ------------------------------------------------------------------
 
   private nameOf(destKey: string): string {
-    return this.store.dest(destKey)?.city_name ?? 'stop';
+    return this.store.dest(destKey)?.city_name ?? tr('editor.stopFallback');
   }
 
   /** Server ids of both stops, or null when one is gone or not created yet. */

@@ -5,6 +5,7 @@
  * like. Read-only; clicking a card/item only moves the selection.
  */
 
+import { t as tr } from '@/i18n';
 import { h, icon, append } from './h';
 import { reconcile, byKey } from './reconcile';
 import type { RouteStop } from '../model';
@@ -46,10 +47,10 @@ export function renderRouteCards(host: HTMLElement, state: RouteCardsState, hand
   ensureShell(host, 'route', () => {
     host.append(
       h('section', { class: 'quick-links te-cities', attrs: { 'aria-labelledby': 'te-cities-title' } },
-        h('h3', { id: 'te-cities-title', text: 'Cities' }),
+        h('h3', { id: 'te-cities-title', text: tr('editor.pv.cities') }),
         h('p', { class: 'te-summary', id: 'te-route-summary' }),
         h('div', { class: 'cities-grid', id: 'te-cities-grid' }),
-        h('p', { class: 'te-preview-empty', id: 'te-cities-empty', text: 'Your cities will appear here, numbered in visiting order, just like the Japan 2026 demo.' }),
+        h('p', { class: 'te-preview-empty', id: 'te-cities-empty', text: tr('editor.pv.citiesEmpty') }),
       ),
     );
     host.querySelector('#te-cities-grid')!.addEventListener('click', (e) => {
@@ -75,9 +76,9 @@ export function renderRouteCards(host: HTMLElement, state: RouteCardsState, hand
     marker.textContent = String(stop.number);
     marker.style.setProperty('background', stop.color);
     card.querySelector('strong')!.textContent = stop.label;
-    card.querySelector('small')!.textContent = stop.dates || 'No dates yet';
+    card.querySelector('small')!.textContent = stop.dates || tr('editor.pv.noDates');
     card.classList.toggle('is-selected', stop.key === state.selectedKey);
-    card.setAttribute('aria-label', `${stop.number}. ${stop.label}${stop.dates ? `, ${stop.dates}` : ''}. Open`);
+    card.setAttribute('aria-label', stop.dates ? tr('editor.pv.cityLabelDates', { n: stop.number, label: stop.label, dates: stop.dates }) : tr('editor.pv.cityLabel', { n: stop.number, label: stop.label }));
   }
 }
 
@@ -103,13 +104,13 @@ function updateLegendItem(el: HTMLElement, item: PreviewItem, color: string, onF
   time.textContent = item.time ?? '';
   time.hidden = !item.time;
   const small = el.querySelector<HTMLElement>('small')!;
-  const note = item.notes ? (item.notes.length > 50 ? `${item.notes.slice(0, 50)}...` : item.notes) : item.generic ? 'General area' : item.coords ? '' : 'No map location yet';
+  const note = item.notes ? (item.notes.length > 50 ? `${item.notes.slice(0, 50)}...` : item.notes) : item.generic ? tr('editor.act.tagGeneral') : item.coords ? '' : tr('editor.pv.noLocationYet');
   small.textContent = note;
   small.hidden = !note;
   const actions = el.querySelector<HTMLElement>('.legend-actions')!;
   actions.replaceChildren(
-    ...(item.mapsUrl ? [h('a', { href: item.mapsUrl, target: '_blank', rel: 'noopener', class: 'legend-action-btn', title: 'View on Google Maps', attrs: { 'aria-label': `View ${item.name} on Google Maps` } }, icon('maps', 16))] : []),
-    ...(item.directionsUrl ? [h('a', { href: item.directionsUrl, target: '_blank', rel: 'noopener', class: 'legend-action-btn directions', title: 'Directions', attrs: { 'aria-label': `Directions to ${item.name}` } }, icon('nav', 16))] : []),
+    ...(item.mapsUrl ? [h('a', { href: item.mapsUrl, target: '_blank', rel: 'noopener', class: 'legend-action-btn', title: tr('editor.pv.viewOnMaps'), attrs: { 'aria-label': tr('editor.pv.viewNameOnMaps', { name: item.name }) } }, icon('maps', 16))] : []),
+    ...(item.directionsUrl ? [h('a', { href: item.directionsUrl, target: '_blank', rel: 'noopener', class: 'legend-action-btn directions', title: tr('editor.pv.directions'), attrs: { 'aria-label': tr('editor.pv.directionsTo', { name: item.name }) } }, icon('nav', 16))] : []),
   );
   el.onclick = (e) => {
     if ((e.target as HTMLElement).closest('a')) return;
@@ -120,11 +121,11 @@ function updateLegendItem(el: HTMLElement, item: PreviewItem, color: string, onF
 export function renderCityCards(host: HTMLElement, state: CityCardsState, handlers: CardsHandlers): void {
   ensureShell(host, 'city', () => {
     host.append(
-      h('div', { class: 'day-selector te-day-selector', id: 'te-preview-days', attrs: { role: 'group', 'aria-label': 'Filter the preview by day' } }),
-      h('section', { class: 'legend te-legend', attrs: { 'aria-label': 'Activity legend' } },
+      h('div', { class: 'day-selector te-day-selector', id: 'te-preview-days', attrs: { role: 'group', 'aria-label': tr('editor.pv.filterDays') } }),
+      h('section', { class: 'legend te-legend', attrs: { 'aria-label': tr('editor.pv.legend') } },
         h('h2', { id: 'te-legend-title' }),
         h('div', { class: 'legend-grid', id: 'te-legend-grid' }),
-        h('p', { class: 'te-preview-empty', id: 'te-legend-empty', text: 'Places you add show up here as the day-by-day list, like the city pages in the demo.' }),
+        h('p', { class: 'te-preview-empty', id: 'te-legend-empty', text: tr('editor.pv.legendEmpty') }),
         h('div', { class: 'hotel-info', id: 'te-hotel-info', hidden: true }),
       ),
     );
@@ -139,7 +140,7 @@ export function renderCityCards(host: HTMLElement, state: CityCardsState, handle
   const days = host.querySelector<HTMLElement>('#te-preview-days')!;
   type Opt = { key: string; label: string; active: boolean; hasOptions: boolean };
   const opts: Opt[] = [
-    { key: '*', label: 'All days', active: state.showAll, hasOptions: false },
+    { key: '*', label: tr('editor.pv.allDays'), active: state.showAll, hasOptions: false },
     ...state.city.chips.map((c) => ({
       key: c.date,
       label: c.label,
@@ -159,7 +160,7 @@ export function renderCityCards(host: HTMLElement, state: CityCardsState, handle
     btn.setAttribute('aria-pressed', String(o.active));
   }
 
-  host.querySelector<HTMLElement>('#te-legend-title')!.textContent = `${state.city.name} · Activities`;
+  host.querySelector<HTMLElement>('#te-legend-title')!.textContent = tr('editor.pv.legendTitle', { city: state.city.name });
   const grid = host.querySelector<HTMLElement>('#te-legend-grid')!;
   grid.hidden = state.groups.length === 0;
   host.querySelector<HTMLElement>('#te-legend-empty')!.hidden = state.groups.length > 0;
@@ -167,7 +168,7 @@ export function renderCityCards(host: HTMLElement, state: CityCardsState, handle
   reconcile(grid, state.groups, (g) => g.key, (g) => {
     const list = h('ul', { class: 'day-activities', attrs: { role: 'list' } });
     return h('div', { class: 'day-group', attrs: { 'data-day': g.date } },
-      h('div', { class: 'day-group-header' }, h('div', { class: 'day-group-color' }), h('span', { class: 'day-group-label' }), h('span', { class: 'day-group-badge', text: 'Options', hidden: true })),
+      h('div', { class: 'day-group-header' }, h('div', { class: 'day-group-color' }), h('span', { class: 'day-group-label' }), h('span', { class: 'day-group-badge', text: tr('editor.pv.options'), hidden: true })),
       list);
   });
   for (const g of state.groups) {
@@ -195,8 +196,8 @@ export function renderCityCards(host: HTMLElement, state: CityCardsState, handle
       h('span', { text: hot.name }),
       hot.mapsUrl || hot.directionsUrl
         ? h('div', { class: 'legend-actions' },
-            hot.mapsUrl ? h('a', { href: hot.mapsUrl, target: '_blank', rel: 'noopener', class: 'legend-action-btn', title: 'View on Google Maps', attrs: { 'aria-label': `View ${hot.name} on Google Maps` } }, icon('maps', 16)) : null,
-            hot.directionsUrl ? h('a', { href: hot.directionsUrl, target: '_blank', rel: 'noopener', class: 'legend-action-btn directions', title: 'Directions', attrs: { 'aria-label': `Directions to ${hot.name}` } }, icon('nav', 16)) : null)
+            hot.mapsUrl ? h('a', { href: hot.mapsUrl, target: '_blank', rel: 'noopener', class: 'legend-action-btn', title: tr('editor.pv.viewOnMaps'), attrs: { 'aria-label': tr('editor.pv.viewNameOnMaps', { name: hot.name }) } }, icon('maps', 16)) : null,
+            hot.directionsUrl ? h('a', { href: hot.directionsUrl, target: '_blank', rel: 'noopener', class: 'legend-action-btn directions', title: tr('editor.pv.directions'), attrs: { 'aria-label': tr('editor.pv.directionsTo', { name: hot.name }) } }, icon('nav', 16)) : null)
         : null,
     ]);
   }

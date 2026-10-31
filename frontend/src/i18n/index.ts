@@ -20,7 +20,7 @@ import { intlLocale, locale, syncHtmlLang, type Locale } from './locale';
 
 export { LOCALES, DEFAULT_LOCALE, locale, setLocale, applyLocaleClaim, intlLocale, resolveLocale, parseLocale } from './locale';
 export type { Locale } from './locale';
-export { formatNumber, formatDay, formatDateTime, formatList, formatRelativeDays } from './format';
+export { dateLocale, formatNumber, formatDay, formatDateTime, formatList, formatRelativeDays } from './format';
 
 /** Keys of plain messages. */
 export type MessageKey = { [K in keyof English]: English[K] extends string ? K : never }[keyof English];

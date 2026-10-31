@@ -17,6 +17,7 @@
  * Pure apart from the storage handed in, so it is unit-tested (tests/trip-edit-draft.test.ts).
  */
 
+import { t } from '@/i18n';
 import type { ETrip, EDest, EDay, EActivity } from './model';
 import type { EditorStore } from './store';
 import { DRAFT_KEY_PREFIX } from '@/auth/clientState';
@@ -172,7 +173,7 @@ export function planRestore(draft: TripDraft, store: EditorStore): RestoreStep[]
   const tripFields = changed(dt, trip, TRIP_KEYS);
   if (dt.countries.join(',') !== (trip.countries ?? []).join(',')) tripFields['countries'] = [...dt.countries];
   if (Object.keys(tripFields).length > 0) {
-    steps.push({ label: 'Trip details', apply: () => store.patchTrip(tripFields as Parameters<EditorStore['patchTrip']>[0], true) });
+    steps.push({ label: t('editor.draft.step.trip'), apply: () => store.patchTrip(tripFields as Parameters<EditorStore['patchTrip']>[0], true) });
   }
 
   for (const dd of dt.destinations) {
@@ -202,7 +203,7 @@ export function planRestore(draft: TripDraft, store: EditorStore): RestoreStep[]
     const hotel = dd.hotel;
     if (hotel && (!live.hotel || !same(hotel.name, live.hotel.name) || !same(hotel.url, live.hotel.url)
         || !same(hotel.lat, live.hotel.lat) || !same(hotel.lng, live.hotel.lng))) {
-      steps.push({ label: `Hotel in ${dd.city_name}`, apply: () => store.setHotel(liveKey, { name: hotel.name, lat: hotel.lat as number | null, lng: hotel.lng as number | null, url: hotel.url }) });
+      steps.push({ label: t('editor.draft.step.hotel', { city: dd.city_name }), apply: () => store.setHotel(liveKey, { name: hotel.name, lat: hotel.lat as number | null, lng: hotel.lng as number | null, url: hotel.url }) });
     }
     for (const day of dd.days) planDay(steps, store, liveKey, live, day);
   }
@@ -215,7 +216,7 @@ function planDay(steps: RestoreStep[], store: EditorStore, destKey: string, live
     : liveDest.days.find((d) => d.id === day.id);
   if (!liveDay) {
     if (!isTemp(day.id)) return; // deleted on the server meanwhile
-    steps.push({ label: `Day ${day.date}`, apply: () => {
+    steps.push({ label: t('editor.draft.step.day', { date: day.date }), apply: () => {
       const created = store.ensureDay(destKey, day.date);
       if (created && (day.label !== null || day.color_hex !== null)) store.patchDay(created._key, { label: day.label, color_hex: day.color_hex });
       for (const a of day.activities) store.addActivity(destKey, day.date, activityData(a));
@@ -225,7 +226,7 @@ function planDay(steps: RestoreStep[], store: EditorStore, destKey: string, live
   const dayKey = liveDay._key;
   const dayFields = changed(day, liveDay, DAY_KEYS);
   if (Object.keys(dayFields).length > 0) {
-    steps.push({ label: `Day ${day.date}`, apply: () => store.patchDay(dayKey, dayFields as Parameters<EditorStore['patchDay']>[1]) });
+    steps.push({ label: t('editor.draft.step.day', { date: day.date }), apply: () => store.patchDay(dayKey, dayFields as Parameters<EditorStore['patchDay']>[1]) });
   }
   for (const a of day.activities) {
     const liveAct: EActivity | undefined = isTemp(a.id)

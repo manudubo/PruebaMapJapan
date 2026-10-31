@@ -3,6 +3,7 @@
  * Pure: the DOM side only renders what these return.
  */
 
+import { t } from '@/i18n';
 import type { QueueSnapshot } from './saveQueue';
 
 export type StatusState = 'idle' | 'saved' | 'saving' | 'error' | 'offline';
@@ -13,11 +14,11 @@ export interface StatusView {
 }
 
 export function describeStatus(s: QueueSnapshot, dirty = false): StatusView {
-  if (s.status === 'error') return { state: 'error', text: "Couldn't save" };
-  if (s.status === 'offline') return { state: 'offline', text: 'Offline · will save when you’re back' };
-  if (s.status === 'saving' || dirty) return { state: 'saving', text: 'Saving…' };
-  if (s.lastSavedAt !== null) return { state: 'saved', text: 'Saved' };
-  return { state: 'idle', text: 'Changes save automatically' };
+  if (s.status === 'error') return { state: 'error', text: t('editor.status.error') };
+  if (s.status === 'offline') return { state: 'offline', text: t('editor.status.offline') };
+  if (s.status === 'saving' || dirty) return { state: 'saving', text: t('editor.status.saving') };
+  if (s.lastSavedAt !== null) return { state: 'saved', text: t('editor.status.saved') };
+  return { state: 'idle', text: t('editor.status.idle') };
 }
 
 export interface BannerView {
@@ -37,8 +38,8 @@ export function describeBanner(s: QueueSnapshot): BannerView | null {
     const verify = s.error.kind === 'verify';
     return {
       kind: 'error',
-      title: verify ? 'Verify your email to keep saving' : 'Your latest changes are not saved yet',
-      detail: s.error.willRetry ? `${s.error.message} Trying again…` : s.error.message,
+      title: verify ? t('editor.banner.verify') : t('editor.banner.notSaved'),
+      detail: s.error.willRetry ? t('editor.banner.retrying', { message: s.error.message }) : s.error.message,
       retry: !auth,
       reload: false,
     };
@@ -46,19 +47,18 @@ export function describeBanner(s: QueueSnapshot): BannerView | null {
   if (s.status === 'offline') {
     return {
       kind: 'offline',
-      title: 'You’re offline',
-      detail: 'Your changes are kept on this page and will be saved as soon as you reconnect. Don’t close the tab yet.',
+      title: t('editor.banner.offlineTitle'),
+      detail: t('editor.banner.offlineDetail'),
       retry: false,
       reload: false,
     };
   }
   if (s.issues.length > 0) {
     const first = s.issues[0]!;
-    const more = s.issues.length > 1 ? ` (and ${s.issues.length - 1} more)` : '';
     return {
       kind: 'issues',
-      title: 'Some changes could not be saved',
-      detail: `${first.label}: ${first.message}${more}`,
+      title: t('editor.banner.issuesTitle'),
+      detail: s.issues.length > 1 ? t('editor.banner.issueMore', { first: `${first.label}: ${first.message}`, n: s.issues.length - 1 }) : `${first.label}: ${first.message}`,
       retry: false,
       reload: true,
     };

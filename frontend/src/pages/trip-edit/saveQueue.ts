@@ -15,6 +15,7 @@
  * dropped, recorded in `issues`, and the queue moves on.
  */
 
+import { t } from '@/i18n';
 import { saveErrorMessage } from './formHelpers';
 
 export type SaveStatus = 'idle' | 'saving' | 'error' | 'offline';
@@ -62,19 +63,19 @@ export interface QueueOptions {
 export function classifyError(err: unknown): { kind: ErrorKind; message: string } {
   const e = err as { status?: unknown; code?: unknown } | null;
   const status = e && typeof e === 'object' && typeof e.status === 'number' ? e.status : null;
-  if (status === null) return { kind: 'transient', message: "Can't reach the server." };
-  if (status === 401) return { kind: 'auth', message: 'Your session expired. Sign in again to keep saving.' };
+  if (status === null) return { kind: 'transient', message: t('editor.queue.network') };
+  if (status === 401) return { kind: 'auth', message: t('editor.queue.session') };
   if (status === 403) {
-    if (e?.code === 'email_not_verified') return { kind: 'verify', message: 'Verify your email address to save changes.' };
-    return { kind: 'permanent', message: "You don't have permission to change this trip." };
+    if (e?.code === 'email_not_verified') return { kind: 'verify', message: t('editor.queue.verify') };
+    return { kind: 'permanent', message: t('editor.queue.forbidden') };
   }
-  if (status === 404) return { kind: 'permanent', message: 'This was deleted elsewhere. Reload to see the latest.' };
-  if (status === 409) return { kind: 'permanent', message: 'This trip changed elsewhere. Reload to see the latest.' };
+  if (status === 404) return { kind: 'permanent', message: t('editor.queue.gone') };
+  if (status === 409) return { kind: 'permanent', message: t('editor.queue.conflict') };
   if (status === 408 || status === 425 || status === 429 || status >= 500) {
-    return { kind: 'transient', message: status === 429 ? 'Too many requests. Waiting a moment.' : "The server couldn't save that." };
+    return { kind: 'transient', message: status === 429 ? t('editor.queue.rate') : t('editor.queue.server') };
   }
   if (status === 422) return { kind: 'permanent', message: saveErrorMessage(err) };
-  return { kind: 'permanent', message: 'The server refused this change.' };
+  return { kind: 'permanent', message: t('editor.queue.refused') };
 }
 
 type Listener = (s: QueueSnapshot) => void;

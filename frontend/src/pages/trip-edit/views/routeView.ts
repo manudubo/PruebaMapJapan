@@ -3,6 +3,7 @@
  * numbered list (the same numbers and colours as the map), reorder, open one.
  */
 
+import { plural, t as tr, tNodes } from '@/i18n';
 import { cleanText, dayColor, isUndatedDestination, isValid, placeNameFromMapsUrl, routeStops, shortRange, suggestDestinationDates, validateNewDestinationDates, type EDest } from '../model';
 import { daysBetween } from '@/modules/dates';
 import { describeCountries, tripCountryCodes } from '@/modules/countries';
@@ -42,14 +43,14 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
   const pendingCityEl = h('strong', { class: 'te-pending-city' });
   const startInput = h('input', {
     type: 'date', id: 'dest-add-start', class: 'input',
-    attrs: { 'aria-label': 'Arrival date', name: 'dest-start' },
+    attrs: { 'aria-label': tr('editor.route.arrivalDate'), name: 'dest-start' },
   });
   const endInput = h('input', {
     type: 'date', id: 'dest-add-end', class: 'input',
-    attrs: { 'aria-label': 'Departure date', name: 'dest-end' },
+    attrs: { 'aria-label': tr('editor.route.departureDate'), name: 'dest-end' },
   });
-  const confirmBtn = h('button', { type: 'button', class: 'btn btn-primary', disabled: true }, 'Add to route');
-  const cancelAddBtn = h('button', { type: 'button', class: 'btn btn-secondary' }, 'Cancel');
+  const confirmBtn = h('button', { type: 'button', class: 'btn btn-primary', disabled: true }, tr('editor.route.addToRoute'));
+  const cancelAddBtn = h('button', { type: 'button', class: 'btn btn-secondary' }, tr('common.cancel'));
 
   // Inline, next to the fields: what is wrong with these dates, before anything is added.
   const dateError = h('p', { class: 'field-error', id: 'dest-add-error', hidden: true, attrs: { role: 'alert' } });
@@ -57,11 +58,11 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
   endInput.setAttribute('aria-describedby', 'dest-add-error');
 
   const dateSubForm = h('div', { class: 'te-add-dates', hidden: true },
-    h('p', { class: 'te-add-dates-title' }, 'Dates for ', pendingCityEl),
+    h('p', { class: 'te-add-dates-title' }, ...tNodes('editor.route.datesFor', { city: pendingCityEl })),
     h('div', { class: 'te-date-row' },
-      h('label', { class: 'te-date-label', htmlFor: 'dest-add-start', text: 'Arrival' }),
+      h('label', { class: 'te-date-label', htmlFor: 'dest-add-start', text: tr('editor.city.arrival') }),
       startInput,
-      h('label', { class: 'te-date-label', htmlFor: 'dest-add-end', text: 'Departure' }),
+      h('label', { class: 'te-date-label', htmlFor: 'dest-add-end', text: tr('editor.city.departure') }),
       endInput,
     ),
     dateError,
@@ -90,7 +91,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     pendingPlace = p;
     const cityName =
       p.kind === 'place' ? p.place.name :
-      p.kind === 'link' ? placeNameFromMapsUrl(p.url, 'New destination') :
+      p.kind === 'link' ? placeNameFromMapsUrl(p.url, tr('editor.place.newDestination')) :
       p.text;
     pendingCityEl.textContent = cityName;
 
@@ -132,7 +133,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       dest = store.addDestination(p.place, { start_date: sd, end_date: ed });
     } else if (p.kind === 'link') {
       dest = store.addDestination(
-        { name: placeNameFromMapsUrl(p.url, 'New destination'), country: '', lat: p.pt.lat, lng: p.pt.lng },
+        { name: placeNameFromMapsUrl(p.url, tr('editor.place.newDestination')), country: '', lat: p.pt.lat, lng: p.pt.lng },
         { start_date: sd, end_date: ed },
       );
     } else {
@@ -142,7 +143,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       );
     }
     hideDateForm();
-    announce(`Added ${dest.city_name} as stop ${store.trip.destinations.indexOf(dest) + 1}`);
+    announce(tr('editor.route.added', { name: dest.city_name, n: store.trip.destinations.indexOf(dest) + 1 }));
     requestAnimationFrame(() => byKey(list, dest._key)?.scrollIntoView?.({ block: 'nearest' }));
   }
 
@@ -160,16 +161,16 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
 
   // --- Place search box ---
   const box = createPlaceBox({
-    label: 'Add a destination',
-    placeholder: 'Search a city, e.g. Kyoto',
-    hint: 'Each city becomes a numbered stop on the map, listed by date. You can also paste a Google Maps link.',
+    label: tr('editor.route.addDestination'),
+    placeholder: tr('editor.route.searchPlaceholder'),
+    hint: tr('editor.route.searchHint'),
     // Restricted to the trip's countries: the chosen ones, else those of its stops; none known = unrestricted.
     search: ctx.createSearch(() => ({ center: null, cityName: '', countrycodes: tripCountryCodes(store.trip).codes })),
     inputId: 'dest-search',
     onPlace: (place) => { showDateForm({ kind: 'place', place }); },
     onLink: (pt, url) => { showDateForm({ kind: 'link', pt, url }); },
     onFreeText: (text) => { showDateForm({ kind: 'text', text }); },
-    freeTextLabel: (t) => `Add "${t}" without a map location`,
+    freeTextLabel: (t) => tr('editor.route.freeText', { text: t }),
   });
 
   // Says which countries the search above is limited to (nothing when none are known: then it is not limited).
@@ -178,31 +179,32 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     const { codes, source } = tripCountryCodes(store.trip);
     scopeHint.hidden = source === 'none';
     if (source === 'none') return;
+    const countries = describeCountries(codes);
     scopeHint.textContent = source === 'chosen'
-      ? `Searching in ${describeCountries(codes)}. Change the trip's countries in Trip details.`
-      : `Searching in ${describeCountries(codes)}, the ${codes.length === 1 ? 'country' : 'countries'} of your stops. Choose the trip's countries in Trip details to change this.`;
+      ? tr('editor.route.scopeChosen', { countries })
+      : tr(codes.length === 1 ? 'editor.route.scopeDerivedOne' : 'editor.route.scopeDerivedMany', { countries });
   }
 
-  const list = h('ul', { class: 'te-dest-list', id: 'destinations-list', attrs: { 'aria-label': 'Destinations in date order', 'aria-describedby': 'destinations-order-hint' } });
+  const list = h('ul', { class: 'te-dest-list', id: 'destinations-list', attrs: { 'aria-label': tr('editor.route.listLabel'), 'aria-describedby': 'destinations-order-hint' } });
   const orderHint = h('p', { class: 'form-hint te-order-hint', id: 'destinations-order-hint' });
   const controls = new WeakMap<HTMLElement, { grip: HTMLElement; up: HTMLElement; down: HTMLElement; actions: HTMLElement }>();
   // TRANSIT-01: the legs that leave each stop sit under its row.
   const zones = new WeakMap<HTMLElement, TransitZone>();
   const empty = h('div', { class: 'te-empty', id: 'destinations-empty' },
-    h('h3', { text: 'Where does your trip start?' }),
-    h('p', { text: 'Search for the first city above. Every city you add becomes a numbered stop on the map, joined by a dashed route, just like the Japan 2026 demo.' }),
+    h('h3', { text: tr('editor.route.emptyTitle') }),
+    h('p', { text: tr('editor.route.emptyBody') }),
   );
-  const next = h('button', { type: 'button', class: 'btn btn-secondary te-next', id: 'route-next', on: { click: () => ctx.go({ step: 'share' }) } }, 'Review and share');
+  const next = h('button', { type: 'button', class: 'btn btn-secondary te-next', id: 'route-next', on: { click: () => ctx.go({ step: 'share' }) } }, tr('editor.route.reviewShare'));
 
   function build(dest: EDest): HTMLElement {
     const grip = h('button', { type: 'button', class: 'te-grip', attrs: { 'data-role': 'grip' } }, icon('grip', 18));
     const open = h('button', { type: 'button', class: 'te-dest-open', attrs: { 'data-role': 'open' } },
       h('strong', { class: 'te-dest-name' }), h('small', { class: 'te-dest-meta' }));
-    const up = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: 'Move up', attrs: { 'data-role': 'up' } }, icon('up', 16));
-    const down = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: 'Move down', attrs: { 'data-role': 'down' } }, icon('down', 16));
+    const up = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveUp'), attrs: { 'data-role': 'up' } }, icon('up', 16));
+    const down = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveDown'), attrs: { 'data-role': 'down' } }, icon('down', 16));
     // F1: always-visible "Edit days" button
-    const editDays = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn te-edit-days-btn', title: 'Edit days', attrs: { 'data-role': 'edit-days' } }, icon('edit', 16));
-    const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: 'Delete destination', attrs: { 'data-role': 'delete' } }, icon('trash', 16));
+    const editDays = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn te-edit-days-btn', title: tr('editor.route.editDays'), attrs: { 'data-role': 'edit-days' } }, icon('edit', 16));
+    const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: tr('editor.route.deleteDestination'), attrs: { 'data-role': 'delete' } }, icon('trash', 16));
     const actions = h('div', { class: 'te-row-actions' }, up, down, editDays, del);
     const li = h('li', { class: 'te-dest' },
       grip,
@@ -221,7 +223,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     down.addEventListener('click', () => move(dest._key, 1));
     del.addEventListener('click', () => {
       store.removeDestination(dest._key);
-      announce(`Deleted ${dest.city_name}. Undo is available.`);
+      announce(tr('editor.route.deleted', { name: dest.city_name }));
       box.focus();
     });
     return li;
@@ -233,7 +235,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     store.moveDestination(key, i + delta);
     const to = store.trip.destinations.findIndex((d) => d._key === key);
     if (to === i) return;
-    announce(`${store.trip.destinations[to]!.city_name} moved to position ${to + 1} of ${store.trip.destinations.length}`);
+    announce(tr('editor.route.movedPosition', { name: store.trip.destinations[to]!.city_name, n: to + 1, total: store.trip.destinations.length }));
     restoreFocus(key, delta < 0 ? 'up' : 'down');
   }
 
@@ -262,9 +264,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     const firstUndated = dests.findIndex(isUndatedDestination);
     const undated = firstUndated < 0 ? 0 : dests.length - firstUndated;
     orderHint.hidden = dests.length === 0;
-    orderHint.textContent = undated > 0
-      ? 'Stops are listed by date. To move a stop with dates, change its dates. Stops without dates stay last and can be reordered.'
-      : 'Stops are listed by date. To move a stop, change its dates.';
+    orderHint.textContent = undated > 0 ? tr('editor.route.orderHintUndated') : tr('editor.route.orderHint');
     dests.forEach((d, i) => {
       const li = byKey(list, d._key);
       if (!li) return;
@@ -274,11 +274,11 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       num.style.setProperty('background', dayColor(i));
       li.querySelector('.te-dest-name')!.textContent = d.city_name;
       const places = placesIn(d);
-      const parts = [d.country, shortRange(d.start_date, d.end_date) || 'Add dates', `${places} place${places === 1 ? '' : 's'}`];
-      if (!stop.coords) parts.push('not on the map');
+      const parts = [d.country, shortRange(d.start_date, d.end_date) || tr('editor.route.addDates'), plural('editor.count.places', places)];
+      if (!stop.coords) parts.push(tr('editor.route.notOnMap'));
       li.querySelector('.te-dest-meta')!.textContent = parts.filter(Boolean).join(' · ');
       const open = li.querySelector<HTMLElement>('[data-role="open"]')!;
-      open.setAttribute('aria-label', `${i + 1}. ${d.city_name}. Plan this stop`);
+      open.setAttribute('aria-label', tr('editor.route.openLabel', { n: i + 1, name: d.city_name }));
       // A stop with dates sits where its dates put it: no handle, no arrows. Only stops without
       // dates (which stay after the dated ones) can be moved by hand.
       const c = controls.get(li)!;
@@ -289,14 +289,14 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
         if (!c.up.isConnected) c.actions.prepend(c.up, c.down);
         (c.up as HTMLButtonElement).disabled = i === firstUndated;
         (c.down as HTMLButtonElement).disabled = i === dests.length - 1;
-        c.grip.setAttribute('aria-label', `Reorder ${d.city_name}. Use the arrow keys, or drag.`);
-        c.up.setAttribute('aria-label', `Move ${d.city_name} up`);
-        c.down.setAttribute('aria-label', `Move ${d.city_name} down`);
+        c.grip.setAttribute('aria-label', tr('editor.route.reorderLabel', { name: d.city_name }));
+        c.up.setAttribute('aria-label', tr('editor.route.moveUpLabel', { name: d.city_name }));
+        c.down.setAttribute('aria-label', tr('editor.route.moveDownLabel', { name: d.city_name }));
       } else {
         c.grip.remove(); c.up.remove(); c.down.remove();
       }
-      li.querySelector<HTMLElement>('[data-role="delete"]')!.setAttribute('aria-label', `Delete ${d.city_name}`);
-      li.querySelector<HTMLElement>('[data-role="edit-days"]')!.setAttribute('aria-label', `Edit days for ${d.city_name}`);
+      li.querySelector<HTMLElement>('[data-role="delete"]')!.setAttribute('aria-label', tr('editor.route.deleteLabel', { name: d.city_name }));
+      li.querySelector<HTMLElement>('[data-role="edit-days"]')!.setAttribute('aria-label', tr('editor.route.editDaysLabel', { name: d.city_name }));
       zones.get(li)?.update(d, dests[i + 1] ?? null);
     });
   }
@@ -308,13 +308,13 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       if (!dest) return;
       store.moveDestination(dest._key, to);
       const now = store.trip.destinations.findIndex((d) => d._key === dest._key);
-      if (now !== from) announce(`${dest.city_name} moved to position ${now + 1} of ${store.trip.destinations.length}`);
+      if (now !== from) announce(tr('editor.route.movedPosition', { name: dest.city_name, n: now + 1, total: store.trip.destinations.length }));
       restoreFocus(dest._key, 'grip');
     },
   });
 
   const el = h('div', { class: 'te-view te-route' },
-    h('h2', { class: 'te-h2', text: 'Your route' }),
+    h('h2', { class: 'te-h2', text: tr('editor.route.title') }),
     box.el,
     scopeHint,
     dateSubForm,

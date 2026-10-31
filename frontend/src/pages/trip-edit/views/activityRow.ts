@@ -4,6 +4,7 @@
  * flags, the Google Maps link and the pin live under "Details".
  */
 
+import { t as tr } from '@/i18n';
 import { toCoords } from '@/modules/tripAdapter';
 import { cleanText, googleMapsPointUrl, roundCoord, validateActivityFields, isValid, LIMITS, type EActivity } from '../model';
 import { field, checkbox, type Field } from '../ui/fields';
@@ -42,15 +43,15 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
 
   const num = h('button', { type: 'button', class: 'te-num te-num-btn', attrs: { [ROLE]: 'num' } });
   const grip = h('button', { type: 'button', class: 'te-grip', attrs: { [ROLE]: 'grip' } }, icon('grip', 18));
-  const name = h('input', { type: 'text', class: 'te-act-name', maxLength: LIMITS.activityName, autocomplete: 'off', attrs: { [ROLE]: 'name', 'aria-label': 'Place name' } });
-  const time = h('input', { type: 'time', class: 'te-act-time', attrs: { [ROLE]: 'time', 'aria-label': 'Time (optional)' } });
+  const name = h('input', { type: 'text', class: 'te-act-name', maxLength: LIMITS.activityName, autocomplete: 'off', attrs: { [ROLE]: 'name', 'aria-label': tr('editor.act.placeName') } });
+  const time = h('input', { type: 'time', class: 'te-act-time', attrs: { [ROLE]: 'time', 'aria-label': tr('editor.act.timeOptional') } });
   const nameError = h('p', { class: 'field-error', hidden: true, attrs: { role: 'alert', [ROLE]: 'name-error' } });
   const tags = h('span', { class: 'te-tags', attrs: { [ROLE]: 'tags' } });
-  const toggle = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-details-btn', attrs: { [ROLE]: 'toggle', 'aria-expanded': 'false' } }, 'Details');
-  const up = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: 'Move up', attrs: { [ROLE]: 'up' } }, icon('up', 16));
-  const down = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: 'Move down', attrs: { [ROLE]: 'down' } }, icon('down', 16));
+  const toggle = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-details-btn', attrs: { [ROLE]: 'toggle', 'aria-expanded': 'false' } }, tr('editor.act.details'));
+  const up = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveUp'), attrs: { [ROLE]: 'up' } }, icon('up', 16));
+  const down = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveDown'), attrs: { [ROLE]: 'down' } }, icon('down', 16));
   const moveDay = h('select', { class: 'te-move-day', attrs: { [ROLE]: 'move-day' } });
-  const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: 'Delete place', attrs: { [ROLE]: 'delete' } }, icon('trash', 16));
+  const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: tr('editor.act.delete'), attrs: { [ROLE]: 'delete' } }, icon('trash', 16));
   const detailsHost = h('div', { class: 'te-act-details', hidden: true });
 
   const li = h('li', { class: 'te-act' },
@@ -94,7 +95,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     const to = i + delta;
     if (to < 0 || to >= loc.day.activities.length) return;
     store.moveActivity(actKey, to);
-    announce(`${loc.act.name} moved to position ${to + 1} of ${loc.day.activities.length}`);
+    announce(tr('editor.act.movedPosition', { name: loc.act.name, n: to + 1, total: loc.day.activities.length }));
     requestAnimationFrame(() => {
       const row = li.isConnected ? li : null;
       (row?.querySelector<HTMLElement>(`[${ROLE}="${delta < 0 ? 'up' : 'down'}"]:not(:disabled)`) ?? row?.querySelector<HTMLElement>(`[${ROLE}="grip"]`))?.focus();
@@ -108,7 +109,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     const label = moveDay.querySelector<HTMLOptionElement>(`option[value="${date}"]`)?.textContent ?? date;
     const next = (li.nextElementSibling ?? li.previousElementSibling) as HTMLElement | null;
     if (!store.moveActivityToDate(actKey, date)) return;
-    announce(`Moved ${act.name} to ${label}. Undo is available.`);
+    announce(tr('editor.act.movedToDay', { name: act.name, day: label }));
     (next?.querySelector<HTMLElement>(`[${ROLE}="move-day"]`) ?? next?.querySelector<HTMLElement>(`[${ROLE}="name"]`))?.focus();
   });
   up.addEventListener('click', () => move(-1));
@@ -117,7 +118,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     const act = q();
     const next = (li.nextElementSibling ?? li.previousElementSibling) as HTMLElement | null;
     store.removeActivity(actKey);
-    if (act) announce(`Deleted ${act.name}. Undo is available.`);
+    if (act) announce(tr('editor.act.deleted', { name: act.name }));
     (next?.querySelector<HTMLElement>(`[${ROLE}="name"]`))?.focus();
   });
   num.addEventListener('click', () => ctx.focusOnMap(actKey));
@@ -137,23 +138,23 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
 
   // ---- details -----------------------------------------------------------------
   function buildDetails(): Details {
-    const notes = h('textarea', { rows: 3, id: uid('notes'), placeholder: 'Opening hours, what to order, how to get there…', attrs: { [ROLE]: 'notes' } });
-    const notesField = field('Notes', notes);
-    const optional = checkbox(uid('opt'), 'Alternative option', 'Shown as Option A, B… on the map: one of several choices for the day.');
-    const generic = checkbox(uid('gen'), 'General area, not an exact spot', 'For neighbourhoods or free time: no directions link is shown.');
+    const notes = h('textarea', { rows: 3, id: uid('notes'), placeholder: tr('editor.act.notesPlaceholder'), attrs: { [ROLE]: 'notes' } });
+    const notesField = field(tr('editor.act.notes'), notes);
+    const optional = checkbox(uid('opt'), tr('editor.act.option'), tr('editor.act.optionHint'));
+    const generic = checkbox(uid('gen'), tr('editor.act.generic'), tr('editor.act.genericHint'));
     const mapsUrl = h('input', { type: 'url', id: uid('maps'), placeholder: 'https://maps.app.goo.gl/…', attrs: { [ROLE]: 'maps-url' } });
-    const mapsField = field('Google Maps link', mapsUrl, { hint: 'What “View on Maps” opens. Empty: the pin location is used.' });
-    const useLink = h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: 'Use the pin as the link', attrs: { [ROLE]: 'use-link' } });
+    const mapsField = field(tr('editor.act.mapsLink'), mapsUrl, { hint: tr('editor.act.mapsLinkHint') });
+    const useLink = h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: tr('editor.act.usePin'), attrs: { [ROLE]: 'use-link' } });
     const pinLine = h('p', { class: 'te-pin-line', attrs: { [ROLE]: 'pin-line' } });
-    const clearPin = h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: 'Remove pin', attrs: { [ROLE]: 'clear-pin' } });
+    const clearPin = h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: tr('editor.act.removePin'), attrs: { [ROLE]: 'clear-pin' } });
     const change = createPlaceBox({
-      label: 'Change location',
-      placeholder: 'Search to move this pin',
+      label: tr('editor.act.changeLocation'),
+      placeholder: tr('editor.act.changePlaceholder'),
       search: ctx.createSearch(),
-      onPlace: (p) => { store.patchActivity(actKey, { lat: p.lat, lng: p.lng }, true); announce('Location updated'); },
+      onPlace: (p) => { store.patchActivity(actKey, { lat: p.lat, lng: p.lng }, true); announce(tr('editor.act.locationUpdated')); },
       onLink: (pt, url) => {
         store.patchActivity(actKey, { lat: pt.lat, lng: pt.lng, ...(mapsUrl.value.trim() ? {} : { maps_url: url }) }, true);
-        announce('Location updated from the link');
+        announce(tr('editor.act.locationFromLink'));
       },
     });
 
@@ -173,7 +174,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
       mapsUrl.value = url;
       mapsField.setError(null);
       store.patchActivity(actKey, { maps_url: url }, true);
-      announce('Google Maps link filled in');
+      announce(tr('editor.act.linkFilled'));
     });
     clearPin.addEventListener('click', () => store.patchActivity(actKey, { lat: null, lng: null }, true));
 
@@ -196,7 +197,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     d.generic.checked = act.is_generic;
     if (active !== d.mapsUrl) d.mapsUrl.value = act.maps_url ?? '';
     const c = toCoords(act.lat, act.lng);
-    d.pinLine.textContent = c ? `Pin at ${roundCoord(c[0])}, ${roundCoord(c[1])}` : 'No pin yet: search above or click the map.';
+    d.pinLine.textContent = c ? tr('editor.act.pinAt', { lat: roundCoord(c[0]), lng: roundCoord(c[1]) }) : tr('editor.act.noPin');
     d.useLink.hidden = !c;
     d.clearPin.hidden = !c;
   }
@@ -218,8 +219,8 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
   const located = !!toCoords(act.lat, act.lng);
   num.disabled = !located;
   num.classList.toggle('is-unlocated', !located && !act.is_generic);
-  num.title = located ? 'Show on the map' : 'No map location';
-  num.setAttribute('aria-label', located ? `${label}. Show ${act.name} on the map` : `${label}. ${act.name} has no map location`);
+  num.title = located ? tr('editor.act.showOnMap') : tr('editor.act.noMapLocation');
+  num.setAttribute('aria-label', located ? tr('editor.act.numLabel', { label, name: act.name }) : tr('editor.act.numLabelNone', { label, name: act.name }));
 
   const name = get<HTMLInputElement>('name');
   if (active !== name) name.value = act.name;
@@ -228,30 +229,30 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
 
   get<HTMLButtonElement>('up').disabled = index === 0;
   get<HTMLButtonElement>('down').disabled = index === count - 1;
-  get<HTMLElement>('up').setAttribute('aria-label', `Move ${act.name} up`);
-  get<HTMLElement>('down').setAttribute('aria-label', `Move ${act.name} down`);
+  get<HTMLElement>('up').setAttribute('aria-label', tr('editor.act.moveUpLabel', { name: act.name }));
+  get<HTMLElement>('down').setAttribute('aria-label', tr('editor.act.moveDownLabel', { name: act.name }));
   const moveDay = get<HTMLSelectElement>('move-day');
-  moveDay.setAttribute('aria-label', `Move ${act.name} to another day`);
+  moveDay.setAttribute('aria-label', tr('editor.act.moveDayLabel', { name: act.name }));
   moveDay.hidden = moveTargets.length === 0;
   const sig = moveTargets.map((t) => `${t.date}|${t.label}`).join('\n');
   if (moveDay.dataset['sig'] !== sig) {
     moveDay.dataset['sig'] = sig;
     moveDay.replaceChildren(
-      h('option', { value: '', text: 'Move to day…' }),
+      h('option', { value: '', text: tr('editor.act.moveToDay') }),
       ...moveTargets.map((t) => h('option', { value: t.date, text: t.label })),
     );
     moveDay.value = '';
   }
-  get<HTMLElement>('delete').setAttribute('aria-label', `Delete ${act.name}`);
-  get<HTMLElement>('grip').setAttribute('aria-label', `Reorder ${act.name}. Use the arrow keys, or drag.`);
-  get<HTMLElement>('toggle').setAttribute('aria-label', `Details for ${act.name}`);
+  get<HTMLElement>('delete').setAttribute('aria-label', tr('editor.act.deleteLabel', { name: act.name }));
+  get<HTMLElement>('grip').setAttribute('aria-label', tr('editor.act.gripLabel', { name: act.name }));
+  get<HTMLElement>('toggle').setAttribute('aria-label', tr('editor.act.detailsLabel', { name: act.name }));
 
   const tags = get<HTMLElement>('tags');
   tags.replaceChildren();
-  if (act.is_optional) tags.append(h('span', { class: 'te-tag te-tag--option', text: `Option ${label}` }));
-  if (act.is_generic) tags.append(h('span', { class: 'te-tag', text: 'General area' }));
-  else if (!located) tags.append(h('span', { class: 'te-tag te-tag--warn', text: 'No map location' }));
-  if (act.notes) tags.append(h('span', { class: 'te-tag', text: 'Note' }));
+  if (act.is_optional) tags.append(h('span', { class: 'te-tag te-tag--option', text: tr('editor.act.tagOption', { label }) }));
+  if (act.is_generic) tags.append(h('span', { class: 'te-tag', text: tr('editor.act.tagGeneral') }));
+  else if (!located) tags.append(h('span', { class: 'te-tag te-tag--warn', text: tr('editor.act.noMapLocation') }));
+  if (act.notes) tags.append(h('span', { class: 'te-tag', text: tr('editor.act.tagNote') }));
 
   (li as HTMLElement & { __sync?: (a: EActivity) => void }).__sync?.(act);
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { PlaceSearch, SEARCH_ERROR_MESSAGE, type SearchState } from '@/pages/trip-edit/placeSearch';
+import { PlaceSearch, searchErrorMessage, type SearchState } from '@/pages/trip-edit/placeSearch';
 
 const hit = (name: string, lat = '35.0', lon = '135.0') => ({ lat, lon, display_name: `${name}, Japan` });
 
@@ -110,7 +110,7 @@ describe('PlaceSearch', () => {
     const search = vi.fn().mockRejectedValueOnce(new Error('Geocoder error 502')).mockResolvedValue([hit('Kobe')]);
     const { s } = make(search as never);
     await s.submit('Kobe');
-    expect(s.current).toEqual({ status: 'error', query: 'Kobe', message: SEARCH_ERROR_MESSAGE });
+    expect(s.current).toEqual({ status: 'error', query: 'Kobe', message: searchErrorMessage() });
     await s.submit('Kobe');
     expect(s.current.status).toBe('results');
   });

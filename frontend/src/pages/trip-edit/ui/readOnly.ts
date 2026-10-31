@@ -6,6 +6,7 @@
  * at one visible sentence that says why (`aria-describedby`), so the state is never colour alone.
  */
 
+import { t } from '@/i18n';
 import { h } from './h';
 
 export const READONLY_NOTE_ID = 'te-readonly-note';
@@ -25,9 +26,10 @@ const KEEP = [
 const CONTROLS = 'input, select, textarea, button';
 
 export function readOnlyNote(text: string): HTMLElement {
+  const lead = t('editor.readonly.lead');
   return h('div', { class: 'te-readonly-note', id: READONLY_NOTE_ID, attrs: { role: 'note' } },
-    h('strong', { text: 'View only. ' }),
-    h('span', { text: text.replace(/^View only\.\s*/, '') }));
+    h('strong', { text: `${lead} ` }),
+    h('span', { text: text.startsWith(lead) ? text.slice(lead.length).trimStart() : text }));
 }
 
 /** Disable every editing control under `root` and tie it to the note. Safe to call again on new content. */

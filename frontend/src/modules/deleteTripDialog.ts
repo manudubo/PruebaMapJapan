@@ -12,6 +12,7 @@
  * - Built with textContent only (the trip name is user text).
  */
 
+import { plural, t, tNodes } from '@/i18n';
 import { ApiError, deleteTrip } from '@/api/client';
 
 export const DELETE_TRIP_DIALOG_ID = 'delete-trip-dialog';
@@ -41,26 +42,24 @@ export interface DeleteTripHandle {
   close(): void;
 }
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
-
 /** "It has 2 destinations, 3 days with plans and 5 places." (what the deletion removes). */
 export function describeLoss(loss: TripLoss): string {
-  if (loss.cities === 0 && loss.places === 0) return 'It has no destinations or places yet.';
-  return `It has ${plural(loss.cities, 'destination', 'destinations')}, ${plural(loss.days, 'day', 'days')} with plans and ${plural(loss.places, 'place', 'places')}.`;
+  if (loss.cities === 0 && loss.places === 0) return t('editor.del.lossNone');
+  return t('editor.del.loss', { destinations: plural('editor.count.destinations', loss.cities), days: plural('common.days', loss.days), places: plural('editor.count.places', loss.places) });
 }
 
 /** What to tell the user when DELETE failed. Never empty, never the raw server text. */
 export function deleteTripErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 401) return 'Your session has ended. Sign in again, then try deleting the trip.';
+    if (err.status === 401) return t('editor.del.err401');
     if (err.status === 403 || err.status === 404) {
-      return 'This trip no longer exists or is not yours to delete. It may already have been deleted.';
+      return t('editor.del.err403');
     }
-    if (err.status === 409) return 'The trip was being changed at the same moment. Try again.';
-    if (err.status === 429) return 'Too many requests. Wait a moment and try again.';
-    return 'Could not delete the trip. Try again in a moment.';
+    if (err.status === 409) return t('editor.del.err409');
+    if (err.status === 429) return t('editor.del.err429');
+    return t('editor.del.errOther');
   }
-  return 'Could not reach the server. Check your connection and try again.';
+  return t('common.network');
 }
 
 let openHandle: DeleteTripHandle | null = null;
@@ -71,7 +70,7 @@ export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: Del
   if (openHandle) return openHandle;
   const remove = deps.remove ?? deleteTrip;
   const opener = options.opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  const name = options.name.trim() || 'Untitled trip';
+  const name = options.name.trim() || t('editor.del.untitled');
   let busy = false;
   let closed = false;
 
@@ -87,7 +86,7 @@ export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: Del
 
   const title = document.createElement('h2');
   title.id = `${DELETE_TRIP_DIALOG_ID}-title`;
-  title.textContent = 'Delete this trip?';
+  title.textContent = t('editor.del.title');
   modal.setAttribute('aria-labelledby', title.id);
 
   const body = document.createElement('div');
@@ -96,9 +95,9 @@ export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: Del
   const strong = document.createElement('strong');
   strong.className = 'delete-trip-name';
   strong.textContent = `“${name}”`;
-  lead.append('You are about to delete ', strong, '. ', describeLoss(options.loss));
+  lead.append(...tNodes('editor.del.about', { name: strong, loss: describeLoss(options.loss) }));
   const warn = document.createElement('p');
-  warn.textContent = 'The trip, its destinations, days and places will be deleted for good. This cannot be undone.';
+  warn.textContent = t('editor.del.warn');
   body.append(lead, warn);
   modal.setAttribute('aria-describedby', body.id);
 
@@ -112,13 +111,13 @@ export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: Del
   cancel.type = 'button';
   cancel.id = 'delete-trip-cancel';
   cancel.className = 'btn btn-secondary';
-  cancel.textContent = 'Cancel';
+  cancel.textContent = t('common.cancel');
 
   const confirm = document.createElement('button');
   confirm.type = 'button';
   confirm.id = 'delete-trip-confirm';
   confirm.className = 'btn btn-danger btn-danger--filled';
-  confirm.textContent = 'Delete trip';
+  confirm.textContent = t('editor.del.confirm');
 
   const actions = document.createElement('div');
   actions.className = 'delete-trip-actions';
@@ -131,7 +130,7 @@ export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: Del
     busy = on;
     confirm.disabled = on;
     cancel.disabled = on;
-    confirm.textContent = on ? 'Deleting…' : 'Delete trip';
+    confirm.textContent = on ? t('editor.del.deleting') : t('editor.del.confirm');
     if (on) confirm.setAttribute('aria-busy', 'true');
     else confirm.removeAttribute('aria-busy');
   }

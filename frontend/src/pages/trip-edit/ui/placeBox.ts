@@ -6,6 +6,7 @@
  * place *means* (new city, new activity, new location of an existing one).
  */
 
+import { plural, t as tr } from '@/i18n';
 import { PlaceSearch, type SearchState } from '../placeSearch';
 import type { Place } from '../model';
 import { h, icon, uid, clear } from './h';
@@ -72,8 +73,8 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
       enterkeyhint: 'search',
     },
   });
-  const clearBtn = h('button', { type: 'button', class: 'place-clear', hidden: true, title: 'Clear', attrs: { 'aria-label': 'Clear search' } }, icon('close', 16));
-  const list = h('ul', { id: listId, class: 'place-results', hidden: true, attrs: { role: 'listbox', 'aria-label': `${opts.label} suggestions` } });
+  const clearBtn = h('button', { type: 'button', class: 'place-clear', hidden: true, title: tr('editor.pb.clear'), attrs: { 'aria-label': tr('editor.pb.clearSearch') } }, icon('close', 16));
+  const list = h('ul', { id: listId, class: 'place-results', hidden: true, attrs: { role: 'listbox', 'aria-label': tr('editor.pb.suggestions', { label: opts.label }) } });
   const status = h('p', { id: statusId, class: 'place-status', attrs: { role: 'status' } });
   // How the search scope limited the answer ("Only places within 400 km of Madrid are shown"); empty = hidden.
   const notice = h('p', { class: 'place-notice', hidden: true });
@@ -146,31 +147,31 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
           () => { opts.onPlace(place); finish(); },
         );
       }
-      message = `${s.places.length} result${s.places.length === 1 ? '' : 's'}`;
+      message = plural('editor.pb.results', s.places.length);
     } else if (s.status === 'link' && opts.onLink) {
       const { lat, lng, query } = s;
       addOption(
         h('li', { class: 'place-option' }, icon('pin', 16), h('span', { class: 'place-option-text' },
-          h('strong', { text: 'Use the location from this link' }), h('small', { text: `${lat.toFixed(4)}, ${lng.toFixed(4)}` }))),
+          h('strong', { text: tr('editor.pb.useLink') }), h('small', { text: `${lat.toFixed(4)}, ${lng.toFixed(4)}` }))),
         () => { opts.onLink!({ lat, lng }, query); finish(); },
       );
-      message = 'Location found in the link';
+      message = tr('editor.pb.linkFound');
     } else if (s.status === 'link' || s.status === 'badlink') {
       message = s.status === 'badlink'
-        ? "That link has no coordinates. Open the place in Google Maps and copy the link from the address bar."
-        : 'Pasted links are not supported here. Search by name.';
+        ? tr('editor.pb.badLink')
+        : tr('editor.pb.linkUnsupported');
     } else if (s.status === 'loading') {
-      message = 'Searching…';
+      message = tr('editor.pb.searching');
     } else if (s.status === 'empty') {
-      message = 'No places found. Try another spelling, or paste a Google Maps link.';
+      message = tr('editor.pb.empty');
     } else if (s.status === 'error') {
       message = s.message;
     } else if (s.status === 'short' && text.length > 0) {
-      message = 'Keep typing, or press Enter to search.';
+      message = tr('editor.pb.keepTyping');
     }
 
     if (opts.onFreeText && text.length >= 1 && s.status !== 'idle' && s.status !== 'loading' && s.status !== 'link' && s.status !== 'badlink') {
-      const labelFn = opts.freeTextLabel ?? ((t: string) => `Add “${t}” without a map location`);
+      const labelFn = opts.freeTextLabel ?? ((typed: string) => tr('editor.pb.freeText', { text: typed }));
       addOption(
         h('li', { class: 'place-option place-option--free' }, icon('plus', 16), h('span', { class: 'place-option-text' }, h('strong', { text: labelFn(text) }))),
         () => { opts.onFreeText!(text); finish(); },

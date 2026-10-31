@@ -93,4 +93,9 @@ export const en = {
   'collab.by': ' by {owner}',
   'collab.ownerOnlyDetails': 'Only the owner can change the name, dates and countries of a trip. You can edit its destinations, days, places and hotels.',
   'collab.ownerOnlySharing': 'Only the owner can share this trip publicly, stop sharing it or manage who collaborates.',
+  'editor.scope.distance': 'Only places within {km} km of {city} are shown',
+  'editor.scope.kmFrom': '{name} · {km} km from {city}',
+  'editor.scope.onlyIn': 'Only searching in {countries}',
+  'editor.scope.theCity': 'the city',
+  'editor.scope.thisCity': 'this city',
 } as const satisfies Record<string, CatalogValue>;

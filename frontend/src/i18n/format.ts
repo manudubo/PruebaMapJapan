@@ -4,7 +4,15 @@
  */
 
 import { formatIsoDate } from '@/modules/dates';
-import { intlLocale } from './locale';
+import { intlLocale, locale } from './locale';
+
+/**
+ * The locale for `toLocaleTimeString` and the like where English keeps the browser's own: `undefined` (browser default) in
+ * English, the Spanish tag in Spanish.
+ */
+export function dateLocale(): string | undefined {
+  return locale() === 'es' ? intlLocale() : undefined;
+}
 
 export function formatNumber(n: number, options?: Intl.NumberFormatOptions, tag: string = intlLocale()): string {
   return new Intl.NumberFormat(tag, options).format(n);
