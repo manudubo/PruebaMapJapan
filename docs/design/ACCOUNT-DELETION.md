@@ -169,6 +169,11 @@ can be exported); B only if the owner wants a safety net against regret.
 
 ## 8. Export
 
+> Version 2 (ACC-01-EXPORT-V42) adds per trip `transits` (stops as indexes plus city names), `budget` (base
+> currency, expenses, exchange rates, or `null`), `collaborators` (role, status and dates only: other people's names
+> and e-mail addresses are not the account holder's data) and `calendar_feed` (`enabled`, created and renewed times,
+> never the token, a capability like the share slug). The JSON sketch below is the version 1 shape.
+
 - `GET /api/users/me/export`, JSON, `Content-Type: application/json`, `Content-Disposition: attachment;
   filename="travelmap-export-<date>.json"`. Downloaded by the page (a button on the profile page and as a step before
   deletion), **never e-mailed** (no personal data in mail).

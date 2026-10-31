@@ -1,6 +1,6 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db';
-import { activities, days, destinations, trips } from '../db/schema';
+import { activities, days, destinations, tripBudgets, tripCalendarFeeds, tripCollaborators, tripExpenses, tripFxRates, transits, trips } from '../db/schema';
 import type { User } from '../db/queries/users';
 
 /**
@@ -14,10 +14,16 @@ import type { User } from '../db/queries/users';
  * slug (a capability link: the export says only whether the trip is shared). Everything is selected by the
  * caller's own user id, so another person's rows cannot appear.
  *
+ * Version 2 adds, per trip: the legs between stops (`transits`, with the stops as indexes into `destinations`
+ * and their city names), the owner's budget (base currency, expenses, exchange rates), the collaborators as
+ * role, status and dates only (no names or e-mail addresses: those belong to other people, who are not
+ * the account holder; the app shows them to the owner) and the state of the private calendar link (`calendar_feed`:
+ * whether it is on and when it was made or renewed, never its token, a capability like the share slug).
+ *
  * `version` is bumped on any change to this shape that a reader of old files would notice.
  */
 export const EXPORT_FORMAT = 'travelmap-export';
-export const EXPORT_VERSION = 1;
+export const EXPORT_VERSION = 2;
 /** Above this the export is refused (413): it is a safeguard against an unbounded response, not a limit anyone meets. */
 export const MAX_EXPORT_BYTES = 20 * 1024 * 1024;
 
@@ -51,6 +57,32 @@ export interface ExportedDestination {
   hotel: { name: string; lat: number | null; lng: number | null; check_in_date: string | null; check_out_date: string | null; url: string | null } | null;
   days: ExportedDay[];
 }
+export interface ExportedTransit {
+  mode: string;
+  carrier: string | null;
+  number: string | null;
+  from_stop: number;
+  to_stop: number;
+  from_city: string;
+  to_city: string;
+  from_place: string | null;
+  to_place: string | null;
+  depart_at: string | null;
+  arrive_at: string | null;
+  reference_code: string | null;
+  notes: string | null;
+}
+export interface ExportedBudget {
+  base_currency: string;
+  expenses: { kind: string; category: string; description: string; amount_minor: number; currency: string; paid_on: string | null }[];
+  exchange_rates: { currency: string; rate_e8: number; as_of: string }[];
+}
+export interface ExportedCollaborator {
+  role: string;
+  status: string;
+  invited_at: string;
+  accepted_at: string | null;
+}
 export interface ExportedTrip {
   name: string;
   description: string | null;
@@ -62,6 +94,10 @@ export interface ExportedTrip {
   created_at: string;
   updated_at: string;
   destinations: ExportedDestination[];
+  transits: ExportedTransit[];
+  budget: ExportedBudget | null;
+  collaborators: ExportedCollaborator[];
+  calendar_feed: { enabled: true; created_at: string; renewed_at: string } | null;
 }
 export interface AccountExport {
   format: typeof EXPORT_FORMAT;
@@ -76,6 +112,8 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
     where: eq(trips.user_id, user.id),
     orderBy: [asc(trips.created_at), asc(trips.id)],
     with: {
+      transits: { orderBy: [asc(transits.order_index), asc(transits.id)] },
+      collaborators: { orderBy: [asc(tripCollaborators.created_at), asc(tripCollaborators.id)] },
       destinations: {
         orderBy: [asc(destinations.order_index), asc(destinations.id)],
         with: {
@@ -88,6 +126,18 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
       },
     },
   });
+
+  const tripIds = rows.map((t) => t.id);
+  const [budgetRows, expenseRows, rateRows, feedRows] = tripIds.length
+    ? await Promise.all([
+        db.select().from(tripBudgets).where(inArray(tripBudgets.trip_id, tripIds)),
+        db.select().from(tripExpenses).where(inArray(tripExpenses.trip_id, tripIds)).orderBy(asc(tripExpenses.id)),
+        db.select().from(tripFxRates).where(inArray(tripFxRates.trip_id, tripIds)).orderBy(asc(tripFxRates.currency)),
+        db.select({ trip_id: tripCalendarFeeds.trip_id, created_at: tripCalendarFeeds.created_at, rotated_at: tripCalendarFeeds.rotated_at })
+          .from(tripCalendarFeeds)
+          .where(inArray(tripCalendarFeeds.trip_id, tripIds)),
+      ])
+    : [[], [], [], []];
 
   return {
     format: EXPORT_FORMAT,
@@ -109,6 +159,46 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
       is_public: t.is_public,
       created_at: iso(t.created_at) as string,
       updated_at: iso(t.updated_at) as string,
+      transits: t.transits.map((leg) => {
+        const from = t.destinations.findIndex((d) => d.id === leg.from_destination_id);
+        const to = t.destinations.findIndex((d) => d.id === leg.to_destination_id);
+        return {
+          mode: leg.mode,
+          carrier: leg.carrier,
+          number: leg.number,
+          from_stop: from,
+          to_stop: to,
+          from_city: t.destinations[from]?.city_name ?? '',
+          to_city: t.destinations[to]?.city_name ?? '',
+          from_place: leg.from_place,
+          to_place: leg.to_place,
+          depart_at: leg.depart_at,
+          arrive_at: leg.arrive_at,
+          reference_code: leg.reference_code,
+          notes: leg.notes,
+        };
+      }),
+      budget: (() => {
+        const b = budgetRows.find((r) => r.trip_id === t.id);
+        if (!b) return null;
+        return {
+          base_currency: b.base_currency,
+          expenses: expenseRows
+            .filter((e) => e.trip_id === t.id)
+            .map((e) => ({ kind: e.kind, category: e.category, description: e.description, amount_minor: e.amount_minor, currency: e.currency, paid_on: e.paid_on })),
+          exchange_rates: rateRows.filter((r) => r.trip_id === t.id).map((r) => ({ currency: r.currency, rate_e8: r.rate_e8, as_of: r.as_of })),
+        };
+      })(),
+      collaborators: t.collaborators.map((c) => ({
+        role: c.role,
+        status: c.status,
+        invited_at: iso(c.created_at) as string,
+        accepted_at: iso(c.accepted_at),
+      })),
+      calendar_feed: (() => {
+        const f = feedRows.find((r) => r.trip_id === t.id);
+        return f ? { enabled: true as const, created_at: iso(f.created_at) as string, renewed_at: iso(f.rotated_at) as string } : null;
+      })(),
       destinations: t.destinations.map((d) => ({
         city: d.city_name,
         country: d.country,
