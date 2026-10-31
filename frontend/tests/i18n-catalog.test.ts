@@ -36,6 +36,10 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'weather.condition.other', // "Variable" is the same word
   'calendar.google', // product names
   'calendar.apple',
+  'site.brand', // the product name
+  'landing.demo.label', // only a placeholder
+  'landing.demo.title', // "Demo" is the same word; the trip name is a placeholder
+  'landing.countdown.minutes', // "min" is the same abbreviation
   'editor.tabs.plan', // "Plan" is the same word
   'editor.count.hotels', // "{n} hotel" (singular form)
   'editor.place.hotel',
@@ -281,11 +285,13 @@ describe('key hygiene', () => {
   it('every data-i18n and data-i18n-attr key in the HTML pages exists, and the English fallback matches the catalog', () => {
     const problems: string[] = [];
     for (const { file, text } of SOURCES.filter((s) => s.file.endsWith('.html'))) {
-      for (const m of text.matchAll(/<([a-z0-9]+)\b[^>]*\bdata-i18n="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/gi)) {
-        const key = m[2]!;
+      for (const m of text.matchAll(/<([a-z0-9]+)\b([^>]*\bdata-i18n="([^"]+)"[^>]*)>([\s\S]*?)<\/\1>/gi)) {
+        const key = m[3]!;
         if (!(key in EN)) { problems.push(`${file}: unknown key ${key}`); continue; }
-        const shown = m[3]!.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-        const en = EN[key]!;
+        const shown = m[4]!.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+        // data-i18n-vars carries the values of the {placeholders} (data that is not translated, such as a trip name).
+        const vars = JSON.parse(/data-i18n-vars='([^']*)'/.exec(m[2]!)?.[1] ?? '{}') as Record<string, string>;
+        const en = typeof EN[key] === 'string' ? (EN[key] as string).replace(/\{(\w+)\}/g, (_x, name: string) => vars[name] ?? `{${name}}`) : EN[key]!;
         if (typeof en === 'string' && shown !== en) problems.push(`${file}: ${key} says "${shown}" in HTML but "${en}" in the catalog`);
       }
       for (const m of text.matchAll(/data-i18n-attr="([^"]+)"/g)) {

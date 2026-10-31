@@ -109,11 +109,24 @@ export function tNodes(key: MessageKey, parts: Readonly<Record<string, string | 
   return nodes;
 }
 
+/** The `data-i18n-vars` of an element: a JSON object of strings and numbers, or nothing when absent or malformed. */
+function varsOf(el: HTMLElement): Vars | undefined {
+  const raw = el.dataset['i18nVars'];
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Vars) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Fill the static text of a page from the catalog. English stays in the HTML as the fallback without
  * JavaScript (a test keeps it equal to the catalog):
  *   data-i18n="key"                           the element's text (wrap text next to an icon in a span)
  *   data-i18n-attr="aria-label:key;title:k2"  attributes
+ *   data-i18n-vars='{"city":"Tokyo"}'         values for the {placeholders} of either one (data that is not translated)
  * Keys that are not in the catalog are left alone.
  */
 export function applyI18n(root: ParentNode = document): void {
@@ -122,13 +135,13 @@ export function applyI18n(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.dataset['i18n'] ?? '';
     if (!isMessageKey(key)) return;
-    el.textContent = t(key);
+    el.textContent = t(key, varsOf(el));
     if (own) el.lang = own;
   });
   root.querySelectorAll<HTMLElement>('[data-i18n-attr]').forEach((el) => {
     for (const pair of (el.dataset['i18nAttr'] ?? '').split(';')) {
       const [attr, key] = pair.split(':').map((s) => s.trim());
-      if (attr && key && isMessageKey(key)) el.setAttribute(attr, t(key));
+      if (attr && key && isMessageKey(key)) el.setAttribute(attr, t(key, varsOf(el)));
     }
   });
 }
