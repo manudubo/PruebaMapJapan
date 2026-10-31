@@ -194,7 +194,7 @@ privacy policy is a text the owner should write or approve, not a translation to
 like everywhere else.
 
 **Register.** Owner decision 2026-10-28: the whole product uses the Argentine "vos" ("iniciá", "revisá", "podés", "tenés"), like
-the Keycloak theme and the e-mails. `src/i18n/catalog/es.ts` and the Spanish half of `authMessages.ts` were converted, and
+the Keycloak theme and the e-mails. `src/i18n/catalog/es/*.ts` and the Spanish half of `authMessages.ts` were converted, and
 `tests/i18n-voseo.test.ts` fails when a typical "tú" form ("revisa", "puedes", "tienes"...) appears in either catalog
 (a short documented exceptions list: "se vuelve a aplicar" and "Se espera" are not imperatives). Vocabulary: "correo", "clima", "administrar", "Finalizado", "Crear cuenta".
 
@@ -205,10 +205,30 @@ Without that, the pages were 3.2 KB higher (69181 B gzip for the dashboard again
 worth it before the editor adds about 300 strings. `build/bundle-budget.json` was raised to about 3% above the measured
 values (total JS counts the lazy chunk). The auth catalog (`authMessages.ts`) still carries both languages inline.
 
-**Bundle (2026-10-30).** The English catalog is in every page and grew to 429 keys; the lazy Spanish chunk is 8.55 KB gzip.
-Ceilings in `build/bundle-budget.json` were raised to about 2.5% above the measured values (commit message of the trip page has the
-numbers). Before the editor adds about 300 keys, split the catalogs by area (`catalog/en/trip.ts`, `catalog/es/trip.ts`, ...) and let
-a page register only its own areas, English and Spanish, so a page stops paying for the others.
+**Catalogs by text area (2026-10-30, step 4a).** The English catalog (429 keys) used to travel in every page. It is now split in
+`src/i18n/catalog/en/<area>.ts` with the Spanish twin in `catalog/es/<area>.ts` (typed against its English area, so a missing key is
+still a compile error), and a loader `src/i18n/areas/<area>.ts` that registers the area: English with the page, Spanish only for a
+Spanish page, as its own lazy chunk (a top-level `await`). `t()`, `plural()` and `tNodes()` did not change, so no call site did.
+`src/i18n/index.ts` loads `core` for every page; a page imports the other areas it shows:
+
+| Area | Keys | Loaded by |
+|---|---:|---|
+| `core` | 74 | every page (navigation, search, toasts, offline banner, roles, common words) |
+| `trips` | 50 | dashboard, trip page, editor (trip summaries and errors, form validation, transport kinds) |
+| `dashboard` | 58 | dashboard |
+| `profile` | 63 | profile (and the account deletion dialogs) |
+| `deleted` | 15 | account-deleted |
+| `trip` | 140 | trip page |
+| `mapText` | 29 | demo pages, trip page, editor (maps, weather conditions, countdown) |
+
+`tests/i18n-areas.test.ts` reads each page's import graph (static and dynamic imports) and fails when a page can reach a key whose
+area it does not load (the visitor would see the key), when an area has no page, when a page loads an area it cannot reach, and when
+the English and Spanish files differ. The editor will add its own `editor` area and import it from `trip-edit.ts`.
+
+Gzip of the up-front JS, before (one catalog) and after: dashboard 72394 to 68290, index 61919 to 56409, profile 65115 to 60505,
+recover 59737 to 53458, city pages 60991 to 55468, account-deleted 56093 to 50465, privacy 55983 to 49703, trip 139826 to 138004,
+trip-edit 135646 to 131092. Total JS 256004 to 259933 (each area is a chunk in both languages). Ceilings in
+`build/bundle-budget.json` follow the new measures plus about 2.5%.
 
 **Verified (trip page):** unit tests in `tests/trip-view-es.test.ts` (trip.html with every marked text and attribute, popups, cards,
 errors by status, today card, countdown, countries, offline copy, roles, legs, weather, news, calendar, map hints; and a block that
@@ -219,7 +239,7 @@ en-US) on Chromium and a Pixel 7, with `trip-view`, `trip-deeplink`, `trip-weath
 violations.
 **Not verified:** a real Keycloak token with a `locale` claim, Safari and Firefox with the Spanish chunk and the top-level `await`,
 screen-reader pronunciation, `auth.spec` and the real-stack specs (they need a real Keycloak), the public (signed-out) trip link in a
-browser, and the Spanish wording (the owner reads `src/i18n/catalog/es.ts`).
+browser, and the Spanish wording (the owner reads `src/i18n/catalog/es/*.ts`).
 
 ## Switch-on (owner decision 2026-10-29)
 

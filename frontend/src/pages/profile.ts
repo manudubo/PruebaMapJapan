@@ -1,3 +1,4 @@
+import '@/i18n/areas/profile';
 import { initI18n, t } from '@/i18n';
 import '@/styles/main.css';
 import '@/components/Navbar';

@@ -1,10 +1,31 @@
 import { beforeEach } from 'vitest';
 import { registerCatalog } from '@/i18n';
-import { es } from '@/i18n/catalog/es';
+import { es as es_core } from '@/i18n/catalog/es/core';
+import { es as es_trips } from '@/i18n/catalog/es/trips';
+import { es as es_dashboard } from '@/i18n/catalog/es/dashboard';
+import { es as es_profile } from '@/i18n/catalog/es/profile';
+import { es as es_deleted } from '@/i18n/catalog/es/deleted';
+import { es as es_trip } from '@/i18n/catalog/es/trip';
+import { es as es_map } from '@/i18n/catalog/es/mapText';
+import '@/i18n/areas/core';
+import '@/i18n/areas/trips';
+import '@/i18n/areas/dashboard';
+import '@/i18n/areas/profile';
+import '@/i18n/areas/deleted';
+import '@/i18n/areas/trip';
+import '@/i18n/areas/mapText';
 import { __resetLocaleForTests } from '@/i18n/locale';
 
-// Production fetches the Spanish chunk only for a Spanish page; tests switch language at will, so it is always there.
-registerCatalog('es', es);
+// Production loads, per page, only the text areas the page shows, and Spanish only for a Spanish page. Tests switch language
+// at will and use every page's code, so every area (English by the imports above, Spanish here) is registered up front.
+registerCatalog('es', es_core);
+registerCatalog('es', es_trips);
+registerCatalog('es', es_dashboard);
+registerCatalog('es', es_profile);
+registerCatalog('es', es_deleted);
+registerCatalog('es', es_trip);
+registerCatalog('es', es_map);
+
 
 // The language is deterministic in tests: English (jsdom's navigator is en-US) unless a test sets another.
 beforeEach(() => {

@@ -1,0 +1,16 @@
+// Types only: the union of every English area, so `t()` is checked against all keys without loading any area.
+import type { en as core } from './en/core';
+import type { en as trips } from './en/trips';
+import type { en as dashboard } from './en/dashboard';
+import type { en as profile } from './en/profile';
+import type { en as deleted } from './en/deleted';
+import type { en as trip } from './en/trip';
+import type { en as map } from './en/mapText';
+
+export type English = typeof core &
+  typeof trips &
+  typeof dashboard &
+  typeof profile &
+  typeof deleted &
+  typeof trip &
+  typeof map;
