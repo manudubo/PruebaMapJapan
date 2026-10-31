@@ -71,7 +71,7 @@ export function selectDayAndFocusActivity(
   if (dayBtn && !dayBtn.classList.contains('active')) dayBtn.click();
 
   if (target.activityIndex === null) {
-    announceToScreenReader(`Showing ${day.label}`);
+    announceToScreenReader(t('map.showingOne', { day: day.label }));
     return { ...target, onMap: false };
   }
 
