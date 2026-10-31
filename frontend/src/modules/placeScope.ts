@@ -5,6 +5,7 @@
  * (tests/placeScope.test.ts).
  */
 
+import { t } from '@/i18n';
 import { describeCountries } from './countries';
 import { searchNominatim, type NominatimResult } from './geocoder';
 
@@ -59,7 +60,7 @@ export function boundingViewbox(lat: number, lng: number, km: number): string | 
 
 /** The inline hint shown when the distance filter removed results. */
 export function distanceNotice(cityName: string, km: number = MAX_PLACE_DISTANCE_KM): string {
-  return `Only places within ${km} km of ${cityName.trim() || 'this city'} are shown`;
+  return t('editor.scope.distance', { km, city: cityName.trim() || t('editor.scope.thisCity') });
 }
 
 /**
@@ -74,14 +75,14 @@ export function scopeResults(
 ): { results: NominatimResult[]; removed: number } {
   const kept: NominatimResult[] = [];
   let removed = 0;
-  const city = cityName.trim() || 'the city';
+  const city = cityName.trim() || t('editor.scope.theCity');
   for (const r of results) {
     const lat = Number(r.lat);
     const lng = Number(r.lon);
     if (r.lat === '' || r.lon === '' || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
     const km = haversineKm(center, { lat, lng });
     if (km > maxKm) { removed += 1; continue; }
-    kept.push(km > FAR_PLACE_LABEL_KM ? { ...r, display_name: `${r.display_name} · ${Math.round(km)} km from ${city}` } : r);
+    kept.push(km > FAR_PLACE_LABEL_KM ? { ...r, display_name: t('editor.scope.kmFrom', { name: r.display_name, km: Math.round(km), city }) } : r);
   }
   return { results: kept, removed };
 }
@@ -121,7 +122,7 @@ export async function scopedSearch(q: string, scope: SearchScope, fetcher: Fetch
   if (scope.countrycodes.length > 0) {
     const raw = await fetcher(q, { countrycodes: scope.countrycodes.map((c) => c.toLowerCase()).join(',') });
     return raw.length === 0
-      ? { results: raw, notice: `Only searching in ${describeCountries(scope.countrycodes)}` }
+      ? { results: raw, notice: t('editor.scope.onlyIn', { countries: describeCountries(scope.countrycodes) }) }
       : { results: raw };
   }
   return { results: await fetcher(q, {}) };

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  ARRIVAL_BEFORE_DEPARTURE,
+  arrivalBeforeDeparture,
   TRANSIT_LIMITS,
   arriveDateOf,
   composeLegTime,
@@ -59,7 +59,7 @@ describe('validateTransitFields', () => {
 
   it('flags arrival before departure on the arrival field, accepts equal and later', () => {
     const base = { depart_at: '2026-03-01T10:00' };
-    expect(validateTransitFields(draft({ ...base, arrive_at: '2026-03-01T09:59' })).errors.arrive_at).toBe(ARRIVAL_BEFORE_DEPARTURE);
+    expect(validateTransitFields(draft({ ...base, arrive_at: '2026-03-01T09:59' })).errors.arrive_at).toBe(arrivalBeforeDeparture());
     expect(validateTransitFields(draft({ ...base, arrive_at: '2026-03-01T10:00' })).errors).toEqual({});
     expect(validateTransitFields(draft({ ...base, arrive_at: '2026-03-02T06:10' })).errors).toEqual({});
   });
@@ -92,7 +92,7 @@ describe('validateTransitFields', () => {
   });
 
   it('tells the user how to fix an arrival before departure', () => {
-    expect(ARRIVAL_BEFORE_DEPARTURE).toContain('Arrives the next day');
+    expect(arrivalBeforeDeparture()).toContain('Arrives the next day');
   });
 });
 
@@ -144,7 +144,7 @@ describe('mapTransitIssues', () => {
       { path: 'depart_at.date', message: 'x' },
       { path: 'unknown', message: 'x' },
     ])).toEqual({
-      arrive_at: ARRIVAL_BEFORE_DEPARTURE,
+      arrive_at: arrivalBeforeDeparture(),
       reference_code: 'Check the booking reference.',
       depart_at: 'Enter a valid departure date and time.',
     });

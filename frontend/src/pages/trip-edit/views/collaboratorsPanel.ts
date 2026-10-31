@@ -6,6 +6,7 @@
  * account. All state is written in words (role, "Pending"), never by colour alone.
  */
 
+import { t as tr } from '@/i18n';
 import type { ApiCollaborator } from '@/api/client';
 import { ROLE_HELP, ROLE_LABEL, type CollaboratorRole } from '@/modules/collaboration';
 import { announce, h } from '../ui/h';
@@ -14,14 +15,14 @@ import type { CollaboratorsApi } from './types';
 const ROLES: CollaboratorRole[] = ['viewer', 'editor'];
 
 /** What the person is told after "Send invitation". Identical for every address. */
-export const INVITE_SENT_TEXT = 'Invitation sent, if that person has an account. They will see it on their dashboard after signing in.';
+export const inviteSentText = (): string => tr('editor.collab.inviteSent');
 
 export function inviteErrorText(status: number | undefined): string {
-  if (status === 409) return 'This trip, or your account, has reached its limit of people and pending invitations. Remove someone or wait for answers.';
-  if (status === 422) return 'Enter a valid e-mail address.';
-  if (status === 429) return 'You have sent many invitations. Wait a while and try again.';
-  if (status === 403) return 'Only the owner can invite people.';
-  return 'Could not send the invitation. Check your connection and try again.';
+  if (status === 409) return tr('editor.collab.err409');
+  if (status === 422) return tr('editor.collab.err422');
+  if (status === 429) return tr('editor.collab.err429');
+  if (status === 403) return tr('editor.collab.err403');
+  return tr('editor.collab.errSend');
 }
 
 function statusOf(err: unknown): number | undefined {
@@ -37,9 +38,9 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
   let destroyed = false;
 
   const list = h('ul', { class: 'te-collab-list', id: 'collab-list' });
-  const empty = h('p', { class: 'form-hint', id: 'collab-empty', text: 'Nobody else is on this trip yet.', hidden: true });
-  const loadNote = h('p', { class: 'form-hint', id: 'collab-load', text: 'Loading people…', attrs: { role: 'status' } });
-  const retry = h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'collab-retry', text: 'Try again', hidden: true });
+  const empty = h('p', { class: 'form-hint', id: 'collab-empty', text: tr('editor.collab.empty'), hidden: true });
+  const loadNote = h('p', { class: 'form-hint', id: 'collab-load', text: tr('editor.collab.loading'), attrs: { role: 'status' } });
+  const retry = h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'collab-retry', text: tr('common.tryAgain'), hidden: true });
   const status = h('p', { class: 'form-hint', id: 'collab-status', attrs: { role: 'status' } });
 
   const email = h('input', { type: 'email', id: 'collab-email', name: 'email', required: true, autocomplete: 'off', maxLength: 255, placeholder: 'name@example.com' });
@@ -47,11 +48,11 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
     ...ROLES.map((r) => h('option', { value: r, text: ROLE_LABEL[r] })));
   const roleHelp = h('p', { class: 'form-hint', id: 'collab-role-help' });
   role.setAttribute('aria-describedby', 'collab-role-help');
-  const send = h('button', { type: 'submit', class: 'btn btn-primary', id: 'collab-send', text: 'Send invitation' });
+  const send = h('button', { type: 'submit', class: 'btn btn-primary', id: 'collab-send', text: tr('editor.collab.send') });
 
   const form = h('form', { class: 'te-collab-form', id: 'collab-form', attrs: { novalidate: true } },
-    h('div', { class: 'form-group' }, h('label', { for: 'collab-email', text: 'E-mail address' }), email),
-    h('div', { class: 'form-group' }, h('label', { for: 'collab-role', text: 'Role' }), role, roleHelp),
+    h('div', { class: 'form-group' }, h('label', { htmlFor: 'collab-email', text: tr('editor.collab.emailLabel') }), email),
+    h('div', { class: 'form-group' }, h('label', { htmlFor: 'collab-role', text: tr('editor.collab.roleLabel') }), role, roleHelp),
     send);
 
   const syncHelp = (): void => { roleHelp.textContent = ROLE_HELP[role.value as CollaboratorRole]; };
@@ -64,8 +65,8 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
   }
 
   function row(c: ApiCollaborator): HTMLElement {
-    const who = c.name || c.email || 'this person';
-    const roleSelect = h('select', { class: 'te-collab-role', attrs: { 'aria-label': `Role of ${who}` } },
+    const who = c.name || c.email || tr('editor.collab.thisPerson');
+    const roleSelect = h('select', { class: 'te-collab-role', attrs: { 'aria-label': tr('editor.collab.roleOf', { who }) } },
       ...ROLES.map((r) => h('option', { value: r, text: ROLE_LABEL[r] })));
     roleSelect.value = c.role;
     roleSelect.addEventListener('change', () => {
@@ -73,25 +74,25 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
       if (c.id === undefined) return;
       roleSelect.disabled = true;
       api.setRole(tripId, c.id, next)
-        .then(() => { c.role = next; say(`${who} is now ${ROLE_LABEL[next]}.`); })
-        .catch(() => { roleSelect.value = c.role; say(`Could not change the role of ${who}.`); })
+        .then(() => { c.role = next; say(tr('editor.collab.nowRole', { who, role: ROLE_LABEL[next] })); })
+        .catch(() => { roleSelect.value = c.role; say(tr('editor.collab.roleFailed', { who })); })
         .finally(() => { roleSelect.disabled = false; });
     });
 
-    const remove = h('button', { type: 'button', class: 'btn btn-danger btn-small', text: 'Remove', attrs: { 'aria-label': `Remove ${who} from this trip` } });
+    const remove = h('button', { type: 'button', class: 'btn btn-danger btn-small', text: tr('editor.common.remove'), attrs: { 'aria-label': tr('editor.collab.removeFromTrip', { who }) } });
     remove.addEventListener('click', () => {
       if (c.id === undefined) return;
       remove.disabled = true;
       api.remove(tripId, c.id)
-        .then(() => { say(`${who} was removed.`); void load(); })
-        .catch(() => { remove.disabled = false; say(`Could not remove ${who}.`); });
+        .then(() => { say(tr('editor.collab.removed', { who })); void load(); })
+        .catch(() => { remove.disabled = false; say(tr('editor.collab.removeFailed', { who })); });
     });
 
     return h('li', { class: 'te-collab-row' },
       h('div', { class: 'te-collab-who' },
         h('strong', { text: c.name }),
         c.email ? h('span', { class: 'te-collab-email', text: c.email }) : null,
-        h('span', { class: 'te-collab-state', text: c.status === 'pending' ? 'Pending: has not accepted yet' : 'Member' })),
+        h('span', { class: 'te-collab-state', text: c.status === 'pending' ? tr('editor.collab.pending') : tr('editor.collab.member') })),
       roleSelect,
       remove);
   }
@@ -107,7 +108,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
       loadNote.hidden = true;
     } catch {
       if (destroyed) return;
-      loadNote.textContent = 'Could not load the people on this trip.';
+      loadNote.textContent = tr('editor.collab.loadFailed');
       retry.hidden = false;
     }
   }
@@ -118,21 +119,21 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
     const address = email.value.trim();
     if (!address) {
       email.setAttribute('aria-invalid', 'true');
-      say('Enter an e-mail address.');
+      say(tr('editor.collab.enterEmail'));
       email.focus();
       return;
     }
     email.removeAttribute('aria-invalid');
     send.disabled = true;
     api.invite(tripId, address, role.value as CollaboratorRole)
-      .then(() => { email.value = ''; say(INVITE_SENT_TEXT); void load(); })
+      .then(() => { email.value = ''; say(inviteSentText()); void load(); })
       .catch((err: unknown) => { say(inviteErrorText(statusOf(err))); })
       .finally(() => { send.disabled = false; });
   });
 
   const el = h('section', { class: 'te-collab', id: 'collaborators-panel', attrs: { 'aria-labelledby': 'collab-title' } },
-    h('h3', { class: 'te-h3', id: 'collab-title', text: 'People on this trip' }),
-    h('p', { class: 'form-hint', text: 'Invite someone who already has an account. Editors can change destinations, days, places and hotels. Viewers can only look. Anything a person can see, they can copy.' }),
+    h('h3', { class: 'te-h3', id: 'collab-title', text: tr('editor.collab.title') }),
+    h('p', { class: 'form-hint', text: tr('editor.collab.intro') }),
     loadNote, retry, empty, list, form, status);
 
   void load();

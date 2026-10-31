@@ -21,8 +21,11 @@ const CITY_MAX_CHARS = 60;
 
 const SEARCH_BASE = 'https://www.google.com/maps/search/?api=1&query=';
 
-/** The editor names a dropped pin this until the owner renames it; it says nothing a search could find. */
-const PLACEHOLDER_NAMES = new Set(['pinned place']);
+/**
+ * The editor names a dropped pin this until the owner renames it; it says nothing a search could find. One name per
+ * language (the catalog's `editor.place.pinned`, lower case); tests/trip-edit-es.test.ts fails if one drifts.
+ */
+const PLACEHOLDER_NAMES = new Set(['pinned place', 'lugar marcado']);
 
 export interface MapsPlace {
   name: string;

@@ -36,6 +36,12 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'weather.condition.other', // "Variable" is the same word
   'calendar.google', // product names
   'calendar.apple',
+  'editor.tabs.plan', // "Plan" is the same word
+  'editor.count.hotels', // "{n} hotel" (singular form)
+  'editor.place.hotel',
+  'editor.city.hotel',
+  'editor.budget.total',
+  'editor.budget.barLabel', // only placeholders and punctuation
 ]);
 
 const holes = (s: string): string[] => (s.match(/\{\w+\}/g) ?? []).sort();

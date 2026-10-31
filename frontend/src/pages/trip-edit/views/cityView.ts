@@ -4,9 +4,10 @@
  * order; flag alternatives and general areas) and the hotel.
  */
 
+import { plural, t as tr } from '@/i18n';
 import { toCoords } from '@/modules/tripAdapter';
 import {
-  cleanText, dayChips, findDestinationOverlap, dayColor, DAY_COLORS, DAY_COLOR_NAMES, isValid, validateDestinationFields, placeNameFromMapsUrl, validateHttpUrl,
+  cleanText, dayChips, findDestinationOverlap, dayColor, DAY_COLORS, dayColorName, pinnedPlaceName, isValid, validateDestinationFields, placeNameFromMapsUrl, validateHttpUrl,
   LIMITS, type DayChip, type EDest,
 } from '../model';
 import { markerLabels } from '../previewModel';
@@ -28,8 +29,8 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   let dest: EDest | undefined = store.dest(destKey);
 
   if (!dest) {
-    const gone = h('div', { class: 'te-view' }, h('p', { class: 'te-empty', text: 'This destination is no longer in the trip.' }),
-      h('button', { type: 'button', class: 'btn btn-secondary', on: { click: () => ctx.go({ step: 'route' }) } }, 'Back to destinations'));
+    const gone = h('div', { class: 'te-view' }, h('p', { class: 'te-empty', text: tr('editor.city.gone') }),
+      h('button', { type: 'button', class: 'btn btn-secondary', on: { click: () => ctx.go({ step: 'route' }) } }, tr('editor.city.backToDestinations')));
     return { el: gone, update() {}, destroy() {} };
   }
 
@@ -39,7 +40,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     : (initialChips.find((c) => c.activityCount > 0) ?? initialChips[0])?.date ?? null;
 
   // ---- header + details ---------------------------------------------------------
-  const back = h('button', { type: 'button', class: 'te-back-btn', id: 'city-back', on: { click: () => { ctx.pickOnMap(null); ctx.go({ step: 'route' }); } } }, icon('back', 18), 'All destinations');
+  const back = h('button', { type: 'button', class: 'te-back-btn', id: 'city-back', on: { click: () => { ctx.pickOnMap(null); ctx.go({ step: 'route' }); } } }, icon('back', 18), tr('editor.city.allDestinations'));
   const title = h('h2', { class: 'te-h2 te-city-title', id: 'city-title' });
   const subtitle = h('p', { class: 'te-city-sub', id: 'city-subtitle' });
 
@@ -47,46 +48,46 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const countryInput = h('input', { type: 'text', id: 'dest-country', maxLength: LIMITS.country, autocomplete: 'off' });
   const zoomInput = h('input', { type: 'range', id: 'dest-zoom', min: '1', max: '19', step: '1' });
   const zoomOut = h('output', { class: 'te-zoom-out', htmlFor: 'dest-zoom' });
-  const fCity = field('City', cityInput);
-  const fCountry = field('Country', countryInput);
+  const fCity = field(tr('editor.city.city'), cityInput);
+  const fCountry = field(tr('editor.city.country'), countryInput);
   const moveCity = createPlaceBox({
-    label: 'Move the city pin', placeholder: 'Search to relocate this city on the map', search: ctx.createSearch(), inputId: 'dest-relocate',
-    onPlace: (p) => { store.patchDestination(destKey, { lat: p.lat, lng: p.lng }, true); announce('City location updated'); },
-    onLink: (pt) => { store.patchDestination(destKey, { lat: pt.lat, lng: pt.lng }, true); announce('City location updated'); },
+    label: tr('editor.city.moveLabel'), placeholder: tr('editor.city.movePlaceholder'), search: ctx.createSearch(), inputId: 'dest-relocate',
+    onPlace: (p) => { store.patchDestination(destKey, { lat: p.lat, lng: p.lng }, true); announce(tr('editor.city.locationUpdated')); },
+    onLink: (pt) => { store.patchDestination(destKey, { lat: pt.lat, lng: pt.lng }, true); announce(tr('editor.city.locationUpdated')); },
   });
   const cityDetails = h('details', { class: 'te-more', id: 'city-details' },
-    h('summary', { text: 'City details' }),
+    h('summary', { text: tr('editor.city.details') }),
     h('div', { class: 'form-row' }, fCity.el, fCountry.el),
-    h('div', { class: 'form-group' }, h('label', { htmlFor: 'dest-zoom', text: 'Map zoom' }), h('div', { class: 'range-row' }, zoomInput, zoomOut),
-      h('p', { class: 'form-hint', text: 'Lower shows a wider region, higher shows streets. Big cities: 11–12; small towns: 13–14.' })),
+    h('div', { class: 'form-group' }, h('label', { htmlFor: 'dest-zoom', text: tr('editor.city.zoom') }), h('div', { class: 'range-row' }, zoomInput, zoomOut),
+      h('p', { class: 'form-hint', text: tr('editor.city.zoomHint') })),
     moveCity.el,
   );
 
   const startInput = h('input', { type: 'date', id: 'dest-start' });
   const endInput = h('input', { type: 'date', id: 'dest-end' });
-  const fStart = field('Arrival', startInput, { className: 'te-date' });
-  const fEnd = field('Departure', endInput, { className: 'te-date' });
+  const fStart = field(tr('editor.city.arrival'), startInput, { className: 'te-date' });
+  const fEnd = field(tr('editor.city.departure'), endInput, { className: 'te-date' });
   const datesRow = h('div', { class: 'form-row te-dates' }, fStart.el, fEnd.el);
 
   // ---- days ------------------------------------------------------------------------
-  const chipsHost = h('div', { class: 'day-selector te-days', id: 'day-chips', attrs: { role: 'tablist', 'aria-label': 'Days in this city' } });
-  const noDates = h('p', { class: 'te-empty te-empty--inline', id: 'no-dates', hidden: true, text: 'Set your arrival and departure above to plan day by day.' });
+  const chipsHost = h('div', { class: 'day-selector te-days', id: 'day-chips', attrs: { role: 'tablist', 'aria-label': tr('editor.city.daysLabel') } });
+  const noDates = h('p', { class: 'te-empty te-empty--inline', id: 'no-dates', hidden: true, text: tr('editor.city.noDates') });
   const dayTitle = h('h3', { class: 'te-day-title', id: 'day-title' });
-  const dayLabelInput = h('input', { type: 'text', id: 'day-label', maxLength: 255, placeholder: 'e.g. Temples and tea' });
-  const fDayLabel = field('Day title (optional)', dayLabelInput);
+  const dayLabelInput = h('input', { type: 'text', id: 'day-label', maxLength: 255, placeholder: tr('editor.city.dayTitlePlaceholder') });
+  const fDayLabel = field(tr('editor.city.dayTitle'), dayLabelInput);
   // The day's colour: its numbered markers on the map, the dot of its chip and its group in the list.
   // The demo hand-picks a colour per day; the default is the palette position, this lets the user match it.
   const colorRadios = DAY_COLORS.map((hex, i) => h('input', {
-    type: 'radio', name: 'day-color', value: hex, class: 'te-swatch', title: DAY_COLOR_NAMES[i],
-    attrs: { 'aria-label': DAY_COLOR_NAMES[i] }, style: `--swatch:${hex}`,
+    type: 'radio', name: 'day-color', value: hex, class: 'te-swatch', title: dayColorName(i),
+    attrs: { 'aria-label': dayColorName(i) }, style: `--swatch:${hex}`,
   }));
   const colorGroup = h('fieldset', { class: 'te-day-colors', id: 'day-color' },
-    h('legend', { text: 'Day colour' }), h('div', { class: 'te-swatches' }, ...colorRadios));
-  const dayOptions = h('details', { class: 'te-more', id: 'day-options', hidden: true }, h('summary', { text: 'Day options' }), fDayLabel.el, colorGroup);
-  const list = h('ul', { class: 'te-acts', id: 'activity-list', attrs: { 'aria-label': 'Places for this day, in order' } });
+    h('legend', { text: tr('editor.city.dayColour') }), h('div', { class: 'te-swatches' }, ...colorRadios));
+  const dayOptions = h('details', { class: 'te-more', id: 'day-options', hidden: true }, h('summary', { text: tr('editor.city.dayOptions') }), fDayLabel.el, colorGroup);
+  const list = h('ul', { class: 'te-acts', id: 'activity-list', attrs: { 'aria-label': tr('editor.city.placesLabel') } });
   const emptyDay = h('div', { class: 'te-empty', id: 'activities-empty' },
-    h('h3', { text: 'Nothing planned for this day yet' }),
-    h('p', { text: 'Search for a place below, paste a Google Maps link, or drop a pin on the map. Each one gets a numbered marker in the day’s colour.' }));
+    h('h3', { text: tr('editor.city.emptyTitle') }),
+    h('p', { text: tr('editor.city.emptyBody') }));
 
   // The "add a place" search never reaches further than MAX_PLACE_DISTANCE_KM from this stop's city
   // (modules/placeScope.ts); a stop with no coordinates falls back to the trip's countries.
@@ -101,18 +102,18 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const actSearch = ctx.createSearch(actScope);
 
   const addBox = createPlaceBox({
-    label: 'Add a place', placeholder: 'Search a temple, restaurant, station…', search: actSearch, inputId: 'act-search',
+    label: tr('editor.city.addPlace'), placeholder: tr('editor.city.addPlaceholder'), search: actSearch, inputId: 'act-search',
     onPlace: (p) => addPlace({ name: p.name, lat: p.lat, lng: p.lng }),
     // A link the owner pasted is the link they want: it wins over the one built from the name.
     onLink: (pt, url) => addPlace({ name: placeNameFromMapsUrl(url), lat: pt.lat, lng: pt.lng, maps_url: validateHttpUrl(url) ? null : url }),
     onFreeText: (t) => addPlace({ name: cleanText(t).slice(0, LIMITS.activityName) }),
-    freeTextLabel: (t) => `Add “${t}” without a map location`,
+    freeTextLabel: (t) => tr('editor.city.freeText', { text: t }),
   });
-  const pickBtn = h('button', { type: 'button', class: 'btn btn-secondary te-pick', id: 'pick-pin', attrs: { 'aria-pressed': 'false' } }, icon('pin', 16), 'Drop a pin on the map');
+  const pickBtn = h('button', { type: 'button', class: 'btn btn-secondary te-pick', id: 'pick-pin', attrs: { 'aria-pressed': 'false' } }, icon('pin', 16), tr('editor.city.dropPin'));
   const pickHintMsg = h('span', { id: 'pick-hint-text' });
-  const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, 'Cancel');
+  const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, tr('common.cancel'));
   const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status' } }, pickHintMsg, pickHintCancel);
-  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, h('div', { class: 'te-composer-or' }, h('span', { text: 'or' })), pickBtn, pickHint);
+  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, h('div', { class: 'te-composer-or' }, h('span', { text: tr('editor.city.or') })), pickBtn, pickHint);
 
   // ---- hotel ----------------------------------------------------------------------------
   const hotelHost = h('section', { class: 'te-hotel', id: 'hotel-section', attrs: { 'aria-labelledby': 'hotel-title' } });
@@ -151,7 +152,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     const maps_url = a.maps_url ?? googleMapsPlaceUrl({ name: a.name, city: dest?.city_name, country: dest?.country, lat: a.lat, lng: a.lng });
     const act = store.addActivity(destKey, date, { name: a.name, lat: a.lat ?? null, lng: a.lng ?? null, maps_url });
     if (!act) return;
-    announce(`Added ${a.name} to ${chipOf(date)?.label ?? 'this day'}`);
+    announce(tr('editor.city.added', { name: a.name, day: chipOf(date)?.label ?? tr('editor.city.thisDay') }));
     requestAnimationFrame(() => {
       const row = byKey(list, act._key);
       row?.scrollIntoView?.({ block: 'nearest' });
@@ -179,7 +180,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     shownKey = key;
     const listEl = h('div', { class: 'te-suggestions-list' });
     for (const item of shown) {
-      const addBtn = h('button', { type: 'button', class: 'btn btn-sm te-suggestion-add', text: '+ Add', attrs: { 'aria-label': `Add ${item.name} to this day` } });
+      const addBtn = h('button', { type: 'button', class: 'btn btn-sm te-suggestion-add', text: tr('editor.city.suggestAdd'), attrs: { 'aria-label': tr('editor.city.suggestAddLabel', { name: item.name }) } });
       addBtn.addEventListener('click', () => addPlace({ name: item.name, lat: item.lat, lng: item.lng }));
       // No picture: no <img> (an empty one shows its alt text in a grey box); a broken one is dropped.
       let img: HTMLImageElement | null = null;
@@ -197,7 +198,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
         ),
       ));
     }
-    suggestionsSection.replaceChildren(h('h3', { class: 'te-suggestions-title', text: 'Suggested places' }), listEl);
+    suggestionsSection.replaceChildren(h('h3', { class: 'te-suggestions-title', text: tr('editor.city.suggestions') }), listEl);
     suggestionsSection.hidden = false;
   }
 
@@ -215,9 +216,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     ctx.pickOnMap(null);
     syncPick();
     if (!date) return;
-    const act = store.addActivity(destKey, date, { name: 'Pinned place', lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 });
+    const act = store.addActivity(destKey, date, { name: pinnedPlaceName(), lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 });
     if (!act) return;
-    announce('Pin dropped. Name this place.');
+    announce(tr('editor.city.pinDropped'));
     requestAnimationFrame(() => {
       const row = byKey(list, act._key);
       const input = row?.querySelector<HTMLInputElement>('[data-role="name"]');
@@ -267,7 +268,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     if (!errors.start_date && !errors.end_date && v.start_date && v.end_date) {
       const clash = findDestinationOverlap(v.start_date, v.end_date, store.trip.destinations.filter((d) => d._key !== destKey));
       if (clash) {
-        const overlapMsg = `Overlaps with ${clash.city_name}.`;
+        const overlapMsg = tr('editor.city.overlaps', { city: clash.city_name });
         errors.start_date = overlapMsg;
         errors.end_date = overlapMsg;
       }
@@ -293,7 +294,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     const d = date ? dest?.days.find((x) => x.date === date) : undefined;
     if (d && input.checked) {
       store.patchDay(d._key, { color_hex: input.value });
-      announce(`Day colour set to ${DAY_COLOR_NAMES[DAY_COLORS.indexOf(input.value)] ?? input.value}`);
+      announce(tr('editor.city.colourSet', { color: DAY_COLORS.includes(input.value) ? dayColorName(DAY_COLORS.indexOf(input.value)) : input.value }));
     }
   });
   dayLabelInput.addEventListener('input', () => {
@@ -324,14 +325,14 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       const day = date ? dest?.days.find((d) => d.date === date) : undefined;
       const act = day?.activities[from];
       if (!act || !toDate || toDate === date) return;
-      if (store.moveActivityToDate(act._key, toDate)) announce(`Moved ${act.name} to ${chipOf(toDate)?.label ?? 'another day'}. Undo is available.`);
+      if (store.moveActivityToDate(act._key, toDate)) announce(tr('editor.city.movedTo', { name: act.name, day: chipOf(toDate)?.label ?? tr('editor.city.anotherDay') }));
     },
     onMove: (from, to) => {
       const day = date ? dest?.days.find((d) => d.date === date) : undefined;
       const act = day?.activities[from];
       if (!act) return;
       store.moveActivity(act._key, to);
-      announce(`${act.name} moved to position ${to + 1} of ${day!.activities.length}`);
+      announce(tr('editor.city.movedPosition', { name: act.name, n: to + 1, total: day!.activities.length }));
       requestAnimationFrame(() => byKey(list, act._key)?.querySelector<HTMLElement>('[data-role="grip"]')?.focus());
     },
   });
@@ -348,9 +349,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       return;
     }
     hotelKey = key;
-    hotelHost.replaceChildren(h('h3', { class: 'te-h3', id: 'hotel-title', text: 'Hotel' }));
+    hotelHost.replaceChildren(h('h3', { class: 'te-h3', id: 'hotel-title', text: tr('editor.city.hotel') }));
     if (hotel) {
-      const nameInput = h('input', { type: 'text', id: 'hotel-name', maxLength: LIMITS.hotelName, value: hotel.name, attrs: { 'aria-label': 'Hotel name' } });
+      const nameInput = h('input', { type: 'text', id: 'hotel-name', maxLength: LIMITS.hotelName, value: hotel.name, attrs: { 'aria-label': tr('editor.city.hotelName') } });
       nameInput.addEventListener('change', () => {
         const v = cleanText(nameInput.value).trim();
         if (!v) { nameInput.value = hotel.name; return; }
@@ -360,16 +361,16 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       append(hotelHost, [h('div', { class: 'hotel-info te-hotel-card' },
         h('div', { class: 'marker', text: 'H' }),
         nameInput,
-        h('button', { type: 'button', class: 'btn btn-danger btn-small', id: 'hotel-remove', on: { click: () => { store.removeHotel(destKey); announce('Hotel removed. Undo is available.'); } } }, 'Remove'),
-      ), where ? null : h('p', { class: 'form-hint', text: 'This hotel has no map location. Search again to pin it.' })]);
+        h('button', { type: 'button', class: 'btn btn-danger btn-small', id: 'hotel-remove', on: { click: () => { store.removeHotel(destKey); announce(tr('editor.city.hotelRemoved')); } } }, tr('editor.common.remove')),
+      ), where ? null : h('p', { class: 'form-hint', text: tr('editor.city.hotelNoLocation') })]);
     } else {
       const box = createPlaceBox({
-        label: 'Where are you staying?', placeholder: 'Search your hotel', search: ctx.createSearch(), inputId: 'hotel-search',
-        hint: 'Shown as the orange H on the map. Optional.',
-        onPlace: (p) => { store.setHotel(destKey, { name: p.name, lat: p.lat, lng: p.lng }); announce(`Hotel set to ${p.name}`); },
-        onLink: (pt, url) => store.setHotel(destKey, { name: placeNameFromMapsUrl(url, 'Hotel'), lat: pt.lat, lng: pt.lng }),
+        label: tr('editor.city.hotelQuestion'), placeholder: tr('editor.city.hotelPlaceholder'), search: ctx.createSearch(), inputId: 'hotel-search',
+        hint: tr('editor.city.hotelHint'),
+        onPlace: (p) => { store.setHotel(destKey, { name: p.name, lat: p.lat, lng: p.lng }); announce(tr('editor.city.hotelSet', { name: p.name })); },
+        onLink: (pt, url) => store.setHotel(destKey, { name: placeNameFromMapsUrl(url, tr('editor.city.hotel')), lat: pt.lat, lng: pt.lng }),
         onFreeText: (t) => store.setHotel(destKey, { name: cleanText(t).slice(0, LIMITS.hotelName), lat: null, lng: null }),
-        freeTextLabel: (t) => `Use “${t}” without a map location`,
+        freeTextLabel: (t) => tr('editor.city.hotelFreeText', { text: t }),
       });
       hotelHost.append(box.el);
     }
@@ -410,17 +411,17 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       append(btn, [
         h('span', { class: 'te-day-dot', attrs: { 'aria-hidden': 'true' } }),
         h('span', { class: 'te-day-text', text: c.label }),
-        c.activityCount > 0 ? h('span', { class: 'te-day-count', text: String(c.activityCount), attrs: { 'aria-label': `${c.activityCount} place${c.activityCount === 1 ? '' : 's'}` } }) : null,
+        c.activityCount > 0 ? h('span', { class: 'te-day-count', text: String(c.activityCount), attrs: { 'aria-label': plural('editor.count.places', c.activityCount) } }) : null,
       ]);
       (btn.querySelector('.te-day-dot') as HTMLElement).style.setProperty('background', c.color);
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
       btn.tabIndex = on ? 0 : -1;
-      btn.title = c.outOfRange ? `${c.label} (outside this city's dates)` : c.label;
+      btn.title = c.outOfRange ? tr('editor.city.chipOutside', { label: c.label }) : c.label;
     });
 
     const chip = chips.find((c) => c.date === date);
-    dayTitle.textContent = chip ? `${chip.label} · Day ${chip.number}` : '';
+    dayTitle.textContent = chip ? tr('editor.city.dayHeading', { label: chip.label, n: chip.number }) : '';
     const day = date ? d.days.find((x) => x.date === date) : undefined;
     const acts = day?.activities ?? [];
     emptyDay.hidden = acts.length > 0;
@@ -430,14 +431,14 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     for (const r of colorRadios) r.checked = !!chip && r.value.toLowerCase() === chip.color.toLowerCase();
 
     const labels = markerLabels(acts);
-    const moveTargets = chips.filter((c) => c.date && c.date !== date).map((c) => ({ date: c.date, label: `${c.label} (day ${c.number})` }));
+    const moveTargets = chips.filter((c) => c.date && c.date !== date).map((c) => ({ date: c.date, label: tr('editor.city.moveTarget', { label: c.label, n: c.number }) }));
     reconcile(list, acts, (a) => a._key, (a) => buildActivityRow(ctx, a._key));
     acts.forEach((a, i) => {
       const li = byKey(list, a._key);
       if (li) updateActivityRow(li, { act: a, index: i, count: acts.length, label: labels[i]!, color: chip?.color ?? dayColor(0), moveTargets });
     });
 
-    const label = chip ? `Add a place to ${chip.label}` : 'Add a place';
+    const label = chip ? tr('editor.city.addToDay', { label: chip.label }) : tr('editor.city.addPlace');
     addBox.el.querySelector('label')!.textContent = label;
     syncPick();
     renderHotel();

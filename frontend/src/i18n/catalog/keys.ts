@@ -6,6 +6,7 @@ import type { en as profile } from './en/profile';
 import type { en as deleted } from './en/deleted';
 import type { en as trip } from './en/trip';
 import type { en as map } from './en/mapText';
+import type { en as editor } from './en/editor';
 
 export type English = typeof core &
   typeof trips &
@@ -13,4 +14,5 @@ export type English = typeof core &
   typeof profile &
   typeof deleted &
   typeof trip &
-  typeof map;
+  typeof map &
+  typeof editor;

@@ -1,5 +1,7 @@
+import { t } from '@/i18n';
 import '@/i18n/areas/trips';
 import '@/i18n/areas/mapText';
+import '@/i18n/areas/editor';
 import { initI18n } from '@/i18n';
 import '@/styles/main.css';
 import '@/styles/trip-edit.css';
@@ -34,7 +36,7 @@ import { mountEditor } from './trip-edit/app';
 export function initTripEdit(
   navigate: (url: string) => void = (url) => window.location.replace(url),
 ): void {
-  initI18n({ htmlLang: false }); // shared chrome only: the rest of this page is not translated yet
+  initI18n();
   initTheme();
   installGlobalErrorHandler();
 
@@ -107,7 +109,7 @@ async function loadEditor(tripId: string, backToDashboard: () => void): Promise<
     const trip = await getTrip(tripId);
     openEditor(trip);
   } catch {
-    showToast('Could not load trip — returning to dashboard', 'error');
+    showToast(t('editor.loadFailed'), 'error');
     setTimeout(backToDashboard, 1500);
   }
 }

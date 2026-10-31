@@ -80,7 +80,7 @@ const textLimit: Array<[TransitField, number]> = [
 ];
 
 /** What the arrival field says when the leg would arrive before it leaves. */
-export const ARRIVAL_BEFORE_DEPARTURE = 'Arrival is before departure. Check the times, or tick "Arrives the next day".';
+export const arrivalBeforeDeparture = (): string => t('editor.transit.arrivalBeforeDeparture');
 
 /**
  * Client-side mirror of CreateTransitSchema (blocking problems only). Same date rules as the rest of
@@ -91,17 +91,17 @@ export const ARRIVAL_BEFORE_DEPARTURE = 'Arrival is before departure. Check the 
 export function validateTransitFields(f: TransitDraft): { errors: TransitErrors } {
   const errors: TransitErrors = {};
 
-  if (!isTransitMode(f.mode)) errors.mode = 'Choose the kind of transport.';
+  if (!isTransitMode(f.mode)) errors.mode = t('editor.transit.chooseKind');
   for (const [field, max] of textLimit) {
-    if (f[field].length > max) errors[field] = `Keep it under ${max} characters.`;
+    if (f[field].length > max) errors[field] = t('editor.v.maxChars', { max });
   }
 
   const depart = f.depart_at.trim();
   const arrive = f.arrive_at.trim();
-  if (depart && !toLocalInput(depart)) errors.depart_at = 'Enter a valid departure date and time.';
-  if (arrive && !toLocalInput(arrive)) errors.arrive_at = 'Enter a valid arrival date and time.';
+  if (depart && !toLocalInput(depart)) errors.depart_at = t('editor.transit.departureInvalid');
+  if (arrive && !toLocalInput(arrive)) errors.arrive_at = t('editor.transit.arrivalInvalid');
   if (!errors.depart_at && !errors.arrive_at && depart && arrive && toLocalInput(arrive) < toLocalInput(depart)) {
-    errors.arrive_at = ARRIVAL_BEFORE_DEPARTURE;
+    errors.arrive_at = arrivalBeforeDeparture();
   }
   return { errors };
 }
@@ -162,21 +162,21 @@ export function mapTransitIssues(issues: ReadonlyArray<{ path: string; message: 
   const out: TransitErrors = {};
   for (const issue of issues ?? []) {
     const field = issue.path.split('.')[0] as string;
-    if (field === 'arrive_at' && !out.arrive_at) out.arrive_at = ARRIVAL_BEFORE_DEPARTURE;
-    else if (field === 'depart_at' && !out.depart_at) out.depart_at = 'Enter a valid departure date and time.';
-    else if (field === 'mode' && !out.mode) out.mode = 'Choose the kind of transport.';
-    else if (field in LABELS && !out[field as TransitField]) out[field as TransitField] = `Check the ${LABELS[field]}.`;
+    if (field === 'arrive_at' && !out.arrive_at) out.arrive_at = arrivalBeforeDeparture();
+    else if (field === 'depart_at' && !out.depart_at) out.depart_at = t('editor.transit.departureInvalid');
+    else if (field === 'mode' && !out.mode) out.mode = t('editor.transit.chooseKind');
+    else if (field in LABELS && !out[field as TransitField]) out[field as TransitField] = t('editor.transit.check', { field: t(LABELS[field]!) });
   }
   return out;
 }
 
-const LABELS: Record<string, string> = {
-  carrier: 'carrier',
-  number: 'number',
-  from_place: 'departure place',
-  to_place: 'arrival place',
-  reference_code: 'booking reference',
-  notes: 'notes',
+const LABELS: Record<string, MessageKey> = {
+  carrier: 'editor.transit.field.carrier',
+  number: 'editor.transit.field.number',
+  from_place: 'editor.transit.field.from_place',
+  to_place: 'editor.transit.field.to_place',
+  reference_code: 'editor.transit.field.reference_code',
+  notes: 'editor.transit.field.notes',
 };
 
 // ---------------------------------------------------------------------------

@@ -10,6 +10,7 @@
  * mode) only searches on an explicit Enter / button press.
  */
 
+import { t } from '@/i18n';
 import {
   extractCoordsFromGoogleMapsUrl,
   isGoogleMapsUrl,
@@ -50,7 +51,7 @@ export interface PlaceSearchOptions {
   cacheSize?: number;
 }
 
-export const SEARCH_ERROR_MESSAGE = "Couldn't search places right now. Check your connection and try again, or paste a Google Maps link.";
+export const searchErrorMessage = (): string => t('editor.search.error');
 
 function normalize(q: string): string {
   return q.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -168,7 +169,7 @@ export class PlaceSearch {
       this.set(this.answer(q, answered));
     } catch {
       if (mine !== this.seq) return;
-      this.set({ status: 'error', query: q, message: SEARCH_ERROR_MESSAGE });
+      this.set({ status: 'error', query: q, message: searchErrorMessage() });
     }
   }
 

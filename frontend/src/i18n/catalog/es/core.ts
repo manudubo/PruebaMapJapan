@@ -90,4 +90,9 @@ export const es: CatalogOf<typeof en> = {
   'collab.by': ' de {owner}',
   'collab.ownerOnlyDetails': 'Solo el dueño puede cambiar el nombre, las fechas y los países de un viaje. Vos podés editar sus destinos, días, lugares y hoteles.',
   'collab.ownerOnlySharing': 'Solo el dueño puede compartir este viaje públicamente, dejar de compartirlo o administrar quién colabora.',
+  'editor.scope.distance': 'Solo se muestran lugares a menos de {km} km de {city}',
+  'editor.scope.kmFrom': '{name} · a {km} km de {city}',
+  'editor.scope.onlyIn': 'Solo se busca en {countries}',
+  'editor.scope.theCity': 'la ciudad',
+  'editor.scope.thisCity': 'esta ciudad',
 };

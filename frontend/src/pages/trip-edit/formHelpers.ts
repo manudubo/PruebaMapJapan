@@ -1,8 +1,9 @@
+import { locale, t } from '@/i18n';
 /**
  * Small helpers shared by the trip-editor modals.
  */
 
-export const GENERIC_SAVE_ERROR = 'Could not save. Check your connection and try again.';
+export const genericSaveError = (): string => t('editor.error.save');
 
 interface ValidationIssue {
   path: string;
@@ -22,11 +23,12 @@ export function saveErrorMessage(err: unknown): string {
     const details = issues
       .map((issue) => issue?.message)
       .filter((m): m is string => typeof m === 'string' && m.length > 0);
-    return details.length > 0
-      ? `Please check the form: ${details.join('; ')}.`
-      : 'Some fields are invalid. Please check the form.';
+    // The server's wording is English: it is shown in English only, so a Spanish page never mixes languages.
+    return details.length > 0 && locale() === 'en'
+      ? t('editor.error.formDetails', { details: details.join('; ') })
+      : t('editor.error.form');
   }
-  return GENERIC_SAVE_ERROR;
+  return genericSaveError();
 }
 
 /**
@@ -35,7 +37,7 @@ export function saveErrorMessage(err: unknown): string {
  * from <input type="date">, i.e. YYYY-MM-DD, so string order is date order.
  */
 export function dateOrderError(start: string, end: string, startLabel: string, endLabel: string): string | null {
-  if (start && end && start > end) return `${endLabel} must be on or after ${startLabel}.`;
+  if (start && end && start > end) return t('editor.error.dateOrder', { end: endLabel, start: startLabel });
   return null;
 }
 

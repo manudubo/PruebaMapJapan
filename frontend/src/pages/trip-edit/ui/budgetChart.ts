@@ -9,19 +9,20 @@
  * anyone who prefers numbers. Floating point is used here only for bar lengths.
  */
 
+import { lazyMessages, t as tr } from '@/i18n';
 import { formatMoney, formatPermille, sharesPermille } from '@/modules/money';
 import { standing, type BudgetSummary, type Category } from '@/modules/budgetSummary';
 import { h } from './h';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export const CATEGORY_LABEL: Record<Category, string> = {
-  lodging: 'Lodging',
-  transport: 'Transport',
-  food: 'Food',
-  leisure: 'Leisure',
-  other: 'Other',
-};
+export const CATEGORY_LABEL: Readonly<Record<Category, string>> = lazyMessages<Category>({
+  lodging: 'editor.budget.cat.lodging',
+  transport: 'editor.budget.cat.transport',
+  food: 'editor.budget.cat.food',
+  leisure: 'editor.budget.cat.leisure',
+  other: 'editor.budget.cat.other',
+});
 
 /** Pattern per category (kept in step with the legend swatch). */
 export const CATEGORY_PATTERN: Record<Category, string> = {
@@ -81,9 +82,9 @@ export interface BudgetChartOptions {
 
 export function differenceText(difference: bigint, base: string, locale: string): string {
   const s = standing(difference);
-  if (s === 'on') return 'On budget';
+  if (s === 'on') return tr('editor.budget.onBudget');
   const amount = formatMoney(difference < 0n ? -difference : difference, base, locale);
-  return s === 'over' ? `Over budget by ${amount}` : `Under budget by ${amount}`;
+  return tr(s === 'over' ? 'editor.budget.over' : 'editor.budget.under', { amount });
 }
 
 export function buildBudgetChart(summary: BudgetSummary, opts: BudgetChartOptions): HTMLElement {
@@ -100,11 +101,11 @@ export function buildBudgetChart(summary: BudgetSummary, opts: BudgetChartOption
   const rows = summary.byCategory.map((c) => {
     const name = CATEGORY_LABEL[c.category];
     const line = (kind: 'planned' | 'actual', value: bigint) => {
-      const kindName = kind === 'planned' ? 'Planned' : 'Actual';
+      const kindName = tr(kind === 'planned' ? 'editor.budget.kind.planned' : 'editor.budget.kind.actual');
       const text = formatMoney(value, base, locale);
       return h('div', { class: 'bd-line' },
         h('span', { class: 'bd-kind', text: kindName }),
-        bar(prefix, c.category, kind, fractionOf(value), `${name}, ${kindName.toLowerCase()}: ${text}`),
+        bar(prefix, c.category, kind, fractionOf(value), tr('editor.budget.barLabel', { name, kind: kindName.toLowerCase(), amount: text })),
         h('span', { class: 'bd-val', text }),
       );
     };
@@ -116,10 +117,10 @@ export function buildBudgetChart(summary: BudgetSummary, opts: BudgetChartOption
   });
 
   return h('figure', { class: 'bd-chart', id: 'budget-chart' },
-    h('figcaption', { class: 'bd-caption', text: `Planned and actual spending by category, in ${base}` }),
+    h('figcaption', { class: 'bd-caption', text: tr('editor.budget.caption', { base }) }),
     patternDefs(prefix),
     h('ul', { class: 'bd-rows' }, ...rows),
-    h('p', { class: 'form-hint', text: 'Each category has its own fill pattern. The same figures are in the table below.' }),
+    h('p', { class: 'form-hint', text: tr('editor.budget.patternHint') }),
   );
 }
 
@@ -131,7 +132,7 @@ export function buildBudgetTable(summary: BudgetSummary, opts: { locale: string 
   const money = (v: bigint) => formatMoney(v, base, locale);
 
   const head = h('thead', {}, h('tr', {},
-    ...['Category', 'Planned', 'Actual', 'Difference', 'Share of actual'].map((t) => h('th', { scope: 'col', text: t })),
+    ...[tr('editor.budget.thCategory'), tr('editor.budget.kind.planned'), tr('editor.budget.kind.actual'), tr('editor.budget.thDifference'), tr('editor.budget.thShare')].map((label) => h('th', { scope: 'col', text: label })),
   ));
   const body = h('tbody', {}, ...summary.byCategory.map((c, i) =>
     h('tr', {},
@@ -142,14 +143,14 @@ export function buildBudgetTable(summary: BudgetSummary, opts: { locale: string 
       h('td', { text: summary.actual === 0n ? '-' : formatPermille(shares[i]!, locale) }),
     )));
   const foot = h('tfoot', {}, h('tr', {},
-    h('th', { scope: 'row', text: 'Total' }),
+    h('th', { scope: 'row', text: tr('editor.budget.total') }),
     h('td', { text: money(summary.planned) }),
     h('td', { text: money(summary.actual) }),
     h('td', { text: differenceText(summary.difference, base, locale) }),
     h('td', { text: summary.actual === 0n ? '-' : formatPermille(1000, locale) }),
   ));
   return h('table', { class: 'bd-table', id: 'budget-table' },
-    h('caption', { class: 'sr-only', text: `Budget by category in ${base}` }),
+    h('caption', { class: 'sr-only', text: tr('editor.budget.tableCaption', { base }) }),
     head, body, foot,
   );
 }

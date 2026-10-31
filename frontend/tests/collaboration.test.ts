@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { accessOf, readOnlyReason, ROLE_LABEL } from '@/modules/collaboration';
 import { enforceReadOnly, lockControls, READONLY_NOTE_ID } from '@/pages/trip-edit/ui/readOnly';
-import { INVITE_SENT_TEXT, inviteErrorText, mountCollaboratorsPanel } from '@/pages/trip-edit/views/collaboratorsPanel';
+import { inviteSentText, inviteErrorText, mountCollaboratorsPanel } from '@/pages/trip-edit/views/collaboratorsPanel';
 import { invitationSentence, loadShared, renderSharedTripCard, type SharedApi } from '@/pages/sharedTrips';
 import { mountShareView } from '@/pages/trip-edit/views/shareView';
 import { mountTripView } from '@/pages/trip-edit/views/tripView';
@@ -114,8 +114,8 @@ describe('collaborators panel (owner)', () => {
     document.getElementById('collab-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await flush();
     expect(a.invite).toHaveBeenCalledWith('7', 'New@Example.com', 'editor');
-    expect(document.getElementById('collab-status')!.textContent).toBe(INVITE_SENT_TEXT);
-    expect(INVITE_SENT_TEXT).toMatch(/if that person has an account/i);
+    expect(document.getElementById('collab-status')!.textContent).toBe(inviteSentText());
+    expect(inviteSentText()).toMatch(/if that person has an account/i);
     expect((document.getElementById('collab-email') as HTMLInputElement).value).toBe('');
   });
 

@@ -13,7 +13,7 @@ import {
   isHttpUrl,
   linkDateBounds,
   buildCheckbox,
-  GENERIC_SAVE_ERROR,
+  genericSaveError,
 } from '@/pages/trip-edit/formHelpers';
 import { ApiError, updateActivity } from '@/api/client';
 
@@ -45,7 +45,7 @@ describe('saveErrorMessage', () => {
     ['string', 'boom'],
     ['422 as a string status', { status: '422' }],
   ])('%s → connection message', (_l, err) => {
-    expect(saveErrorMessage(err)).toBe(GENERIC_SAVE_ERROR);
+    expect(saveErrorMessage(err)).toBe(genericSaveError());
   });
 });
 
@@ -123,6 +123,6 @@ describe('API client carries 422 issues to the form', () => {
     vi.spyOn(global, 'fetch').mockResolvedValue(new Response('<html>bad gateway</html>', { status: 502 }));
     const err = await updateActivity('1', '2', '3', '4', { name: 'x' }).catch((e: unknown) => e);
     expect(err).toMatchObject({ status: 502, code: 'unknown', issues: [] });
-    expect(saveErrorMessage(err)).toBe(GENERIC_SAVE_ERROR);
+    expect(saveErrorMessage(err)).toBe(genericSaveError());
   });
 });

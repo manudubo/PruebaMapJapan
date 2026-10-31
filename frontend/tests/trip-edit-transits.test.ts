@@ -6,7 +6,7 @@ import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
 import { mountRouteView } from '@/pages/trip-edit/views/routeView';
 import { isTempId, normalizeTrip } from '@/pages/trip-edit/model';
 import type { ViewCtx } from '@/pages/trip-edit/views/types';
-import { ARRIVAL_BEFORE_DEPARTURE } from '@/modules/transits';
+import { arrivalBeforeDeparture } from '@/modules/transits';
 import type { ApiTransit, ApiTrip } from '@/types';
 
 const REF = 'PNR-PRIVATE-42';
@@ -152,7 +152,7 @@ describe('TransitEditor.patch', () => {
     const { store, editor, calls, queue } = setup();
     const leg = editor.from(store.trip.destinations[0]!._key)[0]!;
     const bad = editor.patch(leg._key, { arrive_at: '2026-02-24T08:00' })!;
-    expect(bad.errors.arrive_at).toBe(ARRIVAL_BEFORE_DEPARTURE);
+    expect(bad.errors.arrive_at).toBe(arrivalBeforeDeparture());
     vi.advanceTimersByTime(700);
     await queue.idle();
     expect(calls).toEqual([]);
@@ -193,7 +193,7 @@ describe('TransitEditor times derived from the stops', () => {
   it('blocks an arrival before the departure and the overnight flag fixes it', async () => {
     const { store, editor, calls, queue } = setup();
     const leg = first(store, editor);
-    expect(editor.setTimes(leg._key, { depart: '22:00', arrive: '06:10' })!.errors.arrive_at).toBe(ARRIVAL_BEFORE_DEPARTURE);
+    expect(editor.setTimes(leg._key, { depart: '22:00', arrive: '06:10' })!.errors.arrive_at).toBe(arrivalBeforeDeparture());
     vi.advanceTimersByTime(700);
     await queue.idle();
     expect(calls).toEqual([]);
@@ -386,7 +386,7 @@ describe('route view', () => {
     arrive.dispatchEvent(new Event('input', { bubbles: true }));
     const err = arrive.closest('.te-field')!.querySelector('.field-error') as HTMLElement;
     expect(err.hidden).toBe(false);
-    expect(err.textContent).toBe(ARRIVAL_BEFORE_DEPARTURE);
+    expect(err.textContent).toBe(arrivalBeforeDeparture());
     expect(arrive.getAttribute('aria-invalid')).toBe('true');
     vi.advanceTimersByTime(700);
     await queue.idle();

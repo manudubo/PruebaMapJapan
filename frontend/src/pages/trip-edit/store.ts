@@ -16,6 +16,7 @@
  *  - failed creates that the server refuses for good are rolled back locally
  */
 
+import { t as tr } from '@/i18n';
 import type * as Client from '@/api/client';
 import type { ApiTrip } from '@/types';
 import { SaveQueue, SkipOp, type QueueOp } from './saveQueue';
@@ -58,7 +59,7 @@ export type StoreEvent =
 export interface UndoInfo {
   label: string;
   /** What happened to `label`; default "Deleted". */
-  verb?: string;
+  verb?: 'moved';
 }
 
 export interface StoreOptions {
@@ -108,7 +109,7 @@ export class EditorStore {
    * the server's day, not the one the user already dropped the place on.
    */
   private home = new Map<string, { act: EActivity; dest: EDest; day: EDay; pending: number }>();
-  private lastDelete: { label: string; verb?: string; undo: () => void; commit: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
+  private lastDelete: { label: string; verb?: 'moved'; undo: () => void; commit: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
   private readonly debounceMs: number;
   private readonly undoMs: number;
 
@@ -226,7 +227,7 @@ export class EditorStore {
     this.emit('trip');
     this.schedule('trip', Object.keys(fields), (keys) => {
       this.op({
-        label: 'Save trip details',
+        label: tr('editor.op.saveTrip'),
         run: async () => {
           const res = await this.api.updateTrip(this.tripId(), pick(this.trip, keys) as Parameters<EditorApi['updateTrip']>[1]);
           // F8: the slug rotates on every visibility change, so the one the server returns for a private
@@ -283,7 +284,7 @@ export class EditorStore {
       if (isTempId(d.id) || this.persistedOrder.get(d._key) === d.order_index) continue;
       this.schedule(`dest:${d._key}`, ['order_index'], (keys) => {
         this.op({
-          label: `Reorder ${d.city_name}`,
+          label: tr('editor.op.reorder', { name: d.city_name }),
           run: async () => {
             const live = this.dest(d._key);
             if (!live) throw new SkipOp('deleted');
@@ -330,7 +331,7 @@ export class EditorStore {
     this.resortDestinations();
     this.emit('structure');
     this.op({
-      label: `Add ${dest.city_name}`,
+      label: tr('editor.op.add', { name: dest.city_name }),
       run: async () => {
         const created = await this.api.createDestination(this.tripId(), {
           city_name: dest.city_name,
@@ -367,7 +368,7 @@ export class EditorStore {
     this.emit('field');
     this.schedule(`dest:${key}`, Object.keys(fields), (keys) => {
       this.op({
-        label: `Save ${dest.city_name}`,
+        label: tr('editor.op.save', { name: dest.city_name }),
         run: async () => {
           if (!this.dest(key)) throw new SkipOp('deleted');
           await this.api.updateDestination(this.tripId(), this.liveId(dest.id), pick(dest, keys) as Parameters<EditorApi['updateDestination']>[2]);
@@ -409,7 +410,7 @@ export class EditorStore {
       this.emit('structure');
     }, () => {
       this.op({
-        label: `Delete ${dest.city_name}`,
+        label: tr('editor.op.delete', { name: dest.city_name }),
         run: async () => { await this.api.deleteDestination(this.tripId(), this.liveId(dest.id)); },
       });
     });
@@ -432,7 +433,7 @@ export class EditorStore {
     this.emit('structure');
     this.schedule(`hotel:${destKey}`, ['name'], () => {
       this.op({
-        label: `Save hotel for ${dest.city_name}`,
+        label: tr('editor.op.saveHotel', { name: dest.city_name }),
         run: async () => {
           if (!this.dest(destKey) || dest.hotel !== hotel) throw new SkipOp('gone');
           const saved = await this.api.upsertHotel(this.tripId(), this.liveId(dest.id), {
@@ -457,7 +458,7 @@ export class EditorStore {
     this.emit('structure');
     this.deferDelete(hotel.name, () => { dest.hotel = hotel; this.emit('structure'); }, () => {
       this.op({
-        label: `Remove hotel from ${dest.city_name}`,
+        label: tr('editor.op.removeHotel', { name: dest.city_name }),
         run: async () => {
           // Never saved (its upsert was skipped because the hotel was removed first): nothing to delete.
           if (isTempId(hotel.id)) throw new SkipOp('hotel never saved');
@@ -490,7 +491,7 @@ export class EditorStore {
     dest.days.sort((a, b) => a.date.localeCompare(b.date) || a.order_index - b.order_index);
     this.emit('structure');
     this.op({
-      label: `Add day ${date}`,
+      label: tr('editor.op.addDay', { date }),
       run: async () => {
         const created = await this.api.createDay(this.tripId(), this.liveId(dest.id), {
           date: day.date, label: day.label, color_hex: day.color_hex, order_index: day.order_index,
@@ -514,7 +515,7 @@ export class EditorStore {
     this.emit('field');
     this.schedule(`day:${dayKey}`, Object.keys(fields), (keys) => {
       this.op({
-        label: `Save ${day.date}`,
+        label: tr('editor.op.save', { name: day.date }),
         run: async () => {
           if (!this.locate(dayKey)) throw new SkipOp('deleted');
           await this.api.updateDay(this.tripId(), this.liveId(dest.id), this.liveId(day.id), pick(day, keys) as Parameters<EditorApi['updateDay']>[3]);
@@ -545,7 +546,7 @@ export class EditorStore {
     day.activities.push(act);
     this.emit('structure');
     this.op({
-      label: `Add ${act.name}`,
+      label: tr('editor.op.add', { name: act.name }),
       run: async () => {
         const created = await this.api.createActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), {
           name: act.name, lat: act.lat, lng: act.lng, notes: act.notes, time: act.time,
@@ -571,7 +572,7 @@ export class EditorStore {
     this.emit('field');
     this.schedule(`act:${actKey}`, Object.keys(fields), (keys) => {
       this.op({
-        label: `Save ${act.name}`,
+        label: tr('editor.op.save', { name: act.name }),
         run: async () => {
           const at = this.home.get(actKey) ?? this.locate(actKey);
           if (!at?.day) throw new SkipOp('deleted');
@@ -598,7 +599,7 @@ export class EditorStore {
     if (this.reorderQueued.has(day._key)) return;
     this.reorderQueued.add(day._key);
     this.op({
-      label: 'Save order',
+      label: tr('editor.op.saveOrder'),
       run: async () => {
         this.reorderQueued.delete(day._key);
         if (!this.locate(day._key)) throw new SkipOp('deleted');
@@ -669,7 +670,7 @@ export class EditorStore {
       this.emit('structure');
     }, () => {
       this.op({
-        label: `Move ${act.name}`,
+        label: tr('editor.op.move', { name: act.name }),
         run: async () => {
           try {
             const index = toDay.activities.indexOf(act);
@@ -696,7 +697,7 @@ export class EditorStore {
           this.emit('structure');
         },
       });
-    }, 'Moved');
+    }, 'moved');
     return true;
   }
 
@@ -720,7 +721,7 @@ export class EditorStore {
       this.emit('structure');
     }, () => {
       this.op({
-        label: `Delete ${act.name}`,
+        label: tr('editor.op.delete', { name: act.name }),
         run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id)); },
       });
     });
@@ -728,7 +729,7 @@ export class EditorStore {
 
   // ---- deferred delete + undo ----------------------------------------------------------------
 
-  deferDelete(label: string, undo: () => void, commit: () => void, verb?: string): void {
+  deferDelete(label: string, undo: () => void, commit: () => void, verb?: 'moved'): void {
     this.commitDelete(); // one undo window at a time: the previous delete is final now
     const timer = setTimeout(() => this.commitDelete(), this.undoMs);
     this.lastDelete = { label, verb, undo, commit, timer };
