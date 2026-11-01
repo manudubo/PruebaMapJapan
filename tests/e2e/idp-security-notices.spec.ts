@@ -238,7 +238,7 @@ test.describe('Keycloak security notices (real Keycloak + Mailpit)', () => {
     }
   });
 
-  test('adding a passkey sends one "passkey added" mail; removing it sends one "passkey removed" mail', async ({ page, request, kcAdmin, browserName }) => {
+  test('adding a passkey sends one "passkey added" mail (removing it is the backend notice, see the comment)', async ({ page, request, kcAdmin, browserName }) => {
     test.fixme(browserName !== 'chromium', 'CDP virtual authenticator is Chromium-only');
     const email = uniqueEmail('notice-passkey');
     await kcAdmin.createUser(email, OLD_PASSWORD);
@@ -256,16 +256,17 @@ test.describe('Keycloak security notices (real Keycloak + Mailpit)', () => {
       expect(mails[0]!.Text).toContain('A passkey was added to your account');
       expectNoSecrets(mails[0]!, await getUserId(email), email);
 
-      // Remove it through Keycloak's own confirmation page (kc_action=delete_credential:<id>).
+      // Remove it through the admin API (what the backend does: DELETE /api/users/me/passkeys/:id, ID-D05). Nothing is
+      // asserted about a "removed" mail from KEYCLOAK here, on purpose: whether Keycloak announces a credential removed
+      // through the admin API is not known, and the realm's delete_credential action (the only path that did) is off by
+      // default now. The "passkey removed" notice is the BACKEND's (src/auth/security-notice.ts, notifyPasskeyRemoved) and
+      // is covered by backend tests and by real-stack-account.spec.ts, test 1, through Mailpit.
       const credentialId = await credentialIdOf(request, email, 'webauthn-passwordless');
-      await page.goto(authUrl('en', `&kc_action=delete_credential:${credentialId}`));
-      await page.locator('#kc-accept').click();
-      await expect(page, 'the removal finished').toHaveURL(/kc_action_status=success/);
-      mails = await mailsTo(request, email);
-      expect(mails.map((m) => m.Subject).sort()).toEqual(['Security notice: a sign-in method was removed', 'Security notice: your sign-in was changed']);
-      const removed = mails.find((m) => /removed/.test(m.Subject))!;
-      expect(removed.Text).toContain('A passkey was removed from your account');
-      expectNoSecrets(removed, await getUserId(email), email);
+      const removal = await request.delete(`${KEYCLOAK_URL}/admin/realms/${REALM}/users/${await getUserId(email)}/credentials/${credentialId}`, {
+        headers: { Authorization: `Bearer ${await masterToken(request)}` },
+      });
+      expect(removal.status()).toBe(204);
+      await expect.poll(async () => (await kcAdmin.credentialTypes(email)).includes('webauthn-passwordless')).toBe(false);
     } finally {
       await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId }).catch(() => {});
       await kcAdmin.deleteUser(email);

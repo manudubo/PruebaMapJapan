@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures/kc-admin';
 import { APP_ORIGIN, authorizeUrl, signIn } from './fixtures/realStack';
 import {
-  API_URL, NOTICE, PASSWORD, claimsOf, cleanupRealStack, auth, bearerOf, kcAdminApi, mailedCode, requireRealStack, sidOf, signInWithPassword,
+  API_URL, MAILPIT_URL, NOTICE, PASSWORD, claimsOf, cleanupRealStack, auth, bearerOf, kcAdminApi, mailedCode, requireRealStack, sidOf, signInWithPassword,
   signUp, signUpVerified, trackApi, trackBearer, trackRefreshes, uniqueEmail, virtualAuthenticator, withRealm, withoutWebAuthn, newBrowserContext,
 } from './fixtures/realStackApp';
 import type { Api } from './fixtures/realStackApp';
@@ -37,7 +37,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
   // ------------------------------------------------------------------------
   // 1. Profile: passkeys
   // ------------------------------------------------------------------------
-  test('1. profile passkeys: the list is what Keycloak holds, "Add" enrols a second one, "Delete" removes one through the backend, the server refuses the last; what the realm action of Keycloak does to the last one is pinned', async ({ page, request, kcAdmin }) => {
+  test('1. profile passkeys: the list is what Keycloak holds, "Add" enrols a second one, "Delete" removes one through the backend, the server refuses the last; the direct Keycloak link no longer removes the last one (action off)', async ({ page, request, kcAdmin }) => {
     const email = uniqueEmail('rs-pk');
     const first = await virtualAuthenticator(page);
     try {
@@ -84,20 +84,91 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       expect(await passkeys()).toHaveLength(1);
       await page.keyboard.press('Escape');
 
-      // What KEYCLOAK does with the last one when asked directly (audit ID-D05, F7), as a hand-made link would: while the realm
-      // keeps the delete_credential action on (the default), Keycloak runs it. The app no longer uses that action; switching it off
-      // (DELETE_CREDENTIAL_ACTION_ENABLED=false, docs/design/PASSKEY-LAST-DELETE.md) closes this link. Pinned: flip it then.
+      // The direct Keycloak link (audit ID-D05, F7), as a hand-made link or a stale tab would send it. The CI realm is applied with
+      // delete_credential_action_enabled = false (the default of terraform/keycloak/delete-credential.tf; scripts/ci/keycloak-flow.sh
+      // sets it explicitly), so the action is off. What Keycloak shows for a disabled action (an error page, or the login continuing)
+      // is NOT asserted: the only thing that matters is that the last passkey is still there.
       const lastId = left[0]!.id;
       const action = new URL(authorizeUrl({ redirectUri: `${APP_ORIGIN}/PruebaMapJapan/profile.html` }));
       action.searchParams.set('kc_action', `delete_credential:${lastId}`);
-      await page.goto(action.toString());
+      await page.goto(action.toString()).catch(() => undefined);
       const confirm = page.getByRole('button', { name: 'Confirm deletion' });
-      await confirm.waitFor({ timeout: 10_000 }).then(() => confirm.click(), () => undefined);
-      await page.waitForURL(/\/PruebaMapJapan\/profile\.html/, { timeout: 20_000 }).catch(() => {});
-      await expect.poll(async () => (await passkeys()).length, { message: 'Keycloak settled on a number of passkeys', timeout: 15_000 }).toBeLessThanOrEqual(1);
-      const remaining = (await passkeys()).length;
-      test.info().annotations.push({ type: 'known-gap', description: `F7 (ID-D05): a direct delete_credential action on the last passkey of a passkey-only account left ${remaining} passkey(s); the profile page deletes through the backend (which keeps the rule), but the realm action is still on; see docs/design/PASSKEY-LAST-DELETE.md (opt-in realm switch DELETE_CREDENTIAL_ACTION_ENABLED=false, not exercised here)` });
-      expect(remaining, 'Keycloak ran the action: a passkey-only account is left with no passkey').toBe(0);
+      await confirm.waitFor({ timeout: 5_000 }).then(() => confirm.click(), () => undefined);
+      await page.waitForLoadState('load').catch(() => undefined);
+      for (let round = 0; round < 6; round++) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(await passkeys(), 'the realm action is off: the direct link cannot remove the last passkey').toHaveLength(1);
+      }
+      expect((await passkeys())[0]!.id).toBe(lastId);
+    } finally {
+      await first.cdp.detach().catch(() => {});
+      await kcAdmin.deleteUser(email);
+    }
+  });
+
+  // ------------------------------------------------------------------------
+  // 1b. DELETE /api/users/me/passkeys/:id against the real backend, Keycloak admin API and Mailpit (ID-D05)
+  // ------------------------------------------------------------------------
+  test('1b. deleting a passkey through the backend API: 200 and one is left, the last of a passkey-only account is 409 last_passkey and stays, and the owner is mailed "a passkey was removed"', async ({ page, request, kcAdmin }) => {
+    const email = uniqueEmail('rs-pkapi');
+    const first = await virtualAuthenticator(page);
+    const bearer = trackBearer(page);
+    try {
+      await signUpVerified(page, email, kcAdmin.setEmailVerified);
+      const admin = await kcAdminApi(request);
+      const userId = await admin.userId(email);
+      const passkeys = async () => (await admin.credentials(userId)).filter((c) => c.type === 'webauthn-passwordless');
+
+      // A second passkey (a new device), as in test 1.
+      await page.goto('profile.html');
+      await expect(page.locator('#passkey-list .passkey-item')).toHaveCount(1);
+      await first.cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: first.authenticatorId });
+      await virtualAuthenticator(page);
+      await page.locator('#btn-add-passkey').click();
+      await expect(page.locator('#registerWebAuthn')).toBeEnabled();
+      await page.locator('#registerWebAuthn').click();
+      await page.waitForURL(/\/PruebaMapJapan\/profile\.html/);
+      await expect(page.locator('#passkey-list .passkey-item')).toHaveCount(2);
+      const [one, two] = await passkeys();
+
+      // The token is the one of the sign-in that just happened (the sign-up above): well inside the 300 s the route asks for.
+      // The stale case (403 reauth_required, then prompt=login) is covered by the backend tests and by the mocked profile spec;
+      // a real prompt=login is the same assumption as the account deletion's (account-delete.spec.ts).
+      const token = await bearerOf(bearer);
+      expect(Date.now() / 1000 - (claimsOf(token)['auth_time'] as number), 'the token carries a recent auth_time').toBeLessThan(250);
+      const headers = { ...auth(token), 'Accept-Language': 'en' };
+      const url = (id: string) => `${API_URL}/api/users/me/passkeys/${id}`;
+
+      const removed = await request.delete(url(one!.id), { headers });
+      expect(removed.status(), await removed.text()).toBe(200);
+      expect(((await removed.json()) as Api<{ remaining: number }>).data).toEqual({ remaining: 1 });
+      expect((await passkeys()).map((c) => c.id)).toEqual([two!.id]);
+
+      // The last passkey of an account with no password: the server refuses and the credential stays.
+      expect((await admin.credentials(userId)).some((c) => c.type === 'password')).toBe(false);
+      const refused = await request.delete(url(two!.id), { headers });
+      expect(refused.status()).toBe(409);
+      expect(((await refused.json()) as Api).code).toBe('last_passkey');
+      expect((await passkeys()).map((c) => c.id)).toEqual([two!.id]);
+
+      // An id that is not a passkey of this user is a 404, whatever it is.
+      expect((await request.delete(url('00000000-0000-4000-8000-000000000000'), { headers })).status()).toBe(404);
+
+      // The owner is told, by the backend (Keycloak is not known to announce a credential removed through the admin API).
+      // Asserted: AT LEAST one mail to the owner whose subject says a passkey was removed, and none that carries a credential id.
+      // How many arrive (one from the backend; a second from Keycloak if its listener also fires) is recorded as an annotation.
+      let removedMails: Array<{ Subject: string; Text: string }> = [];
+      await expect.poll(async () => {
+        const res = await request.get(`${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
+        const list = (await res.json()) as { messages?: Array<{ ID: string; Subject: string }> };
+        const hits = (list.messages ?? []).filter((m) => /passkey was removed|sign-in method was removed/i.test(m.Subject));
+        removedMails = [];
+        for (const m of hits) removedMails.push((await (await request.get(`${MAILPIT_URL}/api/v1/message/${m.ID}`)).json()) as { Subject: string; Text: string });
+        return removedMails.length;
+      }, { message: 'a "passkey removed" mail to the owner', timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+      expect(removedMails.some((m) => /A passkey was removed from your/.test(m.Subject)), 'the backend notice').toBe(true);
+      for (const m of removedMails) expect(`${m.Subject}\n${m.Text}`).not.toContain(one!.id);
+      test.info().annotations.push({ type: 'observed', description: `"passkey removed" mails received after one delete through the admin API: ${removedMails.length} (${removedMails.map((m) => m.Subject).join(' | ')})` });
     } finally {
       await first.cdp.detach().catch(() => {});
       await kcAdmin.deleteUser(email);
