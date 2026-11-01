@@ -49,8 +49,12 @@ export const MAX_RESPONSE_CHARS = 400_000;
 export const MAX_OUTPUT_TOKENS = 16_000;
 /** Total wait for a plain (non-streamed) request such as the model list. */
 export const DEFAULT_TIMEOUT_MS = 120_000;
-/** Generation: give up when the stream sends nothing at all for this long (keep-alive comments count as something). */
-export const IDLE_TIMEOUT_MS = 60_000;
+/**
+ * Generation: the model may think for a long time before its first token, so the wait for the FIRST byte
+ * of the answer is long; once bytes flow, silence this long (keep-alive comments count as something) is a stall.
+ */
+export const FIRST_BYTE_TIMEOUT_MS = 120_000;
+export const IDLE_TIMEOUT_MS = 45_000;
 /** Generation: absolute cap for one attempt, however alive the stream is. */
 export const TOTAL_TIMEOUT_MS = 360_000;
 /** Longest provider error text kept for display. */
@@ -64,8 +68,12 @@ export interface CallOptions {
   system: string;
   user: string;
   signal?: AbortSignal;
-  /** Silence allowed on the stream before giving up (default IDLE_TIMEOUT_MS). */
+  /** Wait allowed for the first byte of the answer (default FIRST_BYTE_TIMEOUT_MS): the model may be thinking. */
+  firstByteTimeoutMs?: number;
+  /** Silence allowed on the stream after the first byte before giving up (default IDLE_TIMEOUT_MS). */
   idleTimeoutMs?: number;
+  /** Output cap for this request in tokens (default MAX_OUTPUT_TOKENS). Small requests ask for less. */
+  maxOutputTokens?: number;
   /** Cap for one attempt (default TOTAL_TIMEOUT_MS). */
   totalTimeoutMs?: number;
   /** Called with the number of answer characters received so far, each time more arrive. */
@@ -95,7 +103,7 @@ export function buildBody(
   model: string,
   system: string,
   user: string,
-  opts: { stream?: boolean; thinking?: boolean } = {},
+  opts: { stream?: boolean; thinking?: boolean; maxTokens?: number } = {},
 ): Record<string, unknown> {
   if (provider.style === 'gemini') {
     return {
@@ -103,7 +111,7 @@ export function buildBody(
       contents: [{ role: 'user', parts: [{ text: user }] }],
       generationConfig: {
         ...(provider.sendTemperature ? { temperature: 0.7 } : {}),
-        [provider.maxTokensParam]: MAX_OUTPUT_TOKENS,
+        [provider.maxTokensParam]: opts.maxTokens ?? MAX_OUTPUT_TOKENS,
         ...(provider.jsonMode ? { responseMimeType: 'application/json' } : {}),
         // Less thinking = a much shorter wait before the first token. Unconfirmed field for generateContent:
         // a 400 that names it makes callProvider ask once more without it (docs/design/AI-BYOK-IMPLEMENTATION.md).
@@ -118,7 +126,7 @@ export function buildBody(
       { role: 'user', content: user },
     ],
     ...(provider.sendTemperature ? { temperature: 0.7 } : {}),
-    [provider.maxTokensParam]: MAX_OUTPUT_TOKENS,
+    [provider.maxTokensParam]: opts.maxTokens ?? MAX_OUTPUT_TOKENS,
     ...(provider.jsonMode ? { response_format: { type: 'json_object' } } : {}),
     ...(opts.stream ? { stream: true } : {}),
   };
@@ -472,17 +480,20 @@ async function attemptOnce(
 ): Promise<string> {
   const { provider, apiKey, model, url, fetchImpl, signal } = o;
   const idleMs = o.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
+  const firstMs = o.firstByteTimeoutMs ?? FIRST_BYTE_TIMEOUT_MS;
   const totalMs = o.totalTimeoutMs ?? TOTAL_TIMEOUT_MS;
 
   const controller = new AbortController();
-  let why: 'idle' | 'total' | null = null;
+  let why: 'first' | 'idle' | 'total' | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  const touch = (): void => {
+  // Until the first byte of the answer the long first-byte limit applies; after it, the silence limit.
+  let gotByte = false;
+  const touch = (ms: number = gotByte ? idleMs : firstMs): void => {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      why = 'idle';
+      why = gotByte ? 'idle' : 'first';
       controller.abort();
-    }, idleMs);
+    }, ms);
   };
   const totalTimer = setTimeout(() => {
     why = 'total';
@@ -494,6 +505,7 @@ async function attemptOnce(
     else signal.addEventListener('abort', onAbort, { once: true });
   }
   const stopped = (): AiProviderError => {
+    if (why === 'first') return new AiProviderError('timeout', `The provider sent nothing for ${Math.round(firstMs / 1000)} seconds (the model may have been thinking).`);
     if (why === 'idle') return new AiProviderError('timeout', `The provider stopped answering for ${Math.round(idleMs / 1000)} seconds.`);
     if (why === 'total') return new AiProviderError('timeout', `The provider was still working after ${Math.round(totalMs / 60_000)} minutes, so we stopped waiting.`);
     return new AiProviderError('aborted', 'Cancelled.');
@@ -505,14 +517,14 @@ async function attemptOnce(
   whenStopped.catch(() => undefined);
 
   try {
-    touch();
+    touch(firstMs);
     let res: Response;
     try {
       res = await Promise.race([
         fetchImpl(url, {
           method: 'POST',
           headers: headers(provider, apiKey.trim()),
-          body: JSON.stringify(buildBody(provider, model, o.system, o.user, { stream: true, thinking: o.thinking })),
+          body: JSON.stringify(buildBody(provider, model, o.system, o.user, { stream: true, thinking: o.thinking, maxTokens: o.maxOutputTokens })),
           signal: controller.signal,
           // Nothing of ours goes along: no cookies, no referrer to the provider, no cache.
           credentials: 'omit',
@@ -527,7 +539,12 @@ async function attemptOnce(
       if (controller.signal.aborted) throw stopped();
       throw new AiProviderError('network', 'Could not reach the provider. Check your connection and try again.');
     }
-    touch();
+    // Headers alone are not the answer: a stream keeps the first-byte limit until its first chunk arrives.
+    const isStream = res.ok && (res.headers.get('content-type') ?? '').includes('text/event-stream');
+    if (!isStream) {
+      gotByte = true;
+      touch();
+    }
 
     if (!res.ok) {
       const body = await Promise.race([readCapped(res, MAX_RESPONSE_CHARS), whenStopped]).catch((err: unknown) => {
@@ -582,6 +599,7 @@ async function attemptOnce(
           throw new AiProviderError('network', 'The connection to the provider dropped.');
         }
         if (chunk.done) break;
+        gotByte = true;
         touch();
         try {
           handle(parser.push(decoder.decode(chunk.value, { stream: true })));

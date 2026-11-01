@@ -191,22 +191,64 @@ describe('idle and total timeouts', () => {
   it('fires when the stream stalls, with the silence in the message', async () => {
     vi.useFakeTimers();
     const l = live();
-    const p = callProvider({ ...base, provider: gemini, fetchImpl: sequence(l.res), idleTimeoutMs: 60_000 }).catch((e) => e);
+    const p = callProvider({ ...base, provider: gemini, fetchImpl: sequence(l.res) }).catch((e) => e);
     l.push(gem('{"a"'));
-    await vi.advanceTimersByTimeAsync(59_000);
+    await vi.advanceTimersByTimeAsync(44_000);
     await vi.advanceTimersByTimeAsync(2_000);
     const err = await p;
     expect(err).toMatchObject({ kind: 'timeout' });
-    expect(err.message).toContain('stopped answering for 60 seconds');
+    expect(err.message).toContain('stopped answering for 45 seconds');
     expect(l.cancelled()).toBe(true);
+  });
+
+  it('waits up to 120 s for the FIRST byte (the model is thinking), even with the headers already there', async () => {
+    vi.useFakeTimers();
+    const l = live();
+    const p = callProvider({ ...base, provider: gemini, fetchImpl: sequence(l.res) });
+    await vi.advanceTimersByTimeAsync(100_000); // far past the 45 s silence limit, still before the first byte
+    l.push(gem('{"ok":true}', 'STOP'));
+    l.close();
+    expect(await p).toBe('{"ok":true}');
+  });
+
+  it('gives up at 120 s without a first byte, and says the model may have been thinking', async () => {
+    vi.useFakeTimers();
+    const l = live();
+    const p = callProvider({ ...base, provider: gemini, fetchImpl: sequence(l.res) }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(119_000);
+    await vi.advanceTimersByTimeAsync(2_000);
+    const err = await p;
+    expect(err).toMatchObject({ kind: 'timeout' });
+    expect(err.message).toContain('sent nothing for 120 seconds');
+  });
+
+  it('after the first byte the 45 s silence limit applies again', async () => {
+    vi.useFakeTimers();
+    const l = live();
+    const p = callProvider({ ...base, provider: gemini, fetchImpl: sequence(l.res) }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(110_000);
+    l.push(gem('{"a"'));
+    await vi.advanceTimersByTimeAsync(40_000); // no timeout yet
+    l.push(gem(':1'));
+    await vi.advanceTimersByTimeAsync(46_000);
+    expect(await p).toMatchObject({ kind: 'timeout', message: expect.stringContaining('45 seconds') });
+  });
+
+  it('sends the output cap it was given', async () => {
+    const f = sequence(sseResponse([gem('{}', 'STOP')]));
+    await callProvider({ ...base, provider: gemini, fetchImpl: f, maxOutputTokens: 1234 });
+    const body = JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as { generationConfig: { maxOutputTokens: number } };
+    expect(body.generationConfig.maxOutputTokens).toBe(1234);
   });
 
   it('fires when the headers never come', async () => {
     vi.useFakeTimers();
     const f = vi.fn((_u: unknown, init: RequestInit) => new Promise<Response>((_r, rej) => init.signal!.addEventListener('abort', () => rej(new DOMException('x', 'AbortError'))))) as unknown as typeof fetch;
-    const p = callProvider({ ...base, provider: gemini, fetchImpl: f, idleTimeoutMs: 1000 }).catch((e) => e);
+    const p = callProvider({ ...base, provider: gemini, fetchImpl: f, firstByteTimeoutMs: 1000 }).catch((e) => e);
     await vi.advanceTimersByTimeAsync(1001);
-    expect(await p).toMatchObject({ kind: 'timeout' });
+    const err = await p;
+    expect(err).toMatchObject({ kind: 'timeout' });
+    expect(err.message).toContain('sent nothing for 1 seconds');
   });
 
   it('does not fire while data (or keep-alive comments) keep flowing, even past the idle time', async () => {
