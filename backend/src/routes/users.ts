@@ -20,6 +20,7 @@ import {
   PASSKEY_CREDENTIAL_TYPE,
   recoveryClientConfig,
 } from '../auth/keycloak-admin';
+import { notifyPasskeyRemoved } from '../auth/security-notice';
 import { log } from '../observability/logger';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { AccountDeleteSchema, UpdateUserSchema } from '../validation/schemas';
@@ -271,6 +272,8 @@ usersRoute.delete(
       }
       await deleteKeycloakCredential(c.env, token.sub, wanted.id);
       log.info('passkey_delete.completed', { request_id: c.get('requestId'), user_id: user.id, had_password: hasPassword });
+      // A removal is a security event: the owner is told by e-mail, after the fact, without ever failing this answer.
+      notifyPasskeyRemoved(c, { userId: user.id, email: user.email, remaining: passkeys - 1 });
       const response: ApiResponse<{ remaining: number }> = { success: true, data: { remaining: passkeys - 1 } };
       return c.json(response);
     } catch (err) {

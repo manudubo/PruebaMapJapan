@@ -254,3 +254,93 @@ export function buildPasswordChangedMessage(input: PasswordNoticeInput): Passwor
   };
   return { subject: c.subject[kind], text: renderText(parts), html: renderHtml(parts) };
 }
+
+// ---------------------------------------------------------------------------
+// ID-D05: the "a passkey was removed" notice
+//
+// Keycloak mails a REMOVE_CREDENTIAL notice only when the credential is removed through the account flow it
+// controls (the `delete_credential` action). The profile page now deletes through the backend (admin API), which
+// Keycloak does not announce as a user event, so the backend sends this notice itself after a successful delete.
+// If Keycloak also sends one, the owner gets two; a missing one is the failure that matters (a stolen session
+// removing the passkeys), so a duplicate is accepted. Same layout, same rules as the password notice: no secret,
+// no credential id or label, no link that changes anything.
+// ---------------------------------------------------------------------------
+
+export interface PasskeyRemovedInput {
+  lang?: EmailLang;
+  /** The moment of the removal. */
+  at: Date;
+  network?: string | null;
+  device?: string | null;
+  /** Absolute http(s) URL of the app's recover page; no button when absent. */
+  recoverUrl?: string | null;
+  /** Passkeys still on the account, for the one line that says what is left. */
+  remaining?: number | null;
+}
+
+const PASSKEY_COPY: Record<EmailLang, {
+  subject: string; title: string; lead: string; left: (n: number) => string; preheader: string;
+  steps: string[]; noLinkStep: string; buttonLabel: string; linkLabel: string; notYou: string; advice: string; ignore: string; auto: string;
+}> = {
+  en: {
+    subject: `A passkey was removed from your ${TOKENS.brand} account`,
+    title: 'A passkey was removed',
+    lead: `A passkey was just removed from your ${TOKENS.brand} account, from the profile page, after a fresh sign-in.`,
+    left: (n) => (n === 0 ? 'No passkeys are left on the account.' : n === 1 ? '1 passkey is left on the account.' : `${n} passkeys are left on the account.`),
+    preheader: 'A passkey was removed from your account. Not you? Recover your account.',
+    notYou: 'If this was not you, act now:',
+    steps: [
+      'Recover your account to set a password only you know and to sign out every session. It asks for a code that we send to this address.',
+      'Check that nobody else can read this mailbox: change its password and turn on its two-step verification.',
+    ],
+    noLinkStep: 'Open the app and use "Recover my account" on the sign-in page.',
+    buttonLabel: 'Recover my account',
+    linkLabel: 'Or open this page:',
+    advice: 'We never ask for your password or for a code by e-mail, chat or phone.',
+    ignore: 'If this was you, you do not need to do anything.',
+    auto: 'Automated message, please do not reply.',
+  },
+  es: {
+    subject: `Se quitó una passkey de tu cuenta de ${TOKENS.brand}`,
+    title: 'Se quitó una passkey',
+    lead: `Acaban de quitar una passkey de tu cuenta de ${TOKENS.brand}, desde la página de perfil, después de un inicio de sesión reciente.`,
+    left: (n) => (n === 0 ? 'No quedan passkeys en la cuenta.' : n === 1 ? 'Queda 1 passkey en la cuenta.' : `Quedan ${n} passkeys en la cuenta.`),
+    preheader: 'Se quitó una passkey de tu cuenta. ¿No fuiste vos? Recuperá tu cuenta.',
+    notYou: 'Si no fuiste vos, actuá ahora:',
+    steps: [
+      'Recuperá tu cuenta para fijar una contraseña que solo vos conozcas y cerrar todas las sesiones. Te pide un código que enviamos a esta dirección.',
+      'Verificá que nadie más pueda leer esta casilla: cambiale la contraseña y activá su verificación en dos pasos.',
+    ],
+    noLinkStep: 'Abrí la app y usá "Recuperar mi cuenta" en la pantalla de ingreso.',
+    buttonLabel: 'Recuperar mi cuenta',
+    linkLabel: 'O abrí esta página:',
+    advice: 'Nunca te pedimos la contraseña ni un código por e-mail, chat o teléfono.',
+    ignore: 'Si fuiste vos, no tenés que hacer nada.',
+    auto: 'Mensaje automático, por favor no respondas.',
+  },
+};
+
+export function buildPasskeyRemovedMessage(input: PasskeyRemovedInput): PasswordNoticeMessage {
+  const lang = input.lang ?? 'es';
+  const c = PASSKEY_COPY[lang];
+  const blocks: EmailBlock[] = [
+    { t: 'heading', text: c.title },
+    { t: 'p', text: c.lead },
+    { t: 'p', text: lang === 'es' ? `Cuándo: ${humanUtc(input.at, lang)} (${isoUtc(input.at)}).` : `When: ${humanUtc(input.at, lang)} (${isoUtc(input.at)}).` },
+  ];
+  const network = input.network ?? null;
+  const device = input.device ?? null;
+  if (network || device) {
+    const parts = [network ? (lang === 'es' ? `red ${network}` : `network ${network}`) : null, device].filter(Boolean).join(', ');
+    blocks.push({ t: 'p', text: lang === 'es' ? `Origen aproximado: ${parts}.` : `Approximate origin: ${parts}.` });
+  }
+  if (typeof input.remaining === 'number' && input.remaining >= 0) blocks.push({ t: 'p', text: c.left(input.remaining) });
+  blocks.push({ t: 'p', text: c.notYou });
+  const recoverUrl = input.recoverUrl ?? null;
+  blocks.push({ t: 'p', text: `1. ${c.steps[0]}` });
+  if (recoverUrl) blocks.push({ t: 'button', label: c.buttonLabel, href: recoverUrl }, { t: 'link', label: c.linkLabel, href: recoverUrl });
+  else blocks.push({ t: 'note', text: c.noLinkStep });
+  blocks.push({ t: 'p', text: `2. ${c.steps[1]}` }, { t: 'note', text: c.advice });
+  const parts: EmailParts = { lang, title: c.title, preheader: c.preheader, blocks, ignore: c.ignore, auto: c.auto };
+  return { subject: c.subject, text: renderText(parts), html: renderHtml(parts) };
+}

@@ -2,6 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 
 vi.mock('../middleware/auth', () => import('../test-utils/fake-auth'));
 
+// The notice goes out through deliverEmail: record what it is given instead of opening a connection.
+const mail = vi.hoisted(() => ({ sent: [] as Array<{ to: string; subject: string; text: string; html: string }>, fail: false }));
+vi.mock('../auth/otp-email', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../auth/otp-email')>()),
+  deliverEmail: async (_cfg: unknown, to: string, subject: string, text: string, html: string) => {
+    if (mail.fail) throw new Error('smtp down for ana@example.com');
+    mail.sent.push({ to, subject, text, html });
+  },
+}));
+
 import { closeDbPools } from '../db';
 import { call, snapshotDb } from '../test-utils/app';
 import { closeTestPool, resetDb, testPool } from '../test-utils/db';
@@ -9,6 +19,7 @@ import { installFakeKeycloak, kcId, type FakeKeycloak } from '../test-utils/fake
 import { __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../middleware/rate-limit';
 import { acquireCredentialLease } from '../db/queries/credential-lease';
 import { dbFromEnv } from '../middleware/db';
+import { __settleSecurityNoticesForTests } from '../auth/security-notice';
 
 // ID-D05: DELETE /api/users/me/passkeys/:credentialId against a real Postgres and a fake Keycloak.
 
@@ -21,6 +32,8 @@ const ME = { 'x-test-email': 'ana@example.com', 'x-test-name': 'Ana' };
 beforeEach(async () => {
   await resetDb();
   logs = [];
+  mail.sent = [];
+  mail.fail = false;
   const keep = (...a: unknown[]) => void logs.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
   vi.spyOn(console, 'warn').mockImplementation(keep);
   vi.spyOn(console, 'error').mockImplementation(keep);
@@ -260,5 +273,84 @@ describe('DELETE /api/users/me/passkeys/:id: limits and logs', () => {
     expect(all).not.toContain('secret-label');
     expect(all).not.toContain('fake-service-token');
     expect(all).not.toContain(u.sub);
+  });
+});
+
+describe('DELETE /api/users/me/passkeys/:id: the "passkey removed" notice', () => {
+  const sentTo = async () => {
+    await __settleSecurityNoticesForTests();
+    return mail.sent;
+  };
+
+  it('is sent once, to the account address, in Spanish by default, after a successful delete', async () => {
+    const u = await signUp();
+    const a = kc.addCredential(u.sub, PASSKEY);
+    kc.addCredential(u.sub, PASSKEY);
+    expect((await del(u.sub, a)).status).toBe(200);
+    const sent = await sentTo();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.to).toBe('ana@example.com');
+    expect(sent[0]!.subject).toBe('Se quitó una passkey de tu cuenta de Japan Trip');
+    expect(sent[0]!.text).toContain('Queda 1 passkey en la cuenta.');
+    expect(sent[0]!.text).toContain('Si no fuiste vos');
+  });
+
+  it('follows Accept-Language and carries no credential id, token or user id', async () => {
+    const u = await signUp();
+    const a = kc.addCredential(u.sub, PASSKEY);
+    kc.addCredential(u.sub, PASSKEY);
+    const res = await call('DELETE', `/api/users/me/passkeys/${a}`, { sub: u.sub, headers: { ...ME, ...fresh(), 'accept-language': 'en-US,en;q=0.9' }, env: kc.env });
+    expect(res.status).toBe(200);
+    const [m] = await sentTo();
+    expect(m!.subject).toBe('A passkey was removed from your Japan Trip account');
+    const everything = `${m!.subject}${m!.text}${m!.html}`;
+    for (const secret of [a, u.sub, 'secret-label', 'fake-service-token']) expect(everything).not.toContain(secret);
+  });
+
+  it('a removal that needs no password still notifies (the last passkey of an account with a password)', async () => {
+    const u = await signUp();
+    kc.addCredential(u.sub, 'password');
+    const a = kc.addCredential(u.sub, PASSKEY);
+    expect((await del(u.sub, a)).status).toBe(200);
+    const [m] = await sentTo();
+    expect(m!.text).toContain('No quedan passkeys en la cuenta.');
+  });
+
+  it('is not sent when nothing was deleted: 409 last passkey, 409 busy, 404, 403 reauth, 503', async () => {
+    const u = await signUp();
+    const only = kc.addCredential(u.sub, PASSKEY);
+    expect((await del(u.sub, only)).status).toBe(409);
+    expect((await del(u.sub, '33333333-3333-4333-8333-333333333333')).status).toBe(404);
+    expect((await del(u.sub, only, { 'x-test-iat': '4102444800' })).status).toBe(403);
+    kc.addCredential(u.sub, PASSKEY);
+    kc.fail('credential_delete', '500');
+    expect((await del(u.sub, only)).status).toBe(503);
+    kc.heal();
+    const db = dbFromEnv(kc.env)!;
+    expect(await acquireCredentialLease(db, u.id, 60_000)).toBe(true);
+    expect((await del(u.sub, only)).status).toBe(409);
+    expect(await sentTo()).toHaveLength(0);
+  });
+
+  it('a failing transport never changes the answer: the delete is done, 200, and the failure is logged without the address', async () => {
+    mail.fail = true;
+    const u = await signUp();
+    const a = kc.addCredential(u.sub, PASSKEY);
+    kc.addCredential(u.sub, PASSKEY);
+    const res = await del(u.sub, a);
+    expect(res.status).toBe(200);
+    await __settleSecurityNoticesForTests();
+    expect(kc.credentials.get(u.sub)).toHaveLength(1);
+    const all = logs.join('\n');
+    expect(all).toContain('passkey_delete.notice_failed');
+    expect(all).not.toContain('ana@example.com');
+  });
+
+  it('two parallel deletes of the last two passkeys send exactly one notice', async () => {
+    const u = await signUp();
+    const a = kc.addCredential(u.sub, PASSKEY);
+    const b = kc.addCredential(u.sub, PASSKEY);
+    await Promise.all([del(u.sub, a), del(u.sub, b)]);
+    expect(await sentTo()).toHaveLength(1);
   });
 });
