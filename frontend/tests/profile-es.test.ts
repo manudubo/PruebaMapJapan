@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { initI18n } from '@/i18n';
 import { setLocale } from '@/i18n/locale';
 import { buildPasskeyItem, emptyPasskeysMessage, renderPasskeyList, renderPasskeyListError } from '@/modules/passkeyList';
-import { deleteCheckFailedMessage, deleteGoneMessage, deleteLastMessage, deleteRefusedMessage } from '@/modules/passkeyDelete';
+import { deleteBusyMessage, deleteFailedMessage, deleteGoneMessage, deleteLastMessage, deleteNotFreshMessage, deletedMessage } from '@/modules/passkeyDelete';
 import { DELETE_MESSAGES, EXPORT_MESSAGES, classifyDeleteFailure, exportFailureMessage } from '@/modules/accountDeleteMessages';
 import { ApiError } from '@/api/client';
 import { openDeleteConfirmDialog, openDeleteIntroDialog, runExport, __resetAccountDialogsForTests } from '@/modules/accountDeleteDialog';
@@ -82,8 +82,10 @@ describe('passkey list and delete messages in Spanish', () => {
   it('the four messages around deleting a passkey', () => {
     expect(deleteLastMessage()).toBe('Tenés que registrar otra passkey en otro dispositivo antes de eliminar esta.');
     expect(deleteGoneMessage()).toBe('Esa passkey ya se había eliminado. Se actualizó la lista.');
-    expect(deleteRefusedMessage()).toMatch(/^No se eliminó esa passkey/);
-    expect(deleteCheckFailedMessage()).toMatch(/no se eliminó nada\. Intentá de nuevo\.$/);
+    expect(deleteBusyMessage()).toBe('Hay otro cambio en tus passkeys en curso. Intentá de nuevo en un momento.');
+    expect(deleteFailedMessage()).toMatch(/así que no se cambió nada\. Intentá de nuevo en un momento\.$/);
+    expect(deleteNotFreshMessage()).toMatch(/^No se completó el inicio de sesión/);
+    expect(deletedMessage()).toBe('Passkey eliminada.');
   });
 });
 

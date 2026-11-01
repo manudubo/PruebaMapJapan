@@ -18,7 +18,7 @@ import {
   appPageUrl,
 } from '@/auth/keycloak';
 import { watchAuth, showAuthUnavailableState, clearAuthUnavailableState } from '@/auth/authStatusUI';
-import { getMe, updateMe } from '@/api/client';
+import { deleteMyPasskey, getMe, updateMe } from '@/api/client';
 import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
@@ -36,12 +36,13 @@ import {
   type PasskeyCredential,
 } from '@/modules/passkeyList';
 import {
-  deleteCheckFailedMessage,
+  classifyPasskeyDeleteFailure,
+  deleteBusyMessage,
+  deleteFailedMessage,
   deleteGoneMessage,
   deleteLastMessage,
-  deleteRefusedMessage,
-  deleteDecision,
-  deleteOutcome,
+  deleteNotFreshMessage,
+  deletedMessage,
   rememberDelete,
   takeDeleteMarker,
 } from '@/modules/passkeyDelete';
@@ -49,7 +50,8 @@ import {
 const KEYCLOAK_URL = keycloakBaseUrl(import.meta.env['VITE_KEYCLOAK_URL'] as string | undefined);
 const KEYCLOAK_REALM = import.meta.env['VITE_KEYCLOAK_REALM'] as string ?? 'japan-trip';
 
-let credentialCount = 0;
+/** The ids of the passkeys the page listed last (a courtesy for resuming a delete; the server decides). */
+let listedPasskeyIds: string[] = [];
 /** The account's address as the server has it (what the deletion asks to be typed). */
 let accountEmail = '';
 
@@ -119,15 +121,10 @@ async function loadPasskeys(): Promise<void> {
 
   try {
     const credentials = await fetchPasskeys();
-    credentialCount = credentials.length; // D-16: no extra API call
+    listedPasskeyIds = credentials.map((c) => c.id);
 
     // SEC-09: labels are user-controlled — rendered via textContent only.
     renderPasskeyList(list, credentials, openDeleteConfirm);
-
-    // ID-D05: we sent the person to Keycloak to delete a passkey; say so when it is still there.
-    if (deleteOutcome(takeDeleteMarker(), credentials.map((c) => c.id)) === 'refused') {
-      showLastingStatus('passkey-status', deleteRefusedMessage());
-    }
   } catch {
     renderPasskeyListError(list);
   }
@@ -261,7 +258,7 @@ function buildDeleteModal(): void {
   document.body.appendChild(overlay);
 }
 
-function openDeleteConfirm(credentialId: string): void {
+function openDeleteConfirm(credentialId: string, afterReauth = false): void {
   const overlay = document.getElementById('passkey-delete-overlay');
   const cancelBtn = document.getElementById('passkey-delete-cancel');
   const confirmBtn = document.getElementById('passkey-delete-confirm');
@@ -290,51 +287,78 @@ function openDeleteConfirm(credentialId: string): void {
 
   freshCancel.addEventListener('click', close, { once: true });
 
-  if (credentialCount === 1) {
-    showLastGuard(overlay, freshConfirm);
-  } else {
-    // KC 26 DELETE /account/credentials/{id} returns 405 for WebAuthn credentials.
-    // Use the AIA flow instead: KC deletes the credential server-side and redirects back.
-    freshConfirm.addEventListener('click', () => {
-      freshConfirm.disabled = true;
-      freshConfirm.textContent = t('profile.passkeys.checking');
-      // ID-D05: the count from page load can be stale (another tab, another device): decide on a fresh read.
-      void fetchPasskeys().then(
-        (fresh) => {
-          const decision = deleteDecision(fresh.map((c) => c.id), credentialId);
-          if (decision !== 'ok') {
-            credentialCount = fresh.length;
-            freshConfirm.disabled = false;
-            freshConfirm.textContent = t('common.delete');
-            if (decision === 'last') {
-              showLastGuard(overlay, freshConfirm);
-            } else {
-              close();
-              showLastingStatus('passkey-status', deleteGoneMessage());
-              void loadPasskeys();
-            }
-            return;
-          }
-          freshConfirm.textContent = t('common.deleting');
-          rememberDelete(credentialId);
-          keycloak.login({
-            action: `delete_credential:${credentialId}`,
-            redirectUri: loginRedirectUri(),
-          }).catch(() => {
-            freshConfirm.disabled = false;
-            freshConfirm.textContent = t('common.delete');
-          });
-        },
-        () => {
-          // Fail closed: without a fresh list nothing is deleted.
-          freshConfirm.disabled = false;
-          freshConfirm.textContent = t('common.delete');
-          showLastingStatus('passkey-status', deleteCheckFailedMessage());
-          close();
-        },
-      );
-    }, { once: true });
+  // ID-D05: the server applies the rules (a recent sign-in, never the last passkey of an account without a password).
+  // The page only sends the request and says what happened.
+  freshConfirm.addEventListener('click', () => {
+    void performDelete(credentialId, { overlay, confirm: freshConfirm, close }, afterReauth);
+  });
+}
+
+interface DeleteUi {
+  overlay: HTMLElement;
+  confirm: HTMLButtonElement;
+  close: () => void;
+}
+
+async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = false): Promise<void> {
+  const idle = (): void => {
+    ui.confirm.disabled = false;
+    ui.confirm.textContent = t('common.delete');
+  };
+  ui.confirm.disabled = true;
+  ui.confirm.textContent = t('common.deleting');
+  try {
+    await deleteMyPasskey(credentialId);
+  } catch (err) {
+    const failure = classifyPasskeyDeleteFailure(err);
+    if (failure === 'reauth' && !afterReauth) {
+      // A sign-in older than 5 minutes: sign in again, then finish this delete when the page comes back.
+      ui.confirm.textContent = t('profile.passkeys.confirming');
+      rememberDelete(credentialId);
+      reauthenticate(appPageUrl('profile.html')).catch(() => {
+        idle();
+        showLastingStatus('passkey-status', deleteFailedMessage());
+        ui.close();
+      });
+      return;
+    }
+    idle();
+    if (failure === 'last') {
+      showLastGuard(ui.overlay, ui.confirm);
+      return;
+    }
+    ui.close();
+    if (failure === 'gone') {
+      showLastingStatus('passkey-status', deleteGoneMessage());
+      void loadPasskeys();
+    } else if (failure === 'busy') {
+      showLastingStatus('passkey-status', deleteBusyMessage());
+    } else if (failure === 'reauth') {
+      showLastingStatus('passkey-status', deleteNotFreshMessage()); // came back signed in and the server still wants a newer one
+    } else {
+      showLastingStatus('passkey-status', deleteFailedMessage());
+    }
+    return;
   }
+  ui.close();
+  showStatus('passkey-status', deletedMessage(), 'success');
+  await loadPasskeys();
+}
+
+/** Back from the Keycloak round trip of a passkey delete: finish it only with a sign-in that really is fresh. */
+function resumePasskeyDeleteAfterReauth(): void {
+  const credentialId = takeDeleteMarker();
+  if (credentialId === null) return;
+  if (!isFreshSignIn(getAuthTime())) {
+    showLastingStatus('passkey-status', deleteNotFreshMessage());
+    return;
+  }
+  if (!listedPasskeyIds.includes(credentialId)) {
+    showLastingStatus('passkey-status', deleteGoneMessage());
+    return;
+  }
+  openDeleteConfirm(credentialId, true);
+  document.getElementById('passkey-delete-confirm')?.click(); // the person already confirmed before leaving
 }
 
 /** D-17/D-18: last credential guard: hide Delete, offer to register another passkey first. */
@@ -451,6 +475,7 @@ async function loadProfile(): Promise<void> {
   buildDeleteModal();
   void offerPasswordBackup(info?.id ?? null, accountPrefs);
   resumeDeleteAfterReauth();
+  resumePasskeyDeleteAfterReauth();
 
   document.body.classList.add('ready');
 }
