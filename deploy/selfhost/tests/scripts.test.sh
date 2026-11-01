@@ -302,11 +302,11 @@ out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@g
 expect_eq "keycloak-apply.sh: MASTER_PASSKEYS_ENABLED=yes refused" 1 "$rc"
 expect_has "  and says why" "MASTER_PASSKEYS_ENABLED must be true or false" "$out"
 
-expect_eq "tfvars: Keycloak's delete_credential action stays available by default" true \
+expect_eq "tfvars: Keycloak's delete_credential action is switched off by default (the backend deletes passkeys)" false \
   "$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1]))["delete_credential_action_enabled"]).lower())' "$tfvars")"
-apply_stubbed DELETE_CREDENTIAL_ACTION_ENABLED=false
-expect_eq "DELETE_CREDENTIAL_ACTION_ENABLED=false plans" 0 "$rc"
-expect_eq "tfvars: switching delete_credential off reaches Terraform" False \
+apply_stubbed DELETE_CREDENTIAL_ACTION_ENABLED=true
+expect_eq "DELETE_CREDENTIAL_ACTION_ENABLED=true plans" 0 "$rc"
+expect_eq "tfvars: turning delete_credential back on (the rollback) reaches Terraform" True \
   "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["delete_credential_action_enabled"])' "$tfvars")"
 out="$(SMTP_HOST=smtp.gmail.com SMTP_USER=u@gmail.com SMTP_PASS=x EMAIL_FROM=u@gmail.com DELETE_CREDENTIAL_ACTION_ENABLED=maybe \
   "$SCRIPTS/keycloak-apply.sh" --dry-run 2>&1)"; rc=$?
