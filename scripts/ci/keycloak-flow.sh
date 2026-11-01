@@ -159,6 +159,9 @@ cmd_apply() {
     printf 'webauthn_discoverable_credential = true\n'
     printf 'smtp_host = "127.0.0.1"\nsmtp_port = %s\n' "$MAILPIT_SMTP_PORT"
     printf 'security_notice_emails = true\n' # KC-EVENTS-01 (listener limited by the -e option above)
+    # ID-D05: the app deletes passkeys through the backend; Keycloak's delete_credential action is off (the default of
+    # delete-credential.tf), written out so a change of the default shows up here. real-stack-account.spec.ts depends on it.
+    printf 'delete_credential_action_enabled = false\n'
     printf 'e2e_test_password = "%s"\n' "$e2e_pw"
     printf 'e2e_session_password = "%s"\n' "$session_pw"
     for v in e2e_otp_password testuser_password new_user_test_password trip_edit_test_user_password; do

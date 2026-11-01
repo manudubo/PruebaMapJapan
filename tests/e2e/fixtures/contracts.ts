@@ -30,7 +30,8 @@ export interface ApiContract {
   errors: Record<
     | 'unauthorizedMissing' | 'unauthorizedInvalid' | 'emailNotVerified' | 'validation' | 'tripNotFound'
     | 'invalidTripId' | 'invalidSlug' | 'hotelNotFound' | 'internal' | 'rateLimited'
-    | 'reauthRequired' | 'confirmationMismatch' | 'accountDeleting' | 'emailConflict',
+    | 'reauthRequired' | 'confirmationMismatch' | 'accountDeleting' | 'emailConflict'
+    | 'lastPasskey' | 'passkeyBusy' | 'passkeyNotFound' | 'tryAgainLater',
     ApiErrorContract
   >;
   deleteMessages: Record<'trip' | 'destination' | 'day' | 'activity' | 'hotel', string>;

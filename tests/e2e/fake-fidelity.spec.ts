@@ -106,6 +106,28 @@ test.describe('API fakes follow contracts/api-fidelity.json', () => {
   });
 
 
+  test('mockApi: DELETE /users/me/passkeys/:id answers the passkey contract (403 reauth, 404, 409 last, 200, 409 busy, 503, 429)', async ({ page }) => {
+    await host(page);
+    const passkeys: { ids: string[]; hasPassword?: boolean; outcome?: 'busy' | 'unavailable' | 'rate'; reauthFirst?: number } = { ids: ['a', 'b'], reauthFirst: 1 };
+    await mockApi(page, { passkeys });
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me/passkeys/a'), 'reauthRequired');
+    expect(passkeys.ids).toEqual(['a', 'b']);
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me/passkeys/zzz'), 'passkeyNotFound');
+    const ok = await call(page, 'DELETE', '/users/me/passkeys/a');
+    expect(ok.status).toBe(C.statuses['passkeyDelete']);
+    expect(ok.body).toEqual({ success: true, data: { remaining: 1 } });
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me/passkeys/b'), 'lastPasskey');
+    passkeys.hasPassword = true;
+    expect(((await call(page, 'DELETE', '/users/me/passkeys/b')).body as { data: { remaining: number } }).data.remaining).toBe(0);
+    passkeys.ids = ['c'];
+    passkeys.outcome = 'busy';
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me/passkeys/c'), 'passkeyBusy');
+    passkeys.outcome = 'unavailable';
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me/passkeys/c'), 'tryAgainLater');
+    passkeys.outcome = 'rate';
+    expectErrorAnswer(await call(page, 'DELETE', '/users/me/passkeys/c'), 'rateLimited', { retryAfter: 3600 });
+  });
+
   test('every exported fake trip conforms to the real trip-detail shape (numeric-string coordinates, all columns)', () => {
     // noCoordsTrip is left out on purpose: it carries blank-string coordinates ('' / '  ') to prove the
     // app tolerates what a numeric column can never hold. Everything else must be a possible backend answer.

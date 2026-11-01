@@ -72,6 +72,13 @@ export interface MockApiOptions {
    * deleting, 503 (deployment cannot delete) or 429. A refused deletion changes nothing: `deleted` stays false.
    */
   account?: { fresh?: boolean; outcome?: 'deleted' | 'deleting' | 'unavailable' | 'rate'; exportStatus?: number; deleted?: boolean };
+  /**
+   * DELETE /users/me/passkeys/:id (ID-D05), as the backend answers it: 403 reauth_required while `account.fresh` is
+   * false, 404 for an id that is not in `ids`, 409 last_passkey for the only passkey of an account without a
+   * password (`hasPassword`), 409 passkey_busy / 503 / 429 by `outcome`, else 200 and the id leaves `ids`.
+   * Share `ids` with mockAccountCredentials(), so the list Keycloak shows follows the deletes.
+   */
+  passkeys?: { ids: string[]; hasPassword?: boolean; outcome?: 'busy' | 'unavailable' | 'rate'; /** The next N delete attempts answer 403 reauth_required (a sign-in older than 300 s), then the sign-in is fresh. */ reauthFirst?: number };
   /** GET /city-feed (news and events on the trip city view): behaviour and recorded requests. Default: a believable answer. */
   cityFeed?: CityFeedMock;
 }
@@ -183,6 +190,23 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
         headers: { 'content-disposition': 'attachment; filename="travelmap-export-2026-10-28.json"', 'cache-control': 'no-store' },
         body: JSON.stringify(doc, null, 2),
       });
+    }
+    const passkeyPath = /^\/users\/me\/passkeys\/([^/]+)$/.exec(path);
+    if (passkeyPath) {
+      if (request.method() !== 'DELETE') return unmodelled(route, request.method(), path, 'only DELETE is modelled on /users/me/passkeys/:id');
+      const pk = options.passkeys ?? { ids: [] };
+      if (pk.outcome === 'rate') return route.fulfill({ ...apiError('rateLimited', { retryAfter: 3600 }), headers: { 'retry-after': '3600' } });
+      if (pk.outcome === 'unavailable') return route.fulfill(apiError('tryAgainLater'));
+      if (options.account?.fresh === false || (pk.reauthFirst ?? 0) > 0) {
+        if ((pk.reauthFirst ?? 0) > 0) pk.reauthFirst = (pk.reauthFirst ?? 0) - 1;
+        return route.fulfill(apiError('reauthRequired'));
+      }
+      const id = decodeURIComponent(passkeyPath[1]!);
+      if (pk.outcome === 'busy') return route.fulfill(apiError('passkeyBusy'));
+      if (!pk.ids.includes(id)) return route.fulfill(apiError('passkeyNotFound'));
+      if (pk.ids.length <= 1 && !pk.hasPassword) return route.fulfill(apiError('lastPasskey'));
+      pk.ids.splice(pk.ids.indexOf(id), 1);
+      return route.fulfill(json(S['passkeyDelete']!, { success: true, data: { remaining: pk.ids.length } }));
     }
     if (path === '/users/me' && request.method() === 'DELETE') {
       const acc = options.account ?? {};

@@ -155,6 +155,13 @@
       "when": 1791306000000,
       "tag": "0021_trip_calendar_feeds",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1791392400000,
+      "tag": "0022_credential_leases",
+      "breakpoints": true
     }
   ]
 }

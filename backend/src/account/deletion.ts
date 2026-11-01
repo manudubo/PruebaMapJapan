@@ -41,6 +41,15 @@ import type { Env } from '../types';
 /** The sign-in a deletion needs: at most this old (design section 6; a later ACR step-up replaces it). */
 export const REAUTH_MAX_AGE_S = 300;
 
+/**
+ * Did the person sign in interactively within REAUTH_MAX_AGE_S? A missing or non-numeric `auth_time` proves
+ * nothing: fail closed. A time in the future is clock skew of at most a few seconds on a token Keycloak just
+ * issued; anything beyond a minute is refused. Shared by the account deletion and the passkey deletion.
+ */
+export function hasRecentSignIn(authTime: unknown, nowS: number = Math.floor(Date.now() / 1000)): boolean {
+  return typeof authTime === 'number' && Number.isFinite(authTime) && nowS - authTime <= REAUTH_MAX_AGE_S && authTime - nowS <= 60;
+}
+
 /** How long the finished placeholder row stays: well past the 5 minutes an access token lives (terraform main.tf). */
 export const TOMBSTONE_TTL_MS = 60 * 60 * 1000;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPasswordChangedMessage, describeDevice, humanUtc, isoUtc, maskIp } from './security-notice';
+import { buildPasskeyRemovedMessage, buildPasswordChangedMessage, describeDevice, humanUtc, isoUtc, maskIp } from './security-notice';
 import { recoverPageUrl } from '../auth/security-notice';
 
 // PWD-NOTIFY-01: the "your password was changed" e-mail. Pure functions, no I/O.
@@ -148,5 +148,44 @@ describe('recoverPageUrl', () => {
   it('has none when no origin is allowed, and ignores a development origin in production', () => {
     expect(recoverPageUrl({ ENVIRONMENT: 'production', ALLOWED_ORIGINS: '' })).toBeNull();
     expect(recoverPageUrl({ ENVIRONMENT: 'production', ALLOWED_ORIGINS: 'http://localhost:3000' })).toBeNull();
+  });
+});
+
+describe('buildPasskeyRemovedMessage (ID-D05)', () => {
+  const base = { at: AT, recoverUrl: RECOVER, network: '203.0.x.x', device: 'Firefox (Linux)', remaining: 1 };
+
+  it('English: what happened, when, what is left, what to do, and the recover link', () => {
+    const m = buildPasskeyRemovedMessage({ ...base, lang: 'en' });
+    expect(m.subject).toBe('A passkey was removed from your Japan Trip account');
+    for (const part of [m.text, m.html]) {
+      expect(part).toContain('A passkey was just removed');
+      expect(part).toContain('15 October 2026, 14:03 UTC');
+      expect(part).toContain('2026-10-15T14:03:12Z');
+      expect(part).toContain('1 passkey is left on the account.');
+      expect(part).toContain('If this was not you, act now:');
+      expect(part).toContain(RECOVER);
+    }
+    expect(m.text).toContain('Approximate origin: network 203.0.x.x, Firefox (Linux).');
+  });
+
+  it('Spanish, with the vos', () => {
+    const m = buildPasskeyRemovedMessage({ ...base, lang: 'es', remaining: 0 });
+    expect(m.subject).toBe('Se quitó una passkey de tu cuenta de Japan Trip');
+    expect(m.text).toContain('15 de octubre de 2026, 14:03 UTC');
+    expect(m.text).toContain('No quedan passkeys en la cuenta.');
+    expect(m.text).toContain('Si no fuiste vos, actuá ahora:');
+    expect(m.text).toContain('Recuperá tu cuenta');
+  });
+
+  it('names the page when there is no link, and leaves out what is not known', () => {
+    const m = buildPasskeyRemovedMessage({ at: AT, lang: 'en' });
+    expect(m.text).toContain('use "Recover my account" on the sign-in page');
+    expect(m.text).not.toContain('Approximate origin');
+    expect(m.text).not.toContain('left on the account');
+  });
+
+  it('carries no credential id, label or token (it never receives one)', () => {
+    const m = buildPasskeyRemovedMessage({ ...base, lang: 'en' });
+    expect(`${m.subject}${m.text}${m.html}`).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/i);
   });
 });

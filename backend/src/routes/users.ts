@@ -10,8 +10,17 @@ import { dbMiddleware } from '../middleware/db';
 import { accountDeletingResponse, isTokenRevoked, provisionUser, tokenRevokedResponse } from '../middleware/user';
 import { isEmailVerified, requireVerifiedEmail } from '../middleware/verified-email';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
-import { deleteAccount, deletionAvailable, REAUTH_MAX_AGE_S } from '../account/deletion';
+import { deleteAccount, deletionAvailable, hasRecentSignIn } from '../account/deletion';
 import { buildAccountExport, MAX_EXPORT_BYTES } from '../account/export';
+import { acquireCredentialLease, releaseCredentialLease } from '../db/queries/credential-lease';
+import {
+  deleteKeycloakCredential,
+  KeycloakAdminError,
+  listKeycloakCredentials,
+  PASSKEY_CREDENTIAL_TYPE,
+  recoveryClientConfig,
+} from '../auth/keycloak-admin';
+import { notifyPasskeyRemoved } from '../auth/security-notice';
 import { log } from '../observability/logger';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { AccountDeleteSchema, UpdateUserSchema } from '../validation/schemas';
@@ -32,6 +41,8 @@ usersRoute.use('*', authMiddleware, dbMiddleware);
 // GET/PATCH /me stay open to unverified accounts (the SPA needs them to learn
 // `email_verified` and to finish sign-up); everything else here is gated.
 usersRoute.use('/me/trips', requireVerifiedEmail);
+// Removing a passkey is a security action on a verified address (an unverified, possibly squatted, account has recovery).
+usersRoute.use('/me/passkeys/*', requireVerifiedEmail);
 
 /**
  * An account is "new" for its first week. The app user row is provisioned on
@@ -178,11 +189,8 @@ usersRoute.delete(
     if (isTokenRevoked(token.iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
 
     if (!user.deletion_state) {
-      const nowS = Math.floor(Date.now() / 1000);
       const authTime = token.auth_time;
-      // A missing or non-numeric auth_time proves nothing: fail closed. A time in the future is clock skew
-      // of at most a few seconds on a token Keycloak just issued; anything beyond a minute is refused.
-      if (typeof authTime !== 'number' || !Number.isFinite(authTime) || nowS - authTime > REAUTH_MAX_AGE_S || authTime - nowS > 60) {
+      if (!hasRecentSignIn(authTime)) {
         log.warn('account_deletion.reauth_required', { request_id: c.get('requestId'), has_auth_time: typeof authTime === 'number' });
         return fail(403, 'reauth_required');
       }
@@ -196,6 +204,90 @@ usersRoute.delete(
     const state = await deleteAccount(c.env, db, user.id);
     const response: ApiResponse<{ state: 'deleted' | 'deleting' }> = { success: true, data: { state } };
     return c.json(response, state === 'deleted' ? 200 : 202);
+  },
+);
+
+const CREDENTIAL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * DELETE /api/users/me/passkeys/:credentialId  (ID-D05, docs/design/PASSKEY-LAST-DELETE.md)
+ * Removes one passkey of the caller through the Keycloak admin API, so "never the last one" is a rule of the
+ * server and not of the page. The target user is always the token's subject.
+ *
+ *   403 reauth_required   no sign-in within REAUTH_MAX_AGE_S (same code and meaning as the account deletion)
+ *   404 passkey_not_found the id is malformed, is not one of this user's credentials or is not a passkey
+ *                         (one answer for all three: no oracle on other accounts' ids)
+ *   409 last_passkey      it is the only passkey and the account has no password: nothing is deleted. An account
+ *                         that also has a password may delete its last passkey (it can still sign in)
+ *   409 passkey_busy      another credential change of this user is running; retry
+ *   503 try_again_later   this server cannot reach Keycloak (not configured, down): nothing was deleted
+ *   200 { remaining }     the number of passkeys left
+ *
+ * The list, the rule and the delete run under a per-user lease (migration 0022), so two requests for the last two
+ * passkeys cannot both pass the check. Nothing is logged about the credential: no id, no label.
+ */
+usersRoute.delete(
+  '/me/passkeys/:credentialId',
+  rateLimit(POLICIES.passkeyDeletePerIp, POLICIES.passkeyDeletePerUser),
+  async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const fail = (status: 403 | 404 | 409 | 503, error: string) => {
+      const response: ApiResponse<never> = { success: false, error, code: error };
+      return c.json(response, status);
+    };
+    if (!recoveryClientConfig(c.env)) {
+      log.error('passkey_delete.not_configured', { request_id: c.get('requestId') });
+      return fail(503, 'try_again_later');
+    }
+    const db = c.get('db');
+    const token = c.get('user');
+    const { user } = await provisionUser(c);
+    if (isTokenRevoked(token.iat, user.tokens_valid_after)) return tokenRevokedResponse(c);
+    if (user.deletion_state) return accountDeletingResponse(c);
+
+    if (!hasRecentSignIn(token.auth_time)) {
+      log.warn('passkey_delete.reauth_required', { request_id: c.get('requestId'), has_auth_time: typeof token.auth_time === 'number' });
+      return fail(403, 'reauth_required');
+    }
+    const credentialId = c.req.param('credentialId');
+    if (!CREDENTIAL_ID_RE.test(credentialId)) return fail(404, 'passkey_not_found');
+
+    let leased = false;
+    try {
+      leased = await acquireCredentialLease(db, user.id);
+    } catch (err) {
+      log.error('passkey_delete.lease_failed', { request_id: c.get('requestId'), error: err });
+      return fail(503, 'try_again_later');
+    }
+    if (!leased) return fail(409, 'passkey_busy');
+    try {
+      const credentials = await listKeycloakCredentials(c.env, token.sub);
+      const wanted = credentials.find((cred) => cred.id.toLowerCase() === credentialId.toLowerCase());
+      if (!wanted || wanted.type !== PASSKEY_CREDENTIAL_TYPE) return fail(404, 'passkey_not_found');
+      const passkeys = credentials.filter((cred) => cred.type === PASSKEY_CREDENTIAL_TYPE).length;
+      const hasPassword = credentials.some((cred) => cred.type === 'password');
+      if (passkeys <= 1 && !hasPassword) {
+        log.info('passkey_delete.refused_last', { request_id: c.get('requestId'), user_id: user.id });
+        return fail(409, 'last_passkey');
+      }
+      await deleteKeycloakCredential(c.env, token.sub, wanted.id);
+      log.info('passkey_delete.completed', { request_id: c.get('requestId'), user_id: user.id, had_password: hasPassword });
+      // A removal is a security event: the owner is told by e-mail, after the fact, without ever failing this answer.
+      notifyPasskeyRemoved(c, { userId: user.id, email: user.email, remaining: passkeys - 1 });
+      const response: ApiResponse<{ remaining: number }> = { success: true, data: { remaining: passkeys - 1 } };
+      return c.json(response);
+    } catch (err) {
+      if (err instanceof KeycloakAdminError) {
+        // user_not_found here is a token for a Keycloak user that is gone: the same "cannot do it now" for the caller.
+        log.warn('passkey_delete.failed', { request_id: c.get('requestId'), kind: err.kind });
+        return fail(err.kind === 'user_not_found' ? 404 : 503, err.kind === 'user_not_found' ? 'passkey_not_found' : 'try_again_later');
+      }
+      throw err;
+    } finally {
+      await releaseCredentialLease(db, user.id).catch((err: unknown) => {
+        log.error('passkey_delete.lease_release_failed', { request_id: c.get('requestId'), error: err });
+      });
+    }
   },
 );
 
