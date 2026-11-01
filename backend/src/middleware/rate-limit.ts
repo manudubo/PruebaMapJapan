@@ -252,6 +252,9 @@ export const POLICIES = {
   accountDeletePerIp: { name: 'account-delete-ip', limit: 10, windowMs: HOUR, key: byIp },
   accountDeletePerUser: { name: 'account-delete-user', limit: 3, windowMs: HOUR, key: byUser },
   accountDeleteGlobal: { name: 'account-delete-global', limit: 20, windowMs: HOUR, key: globalBucket },
+  // Deleting a passkey through the backend (ID-D05): a rare, security-relevant action that needs a fresh sign-in.
+  passkeyDeletePerIp: { name: 'passkey-delete-ip', limit: 20, windowMs: HOUR, key: byIp },
+  passkeyDeletePerUser: { name: 'passkey-delete-user', limit: 10, windowMs: HOUR, key: byUser },
   accountExportPerIp: { name: 'account-export-ip', limit: 20, windowMs: HOUR, key: byIp },
   accountExportPerUser: { name: 'account-export-user', limit: 5, windowMs: HOUR, key: byUser },
   tripCreatePerIp: { name: 'trip-create-ip', limit: 60, windowMs: HOUR, key: byIp },

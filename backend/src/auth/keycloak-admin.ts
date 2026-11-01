@@ -454,3 +454,55 @@ export async function deleteKeycloakUser(env: AdminEnv, userId: string): Promise
   log.error('account_deletion.keycloak_failed', { stage: 'delete_user', status: res.status });
   throw new KeycloakAdminError('unavailable');
 }
+
+// ---------------------------------------------------------------------------
+// ID-D05: the credentials of a signed-in user (docs/design/PASSKEY-LAST-DELETE.md)
+//
+// Deleting a passkey goes through the backend (routes/users.ts), which applies the rule "never the last passkey
+// of an account that has no password" and needs a recent sign-in. Same service account and role (manage-users).
+// Addressed by the Keycloak user id (the token `sub`) and the credential id, both UUIDs, never by e-mail. Nothing
+// here logs a credential id: log lines carry the stage and the HTTP status only.
+// ---------------------------------------------------------------------------
+
+/** The type of a passkey credential in Keycloak (a WebAuthn credential registered as passwordless). */
+export const PASSKEY_CREDENTIAL_TYPE = 'webauthn-passwordless';
+
+export interface KeycloakCredential {
+  id: string;
+  type: string;
+}
+
+/**
+ * The credentials Keycloak holds for the user (id and type only). A user that does not exist is
+ * `user_not_found`; any other failure is `unavailable`, because "I could not ask" is never "there are none".
+ */
+export async function listKeycloakCredentials(env: AdminEnv, userId: string): Promise<KeycloakCredential[]> {
+  if (!UUID_RE.test(userId)) throw new KeycloakAdminError('user_not_found');
+  const { admin, auth } = await prepare(env);
+  noteRecoveryClientUse(env, { operation: 'passkey_delete', clientId: recoveryClientConfig(env)?.clientId ?? DEFAULT_RECOVERY_CLIENT_ID, userId });
+  const res = await send('list_credentials', `${admin}/users/${userId}/credentials`, { method: 'GET', headers: auth });
+  if (res.status === 404) throw new KeycloakAdminError('user_not_found');
+  if (res.status !== 200) {
+    log.error('passkey_delete.keycloak_failed', { stage: 'list_credentials', status: res.status });
+    throw new KeycloakAdminError('unavailable');
+  }
+  const body = parseJson('list_credentials', res.text);
+  if (!Array.isArray(body)) throw new KeycloakAdminError('unavailable');
+  const out: KeycloakCredential[] = [];
+  for (const c of body) {
+    const { id, type } = (c ?? {}) as { id?: unknown; type?: unknown };
+    if (typeof id === 'string' && UUID_RE.test(id) && typeof type === 'string') out.push({ id, type });
+  }
+  return out;
+}
+
+/** Delete one credential of the user. 204 is 'deleted'; 404 is 'gone' (already removed: the result is the same). */
+export async function deleteKeycloakCredential(env: AdminEnv, userId: string, credentialId: string): Promise<'deleted' | 'gone'> {
+  if (!UUID_RE.test(userId) || !UUID_RE.test(credentialId)) return 'gone';
+  const { admin, auth } = await prepare(env);
+  const res = await send('delete_credential', `${admin}/users/${userId}/credentials/${credentialId}`, { method: 'DELETE', headers: auth });
+  if (res.status === 204 || res.status === 200) return 'deleted';
+  if (res.status === 404) return 'gone';
+  log.error('passkey_delete.keycloak_failed', { stage: 'delete_credential', status: res.status });
+  throw new KeycloakAdminError('unavailable');
+}
