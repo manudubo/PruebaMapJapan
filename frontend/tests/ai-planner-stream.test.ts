@@ -4,28 +4,15 @@ import { __setPlannerDeps, describeError, openAiPlanner, resetAiPlanner } from '
 import { AiProviderError } from '../src/modules/ai/providers';
 import { providerById } from '../src/data/aiProviders';
 import { pickAlternativeModel } from '../src/modules/ai/models';
+import { errorOf, flush, outlineOf, router, stop, streamOf, untilPane, visiblePane } from './helpers/aiStaged';
 
-// The dialog while the answer streams, retries an overloaded provider and offers another model.
+// The dialog while the provider is slow or overloaded, and "Try another model".
 
 const KEY = 'AIzaFAKE-planner-key-1234567890';
-const enc = new TextEncoder();
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const visiblePane = (): string => document.querySelector('[data-pane]:not([hidden])')!.getAttribute('data-pane')!;
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 8; i++) await Promise.resolve();
-  await new Promise((r) => setTimeout(r, 0));
-};
-const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-const TRIP = {
-  name: 'Kyoto',
-  destinations: [{ city_name: 'Kyoto', country: 'Japan', lat: 35.0116, lng: 135.7681, days: [{ date: '2026-04-01', activities: [{ name: 'Fushimi Inari' }] }] }],
-};
-const gem = (text: string, finish?: string): string =>
-  `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, ...(finish ? { finishReason: finish } : {}) }] })}\n\n`;
-const stream = (...chunks: string[]): Response =>
-  new Response(new ReadableStream<Uint8Array>({ start(c) { for (const x of chunks) c.enqueue(enc.encode(x)); c.close(); } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
-const busy = (): Response => new Response(JSON.stringify({ error: { message: 'This model is currently experiencing high demand. Spikes in demand are usually temporary.' } }), { status: 503 });
+const ROUTE = outlineOf([stop('Kyoto', '2026-04-01', '2026-04-01')], 'Kyoto');
+const busy = (): Response => errorOf(503, 'This model is currently experiencing high demand. Spikes in demand are usually temporary.');
 
 const LIST = {
   models: [
@@ -56,12 +43,10 @@ afterEach(() => {
   __setPlannerDeps({});
 });
 
-describe('progress while the answer streams', () => {
-  it('shows "Receiving the plan... N characters" in a polite live region, and keeps Cancel', async () => {
-    let ctl!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({ start(c) { ctl = c; } });
-    const res = new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
-    __setPlannerDeps({ fetchImpl: vi.fn(async () => res) as unknown as typeof fetch, importTrip: vi.fn(), navigate: vi.fn() });
+describe('while the provider is thinking', () => {
+  it('says what is happening in words, keeps Cancel, and shows elapsed time only as a secondary line', async () => {
+    const never = vi.fn((_u: unknown, init?: RequestInit) => new Promise<Response>((_r, rej) => init!.signal!.addEventListener('abort', () => rej(new DOMException('x', 'AbortError')))));
+    __setPlannerDeps({ fetchImpl: never as unknown as typeof fetch, importTrip: vi.fn(), navigate: vi.fn() });
     openAiPlanner();
     fill();
     await submit();
@@ -69,60 +54,64 @@ describe('progress while the answer streams', () => {
     const live = byId('ai-working-text');
     expect(live.getAttribute('role')).toBe('status');
     expect(live.getAttribute('aria-live')).toBe('polite');
-    expect(live.textContent).toContain('Asking');
-
-    ctl.enqueue(enc.encode(gem('x'.repeat(1234))));
-    await wait(1150); // the region is refreshed once a second
-    expect(live.textContent).toBe('Receiving the plan... 1,234 characters');
+    expect(live.textContent).toBe('Preparing a few questions about your trip...');
+    expect(byId('ai-elapsed').classList.contains('ai-hint')).toBe(true);
     expect(byId('ai-elapsed').textContent).toMatch(/^Elapsed: \d+ seconds?$/);
     expect(byId('ai-stop').textContent).toBe('Cancel');
+    expect(byId('ai-working-skip').hasAttribute('hidden')).toBe(false);
 
     byId('ai-stop').click();
     await flush();
     expect(visiblePane()).toBe('setup');
   });
 
-  it('a finished stream lands on the preview', async () => {
-    __setPlannerDeps({ fetchImpl: vi.fn(async () => stream(gem(JSON.stringify(TRIP).slice(0, 40)), gem(JSON.stringify(TRIP).slice(40), 'STOP'))) as unknown as typeof fetch, importTrip: vi.fn(), navigate: vi.fn() });
+  it('"Skip questions" while waiting goes straight to the route', async () => {
+    const r = router({
+      questions: (_c, _n) => new Promise<Response>(() => undefined), // never answers
+      route: () => streamOf(ROUTE),
+    });
+    __setPlannerDeps({ fetchImpl: r.fetch, importTrip: vi.fn(), navigate: vi.fn() });
     openAiPlanner();
     fill();
     await submit();
-    expect(visiblePane()).toBe('preview');
+    byId('ai-working-skip').click();
+    await untilPane('route');
+    expect(visiblePane()).toBe('route');
+    expect(r.of('route')).toHaveLength(1);
   });
 
   it('a stalled provider is reported with the silence, not "took too long"', () => {
-    const t = describeError(new AiProviderError('timeout', 'The provider stopped answering for 60 seconds.'), providerById('gemini')!);
+    const t = describeError(new AiProviderError('timeout', 'The provider stopped answering for 45 seconds.'), providerById('gemini')!);
     expect(t.title).toBe('The provider stopped answering');
-    expect(t.detail).toContain('60 seconds');
+    expect(t.detail).toContain('45 seconds');
     expect(t.hint).not.toMatch(/took too long/);
   });
 });
 
 describe('overloaded provider', () => {
-  it('says it is retrying, in words, with the wait and the retry number', async () => {
-    const f = vi.fn().mockImplementationOnce(async () => busy()).mockImplementation(async () => new Promise<Response>(() => undefined));
-    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip: vi.fn(), navigate: vi.fn(), retryDelaysMs: [3000, 5000] });
+  it('says it is retrying the route, in words, with the wait and the retry number', async () => {
+    const r = router({ route: (_c, n) => (n === 1 ? busy() : new Promise<Response>(() => undefined)) });
+    __setPlannerDeps({ fetchImpl: r.fetch, importTrip: vi.fn(), navigate: vi.fn(), retryDelaysMs: [3000, 5000] });
     openAiPlanner();
     fill();
     await submit();
-    expect(byId('ai-working-text').textContent).toMatch(/^The provider is busy\. Retrying in [2-4] seconds \(retry 1 of 2\)\.\.\.$/);
-    byId('ai-stop').click(); // cancel during the wait: no second request
     await flush();
-    expect(f).toHaveBeenCalledTimes(1);
+    expect(byId('ai-working-text').textContent).toMatch(/^The provider is busy\. Retrying in [2-4] seconds \(retry 1 of 2\)\.\.\.$/);
+    byId('ai-stop').click(); // cancel during the wait: no further request
+    await flush();
+    expect(r.of('route')).toHaveLength(1);
     expect(visiblePane()).toBe('setup');
   });
 
   it('after the retries it keeps the provider message and offers "Try another model", which runs the lighter one', async () => {
-    const calls: Array<{ url: string; body: string }> = [];
-    const f = vi.fn(async (url: string, init?: RequestInit) => {
-      if (init?.method === 'GET') return new Response(JSON.stringify(LIST), { status: 200 });
-      calls.push({ url, body: String(init?.body) });
-      return calls.length === 1 ? busy() : stream(gem(JSON.stringify(TRIP), 'STOP'));
-    });
+    const r = router({ route: (_c, n) => (n === 1 ? busy() : streamOf(ROUTE)) });
+    const base = r.fetch;
+    const f = vi.fn(async (url: string, init?: RequestInit) => (init?.method === 'GET' ? new Response(JSON.stringify(LIST), { status: 200 }) : base(url, init)));
     __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip: vi.fn(), navigate: vi.fn(), retryDelaysMs: [] });
     openAiPlanner();
     fill();
     await submit();
+    await untilPane('error');
     expect(visiblePane()).toBe('error');
     expect(byId('ai-error-detail').textContent).toContain('high demand');
     const alt = byId('ai-error-alt');
@@ -130,24 +119,26 @@ describe('overloaded provider', () => {
     expect(alt.textContent).toBe('Try another model');
 
     alt.click();
-    await flush();
-    await flush();
-    expect(calls).toHaveLength(2);
-    expect(calls[0]!.url).toContain('gemini-3.8-flash:');
-    expect(calls[1]!.url).toContain('gemini-3.5-flash-lite:');
+    await untilPane('route');
+    const routes = r.of('route');
+    expect(routes).toHaveLength(2);
+    expect(routes[0]!.url).toContain('gemini-3.8-flash:');
+    expect(routes[1]!.url).toContain('gemini-3.5-flash-lite:');
+    expect(r.of('questions')).toHaveLength(1); // not asked again
     expect(byId<HTMLInputElement>('ai-model').value).toBe('gemini-3.5-flash-lite');
-    expect(visiblePane()).toBe('preview');
+    expect(visiblePane()).toBe('route');
   });
 
   it('a 400 is shown at once and offers no alternative model', async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'API key not valid' } }), { status: 400 }));
+    const f = vi.fn(async () => errorOf(400, 'API key not valid'));
     __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip: vi.fn(), navigate: vi.fn() });
     openAiPlanner();
     fill();
     await submit();
+    await untilPane('error');
     expect(visiblePane()).toBe('error');
     expect(byId('ai-error-alt').hasAttribute('hidden')).toBe(true);
-    expect(f).toHaveBeenCalledTimes(1);
+    expect(f).toHaveBeenCalledTimes(2); // the questions (skipped by themselves), then the route
   });
 });
 
@@ -162,7 +153,7 @@ describe('pickAlternativeModel', () => {
 });
 
 describe('long trips', () => {
-  it('warn in text above 10 days, without blocking', () => {
+  it('say in text above 10 days that the trip is drafted stop by stop, without blocking', () => {
     openAiPlanner();
     const days = byId<HTMLInputElement>('ai-days');
     const hint = byId('ai-days-hint');
@@ -170,9 +161,10 @@ describe('long trips', () => {
     days.value = '14';
     days.dispatchEvent(new Event('input'));
     expect(hint.hasAttribute('hidden')).toBe(false);
-    expect(hint.textContent).toMatch(/more than 10 days take longer/);
+    expect(hint.textContent).toMatch(/more than 10 days are drafted stop by stop/);
     days.value = '10';
     days.dispatchEvent(new Event('input'));
     expect(hint.hasAttribute('hidden')).toBe(true);
   });
 });
+

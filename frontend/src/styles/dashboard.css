@@ -214,6 +214,18 @@
   background: var(--jp-bg);
 }
 
+/* Staged planner: questions, route checkpoint and the live per-stop list. Square corners; every state is a word. */
+.ai-route { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 12px; }
+.ai-route-stop { padding: 12px; border: 1px solid var(--jp-border-strong); border-radius: var(--jp-radius); background: var(--jp-surface); }
+.ai-route-stop:focus { outline: 2px solid var(--jp-accent); outline-offset: 2px; }
+.ai-route-stop h3 { flex: 1 1 auto; font-size: 16px; margin: 0; }
+.ai-stop-status { margin: 8px 0 0; font-weight: 600; }
+.ai-stop-error { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--jp-border-strong); border-left: 4px solid var(--jp-accent); font-size: 13px; }
+.ai-q { margin: 0 0 16px; padding: 0; border: 0; }
+.ai-q legend { padding: 0; margin: 0 0 6px; font-weight: 600; }
+.ai-q-option { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.ai-q-option label { margin: 0; }
+
 @media (max-width: 520px) {
   .ai-modal {
     padding: 20px 16px;
