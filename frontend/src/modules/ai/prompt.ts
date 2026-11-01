@@ -21,7 +21,7 @@ export const STYLE_LABELS: Record<TripStyle, string> = {
   packed: 'Packed (5 to 8 things a day)',
 };
 
-const STYLE_HINT: Record<TripStyle, string> = {
+export const STYLE_HINT: Record<TripStyle, string> = {
   relaxed: 'about 2 to 3 activities per day, with free time',
   balanced: 'about 3 to 5 activities per day',
   packed: 'about 5 to 8 activities per day, making the most of each day',
@@ -101,9 +101,20 @@ export const RESPONSE_SHAPE = `{
   ]
 }`;
 
+/** Every fence tag a prompt uses; none of them may appear inside text that is placed between fences. */
+const FENCE_TAGS = /<\/?\s*(?:user_request|traveler_preferences|trip_outline|stop_notes|route_note|current_route)\s*>/gi;
+
 /** Stops the person's text from closing or forging the delimiter that fences it. */
-function fence(text: string): string {
-  return text.replace(/<\/?\s*user_request\s*>/gi, ' ');
+export function fence(text: string): string {
+  return text.replace(FENCE_TAGS, ' ');
+}
+
+/**
+ * Plain text for a prompt: cleaned like every model string, no angle brackets at all (so no markup and
+ * no forged fence), at most `max` characters. Used for answers, notes and anything a model said earlier.
+ */
+export function plainText(v: unknown, max: number): string {
+  return cleanText(typeof v === 'string' ? v.replace(/[<>]/g, ' ') : '', max);
 }
 
 export interface BuiltPrompt {
