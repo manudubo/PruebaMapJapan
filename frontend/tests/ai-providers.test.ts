@@ -185,7 +185,7 @@ describe('size, time and cancellation', () => {
   it('times out', async () => {
     vi.useFakeTimers();
     const f = fakeFetch((_u, init) => new Promise<Response>((_res, rej) => init.signal!.addEventListener('abort', () => rej(new DOMException('x', 'AbortError')))));
-    const p = callProvider({ ...base, provider: gemini, fetchImpl: f, idleTimeoutMs: 1000 });
+    const p = callProvider({ ...base, provider: gemini, fetchImpl: f, firstByteTimeoutMs: 1000 });
     const caught = p.catch((e) => e);
     await vi.advanceTimersByTimeAsync(1001);
     expect(await caught).toMatchObject({ kind: 'timeout' });

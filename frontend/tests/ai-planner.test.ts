@@ -5,6 +5,7 @@ import { AI_PROVIDERS, providerById } from '../src/data/aiProviders';
 import { AiProviderError } from '../src/modules/ai/providers';
 import { getAiKey } from '../src/modules/ai/keyStore';
 import type { TripDraft } from '../src/modules/ai/draft';
+import { errorOf, flush, router, streamOf, visiblePane } from './helpers/aiStaged';
 
 // AI-BYOK-01: the dialog end to end with a fake provider. Nothing here talks to a real provider.
 
@@ -35,20 +36,23 @@ const xssTrip = {
   ],
 };
 
-function geminiAnswer(trip: unknown): Response {
-  return new Response(
-    JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(trip) }] }, finishReason: 'STOP' }] }),
-    { status: 200 },
-  );
+/** The staged provider for xssTrip: questions are not available (skipped), then the route, then the one stop. */
+function xssRouter() {
+  const d = xssTrip.destinations[0]!;
+  return router({
+    'route': () =>
+      streamOf({
+        name: xssTrip.name,
+        description: xssTrip.description,
+        countries: ['JP'],
+        stops: [{ city_name: d.city_name, country: d.country, start_date: '2026-04-01', end_date: '2026-04-02', lat: d.lat, lng: d.lng }],
+      }),
+    'stop details': () => streamOf({ hotel: d.hotel, days: d.days }),
+  });
 }
 
 const q = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!;
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const visiblePane = (): string => q('[data-pane]:not([hidden])').getAttribute('data-pane')!;
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 6; i++) await Promise.resolve();
-  await new Promise((r) => setTimeout(r, 0));
-};
 
 function fill(over: { key?: string; prompt?: string; days?: string; start?: string } = {}): void {
   byId<HTMLInputElement>('ai-key').value = over.key ?? KEY;
@@ -57,9 +61,16 @@ function fill(over: { key?: string; prompt?: string; days?: string; start?: stri
   byId<HTMLInputElement>('ai-start').value = over.start ?? '2026-04-01';
 }
 
+/** Submit the form and click through the checkpoint: skip questions, accept the route, wait for the stops. */
 async function generate(): Promise<void> {
   byId<HTMLFormElement>('ai-setup-form').requestSubmit();
-  await flush();
+  for (let i = 0; i < 80; i++) {
+    await flush();
+    const pane = visiblePane();
+    if (pane === 'questions') byId('ai-q-skip').click();
+    else if (pane === 'route') byId('ai-route-go').click();
+    else if (pane === 'preview' || pane === 'error' || pane === 'setup') return;
+  }
 }
 
 let navigate: ReturnType<typeof vi.fn>;
@@ -70,7 +81,7 @@ beforeEach(() => {
   (window as unknown as { __pwned?: number }).__pwned = undefined;
   navigate = vi.fn();
   importTrip = vi.fn(async (_d: TripDraft) => ({ id: 42 }));
-  __setPlannerDeps({ fetchImpl: vi.fn(async () => geminiAnswer(xssTrip)) as unknown as typeof fetch, importTrip, navigate });
+  __setPlannerDeps({ fetchImpl: xssRouter().fetch, importTrip, navigate });
   localStorage.clear();
   sessionStorage.clear();
 });
@@ -153,19 +164,21 @@ describe('the form', () => {
 
 describe('the key', () => {
   it('lives in memory only: not in any storage, the URL, or the request body', async () => {
-    const f = vi.fn(async () => geminiAnswer(xssTrip));
-    __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip, navigate, retryDelaysMs: [] });
+    const r = xssRouter();
+    __setPlannerDeps({ fetchImpl: r.fetch, importTrip, navigate, retryDelaysMs: [] });
     openAiPlanner();
     fill();
     await generate();
     expect(getAiKey()).toBe(KEY);
+    expect(r.calls.map((c) => c.task)).toEqual(['questions', 'route', 'stop details']);
     for (const store of [localStorage, sessionStorage]) expect(JSON.stringify(Object.entries(store))).not.toContain(KEY);
     expect(document.cookie).not.toContain(KEY);
-    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).not.toContain(KEY);
-    expect(String(init.body)).not.toContain(KEY);
-    // The key is in the one header the provider reads, and nowhere in our own API calls.
-    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe(KEY);
+    for (const c of r.calls) {
+      expect(c.url).not.toContain(KEY);
+      expect(c.body).not.toContain(KEY);
+      // The key is in the one header the provider reads, and nowhere in our own API calls.
+      expect(c.headers['x-goog-api-key']).toBe(KEY);
+    }
     await save();
     expect(JSON.stringify(importTrip.mock.calls)).not.toContain(KEY);
   });
@@ -224,7 +237,7 @@ describe('preview of untrusted model output', () => {
     expect(byId('ai-counts').textContent).toContain('2 activities');
     q<HTMLButtonElement>('.ai-day .ai-remove').click();
     expect(byId('ai-counts').textContent).toContain('1 day');
-    q<HTMLButtonElement>('.ai-dest-head .ai-remove').click();
+    q<HTMLButtonElement>('#ai-preview-body .ai-dest-head .ai-remove').click();
     expect(byId('ai-counts').textContent).toContain('0 destinations');
     expect(document.activeElement).toBe(byId('ai-preview-title'));
   });
@@ -312,7 +325,7 @@ describe('saving', () => {
     await save();
     expect(byId('ai-save-error').textContent).toContain('has no name');
     expect(importTrip).not.toHaveBeenCalled();
-    q<HTMLButtonElement>('.ai-dest-head .ai-remove').click();
+    q<HTMLButtonElement>('#ai-preview-body .ai-dest-head .ai-remove').click();
     await save();
     expect(byId('ai-save-error').textContent).toContain('at least one destination');
     expect(importTrip).not.toHaveBeenCalled();
@@ -328,7 +341,7 @@ describe('saving', () => {
 
 describe('failures', () => {
   it('a provider 429 is shown as the provider said it, with its wait time', async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'You exceeded your current quota, please check your plan.' } }), { status: 429, headers: { 'Retry-After': '30' } }));
+    const f = vi.fn(async () => errorOf(429, 'You exceeded your current quota, please check your plan.', { 'Retry-After': '30' }));
     __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip, navigate, retryDelaysMs: [] });
     openAiPlanner();
     fill();
@@ -339,18 +352,20 @@ describe('failures', () => {
     expect(byId('ai-error-hint').textContent).toContain('about 30 seconds');
     expect(byId('ai-error-hint').textContent).toContain('TravelMap adds none');
     expect(document.activeElement).toBe(byId('ai-error-title'));
-    // Retry runs the same request again.
-    await (async () => { byId('ai-retry').click(); await flush(); })();
+    // Questions (skipped) and the route were asked; Retry asks the route again without asking the questions again.
     expect(f).toHaveBeenCalledTimes(2);
+    byId('ai-retry').click();
+    await flush();
+    expect(f).toHaveBeenCalledTimes(3);
   });
 
   it('an answer that is not a usable trip lists the reasons and saves nothing', async () => {
-    __setPlannerDeps({ fetchImpl: vi.fn(async () => geminiAnswer({ name: 'x', destinations: [{ city_name: 'A', country: 'B', days: [{ date: '2027-01-01' }] }] })) as unknown as typeof fetch, importTrip, navigate });
+    __setPlannerDeps({ fetchImpl: router({ route: () => streamOf({ name: 'x', stops: [{ city_name: 'A', country: 'B', start_date: '2027-01-01', end_date: '2027-01-02' }] }) }).fetch, importTrip, navigate });
     openAiPlanner();
     fill();
     await generate();
     expect(visiblePane()).toBe('error');
-    expect(byId('ai-error-list').textContent).toMatch(/outside the range you asked for/);
+    expect(byId('ai-error-list').textContent).toMatch(/ends after the trip|leave the range you asked for/);
     expect(importTrip).not.toHaveBeenCalled();
   });
 
@@ -386,7 +401,7 @@ describe('failures', () => {
     await flush();
     expect(visiblePane()).toBe('setup');
 
-    __setPlannerDeps({ fetchImpl: vi.fn(async () => geminiAnswer(xssTrip)) as unknown as typeof fetch, importTrip, navigate });
+    __setPlannerDeps({ fetchImpl: xssRouter().fetch, importTrip, navigate });
     await generate();
     expect(visiblePane()).toBe('preview');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

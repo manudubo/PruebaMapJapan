@@ -12,7 +12,8 @@ import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { formatDay, plural, t } from '@/i18n';
 
 // One ordering for the editor and the viewers: modules/destinationOrder.ts.
-export { isUndatedDestination, sortDestinationsChronologically } from '@/modules/destinationOrder';
+export { isUndatedDestination, sortDestinationsChronologically, findDestinationOverlap, isStorableDate } from '@/modules/destinationOrder';
+import { findDestinationOverlap, isStorableDate } from '@/modules/destinationOrder';
 
 // ---------------------------------------------------------------------------
 // Editor entity types
@@ -333,24 +334,6 @@ export function suggestDestinationDates(
 }
 
 /**
- * The first fully dated sibling the range [start, end] overlaps, or null. Mirrors the database rule
- * (migration 0008): destinations may only share a boundary day (one's last day can be the next's
- * first), so [22, 24] and [24, 26] are fine and [22, 24] and [23, 26] are not. Ranges missing a
- * date are never checked (the API does not either).
- */
-export function findDestinationOverlap<T extends Pick<EDest, 'start_date' | 'end_date'>>(
-  start: string | null,
-  end: string | null,
-  siblings: readonly T[],
-): T | null {
-  if (!start || !end) return null;
-  for (const s of siblings) {
-    if (s.start_date && s.end_date && s.start_date < end && start < s.end_date) return s;
-  }
-  return null;
-}
-
-/**
  * Field messages for the dates typed into the "add a destination" sub-form, checked before anything
  * is added so the API's overlap and trip-bounds refusals never turn up later as a failed save.
  * Empty object = valid. `siblings` is every stop already on the trip.
@@ -418,15 +401,6 @@ export function renumber<T extends { order_index: number }>(items: T[]): T[] {
 export const LIMITS = { tripName: 255, city: 255, country: 100, activityName: 255, hotelName: 255 } as const;
 
 export type FieldErrors<K extends string> = Partial<Record<K, string>>;
-
-/**
- * A date the API stores: a real calendar day in YYYY-MM-DD, year 0001 or later
- * (isoDate() in backend/src/validation/schemas.ts rejects year 0000, which
- * Postgres cannot hold; zod's date() also needs exactly four year digits).
- */
-export function isStorableDate(value: string | null | undefined): boolean {
-  return typeof value === 'string' && isIsoDate(value) && !value.startsWith('0000-');
-}
 
 const yearMessage = (): string => t('validation.year');
 

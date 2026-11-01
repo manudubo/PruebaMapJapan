@@ -1,0 +1,266 @@
+/**
+ * Stage 2 driver: draft the details of every stop of a checked route, at most two requests at a time.
+ *
+ * A StagedSession owns the per-stop state (Waiting, Drafting, Done, Failed, Skipped), runs the stop
+ * requests through a TaskQueue, and reports every change through `onChange`. A stop that fails keeps
+ * the others going; the person can retry it (the chunks already drafted are kept), skip it, use what is
+ * done so far, or cancel everything. It never touches the DOM and holds the key only to pass it on.
+ */
+
+import type { AiProvider } from '@/data/aiProviders';
+import { assembleDraft, type DraftedStop } from './assemble';
+import type { DraftDay, DraftHotel, DraftResult, DraftWarning, DraftWindow } from './draft';
+import type { Outline, OutlineStop } from './outline';
+import type { PlanRequest } from './prompt';
+import { AiProviderError, type RetryInfo } from './providers';
+import { TaskQueue, type DelayFn } from './scheduler';
+import { planChunks, requestStopChunk, type DayRange } from './stopDetails';
+
+export type StopStatus = 'waiting' | 'drafting' | 'done' | 'failed' | 'skipped';
+
+/** Why a stop failed: a provider error, or the reasons an answer was refused. */
+export type StopFailure = { kind: 'provider'; error: AiProviderError } | { kind: 'invalid'; errors: string[] };
+
+export interface StopState {
+  index: number;
+  stop: OutlineStop;
+  status: StopStatus;
+  chunks: DayRange[];
+  /** Chunks finished so far. */
+  chunkDone: number;
+  days: DraftDay[];
+  hotel: DraftHotel | null;
+  warnings: DraftWarning[];
+  failure: StopFailure | null;
+}
+
+export type StagedEvent =
+  | { type: 'stop'; index: number; from: StopStatus; to: StopStatus }
+  | { type: 'retry'; index: number; info: RetryInfo }
+  /** The first stop failed in a way that will repeat for every stop (key or model refused): nothing is left running. */
+  | { type: 'fatal'; error: AiProviderError }
+  /** Nothing is queued or running any more: everything is Done / Skipped, or some stops wait for the person (Failed). */
+  | { type: 'settled' };
+
+export interface StagedOptions {
+  provider: AiProvider;
+  apiKey: string;
+  model?: string;
+  request: PlanRequest;
+  outline: Outline;
+  window: DraftWindow;
+  preferences?: string;
+  /** Requests at the same time (default and maximum 2). */
+  concurrency?: number;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+  firstByteTimeoutMs?: number;
+  idleTimeoutMs?: number;
+  totalTimeoutMs?: number;
+  retryDelaysMs?: readonly number[];
+  random?: () => number;
+  delay?: DelayFn;
+  now?: () => number;
+  onChange?: (e: StagedEvent) => void;
+}
+
+export const MAX_CONCURRENCY = 2;
+/** Pause before the next request after a provider rate limit that gave no Retry-After. */
+export const RATE_LIMIT_HOLD_MS = 15_000;
+
+export class StagedSession {
+  readonly stops: StopState[];
+  private readonly queue: TaskQueue;
+  private readonly abort = new AbortController();
+  private closed = false;
+  private fatal = false;
+
+  constructor(private readonly o: StagedOptions) {
+    this.stops = o.outline.stops.map((stop, index) => ({
+      index,
+      stop,
+      status: 'waiting',
+      chunks: planChunks(stop.start_date, stop.end_date),
+      chunkDone: 0,
+      days: [],
+      hotel: null,
+      warnings: [],
+      failure: null,
+    }));
+    this.queue = new TaskQueue({ limit: Math.min(o.concurrency ?? MAX_CONCURRENCY, MAX_CONCURRENCY), delay: o.delay, now: o.now, onIdle: () => this.settleCheck() });
+    if (o.signal) {
+      if (o.signal.aborted) this.cancel();
+      else o.signal.addEventListener('abort', () => this.cancel(), { once: true });
+    }
+  }
+
+  get maxConcurrent(): number {
+    return this.queue.maxActive;
+  }
+
+  get serialized(): boolean {
+    return this.queue.isSerialized;
+  }
+
+  /** Queue every stop. */
+  start(): void {
+    for (const s of this.stops) this.enqueue(s);
+  }
+
+  /** Run a Failed stop again; chunks that already finished are kept. */
+  retryStop(index: number): boolean {
+    const s = this.stops[index];
+    if (!s || s.status !== 'failed' || this.closed) return false;
+    s.failure = null;
+    this.enqueue(s);
+    return true;
+  }
+
+  /** Leave a Failed or Waiting stop out of the trip. */
+  skipStop(index: number): boolean {
+    const s = this.stops[index];
+    if (!s || this.closed || (s.status !== 'failed' && s.status !== 'waiting')) return false;
+    this.queue.remove(this.key(s));
+    this.set(s, 'skipped');
+    this.settleCheck();
+    return true;
+  }
+
+  /** At least the route plus one finished stop is needed. Stops that are not Done are skipped and requests in flight end. */
+  useWhatIHave(): boolean {
+    if (this.closed || !this.stops.some((s) => s.status === 'done')) return false;
+    this.stopAll();
+    for (const s of this.stops) if (s.status !== 'done' && s.status !== 'skipped') this.set(s, 'skipped');
+    return true;
+  }
+
+  /** Cancel everything: requests in flight are aborted and nothing else starts. */
+  cancel(): void {
+    this.stopAll();
+  }
+
+  whenIdle(): Promise<void> {
+    return this.queue.idle();
+  }
+
+  get doneCount(): number {
+    return this.stops.filter((s) => s.status === 'done').length;
+  }
+
+  /** True while any stop is Waiting or Drafting. */
+  get busy(): boolean {
+    return this.stops.some((s) => s.status === 'waiting' || s.status === 'drafting');
+  }
+
+  /** True when no stop is Waiting, Drafting or Failed: the trip can be assembled without the person deciding anything. */
+  get complete(): boolean {
+    return !this.closed && this.stops.every((s) => s.status === 'done' || s.status === 'skipped') && this.doneCount > 0;
+  }
+
+  get canUseWhatIHave(): boolean {
+    return !this.closed && this.doneCount > 0 && this.stops.some((s) => s.status !== 'done' && s.status !== 'skipped');
+  }
+
+  /** Assemble the Done stops and run the final validation. */
+  assemble(): DraftResult {
+    const drafted: DraftedStop[] = this.stops
+      .filter((s) => s.status === 'done')
+      .map((s) => ({ stop: s.stop, days: s.days, hotel: s.hotel, warnings: s.warnings }));
+    return assembleDraft(this.o.outline, drafted, this.o.window);
+  }
+
+  // -------------------------------------------------------------------------
+
+  private key(s: StopState): string {
+    return `stop-${s.index}`;
+  }
+
+  private emit(e: StagedEvent): void {
+    this.o.onChange?.(e);
+  }
+
+  private set(s: StopState, to: StopStatus): void {
+    const from = s.status;
+    if (from === to) return;
+    s.status = to;
+    this.emit({ type: 'stop', index: s.index, from, to });
+  }
+
+  private stopAll(): void {
+    this.closed = true;
+    this.abort.abort();
+    this.queue.clear();
+  }
+
+  private enqueue(s: StopState): void {
+    this.queue.push(this.key(s), () => this.runStop(s));
+  }
+
+  private settleCheck(): void {
+    if (this.closed || this.fatal) return;
+    if (this.queue.running === 0 && this.queue.waiting === 0) this.emit({ type: 'settled' });
+  }
+
+  private async runStop(s: StopState): Promise<void> {
+    if (this.closed) return;
+    this.set(s, 'drafting');
+    try {
+      while (s.chunkDone < s.chunks.length) {
+        const chunk = s.chunks[s.chunkDone]!;
+        const res = await requestStopChunk({
+          provider: this.o.provider,
+          apiKey: this.o.apiKey,
+          model: this.o.model,
+          context: {
+            request: this.o.request,
+            outline: this.o.outline,
+            stopIndex: s.index,
+            chunk,
+            chunkIndex: s.chunkDone,
+            chunkCount: s.chunks.length,
+            preferences: this.o.preferences,
+            avoid: s.days.flatMap((d) => d.activities.map((a) => a.name)),
+          },
+          signal: this.abort.signal,
+          fetchImpl: this.o.fetchImpl,
+          firstByteTimeoutMs: this.o.firstByteTimeoutMs,
+          idleTimeoutMs: this.o.idleTimeoutMs,
+          totalTimeoutMs: this.o.totalTimeoutMs,
+          retryDelaysMs: this.o.retryDelaysMs,
+          random: this.o.random,
+          onRetry: (info) => {
+            // A rate limit means the other request in flight is likely to hit it too: one at a time from now on.
+            if (info.error.kind === 'rate_limit') this.queue.serialize(info.delayMs + 1_000);
+            this.emit({ type: 'retry', index: s.index, info });
+          },
+        });
+        if (this.closed) return;
+        if (!res.ok) {
+          s.failure = { kind: 'invalid', errors: res.errors };
+          this.set(s, 'failed');
+          return;
+        }
+        s.days.push(...res.piece.days);
+        if (s.chunkDone === 0) s.hotel = res.piece.hotel;
+        s.warnings.push(...res.piece.warnings);
+        s.chunkDone += 1;
+      }
+      this.set(s, 'done');
+    } catch (err) {
+      if (this.closed) return; // cancelled or "use what I have": the state is already settled
+      if (!(err instanceof AiProviderError)) throw err;
+      if (err.kind === 'aborted') return;
+      s.failure = { kind: 'provider', error: err };
+      if (err.kind === 'rate_limit') this.queue.serialize(err.retryAfterS !== undefined ? err.retryAfterS * 1_000 : RATE_LIMIT_HOLD_MS);
+      if ((err.kind === 'auth' || err.kind === 'model_unavailable') && this.doneCount === 0) {
+        // The key or the model is refused: every other stop would fail the same way.
+        this.fatal = true;
+        this.stopAll();
+        this.set(s, 'failed');
+        this.emit({ type: 'fatal', error: err });
+        return;
+      }
+      this.set(s, 'failed');
+    }
+  }
+}
