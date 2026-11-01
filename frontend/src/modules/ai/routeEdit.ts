@@ -9,7 +9,7 @@
  */
 
 import { daysBetween } from '@/modules/dates';
-import { findDestinationOverlap, isStorableDate } from '@/pages/trip-edit/model';
+import { findDestinationOverlap, isStorableDate } from '@/modules/destinationOrder';
 import { DRAFT_LIMITS, type DraftWindow } from './draft';
 import { MAX_STOP_NOTE_CHARS, type Outline } from './outline';
 import { plainText } from './prompt';
