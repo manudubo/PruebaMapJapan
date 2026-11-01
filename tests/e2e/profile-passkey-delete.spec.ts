@@ -51,6 +51,21 @@ test.describe('@qa-noauth delete a passkey through the backend', () => {
     expect(deleteCalls(calls).map((c) => c.path)).toEqual(['/users/me/passkeys/pk-a']);
   });
 
+  test('a second delete in the same page load starts with a clean button (not "Deleting…")', async ({ page }) => {
+    const { calls } = await openProfile(page, ['pk-a', 'pk-b', 'pk-c']);
+    await open(page, 0);
+    await page.locator('#passkey-delete-confirm').click();
+    await expect(page.locator('#passkey-status')).toHaveText('Passkey deleted.');
+    await expect(page.locator('#passkey-list .passkey-item')).toHaveCount(2);
+
+    await open(page, 0);
+    await expect(page.locator('#passkey-delete-confirm')).toBeEnabled();
+    await expect(page.locator('#passkey-delete-confirm')).toHaveText('Delete');
+    await page.locator('#passkey-delete-confirm').click();
+    await expect(page.locator('#passkey-list .passkey-item')).toHaveCount(1);
+    expect(deleteCalls(calls)).toHaveLength(2);
+  });
+
   test('the last passkey of an account without a password: the server refuses and the page offers to register another', async ({ page }) => {
     const { calls, passkeys } = await openProfile(page, ['pk-a']);
     await open(page);

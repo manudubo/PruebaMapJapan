@@ -271,6 +271,9 @@ function openDeleteConfirm(credentialId: string, afterReauth = false): void {
   const freshCancel = cancelBtn.cloneNode(true) as HTMLButtonElement;
   cancelBtn.parentNode?.replaceChild(freshCancel, cancelBtn);
   const freshConfirm = confirmBtn.cloneNode(true) as HTMLButtonElement;
+  // The clone keeps the state of the last use ("Deleting…", disabled): a second delete in the same page load starts clean.
+  freshConfirm.disabled = false;
+  freshConfirm.textContent = t('common.delete');
   confirmBtn.parentNode?.replaceChild(freshConfirm, confirmBtn);
 
   const close = (): void => {
@@ -340,6 +343,7 @@ async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = f
     }
     return;
   }
+  idle();
   ui.close();
   showStatus('passkey-status', deletedMessage(), 'success');
   await loadPasskeys();
