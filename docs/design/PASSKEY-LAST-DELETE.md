@@ -96,6 +96,15 @@ Rules, in the order the route applies them:
    authenticator, do not count as a way to sign in.)
 7. `DELETE .../credentials/{id}`; `200 { remaining }`. Keycloak unavailable at any step: `503 try_again_later`, nothing deleted.
 
+**The owner is told by the backend.** Keycloak mails REMOVE_CREDENTIAL (`security_notice_emails`, KC-EVENTS-01) for a credential removed
+through the account flow it controls, i.e. the `delete_credential` action. A credential removed through the admin API is, most likely, not a
+user event, so Keycloak would stay silent, and a removed passkey is exactly what a stolen session would do. So after every successful delete
+the route sends the notice itself (`notifyPasskeyRemoved`, `src/auth/security-notice.ts`): in the background, never blocking or failing the
+answer, to the account address through the same transport as the one-time codes, in the language of `Accept-Language`, saying what happened,
+when (UTC), approximately from where (only when the proxy chain is configured), how many passkeys are left, and how to recover the account if it
+was not the owner. No credential id, label or token in the mail or the log (`passkey_delete.notice_sent` / `.notice_failed` carry the request id and
+the internal user id). If Keycloak also sends its own, the owner gets two; that is accepted, a missing one is not.
+
 Nothing about the credential is logged (no id, no label, no token): the lines carry the request id, the internal user id and the stage or
 status. Each call counts as a use of the recovery client (`recovery.client_used`, operation `passkey_delete`). The same client and role as
 the rest (`manage-users`): no new role.
@@ -141,3 +150,13 @@ show an error page), (d) that the token carries `auth_time` and `prompt=login&ma
 assumption as the account deletion). `tests/e2e/real-stack-account.spec.ts` test 1 was updated for the new path and for what it pins, and
 **was not run**; it still expects the direct action to remove the last passkey (the realm default before this change) and must be flipped
 once the action is off.
+
+**What CI checks (real Keycloak + backend + Mailpit; not run where this was written).** The CI realm is applied by
+`scripts/ci/keycloak-flow.sh` with `delete_credential_action_enabled = false` written out (it is also the default).
+`tests/e2e/real-stack-account.spec.ts`: test 1 (profile page: add, delete through the backend, the server refuses the last, and the direct
+`kc_action=delete_credential` link no longer removes the last passkey; it does NOT assert what Keycloak shows for a disabled action) and test 1b
+(the API with a real token: 200 and one left, `409 last_passkey` and the credential stays, 404 for an unknown id, and at least one "A passkey was
+removed" mail in Mailpit, with the number of mails recorded as an `observed` annotation, which answers whether Keycloak also mails).
+`tests/e2e/idp-security-notices.spec.ts` keeps the "passkey added" mail (Keycloak's) and removes the passkey through the admin API without
+asserting a Keycloak "removed" mail. A stale sign-in (`403 reauth_required`, then `prompt=login`) is covered by the backend tests and the mocked
+profile spec, not against a real Keycloak.
