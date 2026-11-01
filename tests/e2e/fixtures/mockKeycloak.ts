@@ -127,6 +127,11 @@ export interface LoggedInOptions {
   authTimeAgoS?: number;
   /** Nonce for the first token answer (a login started before this mock was installed). */
   nonce?: string;
+  /**
+   * completeMockLogin only: runs after the blanket Keycloak mock is back and before the page returns to the app.
+   * A route registered later wins, so mocks that must sit on top of it (mockAccountCredentials) are installed here.
+   */
+  afterMock?: (page: Page) => Promise<void>;
 }
 
 /** keycloak-js resolves `check-sso` as authenticated with a fake (unsigned) token. */
@@ -150,5 +155,6 @@ export async function completeMockLogin(page: Page, authorizeUrl: URL, options: 
   if (!redirectUri || !authorizeUrl.searchParams.get('state')) throw new Error(`not an authorize request: ${authorizeUrl.href}`);
   await page.unroute('**/realms/**');
   await mockKeycloakLoggedIn(page, { ...options, nonce: authorizeUrl.searchParams.get('nonce') ?? '' });
+  await options.afterMock?.(page);
   await page.goto(`${redirectUri}#${authorizeFragment(authorizeUrl, { kind: 'code', sid: 'mock-session', code: 'mock-code' }, `${authorizeUrl.origin}/realms/japan-trip`)}`);
 }

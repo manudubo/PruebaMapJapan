@@ -37,7 +37,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
   // ------------------------------------------------------------------------
   // 1. Profile: passkeys
   // ------------------------------------------------------------------------
-  test('1. profile passkeys: the list is what Keycloak holds, "Add" enrols a second one, "Delete" removes one, the last is guarded in the UI; what the server does to the last one is pinned', async ({ page, request, kcAdmin }) => {
+  test('1. profile passkeys: the list is what Keycloak holds, "Add" enrols a second one, "Delete" removes one through the backend, the server refuses the last; what the realm action of Keycloak does to the last one is pinned', async ({ page, request, kcAdmin }) => {
     const email = uniqueEmail('rs-pk');
     const first = await virtualAuthenticator(page);
     try {
@@ -62,28 +62,31 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       await expect(items).toHaveCount(2);
       expect(await passkeys()).toHaveLength(2);
 
-      // Delete one (the app's confirmation, then Keycloak's own action): back on the profile with one left.
+      // Delete one (ID-D05): the app's confirmation, then DELETE /api/users/me/passkeys/:id through the backend, which
+      // lists the credentials in Keycloak and removes this one. The sign-in is seconds old, so no second sign-in is asked
+      // (a stale one would send the person through prompt=login and the page would finish the delete on return).
       const before = (await passkeys()).map((c) => c.id);
       await items.first().locator('[data-passkey-delete]').click();
       await expect(page.locator('#passkey-delete-overlay')).toBeVisible();
       await page.locator('#passkey-delete-confirm').click();
-      // Keycloak's own action page asks once more ("Do you want to delete ...?").
-      await page.getByRole('button', { name: 'Confirm deletion' }).click();
-      await page.waitForURL(/\/PruebaMapJapan\/profile\.html/, { timeout: 20_000 });
+      await expect(page.locator('#passkey-status')).toHaveText('Passkey deleted.', { timeout: 20_000 });
       await expect(items).toHaveCount(1, { timeout: 20_000 });
       const left = await passkeys();
       expect(left).toHaveLength(1);
       expect(before).toContain(left[0]!.id);
 
-      // The last passkey: the app offers "register another first" and does not offer Delete.
+      // The last passkey of a passkey-only account: the SERVER refuses (409 last_passkey), the app then offers "register
+      // another first" and the credential is still in Keycloak.
       await items.first().locator('[data-passkey-delete]').click();
+      await page.locator('#passkey-delete-confirm').click();
       await expect(page.locator('#passkey-delete-overlay')).toContainText('You must register another passkey');
       await expect(page.locator('#passkey-delete-confirm')).toBeHidden();
       expect(await passkeys()).toHaveLength(1);
       await page.keyboard.press('Escape');
 
-      // What the SERVER does with the last one (audit ID-D05): the guard is only the page. Asked directly, as another tab or a
-      // hand-made link would, Keycloak runs the action. Pinned: flip it if the realm ever refuses.
+      // What KEYCLOAK does with the last one when asked directly (audit ID-D05, F7), as a hand-made link would: while the realm
+      // keeps the delete_credential action on (the default), Keycloak runs it. The app no longer uses that action; switching it off
+      // (DELETE_CREDENTIAL_ACTION_ENABLED=false, docs/design/PASSKEY-LAST-DELETE.md) closes this link. Pinned: flip it then.
       const lastId = left[0]!.id;
       const action = new URL(authorizeUrl({ redirectUri: `${APP_ORIGIN}/PruebaMapJapan/profile.html` }));
       action.searchParams.set('kc_action', `delete_credential:${lastId}`);
@@ -93,7 +96,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       await page.waitForURL(/\/PruebaMapJapan\/profile\.html/, { timeout: 20_000 }).catch(() => {});
       await expect.poll(async () => (await passkeys()).length, { message: 'Keycloak settled on a number of passkeys', timeout: 15_000 }).toBeLessThanOrEqual(1);
       const remaining = (await passkeys()).length;
-      test.info().annotations.push({ type: 'known-gap', description: `F7 (ID-D05): a direct delete_credential action on the last passkey of a passkey-only account left ${remaining} passkey(s); the UI guard is not a server rule; see docs/design/PASSKEY-LAST-DELETE.md (opt-in realm switch DELETE_CREDENTIAL_ACTION_ENABLED=false, not exercised here)` });
+      test.info().annotations.push({ type: 'known-gap', description: `F7 (ID-D05): a direct delete_credential action on the last passkey of a passkey-only account left ${remaining} passkey(s); the profile page deletes through the backend (which keeps the rule), but the realm action is still on; see docs/design/PASSKEY-LAST-DELETE.md (opt-in realm switch DELETE_CREDENTIAL_ACTION_ENABLED=false, not exercised here)` });
       expect(remaining, 'Keycloak ran the action: a passkey-only account is left with no passkey').toBe(0);
     } finally {
       await first.cdp.detach().catch(() => {});

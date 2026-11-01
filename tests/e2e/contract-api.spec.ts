@@ -180,6 +180,10 @@ test.describe('Backend contract (what the API fakes encode)', () => {
       // against a real Keycloak, so both documented refusals are accepted: 403 reauth_required or 422 confirmation_mismatch.
       const refused = await request.delete(api('/users/me'), { ...as(owner), data: { confirm: 'not-the-address@example.invalid' } });
       await expectError(refused, refused.status() === 403 ? 'reauthRequired' : 'confirmationMismatch');
+      // ID-D05: a passkey that does not exist is never deleted. Which refusal depends on the deployment: 403 when the token
+      // has no recent sign-in, 503 when the backend has no Keycloak service account, 404 when it has both (and the id is unknown).
+      const unknownPasskey = await request.delete(api('/users/me/passkeys/00000000-0000-4000-8000-000000000000'), as(owner));
+      await expectError(unknownPasskey, ({ 403: 'reauthRequired', 503: 'tryAgainLater', 404: 'passkeyNotFound' } as const)[unknownPasskey.status() as 403 | 503 | 404] ?? 'passkeyNotFound');
 
       const trip = await expectShape(await request.post(api('/trips'), { ...as(owner), data: { name: 'Contract trip', start_date: '2026-02-01', end_date: '2026-02-10' } }), C.statuses['createTrip']!, C.shapes.trip) as { id: number; public_slug: string; is_public: boolean };
       expect(trip.is_public).toBe(false);
