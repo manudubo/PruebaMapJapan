@@ -14,7 +14,10 @@
  * attribution), modules/overviewMap.ts and modules/declutter.ts, like the demo pages.
  */
 
-import { initI18n } from '@/i18n';
+import '@/i18n/areas/trip';
+import '@/i18n/areas/trips';
+import '@/i18n/areas/mapText';
+import { initI18n, plural, t } from '@/i18n';
 import '@/styles/main.css';
 import '@/styles/trip-view.css';
 import '@/components/Navbar';
@@ -109,13 +112,13 @@ export function resolveActivityMapsUrl(activity: Activity, city?: string): strin
 
 function popupLinks(mapsUrl: string, coords: [number, number]): string {
   return `<div class="popup-links">
-      <a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" class="popup-link">${PIN_ICON}<span>View on Maps</span></a>
-      <a href="${escapeHtml(createDirectionsUrl(coords))}" target="_blank" rel="noopener" class="popup-link directions">${ARROW_ICON}<span>Directions</span></a>
+      <a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" class="popup-link">${PIN_ICON}<span>${escapeHtml(t('tripPage.viewOnMaps'))}</span></a>
+      <a href="${escapeHtml(createDirectionsUrl(coords))}" target="_blank" rel="noopener" class="popup-link directions">${ARROW_ICON}<span>${escapeHtml(t('tripPage.directions'))}</span></a>
     </div>`;
 }
 
 export function buildPopup(activity: Activity, day: Day, mapsUrl: string | null): string {
-  const badge = activity.optional ? `<span class="optional-badge">Option ${escapeHtml(activity.optional)}</span>` : '';
+  const badge = activity.optional ? `<span class="optional-badge">${escapeHtml(t('tripPage.option', { option: activity.optional }))}</span>` : '';
   const time = activity.time ? ` · <time class="popup-time">${escapeHtml(activity.time)}</time>` : '';
   let html = `<div class="day-label">${escapeHtml(day.label)}${time}${badge}</div><h4>${escapeHtml(activity.name)}</h4>`;
   if (activity.notes) html += `<p>${escapeHtml(activity.notes)}</p>`;
@@ -124,7 +127,7 @@ export function buildPopup(activity: Activity, day: Day, mapsUrl: string | null)
 }
 
 export function buildHotelPopup(hotel: Hotel, mapsUrl: string | null): string {
-  let html = `<h4>${escapeHtml(hotel.name)}</h4><p>Accommodation</p>`;
+  let html = `<h4>${escapeHtml(hotel.name)}</h4><p>${escapeHtml(t('tripPage.accommodation'))}</p>`;
   if (mapsUrl && hotel.coords) html += popupLinks(mapsUrl, hotel.coords);
   return DOMPurify.sanitize(html);
 }
@@ -144,9 +147,9 @@ function actionLink(href: string, className: string, title: string, icon: string
 function buildActions(mapsUrl: string, coords: [number, number], subject: string): HTMLElement {
   const actions = document.createElement('div');
   actions.className = 'legend-actions';
-  actions.appendChild(actionLink(mapsUrl, 'legend-action-btn', `View ${subject} on Google Maps`, PIN_ICON));
+  actions.appendChild(actionLink(mapsUrl, 'legend-action-btn', t('tripPage.viewSubject', { subject }), PIN_ICON));
   actions.appendChild(
-    actionLink(createDirectionsUrl(coords), 'legend-action-btn directions', `Directions to ${subject}`, ARROW_ICON),
+    actionLink(createDirectionsUrl(coords), 'legend-action-btn directions', t('tripPage.directionsTo', { subject }), ARROW_ICON),
   );
   return actions;
 }
@@ -292,7 +295,7 @@ function renderHeader(h: HeaderContent): void {
   if (countries) {
     const list = h.countries ?? [];
     countries.hidden = list.length === 0;
-    setText(countries, list.length ? `${list.length === 1 ? 'Country' : 'Countries'}: ${list.join(', ')}` : '');
+    setText(countries, list.length ? t(list.length === 1 ? 'tripPage.country' : 'tripPage.countries', { list: list.join(', ') }) : '');
   }
 
   const chip = byId('trip-chip');
@@ -350,9 +353,9 @@ function overviewStop(stop: TripStop): OverviewStop {
 
 function cityCountsText(stop: TripStop): string {
   const parts = [stop.dates];
-  if (stop.dayCount) parts.push(`${stop.dayCount} ${stop.dayCount === 1 ? 'day' : 'days'}`);
-  if (stop.placeCount) parts.push(`${stop.placeCount} ${stop.placeCount === 1 ? 'place' : 'places'}`);
-  return parts.filter(Boolean).join(' · ') || 'No dates yet';
+  if (stop.dayCount) parts.push(plural('trip.count.days', stop.dayCount));
+  if (stop.placeCount) parts.push(plural('trip.count.places', stop.placeCount));
+  return parts.filter(Boolean).join(' · ') || t('trip.phase.undated');
 }
 
 export function buildCityCard(stop: TripStop, href: string): HTMLAnchorElement {
@@ -379,7 +382,7 @@ export function buildCityCard(stop: TripStop, href: string): HTMLAnchorElement {
   if (!stop.coords) {
     const tag = document.createElement('span');
     tag.className = 'city-nopin';
-    tag.textContent = 'No location yet';
+    tag.textContent = t('tripPage.noLocation');
     info.appendChild(tag);
   }
   card.appendChild(info);
@@ -392,19 +395,19 @@ function renderOverview(): void {
   const owner = mode === 'owner';
 
   const chipParts: string[] = [];
-  if (mode === 'public') chipParts.push('Shared trip');
+  if (mode === 'public') chipParts.push(t('tripPage.sharedChip'));
   if (sum.phase !== 'undated') chipParts.push(sum.phaseLabel);
   renderHeader({
     title: trip.name,
-    subtitle: sum.dateRange || 'Dates not set yet',
+    subtitle: sum.dateRange || t('cards.noDates'),
     countries: tripCountryLabels(trip),
     chip: chipParts.join(' · '),
     chipPhase: sum.phase,
     description: trip.description,
     stats: stops.length ? describeCounts(sum) : [],
-    back: owner ? { href: 'dashboard.html', text: 'My trips' } : undefined,
+    back: owner ? { href: 'dashboard.html', text: t('tripPage.backToTrips') } : undefined,
   });
-  document.title = `${trip.name} – Itinerary`;
+  document.title = t('tripPage.docTitle', { name: trip.name });
 
   byId('view-city')!.hidden = true;
   byId('view-overview')!.hidden = false;
@@ -429,7 +432,7 @@ function renderOverview(): void {
       bar.setAttribute('aria-valuenow', String(sum.progress ?? 0));
       bar.setAttribute('aria-valuetext', sum.phaseLabel);
       setStyle(byId('trip-progress-fill')!, 'width', `${sum.progress ?? 0}%`);
-      setText(byId('trip-progress-label')!, `${sum.phaseLabel} · ${sum.progress ?? 0}% of the trip`);
+      setText(byId('trip-progress-label')!, t('tripPage.progress', { phase: sum.phaseLabel, n: sum.progress ?? 0 }));
     }
   }
 
@@ -447,17 +450,17 @@ function renderOverview(): void {
     empty.innerHTML = '';
     const p = document.createElement('p');
     p.textContent = owner
-      ? 'This trip has no cities yet. Add the first one to see it on the map.'
-      : 'The owner has not added any cities to this trip yet.';
+      ? t('tripPage.emptyOwner')
+      : t('tripPage.emptyViewer');
     empty.appendChild(p);
     if (owner) {
       const edit = document.createElement('a');
       edit.className = 'btn btn-primary';
       edit.href = `trip-edit.html?tripId=${encodeURIComponent(trip.id)}`;
-      edit.textContent = 'Add a city';
+      edit.textContent = t('tripPage.addCity');
       empty.appendChild(edit);
     }
-    announceToScreenReader(`${trip.name}: no cities yet`);
+    announceToScreenReader(t('tripPage.noCitiesAnnounce', { name: trip.name }));
     return;
   }
 
@@ -469,7 +472,7 @@ function renderOverview(): void {
 
   if (located.length === 0) {
     slot.hidden = true;
-    setNote('overview-map-note', 'None of the cities has a location yet, so there is no map to show.');
+    setNote('overview-map-note', t('tripPage.noMapAtAll'));
     return;
   }
   slot.hidden = false;
@@ -477,11 +480,11 @@ function renderOverview(): void {
   setNote(
     'overview-map-note',
     missing > 0
-      ? `${missing} of ${stops.length} ${stops.length === 1 ? 'city has' : 'cities have'} no location yet and ${missing === 1 ? 'is' : 'are'} not on the map.`
+      ? plural('tripPage.missingLocations', missing, { total: stops.length })
       : null,
   );
 
-  const mapEl = mountMapElement(slot, `Map of ${trip.name}`, 'overview-map-help');
+  const mapEl = mountMapElement(slot, t('tripPage.mapOf', { name: trip.name }), 'overview-map-help');
   overviewMap = createOverviewMap(located.map(overviewStop), mapEl, list, { view: 'fit', declutter: true });
 }
 
@@ -523,12 +526,12 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
 
   renderHeader({
     title: stop.name,
-    subtitle: [stop.dates, `${dayCount} ${dayCount === 1 ? 'day' : 'days'}`, stop.placeCount ? `${stop.placeCount} ${stop.placeCount === 1 ? 'place' : 'places'}` : '']
+    subtitle: [stop.dates, plural('trip.count.days', dayCount), stop.placeCount ? plural('trip.count.places', stop.placeCount) : '']
       .filter(Boolean)
       .join(' · '),
     back: { href: tripHref(ref), text: trip.name },
   });
-  document.title = `${stop.label} · ${trip.name} – Itinerary`;
+  document.title = t('tripPage.docTitleCity', { city: stop.label, name: trip.name });
 
   byId('view-overview')!.hidden = true;
   byId('view-city')!.hidden = false;
@@ -553,14 +556,14 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   // Weather only for a destination with its own coordinates (not a guess from the hotel or a pin).
   const weather = byId('trip-weather');
   if (weather) {
-    setText(byId('trip-weather-title')!, `Weather in ${stop.name}`);
+    setText(byId('trip-weather-title')!, t('tripPage.weatherIn', { city: stop.name }));
     stopWeather = mountTripWeather(weather, { lat: dest.lat, lng: dest.lng, start: dest.start_date, end: dest.end_date });
   }
 
   // News and events for the city (needs only its name; hidden for a signed-out viewer of a shared link).
   const feed = byId('trip-feed');
   if (feed) {
-    setText(byId('trip-feed-title')!, `News and events in ${stop.name}`);
+    setText(byId('trip-feed-title')!, t('tripPage.feedIn', { city: stop.name }));
     stopFeed = mountCityFeed(feed, { city: dest.city_name, country: dest.country });
   }
 
@@ -568,7 +571,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
     slot.hidden = true;
     daySelector.hidden = true;
     daySelector.innerHTML = '';
-    setNote('city-map-note', `No locations have been added for ${stop.name} yet, so there is no map to show.`);
+    setNote('city-map-note', t('tripPage.noMapCity', { name: stop.name }));
     applyDeepLink(index, focus, data, { daySelector: null, map: null, markersByDay: {} });
     return;
   }
@@ -594,7 +597,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
     btn.textContent = day.label;
     btn.dataset['day'] = dateKey;
     btn.setAttribute('aria-pressed', 'false');
-    if (day.hasOptions) btn.title = 'This day has alternative options';
+    if (day.hasOptions) btn.title = t('tripPage.dayOptions');
     daySelector.appendChild(btn);
 
     markersByDay[dateKey] = [];
@@ -629,7 +632,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   hotelBtn.hidden = !hotelCoords;
   hotelBtn.onclick = hotelCoords ? () => map.setView(hotelCoords, 15) : null;
 
-  announceToScreenReader(`Map of ${stop.name} loaded with ${allMarkers.length} locations`);
+  announceToScreenReader(t('tripPage.mapLoaded', { name: stop.name, n: allMarkers.length }));
   applyDeepLink(index, focus, data, { daySelector, map, markersByDay });
 }
 
@@ -653,7 +656,7 @@ function applyDeepLink(index: number, focus: FocusRequest | null, data: CityData
     if (!result) return;
     const activity = result.activityIndex === null ? null : data.days[result.dayKey]?.activities[result.activityIndex];
     if (ctx.map && activity && !result.onMap) {
-      setNote('city-map-note', `"${activity.name}" has no location on the map yet, so the map stays where it is.`);
+      setNote('city-map-note', t('tripPage.activityNoLocation', { name: activity.name }));
     }
     keepDeepLinkInUrl(index, result, activity ?? null);
   } catch {
@@ -728,7 +731,7 @@ function setupDayFilter(
       map.setView(data.center, data.zoom);
       onMarkersChanged();
       groups().forEach((g) => { g.hidden = false; });
-      announceToScreenReader('Showing all days');
+      announceToScreenReader(t('tripPage.showingAll'));
       return;
     }
 
@@ -742,7 +745,7 @@ function setupDayFilter(
     onMarkersChanged();
     if (dayMarkers.length > 0) map.fitBounds(L.featureGroup(dayMarkers).getBounds().pad(0.3));
     groups().forEach((g) => { g.hidden = g.dataset['day'] !== selectedDay; });
-    announceToScreenReader(`Showing ${data.days[selectedDay]?.label ?? 'day'}: ${dayMarkers.length} locations`);
+    announceToScreenReader(t('tripPage.showingDay', { day: data.days[selectedDay]?.label ?? t('tripPage.dayFallback'), n: dayMarkers.length }));
   };
 }
 
@@ -751,13 +754,13 @@ function generateLegend(data: CityData, hotelInfo: { hotel: Hotel; mapsUrl: stri
   if (!legendGrid) return;
   legendGrid.innerHTML = '';
   legendGrid.setAttribute('role', 'region');
-  legendGrid.setAttribute('aria-label', 'Activity list by day');
+  legendGrid.setAttribute('aria-label', t('tripPage.activityList'));
 
   const entries = Object.entries(data.days);
   if (entries.length === 0) {
     const p = document.createElement('p');
     p.className = 'trip-empty-note';
-    p.textContent = `No days have been planned for ${data.name} yet.`;
+    p.textContent = t('tripPage.noDays', { name: data.name });
     legendGrid.appendChild(p);
   }
 
@@ -779,7 +782,7 @@ function generateLegend(data: CityData, hotelInfo: { hotel: Hotel; mapsUrl: stri
     if (day.hasOptions) {
       const badge = document.createElement('span');
       badge.className = 'day-group-badge';
-      badge.textContent = 'Options';
+      badge.textContent = t('tripPage.options');
       header.appendChild(badge);
     }
     dayGroup.appendChild(header);
@@ -788,7 +791,7 @@ function generateLegend(data: CityData, hotelInfo: { hotel: Hotel; mapsUrl: stri
     if (day.activities.length === 0) {
       const none = document.createElement('li');
       none.className = 'legend-empty';
-      none.textContent = 'Nothing planned for this day yet.';
+      none.textContent = t('tripPage.nothingPlanned');
       list.appendChild(none);
     }
     day.activities.forEach((act, idx) => list.appendChild(buildLegendItem(act, idx, day, data.name)));
@@ -938,7 +941,7 @@ function showError(problem: Pick<TripProblem, 'title' | 'message' | 'retryable'>
       signup.type = 'button';
       signup.id = 'trip-signup-btn';
       signup.className = 'btn btn-primary';
-      signup.textContent = 'Sign up';
+      signup.textContent = t('nav.signUp');
       wireSignUpButton(signup, () => showSignUpNotice('unavailable'));
       actions.appendChild(signup);
     }
@@ -946,7 +949,7 @@ function showError(problem: Pick<TripProblem, 'title' | 'message' | 'retryable'>
     signin.type = 'button';
     signin.id = 'trip-login-btn';
     signin.className = registrationEnabled() ? 'btn btn-secondary' : 'btn btn-primary';
-    signin.textContent = 'Sign in';
+    signin.textContent = t('nav.signIn');
     signin.addEventListener('click', () => { void login(here).catch(() => showAuthNotice()); });
     actions.appendChild(signin);
   }
@@ -955,19 +958,19 @@ function showError(problem: Pick<TripProblem, 'title' | 'message' | 'retryable'>
     retry.type = 'button';
     retry.id = 'trip-retry-btn';
     retry.className = 'btn btn-primary';
-    retry.textContent = 'Try again';
+    retry.textContent = t('common.tryAgain');
     retry.addEventListener('click', options.onRetry);
     actions.appendChild(retry);
   }
   const back = document.createElement('a');
   back.className = 'btn btn-secondary';
   back.href = mode === 'owner' ? 'dashboard.html' : 'index.html';
-  back.textContent = mode === 'owner' ? 'Back to dashboard' : 'Back to home';
+  back.textContent = mode === 'owner' ? t('tripPage.backToDashboard') : t('tripPage.backToHome');
   actions.appendChild(back);
   panel.appendChild(actions);
 
   main.prepend(panel);
-  document.title = `${problem.title} – Itinerary`;
+  document.title = t('tripPage.docTitle', { name: problem.title });
   document.body.classList.add('ready');
 }
 
@@ -990,7 +993,7 @@ function showOfflineBanner(savedAt: number): void {
   const reload = document.createElement('button');
   reload.type = 'button';
   reload.className = 'btn btn-secondary';
-  reload.textContent = 'Try again';
+  reload.textContent = t('common.tryAgain');
   reload.addEventListener('click', () => { window.location.reload(); });
   banner.append(text, reload);
   card.parentElement.insertBefore(banner, card);
@@ -1092,11 +1095,11 @@ async function wireExportControl(t: ApiTrip): Promise<void> {
   });
 }
 
-function wireOwnerControls(t: ApiTrip): void {
-  const access = accessOf(t);
+function wireOwnerControls(tr: ApiTrip): void {
+  const access = accessOf(tr);
   const editLink = byId<HTMLAnchorElement>('trip-edit-link');
   if (editLink) {
-    editLink.href = `trip-edit.html?tripId=${encodeURIComponent(t.id)}`;
+    editLink.href = `trip-edit.html?tripId=${encodeURIComponent(tr.id)}`;
     // COLLAB-01: a Viewer has nothing to edit; say so in words next to where the button would be.
     if (access.readOnly) {
       editLink.setAttribute('hidden', '');
@@ -1105,30 +1108,30 @@ function wireOwnerControls(t: ApiTrip): void {
         note.id = 'trip-role-note';
         note.className = 'form-hint';
         note.setAttribute('role', 'note');
-        note.textContent = `View only: you are a Viewer on this trip${t.owner_name ? `, shared by ${t.owner_name}` : ''}.`;
+        note.textContent = tr.owner_name ? t('tripPage.viewOnlyBy', { owner: tr.owner_name }) : t('tripPage.viewOnly');
         editLink.after(note);
       }
     } else {
       editLink.removeAttribute('hidden');
-      if (!access.isOwner) editLink.textContent = 'Edit trip content';
+      if (!access.isOwner) editLink.textContent = t('tripPage.editContent');
     }
   }
 
   // Copy-link button only for public trips with a slug
   const copyLinkBtn = byId<HTMLButtonElement>('copy-link-btn');
-  if (copyLinkBtn && access.can('share') && t.is_public && t.public_slug) {
+  if (copyLinkBtn && access.can('share') && tr.is_public && tr.public_slug) {
     copyLinkBtn.removeAttribute('hidden');
-    const url = `${window.location.origin}${window.location.pathname}?slug=${encodeURIComponent(t.public_slug)}`;
+    const url = `${window.location.origin}${window.location.pathname}?slug=${encodeURIComponent(tr.public_slug)}`;
     copyLinkBtn.addEventListener('click', async () => {
-      let label = 'Copied!';
+      let label = t('tripPage.copied');
       try {
         await navigator.clipboard.writeText(url);
       } catch {
-        label = 'Could not copy';
+        label = t('tripPage.copyFailed');
       }
       setText(copyLinkBtn, label);
       announceToScreenReader(label);
-      setTimeout(() => { setText(copyLinkBtn, 'Copy public link'); }, 2000);
+      setTimeout(() => { setText(copyLinkBtn, t('tripPage.copyLink')); }, 2000);
     });
   }
 
@@ -1136,7 +1139,7 @@ function wireOwnerControls(t: ApiTrip): void {
   const navbar = document.querySelector('travel-nav');
   if (navbar && 'setDestinations' in navbar) {
     (navbar as unknown as { setDestinations(d: unknown[]): void }).setDestinations(
-      destinations.map((d, i) => ({ id: d.id, label: d.city_name, tripId: t.id, index: i })),
+      destinations.map((d, i) => ({ id: d.id, label: d.city_name, tripId: tr.id, index: i })),
     );
   }
 }
@@ -1146,7 +1149,7 @@ function wireOwnerControls(t: ApiTrip): void {
 // ---------------------------------------------------------------------------
 
 function init(): void {
-  initI18n({ htmlLang: false }); // shared chrome only: the rest of this page is not translated yet
+  initI18n();
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();
@@ -1179,7 +1182,7 @@ function init(): void {
   mode = 'owner';
   showAuthPending();
   let started = false;
-  const noTrip = () => showError({ title: 'No trip specified', message: 'No trip specified. Check the URL.', retryable: false });
+  const noTrip = () => showError({ title: t('tripPage.noTrip.title'), message: t('tripPage.noTrip.message'), retryable: false });
   watchAuth({
     authenticated: () => {
       hideAuthPending();
@@ -1196,7 +1199,7 @@ function init(): void {
       if (started) return;
       if (!parseTripLocation(window.location.search).tripId) return noTrip();
       showError(
-        { title: 'Sign in to see this trip', message: "You don't have access to this trip. Ask the owner for the public link.", retryable: false },
+        { title: t('tripPage.signInToSee'), message: t('tripPage.noAccess'), retryable: false },
         { signedOut: true },
       );
       showSignUpNotice(takeSignUpOutcome(false));

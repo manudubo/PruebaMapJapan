@@ -4,7 +4,7 @@
  * next, and never shows the raw server text.
  */
 import { ApiError } from '@/api/client';
-import { t, type MessageKey } from '@/i18n';
+import { lazyMessages, type MessageKey } from '@/i18n';
 
 export type DeleteFailure =
   | 'reauth'
@@ -45,13 +45,6 @@ const EXPORT_KEYS = {
   failed: 'accountDelete.export.failed',
   network: 'common.network',
 } as const satisfies Record<string, MessageKey>;
-
-/** Object whose properties read the catalog when asked, so the language is the one active at that moment. */
-function lazyMessages<K extends string>(keys: Record<K, MessageKey>): Readonly<Record<K, string>> {
-  const out = {} as Record<K, string>;
-  for (const name of Object.keys(keys) as K[]) Object.defineProperty(out, name, { enumerable: true, get: () => t(keys[name]) });
-  return out;
-}
 
 /** Honest messages: each says whether anything was deleted and what to do next. Never the raw server text. */
 export const DELETE_MESSAGES = lazyMessages<DeleteFailure>(DELETE_KEYS);

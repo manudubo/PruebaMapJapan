@@ -6,10 +6,10 @@
 
 import type { ApiActivity, ApiDay, ApiDestination, ApiHotel, ApiTransit, ApiTransitMode, ApiTrip } from '@/types';
 import { isTransitMode, sortTransits, toLocalInput } from '@/modules/transits';
-import { addDays, daysBetween, formatIsoDate, isIsoDate } from '@/modules/dates';
+import { addDays, daysBetween, isIsoDate } from '@/modules/dates';
 import { safeHttpUrl, toCoords } from '@/modules/tripAdapter';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
-import { t } from '@/i18n';
+import { formatDay, plural, t } from '@/i18n';
 
 // One ordering for the editor and the viewers: modules/destinationOrder.ts.
 export { isUndatedDestination, sortDestinationsChronologically } from '@/modules/destinationOrder';
@@ -192,7 +192,7 @@ export function googleMapsPointUrl(lat: number, lng: number): string {
  * A readable name for a pasted Google Maps link: the `/maps/place/<Name>/…`
  * segment when there is one ("Kinkaku-ji"), otherwise a neutral fallback.
  */
-export function placeNameFromMapsUrl(url: string, fallback = 'Pinned place'): string {
+export function placeNameFromMapsUrl(url: string, fallback = pinnedPlaceName()): string {
   const m = /\/maps\/place\/([^/@?]+)/.exec(url);
   if (!m) return fallback;
   try {
@@ -223,16 +223,19 @@ export const MAX_CHIP_DAYS = 90;
 /** Marker palette shared with the demo; one colour per day, cycling. */
 export const DAY_COLORS = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#5ac8fa', '#007aff', '#af52de', '#ff2d55'];
 /** Accessible names of the palette, in the same order (the day-colour picker). */
-export const DAY_COLOR_NAMES = ['Red', 'Orange', 'Yellow', 'Green', 'Sky blue', 'Blue', 'Purple', 'Pink'] as const;
+const DAY_COLOR_KEYS = ['editor.color.red', 'editor.color.orange', 'editor.color.yellow', 'editor.color.green', 'editor.color.skyblue', 'editor.color.blue', 'editor.color.purple', 'editor.color.pink'] as const;
+export const dayColorName = (index: number): string => t(DAY_COLOR_KEYS[((index % DAY_COLOR_KEYS.length) + DAY_COLOR_KEYS.length) % DAY_COLOR_KEYS.length]!);
+/** The name of the placeholder a dropped pin gets (and the fallback of a pasted link), in the active language. */
+export const pinnedPlaceName = (): string => t('editor.place.pinned');
 export function dayColor(index: number): string {
   return DAY_COLORS[((index % DAY_COLORS.length) + DAY_COLORS.length) % DAY_COLORS.length]!;
 }
 
 /** "Sun 22 Feb" for chips; '' for an invalid date. */
 export function chipLabel(iso: string): string {
-  const wd = formatIsoDate(iso, { weekday: 'short' }, 'en-GB');
-  const d = formatIsoDate(iso, { day: 'numeric' }, 'en-GB');
-  const m = formatIsoDate(iso, { month: 'short' }, 'en-GB');
+  const wd = formatDay(iso, { weekday: 'short' });
+  const d = formatDay(iso, { day: 'numeric' });
+  const m = formatDay(iso, { month: 'short' });
   return wd && d ? `${wd} ${d} ${m}` : iso;
 }
 
@@ -359,25 +362,25 @@ export function validateNewDestinationDates(
   siblings: ReadonlyArray<Pick<EDest, 'city_name' | 'start_date' | 'end_date'>>,
 ): FieldErrors<'start_date' | 'end_date'> {
   const errors: FieldErrors<'start_date' | 'end_date'> = {};
-  if (!start) errors.start_date = 'Add the arrival date.';
-  else if (!isStorableDate(start)) errors.start_date = 'Enter a valid arrival date.';
-  if (end && !isStorableDate(end)) errors.end_date = 'Enter a valid departure date.';
+  if (!start) errors.start_date = t('editor.v.arrivalRequired');
+  else if (!isStorableDate(start)) errors.start_date = t('editor.v.arrivalInvalid');
+  if (end && !isStorableDate(end)) errors.end_date = t('editor.v.departureInvalid');
   if (errors.start_date || errors.end_date) return errors;
-  if (end && end < start) { errors.end_date = 'Departure must be on or after arrival.'; return errors; }
-  if (trip.start_date && start < trip.start_date) errors.start_date = `Arrival is before the trip starts (${shortRange(trip.start_date, null)}).`;
-  else if (trip.end_date && start > trip.end_date) errors.start_date = `Arrival is after the trip ends (${shortRange(trip.end_date, null)}).`;
-  if (end && trip.end_date && end > trip.end_date) errors.end_date = `Departure is after the trip ends (${shortRange(trip.end_date, null)}).`;
+  if (end && end < start) { errors.end_date = t('editor.v.departureBeforeArrival'); return errors; }
+  if (trip.start_date && start < trip.start_date) errors.start_date = t('editor.v.arrivalBeforeTrip', { date: shortRange(trip.start_date, null) });
+  else if (trip.end_date && start > trip.end_date) errors.start_date = t('editor.v.arrivalAfterTrip', { date: shortRange(trip.end_date, null) });
+  if (end && trip.end_date && end > trip.end_date) errors.end_date = t('editor.v.departureAfterTrip', { date: shortRange(trip.end_date, null) });
   if (errors.start_date || errors.end_date) return errors;
   const clash = findDestinationOverlap(start, end || null, siblings);
   if (clash) {
-    errors.end_date = `These dates overlap ${clash.city_name} (${shortRange(clash.start_date, clash.end_date)}). Stops can only share their first or last day.`;
+    errors.end_date = t('editor.v.overlap', { city: clash.city_name, range: shortRange(clash.start_date, clash.end_date) });
   }
   return errors;
 }
 
 /** "22 Feb – 1 Mar" (no year), "22 Feb", or '' — the demo's short date range. */
 export function shortRange(start: string | null, end: string | null): string {
-  const f = (iso: string): string => formatIsoDate(iso, { day: 'numeric', month: 'short' }, 'en-GB');
+  const f = (iso: string): string => formatDay(iso, { day: 'numeric', month: 'short' });
   if (start && end && start !== end) return `${f(start)} – ${f(end)}`;
   const one = start ?? end;
   return one ? f(one) : '';
@@ -524,14 +527,14 @@ export function validateDestinationFields(f: {
   city_name: string; country: string; start_date: string | null; end_date: string | null;
 }): FieldErrors<'city_name' | 'country' | 'start_date' | 'end_date'> {
   const errors: FieldErrors<'city_name' | 'country' | 'start_date' | 'end_date'> = {};
-  if (!f.city_name.trim()) errors.city_name = 'Name this destination.';
-  else if (f.city_name.trim().length > LIMITS.city) errors.city_name = `Keep it under ${LIMITS.city} characters.`;
-  if (!f.country.trim()) errors.country = 'Add the country.';
-  else if (f.country.trim().length > LIMITS.country) errors.country = `Keep it under ${LIMITS.country} characters.`;
-  if (f.start_date && !isStorableDate(f.start_date)) errors.start_date = 'Enter a valid date.';
-  if (f.end_date && !isStorableDate(f.end_date)) errors.end_date = 'Enter a valid date.';
+  if (!f.city_name.trim()) errors.city_name = t('editor.v.destName');
+  else if (f.city_name.trim().length > LIMITS.city) errors.city_name = t('editor.v.maxChars', { max: LIMITS.city });
+  if (!f.country.trim()) errors.country = t('editor.v.country');
+  else if (f.country.trim().length > LIMITS.country) errors.country = t('editor.v.maxChars', { max: LIMITS.country });
+  if (f.start_date && !isStorableDate(f.start_date)) errors.start_date = t('editor.v.dateInvalid');
+  if (f.end_date && !isStorableDate(f.end_date)) errors.end_date = t('editor.v.dateInvalid');
   if (!errors.start_date && !errors.end_date && f.start_date && f.end_date && f.start_date > f.end_date) {
-    errors.end_date = 'Departure must be on or after arrival.';
+    errors.end_date = t('editor.v.departureBeforeArrival');
   }
   return errors;
 }
@@ -541,9 +544,9 @@ export function validateActivityFields(f: {
 }): FieldErrors<'name' | 'time' | 'maps_url'> {
   const errors: FieldErrors<'name' | 'time' | 'maps_url'> = {};
   const name = f.name.trim();
-  if (!name) errors.name = 'Name this place.';
-  else if (name.length > LIMITS.activityName) errors.name = `Keep it under ${LIMITS.activityName} characters.`;
-  if (f.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(f.time)) errors.time = 'Use a time like 09:30.';
+  if (!name) errors.name = t('editor.v.placeName');
+  else if (name.length > LIMITS.activityName) errors.name = t('editor.v.maxChars', { max: LIMITS.activityName });
+  if (f.time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(f.time)) errors.time = t('editor.v.timeFormat');
   const url = (f.maps_url ?? '').trim();
   if (url && !safeHttpUrl(url)) errors.maps_url = t('validation.coverScheme');
   return errors;
@@ -641,11 +644,11 @@ export interface ChecklistItem {
 export function publishChecklist(trip: ETrip): ChecklistItem[] {
   const s = tripSummary(trip);
   return [
-    { id: 'name', done: trip.name.trim().length > 0, text: 'Trip has a name', optional: false },
-    { id: 'cities', done: s.cities > 0, text: s.cities > 0 ? `${s.cities} destination${s.cities === 1 ? '' : 's'} on the route` : 'Add at least one destination', optional: false },
-    { id: 'places', done: s.places > 0, text: s.places > 0 ? `${s.places} place${s.places === 1 ? '' : 's'} planned` : 'Add a place to visit', optional: false },
-    { id: 'dates', done: !!trip.start_date && !!trip.end_date, text: trip.start_date && trip.end_date ? 'Trip dates set' : 'Set the trip dates (optional)', optional: true },
-    { id: 'located', done: s.unlocated === 0, text: s.unlocated === 0 ? 'Every place is on the map' : `${s.unlocated} place${s.unlocated === 1 ? '' : 's'} without a map location`, optional: true },
+    { id: 'name', done: trip.name.trim().length > 0, text: t('editor.check.name'), optional: false },
+    { id: 'cities', done: s.cities > 0, text: s.cities > 0 ? plural('editor.check.destinations', s.cities) : t('editor.check.addDestination'), optional: false },
+    { id: 'places', done: s.places > 0, text: s.places > 0 ? plural('editor.check.places', s.places) : t('editor.check.addPlace'), optional: false },
+    { id: 'dates', done: !!trip.start_date && !!trip.end_date, text: trip.start_date && trip.end_date ? t('editor.check.datesSet') : t('editor.check.datesOptional'), optional: true },
+    { id: 'located', done: s.unlocated === 0, text: s.unlocated === 0 ? t('editor.check.located') : plural('editor.check.unlocated', s.unlocated), optional: true },
   ];
 }
 

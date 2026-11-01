@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="Tokyo itinerary - Feb 22 to Mar 1, 2026">
+  <meta name="description" content="Tokyo itinerary - Feb 22 to Mar 1, 2026" data-i18n-attr="content:city.tokyo.meta">
   <meta name="view-transition" content="same-origin">
 
   <link rel="manifest" href="manifest.json">
@@ -34,15 +34,15 @@
       <div class="page-card">
         <header class="header">
           <h1>Tokyo</h1>
-          <p>Feb 22 – Mar 1, 2026 · 8 days</p>
+          <p data-i18n="city.tokyo.range">Feb 22 – Mar 1, 2026 · 8 days</p>
         </header>
-        <div class="day-selector" id="day-selector" role="tablist" aria-label="Filter by day"></div>
+        <div class="day-selector" id="day-selector" role="tablist" aria-label="Filter by day" data-i18n-attr="aria-label:city.filterDay"></div>
         <div class="map-container">
-          <div id="map" data-city="tokyo" role="application" aria-label="Map of Tokyo"></div>
-          <button class="hotel-btn" id="hotel-btn" title="Go to hotel" aria-label="Center map on hotel">H</button>
+          <div id="map" data-city="tokyo" role="application" aria-label="Map of Tokyo" data-i18n-attr="aria-label:city.mapOf" data-i18n-vars='{"city":"Tokyo"}'></div>
+          <button class="hotel-btn" id="hotel-btn" title="Go to hotel" aria-label="Center map on hotel" data-i18n-attr="title:city.goHotel;aria-label:city.centerHotel">H</button>
         </div>
-        <div class="legend" aria-label="Activity legend">
-          <h2>Activities</h2>
+        <div class="legend" aria-label="Activity legend" data-i18n-attr="aria-label:city.legend">
+          <h2 data-i18n="city.activities">Activities</h2>
           <div class="legend-grid" id="legend-grid" role="list"></div>
           <div class="hotel-info" id="hotel-info"></div>
         </div>

@@ -5,6 +5,7 @@
  * Same marker classes and route style as map.ts / overviewMap.ts.
  */
 
+import { t as tr } from '@/i18n';
 import 'leaflet/dist/leaflet.css';
 import * as L from 'leaflet';
 import { createBaseMap } from '@/modules/baseMap';
@@ -54,11 +55,11 @@ function hotelIcon(): L.DivIcon {
 function popupFor(item: { name: string; notes: string | null; time: string | null; mapsUrl: string | null; directionsUrl: string | null }, dayLabel: string, optionalLabel: string | null): HTMLElement {
   const links = item.mapsUrl || item.directionsUrl
     ? h('div', { class: 'popup-links' },
-        item.mapsUrl ? h('a', { href: item.mapsUrl, target: '_blank', rel: 'noopener', class: 'popup-link' }, icon('maps', 14), h('span', { text: 'View on Maps' })) : null,
-        item.directionsUrl ? h('a', { href: item.directionsUrl, target: '_blank', rel: 'noopener', class: 'popup-link directions' }, icon('nav', 14), h('span', { text: 'Directions' })) : null)
+        item.mapsUrl ? h('a', { href: item.mapsUrl, target: '_blank', rel: 'noopener', class: 'popup-link' }, icon('maps', 14), h('span', { text: tr('editor.pm.viewOnMaps') })) : null,
+        item.directionsUrl ? h('a', { href: item.directionsUrl, target: '_blank', rel: 'noopener', class: 'popup-link directions' }, icon('nav', 14), h('span', { text: tr('editor.pv.directions') })) : null)
     : null;
   return h('div', {},
-    h('div', { class: 'day-label' }, dayLabel, optionalLabel ? h('span', { class: 'optional-badge', text: `Option ${optionalLabel}` }) : null),
+    h('div', { class: 'day-label' }, dayLabel, optionalLabel ? h('span', { class: 'optional-badge', text: tr('editor.act.tagOption', { label: optionalLabel }) }) : null),
     h('h4', { text: item.name }),
     item.time ? h('p', { text: item.time }) : null,
     item.notes ? h('p', { text: item.notes }) : null,
@@ -130,7 +131,7 @@ export class PreviewMap {
         const marker = L.marker(stop.coords!, { icon: squareIcon(String(stop.number), stop.color, 32), alt: stop.label, title: stop.label, riseOnHover: true });
         marker.on('click', () => this.handlers.onSelectStop(stop.key));
         marker.addTo(this.layer);
-        marker.getElement()?.setAttribute('aria-label', `${stop.number}. ${stop.label}${stop.dates ? `, ${stop.dates}` : ''} – open`);
+        marker.getElement()?.setAttribute('aria-label', stop.dates ? tr('editor.pm.stopOpenDates', { n: stop.number, label: stop.label, dates: stop.dates }) : tr('editor.pm.stopOpen', { n: stop.number, label: stop.label }));
         this.markersByKey.set(stop.key, marker);
       }
       if (located.length > 1) {
@@ -163,7 +164,7 @@ export class PreviewMap {
       }
       if (city.hotel?.coords) {
         L.marker(city.hotel.coords, { icon: hotelIcon(), alt: city.hotel.name, title: city.hotel.name })
-          .bindPopup(popupFor({ name: city.hotel.name, notes: 'Accommodation', time: null, mapsUrl: city.hotel.mapsUrl, directionsUrl: city.hotel.directionsUrl }, 'Hotel', null))
+          .bindPopup(popupFor({ name: city.hotel.name, notes: tr('editor.pm.accommodation'), time: null, mapsUrl: city.hotel.mapsUrl, directionsUrl: city.hotel.directionsUrl }, tr('editor.place.hotel'), null))
           .addTo(this.layer);
       }
       points = framePoints(city, groups);

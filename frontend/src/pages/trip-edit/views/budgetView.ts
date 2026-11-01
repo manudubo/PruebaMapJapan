@@ -11,6 +11,7 @@
  * the rate of the day right there; the "Exchange rates" section only lists the rates already entered.
  */
 
+import { intlLocale, lazyMessages, locale as activeLocale, plural, t as tr } from '@/i18n';
 import '@/styles/budget.css';
 import { ApiError } from '@/api/client';
 import { realBudgetApi, type BudgetApi, type BudgetState } from '@/api/budgetApi';
@@ -34,6 +35,7 @@ import {
 } from '@/modules/budgetSummary';
 import { h, announce } from '../ui/h';
 import { field } from '../ui/fields';
+import { genericSaveError } from '../formHelpers';
 import { buildBudgetChart, buildBudgetTable, CATEGORY_LABEL, differenceText } from '../ui/budgetChart';
 import type { MountedView, ViewCtx } from './types';
 
@@ -45,9 +47,10 @@ export interface BudgetViewDeps {
   today?: () => string;
 }
 
-const KIND_LABEL: Record<Kind, string> = { planned: 'Planned', actual: 'Actual' };
+const KIND_LABEL: Readonly<Record<Kind, string>> = lazyMessages<Kind>({ planned: 'editor.budget.kind.planned', actual: 'editor.budget.kind.actual' });
 
 function defaultLocale(): string {
+  if (activeLocale() === 'es') return intlLocale();
   const tag = typeof navigator !== 'undefined' ? navigator.language : 'en';
   try {
     return Intl.NumberFormat.supportedLocalesOf([tag]).length > 0 ? tag : 'en';
@@ -62,21 +65,21 @@ function localToday(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const PARSE_MESSAGE: Record<ParseFailure, string> = {
-  empty: 'Enter a number.',
-  invalid: 'Use digits only, with one decimal separator (for example 12.50).',
-  too_many_decimals: 'Too many decimal places for this currency.',
-  too_large: 'That number is too large.',
-  not_positive: 'Must be greater than zero.',
-};
+const PARSE_MESSAGE: Readonly<Record<ParseFailure, string>> = lazyMessages<ParseFailure>({
+  empty: 'editor.budget.parse.empty',
+  invalid: 'editor.budget.parse.invalid',
+  too_many_decimals: 'editor.budget.parse.decimals',
+  too_large: 'editor.budget.parse.large',
+  not_positive: 'editor.budget.parse.positive',
+});
 
 function serverMessage(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 422 && err.issues.length > 0) return err.issues.map((i) => i.message).join(' ');
-    if (err.status === 404) return 'This trip or item no longer exists. Reload the page.';
-    if (err.status === 429) return 'Too many changes in a short time. Wait a moment and try again.';
+    if (err.status === 422 && err.issues.length > 0 && activeLocale() === 'en') return err.issues.map((i) => i.message).join(' ');
+    if (err.status === 404) return tr('editor.budget.err404');
+    if (err.status === 429) return tr('editor.budget.err429');
   }
-  return 'Could not save. Check your connection and try again.';
+  return genericSaveError();
 }
 
 export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): MountedView {
@@ -84,8 +87,8 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const locale = deps.locale ?? defaultLocale();
   const today = deps.today ?? localToday;
   const tripId = ctx.store.trip.id;
-  // Currency names are always English (the UI is); only numbers follow the injected locale.
-  const currencies = listCurrencies('en');
+  // Currency names follow the interface language; numbers follow the injected locale.
+  const currencies = listCurrencies(activeLocale());
 
   let destroyed = false;
   let base: string | null = null;
@@ -103,14 +106,14 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
 
   const currencyOptions = (select: HTMLSelectElement, selected: string, withPlaceholder = false) => {
     select.replaceChildren();
-    if (withPlaceholder) select.append(h('option', { value: '', text: 'Choose a currency' }));
+    if (withPlaceholder) select.append(h('option', { value: '', text: tr('editor.budget.chooseCurrency') }));
     for (const c of currencies) select.append(h('option', { value: c.code, text: `${c.code} - ${c.name}` }));
     select.value = selected;
   };
 
   // ---- main currency -------------------------------------------------------------------------------
   const baseSelect = h('select', { id: 'budget-base', name: 'base_currency' });
-  const fBase = field('Main currency', baseSelect, { hint: 'All totals are shown in this currency. It saves as soon as you choose it.' });
+  const fBase = field(tr('editor.budget.mainCurrency'), baseSelect, { hint: tr('editor.budget.mainCurrencyHint') });
   const baseNote = h('p', { class: 'form-hint', id: 'budget-base-note' });
 
   baseSelect.addEventListener('change', async () => {
@@ -124,7 +127,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       base = next.base_currency;
       rates = next.rates;
       setForeign(false);
-      say(`Main currency set to ${code}`);
+      say(tr('editor.budget.mainSet', { code }));
       renderAll();
     } catch (err) {
       fBase.setError(serverMessage(err));
@@ -139,15 +142,15 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     h('option', { value: 'planned', text: KIND_LABEL.planned }), h('option', { value: 'actual', text: KIND_LABEL.actual }));
   const catSel = h('select', { id: 'expense-category', name: 'category' },
     ...CATEGORIES.map((c) => h('option', { value: c, text: CATEGORY_LABEL[c] })));
-  const descIn = h('input', { type: 'text', id: 'expense-description', name: 'description', maxLength: 255, autocomplete: 'off', placeholder: 'e.g. Ramen dinner' });
+  const descIn = h('input', { type: 'text', id: 'expense-description', name: 'description', maxLength: 255, autocomplete: 'off', placeholder: tr('editor.budget.exampleDesc') });
   const amountIn = h('input', { type: 'text', id: 'expense-amount', name: 'amount', inputMode: 'decimal', autocomplete: 'off', placeholder: '0' });
   const curSel = h('select', { id: 'expense-currency', name: 'currency' });
   const dateIn = h('input', { type: 'date', id: 'expense-date', name: 'paid_on' });
 
-  const fKind = field('Type', kindSel);
-  const fCat = field('Category', catSel);
-  const fDesc = field('Description', descIn);
-  const fAmount = field('Amount', amountIn);
+  const fKind = field(tr('editor.budget.type'), kindSel);
+  const fCat = field(tr('editor.budget.category'), catSel);
+  const fDesc = field(tr('editor.budget.description'), descIn);
+  const fAmount = field(tr('editor.budget.amount'), amountIn);
   // The amount carries its currency as a suffix; the currency is only asked for when it is not the main one.
   const suffix = h('span', { class: 'bd-suffix', id: 'expense-suffix', attrs: { 'aria-hidden': 'true' } });
   const amountWrap = h('div', { class: 'bd-amount' });
@@ -155,19 +158,19 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   amountWrap.append(amountIn, suffix);
   const amountLabel = fAmount.el.querySelector('label')!;
   const rateIn = h('input', { type: 'text', id: 'expense-rate', name: 'rate', inputMode: 'decimal', autocomplete: 'off', placeholder: '0.0066' });
-  const fCur = field('Currency', curSel);
-  const fRate = field('Exchange rate', rateIn);
+  const fCur = field(tr('editor.budget.currency'), curSel);
+  const fRate = field(tr('editor.budget.rate'), rateIn);
   const rateHint = h('p', { class: 'form-hint', id: 'expense-rate-hint' });
   fRate.el.insertBefore(rateHint, fRate.el.querySelector('.field-error'));
   rateIn.setAttribute('aria-describedby', `${rateHint.id} ${rateIn.id}-error`);
-  const foreignBtn = h('button', { type: 'button', class: 'btn-link bd-foreign-toggle', id: 'expense-foreign-toggle', text: 'Different currency?', attrs: { 'aria-expanded': 'false', 'aria-controls': 'expense-foreign' } });
+  const foreignBtn = h('button', { type: 'button', class: 'btn-link bd-foreign-toggle', id: 'expense-foreign-toggle', text: tr('editor.budget.differentCurrency'), attrs: { 'aria-expanded': 'false', 'aria-controls': 'expense-foreign' } });
   const foreignEl = h('div', { class: 'bd-foreign', id: 'expense-foreign', hidden: true }, h('div', { class: 'form-row' }, fCur.el, fRate.el));
-  const fDate = field('Date (optional)', dateIn);
+  const fDate = field(tr('editor.budget.dateOptional'), dateIn);
   const allFields = () => [fDesc, fAmount, fCur, fRate, fKind, fCat, fDate];
   const formError = h('p', { class: 'field-error', id: 'expense-form-error', hidden: true, attrs: { role: 'alert' } });
-  const submitBtn = h('button', { type: 'submit', class: 'btn btn-primary', id: 'expense-save', text: 'Add expense' });
-  const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary', id: 'expense-cancel', text: 'Cancel', hidden: true });
-  const formTitle = h('h3', { class: 'te-h3', id: 'expense-form-title', text: 'Add an expense' });
+  const submitBtn = h('button', { type: 'submit', class: 'btn btn-primary', id: 'expense-save', text: tr('editor.budget.addExpense') });
+  const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary', id: 'expense-cancel', text: tr('common.cancel'), hidden: true });
+  const formTitle = h('h3', { class: 'te-h3', id: 'expense-form-title', text: tr('editor.budget.addTitle') });
 
   const form = h('form', { class: 'te-form bd-form', id: 'expense-form', noValidate: true },
     h('div', { class: 'form-row' }, fKind.el, fCat.el),
@@ -205,10 +208,10 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   function syncCurrency(): void {
     const code = foreign && curSel.value ? curSel.value : base ?? '';
     suffix.textContent = code;
-    amountLabel.textContent = code ? `Amount (${code})` : 'Amount';
-    foreignBtn.textContent = foreign && base ? `Use ${base} instead` : 'Different currency?';
+    amountLabel.textContent = code ? tr('editor.budget.amountIn', { code }) : tr('editor.budget.amount');
+    foreignBtn.textContent = foreign && base ? tr('editor.budget.useBase', { base }) : tr('editor.budget.differentCurrency');
     const other = curSel.value;
-    rateHint.textContent = base && other ? `How many ${base} for 1 ${other}. You enter it yourself; the app never looks up a rate.` : '';
+    rateHint.textContent = base && other ? tr('editor.budget.rateHint', { base, other }) : '';
   }
 
   foreignBtn.addEventListener('click', () => {
@@ -226,9 +229,9 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     setForeign(false);
     for (const f of allFields()) f.setError(null);
     formError.hidden = true;
-    submitBtn.textContent = 'Add expense';
+    submitBtn.textContent = tr('editor.budget.addExpense');
     cancelBtn.hidden = true;
-    formTitle.textContent = 'Add an expense';
+    formTitle.textContent = tr('editor.budget.addTitle');
   }
 
   cancelBtn.addEventListener('click', () => { resetForm(); descIn.focus(); });
@@ -241,16 +244,16 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     const description = descIn.value.trim();
     const currency = foreign ? curSel.value : base;
     const invalid: HTMLElement[] = [];
-    if (!description) { fDesc.setError('Enter a description.'); invalid.push(descIn); }
+    if (!description) { fDesc.setError(tr('editor.budget.enterDesc')); invalid.push(descIn); }
     const parsed = parseAmount(amountIn.value, currency || base, locale);
     if (!parsed.ok) { fAmount.setError(PARSE_MESSAGE[parsed.reason]); invalid.push(amountIn); }
     let rateE8: number | null = null;
     if (foreign) {
-      if (!currency) { fCur.setError('Choose the currency of this expense.'); invalid.push(curSel); }
+      if (!currency) { fCur.setError(tr('editor.budget.chooseExpenseCurrency')); invalid.push(curSel); }
       else {
         const r = parseRate(rateIn.value, locale);
         if (r.ok) rateE8 = r.value;
-        else { fRate.setError(r.reason === 'empty' ? `Enter the exchange rate: how many ${base} for 1 ${currency}.` : PARSE_MESSAGE[r.reason]); invalid.push(rateIn); }
+        else { fRate.setError(r.reason === 'empty' ? tr('editor.budget.enterRate', { base, currency }) : PARSE_MESSAGE[r.reason]); invalid.push(rateIn); }
       }
     }
     if (invalid.length > 0 || !parsed.ok) { invalid[0]?.focus(); return; }
@@ -276,12 +279,12 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
         const created = await api.createExpense(tripId, payload);
         if (destroyed) return;
         expenses = [...expenses, created];
-        say('Expense added.');
+        say(tr('editor.budget.added'));
       } else {
         const updated = await api.updateExpense(tripId, editingId, payload);
         if (destroyed) return;
         expenses = expenses.map((x) => (x.id === updated.id ? updated : x));
-        say('Expense updated.');
+        say(tr('editor.budget.updated'));
       }
       resetForm();
       renderAll();
@@ -301,33 +304,33 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const chartEl = h('section', { class: 'bd-section', id: 'budget-breakdown', attrs: { 'aria-labelledby': 'budget-chart-title' } });
 
   function renderSummary(): void {
-    summaryEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-summary-title', text: 'Planned versus actual' }));
+    summaryEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-summary-title', text: tr('editor.budget.summaryTitle') }));
     if (!base) return;
     const s = summarize(base, expenses, rates);
     const row = (label: string, value: string, id: string) =>
       h('div', { class: 'bd-total' }, h('dt', { text: label }), h('dd', { id, text: value }));
     summaryEl.append(
       h('dl', { class: 'bd-totals' },
-        row('Planned', formatMoney(s.planned, base, locale), 'total-planned'),
-        row('Actual', formatMoney(s.actual, base, locale), 'total-actual'),
-        row('Result', s.planned === 0n && s.actual === 0n ? 'No expenses counted yet' : differenceText(s.difference, base, locale), 'total-difference'),
+        row(tr('editor.budget.kind.planned'), formatMoney(s.planned, base, locale), 'total-planned'),
+        row(tr('editor.budget.kind.actual'), formatMoney(s.actual, base, locale), 'total-actual'),
+        row(tr('editor.budget.result'), s.planned === 0n && s.actual === 0n ? tr('editor.budget.noneCounted') : differenceText(s.difference, base, locale), 'total-difference'),
       ),
     );
     summaryEl.dataset['standing'] = standing(s.difference);
     for (const g of s.uncounted) {
-      summaryEl.append(h('p', { class: 'form-hint bd-uncounted', text: `${g.count} expense${g.count === 1 ? '' : 's'} in ${g.currency} ${g.count === 1 ? 'is' : 'are'} not counted until you enter an exchange rate for ${g.currency}: edit ${g.count === 1 ? 'it' : 'one of them'} and open "Different currency?".` }));
+      summaryEl.append(h('p', { class: 'form-hint bd-uncounted', text: plural('editor.budget.uncounted', g.count, { currency: g.currency }) }));
     }
   }
 
   function renderRates(): void {
-    ratesEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-rates-title', text: 'Exchange rates' }));
+    ratesEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-rates-title', text: tr('editor.budget.ratesTitle') }));
     if (!base) return;
     const codes = rates.map((r) => r.currency).sort();
     if (codes.length === 0) {
-      ratesEl.append(h('p', { class: 'form-hint', id: 'budget-rates-empty', text: `No exchange rates yet. When you add an expense in another currency than ${base}, you enter its rate there and it is listed here to change.` }));
+      ratesEl.append(h('p', { class: 'form-hint', id: 'budget-rates-empty', text: tr('editor.budget.ratesEmpty', { base }) }));
       return;
     }
-    ratesEl.append(h('p', { class: 'form-hint', text: `How many ${base} you got for 1 unit of the other currency. You enter it yourself; the app never looks up a rate.` }));
+    ratesEl.append(h('p', { class: 'form-hint', text: tr('editor.budget.ratesHelp', { base }) }));
     const list = h('ul', { class: 'bd-rates' });
     for (const code of codes) list.append(rateRow(code));
     ratesEl.append(list);
@@ -337,25 +340,25 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     const stored = rates.find((r) => r.currency === code);
     const input = h('input', { type: 'text', inputMode: 'decimal', id: `rate-${code}`, autocomplete: 'off', value: stored ? formatRate(stored.rate_e8, locale) : '' });
     const when = h('input', { type: 'date', id: `rate-date-${code}`, value: stored?.as_of ?? today() });
-    const fRate = field(`1 ${code} equals (in ${base})`, input);
-    const fWhen = field('Rate date', when);
-    const save = h('button', { type: 'button', class: 'btn btn-secondary', id: `rate-save-${code}`, text: 'Save rate', attrs: { 'aria-label': `Save ${code} rate` } });
+    const fRate = field(tr('editor.budget.rateEquals', { code, base: base ?? '' }), input);
+    const fWhen = field(tr('editor.budget.rateDate'), when);
+    const save = h('button', { type: 'button', class: 'btn btn-secondary', id: `rate-save-${code}`, text: tr('editor.budget.saveRate'), attrs: { 'aria-label': tr('editor.budget.saveRateLabel', { code }) } });
     const remove = stored
-      ? h('button', { type: 'button', class: 'btn btn-secondary', id: `rate-remove-${code}`, text: 'Remove rate', attrs: { 'aria-label': `Remove ${code} rate` } })
+      ? h('button', { type: 'button', class: 'btn btn-secondary', id: `rate-remove-${code}`, text: tr('editor.budget.removeRate'), attrs: { 'aria-label': tr('editor.budget.removeRateLabel', { code }) } })
       : null;
-    const state = h('p', { class: 'form-hint', text: stored ? `Saved: 1 ${code} = ${formatRate(stored.rate_e8, locale)} ${base}, dated ${stored.as_of}.` : '' });
+    const state = h('p', { class: 'form-hint', text: stored ? tr('editor.budget.rateSaved', { code, rate: formatRate(stored.rate_e8, locale), base: base ?? '', date: stored.as_of }) : '' });
 
     save.addEventListener('click', async () => {
       fRate.setError(null); fWhen.setError(null);
       const parsed = parseRate(input.value, locale);
       if (!parsed.ok) { fRate.setError(PARSE_MESSAGE[parsed.reason]); input.focus(); return; }
-      if (!when.value) { fWhen.setError('Choose the date of this rate.'); when.focus(); return; }
+      if (!when.value) { fWhen.setError(tr('editor.budget.chooseRateDate')); when.focus(); return; }
       save.disabled = true;
       try {
         const saved = await api.setRate(tripId, code, parsed.value, when.value);
         if (destroyed) return;
         rates = [...rates.filter((r) => r.currency !== code), saved];
-        say(`${code} rate saved.`);
+        say(tr('editor.budget.rateSavedSay', { code }));
         renderAll();
       } catch (err) {
         fRate.setError(serverMessage(err));
@@ -368,7 +371,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
         await api.deleteRate(tripId, code);
         if (destroyed) return;
         rates = rates.filter((r) => r.currency !== code);
-        say(`${code} rate removed. Its expenses are no longer counted.`);
+        say(tr('editor.budget.rateRemovedSay', { code }));
         renderAll();
       } catch (err) {
         fRate.setError(serverMessage(err));
@@ -380,9 +383,9 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   }
 
   function renderList(): void {
-    listEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-list-title', text: 'Expenses' }));
+    listEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-list-title', text: tr('editor.budget.expensesTitle') }));
     if (expenses.length === 0) {
-      listEl.append(h('p', { class: 'form-hint', id: 'budget-empty', text: 'No expenses yet. Add what you plan to spend and what you actually spend.' }));
+      listEl.append(h('p', { class: 'form-hint', id: 'budget-empty', text: tr('editor.budget.expensesEmpty') }));
       return;
     }
     const s = base ? summarize(base, expenses, rates) : null;
@@ -391,9 +394,9 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       const own = formatMoney(x.amount_minor, x.currency, locale);
       const conv = s?.converted.get(x.id);
       let converted: string | null = null;
-      if (base && x.currency !== base) converted = conv == null ? `Needs a ${x.currency} rate` : `${formatMoney(conv, base, locale)} in ${base}`;
-      const edit = h('button', { type: 'button', class: 'btn-link', text: 'Edit', attrs: { 'aria-label': `Edit ${x.description}` } });
-      const del = h('button', { type: 'button', class: 'btn-link', text: 'Delete', attrs: { 'aria-label': `Delete ${x.description}` } });
+      if (base && x.currency !== base) converted = conv == null ? tr('editor.budget.needsRate', { currency: x.currency }) : tr('editor.budget.inBase', { amount: formatMoney(conv, base, locale), base });
+      const edit = h('button', { type: 'button', class: 'btn-link', text: tr('editor.budget.edit'), attrs: { 'aria-label': tr('editor.budget.editLabel', { name: x.description }) } });
+      const del = h('button', { type: 'button', class: 'btn-link', text: tr('editor.budget.delete'), attrs: { 'aria-label': tr('editor.budget.deleteLabel', { name: x.description }) } });
       edit.addEventListener('click', () => startEdit(x));
       del.addEventListener('click', async () => {
         del.disabled = true;
@@ -402,7 +405,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
           if (destroyed) return;
           expenses = expenses.filter((e) => e.id !== x.id);
           if (editingId === x.id) resetForm();
-          say(`Deleted ${x.description}.`);
+          say(tr('editor.budget.deleted', { name: x.description }));
           renderAll();
         } catch (err) {
           del.disabled = false;
@@ -432,19 +435,19 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     setForeign(base !== null && x.currency !== base, x.currency);
     amountIn.value = formatAmountInput(x.amount_minor, x.currency, locale);
     dateIn.value = x.paid_on ?? '';
-    submitBtn.textContent = 'Save changes';
+    submitBtn.textContent = tr('editor.budget.saveChanges');
     cancelBtn.hidden = false;
-    formTitle.textContent = 'Edit expense';
+    formTitle.textContent = tr('editor.budget.editTitle');
     form.scrollIntoView?.({ block: 'center' });
     descIn.focus();
   }
 
   function renderChart(): void {
-    chartEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-chart-title', text: 'Breakdown by category' }));
+    chartEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-chart-title', text: tr('editor.budget.chartTitle') }));
     if (!base) return;
     const s = summarize(base, expenses, rates);
     if (s.planned === 0n && s.actual === 0n) {
-      chartEl.append(h('p', { class: 'form-hint', id: 'budget-chart-empty', text: 'The breakdown appears once an expense is counted.' }));
+      chartEl.append(h('p', { class: 'form-hint', id: 'budget-chart-empty', text: tr('editor.budget.chartEmpty') }));
       return;
     }
     chartEl.append(buildBudgetChart(s, { locale }), h('div', { class: 'bd-table-wrap' }, buildBudgetTable(s, { locale })));
@@ -455,11 +458,11 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     // Main currency block.
     currencyOptions(baseSelect, base ?? suggestedBase(), !hasBase);
     baseNote.textContent = hasBase && rates.length > 0
-      ? 'Changing the main currency removes your saved exchange rates, because they are relative to it.'
-      : hasBase ? '' : 'Choose it first. It is the currency of your totals, usually the one you pay your bills in.';
+      ? tr('editor.budget.baseNoteRates')
+      : hasBase ? '' : tr('editor.budget.baseNoteFirst');
     // The other-currency choice never lists the main currency (that is the default, without a question).
     const keep = curSel.value;
-    curSel.replaceChildren(h('option', { value: '', text: 'Choose a currency' }));
+    curSel.replaceChildren(h('option', { value: '', text: tr('editor.budget.chooseCurrency') }));
     for (const c of currencies) if (c.code !== base) curSel.append(h('option', { value: c.code, text: `${c.code} - ${c.name}` }));
     curSel.value = keep && keep !== base && currencies.some((c) => c.code === keep) ? keep : '';
     if (foreign && !curSel.value) setForeign(false);
@@ -479,15 +482,15 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   }
 
   const el = h('div', { class: 'te-view te-budget' },
-    h('h2', { class: 'te-h2', text: 'Budget' }),
-    h('p', { class: 'form-hint', text: 'Only you can see this. It is never part of a shared link.' }),
+    h('h2', { class: 'te-h2', text: tr('editor.budget.title') }),
+    h('p', { class: 'form-hint', text: tr('editor.budget.private') }),
     status,
     loadError,
     content,
   );
   content.append(
     h('section', { class: 'bd-section', id: 'budget-currency', attrs: { 'aria-labelledby': 'budget-currency-title' } },
-      h('h3', { class: 'te-h3', id: 'budget-currency-title', text: 'Currency' }),
+      h('h3', { class: 'te-h3', id: 'budget-currency-title', text: tr('editor.budget.currencyTitle') }),
       fBase.el, baseNote),
     summaryEl,
     chartEl,
@@ -500,7 +503,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   async function load(): Promise<void> {
     loadError.hidden = true;
     content.hidden = true;
-    status.textContent = 'Loading your budget…';
+    status.textContent = tr('editor.budget.loading');
     try {
       const [state, list] = await Promise.all([api.getBudget(tripId), api.listExpenses(tripId)]);
       if (destroyed) return;
@@ -513,9 +516,9 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     } catch (err) {
       if (destroyed) return;
       status.textContent = '';
-      const retry = h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'budget-retry', text: 'Try again', on: { click: () => void load() } });
+      const retry = h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'budget-retry', text: tr('common.tryAgain'), on: { click: () => void load() } });
       loadError.replaceChildren(
-        h('div', { class: 'te-banner-text' }, h('strong', { text: 'Could not load the budget' }), h('span', { text: serverMessage(err) })),
+        h('div', { class: 'te-banner-text' }, h('strong', { text: tr('editor.budget.loadFailed') }), h('span', { text: serverMessage(err) })),
         h('div', { class: 'te-banner-actions' }, retry),
       );
       loadError.hidden = false;

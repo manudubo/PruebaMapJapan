@@ -1,0 +1,103 @@
+import type { CatalogValue } from '../types';
+
+/**
+ * English, area `core`: Always loaded: the shared chrome (navigation, search, toasts, offline banner), the roles and the texts every page can show.
+ * Keys are flat, `area.element.detail`; `{name}` placeholders, plural messages `{ one, other }`.
+ * Add a key here first, then its Spanish in `../es/core.ts` (the compiler insists).
+ */
+export const en = {
+  // Shared
+  'common.skipToMain': 'Skip to main content',
+  'common.privacy': 'Privacy',
+  'common.cancel': 'Cancel',
+  'common.tryAgain': 'Try again',
+  'common.notifications': 'Notifications',
+  'common.dismiss': 'Dismiss',
+  'common.unexpectedError': 'An unexpected error occurred',
+  'common.days': { one: '{n} day', other: '{n} days' },
+
+  // Offline banner (modules/offlineBanner.ts)
+  'offline.offline.title': 'You are offline',
+  'offline.offline.detail':
+    'Your device has no internet connection. Pages you opened before still work; weather, news and saving changes wait until you are back online.',
+  'offline.unreachable.title': 'Cannot reach the server',
+  'offline.unreachable.detail':
+    'Your device is online, but the last requests to this app failed. Some information may be out of date. It will update by itself when the connection recovers.',
+  'offline.checkAgain': 'Check again',
+
+  // Dashboard page (dashboard.html, pages/dashboard.ts)
+  'dashboard.title': 'My Trips',
+  'cards.empty.create': 'Create your first trip',
+  'trip.count.cities': { one: '{n} city', other: '{n} cities' },
+
+  // Navigation bar (components/Navbar.ts, modules/theme.ts)
+  'nav.main': 'Main navigation',
+  'nav.home': 'Home',
+  'nav.goHome': 'Go to home',
+  'nav.toggleTheme': 'Toggle theme',
+  'nav.themeLight': 'Light',
+  'nav.themeDark': 'Dark',
+  'nav.switchToLight': 'Switch to light mode',
+  'nav.switchToDark': 'Switch to dark mode',
+  'nav.signIn': 'Sign in',
+  'nav.signUp': 'Sign up',
+  'nav.signOut': 'Sign out',
+
+  // Search bar (components/SearchBar.ts, modules/searchScope.ts, modules/tripEntries.ts)
+  'search.user.placeholder': 'Search your trips',
+  'search.user.chip': 'Your trips',
+  'search.user.label': 'Search your trips: cities, days, activities',
+  'search.demo.placeholder': 'Search the demo',
+  'search.demo.chip': 'Demo trip',
+  'search.demo.label': 'Search the demo itinerary: places, days, activities',
+  'search.clear': 'Clear search',
+  'search.results': 'Search results',
+  'search.checkingSignIn': 'Checking sign-in…',
+  'search.loadingTrips': 'Loading your trips…',
+  'search.empty.title': 'No trips yet',
+  'search.empty.detail': 'Create a trip and you can search its cities, days and activities here.',
+  'search.error.timeout': 'Your trips are taking too long to load.',
+  'search.error.unauthorized': 'Your session has expired.',
+  'search.error.emailNotVerified': 'Verify your email to search your trips.',
+  'search.error.network': "Couldn't load your trips.",
+  'search.note.signedOut': 'Sign in to search your own trips.',
+  'search.note.authDown': "Can't reach sign-in right now, so this is the demo.",
+  'search.retry': 'Retry',
+  'search.noResultsUser': 'No results found in your trips',
+  'search.noResults': 'No results found',
+  'search.partial': 'Some trips could not be fully loaded.',
+  'search.group.current': 'This trip',
+  'search.group.other': 'Other trips',
+  'search.live.none': 'No results',
+  'search.live.count': { one: '{n} result', other: '{n} results' },
+  'search.type.place': 'place',
+  'search.type.city': 'city',
+  'search.type.hotel': 'hotel',
+  'search.type.day': 'day',
+  'search.type.trip': 'trip',
+  'search.hint.navigate': 'navigate',
+  'search.hint.select': 'select',
+  'search.hint.close': 'close',
+  'search.hotelIn': 'Hotel in {city}',
+  'common.network': 'Could not reach the server. Check your connection and try again.',
+  'tripPage.offline': 'Offline: showing the copy saved at {when}',
+  'countries.more': '{list} and {n} more',
+
+  // Collaboration notes (modules/collaboration.ts)
+  'collab.role.owner': 'Owner',
+  'collab.role.editor': 'Editor',
+  'collab.role.viewer': 'Viewer',
+  'collab.help.viewer': 'Can see the whole trip. Cannot change anything.',
+  'collab.help.editor': 'Can change destinations, days, places and hotels. Cannot share, delete the trip or manage people.',
+  'collab.readOnly': 'View only. You have the Viewer role on this trip, which is owned{by}. Ask the owner for the Editor role if you need to make changes.',
+  'collab.by': ' by {owner}',
+  'collab.ownerOnlyDetails': 'Only the owner can change the name, dates and countries of a trip. You can edit its destinations, days, places and hotels.',
+  'collab.ownerOnlySharing': 'Only the owner can share this trip publicly, stop sharing it or manage who collaborates.',
+  'editor.scope.distance': 'Only places within {km} km of {city} are shown',
+  'editor.scope.kmFrom': '{name} · {km} km from {city}',
+  'editor.scope.onlyIn': 'Only searching in {countries}',
+  'editor.scope.theCity': 'the city',
+  'editor.scope.thisCity': 'this city',
+  'recover.title': 'Recover your account',
+  'recover.metaDescription': 'Recover access to your Travel Planner account with a code sent by email.',
+} as const satisfies Record<string, CatalogValue>;

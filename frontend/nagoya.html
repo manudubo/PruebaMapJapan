@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="Nagoya itinerary - Mar 2 to Mar 3, 2026">
+  <meta name="description" content="Nagoya itinerary - Mar 2 to Mar 3, 2026" data-i18n-attr="content:city.nagoya.meta">
   <meta name="view-transition" content="same-origin">
 
   <link rel="manifest" href="manifest.json">
@@ -34,15 +34,15 @@
       <div class="page-card">
         <header class="header">
           <h1>Nagoya</h1>
-          <p>Mar 2 – 3, 2026 · 2 days</p>
+          <p data-i18n="city.nagoya.range">Mar 2 – 3, 2026 · 2 days</p>
         </header>
         <div class="day-selector" id="day-selector"></div>
         <div class="map-container">
-          <div id="map" data-city="nagoya" role="application" aria-label="Map of Nagoya"></div>
-          <button class="hotel-btn" id="hotel-btn" title="Go to hotel">H</button>
+          <div id="map" data-city="nagoya" role="application" aria-label="Map of Nagoya" data-i18n-attr="aria-label:city.mapOf" data-i18n-vars='{"city":"Nagoya"}'></div>
+          <button class="hotel-btn" id="hotel-btn" title="Go to hotel" data-i18n-attr="title:city.goHotel">H</button>
         </div>
         <div class="legend">
-          <h2>Activities</h2>
+          <h2 data-i18n="city.activities">Activities</h2>
           <div class="legend-grid" id="legend-grid"></div>
           <div class="hotel-info" id="hotel-info"></div>
         </div>

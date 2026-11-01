@@ -1,0 +1,100 @@
+import type { CatalogOf } from '../types';
+import type { en } from '../en/core';
+
+/** Spanish (voseo), area `core`. Typed against the English area: a missing key is a compile error. */
+export const es: CatalogOf<typeof en> = {
+  // Shared
+  'common.skipToMain': 'Saltar al contenido principal',
+  'common.privacy': 'Privacidad',
+  'common.cancel': 'Cancelar',
+  'common.tryAgain': 'Reintentar',
+  'common.notifications': 'Notificaciones',
+  'common.dismiss': 'Cerrar',
+  'common.unexpectedError': 'Ocurrió un error inesperado',
+  'common.days': { one: '{n} día', other: '{n} días' },
+
+  // Offline banner
+  'offline.offline.title': 'Estás sin conexión',
+  'offline.offline.detail':
+    'Tu dispositivo no tiene conexión a internet. Las páginas que abriste antes siguen funcionando; el clima, las noticias y el guardado de cambios esperan a que vuelvas a estar en línea.',
+  'offline.unreachable.title': 'No se puede conectar con el servidor',
+  'offline.unreachable.detail':
+    'Tu dispositivo está en línea, pero las últimas solicitudes a esta aplicación fallaron. Es posible que parte de la información esté desactualizada. Se actualizará sola cuando se recupere la conexión.',
+  'offline.checkAgain': 'Verificar de nuevo',
+
+  // Dashboard page
+  'dashboard.title': 'Mis viajes',
+  'cards.empty.create': 'Creá tu primer viaje',
+  'trip.count.cities': { one: '{n} ciudad', other: '{n} ciudades' },
+
+  // Navigation bar
+  'nav.main': 'Navegación principal',
+  'nav.home': 'Inicio',
+  'nav.goHome': 'Ir al inicio',
+  'nav.toggleTheme': 'Cambiar de tema',
+  'nav.themeLight': 'Claro',
+  'nav.themeDark': 'Oscuro',
+  'nav.switchToLight': 'Cambiar al modo claro',
+  'nav.switchToDark': 'Cambiar al modo oscuro',
+  'nav.signIn': 'Iniciar sesión',
+  'nav.signUp': 'Crear cuenta',
+  'nav.signOut': 'Cerrar sesión',
+
+  // Search bar
+  'search.user.placeholder': 'Buscá en tus viajes',
+  'search.user.chip': 'Tus viajes',
+  'search.user.label': 'Buscá en tus viajes: ciudades, días, actividades',
+  'search.demo.placeholder': 'Buscá en la demo',
+  'search.demo.chip': 'Viaje de demo',
+  'search.demo.label': 'Buscá en el itinerario de la demo: lugares, días, actividades',
+  'search.clear': 'Borrar la búsqueda',
+  'search.results': 'Resultados de la búsqueda',
+  'search.checkingSignIn': 'Comprobando la sesión…',
+  'search.loadingTrips': 'Cargando tus viajes…',
+  'search.empty.title': 'Todavía no hay viajes',
+  'search.empty.detail': 'Creá un viaje y vas a poder buscar acá sus ciudades, días y actividades.',
+  'search.error.timeout': 'Tus viajes están tardando demasiado en cargar.',
+  'search.error.unauthorized': 'Tu sesión venció.',
+  'search.error.emailNotVerified': 'Verificá tu correo para buscar en tus viajes.',
+  'search.error.network': 'No pudimos cargar tus viajes.',
+  'search.note.signedOut': 'Iniciá sesión para buscar en tus propios viajes.',
+  'search.note.authDown': 'No se puede conectar con el inicio de sesión ahora, así que esto es la demo.',
+  'search.retry': 'Reintentar',
+  'search.noResultsUser': 'No se encontraron resultados en tus viajes',
+  'search.noResults': 'No se encontraron resultados',
+  'search.partial': 'Algunos viajes no se pudieron cargar por completo.',
+  'search.group.current': 'Este viaje',
+  'search.group.other': 'Otros viajes',
+  'search.live.none': 'Sin resultados',
+  'search.live.count': { one: '{n} resultado', other: '{n} resultados' },
+  'search.type.place': 'lugar',
+  'search.type.city': 'ciudad',
+  'search.type.hotel': 'hotel',
+  'search.type.day': 'día',
+  'search.type.trip': 'viaje',
+  'search.hint.navigate': 'moverse',
+  'search.hint.select': 'elegir',
+  'search.hint.close': 'cerrar',
+  'search.hotelIn': 'Hotel en {city}',
+  'common.network': 'No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo.',
+  'tripPage.offline': 'Sin conexión: mostrando la copia guardada el {when}',
+  'countries.more': '{list} y {n} más',
+
+  // Collaboration notes
+  'collab.role.owner': 'Dueño',
+  'collab.role.editor': 'Editor',
+  'collab.role.viewer': 'Lector',
+  'collab.help.viewer': 'Puede ver todo el viaje. No puede cambiar nada.',
+  'collab.help.editor': 'Puede cambiar destinos, días, lugares y hoteles. No puede compartir ni eliminar el viaje ni administrar personas.',
+  'collab.readOnly': 'Solo lectura. Tenés el rol de Lector en este viaje, que es{by}. Pedile al dueño el rol de Editor si necesitás hacer cambios.',
+  'collab.by': ' de {owner}',
+  'collab.ownerOnlyDetails': 'Solo el dueño puede cambiar el nombre, las fechas y los países de un viaje. Vos podés editar sus destinos, días, lugares y hoteles.',
+  'collab.ownerOnlySharing': 'Solo el dueño puede compartir este viaje públicamente, dejar de compartirlo o administrar quién colabora.',
+  'editor.scope.distance': 'Solo se muestran lugares a menos de {km} km de {city}',
+  'editor.scope.kmFrom': '{name} · a {km} km de {city}',
+  'editor.scope.onlyIn': 'Solo se busca en {countries}',
+  'editor.scope.theCity': 'la ciudad',
+  'editor.scope.thisCity': 'esta ciudad',
+  'recover.title': 'Recuperar tu cuenta',
+  'recover.metaDescription': 'Recuperá el acceso a tu cuenta de Travel Planner con un código enviado por correo.',
+};

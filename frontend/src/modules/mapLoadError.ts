@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 /**
  * The map code (Leaflet + map module) is a lazy chunk. If that import fails (stale tab after a deploy
  * renamed the assets, flaky network, incomplete PWA cache) `#map` used to stay an empty box. This shows
@@ -46,17 +47,17 @@ export async function loadMapWithRetry<T>(
     const text = document.createElement('p');
     text.textContent =
       failures === 1
-        ? 'The map could not be loaded. Check your connection and try again.'
-        : 'The map still could not be loaded. Reload the page to fetch it again.';
+        ? t('map.loadFailed')
+        : t('map.loadFailedAgain');
 
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn btn-secondary';
-    button.textContent = failures === 1 ? 'Try again' : 'Reload page';
+    button.textContent = failures === 1 ? t('common.tryAgain') : t('map.reload');
     button.addEventListener('click', () => {
       if (failures === 1) {
         button.disabled = true;
-        button.textContent = 'Loading…';
+        button.textContent = t('map.loading');
         void attempt();
       } else {
         reload();

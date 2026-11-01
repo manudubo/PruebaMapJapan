@@ -1,3 +1,4 @@
+import { lazyMessages, t } from '@/i18n';
 /**
  * Collaboration (COLLAB-01): what the signed-in person may do on a trip, and the words for it.
  *
@@ -51,22 +52,19 @@ export function accessOf(trip: AccessSource | null | undefined): Access {
   };
 }
 
-export const ROLE_LABEL: Record<TripRole, string> = { owner: 'Owner', editor: 'Editor', viewer: 'Viewer' };
+export const ROLE_LABEL: Readonly<Record<TripRole, string>> = lazyMessages<TripRole>({ owner: 'collab.role.owner', editor: 'collab.role.editor', viewer: 'collab.role.viewer' });
 
 /** One line the owner reads next to a role choice. */
-export const ROLE_HELP: Record<CollaboratorRole, string> = {
-  viewer: 'Can see the whole trip. Cannot change anything.',
-  editor: 'Can change destinations, days, places and hotels. Cannot share, delete the trip or manage people.',
-};
+export const ROLE_HELP: Readonly<Record<CollaboratorRole, string>> = lazyMessages<CollaboratorRole>({ viewer: 'collab.help.viewer', editor: 'collab.help.editor' });
 
 /** Why the plan is read only, in words (never colour alone). Null when the person can edit. */
 export function readOnlyReason(trip: AccessSource | null | undefined): string | null {
   const access = accessOf(trip);
   if (!access.readOnly) return null;
-  const owner = trip?.owner_name ? ` by ${trip.owner_name}` : '';
-  return `View only. You have the Viewer role on this trip, which is owned${owner}. Ask the owner for the Editor role if you need to make changes.`;
+  const by = trip?.owner_name ? t('collab.by', { owner: trip.owner_name }) : '';
+  return t('collab.readOnly', { by });
 }
 
 /** Why the trip's own details (name, dates, countries) are locked for an editor. */
-export const OWNER_ONLY_DETAILS = 'Only the owner can change the name, dates and countries of a trip. You can edit its destinations, days, places and hotels.';
-export const OWNER_ONLY_SHARING = 'Only the owner can share this trip publicly, stop sharing it or manage who collaborates.';
+export const ownerOnlyDetails = (): string => t('collab.ownerOnlyDetails');
+export const ownerOnlySharing = (): string => t('collab.ownerOnlySharing');

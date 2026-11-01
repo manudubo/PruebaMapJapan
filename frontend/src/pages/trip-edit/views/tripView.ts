@@ -4,10 +4,11 @@
  * for an existing trip every valid edit autosaves.
  */
 
+import { plural, t as tr } from '@/i18n';
 import { daysBetween } from '@/modules/dates';
 import { mapServerIssues, validateTripForm, isValid, LIMITS } from '../model';
 import type { TripPayload } from '../model';
-import { OWNER_ONLY_DETAILS } from '@/modules/collaboration';
+import { ownerOnlyDetails } from '@/modules/collaboration';
 import { h } from '../ui/h';
 import { createCountryPicker } from '../ui/countryPicker';
 import { field } from '../ui/fields';
@@ -17,25 +18,25 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   const { store } = ctx;
   const t = store.trip;
 
-  const name = h('input', { type: 'text', id: 'trip-name', name: 'name', required: true, maxLength: LIMITS.tripName, autocomplete: 'off', placeholder: 'e.g. Japan 2026', value: t.name });
+  const name = h('input', { type: 'text', id: 'trip-name', name: 'name', required: true, maxLength: LIMITS.tripName, autocomplete: 'off', placeholder: tr('editor.trip.namePlaceholder'), value: t.name });
   const start = h('input', { type: 'date', id: 'trip-start-date', name: 'start_date', value: t.start_date ?? '' });
   const end = h('input', { type: 'date', id: 'trip-end-date', name: 'end_date', value: t.end_date ?? '' });
-  const desc = h('textarea', { id: 'trip-description', name: 'description', rows: 3, placeholder: 'What is this trip about?', value: t.description ?? '' });
+  const desc = h('textarea', { id: 'trip-description', name: 'description', rows: 3, placeholder: tr('editor.trip.descPlaceholder'), value: t.description ?? '' });
   const cover = h('input', { type: 'url', id: 'trip-cover', name: 'cover_image_url', placeholder: 'https://…', value: t.cover_image_url ?? '' });
 
-  const fName = field('Trip name', name);
-  const fStart = field('Starts', start, { className: 'te-date' });
-  const fEnd = field('Ends', end, { className: 'te-date' });
-  const fDesc = field('Description', desc);
-  const fCover = field('Cover image link', cover, { hint: 'A link to an image. Optional.' });
+  const fName = field(tr('editor.trip.name'), name);
+  const fStart = field(tr('editor.trip.starts'), start, { className: 'te-date' });
+  const fEnd = field(tr('editor.trip.ends'), end, { className: 'te-date' });
+  const fDesc = field(tr('editor.trip.description'), desc);
+  const fCover = field(tr('editor.trip.cover'), cover, { hint: tr('editor.trip.coverHint') });
   const formError = h('p', { class: 'field-error', id: 'metadata-error', hidden: true, attrs: { role: 'alert' } });
   const length = h('p', { class: 'te-length form-hint', id: 'trip-length' });
 
   // The countries the trip is planned in, chosen here. They scope the destination search (routeView) and are
   // saved with the trip. Left empty, searches use the countries of the destinations (shown below).
   const picker = createCountryPicker({
-    label: 'Countries of this trip',
-    hint: 'Optional. Searching for a destination only offers places in these countries. Leave it empty to use the countries of your destinations.',
+    label: tr('editor.trip.countriesLabel'),
+    hint: tr('editor.trip.countriesHint'),
     selected: t.countries ?? [],
     inputId: 'trip-countries',
     onChange: (codes) => {
@@ -58,12 +59,12 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     }
     derivedSection.hidden = false;
     derivedSection.replaceChildren(
-      h('span', { class: 'form-hint', text: 'No country chosen. Searches use the countries of your destinations:' }),
+      h('span', { class: 'form-hint', text: tr('editor.trip.noCountry') }),
       ...countries.map((country) => h('span', { class: 'te-country-pill', text: country })),
     );
   }
 
-  const submitLabel = ctx.isNew ? 'Create trip and continue' : 'Continue to destinations';
+  const submitLabel = ctx.isNew ? tr('editor.trip.create') : tr('editor.trip.continue');
   const submit = h('button', { type: 'submit', class: 'btn btn-primary te-primary', id: 'metadata-save-btn', text: submitLabel });
 
   const form = h('form', { id: 'metadata-form', class: 'te-form', noValidate: true },
@@ -73,7 +74,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     picker.el,
     derivedSection,
     h('details', { class: 'te-more' },
-      h('summary', { text: 'More options' }),
+      h('summary', { text: tr('editor.trip.moreOptions') }),
       fDesc.el,
       fCover.el,
     ),
@@ -114,7 +115,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     fCover.setError(errors.cover ?? null);
     fDesc.setError(null);
     const span = v.start_date && v.end_date ? daysBetween(v.start_date, v.end_date) : null;
-    length.textContent = span !== null && span >= 0 ? `${span + 1} day${span === 0 ? '' : 's'}` : 'Dates are optional. They let you plan day by day.';
+    length.textContent = span !== null && span >= 0 ? plural('common.days', span + 1) : tr('editor.trip.datesOptional');
     return isValid(errors);
   }
 
@@ -154,17 +155,17 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     if (!ctx.isNew) { ctx.go({ step: 'route' }); return; }
     const v = read();
     submit.disabled = true;
-    submit.textContent = 'Creating…';
+    submit.textContent = tr('editor.trip.creating');
     const chosen = picker.get();
     ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover_image_url, ...(chosen.length ? { countries: chosen } : {}) })
       .catch((err: unknown) => {
         const e2 = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
         if (e2?.status === 422 && showServerIssues(e2.issues)) return;
         formError.textContent = e2?.status === 422
-          ? 'Check the name and the dates.'
+          ? tr('editor.trip.errCheck')
           : e2?.status === 429
-            ? 'You are creating trips too quickly. Wait a moment and try again.'
-            : 'Could not create the trip. Check your connection and try again.';
+            ? tr('editor.trip.errRate')
+            : tr('editor.trip.errCreate');
         formError.hidden = false;
       })
       .finally(() => { submit.disabled = false; submit.textContent = submitLabel; });
@@ -177,7 +178,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   // COLLAB-01: deleting is the owner's; an editor never sees the control (the API answers 403 anyway).
   // An editor also cannot change the trip's own facts, so those fields are locked with the reason in words.
   if (!ctx.isNew && !ctx.access.readOnly && !ctx.access.can('edit_trip')) {
-    const note = h('p', { class: 'te-readonly-note', id: 'trip-details-locked', attrs: { role: 'note' }, text: OWNER_ONLY_DETAILS });
+    const note = h('p', { class: 'te-readonly-note', id: 'trip-details-locked', attrs: { role: 'note' }, text: ownerOnlyDetails() });
     form.prepend(note);
     for (const control of form.querySelectorAll<HTMLElement>('input, select, textarea, button')) {
       (control as HTMLInputElement).disabled = true;
@@ -186,18 +187,18 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   }
   let dangerZone: HTMLElement | null = null;
   if (!ctx.isNew && ctx.access.can('delete_trip')) {
-    const deleteBtn = h('button', { type: 'button', class: 'btn btn-danger te-danger-btn', id: 'delete-trip-btn', text: 'Delete trip…' });
+    const deleteBtn = h('button', { type: 'button', class: 'btn btn-danger te-danger-btn', id: 'delete-trip-btn', text: tr('editor.trip.deleteBtn') });
     deleteBtn.addEventListener('click', () => ctx.confirmDeleteTrip(deleteBtn));
     dangerZone = h('section', { class: 'te-danger', id: 'danger-zone', attrs: { 'aria-labelledby': 'danger-zone-title' } },
-      h('h3', { class: 'te-h3', id: 'danger-zone-title', text: 'Danger zone' }),
-      h('p', { class: 'te-danger-text', text: 'Deleting this trip removes its destinations, days and places for good. This cannot be undone.' }),
+      h('h3', { class: 'te-h3', id: 'danger-zone-title', text: tr('editor.trip.danger') }),
+      h('p', { class: 'te-danger-text', text: tr('editor.trip.dangerText') }),
       deleteBtn,
     );
   }
 
   const el = h('div', { class: 'te-view te-trip' },
-    h('h2', { class: 'te-h2', text: ctx.isNew ? 'Name your trip' : 'Trip details' }),
-    h('p', { class: 'te-lead', text: ctx.isNew ? 'Just a name to start. You’ll add cities and places next, and everything saves as you go.' : 'Changes save automatically.' }),
+    h('h2', { class: 'te-h2', text: ctx.isNew ? tr('editor.trip.nameTitle') : tr('editor.trip.detailsTitle') }),
+    h('p', { class: 'te-lead', text: ctx.isNew ? tr('editor.trip.leadNew') : tr('editor.trip.leadSaved') }),
     form,
     dangerZone,
   );

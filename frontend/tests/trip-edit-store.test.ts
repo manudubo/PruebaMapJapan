@@ -428,7 +428,7 @@ describe('moving a place to another day (DND-01)', () => {
     let seen: { label: string; verb?: string } | null = null;
     store.onUndo((u) => { seen = u; });
     store.moveActivityToDay(b._key, day1._key, 1); // back again; the window now belongs to this move
-    expect(seen).toMatchObject({ label: 'B', verb: 'Moved' });
+    expect(seen).toMatchObject({ label: 'B', verb: 'moved' });
     expect(store.undoDelete()).toBe(true);
     expect(names(day2.activities)).toEqual(['B', 'X', 'Y']);
     await vi.advanceTimersByTimeAsync(1500);

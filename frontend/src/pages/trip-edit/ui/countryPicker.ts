@@ -7,8 +7,8 @@
  * this widget only edits a list of upper-case codes and reports it through `onChange`.
  */
 
-import { countryName } from '@/data/countries';
-import { MAX_TRIP_COUNTRIES, searchCountries } from '@/modules/countries';
+import { plural, t as tr } from '@/i18n';
+import { MAX_TRIP_COUNTRIES, displayCountryName, searchCountries } from '@/modules/countries';
 import { announce, clear, h, icon, uid } from './h';
 
 export interface CountryPickerOptions {
@@ -45,7 +45,7 @@ export function createCountryPicker(opts: CountryPickerOptions): CountryPicker {
     autocomplete: 'off',
     spellcheck: false,
     maxLength: 60,
-    placeholder: 'Search a country, e.g. Japan or JP',
+    placeholder: tr('editor.cp.placeholder'),
     attrs: {
       role: 'combobox',
       'aria-autocomplete': 'list',
@@ -55,8 +55,8 @@ export function createCountryPicker(opts: CountryPickerOptions): CountryPicker {
       enterkeyhint: 'done',
     },
   });
-  const list = h('ul', { id: listId, class: 'place-results te-country-results', hidden: true, attrs: { role: 'listbox', 'aria-label': `${opts.label}, matches` } });
-  const chips = h('ul', { id: chosenId, class: 'te-chips', attrs: { 'aria-label': 'Chosen countries' } });
+  const list = h('ul', { id: listId, class: 'place-results te-country-results', hidden: true, attrs: { role: 'listbox', 'aria-label': tr('editor.cp.matches', { label: opts.label }) } });
+  const chips = h('ul', { id: chosenId, class: 'te-chips', attrs: { 'aria-label': tr('editor.cp.chosen') } });
   const status = h('p', { id: statusId, class: 'place-status', attrs: { role: 'status' } });
   const hint = h('p', { id: hintId, class: 'form-hint', text: opts.hint ?? '' });
   hint.hidden = !opts.hint;
@@ -72,10 +72,10 @@ export function createCountryPicker(opts: CountryPickerOptions): CountryPicker {
     clear(chips);
     chips.hidden = selected.length === 0;
     for (const code of selected) {
-      const name = countryName(code);
+      const name = displayCountryName(code);
       const remove = h('button', {
-        type: 'button', class: 'te-chip-remove', title: `Remove ${name}`,
-        attrs: { 'aria-label': `Remove ${name}`, 'data-code': code },
+        type: 'button', class: 'te-chip-remove', title: tr('editor.cp.removeName', { name }),
+        attrs: { 'aria-label': tr('editor.cp.removeName', { name }), 'data-code': code },
         on: { click: () => { removeCode(code); } },
       }, icon('close', 14));
       chips.append(h('li', { class: 'te-chip', attrs: { 'data-code': code } },
@@ -83,7 +83,7 @@ export function createCountryPicker(opts: CountryPickerOptions): CountryPicker {
     }
     const full = selected.length >= MAX_TRIP_COUNTRIES;
     input.disabled = full;
-    if (full) status.textContent = `You can choose up to ${MAX_TRIP_COUNTRIES} countries. Remove one to add another.`;
+    if (full) status.textContent = tr('editor.cp.max', { max: MAX_TRIP_COUNTRIES });
   }
 
   function setOpen(v: boolean): void {
@@ -111,14 +111,14 @@ export function createCountryPicker(opts: CountryPickerOptions): CountryPicker {
       const li = h('li', {
         id: `${listId}-${i}`, class: 'place-option',
         attrs: { role: 'option', 'aria-selected': 'false', 'data-code': c.code },
-      }, h('span', { class: 'place-option-text' }, h('strong', { text: c.name }), h('small', { text: c.code })));
+      }, h('span', { class: 'place-option-text' }, h('strong', { text: displayCountryName(c.code) }), h('small', { text: c.code })));
       li.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in the input
       li.addEventListener('click', () => { choose(c.code); });
       list.append(li);
     });
     if (input.value.trim() === '') status.textContent = '';
-    else if (matches.length === 0) status.textContent = 'No country matches. Try the English or Spanish name, or the two-letter code.';
-    else status.textContent = `${matches.length} match${matches.length === 1 ? '' : 'es'}`;
+    else if (matches.length === 0) status.textContent = tr('editor.cp.none');
+    else status.textContent = plural('editor.cp.matchCount', matches.length);
     status.classList.toggle('is-error', false);
     setOpen(true);
   }
@@ -137,7 +137,7 @@ export function createCountryPicker(opts: CountryPickerOptions): CountryPicker {
     clear(list);
     setOpen(false);
     status.textContent = '';
-    announce(`${countryName(code)} added. ${selected.length} countr${selected.length === 1 ? 'y' : 'ies'} chosen.`);
+    announce(plural('editor.cp.added', selected.length, { name: displayCountryName(code) }));
     input.focus();
   }
 
@@ -145,7 +145,7 @@ export function createCountryPicker(opts: CountryPickerOptions): CountryPicker {
     if (!selected.includes(code)) return;
     commit(selected.filter((c) => c !== code));
     status.textContent = '';
-    announce(`${countryName(code)} removed. ${selected.length} countr${selected.length === 1 ? 'y' : 'ies'} chosen.`);
+    announce(plural('editor.cp.removed', selected.length, { name: displayCountryName(code) }));
     input.focus();
   }
 

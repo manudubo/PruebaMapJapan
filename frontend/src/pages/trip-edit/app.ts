@@ -4,6 +4,8 @@
  * save indicator, recovery banners and the undo snackbar.
  */
 
+import { dateLocale } from '@/i18n';
+import { plural, t as tr } from '@/i18n';
 import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit } from '@/api/client';
 import { setText } from '@/modules/dom';
 import { accessOf, readOnlyReason } from '@/modules/collaboration';
@@ -197,7 +199,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       swapStore(next);
       isNew = false;
       history.replaceState(null, '', `${location.pathname}?tripId=${encodeURIComponent(String(created.id))}#route`);
-      announce('Trip created. Now add your first destination.');
+      announce(tr('editor.announce.created'));
       go({ step: 'route' });
     },
     tripPageUrl: (id) => new URL(`trip.html?tripId=${encodeURIComponent(id)}`, location.href).href,
@@ -260,7 +262,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     onDragEnd: (key, lat, lng) => {
       if (!ctx.access.can('edit_content')) return;
       store.patchActivity(key, { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 }, true);
-      announce('Pin moved');
+      announce(tr('editor.announce.pinMoved'));
     },
   });
 
@@ -289,7 +291,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
         const groups = visibleGroups(city, view.date, showAll);
         map.render({ kind: 'city', city, groups, editable: ctx.access.can('edit_content') });
         renderCityCards(cardsHost, { city, groups, activeDate: view.date, showAll }, handlers);
-        mapEmpty.textContent = 'Places with a map location show up here as numbered markers.';
+        mapEmpty.textContent = tr('editor.map.emptyCity');
         mapEmpty.hidden = map.hasMarkers();
         return;
       }
@@ -300,17 +302,17 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     renderRouteCards(cardsHost, {
       stops,
       selectedKey: null,
-      summary: s.cities ? `${s.cities} destination${s.cities === 1 ? '' : 's'} · ${s.places} place${s.places === 1 ? '' : 's'}` : '',
+      summary: s.cities ? `${plural('editor.count.destinations', s.cities)} · ${plural('editor.count.places', s.places)}` : '',
     }, handlers);
-    mapEmpty.textContent = 'Search a city to start your route. It appears here with a dashed line between stops.';
+    mapEmpty.textContent = tr('editor.map.emptyRoute');
     mapEmpty.hidden = map.hasMarkers();
   }
 
   // ---- chrome: heading, steps, status, banners, undo ---------------------------------------------
   function renderChrome(): void {
     const t = store.trip;
-    setText(heading, isNew ? 'New trip' : t.name || 'Untitled trip');
-    document.title = `${isNew ? 'New trip' : t.name || 'Untitled trip'} – Edit trip`;
+    setText(heading, isNew ? tr('editor.heading.new') : t.name || tr('editor.heading.untitled'));
+    document.title = tr('editor.docTitle', { name: isNew ? tr('editor.heading.new') : t.name || tr('editor.heading.untitled') });
     viewLink.hidden = isNew;
     if (!isNew) viewLink.href = ctx.tripPageUrl(t.id);
 
@@ -340,9 +342,9 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     banners.replaceChildren();
     if (!b) return;
     const actions = h('div', { class: 'te-banner-actions' },
-      b.retry ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-retry', text: 'Retry now', on: { click: () => queue.retry() } }) : null,
-      b.reload ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-reload', text: 'Reload from server', on: { click: () => void reloadFromServer() } }) : null,
-      b.kind === 'issues' ? h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'save-dismiss', text: 'Dismiss', on: { click: () => queue.dismissIssues() } }) : null,
+      b.retry ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-retry', text: tr('editor.banner.retryNow'), on: { click: () => queue.retry() } }) : null,
+      b.reload ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-reload', text: tr('editor.banner.reload'), on: { click: () => void reloadFromServer() } }) : null,
+      b.kind === 'issues' ? h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'save-dismiss', text: tr('common.dismiss'), on: { click: () => queue.dismissIssues() } }) : null,
     );
     banners.append(h('div', { class: `te-banner te-banner--${b.kind}`, attrs: { role: b.kind === 'offline' ? 'status' : 'alert' } },
       h('div', { class: 'te-banner-text' }, h('strong', { text: b.title }), h('span', { text: b.detail })), actions));
@@ -364,14 +366,14 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   }
 
   let snackTimer: ReturnType<typeof setTimeout> | null = null;
-  function onUndo(u: { label: string; verb?: string } | null): void {
+  function onUndo(u: { label: string; verb?: 'moved' } | null): void {
     if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
     if (!u) { snackbar.hidden = true; return; }
-    setText(snackbarMsg, `${u.verb ?? 'Deleted'} “${u.label}”`);
+    setText(snackbarMsg, tr(u.verb === 'moved' ? 'editor.undo.moved' : 'editor.undo.deleted', { label: u.label }));
     snackbar.hidden = false;
   }
   undoBtn.addEventListener('click', () => {
-    if (store.undoDelete()) announce('Restored');
+    if (store.undoDelete()) announce(tr('editor.announce.restored'));
   });
 
   // ---- store wiring ---------------------------------------------------------------------------------
@@ -451,7 +453,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return; // keep native text undo
-      if (store.undoDelete()) { e.preventDefault(); announce('Restored'); }
+      if (store.undoDelete()) { e.preventDefault(); announce(tr('editor.announce.restored')); }
     }
   });
   window.matchMedia?.(NARROW).addEventListener?.('change', () => { map.invalidate(); });
@@ -493,7 +495,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     if (steps.length === 0) { clearDraft(id); return; }
     offer = steps;
     const n = steps.length;
-    const when = new Date(draft.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const when = new Date(draft.savedAt).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
     const close = (message: string): void => {
       offer = null;
       clearDraft(id);
@@ -502,17 +504,17 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     };
     draftHost.replaceChildren(h('div', { class: 'te-banner te-banner--offline', attrs: { role: 'status' } },
       h('div', { class: 'te-banner-text' },
-        h('strong', { text: 'Unsaved changes found' }),
-        h('span', { text: `${n} change${n === 1 ? '' : 's'} typed at ${when}, before the page was left, did not reach the server. Restore them or discard them.` })),
+        h('strong', { text: tr('editor.draft.title') }),
+        h('span', { text: plural('editor.draft.text', n, { when }) })),
       h('div', { class: 'te-banner-actions' },
-        h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'draft-restore', text: 'Restore changes', on: { click: () => {
+        h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'draft-restore', text: tr('editor.draft.restore'), on: { click: () => {
           applyRestore(steps);
-          close('Changes restored');
+          close(tr('editor.draft.restored'));
           mountView();
           renderChrome();
           schedulePreview();
         } } }),
-        h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'draft-discard', text: 'Discard', on: { click: () => close('Changes discarded') } }),
+        h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'draft-discard', text: tr('editor.draft.discard'), on: { click: () => close(tr('editor.draft.discarded')) } }),
       )));
   }
 

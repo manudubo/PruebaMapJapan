@@ -1,15 +1,24 @@
+import { t, type MessageKey } from '@/i18n';
+
 /**
  * Weather code -> label and icon, shared by the demo widgets (widgets.ts) and the trip city view
  * (tripWeather.ts). Icons are hardcoded SVG literals, safe to inject with innerHTML.
  */
 
-const WEATHER_CONDITIONS: Record<number, string> = {
-  0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Cloudy',
-  45: 'Fog', 51: 'Drizzle', 61: 'Rain', 71: 'Snow', 95: 'Thunderstorm'
+const CONDITION_KEYS: Record<number, MessageKey> = {
+  0: 'weather.condition.0',
+  1: 'weather.condition.1',
+  2: 'weather.condition.2',
+  3: 'weather.condition.3',
+  45: 'weather.condition.45',
+  51: 'weather.condition.51',
+  61: 'weather.condition.61',
+  71: 'weather.condition.71',
+  95: 'weather.condition.95',
 };
 
 export function getWeatherCondition(code: number): string {
-  return WEATHER_CONDITIONS[code] ?? 'Variable';
+  return t(CONDITION_KEYS[code] ?? 'weather.condition.other');
 }
 
 export function getWeatherIcon(code: number): string {

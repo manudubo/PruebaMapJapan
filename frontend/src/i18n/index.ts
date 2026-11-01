@@ -11,16 +11,17 @@
  * stable `code` to a catalog key.
  */
 
-import { en } from './catalog/en';
+import './areas/core';
+import type { English } from './catalog/keys';
 import type { CatalogValue, PluralForms } from './catalog/types';
+import { CATALOGS, registerCatalog } from './registry';
 import { formatNumber } from './format';
 import { intlLocale, locale, syncHtmlLang, type Locale } from './locale';
 
 export { LOCALES, DEFAULT_LOCALE, locale, setLocale, applyLocaleClaim, intlLocale, resolveLocale, parseLocale } from './locale';
 export type { Locale } from './locale';
-export { formatNumber, formatDay, formatDateTime, formatList, formatRelativeDays } from './format';
+export { dateLocale, formatNumber, formatDay, formatDateTime, formatList, formatRelativeDays } from './format';
 
-type English = typeof en;
 /** Keys of plain messages. */
 export type MessageKey = { [K in keyof English]: English[K] extends string ? K : never }[keyof English];
 /** Keys of messages with `one` and `other` forms. */
@@ -28,18 +29,20 @@ export type PluralKey = Exclude<keyof English, MessageKey>;
 
 export type Vars = Readonly<Record<string, string | number>>;
 
-// English is always bundled (default and fallback). Spanish is its own chunk, fetched only when the resolved language is
-// Spanish (below), so English visitors never download it. Until it is registered, lookups fall back to English.
-const CATALOGS: Record<Locale, Readonly<Record<string, CatalogValue>>> = { en, es: {} };
+export { registerCatalog };
 
-/** Install a language's messages. Called once for Spanish at start-up; tests register it up front (tests/setup.ts). */
-export function registerCatalog(forLocale: Locale, messages: Readonly<Record<string, CatalogValue>>): void {
-  CATALOGS[forLocale] = messages;
+// The `core` area is loaded here, for every page. Other areas are loaded by the pages that show them (`areas/<name>.ts`),
+// in English now and in Spanish only for a Spanish page, as separate lazy chunks: a page carries only its own text.
+
+/**
+ * An object whose properties read the catalog when asked, so a table that is exported as a constant still speaks the
+ * language that is active at the moment of use (and tests can switch language).
+ */
+export function lazyMessages<K extends string>(keys: Readonly<Record<K, MessageKey>>): Readonly<Record<K, string>> {
+  const out = {} as Record<K, string>;
+  for (const name of Object.keys(keys) as K[]) Object.defineProperty(out, name, { enumerable: true, get: () => t(keys[name]) });
+  return out;
 }
-
-// Top-level await: every module that imports this one waits for the Spanish chunk, so the first t() already speaks
-// Spanish (the nav bar renders as soon as its element is defined). Only a Spanish page pays for it.
-if (locale() === 'es') registerCatalog('es', (await import('./catalog/es')).es);
 
 /** Test-only: the raw catalogs (tests/i18n-catalog.test.ts checks parity). */
 export const __CATALOGS_FOR_TESTS = CATALOGS;
@@ -106,11 +109,24 @@ export function tNodes(key: MessageKey, parts: Readonly<Record<string, string | 
   return nodes;
 }
 
+/** The `data-i18n-vars` of an element: a JSON object of strings and numbers, or nothing when absent or malformed. */
+function varsOf(el: HTMLElement): Vars | undefined {
+  const raw = el.dataset['i18nVars'];
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Vars) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Fill the static text of a page from the catalog. English stays in the HTML as the fallback without
  * JavaScript (a test keeps it equal to the catalog):
  *   data-i18n="key"                           the element's text (wrap text next to an icon in a span)
  *   data-i18n-attr="aria-label:key;title:k2"  attributes
+ *   data-i18n-vars='{"city":"Tokyo"}'         values for the {placeholders} of either one (data that is not translated)
  * Keys that are not in the catalog are left alone.
  */
 export function applyI18n(root: ParentNode = document): void {
@@ -119,13 +135,13 @@ export function applyI18n(root: ParentNode = document): void {
   root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.dataset['i18n'] ?? '';
     if (!isMessageKey(key)) return;
-    el.textContent = t(key);
+    el.textContent = t(key, varsOf(el));
     if (own) el.lang = own;
   });
   root.querySelectorAll<HTMLElement>('[data-i18n-attr]').forEach((el) => {
     for (const pair of (el.dataset['i18nAttr'] ?? '').split(';')) {
       const [attr, key] = pair.split(':').map((s) => s.trim());
-      if (attr && key && isMessageKey(key)) el.setAttribute(attr, t(key));
+      if (attr && key && isMessageKey(key)) el.setAttribute(attr, t(key, varsOf(el)));
     }
   });
 }

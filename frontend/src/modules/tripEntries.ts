@@ -1,4 +1,4 @@
-import { plural, t } from '@/i18n';
+import { dateLocale, plural, t } from '@/i18n';
 import type { ApiTrip } from '@/types';
 import type { SearchResult } from './search';
 import { formatIsoDate } from './dates';
@@ -10,7 +10,7 @@ import { sortDestinationsChronologically } from './destinationOrder';
  */
 export function formatDateLabel(dateKey: string): string {
   // Local calendar day (BIZ-11); fall back to the raw key if it isn't a date.
-  return formatIsoDate(dateKey, { weekday: 'long', day: 'numeric', month: 'long' }) || dateKey;
+  return formatIsoDate(dateKey, { weekday: 'long', day: 'numeric', month: 'long' }, dateLocale()) || dateKey;
 }
 
 /** trip.html deep link; `extra` adds destIndex/day/activity/activityId. */

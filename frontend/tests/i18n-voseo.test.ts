@@ -27,6 +27,8 @@ const EXCEPTIONS: Record<string, string[]> = {
   'catalog deleted.backups.text': ['vuelve'],
   // "Se espera: x" ("Expected: x"), passive, not the imperative "esperá"
   'catalog accountDelete.confirm.hint': ['espera'],
+  // "se crea un enlace" (passive, "a link is created"), not the imperative "creá"
+  'catalog calendar.intro': ['crea'],
 };
 
 const WORD = (w: string): RegExp => new RegExp(`(?<![\\wáéíóúñü])${w}(?![\\wáéíóúñü])`, 'iu');

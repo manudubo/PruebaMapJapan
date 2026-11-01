@@ -11,6 +11,8 @@
  */
 
 // Import styles
+import '@/i18n/areas/mapText';
+import '@/i18n/areas/site';
 import { initI18n } from '@/i18n';
 import { loadMapWithRetry } from '@/modules/mapLoadError';
 import './styles/main.css';
@@ -41,7 +43,7 @@ let mapModule: typeof import('@/modules/map') | null = null;
 
 function init(): void {
   // Initialize theme first for smooth loading
-  initI18n({ htmlLang: false }); // shared chrome only: the rest of this page is not translated yet
+  initI18n();
   initTheme();
   initOfflineBanner();
   

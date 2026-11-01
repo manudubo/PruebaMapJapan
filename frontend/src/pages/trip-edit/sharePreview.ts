@@ -7,6 +7,7 @@
  * preview is derived from the same editor trip, never from a second copy of the rules.
  */
 
+import { plural, t } from '@/i18n';
 import type { ETrip } from './model';
 
 export interface PublishedItem {
@@ -40,7 +41,7 @@ export function publishedPreview(trip: ETrip): PublishedPreview {
     if (d.hotel) {
       hotels += 1;
       const url = clean(d.hotel.url);
-      if (url) links.push({ where: `Hotel in ${d.city_name}`, kind: 'link', text: url });
+      if (url) links.push({ where: t('editor.share.hotelIn', { city: d.city_name }), kind: 'link', text: url });
     }
     for (const day of d.days) {
       for (const a of day.activities) {
@@ -54,7 +55,7 @@ export function publishedPreview(trip: ETrip): PublishedPreview {
     }
   }
   const cover = clean(trip.cover_image_url);
-  if (cover) links.push({ where: 'Cover image', kind: 'link', text: cover });
+  if (cover) links.push({ where: t('editor.share.coverImage'), kind: 'link', text: cover });
   return {
     tripName: trip.name,
     description: clean(trip.description) || null,
@@ -70,6 +71,11 @@ export function publishedPreview(trip: ETrip): PublishedPreview {
 export function previewSummary(p: PublishedPreview): string {
   const n = p.notes.length;
   const l = p.links.length;
-  const count = (k: number, one: string, many: string): string => `${k} ${k === 1 ? one : many}`;
-  return `${count(p.cities, 'destination', 'destinations')}, ${count(p.places, 'place', 'places')}, ${count(p.hotels, 'hotel', 'hotels')}, ${count(n, 'note', 'notes')} and ${count(l, 'link', 'links')} would be visible to anyone with the link.`;
+  return t('editor.preview.summary', {
+    destinations: plural('editor.count.destinations', p.cities),
+    places: plural('editor.count.places', p.places),
+    hotels: plural('editor.count.hotels', p.hotels),
+    notes: plural('editor.count.notes', n),
+    links: plural('editor.count.links', l),
+  });
 }
