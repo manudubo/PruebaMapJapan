@@ -438,7 +438,8 @@ else bad "$FE_LABEL: ${csp_bad[*]}" "$FE_PAGES_FIX"; fi
 if [ "$SELFHOST_FE" = 1 ]; then
   fe_bad=()
   fetch "$PUBLIC_BASE/"
-  if [ "$R_CODE" != 200 ] || ! body_has '<title>'; then fe_bad+=("/ is not the home page (HTTP $R_CODE)"); fi
+  # `<title>` may carry attributes (the pages translate it: <title data-i18n="...">).
+  if [ "$R_CODE" != 200 ] || ! body_has '<title[ >]'; then fe_bad+=("/ is not the home page (HTTP $R_CODE)"); fi
   [ "$(hdr x-content-type-options | tr '[:upper:]' '[:lower:]')" = nosniff ] || fe_bad+=("/ without nosniff")
   hdr content-security-policy | grep -q "frame-ancestors 'none'" || fe_bad+=("/ without CSP frame-ancestors 'none' (clickjacking)")
   hdr cache-control | grep -qiE 'no-cache|no-store|max-age=0' || fe_bad+=("/ cacheable without revalidation ('$(hdr cache-control)'): a redeploy would not reach users")
