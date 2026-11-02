@@ -9,7 +9,8 @@
 import type { AiProvider } from '@/data/aiProviders';
 import { DRAFT_LIMITS, cleanText, parseModelJson, validateDraft, type DraftWindow } from './draft';
 import { MAX_PROMPT_CHARS, STYLE_HINT, endDateOf, fence, plainText, validateRequest, type PlanRequest } from './prompt';
-import { callProvider, type RetryInfo } from './providers';
+import { FIRST_BYTE_MS } from './modelPolicy';
+import { callProvider, type FallbackInfo, type RetryInfo } from './providers';
 
 export interface OutlineStop {
   city_name: string;
@@ -137,6 +138,9 @@ export interface OutlineOptions {
   firstByteTimeoutMs?: number;
   idleTimeoutMs?: number;
   totalTimeoutMs?: number;
+  /** Model tried once if this one gives no first byte in time or stays overloaded. */
+  fallbackModel?: string;
+  onFallback?: (info: FallbackInfo) => void;
   onRetry?: (info: RetryInfo) => void;
   retryDelaysMs?: readonly number[];
   random?: () => number;
@@ -158,9 +162,12 @@ export async function requestOutline(opts: OutlineOptions): Promise<OutlineCheck
     user,
     signal: opts.signal,
     fetchImpl: opts.fetchImpl,
-    firstByteTimeoutMs: opts.firstByteTimeoutMs,
+    stage: opts.adjust ? 'route adjustment' : 'route',
+    firstByteTimeoutMs: opts.firstByteTimeoutMs ?? FIRST_BYTE_MS.route,
     idleTimeoutMs: opts.idleTimeoutMs,
     totalTimeoutMs: opts.totalTimeoutMs,
+    fallbackModel: opts.fallbackModel,
+    onFallback: opts.onFallback,
     maxOutputTokens: OUTLINE_MAX_TOKENS,
     onRetry: opts.onRetry,
     retryDelaysMs: opts.retryDelaysMs,

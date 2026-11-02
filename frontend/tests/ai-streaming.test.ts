@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { providerById } from '../src/data/aiProviders';
-import { MAX_RESPONSE_CHARS, callProvider, type RetryInfo } from '../src/modules/ai/providers';
+import { MAX_RESPONSE_CHARS, THINKING_TOKEN_HEADROOM, callProvider, type RetryInfo } from '../src/modules/ai/providers';
 import { parseModelJson, validateDraft } from '../src/modules/ai/draft';
 
 // Streaming, idle timeout, retry and cancel against fake fetch. Nothing here talks to a real provider.
@@ -238,7 +238,8 @@ describe('idle and total timeouts', () => {
     const f = sequence(sseResponse([gem('{}', 'STOP')]));
     await callProvider({ ...base, provider: gemini, fetchImpl: f, maxOutputTokens: 1234 });
     const body = JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as { generationConfig: { maxOutputTokens: number } };
-    expect(body.generationConfig.maxOutputTokens).toBe(1234);
+    // gemini-3.x also gets room for hidden thinking tokens on top of the cap asked for.
+    expect(body.generationConfig.maxOutputTokens).toBe(1234 + THINKING_TOKEN_HEADROOM);
   });
 
   it('fires when the headers never come', async () => {

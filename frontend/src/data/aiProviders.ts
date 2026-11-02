@@ -38,6 +38,12 @@ export interface AiProvider {
   sendTemperature: boolean;
   /** Model asked for when the user does not type one. Model ids churn: the field stays editable. */
   defaultModel: string;
+  /**
+   * Light, quick model for the short stages (questions, route, route adjustment) and the default for the
+   * details when the person picks none: a "lite"/"mini" tier that does not spend long thinking before its
+   * first token. Ids are from the providers' model pages (docs/design/AI-BYOK-IMPLEMENTATION.md).
+   */
+  fastModel: string;
   /** Where the person gets a key (the provider's own page; shown as a link, never fetched). */
   keyPageUrl: string;
   /** One sentence about cost, honest about what is not known. */
@@ -57,6 +63,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     sendTemperature: true,
     maxTokensParam: 'maxOutputTokens',
     defaultModel: 'gemini-3.8-flash',
+    fastModel: 'gemini-3.5-flash-lite',
     keyPageUrl: 'https://aistudio.google.com/apikey',
     costNote: 'Google sets the limits and any charges for your key; free-tier limits vary by model and change.',
   },
@@ -72,6 +79,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     sendTemperature: false,
     maxTokensParam: 'max_completion_tokens',
     defaultModel: 'gpt-6-luna',
+    fastModel: 'gpt-6-luna',
     keyPageUrl: 'https://platform.openai.com/api-keys',
     costNote: 'Calls are billed to your OpenAI account.',
   },
@@ -87,6 +95,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     sendTemperature: true,
     maxTokensParam: 'max_tokens',
     defaultModel: 'openrouter/auto',
+    fastModel: 'openrouter/auto',
     keyPageUrl: 'https://openrouter.ai/keys',
     costNote: 'OpenRouter bills your account; some models there are free, which depends on OpenRouter and changes.',
   },

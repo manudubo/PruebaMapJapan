@@ -82,12 +82,13 @@ describe('parseModelList', () => {
 });
 
 describe('pickDefaultModel', () => {
-  it('keeps the registry default when the provider still lists it', () => {
+  it('picks the provider fast model when the provider lists it', () => {
     const list = parseModelList(gemini, GEMINI_LIST);
-    expect(pickDefaultModel(gemini, list)).toBe(gemini.defaultModel);
+    const withFast = [...list, { id: gemini.fastModel, label: gemini.fastModel }];
+    expect(pickDefaultModel(gemini, withFast)).toBe(gemini.fastModel);
   });
 
-  it('falls back to the newest plain flash when the default is gone, not a preview or pro model', () => {
+  it('picks the best light-tier id when the fast model is gone, not a preview or pro model', () => {
     const list = parseModelList(gemini, {
       models: [
         { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] },
@@ -97,7 +98,7 @@ describe('pickDefaultModel', () => {
         { name: 'models/gemini-3.9-flash-lite', supportedGenerationMethods: ['generateContent'] },
       ],
     });
-    expect(pickDefaultModel(gemini, list)).toBe('gemini-3.7-flash');
+    expect(pickDefaultModel(gemini, list)).toBe('gemini-3.9-flash-lite');
   });
 
   it('OpenAI prefers a small current alias over a flagship or a dated snapshot', () => {
@@ -105,8 +106,13 @@ describe('pickDefaultModel', () => {
     expect(pickDefaultModel(openai, list)).toBe('gpt-7-mini');
   });
 
-  it('returns the registry default for an empty list', () => {
-    expect(pickDefaultModel(openai, [])).toBe(openai.defaultModel);
+  it('picks the best flash when the list has no light tier', () => {
+    const list = parseModelList(gemini, { models: [{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-3.7-flash', supportedGenerationMethods: ['generateContent'] }] });
+    expect(pickDefaultModel(gemini, list)).toBe('gemini-3.7-flash');
+  });
+
+  it('returns the registry fast model for an empty list', () => {
+    expect(pickDefaultModel(openai, [])).toBe(openai.fastModel);
   });
 });
 

@@ -13,6 +13,8 @@
 import type { AiProvider } from '@/data/aiProviders';
 import { cleanText, parseModelJson } from './draft';
 import { MAX_PROMPT_CHARS, fence, plainText, type PlanRequest } from './prompt';
+import type { CallDiagnostics } from './diagnostics';
+import { FIRST_BYTE_MS } from './modelPolicy';
 import { AiProviderError, callProvider } from './providers';
 
 export const QUESTION_TYPES = ['single', 'multi', 'text'] as const;
@@ -20,7 +22,7 @@ export type QuestionType = (typeof QUESTION_TYPES)[number];
 
 export const QUESTION_LIMITS = { questions: 6, options: 6, text: 160, option: 50, answer: 200, id: 32 } as const;
 /** Time allowed to the first byte of the questions; past it the stage skips itself. */
-export const QUESTIONS_FIRST_BYTE_MS = 20_000;
+export const QUESTIONS_FIRST_BYTE_MS = FIRST_BYTE_MS.questions;
 const QUESTIONS_IDLE_MS = 20_000;
 const QUESTIONS_TOTAL_MS = 45_000;
 const QUESTIONS_MAX_TOKENS = 1_500;
@@ -104,7 +106,7 @@ export interface QuestionsOptions {
   firstByteTimeoutMs?: number;
 }
 
-export type QuestionsOutcome = { ok: true; questions: Question[] } | { ok: false; reason: string };
+export type QuestionsOutcome = { ok: true; questions: Question[] } | { ok: false; reason: string; diagnostics?: CallDiagnostics };
 
 /**
  * Ask for the questions. Never blocks the plan: any failure except the person cancelling comes back as
@@ -121,6 +123,7 @@ export async function requestQuestions(opts: QuestionsOptions): Promise<Question
       user,
       signal: opts.signal,
       fetchImpl: opts.fetchImpl,
+      stage: 'questions',
       firstByteTimeoutMs: opts.firstByteTimeoutMs ?? QUESTIONS_FIRST_BYTE_MS,
       idleTimeoutMs: QUESTIONS_IDLE_MS,
       totalTimeoutMs: QUESTIONS_TOTAL_MS,
@@ -134,8 +137,10 @@ export async function requestQuestions(opts: QuestionsOptions): Promise<Question
   } catch (err) {
     if (err instanceof AiProviderError) {
       if (err.kind === 'aborted') throw err;
-      if (err.kind === 'timeout') return { ok: false, reason: `the provider did not start answering within ${Math.round((opts.firstByteTimeoutMs ?? QUESTIONS_FIRST_BYTE_MS) / 1000)} seconds` };
-      return { ok: false, reason: 'the provider could not answer them' };
+      if (err.kind === 'timeout') {
+        return { ok: false, reason: `the provider did not start answering within ${Math.round((opts.firstByteTimeoutMs ?? QUESTIONS_FIRST_BYTE_MS) / 1000)} seconds`, diagnostics: err.diagnostics };
+      }
+      return { ok: false, reason: 'the provider could not answer them', diagnostics: err.diagnostics };
     }
     throw err;
   }

@@ -61,9 +61,9 @@ describe('Load available models', () => {
     expect([...select.options].map((o) => o.value)).toEqual(['gemini-3.6-flash', 'gemini-3.5-flash-lite']);
     expect(document.querySelector('label[for="ai-model-list"]')!.textContent).toBe('Available models');
     expect(select.closest('.form-group')!.hasAttribute('hidden')).toBe(false);
-    // gemini-3.8-flash (the registry default) is not listed, so the best listed flash wins.
-    expect(select.value).toBe('gemini-3.6-flash');
-    expect(byId<HTMLInputElement>('ai-model').value).toBe('gemini-3.6-flash');
+    // The fast model is listed, so it is preselected (questions, route and details use it).
+    expect(select.value).toBe('gemini-3.5-flash-lite');
+    expect(byId<HTMLInputElement>('ai-model').value).toBe('gemini-3.5-flash-lite');
     expect(byId('ai-model-status').textContent).toContain('2 models available');
   });
 
@@ -136,7 +136,7 @@ describe('a retired model', () => {
     await flush();
     expect(visiblePane()).toBe('setup');
     expect(byId<HTMLSelectElement>('ai-model-list').options.length).toBe(2);
-    expect(byId<HTMLInputElement>('ai-model').value).toBe('gemini-3.6-flash');
+    expect(byId<HTMLInputElement>('ai-model').value).toBe('gemini-3.5-flash-lite');
   });
 
   it('other failures do not offer the button', async () => {

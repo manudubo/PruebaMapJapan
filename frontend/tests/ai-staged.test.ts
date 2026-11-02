@@ -8,6 +8,7 @@ import { buildStopPrompt, planChunks, validateStopPiece } from '../src/modules/a
 import { buildQuestionsPrompt, preferencesBlock, requestQuestions, sanitizeAnswers, validateQuestions } from '../src/modules/ai/questions';
 import { MAX_ADJUSTMENTS, carryNotes, dateProblem, removeStop, routeChanged, setStopDates, setStopNote } from '../src/modules/ai/routeEdit';
 import type { PlanRequest } from '../src/modules/ai/prompt';
+import { THINKING_TOKEN_HEADROOM } from '../src/modules/ai/providers';
 import { chunkOf, errorOf, outlineOf, pieceFor, router, stop, stopCityOf, streamOf, type Call } from './helpers/aiStaged';
 
 // Staged generation against a fake provider: questions, route, per-stop requests, scheduler, assembling.
@@ -108,7 +109,7 @@ describe('stage 0: questions', () => {
     const r = router({ questions: () => streamOf(GOOD) });
     const res = await requestQuestions({ provider: gemini, apiKey: KEY, request: REQ, fetchImpl: r.fetch });
     expect(res.ok && res.questions).toHaveLength(3);
-    expect(r.calls[0]!.maxOutputTokens).toBeLessThanOrEqual(2000);
+    expect(r.calls[0]!.maxOutputTokens).toBeLessThanOrEqual(2000 + THINKING_TOKEN_HEADROOM);
     expect(r.calls[0]!.system).toContain('Ask 3 to 6 questions');
     expect(r.calls[0]!.user).toContain('Food and temples');
   });
@@ -191,7 +192,7 @@ describe('stage 1: the route', () => {
     const res = await requestOutline({ provider: gemini, apiKey: KEY, request: REQ, fetchImpl: r.fetch, retryDelaysMs: [] });
     expect(res.ok).toBe(true);
     expect(JSON.stringify(res)).not.toContain('evil');
-    expect(r.calls[0]!.maxOutputTokens).toBeLessThanOrEqual(4000);
+    expect(r.calls[0]!.maxOutputTokens).toBeLessThanOrEqual(4000 + THINKING_TOKEN_HEADROOM);
     expect(r.calls[0]!.system).toContain('Task: route.');
   });
 
@@ -386,7 +387,7 @@ describe('StagedSession', () => {
     expect(res.ok && res.draft.destinations.map((d) => d.days.length)).toEqual([4, 5, 3]);
     expect(res.ok && res.draft.destinations[0]!.hotel?.name).toBe('Tokyo Inn');
     // 10-day trip, three stops, stop prompts carry what they must and are small.
-    expect(r.calls.every((c) => (c.maxOutputTokens ?? 0) <= 8000)).toBe(true);
+    expect(r.calls.every((c) => (c.maxOutputTokens ?? 0) <= 8000 + THINKING_TOKEN_HEADROOM)).toBe(true);
   });
 
   it('runs at most 2 requests at once, however many stops there are', async () => {
@@ -608,7 +609,7 @@ describe('timeouts across a 10-day, multi-stop trip', () => {
       const fake = { task: 'stop details', url, system: call.systemInstruction.parts[0]!.text, user: call.contents[0]!.parts[0]!.text, headers: {}, body: '', maxOutputTokens: 0 } as Call;
       return new Promise<Response>((resolve) => setTimeout(() => resolve(streamOf(pieceFor(fake))), 100_000));
     });
-    const s = new StagedSession({ provider: gemini, apiKey: KEY, request: REQ, outline: outline(), window: WINDOW, fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
+    const s = new StagedSession({ provider: gemini, apiKey: KEY, model: 'gemini-3.8-flash', request: REQ, outline: outline(), window: WINDOW, fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
     s.start();
     await vi.advanceTimersByTimeAsync(100_001); // stops 1 and 2 answer
     expect(s.stops.map((x) => x.status)).toEqual(['done', 'done', 'drafting']);
@@ -626,7 +627,7 @@ describe('timeouts across a 10-day, multi-stop trip', () => {
       const call = JSON.parse(String(init!.body)) as { systemInstruction: { parts: Array<{ text: string }> }; contents: Array<{ parts: Array<{ text: string }> }> };
       return Promise.resolve(streamOf(pieceFor({ system: call.systemInstruction.parts[0]!.text, user: call.contents[0]!.parts[0]!.text, url } as Call)));
     });
-    const s = new StagedSession({ provider: gemini, apiKey: KEY, request: REQ, outline: outline(), window: WINDOW, fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
+    const s = new StagedSession({ provider: gemini, apiKey: KEY, model: 'gemini-3.8-flash', request: REQ, outline: outline(), window: WINDOW, fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
     s.start();
     await vi.advanceTimersByTimeAsync(121_000);
     expect(s.stops.map((x) => x.status)).toEqual(['failed', 'done', 'done']);
@@ -641,7 +642,7 @@ describe('timeouts across a 10-day, multi-stop trip', () => {
     const o = validateOutline(outlineOf([stop('Kyoto', '2026-04-01', '2026-04-02')]), WINDOW);
     if (!o.ok) throw new Error('setup');
     const f = vi.fn(async () => stalled);
-    const s = new StagedSession({ provider: gemini, apiKey: KEY, request: REQ, outline: o.outline, window: WINDOW, fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
+    const s = new StagedSession({ provider: gemini, apiKey: KEY, model: 'gemini-3.8-flash', request: REQ, outline: o.outline, window: WINDOW, fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
     s.start();
     await vi.advanceTimersByTimeAsync(90_000);
     ctl.enqueue(new TextEncoder().encode('data: {"candidates":[{"content":{"parts":[{"text":"{\\"da"}]}}]}\n\n'));

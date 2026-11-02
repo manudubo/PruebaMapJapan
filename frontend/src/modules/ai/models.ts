@@ -117,12 +117,31 @@ export function parseModelList(provider: AiProvider, json: unknown, now: number 
     .slice(0, MAX_MODELS_SHOWN);
 }
 
-/** The model to preselect: the registry default if the provider still lists it, else the best ranked. */
+/** Ids of the light tier: "-lite", "-mini", "-nano" (not previews, which come and go). */
+const FAST_TIER = /-(lite|mini|nano)(-|$)/;
+
+/** True for the provider's fast model or any light-tier id. */
+export function isFastModel(provider: AiProvider, id: string): boolean {
+  return id === provider.fastModel || FAST_TIER.test(id);
+}
+
+/**
+ * The model for the short stages and the default for the details: the provider's fast model when it is
+ * listed (or when no list is loaded), else the best ranked light-tier id of the list, else the best ranked.
+ */
+export function pickFastModel(provider: AiProvider, models: readonly ModelChoice[]): string {
+  if (models.length === 0 || models.some((m) => m.id === provider.fastModel)) return provider.fastModel;
+  const best = (list: readonly ModelChoice[]): string | undefined => {
+    let b: ModelChoice | undefined;
+    for (const m of list) if (!b || rank(provider, m.id) > rank(provider, b.id)) b = m;
+    return b?.id;
+  };
+  return best(models.filter((m) => FAST_TIER.test(m.id) && !/(preview|exp)/.test(m.id))) ?? best(models) ?? provider.fastModel;
+}
+
+/** The model to preselect after the list is loaded: the fast one (see pickFastModel). */
 export function pickDefaultModel(provider: AiProvider, models: readonly ModelChoice[]): string {
-  if (models.some((m) => m.id === provider.defaultModel)) return provider.defaultModel;
-  let best: ModelChoice | undefined;
-  for (const m of models) if (!best || rank(provider, m.id) > rank(provider, best.id)) best = m;
-  return best?.id ?? provider.defaultModel;
+  return pickFastModel(provider, models);
 }
 
 /**

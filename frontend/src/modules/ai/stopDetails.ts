@@ -14,7 +14,8 @@ import { DRAFT_LIMITS, cleanText, parseModelJson, validateDraft, type DraftDay, 
 import { MAX_PROMPT_CHARS, STYLE_HINT, fence, plainText, type PlanRequest } from './prompt';
 import { eachDateInRange } from '@/modules/dates';
 import { MAX_STOP_NOTE_CHARS, outlineText, type Outline, type OutlineStop } from './outline';
-import { callProvider, type RetryInfo } from './providers';
+import { detailsFirstByteMs } from './modelPolicy';
+import { callProvider, type FallbackInfo, type RetryInfo } from './providers';
 
 /** A stop longer than this is requested in chunks of days so every request stays small. */
 export const STOP_CHUNK_DAYS = 5;
@@ -143,6 +144,9 @@ export interface StopChunkOptions {
   firstByteTimeoutMs?: number;
   idleTimeoutMs?: number;
   totalTimeoutMs?: number;
+  /** Model tried once if this one gives no first byte in time or stays overloaded. */
+  fallbackModel?: string;
+  onFallback?: (info: FallbackInfo) => void;
   onRetry?: (info: RetryInfo) => void;
   retryDelaysMs?: readonly number[];
   random?: () => number;
@@ -160,9 +164,13 @@ export async function requestStopChunk(opts: StopChunkOptions): Promise<StopPiec
     user,
     signal: opts.signal,
     fetchImpl: opts.fetchImpl,
-    firstByteTimeoutMs: opts.firstByteTimeoutMs,
+    stage: `stop ${c.stopIndex + 1} chunk ${c.chunkIndex + 1} of ${c.chunkCount}`,
+    // A heavy model the person picked may think a long time before its first token; the fast one may not.
+    firstByteTimeoutMs: opts.firstByteTimeoutMs ?? detailsFirstByteMs(opts.provider, opts.model || opts.provider.fastModel),
     idleTimeoutMs: opts.idleTimeoutMs,
     totalTimeoutMs: opts.totalTimeoutMs,
+    fallbackModel: opts.fallbackModel,
+    onFallback: opts.onFallback,
     maxOutputTokens: STOP_MAX_TOKENS,
     onRetry: opts.onRetry,
     retryDelaysMs: opts.retryDelaysMs,
