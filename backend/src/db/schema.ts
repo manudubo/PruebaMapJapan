@@ -177,6 +177,16 @@ export const tripCalendarFeeds = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// credential_leases (0022) — one short lease per user for the calls that change the account's credentials
+// ---------------------------------------------------------------------------
+export const credentialLeases = pgTable('credential_leases', {
+  user_id: integer('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  held_until: timestamp('held_until', { withTimezone: true }).notNull(),
+});
+
+// ---------------------------------------------------------------------------
 // destinations
 // ---------------------------------------------------------------------------
 export const destinations = pgTable(

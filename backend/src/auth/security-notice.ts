@@ -6,6 +6,7 @@ import { allowedOrigins } from '../middleware/cors';
 import { clientIp, clientIpConfig } from '../middleware/client-ip';
 import { pickEmailLang } from '../email/layout';
 import {
+  buildPasskeyRemovedMessage,
   buildPasswordChangedMessage,
   describeDevice,
   maskIp,
@@ -119,6 +120,60 @@ export function notifyPasswordChanged(c: NoticeContext, args: PasswordNoticeArgs
     } catch (err) {
       // The logger scrubs addresses from the message; the mail never carried a secret.
       log.error(`${event}.notice_failed`, { request_id: requestId, user_id: args.userId, error: err });
+    }
+  })();
+  const tracked: Promise<void> = task.finally(() => {
+    background.delete(tracked);
+  });
+  background.add(tracked);
+  try {
+    c.executionCtx.waitUntil(tracked);
+  } catch {
+    // Not on Workers (Node server, tests): the promise runs on its own.
+  }
+}
+
+export interface PasskeyRemovedNoticeArgs {
+  /** users.id, for the audit log. */
+  userId: number;
+  /** The account's own address. */
+  email: string;
+  /** Passkeys left after the removal. */
+  remaining: number;
+}
+
+/**
+ * ID-D05: tell the owner that a passkey was removed (DELETE /api/users/me/passkeys/:id). Same contract as
+ * notifyPasswordChanged: background, never blocks or fails the request, errors only to the log, account's own
+ * address, nothing stored. It is sent once per SUCCESSFUL delete, and a delete needs a sign-in no older than
+ * 5 minutes and removes a credential, so the number of notices is bounded by the passkeys the account had and by
+ * the route's rate limit. The body carries no credential id or label. Keycloak may send its own notice as well; a
+ * duplicate is accepted, a missing one is not (docs/design/PASSKEY-LAST-DELETE.md).
+ *
+ * Audit trail: passkey_delete.notice_sent / .notice_failed.
+ */
+export function notifyPasskeyRemoved(c: NoticeContext, args: PasskeyRemovedNoticeArgs): void {
+  const env = c.env;
+  const requestId = c.get('requestId');
+  let network: string | null = null;
+  let device: string | null = null;
+  let lang: ReturnType<typeof pickEmailLang> = 'es';
+  try {
+    network = approximateNetwork(c);
+    device = describeDevice(c.req.header('user-agent'));
+    lang = pickEmailLang(c.req.header('accept-language'));
+  } catch (err) {
+    log.warn('passkey_delete.notice_context_failed', { request_id: requestId, user_id: args.userId, error: err });
+  }
+  const at = new Date();
+  const task = (async () => {
+    try {
+      if (!isSafeAddress(args.email)) throw new Error('refusing to send notice: recipient is not a plain email address');
+      const { subject, text, html } = buildPasskeyRemovedMessage({ lang, at, network, device, recoverUrl: recoverPageUrl(env), remaining: args.remaining });
+      await deliverEmail(resolveEmailConfig(env), args.email, subject, text, html);
+      log.info('passkey_delete.notice_sent', { request_id: requestId, user_id: args.userId });
+    } catch (err) {
+      log.error('passkey_delete.notice_failed', { request_id: requestId, user_id: args.userId, error: err });
     }
   })();
   const tracked: Promise<void> = task.finally(() => {

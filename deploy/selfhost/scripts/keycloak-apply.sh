@@ -29,9 +29,11 @@
 #     (empty = unchanged defaults; see .env.example)
 #   - MASTER_PASSKEYS_ENABLED=true (default false): passkeys for the master realm / admin console,
 #     additive to the password login (docs/SELF-HOSTING.md "Passkey for the console")
-#   - DELETE_CREDENTIAL_ACTION_ENABLED=false (default true): switches Keycloak's delete_credential action off
-#     for the realm, so a direct kc_action link cannot remove the last passkey; it also ends passkey removal
-#     in the profile page (ID-D05, docs/design/PASSKEY-LAST-DELETE.md; UNVERIFIED on a real realm)
+#   - DELETE_CREDENTIAL_ACTION_ENABLED=true (default false): turns Keycloak's delete_credential action back on.
+#     It is OFF by default since the backend deletes passkeys itself (DELETE /api/users/me/passkeys/:id, with the
+#     "never the last one" rule), so a direct kc_action link cannot remove the last passkey. Run this only after
+#     the backend and frontend that use that route are up; true is the rollback (ID-D05,
+#     docs/design/PASSKEY-LAST-DELETE.md; what a real realm does with the disabled action is UNVERIFIED)
 #   - WEBAUTHN_DISCOVERABLE_CREDENTIAL=true only after upgrading Keycloak to >= 26.7.0
 #   - refresh-token rotation (on by default): REVOKE_REFRESH_TOKEN, REFRESH_TOKEN_MAX_REUSE
 #   - PASSWORD_CHANGE_MAX_AUTH_AGE (seconds, default 120): kc_action=UPDATE_PASSWORD asks for a
@@ -188,8 +190,8 @@ case "$master_passkeys" in
   *) die "MASTER_PASSKEYS_ENABLED must be true or false (got '$master_passkeys')." ;;
 esac
 
-# ID-D05: Keycloak's delete_credential action stays available unless the owner switches it off.
-delete_credential_enabled="${DELETE_CREDENTIAL_ACTION_ENABLED:-true}"
+# ID-D05: Keycloak's delete_credential action is switched off unless the owner turns it back on (rollback).
+delete_credential_enabled="${DELETE_CREDENTIAL_ACTION_ENABLED:-false}"
 case "$delete_credential_enabled" in
   true|false) ;;
   *) die "DELETE_CREDENTIAL_ACTION_ENABLED must be true or false (got '$delete_credential_enabled')." ;;

@@ -284,6 +284,15 @@ export async function deleteMyAccount(confirm: string): Promise<{ state: 'delete
   return request<{ state: 'deleted' | 'deleting' }>('/users/me', { method: 'DELETE', body: { confirm }, auth: true });
 }
 
+/**
+ * Delete one of the caller's passkeys (DELETE /users/me/passkeys/:id, ID-D05). Needs a sign-in no older than 5
+ * minutes (403 `reauth_required`); 409 `last_passkey` when it is the only one of an account without a password;
+ * 409 `passkey_busy`; 404 `passkey_not_found`; 503 when the server cannot reach the sign-in service.
+ */
+export async function deleteMyPasskey(credentialId: string): Promise<{ remaining: number }> {
+  return request<{ remaining: number }>(`/users/me/passkeys/${encodeURIComponent(credentialId)}`, { method: 'DELETE', auth: true });
+}
+
 // ---------------------------------------------------------------------------
 // Destination endpoints
 // ---------------------------------------------------------------------------

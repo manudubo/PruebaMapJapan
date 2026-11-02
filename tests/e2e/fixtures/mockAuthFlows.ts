@@ -125,7 +125,7 @@ export async function mockAuthFlows(page: Page, options: AuthFlowMockOptions = {
  */
 export async function mockAccountCredentials(
   page: Page,
-  counts: { passkeys?: number; passwords?: number } = {},
+  counts: { passkeys?: number; passwords?: number; /** Live passkey ids (shared with mockApi `passkeys.ids`): the list follows the deletes. */ passkeyIds?: string[] } = {},
 ): Promise<void> {
   await page.route('**/realms/*/account/credentials**', async (route) => {
     const request = route.request();
@@ -137,9 +137,10 @@ export async function mockAccountCredentials(
     };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const type = new URL(request.url()).searchParams.get('type') ?? '';
-    const n = type === 'password' ? (counts.passwords ?? 0) : (counts.passkeys ?? 0);
+    const live = type !== 'password' ? counts.passkeyIds : undefined;
+    const n = live ? live.length : type === 'password' ? (counts.passwords ?? 0) : (counts.passkeys ?? 0);
     const credential = (i: number) => ({
-      credential: { id: `c${i}`, type, userLabel: `${type} ${i}`, createdDate: 1_700_000_000_000 + i },
+      credential: { id: live ? live[i]! : `c${i}`, type, userLabel: `${type} ${i}`, createdDate: 1_700_000_000_000 + i },
     });
     return route.fulfill({
       status: 200,

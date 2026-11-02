@@ -1,18 +1,20 @@
 # ID-D05: who may run Keycloak's own `delete_credential` application-initiated action.
 #
-# The app's "register another passkey first" rule is only the page (profile.ts). Keycloak's action
-# `kc_action=delete_credential:<id>` has no "last credential" check that this repo can configure: a direct
-# link removed the last passkey of a passkey-only account on the real realm (tests/e2e/real-stack-account.spec.ts,
-# test 1, pinned as F7). Refusing it server side needs code in Keycloak (a custom RequiredActionProvider or
-# an event listener that re-checks after the fact), which a static realm config cannot express; that is not
-# built. docs/design/PASSKEY-LAST-DELETE.md has the analysis and what is verified.
+# Keycloak's action `kc_action=delete_credential:<id>` has no "last credential" check that this repo can configure:
+# a direct link removed the last passkey of a passkey-only account on the real realm
+# (tests/e2e/real-stack-account.spec.ts, test 1, pinned as F7). A static realm config cannot express that rule.
 #
-# What a static realm CAN do is switch the action off for everyone. That closes the direct link at the
-# identity provider, and it also ends passkey removal in the profile page and in Keycloak's own account
-# console (both use this action), so it is a deliberate trade, OFF by default (action stays enabled, so
-# the first apply of this file changes nothing about behaviour). With it off the page says, after the round
-# trip, that the passkey was not removed (modules/passkeyDelete.ts). Accounts stay recoverable by the e-mail
-# code either way (routes/recovery.ts), and every removal mails the owner of the account (REMOVE_CREDENTIAL).
+# The rule now lives in the backend: the profile page deletes a passkey with DELETE /api/users/me/passkeys/:id,
+# which needs a sign-in no older than 5 minutes and refuses the last passkey of an account without a password
+# (backend/src/routes/users.ts). So the action is OFF by default: nothing in the app uses it any more, and
+# switching it off closes the direct link at the identity provider. It also ends passkey removal from Keycloak's
+# own account console, which is a deliberate trade. Accounts stay recoverable by the e-mail code (routes/recovery.ts),
+# and every removal mails the owner of the account (REMOVE_CREDENTIAL).
+#
+# ORDER: the backend and the frontend that call that route must be running before this is applied, because an
+# older profile page still uses the action and could no longer delete a passkey. Rollback: set
+# DELETE_CREDENTIAL_ACTION_ENABLED=true (self-host .env) or this variable to true, and apply again.
+# docs/design/PASSKEY-LAST-DELETE.md has the analysis, the steps and what is verified.
 #
 # UNVERIFIED against a real Keycloak 26.8.1: that alias `delete_credential` is registered in the realm and that
 # a disabled action makes `kc_action=delete_credential:<id>` a no-op (Keycloak logs "Requested action ... does
@@ -21,9 +23,9 @@
 #
 # Kept out of flows.tf and main.tf on purpose: tests/e2e/idp-config.spec.ts parses those files.
 variable "delete_credential_action_enabled" {
-  description = "Keep Keycloak's delete_credential action available (default true). false switches it off for the whole realm: no direct-link removal of the last passkey, but also no passkey removal from the profile page or Keycloak's account console. ID-D05, docs/design/PASSKEY-LAST-DELETE.md."
+  description = "Keep Keycloak's delete_credential action available (default false: the backend deletes passkeys and keeps the 'never the last one' rule). true turns it back on, the rollback. When off, no direct-link removal of the last passkey and no passkey removal from Keycloak's account console. ID-D05, docs/design/PASSKEY-LAST-DELETE.md."
   type        = bool
-  default     = true
+  default     = false
 }
 
 resource "keycloak_required_action" "delete_credential" {

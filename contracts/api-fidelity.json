@@ -49,6 +49,24 @@
       "status": 422,
       "body": { "success": false, "error": "confirmation_mismatch", "code": "confirmation_mismatch" }
     },
+    "lastPasskey": {
+      "_note": "DELETE /users/me/passkeys/:id for the only passkey of an account that has no password (ID-D05). Nothing is deleted.",
+      "status": 409,
+      "body": { "success": false, "error": "last_passkey", "code": "last_passkey" }
+    },
+    "passkeyBusy": {
+      "status": 409,
+      "body": { "success": false, "error": "passkey_busy", "code": "passkey_busy" }
+    },
+    "passkeyNotFound": {
+      "_note": "A malformed id, another account's credential and a credential that is not a passkey all answer this.",
+      "status": 404,
+      "body": { "success": false, "error": "passkey_not_found", "code": "passkey_not_found" }
+    },
+    "tryAgainLater": {
+      "status": 503,
+      "body": { "success": false, "error": "try_again_later", "code": "try_again_later" }
+    },
     "accountDeleting": {
       "status": 409,
       "body": { "success": false, "error": "account_deleting", "code": "account_deleting" }
@@ -85,6 +103,7 @@
     "accountDelete": 200,
     "accountDeletePending": 202,
     "accountExport": 200,
+    "passkeyDelete": 200,
     "meFirstCall": 201,
     "me": 200
   },

@@ -292,7 +292,7 @@ class H(BaseHTTPRequestHandler):
         if "csp_inline" in f:
             csp = "default-src 'none'; script-src 'self' 'unsafe-inline'"
         meta = "" if "no_csp" in f else f'<meta http-equiv="Content-Security-Policy" content="{html.escape(csp)}">'
-        self.send(200, f'<!doctype html><html><head>{meta}<title>{page}</title><script type="module" crossorigin src="/assets/index-abc123.js"></script></head><body></body></html>', "text/html", h)
+        self.send(200, f'<!doctype html><html><head>{meta}<title data-i18n="site.brand">{page}</title><script type="module" crossorigin src="/assets/index-abc123.js"></script></head><body></body></html>', "text/html", h)
 
 
 srv = ThreadingHTTPServer(("127.0.0.1", 0), H)

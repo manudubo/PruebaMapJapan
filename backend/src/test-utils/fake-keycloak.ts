@@ -10,12 +10,16 @@ import { testEnv } from './db';
  * It models what the real server does that the code relies on: 404 for a user that is gone (so a repeated
  * DELETE answers 404), and `enabled=false` + logout as separate calls.
  */
-export type Stage = 'token' | 'get' | 'list' | 'disable' | 'logout' | 'delete';
+export type Stage = 'token' | 'get' | 'list' | 'disable' | 'logout' | 'delete' | 'credentials' | 'credential_delete';
 export type FailMode = '404' | '500' | '503' | 'throw';
 
 export interface FakeKeycloak {
   users: Map<string, { id: string; enabled: boolean }>;
   calls: { stage: Stage; method: string; id?: string }[];
+  /** Credentials per user id (ID-D05): the admin `GET /users/{id}/credentials` and `DELETE .../credentials/{credId}`. */
+  credentials: Map<string, { id: string; type: string }[]>;
+  /** Give the user a credential of `type` ('webauthn-passwordless', 'password'); returns its id. */
+  addCredential(userId: string, type: string): string;
   /** Ids whose sessions were ended. */
   loggedOut: string[];
   /** Fail the next `times` calls of `stage` (default: every call until `heal`). */
@@ -41,6 +45,8 @@ export function installFakeKeycloak(overrides: Partial<Env> = {}): FakeKeycloak 
     loggedOut: [] as string[],
   };
   const unlisted = new Set<string>();
+  const credentials = new Map<string, { id: string; type: string }[]>();
+  let credSeq = 0;
   const failures = new Map<Stage, { mode: FailMode; times: number }>();
   const prior = globalThis.fetch;
   const json = (status: number, body: unknown) =>
@@ -79,6 +85,29 @@ export function installFakeKeycloak(overrides: Partial<Env> = {}): FakeKeycloak 
       const first = Number(q.get('first') ?? 0);
       const max = Number(q.get('max') ?? 100);
       return json(200, [...state.users.values()].filter((u) => !unlisted.has(u.id)).slice(first, first + max).map((u) => ({ id: u.id })));
+    }
+    const cm = /\/users\/([^/?]+)\/credentials(?:\/([^/?]+))?$/.exec(url);
+    if (cm) {
+      const owner = cm[1]!;
+      if (!state.users.has(owner)) {
+        record(cm[2] ? 'credential_delete' : 'credentials', owner);
+        return json(404, {});
+      }
+      const own = credentials.get(owner) ?? [];
+      if (method === 'GET' && !cm[2]) {
+        record('credentials', owner);
+        return injected('credentials') ?? json(200, own.map((c) => ({ ...c, createdDate: 1, userLabel: 'secret-label' })));
+      }
+      if (method === 'DELETE' && cm[2]) {
+        record('credential_delete', owner);
+        const bad = injected('credential_delete');
+        if (bad) return bad;
+        const i = own.findIndex((c) => c.id === cm[2]);
+        if (i < 0) return json(404, {});
+        own.splice(i, 1);
+        return new Response(null, { status: 204 });
+      }
+      return json(404, {});
     }
     const m = /\/users\/([^/?]+)(\/logout)?$/.exec(url);
     if (!m) return json(404, {});
@@ -119,6 +148,12 @@ export function installFakeKeycloak(overrides: Partial<Env> = {}): FakeKeycloak 
     ...state,
     env,
     unlisted,
+    credentials,
+    addCredential: (userId, type) => {
+      const id = `11111111-1111-4111-8111-${String(++credSeq).padStart(12, '0')}`;
+      credentials.set(userId, [...(credentials.get(userId) ?? []), { id, type }]);
+      return id;
+    },
     fail: (stage, mode, times = Number.POSITIVE_INFINITY) => void failures.set(stage, { mode, times }),
     heal: (stage) => (stage ? void failures.delete(stage) : failures.clear()),
     add: (id) => void state.users.set(id, { id, enabled: true }),
