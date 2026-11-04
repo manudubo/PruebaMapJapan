@@ -64,7 +64,7 @@ test('KC-POL-01: the SPA access token carries what the app reads and no roles, a
     try {
       const access = claimsOf(tokens.access_token);
       expectSpaClaims(access, username);
-      expect(access['scope'], 'the scope claim is still openid profile email').toBe('openid profile email');
+      expect(String(access['scope']).split(' ').sort(), 'the scope claim is still openid, email, profile').toEqual(['email', 'openid', 'profile']);
 
       // The ID token still has the profile claims keycloak-js reads (the roles claims are not asked for by anything).
       const id = claimsOf(tokens.id_token);
