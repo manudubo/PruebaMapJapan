@@ -11,7 +11,8 @@
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
     "check:tiles": "vitest run --config vitest.live.config.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ai:live": "vite-node scripts/ai-live-check.ts"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.22",
