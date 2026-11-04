@@ -1355,7 +1355,7 @@ Four switches (the policy needs the scope), to enable one at a time (`terraform/
 |---|---|---|
 | `frontend_dedicated_scope` | `false` | creates the client scope `japan-trip-frontend` with its own audience mapper and attaches it to the SPA client as a default scope |
 | `frontend_default_scopes` | `acr basic email profile roles web-origins` | the default scopes the SPA client must keep; the provider resource is **authoritative**: scopes not in this list (plus the dedicated one) are detached |
-| `frontend_full_scope_allowed` | `true` | `false` removes the deprecated full scope: the token stops carrying realm and client roles (the API reads none: it checks `aud`, `azp` and the profile claims). Needs `frontend_dedicated_scope` |
+| `frontend_full_scope_allowed` | `true` | `false` removes the deprecated full scope: the token stops carrying realm roles and every client role **except** `manage-account` and `view-profile` of the `account` client, which are mapped back to the SPA client because Keycloak's Account REST API needs them (below). The backend reads no role from the token (it checks `aud`, `azp` and the profile claims). Needs `frontend_dedicated_scope` |
 | `client_policies_enabled` | `false` | **broken on 26.8.1, keep false (see below)**: a client policy profile (`pkce-enforcer` with auto-configure, `secure-session-enforcer`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
 
 The policy keys on the scope, not on "public clients", so it does not also catch the built-in `account-console`
@@ -1373,9 +1373,18 @@ scope that the variable does not, add it to the variable.
   `keycloak_openid_audience_protocol_mapper.frontend_scope_audience[0]` and
   `keycloak_openid_client_default_scopes.japan_trip_frontend[0]`; nothing else.
 - Then `frontend_full_scope_allowed = false`: one in-place update, `full_scope_allowed` true to false on
-  `keycloak_openid_client.japan_trip_frontend`; nothing else. Check after: sign in, then call the API (the trips list
+  `keycloak_openid_client.japan_trip_frontend`, and two creations, `keycloak_generic_role_mapper.frontend_scope_account_role["manage-account"]` and
+  `["view-profile"]` (the account roles, see below); nothing else. Check after: sign in, then call the API (the trips list
   loads) and decode the access token in the console's Evaluate tab: `aud` contains `japan-trip-frontend`, `azp` is
-  `japan-trip-frontend`, `email`, `name` and `preferred_username` are present, `realm_access` is gone.
+  `japan-trip-frontend`, `email`, `name` and `preferred_username` are present, `realm_access` is gone and `resource_access` has only `account` with
+  `manage-account`, `manage-account-links` and `view-profile`. **Then open the profile page and check that the passkey list loads.**
+- **Why the token keeps those account roles.** The backend uses no role, but Keycloak's own Account REST API does: the profile page and the passkey
+  campaign list the passkeys with `GET /realms/japan-trip/account/credentials` and the SPA's access token
+  (`frontend/src/pages/profile.ts`, `modules/passkeyCampaign.ts`), and that API answers 403 without the account client's `manage-account` or
+  `view-profile` role. With full scope on the token had them; with it off the first CI run showed "Could not load passkey list." on the profile page.
+  `client-policies.tf` therefore maps exactly those two roles to the client when `frontend_full_scope_allowed = false` (no realm role, nothing from
+  `realm-management`). `manage-account` is a composite, so its child `manage-account-links` is in the token as well. Adding or removing a passkey goes
+  through the `kc_action` flow, which does not use the Account API.
 - Then `client_policies_enabled`: two creations, `keycloak_realm_client_policy_profile.frontend_hardening[0]` and
   `keycloak_realm_client_policy_profile_policy.frontend_hardening[0]`. Test a sign-in and a sign-up in a private window
   right after.
@@ -1385,11 +1394,13 @@ scope that the variable does not, add it to the variable.
   A realm reset is not needed for any of these changes and none of them touches users or credentials.
 - **What CI verifies now** (`scripts/ci/keycloak-flow.sh`, `tests/e2e/idp-spa-token.spec.ts`; a throwaway realm on the CI's Keycloak image, not yours). The CI
   realm is first applied with the defaults (what your realm has today), then `frontend_dedicated_scope` and `frontend_full_scope_allowed = false` are
-  switched on together and the job reads the plan: it fails unless it is exactly three creations (`keycloak_openid_client_scope.frontend[0]`,
-  `keycloak_openid_audience_protocol_mapper.frontend_scope_audience[0]`, `keycloak_openid_client_default_scopes.japan_trip_frontend[0]`) and one
+  switched on together and the job reads the plan: it fails unless it is exactly five creations (`keycloak_openid_client_scope.frontend[0]`,
+  `keycloak_openid_audience_protocol_mapper.frontend_scope_audience[0]`, `keycloak_openid_client_default_scopes.japan_trip_frontend[0]` and the two account-role
+  mappings `keycloak_generic_role_mapper.frontend_scope_account_role["manage-account"]` and `["view-profile"]`) and one
   in-place update (`keycloak_openid_client.japan_trip_frontend`, `full_scope_allowed`), with no destroy or replacement. Then, on a real user and the real
   backend: the access token has `aud` (containing `japan-trip-frontend`), `azp`, `sub`, `email`, `email_verified`, `name`, `preferred_username`,
-  `auth_time` and `locale`, and has no `realm_access` and no `resource_access`; the same token, and the one a refresh gives, are accepted by
+  `auth_time` and `locale`, has no `realm_access` and a `resource_access` with only the `account` client and exactly `manage-account`, `manage-account-links` and `view-profile`;
+  with it, Keycloak's Account API answers 200 on the credentials list (the profile page's call); the same token, and the one a refresh gives, are accepted by
   `GET /api/users/me` and `GET /api/trips`; and the admin API lists the client's default scopes as exactly `acr`, `basic`, `email`,
   `japan-trip-frontend`, `profile`, `roles`, `web-origins`, with `offline_access` neither default nor optional. The specs run in the job "Run contract
   specs against the real stack".
@@ -1402,7 +1413,8 @@ scope that the variable does not, add it to the variable.
 - **What stays for the owner:** (1) the CI compares against a fresh realm, not yours: open the console, `japan-trip` realm, Clients,
   `japan-trip-frontend`, Client scopes, and compare the **Default** list with `frontend_default_scopes` (a create plan cannot show a scope
   that will be detached); (2) read the `keycloak-apply.sh --dry-run` plan (the expected one is above) before every step; (3) apply the
-  variables one at a time, as above; (4) a sign-in and a sign-up in a private window after each, and check the real console's Evaluate tab once.
+  variables one at a time, as above; (4) a sign-in and a sign-up in a private window after each, and check the real console's Evaluate tab once; (5) after `frontend_full_scope_allowed = false`,
+  open the profile page and check that the passkey list loads (CI does the same call, but your realm is the one that matters).
   Still unverified by CI: the Keycloak version of your server, a browser sign-in through the real login pages with the policy on (the specs
   sign in through them, for the SPA client, with the policy on, but not with keycloak-js itself), and anything specific to your existing users.
 - **Roll back:** set the variables back and apply. Removing `frontend_dedicated_scope` **destroys** the scope, its mapper and the default-scope
