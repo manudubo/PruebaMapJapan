@@ -59,7 +59,7 @@ export async function closeTestPool(): Promise<void> {
 /** Empty every app table and restart ids — call in beforeEach. */
 export async function resetDb(): Promise<void> {
   await testPool().query(
-    `TRUNCATE users, trips, destinations, hotels, days, activities, email_otp_codes, app_events, client_errors
+    `TRUNCATE users, trips, destinations, hotels, days, activities, email_otp_codes, pending_recovery, app_events, client_errors
      RESTART IDENTITY CASCADE`,
   );
 }

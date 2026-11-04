@@ -1,5 +1,6 @@
 <#import "template.ftl" as layout>
 <#import "passkeys.ftl" as passkeys>
+<#import "app-url.ftl" as jpApp>
 <#-- Username-first step of the browser flow (flows.tf): e-mail here, then passkey or password. -->
 <@layout.registrationLayout displayMessage=!messagesPerField.existsError('username') displayInfo=(realm.password && realm.registrationAllowed && !registrationDisabled??); section>
     <#if section = "header">
@@ -45,6 +46,12 @@
                 </#if>
             </div>
         </div>
+        <#assign recoveryApp = jpApp.appUrl()>
+        <#if recoveryApp?has_content>
+            <p class="jp-passkey-recovery">
+                <a id="account-recovery-link" href="${recoveryApp?ensure_ends_with('/')}recover.html">${msg("jpAccountRecovery")}</a>
+            </p>
+        </#if>
         <@passkeys.conditionalUIData />
     <#elseif section = "info">
         <#if realm.password && realm.registrationAllowed && !registrationDisabled??>

@@ -1,3 +1,4 @@
+import '@/modules/formNormalizationInit';
 /**
  * Japan Itinerary 2026 - Main Entry Point
  * 

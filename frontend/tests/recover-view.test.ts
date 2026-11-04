@@ -71,7 +71,7 @@ describe('recover view', () => {
     it('is a labelled form with one h1, email semantics and a prefill', () => {
       mount('ana@example.com');
       expect(document.querySelectorAll('h1')).toHaveLength(1);
-      expect(text('h1')).toBe("Can't use your passkey?");
+      expect(text('h1')).toBe('Recover your access');
       const input = q<HTMLInputElement>('#recover-email');
       expect(input.type).toBe('email');
       expect(input.autocomplete).toBe('email');

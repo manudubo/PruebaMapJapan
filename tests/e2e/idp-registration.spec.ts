@@ -3,10 +3,11 @@ import { probe } from './fixtures/probe';
 import type { APIRequestContext, BrowserContext, CDPSession, Page } from '@playwright/test';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import postgres from 'postgres';
 
 /**
  * REG-01..07 — self-registration on the japan-trip realm (terraform/keycloak/flows.tf,
- * registration-passkey) against a REAL Keycloak 26.6.1 + Mailpit, driven directly (the
+ * registration-passkey) against the CI-pinned REAL Keycloak + Mailpit, driven directly (the
  * app redirect URI is only observed, as in idp-flow.spec.ts).
  *
  * Keycloak part (runs in keycloak-flow.yml, CI_KEYCLOAK=1 makes every precondition
@@ -446,6 +447,65 @@ test.describe('Self-registration (REG-01..07)', () => {
       }
     });
 
+    test('interrupted registration without a first API login → browser email recovery → password login', async ({ browser, request, kcAdmin }) => {
+      const email = uniqueEmail('reg-interrupted').replace('@example.test', '@hotmail.com');
+      const password = `Recovered-${crypto.randomBytes(8).toString('hex')}`;
+      const registration = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+      await withoutWebAuthn(registration);
+      const page = await registration.newPage();
+      const codes = trackCodes(page);
+      let recovery: BrowserContext | undefined;
+      const db = postgres(process.env.POSTGRES_URL!);
+      try {
+        await page.goto(registrationUrl(pkce().challenge));
+        await fillRegistration(page, ` ${email} `, { first: ' Pending ', last: ' Registration ' });
+        await expect(page.locator('#registerWebAuthn')).toBeVisible();
+        await page.locator('#registerWebAuthn').click();
+        expect(codes).toHaveLength(0);
+        expect(await kcAdmin.credentialTypes(email)).toEqual([]);
+        // No synthetic provisioning: this is precisely the state that previously received no mail.
+        expect(await db`SELECT id FROM users WHERE lower(email) = ${email}`).toHaveLength(0);
+        await registration.close();
+
+        recovery = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+        const recover = await recovery.newPage();
+        await recover.goto(RECOVER_PAGE);
+        await recover.locator('#recover-email').fill(` ${email} `);
+        await recover.locator('#recover-send').click();
+        await expect(recover.locator('#recover-password')).toBeVisible();
+        const code = await latestCode(request, email, /recovery|recuperaci/i);
+        expect(await db`SELECT id FROM users WHERE lower(email) = ${email}`).toHaveLength(0);
+        await recover.locator('input[id^="recover-code-"]').first().fill(code);
+        await recover.locator('#recover-password').fill(password);
+        await recover.locator('#recover-confirm').fill(password);
+        await recover.locator('#recover-submit').click();
+        await expect(recover.locator('#recover-signin')).toBeVisible();
+        expect(await kcAdmin.credentialTypes(email)).toEqual(['password']);
+
+        // A new auth flow must accept the password directly, without asking for passkey enrolment.
+        const login = pkce();
+        const loginCodes = trackCodes(recover);
+        await recover.route(`${REDIRECT_URI}**`, (route) => route.abort());
+        await recover.goto(authUrl(login.challenge));
+        await recover.locator('input[name="username"]').fill(email);
+        await submitForm(recover, '#kc-login');
+        await expect(recover.locator('input[name="password"]')).toBeVisible();
+        await recover.locator('input[name="password"]').fill(password);
+        await submitForm(recover, '#kc-login');
+        await expect.poll(() => loginCodes.length).toBe(1);
+        const tokens = await exchangeCode(request, loginCodes[0]!, login.verifier);
+        const response = await request.get(`${API_URL}/api/trips`, {
+          headers: { Authorization: `Bearer ${tokens['access_token'] as string}` },
+        });
+        expect(response.ok(), await response.text()).toBe(true);
+      } finally {
+        await registration.close();
+        await recovery?.close();
+        await db.end();
+        await kcAdmin.deleteUser(email);
+      }
+    });
+
     test('passkey-only user on a device without WebAuthn: recovery code → new password → signs in with it', async ({ browser, request, kcAdmin, browserName }) => {
       test.fixme(browserName !== 'chromium', 'CDP virtual authenticator is Chromium-only');
       const email = uniqueEmail('reg-recover');
@@ -468,7 +528,8 @@ test.describe('Self-registration (REG-01..07)', () => {
         await expect.poll(() => phoneCodes.length).toBe(1);
         await cdp.detach();
         // What the app does on the redirect landing: the first authenticated call provisions the
-        // users row, which recovery needs (an account the backend has never seen gets no mail).
+        // users row. This scenario covers an established account; the interrupted-registration
+        // scenario above deliberately recovers without making this authenticated call first.
         const phoneTokens = await exchangeCode(request, phoneCodes[0]!, signup.verifier);
         const token = phoneTokens['access_token'] as string;
         const auth = { Authorization: `Bearer ${token}` };

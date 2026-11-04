@@ -131,6 +131,10 @@ async function serviceToken(cfg: RecoveryClientConfig): Promise<string> {
 export const PASSKEY_ENROLMENT_ACTION = 'webauthn-register-passwordless';
 
 export interface ResetOptions {
+  /** Bind a recovery challenge to the identity it was issued for. */
+  expectedUserId?: string;
+  /** Incomplete registration must not report success while enrolment still blocks login. */
+  requireCleanup?: boolean;
   /**
    * The account never proved its address (squatting case): also delete every
    * non-password credential (passkeys the squatter may have enrolled), so only
@@ -175,6 +179,10 @@ export async function resetKeycloakPassword(
   if (matches.length > 1) {
     log.error('recovery.keycloak_ambiguous_email', { matches: matches.length });
     throw new KeycloakAdminError('ambiguous');
+  }
+
+  if (opts.expectedUserId && matches[0]!.id !== opts.expectedUserId) {
+    throw new KeycloakAdminError('user_not_found');
   }
 
   const reset = await send('reset_password', `${admin}/users/${matches[0]!.id}/reset-password`, {
@@ -314,8 +322,12 @@ async function afterReset(
   const attempt = async (stage: string, run: () => Promise<{ status: number }>) => {
     try {
       const { status } = await run();
-      if (status >= 400) log.error('recovery.keycloak_cleanup_failed', { stage, status });
+      if (status >= 400) {
+        log.error('recovery.keycloak_cleanup_failed', { stage, status });
+        if (opts.requireCleanup) throw new KeycloakAdminError('unavailable');
+      }
     } catch {
+      if (opts.requireCleanup) throw new KeycloakAdminError('unavailable');
       /* already logged by send() */
     }
   };
@@ -334,13 +346,16 @@ async function afterReset(
   if (opts.purgeOtherCredentials && user.emailVerified !== true) {
     try {
       const list = await send('credentials', `${base}/credentials`, { method: 'GET', headers: auth });
+      if (opts.requireCleanup && list.status !== 200) throw new KeycloakAdminError('unavailable');
       const creds = list.status === 200 ? parseJson('credentials', list.text) : [];
+      if (opts.requireCleanup && !Array.isArray(creds)) throw new KeycloakAdminError('unavailable');
       for (const c of Array.isArray(creds) ? creds : []) {
         const id = (c as { id?: unknown }).id;
         if ((c as { type?: unknown }).type === 'password' || typeof id !== 'string' || !UUID_RE.test(id)) continue;
         await attempt('delete_credential', () => send('delete_credential', `${base}/credentials/${id}`, { method: 'DELETE', headers: auth }));
       }
     } catch {
+      if (opts.requireCleanup) throw new KeycloakAdminError('unavailable');
       /* logged */
     }
   }
@@ -367,6 +382,24 @@ async function prepare(env: AdminEnv): Promise<{ admin: string; auth: Record<str
   const admin = `${cfg.base}/admin/realms/${encodeURIComponent(cfg.realm)}`;
   const token = await serviceToken(cfg);
   return { admin, auth: { Authorization: `Bearer ${token}`, Accept: 'application/json' } };
+}
+
+/** Read-only resolution for recovery before the first successful app login. */
+export async function findRecoveryIdentity(env: AdminEnv, email: string): Promise<{ id: string; email: string } | null> {
+  const { admin, auth } = await prepare(env);
+  noteRecoveryClientUse(env, { operation: 'account_recovery', clientId: recoveryClientConfig(env)!.clientId });
+  const res = await send('find_user', `${admin}/users?${new URLSearchParams({ email, exact: 'true', max: '5' })}`, {
+    method: 'GET', headers: auth,
+  });
+  if (res.status !== 200) throw new KeycloakAdminError('unavailable');
+  const list = parseJson('find_user', res.text);
+  if (!Array.isArray(list)) throw new KeycloakAdminError('unavailable');
+  const wanted = email.trim().toLowerCase();
+  const matches = list.filter((u): u is { id: string; email: string; enabled: true } =>
+    u && typeof u.id === 'string' && UUID_RE.test(u.id) && typeof u.email === 'string'
+    && u.email.trim().toLowerCase() === wanted && u.enabled === true);
+  if (matches.length > 1) throw new KeycloakAdminError('ambiguous');
+  return matches[0] ?? null;
 }
 
 /**

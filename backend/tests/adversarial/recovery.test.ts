@@ -67,6 +67,7 @@ interface FakeKeycloak {
   calls: KcCall[];
   loggedOut: string[];
   passwordSets: { id: string; body: Record<string, unknown> }[];
+  beforeReset?: () => Promise<void>;
   /** Base URL the backend is expected to call. */
   base: string;
 }
@@ -116,6 +117,7 @@ function installKeycloak(base: string): FakeKeycloak {
     }
     const m = /\/users\/([^/]+)\/reset-password$/.exec(url);
     if (method === 'PUT' && m) {
+      await state.beforeReset?.();
       return apply(state.reset, init, () => {
         state.passwordSets.push({ id: m[1]!, body: JSON.parse(String(init.body)) as Record<string, unknown> });
         return new Response(null, { status: 204 });
@@ -237,7 +239,125 @@ afterEach(async () => {
 // request
 // ---------------------------------------------------------------------------
 
+describe('Keycloak-only recovery challenges', () => {
+  async function unfinished() {
+    const email = `pending-${++seq}-${process.pid}@example.test`;
+    const id = uuid();
+    kc.users.push({ id, email, enabled: true, emailVerified: false,
+      requiredActions: ['webauthn-register-passwordless'], credentials: [] });
+    return { email, id, code: await issue(email) };
+  }
+
+  it('wrong guesses do not change credentials and the attempt cap cannot be bypassed', async () => {
+    const a = await unfinished();
+    for (let i = 0; i < 5; i++) expect((await confirm(a.email, wrong(a.code))).status).toBe(400);
+    expect((await confirm(a.email, a.code)).status).toBe(400);
+    expect(kc.passwordSets).toHaveLength(0);
+  });
+
+  it('expired challenges cannot change credentials', async () => {
+    const a = await unfinished();
+    await sql(dbUrl, "update pending_recovery set expires_at=now()-interval '1 second' where email=$1", [a.email]);
+    expect((await confirm(a.email, a.code)).status).toBe(400);
+    expect(kc.passwordSets).toHaveLength(0);
+  });
+
+  it('parallel confirms consume a code once', async () => {
+    const a = await unfinished();
+    const results = await Promise.all(Array.from({ length: 6 }, () => confirm(a.email, a.code)));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(kc.passwordSets).toHaveLength(1);
+  });
+
+  it.each(['deleted', 'disabled', 'replaced', 'changed_email'] as const)('%s identity cannot inherit a challenge', async (kind) => {
+    const a = await unfinished();
+    const u = kc.users.find((u) => u.id === a.id)!;
+    if (kind === 'deleted') kc.users = kc.users.filter((u) => u.id !== a.id);
+    if (kind === 'disabled') u.enabled = false;
+    if (kind === 'replaced') u.id = uuid();
+    if (kind === 'changed_email') u.email = `changed-${a.email}`;
+    expect((await confirm(a.email, a.code)).status).toBe(400);
+    expect(kc.passwordSets).toHaveLength(0);
+    expect(await sql(dbUrl, 'select id from users where email=$1', [a.email])).toHaveLength(0);
+  });
+
+  it('failed cleanup cannot report success or verify the account; a fresh code can finish', async () => {
+    const a = await unfinished();
+    kc.logout = '503';
+    expect((await confirm(a.email, a.code)).status).toBe(503);
+    expect(await sql(dbUrl, 'select id from users where email=$1', [a.email])).toHaveLength(0);
+    expect((await confirm(a.email, a.code)).status).toBe(400);
+    kc.logout = 'ok';
+    expect((await confirm(a.email, await issue(a.email))).status).toBe(200);
+  });
+
+  it('parallel requests issue only one pending challenge', async () => {
+    const email = `parallel-${++seq}@hotmail.com`;
+    kc.users.push({ id: uuid(), email, enabled: true });
+    await Promise.all(Array.from({ length: 5 }, () => request(email)));
+    await __settleRecoveryBackgroundForTests();
+    const rows = await sql<{ issued_count: number }>(dbUrl,
+      'select issued_count from pending_recovery where email=$1', [email]);
+    expect(rows[0]?.issued_count).toBe(1);
+  });
+
+  it('trims email boundaries without trimming passwords', async () => {
+    const a = await unfinished();
+    expect((await confirm(`  ${a.email.toUpperCase()}  `, a.code, ` ${NEW_PASSWORD} `)).status).toBe(200);
+    expect(kc.passwordSets.at(-1)?.body.value).toBe(` ${NEW_PASSWORD} `);
+  });
+
+  it('password history rejection is a password error, not an outage', async () => {
+    const a = await unfinished();
+    kc.reset = '400';
+    const res = await confirm(a.email, a.code);
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ error: 'weak_password', reason: 'rejected' });
+  });
+
+  it('a first API login racing password reset does not cause a duplicate user or a 500', async () => {
+    const a = await unfinished();
+    kc.beforeReset = async () => {
+      await sql(dbUrl, "insert into users (keycloak_id,email,name) values ($1,$2,'First login')", [a.id, a.email]);
+    };
+    expect((await confirm(a.email, a.code)).status).toBe(200);
+    const rows = await sql<{ name: string; email_verified_at: Date | null }>(dbUrl,
+      'select name,email_verified_at from users where keycloak_id=$1', [a.id]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.name).toBe('First login');
+    expect(rows[0]?.email_verified_at).not.toBeNull();
+  });
+
+  it('a different subject claiming the local email is never merged or verified', async () => {
+    const a = await unfinished();
+    kc.beforeReset = async () => {
+      await sql(dbUrl, "insert into users (keycloak_id,email,name) values ($1,$2,'Other identity')", [uuid(), a.email]);
+    };
+    expect((await confirm(a.email, a.code)).status).toBe(400);
+    const rows = await sql<{ email_verified_at: Date | null }>(dbUrl,
+      'select email_verified_at from users where email=$1', [a.email]);
+    expect(rows[0]?.email_verified_at).toBeNull();
+  });
+});
+
 describe('POST /api/auth/recovery/request', () => {
+  it('interrupted registration: recovers a Keycloak-only account without a previous API login', async () => {
+    const email = `unfinished-${++seq}@hotmail.com`;
+    const id = uuid();
+    kc.users.push({ id, email, enabled: true, emailVerified: false,
+      requiredActions: ['webauthn-register-passwordless'], credentials: [] });
+    const code = await issue(email);
+    expect(await sql(dbUrl, 'select id from users where email=$1', [email])).toHaveLength(0);
+    const res = await confirm(email, code);
+    expect(res.status).toBe(200);
+    expect(kc.passwordSets.at(-1)?.id).toBe(id);
+    const rows = await sql<{ keycloak_id: string; email_verified_at: Date | null }>(dbUrl,
+      'select keycloak_id, email_verified_at from users where email=$1', [email]);
+    expect(rows[0]?.keycloak_id).toBe(id);
+    expect(rows[0]?.email_verified_at).not.toBeNull();
+    expect((await confirm(email, code)).status).toBe(400);
+  });
+
   it('existing account: 202, generic body, a purpose=recovery code is mailed to the stored address', async () => {
     const a = await account();
     const res = await request(a.email);

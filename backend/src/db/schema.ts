@@ -370,6 +370,17 @@ export const transitsRelations = relations(transits, ({ one }) => ({
 // ---------------------------------------------------------------------------
 // email_otp_codes
 // ---------------------------------------------------------------------------
+export const pendingRecovery = pgTable('pending_recovery', {
+  email: text('email').primaryKey(),
+  keycloak_id: text('keycloak_id').notNull(),
+  code_hash: text('code_hash').notNull(),
+  expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+  used_at: timestamp('used_at', { withTimezone: true }),
+  attempts: integer('attempts').notNull().default(0),
+  window_started_at: timestamp('window_started_at', { withTimezone: true }).notNull().defaultNow(),
+  issued_count: integer('issued_count').notNull().default(1),
+});
+
 export const emailOtpCodes = pgTable(
   'email_otp_codes',
   {

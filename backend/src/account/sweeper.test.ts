@@ -49,6 +49,20 @@ async function ageRequest(id: number, ms: number) {
 }
 
 describe('resumeDeletions', () => {
+  it('expires abandoned recovery personal data on the timer, bounded per pass and respecting dry run', async () => {
+    await testPool().query(`INSERT INTO pending_recovery (email, keycloak_id, code_hash, expires_at)
+      SELECT 'old-' || n || '@example.test', 'subject-' || n, 'hash', now() - interval '2 days'
+      FROM generate_series(1, 101) AS n`);
+    await testPool().query(`INSERT INTO pending_recovery (email, keycloak_id, code_hash, expires_at)
+      VALUES ('current@example.test', 'subject-current', 'hash', now() + interval '10 minutes')`);
+    await resumeDeletions(kc.env, db(), { apply: false });
+    expect((await testPool().query('SELECT count(*)::int AS n FROM pending_recovery')).rows[0].n).toBe(102);
+    await resumeDeletions(kc.env, db());
+    expect((await testPool().query('SELECT count(*)::int AS n FROM pending_recovery')).rows[0].n).toBe(2);
+    await resumeDeletions(kc.env, db());
+    expect((await testPool().query('SELECT email FROM pending_recovery')).rows).toEqual([{ email: 'current@example.test' }]);
+  });
+
   it('finishes a deletion that was accepted and left half way, once it is older than the grace the request itself gets', async () => {
     const a = await person();
     kc.fail('disable', '503');

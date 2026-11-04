@@ -1,3 +1,4 @@
+import '@/modules/formNormalizationInit';
 import { t } from '@/i18n';
 import '@/i18n/areas/trips';
 import '@/i18n/areas/mapText';

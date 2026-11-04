@@ -36,7 +36,15 @@ test.describe('recovery link only where it makes sense', () => {
   test('the recovery text exists in both languages', () => {
     for (const lang of ['en', 'es']) {
       expect(read(`messages/messages_${lang}.properties`)).toMatch(/^jpPasskeyRecovery=/m);
+      expect(read(`messages/messages_${lang}.properties`)).toMatch(/^jpAccountRecovery=/m);
     }
+  });
+
+  test('the username step offers recovery for interrupted registration before a credential is requested', () => {
+    const username = read('login-username.ftl');
+    expect(username).toContain('id="account-recovery-link"');
+    expect(username).toContain('${msg("jpAccountRecovery")}');
+    expect(username).toContain("${recoveryApp?ensure_ends_with('/')}recover.html");
   });
 });
 

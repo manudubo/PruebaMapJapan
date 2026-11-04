@@ -21,7 +21,14 @@ describe('exportMyData', () => {
   it('GETs /users/me/export with the bearer token and returns the file, not a JSON envelope', async () => {
     vi.mocked(fetch).mockResolvedValue(new Response('{"format":"travelmap-export","version":1}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
     const blob = await exportMyData();
-    expect(await blob.text()).toContain('travelmap-export');
+    // jsdom's Blob lacks .text(); read the actual returned bytes through its FileReader.
+    const content = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(blob);
+    });
+    expect(content).toContain('travelmap-export');
     const [url, init] = vi.mocked(fetch).mock.calls[0]!;
     expect(String(url)).toMatch(/\/users\/me\/export$/);
     expect((init as RequestInit).method).toBe('GET');

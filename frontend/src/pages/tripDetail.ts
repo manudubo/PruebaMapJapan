@@ -1,3 +1,4 @@
+import '@/modules/formNormalizationInit';
 /**
  * Trip page (trip.html): a saved trip, shown the way the demo is.
  *

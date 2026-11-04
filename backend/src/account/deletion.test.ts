@@ -88,6 +88,10 @@ async function seedPerson(overrides: Parameters<typeof insertUser>[0] = {}) {
     `INSERT INTO email_otp_codes (user_id, code_hash, expires_at, purpose) VALUES ($1, 'h', now() + interval '10 minutes', 'login'), ($1, 'h2', now() - interval '1 day', 'recovery')`,
     [tree.user.id],
   );
+  await testPool().query(
+    `INSERT INTO pending_recovery (email, keycloak_id, code_hash, expires_at) VALUES ($1, $2, 'pending-hash', now() + interval '10 minutes')`,
+    [tree.user.email, sub],
+  );
   const actor = await actorHash(kc.env.EVENTS_HMAC_SECRET, sub);
   await testPool().query(`INSERT INTO app_events (event_type, actor) VALUES ('trip_created', $1), ('trip_shared', $1)`, [actor]);
   return { ...tree, sub, actor: actor! };
@@ -114,6 +118,8 @@ describe('deleteAccount: the whole path', () => {
     expect(await finished(a.user.id)).toBe(true);
     expect(await count('trips', `user_id = ${a.user.id}`)).toBe(0);
     expect(await count('email_otp_codes', `user_id = ${a.user.id}`)).toBe(0);
+    expect((await testPool().query('SELECT email FROM pending_recovery WHERE keycloak_id=$1', [a.sub])).rows).toHaveLength(0);
+    expect((await testPool().query('SELECT email FROM pending_recovery WHERE keycloak_id=$1', [b.sub])).rows).toEqual([{ email: b.user.email }]);
     expect(await count('app_events', `actor = '${a.actor}'`)).toBe(0);
     // The cascade went all the way down: no orphan rows in any child table.
     expect(await count('destinations', `trip_id NOT IN (SELECT id FROM trips)`)).toBe(0);
@@ -225,6 +231,7 @@ describe('step 3: the erase statement', () => {
     await expect(eraseAccountData(kc.env, db(), a.user)).rejects.toThrow(/not in a deletion/);
     expect(await count('trips', `user_id = ${a.user.id}`)).toBe(2);
     expect(await count('email_otp_codes', `user_id = ${a.user.id}`)).toBe(2);
+    expect((await testPool().query('SELECT email FROM pending_recovery WHERE keycloak_id=$1', [a.sub])).rows).toHaveLength(1);
     expect(await count('app_events', `actor = '${a.actor}'`)).toBe(2);
     expect((await testPool().query('SELECT email FROM users WHERE id = $1', [a.user.id])).rows[0].email).toBe(a.user.email);
   });

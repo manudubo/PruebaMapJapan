@@ -2,13 +2,15 @@ import { Hono, type Context } from 'hono';
 import { zValidator } from '../validation/validator';
 import { dbMiddleware } from '../middleware/db';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
-import { getUserByEmail, markEmailVerified, revokeTokensIssuedBefore } from '../db';
+import { getUserByEmail, getUserByKeycloakId, markEmailVerified, revokeTokensIssuedBefore } from '../db';
+import { users } from '../db/schema';
+import { consumePendingRecovery, issuePendingRecovery } from '../auth/pending-recovery';
 import { consumeOtpAttempt, getLatestUnexpiredOtp, releaseOtp } from '../db/queries/otp';
 import { checkOtp, issueAndSendOtp, timingSafeCompare } from '../auth/otp-core';
 import { pickEmailLang } from '../email/layout';
 import { notifyPasswordChanged } from '../auth/security-notice';
 import { passwordProblem } from '../auth/password-policy';
-import { KeycloakAdminError, recoveryClientConfig, resetKeycloakPassword } from '../auth/keycloak-admin';
+import { KeycloakAdminError, recoveryClientConfig, resetKeycloakPassword, findRecoveryIdentity } from '../auth/keycloak-admin';
 import { RecoveryConfirmSchema, RecoveryRequestSchema } from '../validation/schemas';
 import { log } from '../observability/logger';
 import { recordEvent } from '../observability/app-events';
@@ -116,6 +118,12 @@ recovery.post(
           lang,
         });
       });
+    } else {
+      const lang = pickEmailLang(c.req.header('accept-language'));
+      runInBackground(c, async () => {
+        const identity = await findRecoveryIdentity(c.env, email);
+        if (identity) await issuePendingRecovery(db, c.env, identity, lang);
+      });
     }
 
     c.header('Cache-Control', 'no-store');
@@ -157,6 +165,37 @@ recovery.post(
 
     const db = c.get('db');
     const user = await getUserByEmail(db, email);
+
+    // A challenge issued before the app's first login is bound to Keycloak's subject.
+    // Consume it even if a concurrent first login has since created the local row.
+    const pendingSubject = await consumePendingRecovery(db, c.env, email, code);
+    if (pendingSubject) {
+      if (user && (user.keycloak_id !== pendingSubject || user.deletion_state)) return invalidCode(c);
+      try {
+        await resetKeycloakPassword(c.env, email, password, {
+          expectedUserId: pendingSubject, purgeOtherCredentials: !user?.email_verified_at, requireCleanup: true,
+        });
+        // A first API request can provision this subject while Keycloak is being updated.
+        // Never merge another identity when either unique key conflicts.
+        await db.insert(users).values({ keycloak_id: pendingSubject, email, name: '' }).onConflictDoNothing();
+        const local = await getUserByKeycloakId(db, pendingSubject);
+        if (!local || local.deletion_state || local.email.trim().toLowerCase() !== email) return invalidCode(c);
+        await revokeTokensIssuedBefore(db, local.id);
+        await markEmailVerified(db, local.id);
+        notifyPasswordChanged(c, { kind: 'recovery', userId: local.id, email: local.email });
+        c.header('Cache-Control', 'no-store');
+        return c.json({ success: true as const }, 200);
+      } catch (err) {
+        // Never release a consumed challenge across a partial credential mutation.
+        // A fresh request is safe and can retry the idempotent completion steps.
+        if (!(err instanceof KeycloakAdminError)) throw err;
+        if (err.kind === 'user_not_found' || err.kind === 'ambiguous') return invalidCode(c);
+        if (err.kind === 'rejected') {
+          return c.json({ success: false as const, error: 'weak_password', code: 'weak_password', reason: 'rejected' }, 422);
+        }
+        return tryAgainLater(c);
+      }
+    }
 
     // 2. Unknown account: spend what a wrong guess on a real one spends
     //    (pending-code read, attempt update, HMAC compare), answer the same.

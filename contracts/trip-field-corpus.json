@@ -457,7 +457,7 @@
    "name": "T",
    "start_date": " 2026-01-01",
    "client": "reject",
-   "server": "reject",
+   "server": "ok",
    "description": "",
    "end_date": "",
    "cover": ""
