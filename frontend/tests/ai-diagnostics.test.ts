@@ -216,9 +216,10 @@ describe('single automatic fallback', () => {
     const infos: FallbackInfo[] = [];
     const diagnostics: CallDiagnostics = { stage: 'stop 1 chunk 1 of 1', attempts: [] };
     const f = vi.fn(async (url: string, init?: RequestInit) => (url.includes('3.1-flash-lite:') ? sseRes([gem('{"ok":2}', 'STOP')]) : silent(init)));
-    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.7-flash', fallbackModels: ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'], firstByteTimeoutMs: 45_000, diagnostics, retryDelaysMs: [], onFallback: (i) => infos.push(i), fetchImpl: f as unknown as typeof fetch });
+    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.7-flash', fallbackModels: ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'], firstByteTimeoutMs: 45_000, diagnostics, retryDelaysMs: [], onFallback: (i) => infos.push(i), fetchImpl: f as unknown as typeof fetch }).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(140_000);
-    await expect(p).rejects.toMatchObject({ kind: 'timeout' }); // 3rd model in the list is beyond the 2 hops
+    // (the handler is attached at once: a promise that rejects while the clock advances and is only awaited later is reported as unhandled by Node)
+    expect(await p).toMatchObject({ kind: 'timeout' }); // 3rd model in the list is beyond the 2 hops
     expect(f).toHaveBeenCalledTimes(3);
     expect(infos.map((i) => [i.from, i.to])).toEqual([['gemini-3.7-flash', 'gemini-3.6-flash'], ['gemini-3.6-flash', 'gemini-3.5-flash-lite']]);
     expect(diagnostics.attempts.map((a) => a.model)).toEqual(['gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']);
@@ -282,6 +283,40 @@ describe('single automatic fallback', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(((await p) as AiProviderError).kind).toBe('aborted');
     expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('no unhandled rejection on the timeout path', () => {
+  it('first-byte timeouts down a fallback chain, a mid-stream idle stall and a cancel leave no promise without a handler', async () => {
+    const seen: unknown[] = [];
+    const on = (e: unknown): void => { seen.push(e); };
+    process.on('unhandledRejection', on);
+    try {
+      vi.useFakeTimers();
+      const silentAll = vi.fn(async (_u: string, init?: RequestInit) => silent(init));
+      const chain = callProvider({ ...base, provider: gemini, model: 'gemini-3.7-flash', fallbackModels: ['gemini-3.6-flash', 'gemini-3.5-flash-lite'], firstByteTimeoutMs: 45_000, retryDelaysMs: [], fetchImpl: silentAll as unknown as typeof fetch }).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(140_000);
+      expect(await chain).toMatchObject({ kind: 'timeout', phase: 'first' });
+
+      const l = live();
+      const idle = callProvider({ ...base, provider: gemini, model: 'gemini-3.6-flash', idleTimeoutMs: 10_000, retryDelaysMs: [], fetchImpl: (async () => l.res) as unknown as typeof fetch }).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(1_000);
+      l.push(gem('{"a"'));
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(await idle).toMatchObject({ kind: 'timeout', phase: 'idle' });
+
+      const ctl = new AbortController();
+      const cancelled = callProvider({ ...base, provider: gemini, model: 'gemini-3.6-flash', signal: ctl.signal, retryDelaysMs: [], fetchImpl: silentAll as unknown as typeof fetch }).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(1_000);
+      ctl.abort();
+      expect(await cancelled).toMatchObject({ kind: 'aborted' });
+
+      vi.useRealTimers();
+      await new Promise((r) => setTimeout(r, 20)); // a macrotask: Node reports unhandled rejections after the microtask queue drains
+      expect(seen).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', on);
+    }
   });
 });
 
