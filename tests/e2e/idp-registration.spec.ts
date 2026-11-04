@@ -90,6 +90,31 @@ function trackCodes(page: Page): string[] {
   return codes;
 }
 
+/**
+ * Like trackCodes, but the app is never served: the final POST of the sign-up is answered by Keycloak with a 302 to
+ * REDIRECT_URI, and that answer is read here (`maxRedirects: 0`) and replaced by a blank page, so the code is
+ * captured and the browser never loads the dashboard. Aborting the redirect target with `page.route(REDIRECT_URI)`
+ * does NOT work: Chromium follows the 302 without routing its target, so the app loaded, found the unverified
+ * account and asked for the e-mail code itself, racing the spec's own request (429 otp_pending, seen in idp-flow
+ * runs 41055002412, 41055966007 and 41832413484: the diagnostic printed a dashboard.html?code=... frame calling
+ * /api/users/me and POST /api/auth/email-verify/request). Must be awaited before the page navigates.
+ */
+async function holdRedirect(page: Page): Promise<string[]> {
+  const codes: string[] = [];
+  await page.route('**/login-actions/**', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const res = await route.fetch({ maxRedirects: 0 });
+    const location = res.headers()['location'];
+    if (location?.startsWith(REDIRECT_URI)) {
+      const code = new URL(location).searchParams.get('code');
+      if (code) codes.push(code);
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>redirect held</title>' });
+    }
+    return route.fulfill({ response: res });
+  });
+  return codes;
+}
+
 async function submitForm(page: Page, submit: string): Promise<void> {
   await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/login-actions/')),
@@ -412,7 +437,7 @@ test.describe('Self-registration (REG-01..07)', () => {
       const { cdp, authenticatorId } = await addVirtualAuthenticator(page);
       const { verifier, challenge } = pkce();
       try {
-        const codes = trackCodes(page);
+        const codes = await holdRedirect(page);
         // Diagnostic (idp-flow failed twice on a 429 otp_pending here): who else calls the API for this
         // account? Every request any page of this context sends to the API, and every page it opens.
         const seen: string[] = [];
@@ -420,10 +445,8 @@ test.describe('Self-registration (REG-01..07)', () => {
           if (API_URL && r.url().startsWith(API_URL)) seen.push(`${new Date().toISOString()} ${r.method()} ${r.url()} from ${r.frame()?.url() ?? '?'}`);
         });
         page.context().on('page', (p) => seen.push(`${new Date().toISOString()} new page ${p.url()}`));
-        // Only the code in the redirect matters here. Letting the app load would make its own
-        // dashboard request an e-mail code for the unverified user and race the explicit
-        // request below (429 cooldown), so the redirect target is never served.
-        await page.route(`${REDIRECT_URI}**`, (route) => route.abort());
+        // Only the code in the redirect matters here: holdRedirect never serves the app, whose dashboard would
+        // request an e-mail code for the unverified user and race the explicit request below (429 cooldown).
         await page.goto(registrationUrl(challenge));
         await fillRegistration(page, email);
         await page.locator('#registerWebAuthn').click();
@@ -525,10 +548,9 @@ test.describe('Self-registration (REG-01..07)', () => {
         // Sign up with a passkey on a capable device.
         const p = await phone.newPage();
         const { cdp } = await addVirtualAuthenticator(p);
-        const phoneCodes = trackCodes(p);
         // Only the code in the redirect matters; serving the app would let its dashboard request
         // an e-mail code and race the explicit request below (429 cooldown).
-        await p.route(`${REDIRECT_URI}**`, (route) => route.abort());
+        const phoneCodes = await holdRedirect(p);
         const signup = pkce();
         await p.goto(registrationUrl(signup.challenge));
         await fillRegistration(p, email);
@@ -598,10 +620,9 @@ test.describe('Self-registration (REG-01..07)', () => {
       try {
         const p = await squatter.newPage();
         const { cdp } = await addVirtualAuthenticator(p);
-        const codes = trackCodes(p);
         // Only the code in the redirect matters; serving the app would let its dashboard request
         // an e-mail code and race the explicit request below (429 cooldown).
-        await p.route(`${REDIRECT_URI}**`, (route) => route.abort());
+        const codes = await holdRedirect(p);
         const signup = pkce();
         await p.goto(registrationUrl(signup.challenge));
         await fillRegistration(p, email);
