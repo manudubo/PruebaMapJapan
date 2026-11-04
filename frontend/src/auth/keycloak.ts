@@ -852,12 +852,22 @@ export async function register(target?: string, options: { probe?: boolean } = {
  */
 export async function reauthenticate(target?: string): Promise<void> {
   if (!attempt) bounded = withTimeout(startAttempt());
+  const loginHint = reauthLoginHint(keycloak.tokenParsed?.['email']);
   await keycloak.login({
     redirectUri: loginRedirectUri(target),
     scope: 'openid profile email',
     prompt: 'login',
     maxAge: 0,
+    // The person is already known: Keycloak's username step comes pre-filled (one less field to type before the passkey).
+    ...(loginHint ? { loginHint } : {}),
   });
+}
+
+/** The e-mail of the signed-in account as an OIDC `login_hint`, or undefined when the token has none that looks like one. */
+export function reauthLoginHint(email: unknown): string | undefined {
+  if (typeof email !== 'string') return undefined;
+  const value = email.trim();
+  return value.length > 0 && value.length <= 254 && value.includes('@') && !/[\s<>]/.test(value) ? value : undefined;
 }
 
 /** The access token's `auth_time` (seconds of the last interactive sign-in), or null when it has none. */

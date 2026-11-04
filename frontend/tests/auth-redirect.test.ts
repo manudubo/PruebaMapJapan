@@ -232,3 +232,22 @@ describe('Home link vs. post-login redirect', () => {
     expect(stored()).not.toBeNull();
   });
 });
+
+describe('reauthenticate asks for a fresh sign-in and names the account', () => {
+  it('login_hint is the e-mail of the token, only when it looks like one', () => {
+    expect(auth.reauthLoginHint('ana@example.com')).toBe('ana@example.com');
+    expect(auth.reauthLoginHint('  ana@example.com ')).toBe('ana@example.com');
+    for (const bad of [undefined, null, 42, '', '   ', 'no-at-sign', 'a b@c.d', '<x>@y.z', `${'a'.repeat(251)}@b.c`]) {
+      expect(auth.reauthLoginHint(bad), String(bad)).toBeUndefined();
+    }
+  });
+
+  it('keeps prompt=login and max_age=0', async () => {
+    h.nextInit.push(() => Promise.resolve(true));
+    await auth.initKeycloak();
+    await auth.reauthenticate(page('profile.html'));
+    const options = h.instances[0]!.login.mock.calls[0]![0] as Record<string, unknown>;
+    expect(options['prompt']).toBe('login');
+    expect(options['maxAge']).toBe(0);
+  });
+});
