@@ -28,6 +28,7 @@ const V0017 = ['column users.deletion_state'];
 const V0018 = ['table transits'];
 const V0020 = ['table trip_collaborators'];
 const V0021 = ['table trip_calendar_feeds'];
+const V0023 = ['table pending_recovery'];
 
 beforeEach(() => resetSchemaGuardCache());
 afterEach(async () => {
@@ -45,6 +46,10 @@ function scratchDb(): Db {
 }
 
 describe('findMissingSchemaObjects', () => {
+  it('reports pending recovery storage before migration 0023', async () => {
+    scratch = await scratchDbAt('0022_credential_leases');
+    expect(await findMissingSchemaObjects(scratchDb())).toEqual(['table pending_recovery']);
+  });
   it('reports nothing on a fully migrated database', async () => {
     expect(await findMissingSchemaObjects(testDb())).toEqual([]);
   });
@@ -64,18 +69,18 @@ describe('findMissingSchemaObjects', () => {
       'function otp_issue()',
       ...V0011,
       ...V0013,
-      ...V0014, ...V0017, ...V0018, ...V0020, ...V0021,
+      ...V0014, ...V0017, ...V0018, ...V0020, ...V0021, ...V0023,
     ]);
   });
 
   it('reports otp_issue() and the 0011 objects on a database at 0008', async () => {
     scratch = await scratchDbAt('0008_date_coherence');
-    expect(await findMissingSchemaObjects(scratchDb())).toEqual(['function otp_issue()', ...V0011, ...V0013, ...V0014, ...V0017, ...V0018, ...V0020, ...V0021]);
+    expect(await findMissingSchemaObjects(scratchDb())).toEqual(['function otp_issue()', ...V0011, ...V0013, ...V0014, ...V0017, ...V0018, ...V0020, ...V0021, ...V0023]);
   });
 
   it('reports exactly the 0011 objects (verified e-mail column, OTP purpose column + function) at 0010', async () => {
     scratch = await scratchDbAt('0010_reconcile_push_built_schema');
-    expect(await findMissingSchemaObjects(scratchDb())).toEqual([...V0011, ...V0013, ...V0014, ...V0017, ...V0018, ...V0020, ...V0021]);
+    expect(await findMissingSchemaObjects(scratchDb())).toEqual([...V0011, ...V0013, ...V0014, ...V0017, ...V0018, ...V0020, ...V0021, ...V0023]);
   });
 
   it.each([
@@ -187,6 +192,15 @@ describe('checkSchemaReady (cached, not per request)', () => {
 });
 
 describe('Worker on an unmigrated database (dbMiddleware)', () => {
+  it('recovery confirmation at migration 0022 returns 503 before accessing the missing table', async () => {
+    scratch = await scratchDbAt('0022_credential_leases');
+    const res = await call('POST', '/api/auth/recovery/confirm', {
+      body: { email: 'pending@example.test', code: '123456', new_password: 'Long-Recovery-Password-1!' },
+      env: testEnv({ DATABASE_URL: scratch.url }),
+    });
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ success: false, error: 'Service unavailable', code: 'schema_not_migrated' });
+  });
   const ROUTES: [string, string, unknown?][] = [
     ['GET', '/api/users/me'],
     ['GET', '/api/trips'],
