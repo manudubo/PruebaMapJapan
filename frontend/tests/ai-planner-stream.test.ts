@@ -17,7 +17,6 @@ const busy = (): Response => errorOf(503, 'This model is currently experiencing 
 const LIST = {
   models: [
     { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
-    { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
     { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] },
   ],
 };
@@ -103,8 +102,8 @@ describe('overloaded provider', () => {
     expect(visiblePane()).toBe('setup');
   });
 
-  it('after the retries it keeps the provider message and offers "Try another model", which runs the lighter one', async () => {
-    const r = router({ route: (_c, n) => (n === 1 ? busy() : streamOf(ROUTE)) });
+  it('after the retries it keeps the provider message and offers "Try another model", which runs another one', async () => {
+    const r = router({ route: (c) => (c.url.includes('3.8-flash:') ? streamOf(ROUTE) : busy()) });
     const base = r.fetch;
     const f = vi.fn(async (url: string, init?: RequestInit) => (init?.method === 'GET' ? new Response(JSON.stringify(LIST), { status: 200 }) : base(url, init)));
     __setPlannerDeps({ fetchImpl: f as unknown as typeof fetch, importTrip: vi.fn(), navigate: vi.fn(), retryDelaysMs: [] });
@@ -121,11 +120,11 @@ describe('overloaded provider', () => {
     alt.click();
     await untilPane('route');
     const routes = r.of('route');
-    expect(routes).toHaveLength(2);
-    expect(routes[0]!.url).toContain('gemini-3.8-flash:');
-    expect(routes[1]!.url).toContain('gemini-3.5-flash-lite:');
+    expect(routes).toHaveLength(4); // 3.6 flash, its two backups (all overloaded), then the alternative
+    expect(routes[0]!.url).toContain('gemini-3.6-flash:');
+    expect(routes[3]!.url).toContain('gemini-3.8-flash:');
     expect(r.of('questions')).toHaveLength(1); // not asked again
-    expect(byId<HTMLInputElement>('ai-model').value).toBe('gemini-3.5-flash-lite');
+    expect(byId<HTMLInputElement>('ai-model').value).toBe('gemini-3.8-flash');
     expect(visiblePane()).toBe('route');
   });
 

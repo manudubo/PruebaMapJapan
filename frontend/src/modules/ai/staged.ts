@@ -12,7 +12,7 @@ import { assembleDraft, type DraftedStop } from './assemble';
 import type { DraftDay, DraftHotel, DraftResult, DraftWarning, DraftWindow } from './draft';
 import type { Outline, OutlineStop } from './outline';
 import type { PlanRequest } from './prompt';
-import { AiProviderError, type RetryInfo } from './providers';
+import { AiProviderError, type FallbackInfo, type RetryInfo } from './providers';
 import { TaskQueue, type DelayFn } from './scheduler';
 import { planChunks, requestStopChunk, type DayRange } from './stopDetails';
 
@@ -37,6 +37,8 @@ export interface StopState {
 export type StagedEvent =
   | { type: 'stop'; index: number; from: StopStatus; to: StopStatus }
   | { type: 'retry'; index: number; info: RetryInfo }
+  /** The model stalled and the next model of the chain is being tried. */
+  | { type: 'fallback'; index: number; info: FallbackInfo }
   /** The first stop failed in a way that will repeat for every stop (key or model refused): nothing is left running. */
   | { type: 'fatal'; error: AiProviderError }
   /** Nothing is queued or running any more: everything is Done / Skipped, or some stops wait for the person (Failed). */
@@ -46,6 +48,8 @@ export interface StagedOptions {
   provider: AiProvider;
   apiKey: string;
   model?: string;
+  /** Tried in order (at most 2) per request when `model` gives no first byte in time or stays overloaded. */
+  fallbackModels?: readonly string[];
   request: PlanRequest;
   outline: Outline;
   window: DraftWindow;
@@ -211,6 +215,8 @@ export class StagedSession {
           provider: this.o.provider,
           apiKey: this.o.apiKey,
           model: this.o.model,
+          fallbackModels: this.o.fallbackModels,
+          onFallback: (info) => this.emit({ type: 'fallback', index: s.index, info }),
           context: {
             request: this.o.request,
             outline: this.o.outline,

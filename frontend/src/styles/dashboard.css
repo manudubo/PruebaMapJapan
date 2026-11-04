@@ -244,3 +244,39 @@
 .invitation-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .trip-card-shared { margin: 0 0 4px; font-weight: 600; }
 .trip-card-leave { margin-top: 8px; }
+
+/* Technical details of a failed provider call: plain, selectable text. Square corners like everything else. */
+.ai-tech {
+  margin: 12px 0;
+  border: 1px solid var(--jp-border-strong);
+  border-radius: var(--jp-radius);
+  padding: 8px 12px;
+}
+
+.ai-tech summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ai-tech-text {
+  margin: 8px 0;
+  padding: 8px;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  border: 1px solid var(--jp-border-strong);
+  border-radius: var(--jp-radius);
+  background: var(--jp-surface);
+  user-select: text;
+}
+
+.ai-test-result {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.ai-test-verdict {
+  font-weight: 600;
+}

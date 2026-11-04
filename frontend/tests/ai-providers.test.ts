@@ -41,7 +41,7 @@ describe('request shape', () => {
     const out = await callProvider({ ...base, provider: gemini, fetchImpl: f });
     expect(out).toBe('{"x":1}');
     const [url, init] = (f as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]!;
-    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse');
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:streamGenerateContent?alt=sse');
     expect(url).not.toContain(KEY);
     expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe(KEY);
     expect(init.method).toBe('POST');
