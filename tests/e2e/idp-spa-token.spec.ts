@@ -11,7 +11,10 @@ import {
  * and nothing it does not:
  *
  *   - the access token of a real user (PKCE code flow, the client japan-trip-frontend) has aud (contains japan-trip-frontend), azp,
- *     sub, email, email_verified, name, preferred_username, auth_time and locale, and has NO realm_access and NO resource_access;
+ *     sub, email, email_verified, name, preferred_username, auth_time and locale; has NO realm_access; and its resource_access has ONLY the
+ *     `account` client, with exactly manage-account, manage-account-links (a child of the manage-account composite) and view-profile. Those are
+ *     the roles Keycloak's Account REST API needs (GET /realms/japan-trip/account/credentials, used by the profile page and the passkey
+ *     campaign); with full scope off they are mapped to the client in client-policies.tf. With that token the Account API answers 200;
  *   - the same token (and the one a refresh gives) is accepted by the real backend: GET /api/users/me and GET /api/trips answer 200;
  *   - the default client scopes of the SPA client are exactly acr, basic, email, japan-trip-frontend, profile, roles, web-origins, and
  *     offline_access is neither a default nor an optional scope (the SPA asks for openid profile email only);
@@ -51,7 +54,10 @@ function expectSpaClaims(access: Record<string, unknown>, username: string): voi
   expect(access['locale'], 'the locale attribute of the user').toBe('es');
   // Full scope is off: no realm roles and no client roles in the token (the backend reads none).
   expect(access, 'no realm_access').not.toHaveProperty('realm_access');
-  expect(access, 'no resource_access').not.toHaveProperty('resource_access');
+  // Only the roles of the `account` client that the Account REST API needs (client-policies.tf): nothing of realm-management or others.
+  const resource = (access['resource_access'] ?? {}) as Record<string, { roles?: string[] }>;
+  expect(Object.keys(resource), 'resource_access has only the account client').toEqual(['account']);
+  expect([...(resource['account']?.roles ?? [])].sort(), 'roles of the account client').toEqual(['manage-account', 'manage-account-links', 'view-profile']);
 }
 
 test('KC-POL-01: the SPA access token carries what the app reads and no roles, and the real backend accepts it (also after a refresh)', async ({ browser, kcAdmin }) => {
@@ -66,7 +72,16 @@ test('KC-POL-01: the SPA access token carries what the app reads and no roles, a
       expectSpaClaims(access, username);
       expect(String(access['scope']).split(' ').sort(), 'the scope claim is still openid, email, profile').toEqual(['email', 'openid', 'profile']);
 
-      // The ID token still has the profile claims keycloak-js reads (the roles claims are not asked for by anything).
+      // The profile page lists the passkeys with the Account REST API and this token (it was a 403 "Could not load passkey list" when
+      // full scope was off and no account role was mapped): 200 and the credential metadata, no sensitive data.
+      const credentials = await context.request.get(`${KEYCLOAK_URL}/realms/${REALM}/account/credentials?type=webauthn-passwordless`, {
+        headers: { Authorization: `Bearer ${tokens.access_token}`, Accept: 'application/json' },
+      });
+      expect(credentials.status(), await credentials.text()).toBe(200);
+      const types = (await credentials.json()) as Array<{ type: string; userCredentialMetadatas: unknown[] }>;
+      expect(types.find((t) => t.type === 'webauthn-passwordless')?.userCredentialMetadatas ?? [], 'a user with no passkey has an empty list').toEqual([]);
+
+      // The ID token still has the profile claims keycloak-js reads .
       const id = claimsOf(tokens.id_token);
       for (const claim of ['sub', 'email', 'name', 'preferred_username']) expect(id, `ID token claim ${claim}`).toHaveProperty(claim);
 
