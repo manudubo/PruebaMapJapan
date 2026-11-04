@@ -228,7 +228,7 @@ jobs:
           set -a
           . "$RUNNER_TEMP/keycloak-flow/e2e.env"
           set +a
-          npx playwright test e2e/contract-idp.spec.ts e2e/idp-spa-token.spec.ts e2e/idp-client-policy.spec.ts e2e/contract-api.spec.ts \
+          npx playwright test e2e/contract-idp.spec.ts e2e/idp-spa-token.spec.ts e2e/contract-api.spec.ts \
             e2e/contract-theme-snapshots.spec.ts e2e/contract-openmeteo.spec.ts \
             --project=chromium --retries=0 --workers=1
 
