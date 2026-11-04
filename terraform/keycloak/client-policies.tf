@@ -23,6 +23,8 @@
 #   nonce, so no sign-in changes. The policy is defence in depth: it refuses an authorization request without
 #   PKCE S256 or without state/nonce even if someone edits the client in the console (and, with auto-configure,
 #   re-sets S256 on every client update).
+#   KNOWN BROKEN on Keycloak 26.8.1 (CI, 2026-11-04): the profile PUT answered 400 "proposed client profile contains the executor, which
+#   does not have valid provider, or has invalid configuration". Keep client_policies_enabled = false until the executors are fixed.
 #   UNVERIFIED (no real Keycloak 26.8.1 here): the executor and condition names and configuration keys
 #   (pkce-enforcer / auto-configure, secure-session-enforcer, client-scopes / type, scope), how the provider
 #   encodes list values in `configuration`, and that the provider's profile and policy resources leave

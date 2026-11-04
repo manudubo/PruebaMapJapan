@@ -1356,7 +1356,7 @@ Four switches (the policy needs the scope), to enable one at a time (`terraform/
 | `frontend_dedicated_scope` | `false` | creates the client scope `japan-trip-frontend` with its own audience mapper and attaches it to the SPA client as a default scope |
 | `frontend_default_scopes` | `acr basic email profile roles web-origins` | the default scopes the SPA client must keep; the provider resource is **authoritative**: scopes not in this list (plus the dedicated one) are detached |
 | `frontend_full_scope_allowed` | `true` | `false` removes the deprecated full scope: the token stops carrying realm and client roles (the API reads none: it checks `aud`, `azp` and the profile claims). Needs `frontend_dedicated_scope` |
-| `client_policies_enabled` | `false` | a client policy profile (`pkce-enforcer` with auto-configure, `secure-session-enforcer`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
+| `client_policies_enabled` | `false` | **broken on 26.8.1, keep false (see below)**: a client policy profile (`pkce-enforcer` with auto-configure, `secure-session-enforcer`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
 
 The policy keys on the scope, not on "public clients", so it does not also catch the built-in `account-console`
 client. The SPA already uses PKCE S256, `state` and a nonce, and its client already has
@@ -1383,20 +1383,22 @@ scope that the variable does not, add it to the variable.
   SPA is the way into the app. The master console is another realm and keeps working: disable the policy there
   (`japan-trip` realm, Realm settings, Client policies, Policies) or set `client_policies_enabled = false` and apply.
   A realm reset is not needed for any of these changes and none of them touches users or credentials.
-- **What CI verifies now** (`scripts/ci/keycloak-flow.sh`, `tests/e2e/idp-spa-token.spec.ts`, `tests/e2e/idp-client-policy.spec.ts`; a throwaway
-  realm on the CI's Keycloak image, not yours. This paragraph was written before the first CI run of those specs: if the job is red, it is not yet true). The CI realm is first applied with the
-  defaults (what your realm has today), then the three variables are switched on together and the job reads the plan: it fails unless it is
-  exactly five creations (`keycloak_openid_client_scope.frontend[0]`, `keycloak_openid_audience_protocol_mapper.frontend_scope_audience[0]`,
-  `keycloak_openid_client_default_scopes.japan_trip_frontend[0]`, `keycloak_realm_client_policy_profile.frontend_hardening[0]`,
-  `keycloak_realm_client_policy_profile_policy.frontend_hardening[0]`) and one in-place update (`keycloak_openid_client.japan_trip_frontend`,
-  `full_scope_allowed`), with no destroy or replacement. Then, on a real user and the real backend: the access token has `aud` (containing
-  `japan-trip-frontend`), `azp`, `sub`, `email`, `email_verified`, `name`, `preferred_username`, `auth_time` and `locale`, and has no
-  `realm_access` and no `resource_access`; the same token, and the one a refresh gives, are accepted by `GET /api/users/me` and `GET /api/trips`; the
-  admin API lists the client's default scopes as exactly `acr`, `basic`, `email`, `japan-trip-frontend`, `profile`, `roles`, `web-origins`, with
-  `offline_access` neither default nor optional; and the policy refuses an authorization request without PKCE and one without a nonce for a
-  client that has the scope while a full request reaches the sign-in page and a client without the scope is untouched.
-  The specs run in the job "Run contract specs against the real stack"; a wrong executor or condition name, or a provider encoding that
-  Keycloak does not accept, fails there before it can lock you out.
+- **What CI verifies now** (`scripts/ci/keycloak-flow.sh`, `tests/e2e/idp-spa-token.spec.ts`; a throwaway realm on the CI's Keycloak image, not yours). The CI
+  realm is first applied with the defaults (what your realm has today), then `frontend_dedicated_scope` and `frontend_full_scope_allowed = false` are
+  switched on together and the job reads the plan: it fails unless it is exactly three creations (`keycloak_openid_client_scope.frontend[0]`,
+  `keycloak_openid_audience_protocol_mapper.frontend_scope_audience[0]`, `keycloak_openid_client_default_scopes.japan_trip_frontend[0]`) and one
+  in-place update (`keycloak_openid_client.japan_trip_frontend`, `full_scope_allowed`), with no destroy or replacement. Then, on a real user and the real
+  backend: the access token has `aud` (containing `japan-trip-frontend`), `azp`, `sub`, `email`, `email_verified`, `name`, `preferred_username`,
+  `auth_time` and `locale`, and has no `realm_access` and no `resource_access`; the same token, and the one a refresh gives, are accepted by
+  `GET /api/users/me` and `GET /api/trips`; and the admin API lists the client's default scopes as exactly `acr`, `basic`, `email`,
+  `japan-trip-frontend`, `profile`, `roles`, `web-origins`, with `offline_access` neither default nor optional. The specs run in the job "Run contract
+  specs against the real stack".
+- **`client_policies_enabled` does NOT work as written; keep it `false`.** The first CI run against Keycloak 26.8.1 (2026-11-04) applied the policy
+  profile and Keycloak answered `400 Bad Request: proposed client profile contains the executor, which does not have valid provider, or has invalid
+  configuration` (`PUT /admin/realms/japan-trip/client-policies/profiles`). The executor names or configuration in `client-policies.tf` (`pkce-enforcer`
+  with auto-configure, `secure-session-enforcer`) are wrong for this version, or the provider encodes them in a way Keycloak refuses. Nothing of it was
+  ever applied to a real realm. Until it is fixed against a running Keycloak (the policy is defence in depth: the SPA client already has
+  `pkce_code_challenge_method = "S256"`), do not set it. The scope change above does not need it.
 - **What stays for the owner:** (1) the CI compares against a fresh realm, not yours: open the console, `japan-trip` realm, Clients,
   `japan-trip-frontend`, Client scopes, and compare the **Default** list with `frontend_default_scopes` (a create plan cannot show a scope
   that will be detached); (2) read the `keycloak-apply.sh --dry-run` plan (the expected one is above) before every step; (3) apply the
@@ -1404,8 +1406,7 @@ scope that the variable does not, add it to the variable.
   Still unverified by CI: the Keycloak version of your server, a browser sign-in through the real login pages with the policy on (the specs
   sign in through them, for the SPA client, with the policy on, but not with keycloak-js itself), and anything specific to your existing users.
 - **Roll back:** set the variables back and apply. Removing `frontend_dedicated_scope` **destroys** the scope, its mapper and the default-scope
-  binding, so the apply script refuses unless you run it with `ALLOW_DESTROY=1` after reading the plan; switch `client_policies_enabled` off
-  first (it needs the scope), then `frontend_full_scope_allowed` back to `true`, then the scope. The client falls back to the realm's own
+  binding, so the apply script refuses unless you run it with `ALLOW_DESTROY=1` after reading the plan; then `frontend_full_scope_allowed` back to `true`, then the scope (the policy is not applied, see above). The client falls back to the realm's own
   default scopes.
 
 <a id="product-events"></a>
