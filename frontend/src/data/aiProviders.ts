@@ -44,6 +44,11 @@ export interface AiProvider {
    * first token. Ids are from the providers' model pages (docs/design/AI-BYOK-IMPLEMENTATION.md).
    */
   fastModel: string;
+  /**
+   * Models in the order they are tried: the stage default first, then the backups used when a request
+   * gets no first byte or stays overloaded (at most 2 hops). Measured 2026-11-02 (docs/design/AI-BYOK-IMPLEMENTATION.md).
+   */
+  modelPreference: readonly string[];
   /** Where the person gets a key (the provider's own page; shown as a link, never fetched). */
   keyPageUrl: string;
   /** One sentence about cost, honest about what is not known. */
@@ -62,8 +67,9 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     jsonMode: true,
     sendTemperature: true,
     maxTokensParam: 'maxOutputTokens',
-    defaultModel: 'gemini-3.8-flash',
-    fastModel: 'gemini-3.5-flash-lite',
+    defaultModel: 'gemini-3.6-flash',
+    fastModel: 'gemini-3.6-flash',
+    modelPreference: ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
     keyPageUrl: 'https://aistudio.google.com/apikey',
     costNote: 'Google sets the limits and any charges for your key; free-tier limits vary by model and change.',
   },
@@ -80,6 +86,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     maxTokensParam: 'max_completion_tokens',
     defaultModel: 'gpt-6-luna',
     fastModel: 'gpt-6-luna',
+    modelPreference: ['gpt-6-luna'],
     keyPageUrl: 'https://platform.openai.com/api-keys',
     costNote: 'Calls are billed to your OpenAI account.',
   },
@@ -96,6 +103,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     maxTokensParam: 'max_tokens',
     defaultModel: 'openrouter/auto',
     fastModel: 'openrouter/auto',
+    modelPreference: ['openrouter/auto'],
     keyPageUrl: 'https://openrouter.ai/keys',
     costNote: 'OpenRouter bills your account; some models there are free, which depends on OpenRouter and changes.',
   },

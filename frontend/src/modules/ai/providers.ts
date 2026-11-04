@@ -103,11 +103,11 @@ export interface CallOptions {
   /** false = the non-streaming endpoint (default true). */
   stream?: boolean;
   /**
-   * Tried ONCE when the first byte does not arrive in time, or the provider is still overloaded after the
-   * retries. Ignored when equal to the model that stalled.
+   * Tried in order, one request each (at most MAX_FALLBACK_HOPS), when the first byte does not arrive in
+   * time or the provider is still overloaded after the retries. The model that stalled and repeats are skipped.
    */
-  fallbackModel?: string;
-  /** Called just before the fallback attempt. */
+  fallbackModels?: readonly string[];
+  /** Called just before each fallback attempt. */
   onFallback?: (info: FallbackInfo) => void;
   /** Milliseconds clock (tests). */
   now?: () => number;
@@ -121,6 +121,9 @@ export interface CallOptions {
   random?: () => number;
   fetchImpl?: typeof fetch;
 }
+
+/** Most extra models tried after a stall. */
+export const MAX_FALLBACK_HOPS = 2;
 
 export interface FallbackInfo {
   from: string;
@@ -296,12 +299,9 @@ function text(v: unknown): string | null {
 
 /** A finish at the output cap, reported with the numbers so "too small a cap" and "model rambling" can be told apart. */
 function truncatedError(chars: number, thoughts: number | null, maxTokens: number | undefined): AiProviderError {
-  const parts = [`${chars} characters of answer`];
-  if (thoughts !== null) parts.push(`${thoughts} thinking tokens`);
-  return new AiProviderError(
-    'truncated',
-    `The answer was cut off at the output limit${maxTokens !== undefined ? ` of ${maxTokens} tokens` : ''} after ${parts.join(' and ')}. A thinking model may have used part of the limit for thinking.`,
-  );
+  const cap = maxTokens !== undefined ? ' of ' + maxTokens + ' tokens' : '';
+  const think = thoughts !== null ? ' and ' + thoughts + ' thinking tokens' : '';
+  return new AiProviderError('truncated', 'The answer was cut off at the output limit' + cap + ' after ' + chars + ' characters of answer' + think + '. A thinking model may have used part of the limit for thinking.');
 }
 
 /** Gemini usageMetadata: tokens of the answer and of the hidden thinking (null when absent). */
@@ -514,13 +514,9 @@ function thinkingApplies(provider: AiProvider, model: string): boolean {
   return provider.style === 'gemini' && /^gemini-(?:3|[4-9])/.test(model);
 }
 
-/**
- * `minimal` is the default of gemini-3.5-flash-lite and one of its accepted levels (thinking guide, level
- * table); gemini-3.8-flash does not take it. Everything else gets `low`, the lightest level every listed
- * 3.x model takes.
- */
-export function thinkingLevelFor(model: string): string {
-  return /^gemini-3\.5-flash-lite/.test(model) ? 'minimal' : 'low';
+/** `low` was accepted (HTTP 200) by every listed 3.x flash and flash-lite model when measured on 2026-11-02. */
+export function thinkingLevelFor(_model: string): string {
+  return 'low';
 }
 
 interface Attempt {
@@ -550,7 +546,11 @@ export async function callProvider(opts: CallOptions): Promise<string> {
   const { provider, apiKey } = opts;
   if (!apiKey.trim()) throw new AiProviderError('auth', 'Enter your API key first.');
   const model = normalizeModel(provider, opts.model);
-  const fallback = opts.fallbackModel ? normalizeModel(provider, opts.fallbackModel) : null;
+  const chain: string[] = [];
+  for (const m of opts.fallbackModels ?? []) {
+    const id = normalizeModel(provider, m);
+    if (id !== model && !chain.includes(id) && chain.length < MAX_FALLBACK_HOPS) chain.push(id);
+  }
   const diag: CallDiagnostics = opts.diagnostics ?? { stage: opts.stage ?? 'request', attempts: [] };
   const finish = (failed: boolean): void => {
     if (failed || diag.attempts.length > 1) {
@@ -564,22 +564,25 @@ export async function callProvider(opts: CallOptions): Promise<string> {
     return text;
   } catch (err) {
     if (!(err instanceof AiProviderError)) throw err;
-    const reason = fallbackReason(err);
-    if (fallback && fallback !== model && reason && !opts.signal?.aborted) {
-      opts.onFallback?.({ from: model, to: fallback, reason });
+    let last: AiProviderError = err;
+    let from = model;
+    for (const next of chain) {
+      const reason = fallbackReason(last);
+      if (!reason || opts.signal?.aborted) break;
+      opts.onFallback?.({ from, to: next, reason });
+      from = next;
       try {
-        const text = await runWithRetries({ ...opts, retryDelaysMs: [] }, fallback, diag);
+        const text = await runWithRetries({ ...opts, retryDelaysMs: [] }, next, diag);
         finish(false);
         return text;
       } catch (err2) {
-        if (err2 instanceof AiProviderError) err2.diagnostics = diag;
-        finish(true);
-        throw err2;
+        if (!(err2 instanceof AiProviderError)) throw err2;
+        last = err2;
       }
     }
-    err.diagnostics = diag;
-    finish(err.kind !== 'aborted');
-    throw err;
+    last.diagnostics = diag;
+    finish(last.kind !== 'aborted');
+    throw last;
   }
 }
 
@@ -680,15 +683,13 @@ async function attemptOnce(
     else signal.addEventListener('abort', onAbort, { once: true });
   }
   const stopped = (): AiProviderError => {
-    const timeout = (message: string, phase: 'first' | 'idle' | 'total'): AiProviderError => {
-      const e = new AiProviderError('timeout', message);
-      e.phase = phase;
-      return e;
-    };
-    if (why === 'first') return timeout(`The provider sent nothing for ${Math.round(firstMs / 1000)} seconds (the model may have been thinking).`, 'first');
-    if (why === 'idle') return timeout(`The provider stopped answering for ${Math.round(idleMs / 1000)} seconds.`, 'idle');
-    if (why === 'total') return timeout(`The provider was still working after ${Math.round(totalMs / 60_000)} minutes, so we stopped waiting.`, 'total');
-    return new AiProviderError('aborted', 'Cancelled.');
+    let e: AiProviderError;
+    if (why === 'first') e = new AiProviderError('timeout', `The provider sent nothing for ${Math.round(firstMs / 1000)} seconds (the model may have been thinking).`);
+    else if (why === 'idle') e = new AiProviderError('timeout', `The provider stopped answering for ${Math.round(idleMs / 1000)} seconds.`);
+    else if (why === 'total') e = new AiProviderError('timeout', `The provider was still working after ${Math.round(totalMs / 60_000)} minutes, so we stopped waiting.`);
+    else return new AiProviderError('aborted', 'Cancelled.');
+    e.phase = why;
+    return e;
   };
   // Rejects when the attempt is stopped, so a stalled read ends even if the stream ignores the signal.
   const whenStopped = new Promise<never>((_, reject) => {

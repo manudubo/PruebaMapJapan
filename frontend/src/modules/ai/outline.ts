@@ -139,7 +139,7 @@ export interface OutlineOptions {
   idleTimeoutMs?: number;
   totalTimeoutMs?: number;
   /** Model tried once if this one gives no first byte in time or stays overloaded. */
-  fallbackModel?: string;
+  fallbackModels?: readonly string[];
   onFallback?: (info: FallbackInfo) => void;
   onRetry?: (info: RetryInfo) => void;
   retryDelaysMs?: readonly number[];
@@ -166,7 +166,7 @@ export async function requestOutline(opts: OutlineOptions): Promise<OutlineCheck
     firstByteTimeoutMs: opts.firstByteTimeoutMs ?? FIRST_BYTE_MS.route,
     idleTimeoutMs: opts.idleTimeoutMs,
     totalTimeoutMs: opts.totalTimeoutMs,
-    fallbackModel: opts.fallbackModel,
+    fallbackModels: opts.fallbackModels,
     onFallback: opts.onFallback,
     maxOutputTokens: OUTLINE_MAX_TOKENS,
     onRetry: opts.onRetry,

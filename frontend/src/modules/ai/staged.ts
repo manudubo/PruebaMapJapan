@@ -37,7 +37,7 @@ export interface StopState {
 export type StagedEvent =
   | { type: 'stop'; index: number; from: StopStatus; to: StopStatus }
   | { type: 'retry'; index: number; info: RetryInfo }
-  /** The model stalled and the fast model is being tried (once per request). */
+  /** The model stalled and the next model of the chain is being tried. */
   | { type: 'fallback'; index: number; info: FallbackInfo }
   /** The first stop failed in a way that will repeat for every stop (key or model refused): nothing is left running. */
   | { type: 'fatal'; error: AiProviderError }
@@ -48,8 +48,8 @@ export interface StagedOptions {
   provider: AiProvider;
   apiKey: string;
   model?: string;
-  /** Tried once per request when `model` gives no first byte in time or stays overloaded. */
-  fallbackModel?: string;
+  /** Tried in order (at most 2) per request when `model` gives no first byte in time or stays overloaded. */
+  fallbackModels?: readonly string[];
   request: PlanRequest;
   outline: Outline;
   window: DraftWindow;
@@ -215,7 +215,7 @@ export class StagedSession {
           provider: this.o.provider,
           apiKey: this.o.apiKey,
           model: this.o.model,
-          fallbackModel: this.o.fallbackModel,
+          fallbackModels: this.o.fallbackModels,
           onFallback: (info) => this.emit({ type: 'fallback', index: s.index, info }),
           context: {
             request: this.o.request,

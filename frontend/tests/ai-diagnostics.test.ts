@@ -3,7 +3,7 @@ import { providerById } from '../src/data/aiProviders';
 import { AiProviderError, callProvider, setDiagnosticsSink, type FallbackInfo } from '../src/modules/ai/providers';
 import { formatDiagnostics, type CallDiagnostics } from '../src/modules/ai/diagnostics';
 import { stageModels, describeStageModels, detailsFirstByteMs, FIRST_BYTE_MS } from '../src/modules/ai/modelPolicy';
-import { testConnection, verdictFor, type ProbeResult } from '../src/modules/ai/connectionTest';
+import { isSlowRightNow, testConnection, verdictFor, type ProbeResult } from '../src/modules/ai/connectionTest';
 
 // Diagnostics, model policy, the single automatic fallback and the connection test, all against fake fetch.
 
@@ -60,7 +60,7 @@ describe('timeline recording', () => {
     expect(a.lastByteMs).toBe(6_000);
     expect(a.bytes).toBeGreaterThan(50);
     expect(a.requestChars).toBeGreaterThan(SECRET_PROMPT.length * 2);
-    expect(a.thinkingLevel).toBe('minimal'); // gemini-3.5-flash-lite: its default level
+    expect(a.thinkingLevel).toBe('low'); // accepted by every listed 3.x flash and flash-lite model when measured
   });
 
   it('a silent stream: headers arrive, no body byte, first-byte timeout; the failure carries the timeline', async () => {
@@ -146,28 +146,31 @@ describe('request shape for Gemini thinking', () => {
 });
 
 describe('model policy', () => {
-  it('questions, route and adjustment use the fast model; details use the fast model unless one is chosen', () => {
+  it('questions, route and adjustment use the default model; details too unless one is chosen; backups follow the preference order', () => {
     const m = stageModels(gemini, '');
-    expect(m).toMatchObject({ questions: 'gemini-3.5-flash-lite', route: 'gemini-3.5-flash-lite', adjust: 'gemini-3.5-flash-lite', details: 'gemini-3.5-flash-lite' });
+    expect(m).toMatchObject({ questions: 'gemini-3.6-flash', route: 'gemini-3.6-flash', adjust: 'gemini-3.6-flash', details: 'gemini-3.6-flash' });
+    expect(m.fallbackFor('gemini-3.6-flash')).toEqual(['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
     const heavy = stageModels(gemini, 'gemini-3.8-flash');
-    expect(heavy).toMatchObject({ questions: 'gemini-3.5-flash-lite', route: 'gemini-3.5-flash-lite', adjust: 'gemini-3.5-flash-lite', details: 'gemini-3.8-flash' });
-    expect(heavy.fallbackFor('gemini-3.8-flash')).toBe('gemini-3.5-flash-lite');
-    expect(heavy.fallbackFor('gemini-3.5-flash-lite')).toBeNull();
-    expect(describeStageModels(heavy)).toBe('Questions and route use gemini-3.5-flash-lite (fast). Details use gemini-3.8-flash.');
-    expect(describeStageModels(m)).toBe('Questions, route and details all use gemini-3.5-flash-lite.');
+    expect(heavy).toMatchObject({ questions: 'gemini-3.6-flash', route: 'gemini-3.6-flash', adjust: 'gemini-3.6-flash', details: 'gemini-3.8-flash' });
+    expect(heavy.fallbackFor('gemini-3.8-flash')).toEqual(['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+    expect(describeStageModels(heavy)).toBe('Questions and route use gemini-3.6-flash. Details use gemini-3.8-flash.');
+    expect(describeStageModels(m)).toBe('Questions, route and details all use gemini-3.6-flash.');
   });
 
-  it('uses the fast model from the loaded list when the registry one is gone, and keeps OpenRouter on auto', () => {
-    const list = [{ id: 'gemini-3.9-flash-lite', label: 'x' }, { id: 'gemini-3.9-flash', label: 'y' }];
-    expect(stageModels(gemini, '', list).route).toBe('gemini-3.9-flash-lite');
+  it('takes the ids from the loaded list: only listed preferred ids, else the best light-tier id; OpenAI and OpenRouter keep theirs', () => {
+    const list = [{ id: 'gemini-3.5-flash-lite', label: 'x' }, { id: 'gemini-3.9-flash', label: 'y' }];
+    const m = stageModels(gemini, '', list);
+    expect(m.route).toBe('gemini-3.5-flash-lite');
+    expect(m.fallbackFor('gemini-3.9-flash')).toEqual(['gemini-3.5-flash-lite']);
+    const none = stageModels(gemini, '', [{ id: 'gemini-4.0-flash-lite', label: 'z' }, { id: 'gemini-4.0-flash-preview', label: 'p' }]);
+    expect(none.route).toBe('gemini-4.0-flash-lite');
     expect(stageModels(providerById('openrouter')!, '').route).toBe('openrouter/auto');
     expect(stageModels(openai, '').route).toBe(openai.fastModel);
   });
 
-  it('first-byte waits: 20 s questions, 45 s route, 60 s details with a fast model, 120 s only with a heavy one', () => {
-    expect(FIRST_BYTE_MS).toMatchObject({ questions: 20_000, route: 45_000, detailsFast: 60_000, detailsHeavy: 120_000 });
-    expect(detailsFirstByteMs(gemini, 'gemini-3.5-flash-lite')).toBe(60_000);
-    expect(detailsFirstByteMs(gemini, 'gemini-3.8-flash')).toBe(120_000);
+  it('first-byte waits: 20 s questions, 30 s route, 45 s one stop of details', () => {
+    expect(FIRST_BYTE_MS).toEqual({ questions: 20_000, route: 30_000, details: 45_000 });
+    expect(detailsFirstByteMs()).toBe(45_000);
   });
 });
 
@@ -179,7 +182,7 @@ describe('single automatic fallback', () => {
     const infos: FallbackInfo[] = [];
     const f = vi.fn(async (url: string, init?: RequestInit) => (url.includes('3.8-flash:') ? silent(init) : sseRes([gem('{"ok":1}', 'STOP')])));
     const diagnostics: CallDiagnostics = { stage: 'route', attempts: [] };
-    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModel: 'gemini-3.5-flash-lite', firstByteTimeoutMs: 45_000, diagnostics, retryDelaysMs: [], onFallback: (i) => infos.push(i), fetchImpl: f as unknown as typeof fetch });
+    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModels: ['gemini-3.5-flash-lite'], firstByteTimeoutMs: 45_000, diagnostics, retryDelaysMs: [], onFallback: (i) => infos.push(i), fetchImpl: f as unknown as typeof fetch });
     await vi.advanceTimersByTimeAsync(46_000);
     await expect(p).resolves.toBe('{"ok":1}');
     expect(infos).toEqual([{ from: 'gemini-3.8-flash', to: 'gemini-3.5-flash-lite', reason: 'no-first-byte' }]);
@@ -191,7 +194,7 @@ describe('single automatic fallback', () => {
   it('503 that outlasted the retries also falls back, once', async () => {
     const infos: FallbackInfo[] = [];
     const f = vi.fn(async (url: string) => (url.includes('3.8-flash:') ? new Response('{"error":{"message":"high demand","status":"UNAVAILABLE"}}', { status: 503 }) : sseRes([gem('{}', 'STOP')])));
-    await callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModel: 'gemini-3.5-flash-lite', retryDelaysMs: [], onFallback: (i) => infos.push(i), fetchImpl: f as unknown as typeof fetch });
+    await callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModels: ['gemini-3.5-flash-lite'], retryDelaysMs: [], onFallback: (i) => infos.push(i), fetchImpl: f as unknown as typeof fetch });
     expect(infos.map((i) => i.reason)).toEqual(['overloaded']);
     expect(f).toHaveBeenCalledTimes(2);
   });
@@ -199,7 +202,7 @@ describe('single automatic fallback', () => {
   it('does not loop: the fast model also stalls, so there are exactly two requests and both are in the error', async () => {
     vi.useFakeTimers();
     const f = vi.fn(async (_u: string, init?: RequestInit) => silent(init));
-    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModel: 'gemini-3.5-flash-lite', firstByteTimeoutMs: 20_000, retryDelaysMs: [], fetchImpl: f as unknown as typeof fetch }).catch((e: unknown) => e);
+    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModels: ['gemini-3.5-flash-lite'], firstByteTimeoutMs: 20_000, retryDelaysMs: [], fetchImpl: f as unknown as typeof fetch }).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(100_000);
     const err = (await p) as AiProviderError;
     expect(err.kind).toBe('timeout');
@@ -208,16 +211,38 @@ describe('single automatic fallback', () => {
     expect(formatDiagnostics([err.diagnostics!])).toContain('attempt 2 of 2');
   });
 
+  it('walks the chain: first backup stalls too, second answers; each hop is announced and recorded; never more than 2 hops', async () => {
+    vi.useFakeTimers();
+    const infos: FallbackInfo[] = [];
+    const diagnostics: CallDiagnostics = { stage: 'stop 1 chunk 1 of 1', attempts: [] };
+    const f = vi.fn(async (url: string, init?: RequestInit) => (url.includes('3.1-flash-lite:') ? sseRes([gem('{"ok":2}', 'STOP')]) : silent(init)));
+    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.7-flash', fallbackModels: ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'], firstByteTimeoutMs: 45_000, diagnostics, retryDelaysMs: [], onFallback: (i) => infos.push(i), fetchImpl: f as unknown as typeof fetch });
+    await vi.advanceTimersByTimeAsync(140_000);
+    await expect(p).rejects.toMatchObject({ kind: 'timeout' }); // 3rd model in the list is beyond the 2 hops
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(infos.map((i) => [i.from, i.to])).toEqual([['gemini-3.7-flash', 'gemini-3.6-flash'], ['gemini-3.6-flash', 'gemini-3.5-flash-lite']]);
+    expect(diagnostics.attempts.map((a) => a.model)).toEqual(['gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']);
+  });
+
+  it('the second hop can succeed', async () => {
+    vi.useFakeTimers();
+    const f = vi.fn(async (url: string, init?: RequestInit) => (url.includes('3.5-flash-lite:') ? sseRes([gem('{"ok":2}', 'STOP')]) : silent(init)));
+    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.7-flash', fallbackModels: ['gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'], firstByteTimeoutMs: 30_000, retryDelaysMs: [], fetchImpl: f as unknown as typeof fetch });
+    await vi.advanceTimersByTimeAsync(70_000);
+    await expect(p).resolves.toBe('{"ok":2}');
+    expect(f).toHaveBeenCalledTimes(3);
+  });
+
   it('does nothing when the fallback is the same model, or for errors that are not stalls', async () => {
     vi.useFakeTimers();
     const same = vi.fn(async (_u: string, init?: RequestInit) => silent(init));
-    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.5-flash-lite', fallbackModel: 'gemini-3.5-flash-lite', firstByteTimeoutMs: 5_000, retryDelaysMs: [], fetchImpl: same as unknown as typeof fetch }).catch(() => undefined);
+    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.5-flash-lite', fallbackModels: ['gemini-3.5-flash-lite'], firstByteTimeoutMs: 5_000, retryDelaysMs: [], fetchImpl: same as unknown as typeof fetch }).catch(() => undefined);
     await vi.advanceTimersByTimeAsync(10_000);
     await p;
     expect(same).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
     const auth = vi.fn(async () => new Response('{"error":{"message":"API key not valid"}}', { status: 400 }));
-    await callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModel: 'gemini-3.5-flash-lite', retryDelaysMs: [], fetchImpl: auth as unknown as typeof fetch }).catch(() => undefined);
+    await callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModels: ['gemini-3.5-flash-lite'], retryDelaysMs: [], fetchImpl: auth as unknown as typeof fetch }).catch(() => undefined);
     expect(auth).toHaveBeenCalledTimes(1);
   });
 
@@ -225,7 +250,7 @@ describe('single automatic fallback', () => {
     vi.useFakeTimers();
     const l = live();
     const f = vi.fn(async () => l.res);
-    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModel: 'gemini-3.5-flash-lite', idleTimeoutMs: 10_000, retryDelaysMs: [], fetchImpl: f as unknown as typeof fetch }).catch((e) => e);
+    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModels: ['gemini-3.5-flash-lite'], idleTimeoutMs: 10_000, retryDelaysMs: [], fetchImpl: f as unknown as typeof fetch }).catch((e) => e);
     await vi.advanceTimersByTimeAsync(1_000);
     l.push(gem('{"a"'));
     await vi.advanceTimersByTimeAsync(11_000);
@@ -237,7 +262,7 @@ describe('single automatic fallback', () => {
     vi.useFakeTimers();
     const ctl = new AbortController();
     const f = vi.fn(async (_u: string, init?: RequestInit) => silent(init));
-    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModel: 'gemini-3.5-flash-lite', firstByteTimeoutMs: 20_000, retryDelaysMs: [], signal: ctl.signal, fetchImpl: f as unknown as typeof fetch }).catch((e: unknown) => e);
+    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModels: ['gemini-3.5-flash-lite'], firstByteTimeoutMs: 20_000, retryDelaysMs: [], signal: ctl.signal, fetchImpl: f as unknown as typeof fetch }).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(21_000); // first attempt stalls, fallback starts
     expect(f).toHaveBeenCalledTimes(2);
     ctl.abort();
@@ -251,7 +276,7 @@ describe('single automatic fallback', () => {
     vi.useFakeTimers();
     const ctl = new AbortController();
     const f = vi.fn(async (_u: string, init?: RequestInit) => silent(init));
-    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModel: 'gemini-3.5-flash-lite', retryDelaysMs: [], signal: ctl.signal, fetchImpl: f as unknown as typeof fetch }).catch((e: unknown) => e);
+    const p = callProvider({ ...base, provider: gemini, model: 'gemini-3.8-flash', fallbackModels: ['gemini-3.5-flash-lite'], retryDelaysMs: [], signal: ctl.signal, fetchImpl: f as unknown as typeof fetch }).catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(2_000);
     ctl.abort();
     await vi.advanceTimersByTimeAsync(1);
@@ -277,20 +302,21 @@ describe('test the connection', () => {
     expect(JSON.stringify(r)).not.toContain(KEY);
   });
 
-  it('slow start: streaming works but the first byte takes 14 s', async () => {
+  it('slow start: streaming works but the first byte takes 25 s', async () => {
     vi.useFakeTimers();
     const f = vi.fn(async (url: string) => {
       if (url.includes('streamGenerateContent')) {
-        await new Promise((res) => setTimeout(res, 14_000));
+        await new Promise((res) => setTimeout(res, 25_000));
         return sseRes([gem('OK', 'STOP')]);
       }
       return okJson();
     });
     const p = run(f);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(26_000);
     const r = await p;
-    expect(r.stream.firstByteS).toBe(14);
-    expect(r.verdict).toBe('Streaming works but the model takes 14 s to start: choose a faster model (a "lite", "flash" or "mini" one).');
+    expect(r.stream.firstByteS).toBe(25);
+    expect(isSlowRightNow(r.stream)).toBe(true);
+    expect(r.verdict).toBe('Streaming works but the model takes 25 s to start: choose a faster model (a "lite", "flash" or "mini" one).');
   });
 
   it('stream silent (headers, no bytes) but non-stream works', async () => {

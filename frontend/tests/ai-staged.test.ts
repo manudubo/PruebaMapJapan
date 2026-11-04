@@ -602,23 +602,23 @@ describe('StagedSession', () => {
 });
 
 describe('timeouts across a 10-day, multi-stop trip', () => {
-  it('a slow first byte (100 s of thinking) on every stop still completes; the clock is the fake one', async () => {
+  it('a slow first byte (40 s of thinking) on every stop still completes; the clock is the fake one', async () => {
     vi.useFakeTimers();
     const f = vi.fn((url: string, init?: RequestInit) => {
       const call = JSON.parse(String(init!.body)) as { systemInstruction: { parts: Array<{ text: string }> }; contents: Array<{ parts: Array<{ text: string }> }> };
       const fake = { task: 'stop details', url, system: call.systemInstruction.parts[0]!.text, user: call.contents[0]!.parts[0]!.text, headers: {}, body: '', maxOutputTokens: 0 } as Call;
-      return new Promise<Response>((resolve) => setTimeout(() => resolve(streamOf(pieceFor(fake))), 100_000));
+      return new Promise<Response>((resolve) => setTimeout(() => resolve(streamOf(pieceFor(fake))), 40_000));
     });
     const s = new StagedSession({ provider: gemini, apiKey: KEY, model: 'gemini-3.8-flash', request: REQ, outline: outline(), window: WINDOW, fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
     s.start();
-    await vi.advanceTimersByTimeAsync(100_001); // stops 1 and 2 answer
+    await vi.advanceTimersByTimeAsync(40_001); // stops 1 and 2 answer
     expect(s.stops.map((x) => x.status)).toEqual(['done', 'done', 'drafting']);
-    await vi.advanceTimersByTimeAsync(100_001);
+    await vi.advanceTimersByTimeAsync(40_001);
     expect(s.stops.map((x) => x.status)).toEqual(['done', 'done', 'done']);
     expect(s.maxConcurrent).toBe(2);
   });
 
-  it('130 s without a first byte fails that stop (not the others) with the thinking message', async () => {
+  it('46 s without a first byte fails that stop (not the others) with the thinking message', async () => {
     vi.useFakeTimers();
     let n = 0;
     const f = vi.fn((url: string, init?: RequestInit) => {
@@ -629,10 +629,10 @@ describe('timeouts across a 10-day, multi-stop trip', () => {
     });
     const s = new StagedSession({ provider: gemini, apiKey: KEY, model: 'gemini-3.8-flash', request: REQ, outline: outline(), window: WINDOW, fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
     s.start();
-    await vi.advanceTimersByTimeAsync(121_000);
+    await vi.advanceTimersByTimeAsync(46_000);
     expect(s.stops.map((x) => x.status)).toEqual(['failed', 'done', 'done']);
     const fail = s.stops[0]!.failure;
-    expect(fail?.kind === 'provider' && fail.error.message).toContain('sent nothing for 120 seconds');
+    expect(fail?.kind === 'provider' && fail.error.message).toContain('sent nothing for 45 seconds');
   });
 
   it('once bytes flow, 45 s of silence fails that stop', async () => {
@@ -644,7 +644,7 @@ describe('timeouts across a 10-day, multi-stop trip', () => {
     const f = vi.fn(async () => stalled);
     const s = new StagedSession({ provider: gemini, apiKey: KEY, model: 'gemini-3.8-flash', request: REQ, outline: o.outline, window: WINDOW, fetchImpl: f as unknown as typeof fetch, retryDelaysMs: [] });
     s.start();
-    await vi.advanceTimersByTimeAsync(90_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     ctl.enqueue(new TextEncoder().encode('data: {"candidates":[{"content":{"parts":[{"text":"{\\"da"}]}}]}\n\n'));
     await vi.advanceTimersByTimeAsync(46_000);
     const fail = s.stops[0]!.failure;

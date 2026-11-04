@@ -8,18 +8,16 @@
  */
 
 import type { AiProvider } from '@/data/aiProviders';
-import { isFastModel, pickFastModel, type ModelChoice } from './models';
+import { pickFastModel, type ModelChoice } from './models';
 
 export type PlannerStage = 'questions' | 'route' | 'adjust' | 'details';
 
 /** Seconds to the first byte of the answer, per stage (milliseconds). */
 export const FIRST_BYTE_MS = {
   questions: 20_000,
-  route: 45_000,
-  /** Details with the fast model. */
-  detailsFast: 60_000,
-  /** Details with a model the person picked that is not a fast one: it may think for a long time. */
-  detailsHeavy: 120_000,
+  route: 30_000,
+  /** One stop's details, before the next model of the chain is tried. */
+  details: 45_000,
 } as const;
 
 export interface StageModels {
@@ -27,8 +25,15 @@ export interface StageModels {
   route: string;
   adjust: string;
   details: string;
-  /** The model tried once when a stage stalls or is overloaded; null when it would be the same model. */
-  fallbackFor: (model: string) => string | null;
+  /** The backups for a stage that stalls or stays overloaded, in order, without `model` itself (the call uses at most 2). */
+  fallbackFor: (model: string) => string[];
+}
+
+/** The provider's preferred models that exist (all of them when no list is loaded), best first. */
+export function preferredModels(provider: AiProvider, available: readonly ModelChoice[] = []): string[] {
+  if (available.length === 0) return [...provider.modelPreference];
+  const listed = provider.modelPreference.filter((id) => available.some((m) => m.id === id));
+  return listed.length > 0 ? listed : [pickFastModel(provider, available)];
 }
 
 /**
@@ -36,24 +41,25 @@ export interface StageModels {
  * @param available the loaded model list ([] when not loaded)
  */
 export function stageModels(provider: AiProvider, detailsChoice: string, available: readonly ModelChoice[] = []): StageModels {
-  const fast = pickFastModel(provider, available);
+  const chain = preferredModels(provider, available);
+  const fast = chain[0]!;
   const chosen = detailsChoice.trim();
   return {
     questions: fast,
     route: fast,
     adjust: fast,
     details: chosen || fast,
-    fallbackFor: (model) => (model === fast ? null : fast),
+    fallbackFor: (model) => chain.filter((id) => id !== model),
   };
 }
 
-export function detailsFirstByteMs(provider: AiProvider, model: string): number {
-  return isFastModel(provider, model) ? FIRST_BYTE_MS.detailsFast : FIRST_BYTE_MS.detailsHeavy;
+export function detailsFirstByteMs(): number {
+  return FIRST_BYTE_MS.details;
 }
 
 /** One sentence for the form: which model each stage will use. */
 export function describeStageModels(m: StageModels): string {
   return m.questions === m.details
     ? `Questions, route and details all use ${m.details}.`
-    : `Questions and route use ${m.questions} (fast). Details use ${m.details}.`;
+    : `Questions and route use ${m.questions}. Details use ${m.details}.`;
 }

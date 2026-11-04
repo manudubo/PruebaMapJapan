@@ -85,13 +85,14 @@ describe('pickDefaultModel', () => {
   it('picks the provider fast model when the provider lists it', () => {
     const list = parseModelList(gemini, GEMINI_LIST);
     const withFast = [...list, { id: gemini.fastModel, label: gemini.fastModel }];
-    expect(pickDefaultModel(gemini, withFast)).toBe(gemini.fastModel);
+    expect(pickDefaultModel(gemini, withFast)).toBe('gemini-3.6-flash');
+    expect(pickDefaultModel(gemini, [{ id: 'gemini-3.1-flash-lite', label: 'a' }, { id: 'gemini-3.5-flash-lite', label: 'b' }])).toBe('gemini-3.5-flash-lite');
   });
 
   it('picks the best light-tier id when the fast model is gone, not a preview or pro model', () => {
     const list = parseModelList(gemini, {
       models: [
-        { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] },
+        { name: 'models/gemini-3.4-flash', supportedGenerationMethods: ['generateContent'] },
         { name: 'models/gemini-3.7-flash', supportedGenerationMethods: ['generateContent'] },
         { name: 'models/gemini-4.0-flash-preview', supportedGenerationMethods: ['generateContent'] },
         { name: 'models/gemini-4.0-pro', supportedGenerationMethods: ['generateContent'] },
@@ -107,7 +108,7 @@ describe('pickDefaultModel', () => {
   });
 
   it('picks the best flash when the list has no light tier', () => {
-    const list = parseModelList(gemini, { models: [{ name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-3.7-flash', supportedGenerationMethods: ['generateContent'] }] });
+    const list = parseModelList(gemini, { models: [{ name: 'models/gemini-3.4-flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-3.7-flash', supportedGenerationMethods: ['generateContent'] }] });
     expect(pickDefaultModel(gemini, list)).toBe('gemini-3.7-flash');
   });
 

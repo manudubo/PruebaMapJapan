@@ -130,7 +130,9 @@ export function isFastModel(provider: AiProvider, id: string): boolean {
  * listed (or when no list is loaded), else the best ranked light-tier id of the list, else the best ranked.
  */
 export function pickFastModel(provider: AiProvider, models: readonly ModelChoice[]): string {
-  if (models.length === 0 || models.some((m) => m.id === provider.fastModel)) return provider.fastModel;
+  if (models.length === 0) return provider.fastModel;
+  const preferred = provider.modelPreference.find((id) => models.some((m) => m.id === id));
+  if (preferred) return preferred;
   const best = (list: readonly ModelChoice[]): string | undefined => {
     let b: ModelChoice | undefined;
     for (const m of list) if (!b || rank(provider, m.id) > rank(provider, b.id)) b = m;

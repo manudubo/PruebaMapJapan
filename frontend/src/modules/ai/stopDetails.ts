@@ -145,7 +145,7 @@ export interface StopChunkOptions {
   idleTimeoutMs?: number;
   totalTimeoutMs?: number;
   /** Model tried once if this one gives no first byte in time or stays overloaded. */
-  fallbackModel?: string;
+  fallbackModels?: readonly string[];
   onFallback?: (info: FallbackInfo) => void;
   onRetry?: (info: RetryInfo) => void;
   retryDelaysMs?: readonly number[];
@@ -164,12 +164,11 @@ export async function requestStopChunk(opts: StopChunkOptions): Promise<StopPiec
     user,
     signal: opts.signal,
     fetchImpl: opts.fetchImpl,
-    stage: `stop ${c.stopIndex + 1} chunk ${c.chunkIndex + 1} of ${c.chunkCount}`,
-    // A heavy model the person picked may think a long time before its first token; the fast one may not.
-    firstByteTimeoutMs: opts.firstByteTimeoutMs ?? detailsFirstByteMs(opts.provider, opts.model || opts.provider.fastModel),
+    stage: 'stop ' + (c.stopIndex + 1) + ' chunk ' + (c.chunkIndex + 1) + ' of ' + c.chunkCount,
+    firstByteTimeoutMs: opts.firstByteTimeoutMs ?? detailsFirstByteMs(),
     idleTimeoutMs: opts.idleTimeoutMs,
     totalTimeoutMs: opts.totalTimeoutMs,
-    fallbackModel: opts.fallbackModel,
+    fallbackModels: opts.fallbackModels,
     onFallback: opts.onFallback,
     maxOutputTokens: STOP_MAX_TOKENS,
     onRetry: opts.onRetry,

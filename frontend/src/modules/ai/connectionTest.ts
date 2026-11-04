@@ -16,8 +16,13 @@ export const TEST_FIRST_BYTE_MS = 30_000;
 const TEST_TOTAL_MS = 45_000;
 /** Room for a thinking model's hidden tokens; the answer itself is one word. */
 const TEST_MAX_TOKENS = 256;
-/** A first byte later than this is "slow to start" for the verdict. */
-export const SLOW_START_S = 10;
+/** A first byte later than this is "slow right now" (the verdict and the mark in the model list). */
+export const SLOW_START_S = 20;
+
+/** True when the probe shows a model that is slow to start right now: first byte at 20 s or later, or none in time. */
+export function isSlowRightNow(p: ProbeResult): boolean {
+  return p.timedOut || (p.firstByteS !== null && p.firstByteS >= SLOW_START_S);
+}
 
 const SYSTEM = 'Reply with the single word OK.';
 const USER = 'Reply with the single word OK.';

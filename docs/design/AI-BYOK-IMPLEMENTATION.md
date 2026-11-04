@@ -71,7 +71,7 @@ Design (`modules/ai/providers.ts`, `modules/ai/sse.ts`):
 * After the retries the error pane keeps the provider's message and offers "Try another model": it lists the models of the key, preselects a different one (a `-lite` / `-mini` / `-nano` sibling first, then the best ranked other model, never the one that failed) and runs the request again.
 * Progress: the "working" status region (polite live region) says "Receiving the plan... N characters", refreshed at most once a second; "Elapsed: N seconds" next to it; an indeterminate `progress` element and the Cancel button. Nothing relies on colour. The form warns in text when more than 10 days are requested.
 
-Gemini thinking level: the request sends `generationConfig.thinkingConfig.thinkingLevel = "low"` for ids starting `gemini-3`..`gemini-9` or `gemini-2.5`. A 400 whose message mentions "thinking" makes the client ask once more without it. `low` is the lightest level that every listed 3.x flash model and 2.5 accepts (3.6 flash and older also take `minimal`; 3.8 flash does not).
+Gemini thinking level (updated in "Diagnostics, models and fallback" below: only `gemini-3` and later): the request sends `generationConfig.thinkingConfig.thinkingLevel = "low"`. A 400 whose message mentions "thinking" makes the client ask once more without it. `low` is the lightest level that every listed 3.x flash model and 2.5 accepts (3.6 flash and older also take `minimal`; 3.8 flash does not).
 
 ### Verified against the official docs (fetched 2026-10-30) and not
 
@@ -132,3 +132,76 @@ Asked for in the task only if the official docs confirm the exact REST field. No
 
 * No real generation with a real key was made for the staged flow; all of it is tested with fakes. How many requests per minute a given free key allows, and whether the output caps (3,000 / 6,000 tokens) leave room for a thinking model's hidden tokens (if they count against the cap, the request ends `MAX_TOKENS`, is reported as "cut off", and Retry this stop is the recovery), need a real run.
 * `thinkingConfig.includeThoughts` (see above).
+
+## Diagnostics, models and fallback (v4.4)
+
+Why: with a real Google AI Studio key a 10-day trip ended with "The provider sent nothing for 120 seconds (the model may have been thinking)". Measurements made by the coordinator against the real API (below) show the cause: the default `gemini-3.8-flash` was extremely slow or hung at that moment, while the other flash models answered in seconds. This change sets a measured default, a bounded fallback chain, short per-stage waits, and the diagnostics to see the same thing on any key.
+
+### Measured latencies (2026-11-02, the owner's key, same request shape as the app)
+
+Same request as the app: `systemInstruction`, `responseMimeType: application/json`, `thinkingConfig.thinkingLevel: "low"`, `maxOutputTokens`, `streamGenerateContent?alt=sse`. Time to the first byte / total.
+
+| Model | Result |
+| --- | --- |
+| `gemini-3.8-flash` (the old default) | trivial "Reply with OK": first byte 91.9 s (stream), no answer in 170 s (non-stream); the questions request: HTTP 503 after 2 s (high demand) |
+| `gemini-3.7-flash` | no answer in 170 s |
+| `gemini-3.6-flash` | questions 5.9 s / 8.1 s; one 4-day stop (6,000 tokens max, about 26 KB of JSON) 1.8 s / 9.8 s |
+| `gemini-3.5-flash` | questions 8.5 s / 10.3 s; stop 1.4 s / 15.9 s |
+| `gemini-3.5-flash-lite` | questions (under load) 13.1 s / 13.9 s; stop 0.8 s / 4.6 s |
+| `gemini-3.1-flash-lite` | questions 12.1 s / 13.2 s |
+| `gemini-3-flash-preview` | questions 4.8 s / 6.7 s; stop 5.0 s / 10.0 s |
+| `gemini-flash-lite-latest` | questions 13.6 s / 14.5 s |
+| `gemini-flash-latest` | HTTP 503 after 2.8 s |
+| `gemini-2.5-flash`, `gemini-2.5-flash-lite` | HTTP 404 (retired) |
+
+`thinkingLevel: "low"` was accepted (HTTP 200) by 3.6-flash, 3.5-flash, 3.5-flash-lite, 3.1-flash-lite and 3-flash-preview. The key's model list (generateContent) includes 3.8, 3.7, 3.6, 3.5 flash, 3.5 and 3.1 flash-lite, 3-flash-preview, the `-latest` aliases and the 2.5 ids.
+
+**Warning: Google's latencies vary with load.** The same `gemini-3.5-flash-lite` took 13 s to the first byte in one measurement and 0.8 s in another; `gemini-3.8-flash` may be fine at another hour. Treat the table as one afternoon's snapshot, not as a ranking. That is why the app measures (Test the connection), marks a slow model, and falls back instead of hard-coding one choice.
+
+### Models per stage and the fallback chain
+
+* Registry (`data/aiProviders.ts`): Gemini default and first choice `gemini-3.6-flash` (the fastest stable in the table), then backups `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` (`modelPreference`, in that order). OpenAI `gpt-6-luna`, OpenRouter `openrouter/auto`.
+* Questions, route and route adjustment always use the first preferred model. Details use the model typed in "Model for details" or select, else the same. When the model list is loaded, only preferred ids that the list contains are used; if none is listed the best light-tier id of the list (never a preview) takes the first place (`preferredModels`, `pickFastModel`). The form says in a line which model each stage uses.
+* **Automatic fallback** (`callProvider`, `fallbackModels`): when a request gets no first byte inside its limit, or a 503/overload outlasts the retries, the same request goes to the next model of the chain: chosen model, then `gemini-3.6-flash` (if it was not that), `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`. At most **2 hops**, each a single request without retries of its own, never a loop, repeats and the model that stalled skipped. Each hop is announced in the live region ("The model did not answer in time. Trying gemini-3.5-flash-lite." / "The model is overloaded. Trying ..."). A stall after bytes started (idle), an auth error or a validation failure never falls back. Cancel at any point ends the call as `aborted`.
+
+### Timeouts per stage
+
+| Stage | Model | Wait for the first byte | Between bytes | Retries of a 503 / transient 429 |
+| --- | --- | --- | --- | --- |
+| Questions | first preferred | 20 s | 20 s | none (the stage skips itself) |
+| Route, route adjustment | first preferred | 30 s | 45 s | 3 (about 2, 5, 12 s) |
+| One stop's details (a chunk of up to 5 days) | chosen or first preferred | 45 s, then the next model | 45 s | as above |
+| Test the connection | the details model | 30 s per request | 30 s | none |
+
+The cap for one attempt stays 6 minutes (45 s for questions). The 45 s for details applies to any model, also a heavy one the person picked: a genuinely slow-thinking model will be skipped after 45 s; the person who wants it to have longer has no knob yet (a follow-up if it matters).
+
+### Diagnostics
+
+Every request records an `AttemptTrace` (`modules/ai/diagnostics.ts`) and the thrown `AiProviderError` carries `diagnostics` (all attempts of that call, so each hop shows): stage ("questions", "route", "route adjustment", "stop 2 chunk 1 of 3"), model id, endpoint kind (streaming or not), request size in characters (counted, never stored), output cap, thinking level sent, the first-byte limit, the timeline in seconds since the request was sent (headers, first body byte, last byte, end), HTTP status, bytes and SSE events received, finishReason, tokens reported (`usageMetadata`), the outcome (which wait ran out) and the provider's code and message (key scrubbed, clipped). Not recorded: the key, the prompt, any answer text. Failed calls, and calls that needed a second attempt, are also `console.debug`ged as the same object.
+
+The error pane and the drafting pane have a collapsed "Technical details" (`details`) with that text in a selectable, focusable, labelled `pre`, and a "Copy details" button with a polite status ("Details copied." or, without clipboard access, the text is selected and the status says to press Ctrl+C). Hidden when nothing was recorded (an answer that arrived but failed the checks). A cut-off answer says "cut off at the output limit of N tokens after M characters of answer and K thinking tokens" (K when the provider reports it).
+
+### Test the connection
+
+A button next to "Load available models". It sends "Reply with the single word OK." (cap 256 tokens, plus thinking headroom) to the details model, first via `streamGenerateContent?alt=sse`, then via `generateContent`. For each it shows works or the error, **"Time to first byte: N s"**, seconds to headers and total, then a verdict: "Everything works" / "Streaming works but the model takes N s to start: choose a faster model" (first byte at **20 s or later**) / "Non-streaming works but streaming gives no bytes: ..." (headers but no body byte in 30 s: a VPN, proxy or extension holding the stream, or a slow start) / "Streaming works, the non-streaming request failed ... not a problem for planning" / "The provider did not answer within 30 seconds, with or without streaming" / key, model and network wording. A reply cut at the token cap counts as an answer. A model that took 20 s or more, or timed out, is marked **"(slow right now)"** in the models list and in the model line of the form, as is a model that made a real request fall back for lack of a first byte. The mark lasts for the open dialog only. No key in the output; closing the dialog aborts the test.
+
+### Request check against the official docs (fetched 2026-11-02) and measurements
+
+Confirmed in the docs:
+* `streamGenerateContent?alt=sse` is the documented REST streaming form (the generateContent reference's shell examples use it).
+* The generateContent reference lists `ThinkingConfig` in camelCase inside `generationConfig`: `includeThoughts` (boolean), `thinkingBudget` (integer), `thinkingLevel` (enum `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`). It says `thinkingLevel` is recommended for Gemini 3 or later and that earlier models give an error: it is therefore no longer sent to `gemini-2.5-*` (those ids were also retired when measured).
+* `maxOutputTokens` is "the maximum number of tokens to include in a response candidate"; `MAX_TOKENS` is "the maximum number of tokens as specified in the request was reached"; `usageMetadata.thoughtsTokenCount` exists.
+* The thinking guide's level table (Interactions wording): `gemini-3.5-flash-lite` default `minimal`, `gemini-3.6-flash` default `medium`.
+
+Confirmed by measurement only (not in the docs): the REST request with `thinkingConfig.thinkingLevel: "low"` (lower case) returns HTTP 200 on 3.6-flash, 3.5-flash, 3.5-flash-lite, 3.1-flash-lite and 3-flash-preview. So `low` is sent to every model (the earlier idea of `minimal` for 3.5-flash-lite is dropped: not measured). A 400 naming "thinking" still retries once without the field.
+
+NOT confirmed (treated defensively):
+* Whether hidden thinking tokens count against `generationConfig.maxOutputTokens`: the thinking guide says so for the Interactions `max_output_tokens`, the generateContent reference does not. We assume they may and add 2,048 tokens of room to every request that sends a thinking level (`THINKING_TOKEN_HEADROOM`); a finish at the cap is reported with the numbers.
+* Whether `responseMimeType: application/json` with a long `systemInstruction` changes latency: nothing in the docs, and the measurements above used that exact shape on fast models, so it is not the cause of the slow first byte. No change made.
+* The exact SSE event shape (each `data:` one `GenerateContentResponse`): taken from the working stream parser against the real API by the coordinator's measurements, but not from a docs page.
+* Why `gemini-3.8-flash` and `3.7-flash` hung: unknown (load on Google's side is the working explanation). It may be different at another time.
+
+### Other
+
+* i18n ratchet allowances: `src/pages/aiPlanner.ts` 102 to 109 (the later edits changed the count again: see `tests/i18n-ratchet.json`), new entries `modules/ai/connectionTest.ts`, `modules/ai/diagnostics.ts`, `modules/ai/modelPolicy.ts`, `pages/aiPlannerTech.ts` (new English texts, like the rest of the planner).
+* Tests: `tests/ai-diagnostics.test.ts` (timeline with fake clocks, no key or prompt in object or text, truncated numbers, thinking field per model, model policy and first-byte waits, the fallback chain: stall, overload, 2 hops and no more, same model, idle, cancel, connection test verdicts and slow marking), `tests/ai-planner-diagnostics.test.ts` (dialog: model line, technical details disclosure, Copy details and its fallback, both attempts in the drafting pane, fallback announcements, test button states, labels and focus, abort on close). Older AI tests were adapted to the new default and the shorter waits.
