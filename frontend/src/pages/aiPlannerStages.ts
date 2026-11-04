@@ -9,6 +9,7 @@ import { QUESTION_LIMITS } from '@/modules/ai/questions';
 import type { Outline } from '@/modules/ai/outline';
 import { MAX_ROUTE_NOTE_CHARS, MAX_STOP_NOTE_CHARS } from '@/modules/ai/outline';
 import type { StopFailure, StopState, StopStatus } from '@/modules/ai/staged';
+import { buildTech } from './aiPlannerTech';
 import { el, field } from './aiPlannerView';
 
 // ---------------------------------------------------------------------------
@@ -164,6 +165,7 @@ export function buildBuildingPane(): HTMLElement {
     el('progress', { id: 'ai-build-progress', max: '1', value: '0', 'aria-label': 'Stops drafted' }),
     el('p', { class: 'ai-hint', id: 'ai-build-lock' }, 'The route is locked while the stops are drafted. You can edit and remove places once the drafting has finished.'),
     el('ol', { id: 'ai-build-list', class: 'ai-route', 'aria-label': 'Stops' }),
+    buildTech('ai-build'),
     el('p', { class: 'ai-hint', id: 'ai-build-elapsed' }, 'Elapsed: 0 seconds'),
     el(
       'div',

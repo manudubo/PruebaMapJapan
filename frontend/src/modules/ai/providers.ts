@@ -14,6 +14,7 @@
 
 import { providerUrl, type AiProvider } from '@/data/aiProviders';
 import { SseOverflowError, SseParser, type SseEvent } from './sse';
+import { debugDiagnostics, newAttempt, type AttemptTrace, type CallDiagnostics } from './diagnostics';
 
 export type AiErrorKind =
   | 'auth' // 400/401/403: the provider refused the key
@@ -41,7 +42,26 @@ export class AiProviderError extends Error {
     this.name = 'AiProviderError';
     Object.setPrototypeOf(this, AiProviderError.prototype);
   }
+
+  /** For a timeout: which wait ran out (before the first byte, between bytes, or the whole attempt). */
+  phase?: 'first' | 'idle' | 'total';
+  /** The provider's own error code (Google status name such as UNAVAILABLE), when it gave one. */
+  code?: string;
+  /** What was sent and when, for the "Technical details" of the error pane. No key, no prompt. */
+  diagnostics?: CallDiagnostics;
 }
+
+/**
+ * Receives the diagnostics of every finished call that failed or needed a second attempt (the dialog sets
+ * it while it is open; null clears it). A module-level seam so the stages need not pass it down.
+ */
+let diagnosticsSink: ((d: CallDiagnostics) => void) | null = null;
+export function setDiagnosticsSink(fn: ((d: CallDiagnostics) => void) | null): void {
+  diagnosticsSink = fn;
+}
+
+/** Hidden thinking tokens may count against maxOutputTokens (Interactions guide); this much room is added when a thinking level is sent. */
+export const THINKING_TOKEN_HEADROOM = 2_048;
 
 /** Most characters of answer we read. A 31-day trip with 12 activities a day is far below this. */
 export const MAX_RESPONSE_CHARS = 400_000;
@@ -76,6 +96,21 @@ export interface CallOptions {
   maxOutputTokens?: number;
   /** Cap for one attempt (default TOTAL_TIMEOUT_MS). */
   totalTimeoutMs?: number;
+  /** Label for the diagnostics: 'questions', 'route', 'stop 2 chunk 1'... */
+  stage?: string;
+  /** An object to record the timeline into (also on success, where nothing else carries it). */
+  diagnostics?: CallDiagnostics;
+  /** false = the non-streaming endpoint (default true). */
+  stream?: boolean;
+  /**
+   * Tried in order, one request each (at most MAX_FALLBACK_HOPS), when the first byte does not arrive in
+   * time or the provider is still overloaded after the retries. The model that stalled and repeats are skipped.
+   */
+  fallbackModels?: readonly string[];
+  /** Called just before each fallback attempt. */
+  onFallback?: (info: FallbackInfo) => void;
+  /** Milliseconds clock (tests). */
+  now?: () => number;
   /** Called with the number of answer characters received so far, each time more arrive. */
   onProgress?: (chars: number) => void;
   /** Called just before waiting to retry a transient overload. */
@@ -85,6 +120,15 @@ export interface CallOptions {
   /** Jitter source in [0, 1) (tests). */
   random?: () => number;
   fetchImpl?: typeof fetch;
+}
+
+/** Most extra models tried after a stall. */
+export const MAX_FALLBACK_HOPS = 2;
+
+export interface FallbackInfo {
+  from: string;
+  to: string;
+  reason: 'no-first-byte' | 'overloaded';
 }
 
 /** Model ids are path- and header-adjacent: letters, digits and . _ : / - only, at most 100 characters. */
@@ -103,7 +147,7 @@ export function buildBody(
   model: string,
   system: string,
   user: string,
-  opts: { stream?: boolean; thinking?: boolean; maxTokens?: number } = {},
+  opts: { stream?: boolean; thinking?: boolean; thinkingLevel?: string; maxTokens?: number } = {},
 ): Record<string, unknown> {
   if (provider.style === 'gemini') {
     return {
@@ -113,9 +157,10 @@ export function buildBody(
         ...(provider.sendTemperature ? { temperature: 0.7 } : {}),
         [provider.maxTokensParam]: opts.maxTokens ?? MAX_OUTPUT_TOKENS,
         ...(provider.jsonMode ? { responseMimeType: 'application/json' } : {}),
-        // Less thinking = a much shorter wait before the first token. Unconfirmed field for generateContent:
-        // a 400 that names it makes callProvider ask once more without it (docs/design/AI-BYOK-IMPLEMENTATION.md).
-        ...(opts.thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
+        // Less thinking = a much shorter wait before the first token. generationConfig.thinkingConfig.thinkingLevel
+        // is in the generateContent reference (Gemini 3 and later; earlier models answer an error). A 400 that
+        // names "thinking" still makes callProvider ask once more without it (docs/design/AI-BYOK-IMPLEMENTATION.md).
+        ...(opts.thinking ? { thinkingConfig: { thinkingLevel: opts.thinkingLevel ?? 'low' } } : {}),
       },
     };
   }
@@ -209,8 +254,27 @@ function providerMessage(text: string): string {
 /** Provider wording for a retired or unknown model (Google, OpenAI, OpenRouter). */
 const MODEL_GONE = /no longer available|is not found|not found for api version|model[^.]{0,80}does not exist|decommission|has been deprecated|is not a valid model/i;
 
+/** `error.status` (Google: "UNAVAILABLE") or `error.code` / `error.type` of an error body, else null. */
+function providerCode(text: string): string | null {
+  try {
+    const e = (JSON.parse(text) as Record<string, unknown> | null)?.['error'];
+    if (typeof e !== 'object' || e === null) return null;
+    const o = e as Record<string, unknown>;
+    for (const k of ['status', 'code', 'type']) {
+      const v = o[k];
+      if ((typeof v === 'string' || typeof v === 'number') && /^[A-Za-z0-9_.-]{1,60}$/.test(String(v))) return String(v);
+    }
+  } catch {
+    // not JSON
+  }
+  return null;
+}
+
 export function statusError(res: Response, bodyText: string, apiKey: string): AiProviderError {
-  return classifyFailure(res.status, clipError(providerMessage(bodyText), apiKey), parseRetryAfter(res));
+  const e = classifyFailure(res.status, clipError(providerMessage(bodyText), apiKey), parseRetryAfter(res));
+  const code = providerCode(bodyText);
+  if (code) e.code = code;
+  return e;
 }
 
 /** HTTP status (or the status a mid-stream error object stands for) + scrubbed detail -> typed error. */
@@ -233,8 +297,24 @@ function text(v: unknown): string | null {
   return typeof v === 'string' ? v : null;
 }
 
+/** A finish at the output cap, reported with the numbers so "too small a cap" and "model rambling" can be told apart. */
+function truncatedError(chars: number, thoughts: number | null, maxTokens: number | undefined): AiProviderError {
+  const cap = maxTokens !== undefined ? ' of ' + maxTokens + ' tokens' : '';
+  const think = thoughts !== null ? ' and ' + thoughts + ' thinking tokens' : '';
+  return new AiProviderError('truncated', 'The answer was cut off at the output limit' + cap + ' after ' + chars + ' characters of answer' + think + '. A thinking model may have used part of the limit for thinking.');
+}
+
+/** Gemini usageMetadata: tokens of the answer and of the hidden thinking (null when absent). */
+function usageOf(o: Record<string, unknown>): { output: number | null; thoughts: number | null } {
+  const u = o['usageMetadata'];
+  if (typeof u !== 'object' || u === null) return { output: null, thoughts: null };
+  const r = u as Record<string, unknown>;
+  const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return { output: n(r['candidatesTokenCount']), thoughts: n(r['thoughtsTokenCount']) };
+}
+
 /** The model's text out of a provider answer; refusals, blocks and truncation become typed errors. */
-export function extractText(provider: AiProvider, json: unknown): string {
+export function extractText(provider: AiProvider, json: unknown, maxTokens?: number): string {
   const bad = () => new AiProviderError('bad_response', 'The provider answered in a shape this page does not understand.');
   if (typeof json !== 'object' || json === null) throw bad();
   const o = json as Record<string, unknown>;
@@ -251,7 +331,7 @@ export function extractText(provider: AiProvider, json: unknown): string {
     const out = Array.isArray(parts)
       ? parts.map((p) => text((p as Record<string, unknown> | null)?.['text']) ?? '').join('')
       : '';
-    if (reason === 'MAX_TOKENS') throw new AiProviderError('truncated', 'The answer was cut off before the trip was complete. Try fewer days.');
+    if (reason === 'MAX_TOKENS') throw truncatedError(out.length, usageOf(o).thoughts, maxTokens);
     if (reason && ['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'].includes(reason)) {
       throw new AiProviderError('blocked', `The provider declined to answer (${reason}).`);
     }
@@ -266,7 +346,7 @@ export function extractText(provider: AiProvider, json: unknown): string {
     throw new AiProviderError('blocked', 'The model refused this request.');
   }
   const finish = text(choice['finish_reason']);
-  if (finish === 'length') throw new AiProviderError('truncated', 'The answer was cut off before the trip was complete. Try fewer days.');
+  if (finish === 'length') throw truncatedError((text(msg?.['content']) ?? '').length, null, maxTokens);
   if (finish === 'content_filter') throw new AiProviderError('blocked', 'The provider filtered this answer.');
   const out = text(msg?.['content']);
   if (!out || !out.trim()) throw bad();
@@ -298,7 +378,9 @@ function errorFromObject(err: unknown, apiKey: string): AiProviderError {
   const code = typeof o['code'] === 'number' ? o['code'] : typeof o['code'] === 'string' && /^\d{3}$/.test(o['code']) ? Number(o['code']) : undefined;
   const named = typeof o['status'] === 'string' ? GOOGLE_STATUS[o['status']] : undefined;
   const http = code !== undefined && code >= 100 && code <= 599 ? code : (named ?? 500);
-  return classifyFailure(http, clipError(message, apiKey));
+  const e = classifyFailure(http, clipError(message, apiKey));
+  if (typeof o['status'] === 'string' && /^[A-Z_]{1,40}$/.test(o['status'])) e.code = o['status'];
+  return e;
 }
 
 interface StreamState {
@@ -306,6 +388,8 @@ interface StreamState {
   finish: string | null;
   /** The chat APIs end with `data: [DONE]`. */
   done: boolean;
+  outputTokens: number | null;
+  thoughtsTokens: number | null;
 }
 
 /** Fold one decoded SSE data payload into the running state; provider errors and blocks throw. */
@@ -330,6 +414,9 @@ function applyStreamData(provider: AiProvider, data: string, st: StreamState, ap
       throw new AiProviderError('blocked', `The provider declined this request (${feedback['blockReason']}).`);
     }
     const cand = Array.isArray(o['candidates']) ? (o['candidates'][0] as Record<string, unknown> | undefined) : undefined;
+    const usage = usageOf(o);
+    if (usage.output !== null) st.outputTokens = usage.output;
+    if (usage.thoughts !== null) st.thoughtsTokens = usage.thoughts;
     if (!cand) return; // a usage-only chunk
     const parts = (cand['content'] as { parts?: unknown } | undefined)?.parts;
     if (Array.isArray(parts)) {
@@ -357,8 +444,8 @@ function applyStreamData(provider: AiProvider, data: string, st: StreamState, ap
 }
 
 /** The same verdicts as extractText, for the text accumulated from a stream. */
-function finishStream(provider: AiProvider, st: StreamState): string {
-  const cut = new AiProviderError('truncated', 'The answer was cut off before the trip was complete. Try fewer days.');
+function finishStream(provider: AiProvider, st: StreamState, maxTokens: number): string {
+  const cut = truncatedError(st.text.length, st.thoughtsTokens, maxTokens);
   if (provider.style === 'gemini') {
     if (st.finish === 'MAX_TOKENS') throw cut;
     if (st.finish && ['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'].includes(st.finish)) {
@@ -419,30 +506,91 @@ function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
   });
 }
 
-/** Gemini 3.x and 2.5 take a thinking level; older ids are left alone. */
+/**
+ * Gemini 3 and later take `thinkingConfig.thinkingLevel` (generateContent reference); earlier models answer
+ * an error for it, so they are left alone.
+ */
 function thinkingApplies(provider: AiProvider, model: string): boolean {
-  return provider.style === 'gemini' && /^gemini-(?:3|[4-9]|2\.5)/.test(model);
+  return provider.style === 'gemini' && /^gemini-(?:3|[4-9])/.test(model);
+}
+
+/** `low` was accepted (HTTP 200) by every listed 3.x flash and flash-lite model when measured on 2026-11-02. */
+export function thinkingLevelFor(_model: string): string {
+  return 'low';
 }
 
 interface Attempt {
   /** True once any answer text arrived: from then on a failure is not retried. */
   gotText: boolean;
+  trace: AttemptTrace | null;
+}
+
+/** A stall worth one try with the fast model: no first byte in time, or still overloaded after the retries. */
+function fallbackReason(err: AiProviderError): FallbackInfo['reason'] | null {
+  if (err.kind === 'timeout' && err.phase === 'first') return 'no-first-byte';
+  if (err.kind === 'server' && isTransient(err)) return 'overloaded';
+  return null;
 }
 
 /**
  * Send the prompt and return the model's text. Resolves only with non-empty text; every other outcome
- * throws an AiProviderError whose message is safe to show (the key is scrubbed from it).
+ * throws an AiProviderError whose message is safe to show (the key is scrubbed from it) and whose
+ * `diagnostics` hold the timeline of every request made.
  *
- * The answer is streamed. `idleTimeoutMs` bounds silence (any byte, keep-alive comments included, resets
- * it); `totalTimeoutMs` bounds one whole attempt. A 503 / overload or transient 429 that arrives before
- * any answer text is retried with exponential backoff and jitter; nothing else is.
+ * The answer is streamed (unless `stream: false`). `idleTimeoutMs` bounds silence (any byte, keep-alive
+ * comments included, resets it); `totalTimeoutMs` bounds one whole attempt. A 503 / overload or transient
+ * 429 that arrives before any answer text is retried with exponential backoff and jitter. With
+ * `fallbackModel`, a stall (see fallbackReason) is tried once more with that model, never in a loop.
  */
 export async function callProvider(opts: CallOptions): Promise<string> {
-  const { provider, apiKey, signal, fetchImpl = fetch } = opts;
+  const { provider, apiKey } = opts;
   if (!apiKey.trim()) throw new AiProviderError('auth', 'Enter your API key first.');
   const model = normalizeModel(provider, opts.model);
+  const chain: string[] = [];
+  for (const m of opts.fallbackModels ?? []) {
+    const id = normalizeModel(provider, m);
+    if (id !== model && !chain.includes(id) && chain.length < MAX_FALLBACK_HOPS) chain.push(id);
+  }
+  const diag: CallDiagnostics = opts.diagnostics ?? { stage: opts.stage ?? 'request', attempts: [] };
+  const finish = (failed: boolean): void => {
+    if (failed || diag.attempts.length > 1) {
+      debugDiagnostics(diag);
+      diagnosticsSink?.(diag);
+    }
+  };
+  try {
+    const text = await runWithRetries(opts, model, diag);
+    finish(false);
+    return text;
+  } catch (err) {
+    if (!(err instanceof AiProviderError)) throw err;
+    let last: AiProviderError = err;
+    let from = model;
+    for (const next of chain) {
+      const reason = fallbackReason(last);
+      if (!reason || opts.signal?.aborted) break;
+      opts.onFallback?.({ from, to: next, reason });
+      from = next;
+      try {
+        const text = await runWithRetries({ ...opts, retryDelaysMs: [] }, next, diag);
+        finish(false);
+        return text;
+      } catch (err2) {
+        if (!(err2 instanceof AiProviderError)) throw err2;
+        last = err2;
+      }
+    }
+    last.diagnostics = diag;
+    finish(last.kind !== 'aborted');
+    throw last;
+  }
+}
+
+async function runWithRetries(opts: CallOptions, model: string, diag: CallDiagnostics): Promise<string> {
+  const { provider, apiKey, signal, fetchImpl = fetch } = opts;
+  const stream = opts.stream ?? true;
   // The URL is built from the registry origin plus an encoded model: it cannot leave the provider's host.
-  const url = providerUrl(provider, model, true);
+  const url = providerUrl(provider, model, stream);
   const delays = opts.retryDelaysMs ?? RETRY_DELAYS_MS;
   const random = opts.random ?? Math.random;
   let thinking = thinkingApplies(provider, model);
@@ -451,11 +599,21 @@ export async function callProvider(opts: CallOptions): Promise<string> {
 
   for (;;) {
     if (signal?.aborted) throw new AiProviderError('aborted', 'Cancelled.');
-    const attempt: Attempt = { gotText: false };
+    const attempt: Attempt = { gotText: false, trace: null };
     try {
-      return await attemptOnce({ ...opts, apiKey, model, url, fetchImpl, thinking }, attempt);
+      const text = await attemptOnce({ ...opts, apiKey, model, url, fetchImpl, thinking, stream, diag }, attempt);
+      if (attempt.trace) attempt.trace.outcome = 'ok';
+      return text;
     } catch (err) {
       if (!(err instanceof AiProviderError)) throw err;
+      const t = attempt.trace;
+      if (t) {
+        t.outcome = err.kind;
+        t.timeoutPhase = err.phase ?? null;
+        t.errorCode = err.code ?? (err.status !== undefined ? String(err.status) : null);
+        t.errorMessage = err.kind === 'aborted' ? null : err.message;
+        if (t.status === null && err.status !== undefined) t.status = err.status;
+      }
       if (signal?.aborted) throw new AiProviderError('aborted', 'Cancelled.');
       // A wrong thinking field is a 400 that names it: ask once more without it.
       if (thinking && !droppedThinking && err.status === 400 && /thinking/i.test(err.message)) {
@@ -475,13 +633,33 @@ export async function callProvider(opts: CallOptions): Promise<string> {
 }
 
 async function attemptOnce(
-  o: CallOptions & { apiKey: string; model: string; url: string; fetchImpl: typeof fetch; thinking: boolean },
+  o: CallOptions & { apiKey: string; model: string; url: string; fetchImpl: typeof fetch; thinking: boolean; stream: boolean; diag: CallDiagnostics },
   attempt: Attempt,
 ): Promise<string> {
   const { provider, apiKey, model, url, fetchImpl, signal } = o;
   const idleMs = o.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
   const firstMs = o.firstByteTimeoutMs ?? FIRST_BYTE_TIMEOUT_MS;
   const totalMs = o.totalTimeoutMs ?? TOTAL_TIMEOUT_MS;
+  const now = o.now ?? Date.now;
+  const t0 = now();
+  const since = (): number => now() - t0;
+
+  const maxTokens = o.maxOutputTokens ?? MAX_OUTPUT_TOKENS;
+  const level = o.thinking ? thinkingLevelFor(model) : null;
+  const bodyText = JSON.stringify(
+    buildBody(provider, model, o.system, o.user, { stream: o.stream, thinking: o.thinking, thinkingLevel: level ?? undefined, maxTokens: maxTokens + (o.thinking ? THINKING_TOKEN_HEADROOM : 0) }),
+  );
+  const trace = newAttempt({
+    stage: o.diag.stage,
+    model,
+    endpoint: o.stream ? 'stream' : 'non-stream',
+    requestChars: bodyText.length,
+    maxOutputTokens: maxTokens + (o.thinking ? THINKING_TOKEN_HEADROOM : 0),
+    thinkingLevel: level,
+    firstByteLimitMs: firstMs,
+  });
+  o.diag.attempts.push(trace);
+  attempt.trace = trace;
 
   const controller = new AbortController();
   let why: 'first' | 'idle' | 'total' | null = null;
@@ -505,10 +683,13 @@ async function attemptOnce(
     else signal.addEventListener('abort', onAbort, { once: true });
   }
   const stopped = (): AiProviderError => {
-    if (why === 'first') return new AiProviderError('timeout', `The provider sent nothing for ${Math.round(firstMs / 1000)} seconds (the model may have been thinking).`);
-    if (why === 'idle') return new AiProviderError('timeout', `The provider stopped answering for ${Math.round(idleMs / 1000)} seconds.`);
-    if (why === 'total') return new AiProviderError('timeout', `The provider was still working after ${Math.round(totalMs / 60_000)} minutes, so we stopped waiting.`);
-    return new AiProviderError('aborted', 'Cancelled.');
+    let e: AiProviderError;
+    if (why === 'first') e = new AiProviderError('timeout', `The provider sent nothing for ${Math.round(firstMs / 1000)} seconds (the model may have been thinking).`);
+    else if (why === 'idle') e = new AiProviderError('timeout', `The provider stopped answering for ${Math.round(idleMs / 1000)} seconds.`);
+    else if (why === 'total') e = new AiProviderError('timeout', `The provider was still working after ${Math.round(totalMs / 60_000)} minutes, so we stopped waiting.`);
+    else return new AiProviderError('aborted', 'Cancelled.');
+    e.phase = why;
+    return e;
   };
   // Rejects when the attempt is stopped, so a stalled read ends even if the stream ignores the signal.
   const whenStopped = new Promise<never>((_, reject) => {
@@ -524,7 +705,7 @@ async function attemptOnce(
         fetchImpl(url, {
           method: 'POST',
           headers: headers(provider, apiKey.trim()),
-          body: JSON.stringify(buildBody(provider, model, o.system, o.user, { stream: true, thinking: o.thinking, maxTokens: o.maxOutputTokens })),
+          body: bodyText,
           signal: controller.signal,
           // Nothing of ours goes along: no cookies, no referrer to the provider, no cache.
           credentials: 'omit',
@@ -539,6 +720,8 @@ async function attemptOnce(
       if (controller.signal.aborted) throw stopped();
       throw new AiProviderError('network', 'Could not reach the provider. Check your connection and try again.');
     }
+    trace.headersMs = since();
+    trace.status = res.status;
     // Headers alone are not the answer: a stream keeps the first-byte limit until its first chunk arrives.
     const isStream = res.ok && (res.headers.get('content-type') ?? '').includes('text/event-stream');
     if (!isStream) {
@@ -562,27 +745,43 @@ async function attemptOnce(
         if (controller.signal.aborted) throw stopped();
         throw new AiProviderError('network', 'The connection to the provider dropped.');
       });
+      // The body arrives in one piece here: first and last byte are when it was fully read.
+      trace.firstByteMs = trace.lastByteMs = since();
+      trace.bytes = body.length;
       let json: unknown;
       try {
         json = JSON.parse(body);
       } catch {
         throw new AiProviderError('bad_response', 'The provider did not answer with JSON.');
       }
-      return extractText(provider, json);
+      if (typeof json === 'object' && json !== null) {
+        const u = usageOf(json as Record<string, unknown>);
+        trace.outputTokens = u.output;
+        trace.thoughtsTokens = u.thoughts;
+        const c = (json as { candidates?: Array<{ finishReason?: unknown }> }).candidates?.[0]?.finishReason;
+        const ch = (json as { choices?: Array<{ finish_reason?: unknown }> }).choices?.[0]?.finish_reason;
+        const fr = typeof c === 'string' ? c : typeof ch === 'string' ? ch : null;
+        trace.finishReason = fr;
+      }
+      return extractText(provider, json, trace.maxOutputTokens);
     }
 
     if (!res.body) throw new AiProviderError('bad_response', 'The provider sent no answer body.');
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     const parser = new SseParser(MAX_RESPONSE_CHARS);
-    const st: StreamState = { text: '', finish: null, done: false };
+    const st: StreamState = { text: '', finish: null, done: false, outputTokens: null, thoughtsTokens: null };
     const handle = (events: SseEvent[]): void => {
       const before = st.text.length;
+      trace.events += events.length;
       for (const ev of events) {
         applyStreamData(provider, ev.data, st, apiKey);
         if (st.text.length > MAX_RESPONSE_CHARS) throw new AiProviderError('too_large', 'The answer is larger than this page accepts.');
         if (st.done) break;
       }
+      trace.finishReason = st.finish;
+      trace.outputTokens = st.outputTokens;
+      trace.thoughtsTokens = st.thoughtsTokens;
       if (st.text.length > before) {
         attempt.gotText = true;
         o.onProgress?.(st.text.length);
@@ -601,6 +800,9 @@ async function attemptOnce(
         if (chunk.done) break;
         gotByte = true;
         touch();
+        trace.firstByteMs ??= since();
+        trace.lastByteMs = since();
+        trace.bytes += chunk.value.byteLength;
         try {
           handle(parser.push(decoder.decode(chunk.value, { stream: true })));
         } catch (err) {
@@ -612,8 +814,9 @@ async function attemptOnce(
     } finally {
       void reader.cancel().catch(() => undefined);
     }
-    return finishStream(provider, st);
+    return finishStream(provider, st, trace.maxOutputTokens);
   } finally {
+    trace.endedMs = since();
     clearTimeout(idleTimer);
     clearTimeout(totalTimer);
     signal?.removeEventListener('abort', onAbort);

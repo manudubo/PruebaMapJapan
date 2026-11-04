@@ -31,7 +31,11 @@ import {
   type RequestProblem,
   type TripStyle,
 } from '@/modules/ai/prompt';
-import { AiProviderError, isTransient, type RetryInfo } from '@/modules/ai/providers';
+import { AiProviderError, isTransient, setDiagnosticsSink, type FallbackInfo, type RetryInfo } from '@/modules/ai/providers';
+import { describeStageModels, stageModels, type StageModels } from '@/modules/ai/modelPolicy';
+import { isSlowRightNow, testConnection } from '@/modules/ai/connectionTest';
+import { formatDiagnostics, type CallDiagnostics } from '@/modules/ai/diagnostics';
+import { buildTech, renderTestResult, setTech } from './aiPlannerTech';
 import { el, field, renderPreview, setFieldError } from './aiPlannerView';
 import { buildBuildingPane, buildQuestionsPane, buildRoutePane, readAnswers, renderBuildList, renderQuestions, renderRoute, updateBuildStop } from './aiPlannerStages';
 
@@ -65,6 +69,13 @@ interface State {
   saving: boolean;
   /** Model of the last generation that failed, so "Try another model" can avoid it. */
   failedModel: string;
+  /** The model list loaded from the provider ([] when not loaded). */
+  models: ModelChoice[];
+  /** Set by "Try another model" when a fast-stage model failed: used for questions and route from then on. */
+  shortOverride: string | null;
+  testAbort: AbortController | null;
+  /** Models seen slow to start in this session (a connection test or a stalled request). */
+  slow: Set<string>;
 }
 
 /** Above this many days the form warns that the answer takes longer. */
@@ -141,14 +152,14 @@ export function describeError(err: unknown, provider: AiProvider): ErrorText {
       return {
         title: 'The provider stopped answering',
         detail: err.message,
-        hint: 'Nothing was lost on your side. Try again, ask for fewer days, or pick a faster model (a "flash" or "mini" one).',
+        hint: 'Nothing was lost on your side. Open "Technical details" below to see which stage stalled and for how long. On the request form, "Test the connection" tells a slow model from a connection problem. You can also try again, ask for fewer days, or pick a faster model (a "lite", "flash" or "mini" one).',
       };
     case 'server':
       return { title: `${provider.label} had a problem`, detail: err.message, hint: 'This is on the provider side. Try again later.' };
     case 'blocked':
       return { title: 'The provider declined to answer', detail: err.message, hint: 'Rephrase the request and try again.' };
     case 'truncated':
-      return { title: 'The answer was cut off', detail: '', hint: 'Ask for fewer days or a lighter pace and try again.' };
+      return { title: 'The answer was cut off', detail: err.message, hint: 'Ask for fewer days or a lighter pace and try again, or pick a model that thinks less.' };
     case 'too_large':
       return { title: 'The answer was too large', detail: '', hint: 'Ask for fewer days and try again.' };
     default:
@@ -200,6 +211,9 @@ function buildSetup(): HTMLElement {
   const modelListGroup = field({ id: 'ai-model-list', label: 'Available models', control: modelList, hint: 'Models your key can use for text. Picking one fills the model field above.' });
   modelListGroup.setAttribute('hidden', '');
   const modelStatus = el('p', { class: 'ai-hint', id: 'ai-model-status', role: 'status' });
+  const testBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-test-connection' }, 'Test the connection');
+  const testResult = el('div', { class: 'ai-test-result', id: 'ai-test-result', role: 'status', 'aria-live': 'polite' });
+  const modelPlan = el('p', { class: 'ai-hint', id: 'ai-model-plan' });
   const prompt = el('textarea', { name: 'ai-prompt', rows: '4', maxlength: String(MAX_PROMPT_CHARS + 500) });
   prompt.setAttribute('placeholder', 'e.g. A food and temples trip around Kyoto and Osaka with one quiet day');
   const start = el('input', { type: 'date', name: 'ai-start', min: todayIso() });
@@ -231,25 +245,36 @@ function buildSetup(): HTMLElement {
     keyLink.setAttribute('href', p.keyPageUrl);
     keyLink.textContent = `Get a key from ${p.label}`;
     costNote.textContent = p.costNote;
-    model.setAttribute('placeholder', `${p.defaultModel} (default)`);
+    model.setAttribute('placeholder', `${p.fastModel} (fast, default)`);
     // A list belongs to one provider and one key: forget it when either changes.
     modelList.replaceChildren();
     modelListGroup.setAttribute('hidden', '');
     modelStatus.textContent = '';
+    testResult.replaceChildren();
+    if (state) {
+      state.models = [];
+      state.shortOverride = null;
+    }
+    refreshModelPlan();
   };
   provider.addEventListener('change', syncProvider);
   syncProvider();
   key.addEventListener('input', () => {
     modelList.replaceChildren();
     modelListGroup.setAttribute('hidden', '');
+    if (state) state.models = [];
+    refreshModelPlan();
   });
   loadBtn.addEventListener('click', () => void loadModels());
+  testBtn.addEventListener('click', () => void runConnectionTest());
   modelList.addEventListener('change', () => {
     model.value = modelList.value;
+    refreshModelPlan();
   });
   model.addEventListener('input', () => {
     const i = Array.from(modelList.options).findIndex((o) => o.value === model.value.trim());
     modelList.selectedIndex = i;
+    refreshModelPlan();
   });
 
   const form = el('form', { id: 'ai-setup-form', novalidate: true });
@@ -263,9 +288,11 @@ function buildSetup(): HTMLElement {
     field({ id: 'ai-provider', label: 'AI provider', control: provider }),
     field({ id: 'ai-key', label: 'Your API key', control: key }),
     keyHint,
-    field({ id: 'ai-model', label: 'Model (optional)', control: model, hint: 'Leave empty for the default. Model names change: enter your key and load the list, or type a name.' }),
-    el('div', { class: 'form-actions' }, loadBtn),
+    field({ id: 'ai-model', label: 'Model for details (optional)', control: model, hint: 'The days of each stop. Leave empty to use the fast model. Questions and the route always use the fast model. Model names change: enter your key and load the list, or type a name.' }),
+    modelPlan,
+    el('div', { class: 'form-actions' }, loadBtn, testBtn),
     modelStatus,
+    testResult,
     modelListGroup,
     field({ id: 'ai-prompt', label: 'What kind of trip do you want?', control: prompt, hint: `Up to ${MAX_PROMPT_CHARS} characters. Only this text is sent to the provider.` }),
     el('div', { class: 'form-row' }, field({ id: 'ai-start', label: 'First day', control: start }), field({ id: 'ai-days', label: `Number of days (1 to ${MAX_REQUEST_DAYS})`, control: days })),
@@ -313,6 +340,7 @@ function buildError(): HTMLElement {
     el('p', { id: 'ai-error-detail', role: 'alert' }),
     el('ul', { id: 'ai-error-list', class: 'ai-warnings' }),
     el('p', { id: 'ai-error-hint', class: 'ai-hint' }),
+    buildTech('ai-error'),
     el(
       'div',
       { class: 'form-actions' },
@@ -396,7 +424,19 @@ function showFailure(title: string, detail: string, hint: string, list: readonly
   const ul = document.getElementById('ai-error-list')!;
   ul.replaceChildren(...list.map((m) => el('li', {}, m)));
   document.getElementById('ai-error-hint')!.textContent = hint;
+  setTech('ai-error', techText());
   show('error');
+}
+
+/** The recorded provider calls of this run (the latest few), as plain text; '' when there are none. */
+function techText(): string {
+  const log = state?.run?.diag ?? [];
+  return formatDiagnostics(log.slice(-6));
+}
+
+/** Words for the live region when the fast model is tried after a stall. */
+function fallbackWords(info: FallbackInfo): string {
+  return info.reason === 'no-first-byte' ? `The model did not answer in time. Trying ${info.to}.` : `The model is overloaded. Trying ${info.to}.`;
 }
 
 /** One generation attempt, from the request to the assembled draft. Replaced by the next "Generate". */
@@ -419,6 +459,10 @@ interface Run {
   invalidStops: Set<number>;
   session: StagedSession | null;
   started: number;
+  /** Which model each stage uses in this run. */
+  models: StageModels;
+  /** Provider calls of this run that failed or needed a second attempt, for "Technical details". */
+  diag: CallDiagnostics[];
 }
 
 let lastPreferences = '';
@@ -498,6 +542,8 @@ async function generate(opts: { reuseQuestions?: boolean } = {}): Promise<void> 
     invalidStops: new Set(),
     session: null,
     started: Date.now(),
+    models: runModels(parsed.provider, parsed.model),
+    diag: [],
   };
   state.run = run;
   state.window = run.window;
@@ -516,7 +562,7 @@ async function generate(opts: { reuseQuestions?: boolean } = {}): Promise<void> 
   run.abort.signal.addEventListener('abort', onParent, { once: true });
   let notice = '';
   try {
-    const res = await requestQuestions({ provider: run.provider, apiKey: getAiKey(), model: run.model, request: run.request, signal: q.signal, fetchImpl: deps.fetchImpl });
+    const res = await requestQuestions({ provider: run.provider, apiKey: getAiKey(), model: run.models.questions, request: run.request, signal: q.signal, fetchImpl: deps.fetchImpl });
     if (!runIsLive(run)) return;
     if (res.ok) {
       run.questions = res.questions;
@@ -548,6 +594,10 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
   show('working');
   startTick(run);
   setBusy(`${notice}${adjusting ? 'Asking the AI to adjust the route...' : 'Planning the route...'}`);
+  const onFallback = (info: FallbackInfo): void => {
+    if (info.reason === 'no-first-byte') markSlow(info.from);
+    sayIn('ai-working-text', fallbackWords(info));
+  };
   const onRetry = (info: RetryInfo): void => {
     const secs = Math.max(1, Math.round(info.delayMs / 1000));
     sayIn('ai-working-text', `The provider is busy. Retrying in ${plural(secs, 'second', 'seconds')} (retry ${info.retry} of ${info.of})...`);
@@ -556,7 +606,9 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
     const res = await requestOutline({
       provider: run.provider,
       apiKey: getAiKey(),
-      model: run.model,
+      model: adjusting ? run.models.adjust : run.models.route,
+      fallbackModels: run.models.fallbackFor(adjusting ? run.models.adjust : run.models.route),
+      onFallback,
       request: run.request,
       preferences: run.preferences,
       adjust: adjusting && run.outline ? { current: run.outline, note: adjustNote } : undefined,
@@ -598,7 +650,7 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
       showRouteError(`${[t.title, t.detail].filter(Boolean).join(': ')}. Your route is unchanged.`);
       return;
     }
-    state!.failedModel = run.model || run.provider.defaultModel;
+    state!.failedModel = run.models.route;
     showFailure(t.title, t.detail, t.hint, [], err instanceof AiProviderError && err.kind === 'model_unavailable', err instanceof AiProviderError && isTransient(err));
   }
 }
@@ -694,7 +746,8 @@ function draftDetails(): void {
   const session = new StagedSession({
     provider: run.provider,
     apiKey: getAiKey(),
-    model: run.model,
+    model: run.models.details,
+    fallbackModels: run.models.fallbackFor(run.models.details),
     request: run.request,
     outline: run.outline,
     window: run.window,
@@ -756,7 +809,10 @@ function onStagedEvent(run: Run, e: StagedEvent): void {
     updateBuildStop(list, st, failureWords(run.provider));
     refreshBuild(run);
     if (e.to === 'done') sayIn('ai-build-announce', `${st.stop.city_name} is done. ${s.doneCount} of ${s.stops.length} stops finished.`);
-    else if (e.to === 'failed') sayIn('ai-build-announce', `${st.stop.city_name} failed. You can retry this stop or skip it.`);
+    else if (e.to === 'failed') {
+      sayIn('ai-build-announce', `${st.stop.city_name} failed. You can retry this stop or skip it.`);
+      setTech('ai-build', techText());
+    }
     if (e.to === 'drafting') sayIn('ai-build-detail', '');
   } else if (e.type === 'retry') {
     const secs = Math.max(1, Math.round(e.info.delayMs / 1000));
@@ -767,10 +823,13 @@ function onStagedEvent(run: Run, e: StagedEvent): void {
         ? `The provider limits requests, so stops are drafted one at a time. ${city}: retrying in ${plural(secs, 'second', 'seconds')} (retry ${e.info.retry} of ${e.info.of}).`
         : `The provider is busy. ${city}: retrying in ${plural(secs, 'second', 'seconds')} (retry ${e.info.retry} of ${e.info.of}).`,
     );
+  } else if (e.type === 'fallback') {
+    if (e.info.reason === 'no-first-byte') markSlow(e.info.from);
+    sayIn('ai-build-detail', `${s.stops[e.index]!.stop.city_name}: ${fallbackWords(e.info)}`);
   } else if (e.type === 'fatal') {
     stopTick();
     const t = describeError(e.error, run.provider);
-    state!.failedModel = run.model || run.provider.defaultModel;
+    state!.failedModel = run.models.details;
     showFailure(t.title, t.detail, t.hint, [], e.error.kind === 'model_unavailable', false);
   } else if (s.complete) {
     finalize(run);
@@ -798,12 +857,91 @@ function finalize(run: Run): void {
   show('preview');
 }
 
+const SLOW_MARK = ' (slow right now)';
+const slowLabel = (id: string, label: string): string => (state?.slow.has(id) && !label.endsWith(SLOW_MARK) ? label + SLOW_MARK : label);
+
+/** Remember that a model was slow to start and say so in the models list and the plan line. */
+function markSlow(id: string): void {
+  if (!state) return;
+  state.slow.add(id);
+  const select = document.getElementById('ai-model-list') as HTMLSelectElement | null;
+  for (const o of Array.from(select?.options ?? [])) if (o.value === id) o.textContent = slowLabel(id, o.textContent ?? id);
+  refreshModelPlan();
+}
+
+/** Which model each stage uses for the model the person typed (or none), the loaded list and any override. */
+function runModels(provider: AiProvider, typed: string): StageModels {
+  const m = stageModels(provider, typed, state?.models ?? []);
+  const o = state?.shortOverride;
+  if (!o) return m;
+  return { ...m, questions: o, route: o, adjust: o, details: typed.trim() || o, fallbackFor: (model) => [o, ...m.fallbackFor(model)].filter((id, i, a) => id !== model && a.indexOf(id) === i) };
+}
+
+/** The form line that says which model each stage will use. */
+function refreshModelPlan(): void {
+  const node = document.getElementById('ai-model-plan');
+  if (!node) return;
+  const val = (id: string): string => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
+  const provider = providerById(val('ai-provider')) ?? AI_PROVIDERS[0]!;
+  const m = runModels(provider, val('ai-model'));
+  const slow = [m.questions, m.details].filter((id, i, a) => state?.slow.has(id) && a.indexOf(id) === i);
+  node.textContent = describeStageModels(m) + (slow.length > 0 ? ` ${slow.join(' and ')} ${slow.length > 1 ? 'were' : 'was'} slow to start earlier.` : '');
+}
+
+/** "Test the connection": a one-word prompt through the streaming and the plain endpoint, then the verdict. */
+async function runConnectionTest(): Promise<void> {
+  if (!state || state.testAbort) return;
+  const val = (id: string): string => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement).value;
+  const provider = providerById(val('ai-provider')) ?? AI_PROVIDERS[0]!;
+  const keyValue = val('ai-key').trim();
+  const box = document.getElementById('ai-test-result')!;
+  const btn = document.getElementById('ai-test-connection') as HTMLButtonElement;
+  setFieldError('ai-key', null);
+  if (keyValue === '') {
+    setFieldError('ai-key', 'Paste your API key first; the test sends one short message with it.');
+    document.getElementById('ai-key')?.focus();
+    return;
+  }
+  const model = runModels(provider, val('ai-model')).details;
+  const abort = new AbortController();
+  state.testAbort = abort;
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  box.replaceChildren(el('p', {}, `Testing ${model}: streaming request...`));
+  try {
+    const r = await testConnection({
+      provider,
+      apiKey: keyValue,
+      model,
+      signal: abort.signal,
+      fetchImpl: deps.fetchImpl,
+      onStep: (step) => {
+        if (step === 'non-stream' && state?.testAbort === abort) box.replaceChildren(el('p', {}, `Testing ${model}: non-streaming request...`));
+      },
+    });
+    if (!state || state.testAbort !== abort) return;
+    if (isSlowRightNow(r.stream) || isSlowRightNow(r.plain)) markSlow(model);
+    renderTestResult(box, r);
+  } catch (err) {
+    if (!state || state.testAbort !== abort) return;
+    if (err instanceof AiProviderError && err.kind === 'aborted') box.replaceChildren(el('p', {}, 'Test cancelled.'));
+    else box.replaceChildren(el('p', {}, 'The test could not run. Try again.'));
+  } finally {
+    if (state?.testAbort === abort) {
+      state.testAbort = null;
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+    }
+  }
+}
+
 let loadingModels: AbortController | null = null;
 
 /** Fill the model select from a provider list and select (and type into the model field) `chosen`. */
 function applyModelList(models: readonly ModelChoice[], chosen: string): string {
+  if (state) state.models = [...models];
   const select = document.getElementById('ai-model-list') as HTMLSelectElement;
-  select.replaceChildren(...models.map((m) => el('option', { value: m.id }, m.label)));
+  select.replaceChildren(...models.map((m) => el('option', { value: m.id }, slowLabel(m.id, m.label))));
   select.value = chosen;
   (document.getElementById('ai-model') as HTMLInputElement).value = chosen;
   select.closest('.form-group')?.removeAttribute('hidden');
@@ -835,6 +973,9 @@ async function tryAnotherModel(): Promise<void> {
       return;
     }
     applyModelList(models, alt);
+    // The model that failed may be the one the short stages use: then they move to the alternative too.
+    if (state.run && failed === state.run.models.route) state.shortOverride = alt;
+    refreshModelPlan();
     document.getElementById('ai-model-status')!.textContent = `${models.length} ${models.length === 1 ? 'model' : 'models'} available. Selected: ${alt}.`;
     void generate({ reuseQuestions: true });
   } catch (err) {
@@ -876,6 +1017,7 @@ async function loadModels(): Promise<void> {
     // Keep what the person typed when the provider still has it; otherwise choose the best default.
     const chosen = applyModelList(models, models.some((m) => m.id === typed) ? typed : pickDefaultModel(provider, models));
     status.textContent = `${models.length} ${models.length === 1 ? 'model' : 'models'} available. Selected: ${chosen}.`;
+    refreshModelPlan();
   } catch (err) {
     if (!state || loadingModels !== abort) return;
     if (err instanceof AiProviderError && err.kind === 'aborted') return;
@@ -994,6 +1136,8 @@ export function closeAiPlanner(): void {
   }
   loadingModels?.abort();
   loadingModels = null;
+  state.testAbort?.abort();
+  setDiagnosticsSink(null);
   stopTick();
   state.focus.release();
   state.root.remove();
@@ -1027,7 +1171,12 @@ export function openAiPlanner(): HTMLElement {
       closeAiPlanner();
     },
   });
-  state = { root, focus, pane: 'setup', run: null, tick: null, draft: null, warnings: [], window: null, saving: false, failedModel: '' };
+  state = { root, focus, pane: 'setup', run: null, tick: null, draft: null, warnings: [], window: null, saving: false, failedModel: '', models: [], shortOverride: null, testAbort: null, slow: new Set() };
+  // Provider calls that failed or needed a second attempt are kept for the "Technical details" (not the connection test).
+  setDiagnosticsSink((d) => {
+    if (d.stage !== 'connection test') state?.run?.diag.push(d);
+  });
+  refreshModelPlan();
 
   root.addEventListener('click', (e) => {
     if (e.target === root && state && (state.pane === 'setup' || state.pane === 'error')) closeAiPlanner();
