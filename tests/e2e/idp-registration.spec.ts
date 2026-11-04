@@ -162,9 +162,17 @@ async function mailCount(request: APIRequestContext, email: string): Promise<num
 /** Mailpit: the 6-digit code in the latest message to `email` (polls, no sleeps). */
 /** POST /auth/email-verify/request; on failure the assertion says which status and body came back (a 429 cooldown
  *  after the app's own request reads very differently from a 5xx). */
+/**
+ * Ask for the sign-up code. A 429 `otp_pending` is also fine: it means a code is already on its way for this account
+ * (the app's own dashboard asks for one as soon as it sees an unverified user, and when it gets there first it wins the
+ * race with this request, which idp-flow saw three times). Either way the test then reads the mailed code; any other
+ * answer fails.
+ */
 async function requestVerifyCode(request: APIRequestContext, auth: Record<string, string>): Promise<void> {
   const res = await request.post(`${API_URL}/api/auth/email-verify/request`, { headers: auth });
-  expect(res.ok(), `email-verify/request -> ${res.status()} ${(await res.text()).slice(0, 200)}`).toBe(true);
+  const body = (await res.text()).slice(0, 200);
+  const pending = res.status() === 429 && body.includes('otp_pending');
+  expect(res.ok() || pending, `email-verify/request -> ${res.status()} ${body}`).toBe(true);
 }
 
 async function latestCode(request: APIRequestContext, email: string, subject?: RegExp): Promise<string> {
