@@ -118,3 +118,38 @@ resource "keycloak_realm_client_policy_profile_policy" "frontend_hardening" {
   # The scope must be attached to the client before the policy can select it.
   depends_on = [keycloak_openid_client_default_scopes.japan_trip_frontend]
 }
+
+# Why full scope off needs two roles of the `account` client back (found by the first CI run of KC-POL-01).
+#   The profile page and the passkey campaign list the user's passkeys with Keycloak's Account REST API
+#   (GET /realms/<realm>/account/credentials, frontend/src/pages/profile.ts and modules/passkeyCampaign.ts) using the
+#   SPA's access token. That API answers 403 unless the token carries the account client's `manage-account` or
+#   `view-profile` role. With full_scope_allowed = true the token had them (every role of the user); with false it has
+#   only what the client's Scope tab maps, so the passkey list stopped loading. The backend reads no role from the
+#   token, but Keycloak's own Account API does.
+#   Only these two roles are mapped, no realm role. `manage-account` is a composite that contains `manage-account-links`,
+#   so that one is in the token too (a scope mapping of a composite covers its children); nothing else of the account
+#   client is. Removing or adding a passkey does not use the Account API (it is the kc_action flow), and the backend
+#   calls Keycloak with its own service account.
+#   Only with full scope off: with the default (true) nothing is created and nothing changes.
+data "keycloak_openid_client" "account" {
+  count = var.frontend_full_scope_allowed ? 0 : 1
+
+  realm_id  = local.realm_name # not keycloak_realm.japan_trip.*: see local.realm_name
+  client_id = "account"
+}
+
+data "keycloak_role" "account_role" {
+  for_each = var.frontend_full_scope_allowed ? toset([]) : toset(["manage-account", "view-profile"])
+
+  realm_id  = local.realm_name
+  client_id = data.keycloak_openid_client.account[0].id
+  name      = each.key
+}
+
+resource "keycloak_generic_role_mapper" "frontend_scope_account_role" {
+  for_each = data.keycloak_role.account_role
+
+  realm_id  = keycloak_realm.japan_trip.id
+  client_id = keycloak_openid_client.japan_trip_frontend.id
+  role_id   = each.value.id
+}

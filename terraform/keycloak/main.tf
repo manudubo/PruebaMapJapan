@@ -526,7 +526,8 @@ resource "keycloak_openid_client" "japan_trip_frontend" {
 
   # KC-POL-01: true (default) = every realm role goes into the token, as today. false needs the dedicated
   # scope below (client-policies.tf); the API reads no role from the token (it checks aud, azp and the
-  # profile claims), so only the realm_access / resource_access claims disappear from this client's tokens.
+  # profile claims), but Keycloak's Account REST API needs the account client's manage-account and view-profile roles (the profile page lists
+  # passkeys with it), so client-policies.tf maps exactly those two back; the realm_access claim and every other client role disappear.
   full_scope_allowed = var.frontend_full_scope_allowed
 
   lifecycle {
