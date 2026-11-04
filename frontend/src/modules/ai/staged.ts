@@ -14,6 +14,7 @@ import type { Outline, OutlineStop } from './outline';
 import type { PlanRequest } from './prompt';
 import { AiProviderError, type FallbackInfo, type RetryInfo } from './providers';
 import { TaskQueue, type DelayFn } from './scheduler';
+import { sanitizeTastes } from './tastes';
 import { planChunks, requestStopChunk, type DayRange } from './stopDetails';
 
 export type StopStatus = 'waiting' | 'drafting' | 'done' | 'failed' | 'skipped';
@@ -32,6 +33,10 @@ export interface StopState {
   hotel: DraftHotel | null;
   warnings: DraftWarning[];
   failure: StopFailure | null;
+  /** The fixed-list tastes the person chose for this stop (used by the next request of the stop). */
+  tastes: string[];
+  /** False until the stop is queued (start / startStop): a held stop is not "Failed" or "Done" and blocks 'settled'. */
+  released: boolean;
 }
 
 export type StagedEvent =
@@ -90,6 +95,8 @@ export class StagedSession {
       hotel: null,
       warnings: [],
       failure: null,
+      tastes: [],
+      released: false,
     }));
     this.queue = new TaskQueue({ limit: Math.min(o.concurrency ?? MAX_CONCURRENCY, MAX_CONCURRENCY), delay: o.delay, now: o.now, onIdle: () => this.settleCheck() });
     if (o.signal) {
@@ -106,9 +113,29 @@ export class StagedSession {
     return this.queue.isSerialized;
   }
 
-  /** Queue every stop. */
+  /** Queue every stop that is not queued yet. */
   start(): void {
-    for (const s of this.stops) this.enqueue(s);
+    for (const s of this.stops) this.release(s);
+  }
+
+  /** Queue one held stop (its tastes are answered or skipped). Returns false when it was already queued or is gone. */
+  startStop(index: number): boolean {
+    const s = this.stops[index];
+    if (!s || s.released || this.closed || s.status !== 'waiting') return false;
+    this.release(s);
+    return true;
+  }
+
+  /** Tastes (fixed list only) for a stop; used by requests that start after this call. */
+  setTastes(index: number, tastes: readonly string[]): void {
+    const s = this.stops[index];
+    if (s) s.tastes = sanitizeTastes([...tastes]);
+  }
+
+  /** Attach (or clear) the hotel of a stop at any time, even after the stop is drafted. */
+  setHotel(index: number, hotel: DraftHotel | null): void {
+    const s = this.stops[index];
+    if (s) s.hotel = hotel;
   }
 
   /** Run a Failed stop again; chunks that already finished are kept. */
@@ -125,6 +152,7 @@ export class StagedSession {
     const s = this.stops[index];
     if (!s || this.closed || (s.status !== 'failed' && s.status !== 'waiting')) return false;
     this.queue.remove(this.key(s));
+    s.released = true;
     this.set(s, 'skipped');
     this.settleCheck();
     return true;
@@ -196,12 +224,19 @@ export class StagedSession {
     this.queue.clear();
   }
 
+  private release(s: StopState): void {
+    if (s.released) return;
+    s.released = true;
+    this.enqueue(s);
+  }
+
   private enqueue(s: StopState): void {
     this.queue.push(this.key(s), () => this.runStop(s));
   }
 
   private settleCheck(): void {
     if (this.closed || this.fatal) return;
+    if (this.stops.some((x) => !x.released && x.status === 'waiting')) return; // held stops are still to be released
     if (this.queue.running === 0 && this.queue.waiting === 0) this.emit({ type: 'settled' });
   }
 
@@ -225,6 +260,8 @@ export class StagedSession {
             chunkIndex: s.chunkDone,
             chunkCount: s.chunks.length,
             preferences: this.o.preferences,
+            tastes: s.tastes,
+            hotelName: s.hotel?.name,
             avoid: s.days.flatMap((d) => d.activities.map((a) => a.name)),
           },
           signal: this.abort.signal,
@@ -247,7 +284,6 @@ export class StagedSession {
           return;
         }
         s.days.push(...res.piece.days);
-        if (s.chunkDone === 0) s.hotel = res.piece.hotel;
         s.warnings.push(...res.piece.warnings);
         s.chunkDone += 1;
       }

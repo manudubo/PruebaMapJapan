@@ -4,7 +4,7 @@
  */
 import { vi } from 'vitest';
 
-export type Task = 'questions' | 'route' | 'adjust the route' | 'stop details';
+export type Task = 'questions' | 'route' | 'adjust the route' | 'stop details' | 'hotel suggestions';
 
 export interface Call {
   task: Task;
