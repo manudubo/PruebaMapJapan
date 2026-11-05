@@ -225,7 +225,7 @@
   border: 1px solid var(--jp-border);
   text-decoration: none;
   color: inherit;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
   position: relative;
   overflow: hidden;
 }
@@ -348,7 +348,6 @@ body {
 /* ============================================
    Shared App Components
    ============================================ */
-.app-header,
 .dashboard-header {
   display: flex;
   align-items: center;
@@ -358,7 +357,6 @@ body {
   padding: 24px 0 16px;
 }
 
-.app-header h1,
 .dashboard-header h1 {
   margin: 0;
   font-size: clamp(20px, 4vw, 28px);
@@ -376,9 +374,7 @@ body {
   white-space: nowrap;
 }
 
-.app-actions,
 .dashboard-actions,
-.section-actions,
 .form-actions {
   display: flex;
   align-items: center;
@@ -461,22 +457,17 @@ body {
   cursor: not-allowed;
 }
 
-.app-panel,
-.profile-section,
-.edit-page-section,
-.dest-section {
+.profile-section {
   background: var(--jp-surface);
   border: 1px solid var(--jp-border);
   border-radius: var(--jp-radius);
 }
 
-.profile-section,
-.edit-page-section {
+.profile-section {
   padding: 24px;
   margin-bottom: 16px;
 }
 
-.section-title,
 .profile-section-title {
   margin: 0 0 16px;
   font-size: 13px;
@@ -486,12 +477,6 @@ body {
   letter-spacing: 0.06em;
 }
 
-.edit-page-section h2 {
-  margin: 0 0 16px;
-  font-size: 18px;
-  font-weight: 600;
-}
-
 .form-group {
   display: flex;
   flex-direction: column;
@@ -499,8 +484,7 @@ body {
   margin-bottom: 16px;
 }
 
-.form-group label,
-.form-label {
+.form-group label {
   font-size: 13px;
   font-weight: 500;
   color: var(--jp-text-secondary);
@@ -580,34 +564,6 @@ body {
   text-align: right;
 }
 
-.activity-tag {
-  flex-shrink: 0;
-  padding: 2px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--jp-optional);
-  border: 1px solid currentColor;
-}
-
-/* Editor activity rows: on phones, give the name the first line and wrap
-   time / tags / Edit / Delete onto the next one instead of squeezing the
-   name to nothing. (Row layout itself is set inline in activities.ts.) */
-@media (max-width: 480px) {
-  .activity-row {
-    flex-wrap: wrap;
-  }
-
-  .activity-row .activity-name {
-    flex: 1 1 calc(100% - 104px) !important;
-    white-space: normal !important;
-  }
-
-  /* right-align the wrapped second line, whatever comes first on it */
-  .activity-row .activity-name + * {
-    margin-left: auto;
-  }
-}
 
 .checkbox-label {
   display: flex;
@@ -680,14 +636,9 @@ body {
   border-color: var(--jp-danger);
 }
 
-.error-msg,
 .status-msg {
   font-size: 13px;
   margin-top: 8px;
-}
-
-.error-msg {
-  color: var(--jp-danger);
 }
 
 .status-msg {
@@ -734,21 +685,6 @@ body {
   .form-row {
     grid-template-columns: 1fr;
   }
-}
-
-/* ============================================
-   Glass Panel Base
-   ============================================ */
-.glass-panel {
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-border);
-  box-shadow: none;
-  position: relative;
-  overflow: hidden;
-}
-
-.glass-panel::before {
-  content: none;
 }
 
 /* ============================================
@@ -800,7 +736,7 @@ body {
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
-  transition: all 0.2s ease;
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
   border: 1px solid transparent;
   flex-shrink: 0;
 }
@@ -829,7 +765,7 @@ body {
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -911,7 +847,7 @@ body {
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .day-btn:hover {
@@ -976,7 +912,7 @@ body {
   font-weight: 700;
   font-size: 16px;
   font-family: inherit;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .hotel-btn:hover {
@@ -1072,7 +1008,7 @@ body {
   padding: 14px 16px;
   background: transparent;
   border-bottom: 1px solid var(--jp-border);
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
   position: relative;
 }
 
@@ -1167,7 +1103,7 @@ body {
   border: 1px solid var(--jp-border);
   color: var(--jp-accent);
   text-decoration: none;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
 .legend-action-btn:hover {
@@ -1228,40 +1164,6 @@ body {
   font-size: 14px;
   font-weight: 500;
   flex: 1;
-}
-
-/* Info Box */
-.info-box {
-  margin-top: 20px;
-  padding: 16px 20px;
-  background: var(--jp-surface-subtle);
-  border-left: 2px solid var(--jp-accent);
-  position: relative;
-}
-
-.info-box::before {
-  content: none;
-  position: absolute;
-  top: 0;
-  left: 2px;
-  right: 0;
-  height: 1px;
-  background: var(--jp-gradient-shine);
-}
-
-.info-box h4 {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--jp-text-tertiary);
-  margin-bottom: 8px;
-}
-
-.info-box p {
-  font-size: 14px;
-  color: var(--jp-text-secondary);
-  line-height: 1.6;
 }
 
 /* ============================================
@@ -1343,16 +1245,6 @@ body {
   line-height: 1;
 }
 
-.weather-details {
-  display: flex;
-  gap: 16px;
-  font-size: 12px;
-  color: var(--jp-text-tertiary);
-  margin-bottom: 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--jp-border);
-}
-
 .weather-forecast {
   display: flex;
   justify-content: space-between;
@@ -1396,12 +1288,6 @@ body {
 .forecast-min {
   color: var(--jp-text-tertiary);
   font-weight: 400;
-}
-
-.forecast-precip {
-  font-size: 10px;
-  color: var(--jp-accent);
-  margin-top: 4px;
 }
 
 /* Widget Lists */
@@ -1476,7 +1362,7 @@ body {
   border: 1px solid var(--jp-border);
   color: var(--jp-accent);
   flex-shrink: 0;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
   text-decoration: none;
 }
 
@@ -1595,7 +1481,7 @@ body {
   font-size: 12px;
   font-weight: 500;
   text-decoration: none;
-  transition: all 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   white-space: nowrap;
 }
 
@@ -1846,75 +1732,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
 }
 
 /* ============================================
-   Route Grid (Overview)
-   ============================================ */
-.route-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-}
-
-.route-item {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 16px;
-  background: var(--jp-surface-subtle);
-  border: 1px solid var(--jp-border);
-  text-decoration: none;
-  color: inherit;
-  transition: all 0.2s ease;
-  position: relative;
-  overflow: hidden;
-}
-
-.route-item::before {
-  content: none;
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: var(--jp-gradient-shine);
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.route-item:hover {
-  background: var(--jp-surface);
-  border-color: var(--jp-accent);
-  box-shadow: none;
-  transform: none;
-}
-
-.route-item:hover::before {
-  opacity: 1;
-}
-
-.route-number {
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--jp-white);
-  flex-shrink: 0;
-}
-
-.route-info h4 {
-  font-size: 15px;
-  font-weight: 600;
-  margin-bottom: 2px;
-}
-
-.route-info span {
-  font-size: 12px;
-  color: var(--jp-text-tertiary);
-}
-
-/* ============================================
    Responsive Design
    ============================================ */
 @media (max-width: 768px) {
@@ -1968,10 +1785,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
   .day-btn {
     padding: 6px 10px;
     font-size: 12px;
-  }
-
-  .route-grid {
-    grid-template-columns: 1fr 1fr;
   }
 
   .legend-item {
@@ -2046,10 +1859,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
     display: none;
   }
 
-  .route-grid {
-    grid-template-columns: 1fr;
-  }
-
   .hotel-btn {
     width: 40px;
     height: 40px;
@@ -2069,19 +1878,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
   .page-card {
     animation: fadeIn 0.4s ease;
   }
-
-  .route-item {
-    animation: fadeInUp 0.4s ease backwards;
-  }
-
-  .route-item:nth-child(1) { animation-delay: 0.05s; }
-  .route-item:nth-child(2) { animation-delay: 0.1s; }
-  .route-item:nth-child(3) { animation-delay: 0.15s; }
-  .route-item:nth-child(4) { animation-delay: 0.2s; }
-  .route-item:nth-child(5) { animation-delay: 0.25s; }
-  .route-item:nth-child(6) { animation-delay: 0.3s; }
-  .route-item:nth-child(7) { animation-delay: 0.35s; }
-  .route-item:nth-child(8) { animation-delay: 0.4s; }
 
   .day-group {
     animation: fadeInUp 0.3s ease backwards;
@@ -2568,11 +2364,6 @@ travel-nav:not(:defined) {
 /* Sign-up outcome notice (src/auth/authStatusUI.ts showSignUpNotice): text + dismiss only */
 #signup-notice {
   grid-template-columns: minmax(0, 1fr) auto;
-}
-
-/* Signed-out trip view: Sign up / Sign in above the "Back to dashboard" link */
-.trip-auth-actions {
-  margin: 4px 0 20px;
 }
 
 /* ============================================
