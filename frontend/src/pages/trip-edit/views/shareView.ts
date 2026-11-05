@@ -165,7 +165,7 @@ export function mountShareView(ctx: ViewCtx): MountedView {
   const canShare = ctx.access.can('share');
   const visibility = canShare
     ? [
-        h('h3', { class: 'te-h3', text: tr('editor.share.visibility') }),
+        h('h3', { class: 'te-h3 te-card-title', text: tr('editor.share.visibility') }),
         h('div', { class: 'form-group form-group--checkbox te-check' },
           h('label', { class: 'checkbox-label' }, publicInput, tr('editor.share.makePublic')),
           publicHint),
@@ -176,7 +176,7 @@ export function mountShareView(ctx: ViewCtx): MountedView {
         stopHint,
       ]
     : [
-        h('h3', { class: 'te-h3', text: tr('editor.share.visibility') }),
+        h('h3', { class: 'te-h3 te-card-title', text: tr('editor.share.visibility') }),
         h('p', { class: 'te-readonly-note', id: 'share-owner-only', attrs: { role: 'note' }, text: ownerOnlySharing() }),
       ];
 
@@ -200,8 +200,10 @@ export function mountShareView(ctx: ViewCtx): MountedView {
     stats,
     h('h3', { class: 'te-h3', text: tr('editor.share.before') }),
     checklist,
-    ...visibility,
-    ...revoke,
+    // One "Public link" card: switch, link, what it shows, then stopping and revoking it; people come after.
+    h('section', { class: 'te-card te-link-card', attrs: { 'aria-label': tr('editor.share.visibility') } },
+      ...visibility,
+      revoke.length ? h('div', { class: 'te-card-foot' }, ...revoke) : null),
     panel?.el ?? null,
     h('div', { class: 'te-actions te-actions--split' }, trips, viewLink),
   );

@@ -44,7 +44,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
   const status = h('p', { class: 'form-hint', id: 'collab-status', attrs: { role: 'status' } });
 
   const email = h('input', { type: 'email', id: 'collab-email', name: 'email', required: true, autocomplete: 'off', maxLength: 255, placeholder: 'name@example.com' });
-  const role = h('select', { id: 'collab-role', name: 'role' },
+  const role = h('select', { id: 'collab-role', name: 'role', class: 'input' },
     ...ROLES.map((r) => h('option', { value: r, text: ROLE_LABEL[r] })));
   const roleHelp = h('p', { class: 'form-hint', id: 'collab-role-help' });
   role.setAttribute('aria-describedby', 'collab-role-help');
@@ -66,7 +66,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
 
   function row(c: ApiCollaborator): HTMLElement {
     const who = c.name || c.email || tr('editor.collab.thisPerson');
-    const roleSelect = h('select', { class: 'te-collab-role', attrs: { 'aria-label': tr('editor.collab.roleOf', { who }) } },
+    const roleSelect = h('select', { class: 'input te-collab-role', attrs: { 'aria-label': tr('editor.collab.roleOf', { who }) } },
       ...ROLES.map((r) => h('option', { value: r, text: ROLE_LABEL[r] })));
     roleSelect.value = c.role;
     roleSelect.addEventListener('change', () => {
@@ -92,7 +92,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
       h('div', { class: 'te-collab-who' },
         h('strong', { text: c.name }),
         c.email ? h('span', { class: 'te-collab-email', text: c.email }) : null,
-        h('span', { class: 'te-collab-state', text: c.status === 'pending' ? tr('editor.collab.pending') : tr('editor.collab.member') })),
+        h('span', { class: c.status === 'pending' ? 'te-collab-state te-tag te-tag--warn' : 'te-collab-state', text: c.status === 'pending' ? tr('editor.collab.pending') : tr('editor.collab.member') })),
       roleSelect,
       remove);
   }
@@ -131,7 +131,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
       .finally(() => { send.disabled = false; });
   });
 
-  const el = h('section', { class: 'te-collab', id: 'collaborators-panel', attrs: { 'aria-labelledby': 'collab-title' } },
+  const el = h('section', { class: 'te-collab te-card', id: 'collaborators-panel', attrs: { 'aria-labelledby': 'collab-title' } },
     h('h3', { class: 'te-h3', id: 'collab-title', text: tr('editor.collab.title') }),
     h('p', { class: 'form-hint', text: tr('editor.collab.intro') }),
     loadNote, retry, empty, list, form, status);
