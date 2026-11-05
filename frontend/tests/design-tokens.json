@@ -19,8 +19,23 @@
     "zIndexes": 1,
     "transitionAll": 0
   },
+  "trip-edit-activity.css": {
+    "fontSizes": 10,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "trip-edit-share.css": {
+    "fontSizes": 3,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "trip-edit-transit.css": {
+    "fontSizes": 2,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "trip-edit.css": {
-    "fontSizes": 14,
+    "fontSizes": 9,
     "zIndexes": 5,
     "transitionAll": 0
   },
