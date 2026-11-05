@@ -8,7 +8,6 @@ import '@/styles/main.css';
 import '@/styles/trip-edit.css';
 import '@/styles/trip-edit-activity.css';
 import '@/styles/trip-edit-transit.css';
-import '@/styles/trip-edit-share.css';
 import '@/components/Navbar';
 
 import { initTheme } from '@/modules/theme';

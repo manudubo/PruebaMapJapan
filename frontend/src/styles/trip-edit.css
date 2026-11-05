@@ -1,6 +1,6 @@
 /* Trip editor (trip-edit.html), shell: header bar, banners, layout, steps, common bits, place search,
    countries, preview cards, landscape, danger zone. Split per area (this file, trip-edit-activity.css,
-   trip-edit-transit.css, trip-edit-share.css); the editor entry imports them in that order. Flat like the demo:
+   trip-edit-transit.css, trip-edit-share.css); the editor entry imports the first three, shareView the last. Flat like the demo:
    square markers, hairline borders, no shadows; colours only from the site's --jp-* tokens. */
 
 .te-container { max-width: 1440px; }

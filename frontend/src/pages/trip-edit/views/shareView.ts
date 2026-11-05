@@ -8,6 +8,7 @@ import { publishChecklist, tripSummary, type ChecklistItem } from '../model';
 import { publishedPreview, previewSummary } from '../sharePreview';
 import { h, icon, announce } from '../ui/h';
 import { ownerOnlySharing } from '@/modules/collaboration';
+import '@/styles/trip-edit-share.css';
 import { mountCollaboratorsPanel } from './collaboratorsPanel';
 import type { MountedView, View, ViewCtx } from './types';
 
