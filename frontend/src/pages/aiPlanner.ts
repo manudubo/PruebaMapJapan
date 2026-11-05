@@ -9,6 +9,7 @@
  * Loaded on demand from dashboard.ts when "Plan with AI" is pressed.
  */
 
+import '@/styles/ai-planner.css';
 import { AI_PROVIDERS, providerById, type AiProvider } from '@/data/aiProviders';
 import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import { clearAiKey, getAiKey, setAiKey } from '@/modules/ai/keyStore';

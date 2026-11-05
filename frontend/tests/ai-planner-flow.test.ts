@@ -323,7 +323,7 @@ describe('motion is progressive enhancement', () => {
     const update = vi.fn();
     const start = vi.fn((cb: () => void) => {
       cb();
-      return { finished: Promise.resolve() };
+      return { finished: Promise.resolve(), ready: Promise.resolve(), updateCallbackDone: Promise.resolve() };
     });
     doc.startViewTransition = start;
     const mm = vi.fn((query: string) => ({ matches: query.includes('reduce') && reduced }) as MediaQueryList);

@@ -12,14 +12,24 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
-interface ViewTransitionDocument {
-  startViewTransition?: (update: () => void) => { finished: Promise<void> };
+interface ViewTransitionLike {
+  finished: Promise<void>;
+  ready: Promise<void>;
+  updateCallbackDone: Promise<void>;
 }
+interface ViewTransitionDocument {
+  startViewTransition?: (update: () => void) => ViewTransitionLike;
+}
+
+/** Transitions in flight: the class stays on <html> until the last one ends. */
+let active = 0;
 
 /**
  * Run `update` inside a View Transition when the browser has them; otherwise (or with reduced motion)
  * run it at once. `update` may therefore run on the next frame: do not read its result on the next line.
- * While the transition lasts <html> carries the class `ai-vt`, which scopes the CSS to this dialog.
+ * While a transition lasts <html> carries the class `ai-vt`, which scopes the CSS to this dialog.
+ * A transition skipped because a newer one started rejects its promises: they are all handled here, so
+ * nothing reaches the page as an unhandled rejection.
  */
 export function withStageTransition(update: () => void): void {
   const doc = document as unknown as ViewTransitionDocument;
@@ -28,13 +38,18 @@ export function withStageTransition(update: () => void): void {
     return;
   }
   const root = document.documentElement;
-  root.classList.add('ai-vt');
   try {
     const t = doc.startViewTransition(update);
-    const clear = (): void => root.classList.remove('ai-vt');
-    t.finished.then(clear, clear);
+    active += 1;
+    root.classList.add('ai-vt');
+    const done = (): void => {
+      active = Math.max(0, active - 1);
+      if (active === 0) root.classList.remove('ai-vt');
+    };
+    t.finished.then(done, done);
+    t.ready.catch(() => undefined);
+    t.updateCallbackDone.catch(() => undefined);
   } catch {
-    root.classList.remove('ai-vt');
     update();
   }
 }
