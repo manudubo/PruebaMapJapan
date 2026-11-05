@@ -1,6 +1,6 @@
 # Auditorías de TravelMap
 
-Auditorías del 15–16/10/2026. Son diagnósticos con evidencia y límites, no una certificación ni una declaración de ausencia de vulnerabilidades.
+Auditorías del 15–16/10/2026 y posteriores. Son diagnósticos con evidencia y límites, no una certificación ni una declaración de ausencia de vulnerabilidades.
 
 ## Lectura sugerida
 
@@ -9,6 +9,7 @@ Auditorías del 15–16/10/2026. Son diagnósticos con evidencia y límites, no 
 3. [Cobertura adicional y estado final](2026-10-15-COVERAGE-AND-STATUS.md): datos/privacidad, integraciones/releases, fidelidad de pruebas y lo que todavía no se validó.
 4. [Validación profunda y cierre de evidencias](2026-10-16-DEEP-VALIDATION.md): stack real, concurrencia, estado de navegador y artefacto. Actualiza la evidencia y los pendientes de las etapas anteriores.
 5. [Auditoría Gemini: IDP, Identidad Moderna, UX End-to-End, Evolución v4.2 y Catálogo de Pendientes](2026-10-26-AUDITORIA-GEMINI.md): Diagnóstico exhaustivo y unificado sobre Keycloak 26.8.1, referentes de mercado, modelo Passwordless, arquitectura BYOK de IA, y sección 16 con la radiografía operativa y la matriz completa de pendientes reales a noviembre 2026.
+6. [Auditoría Crítica de Arquitectura, Repositorio, Runtime y Procesos](2026-11-05-AUDITORIA-CRITICA-ARQUITECTURA-Y-PROCESOS.md): Diagnóstico exhaustivo ejecutado directamente en el servidor anfitrión (`legion-server`), evaluación de 8.834 tests automatizados con 100% de éxito, smoke test E2E en producción, métricas del host y contenedores Docker, radiografía de PostgreSQL/Keycloak y matriz de riesgos P0–P3 (timer de backups, script de tests y migración de recuperación).
 
 ## Informes por área
 
@@ -28,6 +29,7 @@ Auditorías del 15–16/10/2026. Son diagnósticos con evidencia y límites, no 
 | Concurrencia y fallos | [Pruebas con PostgreSQL real](2026-10-15-concurrency-fault-validation.md) |
 | Navegador profundo | [Respuestas tardías, espera y offline](2026-10-15-browser-deep-validation.md) |
 | Artefacto y runtime | [Composición, aislamiento y apagado](2026-10-15-runtime-artifact-validation.md) |
+| Auditoría Crítica de Arquitectura y Runtime (05/11/2026) | [Servidor, Procesos, IA BYOK, Tests y Operaciones](2026-11-05-AUDITORIA-CRITICA-ARQUITECTURA-Y-PROCESOS.md) |
 
 ## Fechas y trazabilidad
 
