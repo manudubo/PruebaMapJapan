@@ -140,7 +140,7 @@ test.describe('passkey labels and the recovery link, live', () => {
     await expect(page.locator('#register')).toHaveAttribute('data-retry', 'false');
     await page.locator('#registerWebAuthn').click();
 
-    await expect(page.locator('h1')).toHaveText('Passkey Error');
+    await expect(page.locator('h1')).toHaveText('Passkey error');
     await expect(page.locator('#jp-passkey-error')).toHaveAttribute('data-error-kind', 'name');
     await expect(page.locator('#jp-passkey-error-text')).toContainText('already has the same name');
     await expect(page.locator('.jp-alert')).not.toContainText('Device already exists');
@@ -165,7 +165,7 @@ test.describe('passkey labels and the recovery link, live', () => {
     await openRegistration(page);
     await browserSays(page, 'InvalidStateError: The user attempted to register an authenticator that contains one of the credentials already registered with the relying party.');
 
-    await expect(page.locator('h1')).toHaveText('Passkey Error');
+    await expect(page.locator('h1')).toHaveText('Passkey error');
     await expect(page.locator('#jp-passkey-error')).toHaveAttribute('data-error-kind', 'duplicate');
     await expect(page.locator('#jp-passkey-error-text')).toHaveText(
       'This device already has a passkey for this account. You can use it to sign in, or add one from another device or password manager.',

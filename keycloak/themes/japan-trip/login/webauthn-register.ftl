@@ -28,6 +28,7 @@
             <input type="hidden" id="authenticatorAttachment" name="authenticatorAttachment"/>
             <input type="hidden" id="error" name="error"/>
             <@passwordCommons.logoutOtherSessions/>
+            <p class="jp-field__hint jp-check-hint">${msg("jpLogoutOtherSessionsHint")}</p>
         </form>
 
         <script type="module">

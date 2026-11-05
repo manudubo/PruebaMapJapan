@@ -33,6 +33,21 @@ test.describe('recovery link only where it makes sense', () => {
     expect(footer).toMatch(/<#if !\(jpErrorOwnsBack!false\)>\s*<a class="jp-idp-exit"/);
   });
 
+  test('the recovery row is rendered inside the card, not in the footer', () => {
+    const template = read('template.ftl');
+    expect(footer).toMatch(/<#macro recovery>/);
+    expect(template.indexOf('<@loginFooter.recovery/>')).toBeGreaterThan(template.indexOf('<main'));
+    expect(template.indexOf('<@loginFooter.recovery/>')).toBeLessThan(template.indexOf('</main>'));
+    expect(footer.indexOf('jp-passkey-recovery-link')).toBeLessThan(footer.indexOf('<#macro content>'));
+  });
+
+  test('the way back is an inline SVG, not a text glyph', () => {
+    const css = read('resources/css/login.css');
+    expect(footer).toMatch(/<svg class="jp-idp-exit__icon" viewBox="0 0 24 24"[^>]*stroke="currentColor"/);
+    expect(css).not.toMatch(/\.jp-idp-exit::before/);
+    expect(css + footer).not.toMatch(/\\2190|\u2190/);
+  });
+
   test('the recovery text exists in both languages', () => {
     for (const lang of ['en', 'es']) {
       expect(read(`messages/messages_${lang}.properties`)).toMatch(/^jpPasskeyRecovery=/m);

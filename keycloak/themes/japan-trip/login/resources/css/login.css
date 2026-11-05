@@ -355,10 +355,10 @@ a:focus-visible, button:focus-visible, .jp-btn:focus-visible, .jp-check__input:f
   appearance: none;
 }
 .jp-input:focus-visible {
-  border-color: var(--jp-accent);
   outline: 2px solid var(--jp-accent);
-  outline-offset: 1px;
+  outline-offset: 2px; /* the ring sits clear of the 1px border: a red border never overlaps it */
 }
+.jp-input:focus-visible:not([aria-invalid="true"]) { border-color: var(--jp-accent); }
 .jp-input[aria-invalid="true"] { border-color: var(--jp-danger); }
 .jp-input:disabled, .jp-input[readonly] { color: var(--jp-text-tertiary); background: var(--jp-bg); }
 textarea.jp-input { min-height: 96px; resize: vertical; }
@@ -374,9 +374,11 @@ textarea.jp-input { min-height: 96px; resize: vertical; }
 .jp-input-group { display: flex; }
 .jp-input-group .jp-input { flex: 1; min-width: 0; border-right: 0; }
 .jp-input-group .jp-input:focus-visible { outline: none; }
-.jp-input-group:has(.jp-input:focus-visible) { outline: 2px solid var(--jp-accent); outline-offset: 1px; }
-.jp-input-group:has(.jp-input:focus-visible) .jp-input,
-.jp-input-group:has(.jp-input:focus-visible) .jp-input-group__toggle { border-color: var(--jp-accent); }
+.jp-input-group:has(.jp-input:focus-visible) { outline: 2px solid var(--jp-accent); outline-offset: 2px; }
+/* An invalid field keeps its red border on input AND toggle while focused (one edge colour all round,
+   no notch where the two meet); only a valid one turns blue. */
+.jp-input-group:has(.jp-input:focus-visible:not([aria-invalid="true"])) .jp-input,
+.jp-input-group:has(.jp-input:focus-visible:not([aria-invalid="true"])) .jp-input-group__toggle { border-color: var(--jp-accent); }
 .jp-input-group__toggle {
   flex: none;
   display: inline-flex;
@@ -504,7 +506,10 @@ label.jp-choice { cursor: pointer; }
   color: var(--jp-accent-text);
 }
 .jp-passkey-hero .jp-icon { width: 32px; height: 32px; }
+/* Enrolment page only: the tile is centred (the passkey-first panel has its own layout). */
+#kc-content-wrapper > .jp-passkey-hero { margin: 0 auto 24px; }
 #register { margin: 0; }
+.jp-check-hint { margin: -4px 0 16px 30px; } /* under the checkbox label: 20px box + 10px gap */
 #kc-webauthn-settings-form { margin-top: 12px; }
 
 /* ---- Passkey-first sign-in (username page, js/passkey-first.js) ----
@@ -529,15 +534,18 @@ label.jp-choice { cursor: pointer; }
 
 /* ---- Footer: passkey recovery and the way back to the app ---- */
 .jp-foot { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; max-width: 440px; text-align: center; }
-.jp-passkey-recovery { margin: 0; font-size: 14px; color: var(--jp-text-secondary); }
-.jp-passkey-recovery a { display: inline-flex; align-items: center; min-height: 44px; }
-.jp-passkey-recovery--primary {
-  width: 100%;
-  padding: 4px 12px;
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-accent);
-  font-weight: 600;
+/* In-card divider row, same pattern as #kc-info ("New here? Create account") */
+.jp-passkey-recovery {
+  margin: 24px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--jp-border-strong);
+  text-align: center;
+  font-size: 14px;
+  color: var(--jp-text-secondary);
 }
+.jp-passkey-recovery a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 500; text-wrap: balance; }
+.jp-passkey-recovery--primary { font-weight: 600; }
+.jp-passkey-recovery--primary a { width: 100%; border: 1px solid var(--jp-accent); background: var(--jp-surface); padding: 4px 12px; }
 .jp-idp-exit {
   display: inline-flex;
   align-items: center;
@@ -549,7 +557,8 @@ label.jp-choice { cursor: pointer; }
   font-size: 14px;
   font-weight: 500;
 }
-.jp-idp-exit::before { content: '\2190'; margin-right: 8px; }
+.jp-idp-exit { gap: 8px; }
+.jp-idp-exit__icon { flex-shrink: 0; width: 16px; height: 16px; }
 .jp-idp-exit:hover { color: var(--jp-text); }
 
 /* ---- Identity providers (none configured today) ---- */
