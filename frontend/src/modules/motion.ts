@@ -1,0 +1,55 @@
+/**
+ * Motion helpers for the "Plan with AI" dialog. Progressive enhancement: everything here is a no-op when
+ * the browser lacks the feature or the person asked for reduced motion (prefers-reduced-motion), and the
+ * page works exactly the same without it. Only transform and opacity are ever animated (see dashboard.css).
+ */
+
+export function prefersReducedMotion(): boolean {
+  try {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+interface ViewTransitionLike {
+  finished: Promise<void>;
+  ready: Promise<void>;
+  updateCallbackDone: Promise<void>;
+}
+interface ViewTransitionDocument {
+  startViewTransition?: (update: () => void) => ViewTransitionLike;
+}
+
+/** Transitions in flight: the class stays on <html> until the last one ends. */
+let active = 0;
+
+/**
+ * Run `update` inside a View Transition when the browser has them; otherwise (or with reduced motion)
+ * run it at once. `update` may therefore run on the next frame: do not read its result on the next line.
+ * While a transition lasts <html> carries the class `ai-vt`, which scopes the CSS to this dialog.
+ * A transition skipped because a newer one started rejects its promises: they are all handled here, so
+ * nothing reaches the page as an unhandled rejection.
+ */
+export function withStageTransition(update: () => void): void {
+  const doc = document as unknown as ViewTransitionDocument;
+  if (typeof doc.startViewTransition !== 'function' || prefersReducedMotion() || document.visibilityState === 'hidden') {
+    update();
+    return;
+  }
+  const root = document.documentElement;
+  try {
+    const t = doc.startViewTransition(update);
+    active += 1;
+    root.classList.add('ai-vt');
+    const done = (): void => {
+      active = Math.max(0, active - 1);
+      if (active === 0) root.classList.remove('ai-vt');
+    };
+    t.finished.then(done, done);
+    t.ready.catch(() => undefined);
+    t.updateCallbackDone.catch(() => undefined);
+  } catch {
+    update();
+  }
+}

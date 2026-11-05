@@ -240,16 +240,16 @@ describe('stage 2: one stop', () => {
   it('checks a piece with the draft rules: clamps a far coordinate, drops days outside the chunk by failing, warns about a missing day', () => {
     const s = outline().stops[1]!;
     const chunk = { start: '2026-04-04', end: '2026-04-06' };
-    const ok = validateStopPiece({ hotel: { name: 'Inn' }, days: [{ date: '2026-04-04', activities: [{ name: 'A', lat: 48.8, lng: 2.3 }] }, { date: '2026-04-05', activities: [] }] }, { ...s, lat: 35, lng: 135 }, chunk, true);
+    const ok = validateStopPiece({ hotel: { name: 'Inn' }, days: [{ date: '2026-04-04', activities: [{ name: 'A', lat: 48.8, lng: 2.3 }] }, { date: '2026-04-05', activities: [] }] }, { ...s, lat: 35, lng: 135 }, chunk);
     expect(ok.ok).toBe(true);
     expect(ok.ok && ok.piece.warnings.map((w) => w.message).join('|')).toMatch(/km from the stop/);
     expect(ok.ok && ok.piece.warnings.map((w) => w.message).join('|')).toMatch(/2026-04-06 was not planned/);
     expect(ok.ok && ok.piece.days[0]!.activities[0]!.lat).toBeNull();
-    expect(validateStopPiece({ days: [{ date: '2026-05-01', activities: [] }] }, s, chunk, true)).toMatchObject({ ok: false });
-    expect(validateStopPiece({ days: [] }, s, chunk, true)).toMatchObject({ ok: false });
-    expect(validateStopPiece([], s, chunk, true)).toMatchObject({ ok: false });
-    const noHotel = validateStopPiece({ hotel: { name: 'Inn' }, days: [{ date: '2026-04-04', activities: [] }] }, s, chunk, false);
-    expect(noHotel.ok && noHotel.piece.hotel).toBeNull();
+    expect(validateStopPiece({ days: [{ date: '2026-05-01', activities: [] }] }, s, chunk)).toMatchObject({ ok: false });
+    expect(validateStopPiece({ days: [] }, s, chunk)).toMatchObject({ ok: false });
+    expect(validateStopPiece([], s, chunk)).toMatchObject({ ok: false });
+    const ignoresHotel = validateStopPiece({ hotel: { name: 'Inn' }, days: [{ date: '2026-04-04', activities: [] }] }, s, chunk);
+    expect(ignoresHotel.ok && ignoresHotel.piece.hotel).toBeNull();
   });
 });
 
@@ -385,7 +385,8 @@ describe('StagedSession', () => {
     expect(events.filter((e) => e.type === 'settled').length).toBeGreaterThan(0);
     const res = s.assemble();
     expect(res.ok && res.draft.destinations.map((d) => d.days.length)).toEqual([4, 5, 3]);
-    expect(res.ok && res.draft.destinations[0]!.hotel?.name).toBe('Tokyo Inn');
+    // The model is never asked for a hotel: none unless the person gave one.
+    expect(res.ok && res.draft.destinations[0]!.hotel).toBeNull();
     // 10-day trip, three stops, stop prompts carry what they must and are small.
     expect(r.calls.every((c) => (c.maxOutputTokens ?? 0) <= 8000 + THINKING_TOKEN_HEADROOM)).toBe(true);
   });

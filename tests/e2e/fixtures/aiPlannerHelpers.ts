@@ -1,0 +1,75 @@
+import { expect, type Page } from '@playwright/test';
+import { mockApi } from './mockApi';
+import { mockKeycloakLoggedIn } from './mockKeycloak';
+import { stubMapThirdParty } from './mockThirdParty';
+import { mockGemini, type GeminiMock, type GeminiOptions } from './mockGemini';
+
+/** Shared steps of the "Plan with AI" specs: open the dialog on the mocked dashboard and walk the whole flow. */
+
+export const KEY = 'YOUR_KEY_HERE_e2e';
+
+export async function openPlanner(page: Page, gem: GeminiOptions = {}): Promise<GeminiMock> {
+  await mockKeycloakLoggedIn(page);
+  await mockApi(page, { trips: [] });
+  await stubMapThirdParty(page);
+  const mock = await mockGemini(page, gem);
+  await page.goto('dashboard.html');
+  await page.locator('#new-trip-btn').click();
+  await page.locator('#plan-with-ai-btn').click();
+  await expect(page.locator('#ai-planner-overlay')).toBeVisible();
+  return mock;
+}
+
+export async function fillStart(page: Page, prompt = 'Food and temples, one quiet day'): Promise<void> {
+  await page.locator('#ai-key').fill(KEY);
+  if (prompt) await page.locator('#ai-prompt').fill(prompt);
+  await page.locator('#ai-start').fill('2026-04-01');
+  await page.locator('#ai-days').fill('8');
+}
+
+export const chip = (page: Page, label: string) => page.locator('#ai-planner-overlay label.ai-chip', { hasText: new RegExp(`^\\s*${label}\\s*$`) });
+export const title = (page: Page, id: string) => page.locator(`#${id}`);
+
+/** Walk the whole flow once (answers fixed) and call `visit` at every stage. */
+export async function walk(page: Page, visit: (stage: string) => Promise<void>): Promise<void> {
+  await visit('start');
+  await fillStart(page);
+  await page.locator('#ai-generate').click();
+  await expect(title(page, 'ai-questions-title')).toBeVisible();
+  await visit('question-choice');
+  await chip(page, 'Food and markets').click();
+  await page.locator('#ai-q-continue').click();
+  await chip(page, 'Family').click();
+  await page.locator('#ai-q-continue').click();
+  await expect(title(page, 'ai-questions-title')).toHaveText('How old are the children?');
+  await page.locator('#ai-q-skip').click();
+  await page.locator('#ai-q-skip').click(); // budget
+  await expect(title(page, 'ai-questions-title')).toHaveText('Anything you must see?');
+  await visit('question-text');
+  await page.locator('#ai-questions-fields input[type="text"]').fill('Fushimi Inari');
+  await page.locator('#ai-q-continue').click();
+  await expect(title(page, 'ai-route-title')).toBeVisible();
+  await visit('route');
+  await page.locator('#ai-route-go').click();
+  await expect(title(page, 'ai-cities-title')).toHaveText('What do you want more of in Tokyo?');
+  await visit('city-tastes');
+  await chip(page, 'Photography').click();
+  await page.locator('#ai-cities-next').click();
+  await expect(title(page, 'ai-cities-title')).toHaveText('Do you have a hotel in mind for Tokyo?');
+  await chip(page, 'Suggest 3').click();
+  await page.locator('#ai-cities-next').click();
+  await expect(page.locator('.ai-option')).toHaveCount(3);
+  await visit('city-hotel-suggestions');
+  await page.locator('label.ai-option-main', { hasText: 'Riverside Inn Asakusa' }).click();
+  await page.locator('#ai-cities-next').click();
+  await page.locator('#ai-cities-skip').click(); // Kyoto tastes
+  await chip(page, 'I have one').click();
+  await page.locator('#ai-hotel-name').fill('Kyoto Machiya Stay');
+  await visit('city-hotel-typed');
+  await page.locator('#ai-cities-next').click();
+  await expect(page.locator('#ai-build-title')).toBeVisible();
+  await visit('drafting');
+  await expect(page.locator('#ai-save')).toBeVisible({ timeout: 15_000 });
+  await visit('review');
+}
+

@@ -67,7 +67,8 @@ async function generate(): Promise<void> {
   for (let i = 0; i < 80; i++) {
     await flush();
     const pane = visiblePane();
-    if (pane === 'questions') byId('ai-q-skip').click();
+    if (pane === 'questions') byId('ai-q-skip-all').click();
+    else if (pane === 'cities') byId('ai-cities-skip-all').click();
     else if (pane === 'route') byId('ai-route-go').click();
     else if (pane === 'preview' || pane === 'error' || pane === 'setup') return;
   }
@@ -116,7 +117,7 @@ describe('the form', () => {
 
   it('every control has a visible label and a place for its error', () => {
     openAiPlanner();
-    for (const id of ['ai-provider', 'ai-key', 'ai-model', 'ai-prompt', 'ai-start', 'ai-days', 'ai-style']) {
+    for (const id of ['ai-provider', 'ai-key', 'ai-model', 'ai-prompt', 'ai-start', 'ai-days']) {
       const label = document.querySelector(`label[for="${id}"]`);
       expect(label?.textContent?.trim(), id).toBeTruthy();
       expect(byId(id).getAttribute('aria-describedby'), id).toContain(`${id}-error`);
@@ -202,7 +203,7 @@ describe('preview of untrusted model output', () => {
   it('never turns model text into elements or scripts', async () => {
     await previewed();
     const overlay = q('#ai-planner-overlay');
-    expect(overlay.querySelector('img, script, iframe, svg, b, i')).toBeNull();
+    expect(overlay.querySelector('img, script, iframe, svg:not(.ai-check-icon), b, i')).toBeNull();
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
     expect(byId<HTMLInputElement>('ai-trip-name').value).toContain('<img src=x');
     expect(overlay.textContent).toContain('Day one');

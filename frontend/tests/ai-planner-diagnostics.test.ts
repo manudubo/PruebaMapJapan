@@ -55,6 +55,8 @@ describe('the form says which model each stage uses', () => {
     await submit();
     await untilPane('route');
     byId('ai-route-go').click();
+    await flush();
+    byId('ai-cities-skip-all').click();
     await untilPane('preview');
     expect(r.of('questions')[0]!.url).toContain('gemini-3.6-flash:');
     expect(r.of('route')[0]!.url).toContain('gemini-3.6-flash:');
@@ -150,6 +152,8 @@ describe('automatic fallback in the dialog', () => {
     const detail = byId('ai-build-detail');
     new MutationObserver(() => seen.push(detail.textContent ?? '')).observe(detail, { childList: true, characterData: true, subtree: true });
     byId('ai-route-go').click();
+    await flush();
+    byId('ai-cities-skip-all').click();
     await untilPane('preview');
     const stops = r.of('stop details');
     expect(stops).toHaveLength(2); // the first backup answers: no further hop
@@ -172,6 +176,8 @@ describe('automatic fallback in the dialog', () => {
     await submit();
     await untilPane('route');
     byId('ai-route-go').click();
+    await flush();
+    byId('ai-cities-skip-all').click();
     for (let i = 0; i < 20 && byId('ai-build-tech').hasAttribute('hidden'); i++) await flush();
     const text = byId('ai-build-tech-text').textContent!;
     expect(text).toContain('Stage: stop 1 chunk 1 of 1 (attempt 1 of 3)');
