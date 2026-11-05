@@ -405,6 +405,8 @@ export const en = {
   'editor.transit.removed': 'Removed {name}. Undo is available.',
   'editor.transit.setDates': 'Set the dates of both stops to add times.',
   'editor.transit.moreDetails': 'More details',
+  'editor.act.more': 'More',
+  'editor.act.moreLabel': 'More actions for {name}',
   'editor.transit.edit': 'Edit',
   'editor.transit.done': 'Done',
   'editor.transit.range': '{from} to {to}',

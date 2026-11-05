@@ -402,6 +402,8 @@ export const es: CatalogOf<typeof en> = {
   'editor.transit.removed': 'Se quitó {name}. Podés deshacerlo.',
   'editor.transit.setDates': 'Definí las fechas de ambas paradas para agregar horarios.',
   'editor.transit.moreDetails': 'Más detalles',
+  'editor.act.more': 'Más',
+  'editor.act.moreLabel': 'Más acciones para {name}',
   'editor.transit.edit': 'Editar',
   'editor.transit.done': 'Listo',
   'editor.transit.range': '{from} a {to}',
