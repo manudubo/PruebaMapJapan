@@ -18,6 +18,11 @@ import { byKey, reconcile } from '../ui/reconcile';
 interface Row {
   fields: Record<TransitField, Field<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>;
   title: HTMLElement;
+  /** One line under the title: 'Thu 26 Feb, 09:30 - 11:10'. */
+  summary: HTMLElement;
+  /** The five-field form: closed (hidden) until Edit is pressed, so the legs do not bury the stops. */
+  body: HTMLElement;
+  toggle: HTMLButtonElement;
   /** Read-only derived days ('Fri 30 Jan, 10:30') under the time inputs. */
   departDate: HTMLElement;
   arriveDate: HTMLElement;
@@ -54,6 +59,15 @@ export function createTransitZone(editor: TransitEditor, showReference = true, c
   function dateText(day: string | null, stored: string): string {
     if (!day) return tr('editor.transit.noDate');
     return `${legDateLabel(day)}, ${timeOfDay(stored) || tr('editor.transit.noTime')}`;
+  }
+
+  /** The collapsed line: 'Thu 26 Feb, 09:30 - 11:10' (both days when the leg crosses midnight). */
+  function summaryText(d: { depart: string | null; arrive: string | null }, leg: ETransit): string {
+    if (!d.depart && !d.arrive) return tr('editor.transit.noDate');
+    const from = timeOfDay(leg.depart_at) || tr('editor.transit.noTime');
+    const to = timeOfDay(leg.arrive_at) || tr('editor.transit.noTime');
+    if (d.depart && d.depart === d.arrive) return tr('editor.transit.sameDay', { day: legDateLabel(d.depart), from, to });
+    return tr('editor.transit.range', { from: dateText(d.depart, leg.depart_at), to: dateText(d.arrive, leg.arrive_at) });
   }
 
   function build(leg: ETransit): HTMLElement {
@@ -110,7 +124,14 @@ export function createTransitZone(editor: TransitEditor, showReference = true, c
       notes: field(tr('editor.act.notes'), notes),
     } satisfies Record<TransitField, Field<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>;
 
-    const title = h('strong', { class: 'te-transit-title' });
+    const title = h('strong', { class: 'te-transit-title', id: uid('ttl') });
+    const summary = h('span', { class: 'te-transit-summary' });
+    const body = h('div', { class: 'te-transit-body', id: uid('tbody'), hidden: true });
+    const toggle = h('button', { type: 'button', class: 'btn btn-secondary te-transit-edit', text: tr('editor.transit.edit') });
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', body.id);
+    toggle.setAttribute('aria-describedby', title.id);
+    toggle.addEventListener('click', () => { const r = rows.get(li); if (r) setOpen(r, r.body.hidden); });
     const remove = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: tr('editor.transit.removeTitle') }, icon('trash', 16));
     remove.addEventListener('click', () => {
       const leg = editor.find(key);
@@ -120,8 +141,7 @@ export function createTransitZone(editor: TransitEditor, showReference = true, c
     const note = h('p', { class: 'form-hint te-transit-warn', hidden: true, text: tr('editor.transit.setDates') });
     fields.depart_at.el.append(departDate);
     fields.arrive_at.el.append(arriveDate);
-    const li = h('li', { class: 'te-transit' },
-      h('div', { class: 'te-transit-head' }, title, remove),
+    body.append(
       h('div', { class: 'te-transit-main' }, fields.mode.el, fields.number.el, fields.depart_at.el, fields.arrive_at.el, next.el),
       note,
       h('details', { class: 'te-transit-more' },
@@ -129,8 +149,18 @@ export function createTransitZone(editor: TransitEditor, showReference = true, c
         h('div', { class: 'te-transit-extra' }, fields.carrier.el, fields.from_place.el, fields.to_place.el, showReference ? fields.reference_code.el : null, fields.notes.el),
       ),
     );
-    rows.set(li, { fields, title, departDate, arriveDate, nextDay: next.input, note, remove });
+    const li = h('li', { class: 'te-transit' },
+      h('div', { class: 'te-transit-head' }, h('div', { class: 'te-transit-line' }, title, summary), toggle, remove),
+      body,
+    );
+    rows.set(li, { fields, title, summary, body, toggle, departDate, arriveDate, nextDay: next.input, note, remove });
     return li;
+  }
+
+  function setOpen(row: Row, open: boolean): void {
+    row.body.hidden = !open;
+    row.toggle.textContent = tr(open ? 'editor.transit.done' : 'editor.transit.edit');
+    row.toggle.setAttribute('aria-expanded', String(open));
   }
 
   function syncTitle(row: Row, key: string): void {
@@ -147,6 +177,7 @@ export function createTransitZone(editor: TransitEditor, showReference = true, c
     const d = editor.derivedDates(leg);
     row.departDate.textContent = dateText(d.depart, leg.depart_at);
     row.arriveDate.textContent = dateText(d.arrive, leg.arrive_at);
+    row.summary.textContent = summaryText(d, leg);
     row.nextDay.checked = editor.isOvernight(leg);
     row.fields.depart_at.control.disabled = !d.depart;
     row.fields.arrive_at.control.disabled = !d.arrive;
@@ -166,7 +197,10 @@ export function createTransitZone(editor: TransitEditor, showReference = true, c
     }
     syncTitle(row, leg._key);
     syncDates(row, leg);
-    show(row, editor.check(leg).errors);
+    const errors = editor.check(leg).errors;
+    show(row, errors);
+    // A leg with a problem must not hide it behind the collapsed line.
+    if (Object.keys(errors).length > 0 && row.body.hidden) setOpen(row, true);
   }
 
   addBtn.addEventListener('click', () => {
@@ -174,7 +208,13 @@ export function createTransitZone(editor: TransitEditor, showReference = true, c
     const leg = editor.add(current.self._key, current.next._key);
     if (!leg) return;
     announce(tr('editor.transit.added', { from: current.self.city_name, to: current.next.city_name }));
-    requestAnimationFrame(() => byKey(list, leg._key)?.querySelector<HTMLElement>('select, input')?.focus());
+    // A new leg is empty: show its form and start in it.
+    requestAnimationFrame(() => {
+      const li = byKey(list, leg._key);
+      const row = li && rows.get(li);
+      if (row) setOpen(row, true);
+      li?.querySelector<HTMLElement>('select, input')?.focus();
+    });
   });
 
   return {
