@@ -1,0 +1,32 @@
+{
+  "ai-planner.css": {
+    "fontSizes": 8,
+    "zIndexes": 2,
+    "transitionAll": 0
+  },
+  "budget.css": {
+    "fontSizes": 4,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "dashboard.css": {
+    "fontSizes": 1,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "main.css": {
+    "fontSizes": 20,
+    "zIndexes": 5,
+    "transitionAll": 0
+  },
+  "trip-edit.css": {
+    "fontSizes": 14,
+    "zIndexes": 5,
+    "transitionAll": 0
+  },
+  "trip-view.css": {
+    "fontSizes": 11,
+    "zIndexes": 1,
+    "transitionAll": 0
+  }
+}
