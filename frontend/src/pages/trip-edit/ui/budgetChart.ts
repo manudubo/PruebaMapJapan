@@ -131,23 +131,24 @@ export function buildBudgetTable(summary: BudgetSummary, opts: { locale: string 
   const shares = sharesPermille(summary.byCategory.map((c) => c.actual));
   const money = (v: bigint) => formatMoney(v, base, locale);
 
-  const head = h('thead', {}, h('tr', {},
-    ...[tr('editor.budget.thCategory'), tr('editor.budget.kind.planned'), tr('editor.budget.kind.actual'), tr('editor.budget.thDifference'), tr('editor.budget.thShare')].map((label) => h('th', { scope: 'col', text: label })),
-  ));
+  const labels = [tr('editor.budget.thCategory'), tr('editor.budget.kind.planned'), tr('editor.budget.kind.actual'), tr('editor.budget.thDifference'), tr('editor.budget.thShare')];
+  const head = h('thead', {}, h('tr', {}, ...labels.map((label) => h('th', { scope: 'col', text: label }))));
+  // Under 480px each row stacks and every cell shows its column name (data-label, CSS).
+  const cell = (i: number, text: string) => h('td', { text, attrs: { 'data-label': labels[i] } });
   const body = h('tbody', {}, ...summary.byCategory.map((c, i) =>
     h('tr', {},
       h('th', { scope: 'row', text: CATEGORY_LABEL[c.category] }),
-      h('td', { text: money(c.planned) }),
-      h('td', { text: money(c.actual) }),
-      h('td', { text: c.planned === 0n && c.actual === 0n ? '-' : differenceText(c.actual - c.planned, base, locale) }),
-      h('td', { text: summary.actual === 0n ? '-' : formatPermille(shares[i]!, locale) }),
+      cell(1, money(c.planned)),
+      cell(2, money(c.actual)),
+      cell(3, c.planned === 0n && c.actual === 0n ? '-' : differenceText(c.actual - c.planned, base, locale)),
+      cell(4, summary.actual === 0n ? '-' : formatPermille(shares[i]!, locale)),
     )));
   const foot = h('tfoot', {}, h('tr', {},
     h('th', { scope: 'row', text: tr('editor.budget.total') }),
-    h('td', { text: money(summary.planned) }),
-    h('td', { text: money(summary.actual) }),
-    h('td', { text: differenceText(summary.difference, base, locale) }),
-    h('td', { text: summary.actual === 0n ? '-' : formatPermille(1000, locale) }),
+    cell(1, money(summary.planned)),
+    cell(2, money(summary.actual)),
+    cell(3, differenceText(summary.difference, base, locale)),
+    cell(4, summary.actual === 0n ? '-' : formatPermille(1000, locale)),
   ));
   return h('table', { class: 'bd-table', id: 'budget-table' },
     h('caption', { class: 'sr-only', text: tr('editor.budget.tableCaption', { base }) }),
