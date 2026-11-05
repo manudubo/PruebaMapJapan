@@ -492,3 +492,128 @@ Para proyectar el comportamiento de TravelMap ante picos de demanda masiva que e
 TravelMap posee una base técnica sólida y madura. El análisis de performance demuestra que el cuello de botella del sistema no está en el hardware del servidor ni en el proxy Caddy (que soporta más de 2.500 req/s con latencias de 1 ms), sino en **detalles puntuales de base de datos (índices en claves foráneas), compresión de red en rutas API y la sobrecarga de navegación entre páginas MPA**.
 
 La implementación de las propuestas de compresión global, indexación relacional y vistas montables en frontend elevará el rendimiento de TravelMap a un nivel de eficiencia excepcional para su entorno autohospedado.
+
+---
+
+## 14. Modernizaciones de Frontend y Estándares Web de Vanguardia (2025–2026)
+
+Al estar construido sobre **HTML5 semántico, CSS puro y TypeScript nativo (sin frameworks pesados tipo React o Vue)**, el frontend de TravelMap cuenta con una ventaja competitiva excepcional: puede adoptar de forma directa las **APIs web nativas de última generación** (estándares W3C y especificaciones Baseline) sin capas de abstracción ni penalizaciones de rendimiento.
+
+A continuación se detalla la propuesta formal de modernización web y adopción de tecnologías de vanguardia:
+
+### 14.1. Reemplazo de Modales Artesanales por HTML5 `<dialog>` Nativo y Top Layer
+* **Diagnóstico del Código:** En `frontend/src/modules/modalFocus.ts` y componentes como `accountDeleteDialog.ts`, existen rutinas manuales complejas para atrapar el foco con eventos de teclado (`Tab/Shift+Tab`), inyectar dinámicamente el atributo `inert` en el resto del DOM, escuchar `Escape` y gestionar el apilamiento de `z-index`.
+* **Propuesta de Modernización:** Migrar todos los modales al elemento nativo `<dialog>` invocando `dialog.showModal()`.
+* **Ventajas del Estándar:**
+  1. *Top Layer del Navegador:* El diálogo se renderiza en la capa superior del motor del navegador, por encima de cualquier `z-index` (garantizando que nunca quede tapado por mapas de Leaflet ni widgets).
+  2. *Accesibilidad W3C Nativa:* El navegador atrapa el foco automáticamente, cierra el diálogo con la tecla `Escape`, restaura el foco al elemento disparador y vuelve inerte el fondo del documento de forma nativa sin JavaScript.
+  3. *Animaciones de Entrada/Salida con `@starting-style`:* Permite transiciones fluidas de apertura y cierre (*discrete animation*) con CSS puro:
+     ```css
+     dialog[open] {
+       opacity: 1;
+       transform: translateY(0);
+       transition: opacity 0.2s ease, transform 0.2s ease, display 0.2s allow-discrete;
+     }
+     @starting-style {
+       dialog[open] {
+         opacity: 0;
+         transform: translateY(16px);
+       }
+     }
+     dialog::backdrop {
+       background: rgba(0, 0, 0, 0.4);
+       backdrop-filter: blur(4px);
+     }
+     ```
+
+### 14.2. View Transitions API con Morphing Real (Cross-Document Transitions)
+* **Diagnóstico del Código:** Las páginas ya cuentan con `<meta name="view-transition" content="same-origin">`, pero **no declaran identificadores de transición en CSS**. Como resultado, el navegador únicamente aplica un cross-fade genérico entre páginas.
+* **Propuesta de Modernización:** Asignar identificadores semánticos mediante `view-transition-name`:
+  - En la barra de navegación: `view-transition-name: main-navbar;` (el encabezado permanece visualmente estático e inmóvil durante la navegación entre páginas).
+  - En las tarjetas del Dashboard:
+    ```css
+    .trip-card[data-id="1"] { view-transition-name: trip-hero-1; }
+    ```
+  - En el visualizador `trip.html`:
+    ```css
+    .trip-hero { view-transition-name: trip-hero-1; }
+    ```
+* **Impacto:** Al hacer clic en un viaje desde el panel principal, la tarjeta del viaje **se expande y transforma morfológicamente** hasta convertirse en la cabecera de la vista de itinerario, ofreciendo una experiencia fluida idéntica a una aplicación nativa.
+
+### 14.3. Popover API y CSS Anchor Positioning (Dropdowns y Menús sin JS)
+* **Diagnóstico del Código:** Los menús desplegables (selector de país, menú de usuario, tooltips de paradas) calculan sus coordenadas de pantalla mediante `getBoundingClientRect()` o posicionamiento absoluto propenso a desbordes en móviles.
+* **Propuesta de Modernización:**
+  - Adoptar el atributo nativo `popover="auto"` para el menú de usuario y los tooltips, obteniendo cierre por clic externo (*light dismiss*) de forma nativa.
+  - Anclar los menús con **CSS Anchor Positioning**:
+    ```css
+    .user-btn {
+      anchor-name: --user-btn;
+    }
+    .user-dropdown[popover] {
+      position-anchor: --user-btn;
+      position-area: bottom span-right;
+      position-try-fallbacks: flip-block; /* Se abre hacia arriba si choca con el borde inferior */
+    }
+    ```
+* **Impacto:** Eliminación total de código JavaScript de posicionamiento y listeners de scroll/redimensión.
+
+### 14.4. Soporte para Built-in AI en el Navegador (Prompt API / Gemini Nano)
+* **Diagnóstico del Código:** El planificador con IA depende exclusivamente de Google AI Studio mediante claves API personales (BYOK).
+* **Propuesta de Modernización:** Incorporar la **Prompt API integrada de Chrome** (`window.ai.languageModel`).
+* **Implementación:**
+  ```typescript
+  if ('ai' in window && 'languageModel' in (window as any).ai) {
+    const capabilities = await (window as any).ai.languageModel.capabilities();
+    if (capabilities.available === 'readily') {
+      // Habilitar opción "Generar con IA local del dispositivo (Gemini Nano)"
+    }
+  }
+  ```
+* **Impacto:** Brinda a los usuarios de navegadores modernos una alternativa de generación de itinerarios **100% gratuita, instantánea, sin necesidad de ingresar ninguna API key y con privacidad absoluta**, ejecutada en la NPU/GPU de su propia computadora.
+
+### 14.5. CSS Container Queries (`@container`) y Subgrid para el Itinerario
+* **Diagnóstico del Código:** El diseño depende exclusivamente de media queries del viewport (`@media (max-width: 768px)`).
+* **Propuesta de Modernización:**
+  - *Container Queries:* En la vista partida (mapa interactivo a la izquierda, panel de itinerario a la derecha), declarar `container-type: inline-size` sobre la columna del itinerario. Las tarjetas de actividades y días se adaptarán al ancho real de su panel, optimizando el espacio independientemente de la resolución total del monitor.
+  - *CSS Subgrid:* Utilizar `display: subgrid` en la grilla de actividades para alinear milimétricamente las columnas de horas, íconos y descripciones a lo largo de todos los días del viaje.
+
+### 14.6. Animaciones Guiadas por Scroll (CSS Scroll-Driven Animations)
+* **Diagnóstico del Código:** No existen indicadores visuales del progreso del viaje al hacer scroll a lo largo del itinerario.
+* **Propuesta de Modernización:** Implementar líneas de tiempo guiadas por scroll con `animation-timeline: view()`:
+  - A medida que el usuario recorre los días y actividades, los hitos de la línea de tiempo y los pines del mapa se activan progresivamente en CSS puro, ejecutándose íntegramente en el hilo del compositor de la GPU sin consumir ciclos de CPU en JavaScript.
+
+### 14.7. Espacio de Color Perceptual (`oklch()` y `color-mix()`)
+* **Diagnóstico del Código:** Los tokens de color en `frontend/src/styles/main.css` utilizan formatos tradicionales hex y `rgba()`.
+* **Propuesta de Modernización:**
+  - Adoptar `oklch()` para la paleta de diseño, garantizando luminosidad percibida constante y compatibilidad estricta con WCAG 2.2.
+  - Utilizar `color-mix()` para derivar estados interactivos y transparencias automáticamente:
+    ```css
+    --jp-accent-subtle: color-mix(in oklch, var(--jp-accent) 12%, transparent);
+    --jp-surface-hover: color-mix(in oklch, var(--jp-surface) 95%, var(--jp-text));
+    ```
+
+### 14.8. WebMCP (Agentic Web / Compatibilidad con Agentes Autónomos)
+* **Propuesta de Vanguardia:** Decorar los formularios y componentes del cliente con atributos semánticos de **WebMCP**:
+  - Exponer herramientas nativas del cliente (`create_destination`, `add_activity`, `search_places`) para que agentes de IA en el navegador puedan operar sobre TravelMap como una extensión natural del usuario.
+
+### 14.9. Micro-tipografía Moderna (`text-wrap: balance` y `text-wrap: pretty`)
+* **Implementación:**
+  ```css
+  h1, h2, h3, .trip-title {
+    text-wrap: balance; /* Equilibra títulos multilínea sin cortes huérfanos */
+  }
+  p, .activity-notes {
+    text-wrap: pretty;  /* Elimina viudas al final de párrafos de texto */
+  }
+  ```
+
+---
+
+## 15. Hoja de Ruta Consolidada de Modernización y Mejoras
+
+| Fase | Áreas | Iniciativas Principales | Esfuerzo | Impacto |
+|---|---|---|---|---|
+| **Fase 1 (Inmediata / P0)** | **Operaciones y BD** | • Activar `travelmap-backup.timer` en systemd.<br>• Aplicar migración `0023_pending_recovery.sql`.<br>• Corregir script de tests `"test": "vitest run"` en frontend. | Mínimo | **Crítico** |
+| **Fase 2 (Performance / P1)** | **Red y Backend** | • Compresión global `zstd gzip` en Caddy para `/api/*`.<br>• Crear índices PostgreSQL en `days(destination_id)` y `activities(day_id)`.<br>• Caché persistente para `/api/geocode` en Postgres.<br>• Optimización de heap en Keycloak (`-Xmx384m`). | Bajo | **Muy Alto** |
+| **Fase 3 (Modernización UI)** | **Frontend Web** | • Migrar modales manuales a HTML5 `<dialog>` nativo.<br>• Implementar View Transitions con `view-transition-name`.<br>• Adoptar Popover API y CSS Anchor Positioning.<br>• Aplicar `text-wrap: balance / pretty` y `color-mix(in oklch)`. | Medio | **Muy Alto** |
+| **Fase 4 (Vanguardia PWA & AI)** | **Arquitectura y Capacidades** | • Unificar área privada en Vistas Montables (SPA sin recarga).<br>• Modo offline con snapshot en IndexedDB para vuelos/trenes.<br>• Integración de Prompt API (Gemini Nano on-device) en el planificador. | Medio-Alto | **Excepcional** |
