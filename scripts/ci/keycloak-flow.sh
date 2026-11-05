@@ -144,6 +144,42 @@ import_builtin_scope_mappers() {
   rm -f "$auth"
 }
 
+# KC-POL-01 (terraform/keycloak/client-policies.tf): the realm above has the defaults of the SPA client (full scope on,
+# no dedicated scope), which is what the owner's realm has today. Now apply the change the owner is about to make there
+# (frontend_dedicated_scope = true, frontend_full_scope_allowed = false; frontend_default_scopes is left at its default)
+# and read the PLAN first, the way the owner will: exactly five creations (the scope, its audience mapper, the default-scopes binding
+# and the two account-client role mappings that the Account REST API needs once full scope is off), one in-place update of the SPA client and no
+# destroy or replacement. A different plan fails the job before anything is applied. The specs then run against the
+# final realm (tests/e2e/idp-spa-token.spec.ts checks the tokens and the default scopes it produces).
+kc_pol_transition() {
+  local plan="$KC_WORK/kcpol.plan" changes
+  {
+    printf 'frontend_dedicated_scope = true\n'
+    printf 'frontend_full_scope_allowed = false\n'
+  } >> "$tfvars"
+  "$TF" -chdir="$mod" plan -input=false -no-color -var-file="$tfvars" -out="$plan" > "$KC_WORK/plan.log" 2>&1 \
+    || { tail -n 60 "$KC_WORK/plan.log" >&2; die "terraform plan for KC-POL-01 failed"; }
+  changes="$("$TF" -chdir="$mod" show -json "$plan" | jq -c '[.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | {a: .address, x: (.change.actions | join("+"))}] | sort_by(.a)')"
+  echo "KC-POL-01 plan: $changes"
+  jq -e '
+    map(.x) | all(. == "create" or . == "update")
+  ' <<< "$changes" > /dev/null || die "KC-POL-01 plan destroys or replaces something: $changes"
+  jq -e '
+    (map(select(.x == "create") | .a) | sort) == [
+      "keycloak_generic_role_mapper.frontend_scope_account_role[\"manage-account\"]",
+      "keycloak_generic_role_mapper.frontend_scope_account_role[\"view-profile\"]",
+      "keycloak_openid_audience_protocol_mapper.frontend_scope_audience[0]",
+      "keycloak_openid_client_default_scopes.japan_trip_frontend[0]",
+      "keycloak_openid_client_scope.frontend[0]"
+    ] and (map(select(.x == "update") | .a) == ["keycloak_openid_client.japan_trip_frontend"])
+  ' <<< "$changes" > /dev/null || die "KC-POL-01 plan is not five creations and one update of the SPA client: $changes"
+  if ! "$TF" -chdir="$mod" apply -input=false -no-color "$plan" > "$KC_WORK/apply.log" 2>&1; then
+    tail -n 60 "$KC_WORK/apply.log" >&2
+    die "terraform apply of the KC-POL-01 plan failed"
+  fi
+  grep -E '^Apply complete' "$KC_WORK/apply.log"
+}
+
 cmd_apply() {
   umask 077
   [ -f "$KC_WORK/admin-pass" ] || die "run '$0 start' first"
@@ -188,6 +224,8 @@ cmd_apply() {
   import_builtin_scope_mappers
   tf_apply
   grep -E '^Apply complete' "$KC_WORK/apply.log"
+
+  kc_pol_transition
 
   local worker_secret recovery_secret
   worker_secret="$("$TF" -chdir="$mod" output -raw worker_client_secret)"
