@@ -105,7 +105,10 @@ export default defineConfig({
   ],
   // CI serves the production build via `vite preview`. Letting Playwright own the server
   // guarantees it is listening before the first test (a backgrounded shell step raced the
-  // test run) and is torn down afterwards. Locally, dev servers are started by hand.
+  // test run) and is torn down afterwards. CI must own this process: reusing a preview from
+  // a local or previous run can silently serve another checkout's build and auth settings.
+  // The CI port lock serializes jobs; an unrelated listener fails instead of being reused.
+  // Locally, dev servers are started by hand.
   // PW_NO_WEBSERVER=1: specs that never load the app (keycloak-flow.yml drives Keycloak
   // directly) skip the frontend build and preview server.
   // reuseExistingServer is off: a preview left on :5173 by another run (CI shares the port on one host)
@@ -113,7 +116,7 @@ export default defineConfig({
   // "port already used" at the start.
   webServer: process.env.CI && !process.env.PW_NO_WEBSERVER
     ? {
-        command: 'npm run preview:frontend',
+        command: 'npm run preview --workspace=frontend -- --port 5173 --strictPort',
         cwd: '..',
         url: 'http://localhost:5173/PruebaMapJapan/',
         reuseExistingServer: false,

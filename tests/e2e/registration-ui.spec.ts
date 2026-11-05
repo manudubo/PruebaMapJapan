@@ -444,7 +444,7 @@ test.describe('@qa-noauth recover.html', () => {
 
   test('happy path: email -> code and password -> done -> Sign in', async ({ page }) => {
     const calls = await openRecover(page);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText("Can't use your passkey?");
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recover your access');
     await page.getByLabel('Email address').fill('ana@example.com');
     await page.getByRole('button', { name: 'Send code' }).click();
 

@@ -63,7 +63,7 @@ describe('Spanish catalogs use "vos", not "tú"', () => {
   it('speaks "vos" where it addresses the person', () => {
     expect(CATALOGS.es['dashboard.signedOut.prompt']).toContain('Iniciá sesión');
     expect(CATALOGS.es['create.checkFields']).toBe('Revisá el nombre y las fechas.');
-    expect(AUTH.es.recoverTitle).toBe('¿No podés usar tu passkey?');
+    expect(AUTH.es.recoverTitle).toBe('Recuperá el acceso');
     expect(AUTH.es.sessionEnded).toBe('Tu sesión terminó. Iniciá sesión para continuar.');
   });
 });

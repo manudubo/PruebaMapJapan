@@ -1,3 +1,4 @@
+import '@/modules/formNormalizationInit';
 /**
  * Dashboard Page
  *

@@ -11,6 +11,9 @@ import { COLLABORATOR_ROLES } from '../db/queries/access';
  */
 const text = () => z.string().regex(/^[^\u0000]*$/, 'must not contain NUL characters');
 
+/** Single-line form values: trim boundaries before length/shape validation. */
+const field = () => text().trim();
+
 /** True if any string or key anywhere inside `value` contains U+0000. */
 function containsNul(value: unknown): boolean {
   const stack: unknown[] = [value];
@@ -35,6 +38,7 @@ function containsNul(value: unknown): boolean {
 const isoDate = () =>
   z
     .string()
+    .trim()
     .date()
     .refine((d) => !d.startsWith('0000-'), 'year must be 0001 or later');
 
@@ -109,7 +113,7 @@ function coordinate(axis: 'lat' | 'lng') {
  * renders the value as a link or image (public trips are shared). Built on
  * text() so a NUL cannot reach Postgres either.
  */
-const httpUrl = text()
+const httpUrl = field()
   .url()
   .refine(
     (value) => {
@@ -125,6 +129,7 @@ const httpUrl = text()
 /** 24-hour clock time as produced by <input type="time">: HH:MM or HH:MM:SS. */
 const clockTime = z
   .string()
+  .trim()
   .regex(/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/, 'time must be HH:MM (24-hour)');
 
 /**
@@ -186,7 +191,7 @@ export const tripCountries = z
   .transform((codes) => [...new Set(codes)]);
 
 export const TripFields = z.object({
-  name: text().min(1).max(255),
+  name: field().min(1).max(255),
   description: text().nullable().optional(),
   start_date: isoDate().nullable().optional(),
   end_date: isoDate().nullable().optional(),
@@ -208,8 +213,8 @@ export const UpdateTripSchema = TripFields.partial()
 // ---------------------------------------------------------------------------
 
 export const DestinationFields = z.object({
-  city_name: text().min(1).max(255),
-  country: text().min(1).max(100),
+  city_name: field().min(1).max(255),
+  country: field().min(1).max(100),
   start_date: isoDate().nullable().optional(),
   end_date: isoDate().nullable().optional(),
   lat: coordinate('lat').nullable().optional(),
@@ -232,7 +237,7 @@ export const UpdateDestinationSchema = DestinationFields.partial()
 
 export const CreateDaySchema = z.object({
   date: isoDate(),
-  label: text().max(255).nullable().optional(),
+  label: field().max(255).nullable().optional(),
   color_hex: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/, 'color_hex must be a valid 6-digit hex color')
@@ -248,7 +253,7 @@ export const UpdateDaySchema = CreateDaySchema.partial().superRefine(atLeastOneF
 // ---------------------------------------------------------------------------
 
 export const CreateActivitySchema = z.object({
-  name: text().min(1).max(255),
+  name: field().min(1).max(255),
   lat: coordinate('lat').nullable().optional(),
   lng: coordinate('lng').nullable().optional(),
   notes: text().nullable().optional(),
@@ -277,7 +282,7 @@ export const MoveActivitySchema = z.object({
 // ---------------------------------------------------------------------------
 
 export const HotelFields = z.object({
-  name: text().min(1).max(255),
+  name: field().min(1).max(255),
   lat: coordinate('lat').nullable().optional(),
   lng: coordinate('lng').nullable().optional(),
   check_in_date: isoDate().nullable().optional(),
@@ -305,6 +310,7 @@ export const TRANSIT_MODE_VALUES = ['flight', 'train', 'bus', 'car', 'ferry', 'o
  */
 export const localDateTime = z
   .string()
+  .trim()
   .regex(
     /^\d{4}-\d{2}-\d{2}[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/,
     'must be a local date and time like 2026-03-01T09:30',
@@ -329,7 +335,7 @@ export function transitTimesOrder(
   }
 }
 
-const optionalText = (max: number) => text().max(max).nullable().optional();
+const optionalText = (max: number) => field().max(max).nullable().optional();
 
 const TransitFields = z.object({
   from_destination_id: z.number().int().positive().max(2_147_483_647),
@@ -343,7 +349,7 @@ const TransitFields = z.object({
   arrive_at: localDateTime.nullable().optional(),
   // User data (booking reference / PNR): bounded, never logged.
   reference_code: optionalText(64),
-  notes: optionalText(2000),
+  notes: text().max(2000).nullable().optional(),
   order_index: orderIndex().optional(),
 });
 
@@ -373,7 +379,7 @@ export const UpdateTransitSchema = TransitFields.partial()
 
 export const UpdateUserSchema = z
   .object({
-    name: text().min(1).max(255).optional(),
+    name: field().min(1).max(255).optional(),
     avatar_url: httpUrl.nullable().optional(),
     preferences: z
       .record(z.unknown())
@@ -390,7 +396,7 @@ export const UpdateUserSchema = z
 // ---------------------------------------------------------------------------
 
 export const OtpVerifySchema = z.object({
-  code: z.string().length(6).regex(/^\d{6}$/, 'code must be 6 digits'),
+  code: z.string().trim().length(6).regex(/^\d{6}$/, 'code must be 6 digits'),
 });
 
 // ---------------------------------------------------------------------------
@@ -419,7 +425,7 @@ export const RecoveryRequestSchema = z.object({ email: RecoveryEmail });
 // Signed-in password change (PWD-OTP-01): the account comes from the token, so the body has
 // no e-mail. Same code shape and size-only bound for the password as recovery.
 export const PasswordChangeConfirmSchema = z.object({
-  code: z.string().length(6).regex(/^\d{6}$/, 'code must be 6 digits'),
+  code: z.string().trim().length(6).regex(/^\d{6}$/, 'code must be 6 digits'),
   new_password: z.string().max(2048),
 });
 
@@ -432,7 +438,7 @@ export const AccountDeleteSchema = z.object({
 
 export const RecoveryConfirmSchema = z.object({
   email: RecoveryEmail,
-  code: z.string().length(6).regex(/^\d{6}$/, 'code must be 6 digits'),
+  code: z.string().trim().length(6).regex(/^\d{6}$/, 'code must be 6 digits'),
   // Length/charset policy is auth/password-policy.ts (specific error codes).
   // Only a type and a size bound here, so a huge body never reaches it.
   new_password: z.string().max(2048),

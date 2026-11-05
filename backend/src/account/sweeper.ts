@@ -22,6 +22,9 @@ import { eraseOrphan } from './orphans';
 /** A marked row younger than this is probably still being handled by its own request. */
 export const RESUME_AFTER_MS = 5 * 60 * 1000;
 export const DEFAULT_MAX_ACCOUNTS = 20;
+/** Expired challenges become eligible for the timer's bounded cleanup after a day. */
+export const PENDING_RECOVERY_RETENTION_MS = 24 * 60 * 60 * 1000;
+const MAX_PENDING_RECOVERY_PURGE = 100;
 
 export interface ResumeResult {
   found: number;
@@ -42,6 +45,15 @@ export async function resumeDeletions(
 ): Promise<ResumeResult> {
   const result: ResumeResult = { found: 0, finished: 0, stillPending: 0, stuck: 0, purged: 0 };
   if (!deletionAvailable(env)) return result;
+  if (opts.apply !== false) {
+    const expiredBefore = new Date((opts.now ?? new Date()).getTime() - PENDING_RECOVERY_RETENTION_MS).toISOString();
+    const { rows } = await db.execute(sql`
+      DELETE FROM pending_recovery WHERE email IN (
+        SELECT email FROM pending_recovery WHERE expires_at < ${expiredBefore}::timestamptz
+        ORDER BY expires_at LIMIT ${MAX_PENDING_RECOVERY_PURGE}
+      ) RETURNING email`);
+    if (rows.length) log.info('recovery.challenges_expired', { count: rows.length });
+  }
   const cutoff = new Date((opts.now ?? new Date()).getTime() - RESUME_AFTER_MS);
 
   const stuck = await db

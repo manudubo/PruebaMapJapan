@@ -280,11 +280,11 @@ describe('activity fields (BIZ-01..04)', () => {
     expect(CreateActivitySchema.safeParse({ name: 'x', is_generic: value }).success).toBe(false);
   });
 
-  it.each(['00:00', '09:05', '23:59', '12:30:15'])('accepts time %j', (time) => {
+  it.each(['00:00', '09:05', '23:59', '12:30:15', '09:30 '])('accepts time %j', (time) => {
     expect(CreateActivitySchema.safeParse({ name: 'x', time }).success).toBe(true);
   });
 
-  it.each(['24:00', '9:05', '09:60', '9am', 'morning', '', '09:30:60', '09:30 '])('rejects time %j', (time) => {
+  it.each(['24:00', '9:05', '09:60', '9am', 'morning', '', '09:30:60'])('rejects time %j', (time) => {
     expect(CreateActivitySchema.safeParse({ name: 'x', time }).success).toBe(false);
   });
 

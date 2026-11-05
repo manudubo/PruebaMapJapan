@@ -250,18 +250,19 @@ function dateCandidates(r: Rng, n: number): string[] {
 }
 
 describe('date validator vs Postgres date', () => {
-  it.each(SEEDS)('seed %i: Zod-accepted ⇒ Postgres stores it unchanged; well-formed Postgres dates ⇒ Zod accepts; string order = calendar order', async (seed) => {
+  it.each(SEEDS)('seed %i: parsed dates round-trip in Postgres; well-formed Postgres dates ⇒ Zod accepts; string order = calendar order', async (seed) => {
     const r = rng(seed);
     const candidates = dateCandidates(r, 600);
     const res = await pgCast(candidates, `to_char($1::date, 'YYYY-MM-DD')`);
     const accepted: string[] = [];
     for (const [i, v] of candidates.entries()) {
-      const zodOk = CreateTripSchema.safeParse({ name: 'x', start_date: v }).success;
+      const parsed = CreateTripSchema.safeParse({ name: 'x', start_date: v });
       const pgRes = res[i]!;
-      if (zodOk) {
+      if (parsed.success) {
         expect(pgRes.ok, `Zod accepted ${v}, Postgres rejects`).toBe(true);
-        if (pgRes.ok) expect(pgRes.out).toBe(v);
-        accepted.push(v);
+        const normalized = parsed.data.start_date!;
+        if (pgRes.ok) expect(pgRes.out).toBe(normalized);
+        accepted.push(normalized);
       } else if (pgRes.ok && /^\d{4}-\d{2}-\d{2}$/.test(v) && pgRes.out === v) {
         throw new Error(`Postgres stores well-formed ${v} but Zod refuses it`);
       }
