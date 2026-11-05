@@ -88,11 +88,14 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
         .catch(() => { remove.disabled = false; say(tr('editor.collab.removeFailed', { who })); });
     });
 
+    const pending = c.status === 'pending';
+    const state = h('span', { class: 'te-collab-state', text: pending ? tr('editor.collab.pending') : tr('editor.collab.member') });
+    if (pending) state.classList.add('te-tag', 'te-tag--warn'); // a tag, and the word says it too
     return h('li', { class: 'te-collab-row' },
       h('div', { class: 'te-collab-who' },
         h('strong', { text: c.name }),
         c.email ? h('span', { class: 'te-collab-email', text: c.email }) : null,
-        h('span', { class: c.status === 'pending' ? 'te-collab-state te-tag te-tag--warn' : 'te-collab-state', text: c.status === 'pending' ? tr('editor.collab.pending') : tr('editor.collab.member') })),
+        state),
       roleSelect,
       remove);
   }
