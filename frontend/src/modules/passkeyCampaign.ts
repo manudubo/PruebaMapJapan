@@ -15,7 +15,7 @@
  *   backup instead.
  */
 
-import { keycloak, loginRedirectUri, getToken, keycloakBaseUrl, KEYCLOAK_REALM } from '@/auth/keycloak';
+import { keycloak, loginRedirectUri, getToken, keycloakBaseUrl, hasSessionHint, KEYCLOAK_REALM } from '@/auth/keycloak';
 import { PASSKEY_NUDGE_COOKIE_PREFIX, passkeyNudgeCookie } from '@/auth/clientState';
 import { authLocale, authText, type AuthLocale, type AuthMessageKey } from '@/auth/authMessages';
 import { showToast } from '@/modules/toast';
@@ -121,10 +121,14 @@ export function createPrefsStore(
     },
     async save(next) {
       current = mergePrefs(current, next);
-      try {
-        window.localStorage.setItem(key, JSON.stringify(current));
-      } catch {
-        // blocked: account copy only
+      // Sign-out drops the session hint (shared by every tab) before it clears the per-account keys, so a tab that
+      // is still open must not write its copy back afterwards: that would leave the account on a shared browser.
+      if (hasSessionHint()) {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(current));
+        } catch {
+          // blocked: account copy only
+        }
       }
       try {
         await patch({ ...(accountPrefs ?? {}), [field]: current });

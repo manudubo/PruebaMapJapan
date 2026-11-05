@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@/auth/keycloak', () => ({
+  hasSessionHint: () => true,
   keycloak: { login: h.login },
   loginRedirectUri: () => 'https://app.test/PruebaMapJapan/dashboard.html',
   getToken: h.getToken,
