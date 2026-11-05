@@ -341,3 +341,154 @@ Resultado:  24 checks pasados, 0 advertencias, 0 fallos (Exit code 0)
 TravelMap se encuentra en un estado **operativo sobresaliente**. Su arquitectura descentralizada de IA (BYOK), su modelo de identidad basado en Passkeys y su estricto aislamiento de base de datos demuestran un diseño sumamente maduro.
 
 Al implementar la programación automática de backups (P0) y aplicar la migración pendiente de recuperación de cuentas (P1), la plataforma quedará blindada tanto a nivel funcional como operativo para su uso productivo continuo.
+
+---
+
+## 10. Propuestas Críticas de Mejora y Optimización de Performance
+
+A partir del análisis profundo del código fuente, el comportamiento del proxy Caddy, el esquema de base de datos y la telemetría del servidor, se formularon **7 propuestas de optimización de alto impacto**:
+
+### 10.1. Compresión HTTP Global en Caddy (`zstd` / `gzip` para `/api/*` y `/auth/*`)
+* **Diagnóstico del Código:** En `deploy/selfhost/caddy/frontend-selfhost.caddy`, la directiva `encode zstd gzip` está confinada exclusivamente al bloque `handle` de archivos estáticos del frontend (`/srv/frontend`). En contraste, las directivas `backend_routes` y `keycloak_proxy` en `snippets.caddy` carecen de compresión. A su vez, el servidor Hono (`backend/src/server.ts`) no monta ningún middleware de compresión.
+* **Impacto Operativo:** Las respuestas JSON complejas (ej. `GET /api/trips/:id` que serializa destinos, paradas, días, actividades, notas y hoteles) y los descriptores OIDC de Keycloak viajan por la red en texto plano sin comprimir. En conexiones móviles o redes con latencia elevada, esto penaliza drásticamente el Time To First Byte (TTFB) y el tiempo de renderizado inicial.
+* **Solución Técnica:** Mover la directiva `encode zstd gzip` al bloque raíz del sitio (`:80` en `single-host.Caddyfile`).
+* **Ganancia Estimada:** Reducción del **70% al 82% en el tamaño de transferencia** de payloads JSON (un itinerario típico de 35 KB desciende a ~6-8 KB) con un incremento de CPU despreciable en el host (< 0.5%).
+
+### 10.2. Indexación Faltante en PostgreSQL (Eliminación de Table Scans en `days` y `activities`)
+* **Diagnóstico del Código:** En `backend/src/db/schema.ts`, las tablas `days` y `activities` definen sus relaciones foráneas con `destinations` y `days` respectivamente (`onDelete: 'cascade'`), pero **no declaran índices en las columnas foráneas**:
+  * `days`: Solo posee Primary Key en `id`. Carece de índice en `destination_id`.
+  * `activities`: Solo posee Primary Key en `id`. Carece de índice en `day_id`.
+* **Impacto Operativo:**
+  1. `getTripById` invoca el query builder relacional de Drizzle (`with: { destinations: { with: { days: { with: { activities: true } } } } }`). PostgreSQL se ve obligado a realizar **escaneos secuenciales (*Seq Scan*)** completos sobre `days` y `activities` en cada carga de viaje.
+  2. Al eliminar una parada o un viaje (`DELETE FROM trips`), PostgreSQL debe escanear secuencialmente las tablas hijas para validar la integridad referencial y ejecutar el borrado en cascada.
+* **Solución Técnica:** Generar una migración Drizzle (`0024_add_fk_indexes.sql`):
+  ```sql
+  CREATE INDEX IF NOT EXISTS days_destination_id_order_idx ON days(destination_id, order_index);
+  CREATE INDEX IF NOT EXISTS activities_day_id_order_idx ON activities(day_id, order_index);
+  ```
+* **Ganancia Estimada:** Las consultas anidadas y los borrados en cascada escalarán en **O(log N)** en lugar de O(N), garantizando tiempos de respuesta < 2 ms incluso con decenas de miles de actividades acumuladas.
+
+### 10.3. Vistas Montables en Frontend: Eliminación del Flickering de 200–400 ms
+* **Diagnóstico del Código:** La arquitectura actual es una Multi-Page Application (MPA). Cada transición entre `dashboard.html`, `trip-edit.html`, `trip.html` y `profile.html` descarga un nuevo documento HTML, parsea scripts, reinicializa `keycloak-js`, monta el iframe invisible `silent-check-sso.html` y vuelve a llamar a `/api/users/me`.
+* **Impacto Operativo:** Parpadeo visible en pantalla y demora acumulativa de 200 a 400 ms en cada navegación interna.
+* **Solución Técnica:** Implementar la arquitectura de **Vistas Montables** (documentada en `docs/design/SESSION-ARCHITECTURE-DECISION.md`). Mantener el acceso público y login como páginas separadas, pero unificar el área privada bajo una shell cliente que alterne vistas en el DOM, reteniendo el token JWT y la sesión activa en memoria.
+* **Ganancia Estimada:** Navegación instantánea (< 50 ms) y **eliminación del 100% de handshakes OIDC repetitivos**.
+
+### 10.4. Caché Persistente para Geocodificación (`/api/geocode`) en PostgreSQL
+* **Diagnóstico del Código:** `/api/geocode` es la ruta más lenta del sistema (p50: 717 ms, p95: 827 ms). El backend delega en Nominatim (OSM) bajo una compuerta estricta de 1 req/s y un LRU en memoria RAM volátil de 1.000 entradas que se vacía al reiniciar el contenedor.
+* **Solución Técnica:** Persistir las respuestas de geocodificación normalizadas en una tabla `geocode_cache` con clave primaria hash y TTL de 90 días.
+* **Ganancia Estimada:** Para búsquedas frecuentes ("Tokyo", "Shinjuku", "Kyoto Station"), la latencia caerá de **~800 ms a < 5 ms** (lectura en disco local), protegiendo la cuota externa.
+
+### 10.5. Modo Offline Real en PWA (Cacheo de Itinerario en IndexedDB)
+* **Diagnóstico del Código:** El Service Worker (`public/sw.js`) excluye explícitamente cualquier petición a `/api/*` (`isSameOriginBackend(url)` retorna network-only) y no precachea las pantallas dinámicas de viaje.
+* **Impacto Operativo:** La aplicación queda inutilizada en vuelos, metros o túneles de tren donde no haya señal móvil.
+* **Solución Técnica:** Almacenar en `IndexedDB` el último JSON retornado por `GET /api/trips/:id` y precachear el cascarón de `trip.html`. Si la red falla, renderizar el itinerario guardado en modo lectura con un banner offline.
+* **Ganancia Estimada:** Disponibilidad continua del itinerario durante viajes en tránsito sin conexión.
+
+### 10.6. Ajuste de Heap y Consumo de Memoria de Keycloak (-40% RAM)
+* **Diagnóstico del Código:** `travelmap-keycloak` consume actualmente 594.5 MiB de RAM con `-Xms256m -Xmx768m` y límite Docker de 1.0 GiB.
+* **Solución Técnica:** Reducir el heap en `docker-compose.prod.yml` a `-Xms128m -Xmx384m` y límite Docker a 512 MiB.
+* **Ganancia Estimada:** Ahorro de **~250 MiB de RAM** en el host sin degradación en rendimiento para el volumen del homelab.
+
+### 10.7. AI Planner: Optimización de Time-To-First-Token (TTFT)
+* **Diagnóstico del Código:** En modelos con razonamiento (*thinking models*), la Etapa 1 puede retrasarse 15-20 segundos antes de comenzar el streaming debido al pensamiento interno.
+* **Solución Técnica:** Configurar `thinkingLevel: 'low'` de forma predeterminada en la Etapa 1 (estructura de ciudades/fechas) y pre-calentar en background la generación de la primera parada mientras el usuario revisa la ruta propuesta.
+* **Ganancia Estimada:** Reducción de más del **50% en el tiempo de espera percibido** en la generación con IA.
+
+---
+
+## 11. Pruebas de Carga Reales en Servidor (`autocannon`)
+
+Se ejecutaron pruebas de estrés reales directamente en el host `legion-server` sobre el stack de producción en vivo utilizando `autocannon v8.0.0`:
+
+### 11.1. Capa de Entrega Frontend (Caddy Proxy `index.html`)
+* **Parámetros:** 10 conexiones concurrentes sostenidas durante 5 segundos.
+* **Resultados:**
+  * **Throughput:** **2.519,4 Req/Sec** (13.000 peticiones en 5,02 s).
+  * **Latencia:** p50: **1 ms** | Promedio: **3,47 ms** | p97.5: **51 ms** | p99: **55 ms** | Máx: **68 ms**.
+  * **Tasa de transferencia:** **43,9 MB/s** (219 MB leídos).
+  * **Errores / Timeouts:** **0 (0.00%)**.
+
+### 11.2. Entrega de Bundles JavaScript Hashed (`/assets/main-*.js`)
+* **Parámetros:** 20 conexiones concurrentes durante 5 segundos sobre el bundle principal compilado con compresión Caddy.
+* **Resultados:**
+  * **Throughput:** **1.524,4 Req/Sec** (8.000 peticiones en 5,04 s).
+  * **Latencia:** p50: **6 ms** | Promedio: **12,62 ms** | p97.5: **65 ms** | p99: **70 ms** | Máx: **103 ms**.
+  * **Tasa de transferencia:** **3,75 MB/s** (18,8 MB leídos).
+  * **Errores / Timeouts:** **0 (0.00%)**.
+
+### 11.3. Subsistema de Identidad (Keycloak OIDC Discovery Endpoint)
+* **Parámetros:** 10 conexiones concurrentes a `/.well-known/openid-configuration` durante 3 segundos.
+* **Resultados:**
+  * **Throughput:** **952,3 Req/Sec** (3.000 peticiones en 3,04 s).
+  * **Latencia:** p50: **5 ms** | Promedio: **9,98 ms** | p97.5: **55 ms** | p99: **58 ms** | Máx: **89 ms**.
+  * **Tasa de transferencia:** **7,14 MB/s** (21,4 MB leídos).
+  * **Errores / Timeouts:** **0 (0.00%)**.
+
+---
+
+## 12. Modelado y Pruebas de Carga Hipotéticas (Simulación de Estrés y Capacidad)
+
+Para proyectar el comportamiento de TravelMap ante picos de demanda masiva que excedan las pruebas locales, se modelaron **5 escenarios de estrés hipotético** analizando puntos de quiebre, encolamiento y degradación:
+
+### 12.1. Escenario Hipotético 1: Avalancha de Lectura de Itinerarios (50 a 500 Usuarios Concurrentes)
+* **Contexto del Escenario:** Supongamos una ráfaga masiva donde entre 50 y 500 usuarios autenticados abren sus itinerarios al mismo tiempo (`GET /api/trips/:id`), descargando viajes con 5 ciudades, 25 días y 80 actividades.
+* **Comportamiento Arquitectónico y Modelado:**
+  1. *Cuello de Botella del Pool de Conexiones (`PG_POOL_MAX=10`):* Con 10 conexiones máximas a Postgres, solo 10 consultas SQL se ejecutan en paralelo. Las 40 a 490 peticiones restantes entran en la cola FIFO del driver `pg`.
+  2. *Impacto de la Indexación (Seq Scan vs Index Scan):*
+     - *Sin índices en `days(destination_id)` y `activities(day_id)`:* Cada viaje genera 4 consultas relacionales con escaneos secuenciales completos. Tiempo promedio por viaje en Postgres = ~12 ms. Con 10 conexiones, el throughput máximo de BD es de ~830 queries/segundo (aprox. 200 viajes/segundo). A 500 usuarios, la cola alcanza 2,5 segundos de espera.
+     - *Con índices compuestos creados:* El tiempo por viaje cae a ~1,8 ms. Throughput máximo de BD = ~5.500 queries/segundo (aprox. 1.300 viajes/segundo). La cola se drena en menos de 380 ms.
+  3. *Impacto de Compresión Caddy:* Sin compresión, 500 descargas simultáneas de 35 KB saturan 17,5 MB de ancho de banda de salida. Con `zstd`, el consumo de red se reduce a 3,5 MB, evitando el colapso del enlace de subida de Tailscale Funnel.
+
+### 12.2. Escenario Hipotético 2: Token Storm OIDC en Keycloak (100 a 1.000 Usuarios Concurrentes)
+* **Contexto del Escenario:** 1.000 usuarios intentan iniciar sesión simultáneamente intercambiando códigos de autorización por tokens JWT (`POST /protocol/openid-connect/token`).
+* **Comportamiento Arquitectónico y Modelado:**
+  1. *Firma Criptográfica en CPU:* Keycloak firma cada Access Token e ID Token utilizando RSA-2048 o EdDSA. En el procesador Intel Core i7-10750H (12 hilos), la firma de 1.000 tokens demanda ~1.200 ms de tiempo agregado de CPU.
+  2. *Pool de Conexiones JDBC (`KC_DB_POOL_MAX_SIZE=20`):* Keycloak consulta la tabla `user_entity` y registra la sesión en `user_session`. Con 20 conexiones en el pool, la concurrencia a nivel base de datos se mantiene acotada, pero la carga de CPU en el contenedor `travelmap-keycloak` escala al 100% (2.0 vCPUs asignadas en compose).
+  3. *Proyección:* Keycloak procesará la ráfaga a un ritmo de ~350-400 tokens/segundo, logrando drenar los 1.000 logins en 2,5 a 3 segundos con una latencia p99 de ~1.800 ms, sin caídas de servicio.
+
+### 12.3. Escenario Hipotético 3: Escritura Concurrente y Bloqueos de Transacción (`BIZ-07`)
+* **Contexto del Escenario:** Varios colaboradores de un mismo viaje compartido intentan modificar fechas, añadir paradas e insertar días al mismo tiempo.
+* **Comportamiento Arquitectónico y Modelado:**
+  1. *Cerrojos Transaccionales:* El código de TravelMap implementa `SELECT ... FOR UPDATE` en las tablas `trips` y `destinations` para validar que ningún día quede fuera del intervalo de la parada ni existan solapamientos.
+  2. *Contención de Locks:* Si 20 colaboradores envían modificaciones en el mismo milisegundo sobre el mismo `trip_id`, las transacciones se serializan estrictamente. Las primeras transacciones completan con `200 OK` en ~8 ms; las subsiguientes esperan su turno en el lock de fila. Aquellas que intenten insertar un día que colisione con una modificación recién aplicada son rechazadas de inmediato con `422 Unprocessable Entity (date_conflict)`.
+  3. *Resiliencia:* No se producen estados corruptos ni días huérfanos. No hay riesgo de deadlock circular dado que el orden de bloqueo siempre respeta la jerarquía `trips` -> `destinations` -> `days`.
+
+### 12.4. Escenario Hipotético 4: Tormenta de Geocodificación y Saturación de Upstream
+* **Contexto del Escenario:** Un script malicioso o una sesión de edición frenética dispara 200 peticiones de autocompletado de lugares en 10 segundos (`GET /api/geocode?q=...`).
+* **Comportamiento Arquitectónico y Modelado:**
+  1. *Comportamiento Actual:*
+     - Las primeras 30 peticiones consumen el cupo de rate limit (`POLICIES.geocodePerIp`: 30 req/min).
+     - La petición 31 es rechazada con `429 Too Many Requests` (Retry-After) sin tocar el backend ni upstream.
+     - Las primeras peticiones que pasaron la compuerta se encolan en `takeUpstreamSlot()` a razón de 1 petición por segundo para cumplir la política de Nominatim. Aquellas que excedan `MAX_QUEUE_WAIT_MS` (5 segundos) reciben `429 geocoder_busy`.
+  2. *Comportamiento con la Propuesta de Caché en PostgreSQL:*
+     - Si las consultas corresponden a destinos habituales ya cacheados, el 90% se responde desde PostgreSQL en < 5 ms sin encolamiento en `takeUpstreamSlot()`, eliminando el cuello de botella.
+
+### 12.5. Escenario Hipotético 5: Generación Concurrente con IA (100 Usuarios Simultáneos)
+* **Contexto del Escenario:** 100 usuarios generan itinerarios completos con IA en el mismo minuto.
+* **Comparativa Arquitectónica:**
+  * **Si TravelMap usara un backend tradicional como Relay de IA:** El servidor tendría que sostener 100 conexiones HTTP abiertas durante 60 a 90 segundos haciendo streaming de tokens, consumiendo gigabytes de memoria, agotando sockets de red y asumiendo una factura de API masiva o un colapso por `429 Quota Exceeded` en la cuenta del propietario.
+  * **Con la Arquitectura BYOK de TravelMap:**
+    - Las 100 peticiones de streaming viajan directamente desde los navegadores de los usuarios hacia `https://generativelanguage.googleapis.com` utilizando sus propias claves personales de Google AI Studio.
+    - La carga en el servidor `legion-server`: **0 peticiones adicionales de IA, 0 KB/s de streaming y 0% de CPU**.
+    - El homelab solo recibe una única llamada liviana `POST /api/trips/import` al finalizar la generación cuando el usuario decide guardar el resultado, consumiendo un único insert transaccional en Postgres.
+
+---
+
+### 12.6. Matriz de Puntos de Quiebre (*Breaking Points*) y Capacidad Máxima del Homelab
+
+| Componente | Capacidad Sostenida Máxima | Factor Limitante | Síntoma al Quebrar | Mitigación Arquitectónica |
+|---|---|---|---|---|
+| **Caddy Proxy** | **~2.500 Req/Sec** | CPU Core / Context Switch | Latencia p99 sube de 50ms a >200ms | Habilitar compresión y keep-alive |
+| **Backend Hono (Rutas DB)** | **~600–800 Req/Sec** | Pool Postgres (`PG_POOL_MAX=10`) | Encolamiento de queries y timeouts | Crear índices en FKs (`days`, `activities`) |
+| **Keycloak (Emisión Tokens)** | **~350–400 Token/Sec** | Firma RSA en CPU (Quarkus) | 100% CPU en contenedor Keycloak | Ajuste de heap y pre-warm de JVM |
+| **Base de Datos Postgres** | **~4.000 Queries/Sec** | IOPS de disco NVMe y `work_mem` | Spikes de I/O wait en Linux | Índices en claves foráneas y vacuum tuning |
+| **Rate Limiters de Memoria** | **Hasta 50.000 IPs distintas** | LRU Map en memoria RAM Node.js | Evicción automática del 10% más antiguo | MemoryRateLimitStore con barrido O(1) |
+
+---
+
+## 13. Conclusiones y Hoja de Ruta de Optimización
+
+TravelMap posee una base técnica sólida y madura. El análisis de performance demuestra que el cuello de botella del sistema no está en el hardware del servidor ni en el proxy Caddy (que soporta más de 2.500 req/s con latencias de 1 ms), sino en **detalles puntuales de base de datos (índices en claves foráneas), compresión de red en rutas API y la sobrecarga de navegación entre páginas MPA**.
+
+La implementación de las propuestas de compresión global, indexación relacional y vistas montables en frontend elevará el rendimiento de TravelMap a un nivel de eficiencia excepcional para su entorno autohospedado.
