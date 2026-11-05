@@ -707,10 +707,10 @@ describe('CI cost controls', () => {
   type Job = { needs?: string[] | string; if?: string; steps?: Array<{ run?: string }> };
   const jobs = (file: string) => load(file).jobs as unknown as Record<string, Job>;
   const needsOf = (j: Job) => (Array.isArray(j.needs) ? j.needs : j.needs ? [j.needs] : []);
-  const HEAVY: Array<[string, string, 'ui' | 'stack']> = [
+  const HEAVY: Array<[string, string, 'ui' | 'stack' | 'cross']> = [
     ['ci.yml', 'e2e', 'ui'],
-    ['ci.yml', 'e2e-webkit', 'ui'],
-    ['ci.yml', 'e2e-mobile', 'ui'],
+    ['ci.yml', 'e2e-webkit', 'cross'],
+    ['ci.yml', 'e2e-mobile', 'cross'],
     ['ci.yml', 'e2e-selfhost', 'ui'],
     ['security.yml', 'accessibility', 'ui'],
     ['keycloak-flow.yml', 'idp-flow', 'stack'],

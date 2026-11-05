@@ -38,10 +38,37 @@ dispatch (about 44 minutes) to get the same checks. The draft-first rule is for 
 
 ## Knobs if it is still too much
 
-- Move `e2e-webkit` and `e2e-mobile` to the weekly run only (about 13 minutes per pull request).
+- `e2e-webkit` and `e2e-mobile` already run only when the product code changed (`cross` in `changed-paths.sh`: `frontend/`, the root
+  package files, the workflows, the Playwright config); a spec-only or contract-only change runs on chromium and leaves them to the
+  weekly run. Moving them to the weekly run for every change would save the rest (about 7 minutes per pull request on the server).
 - Run `idp-flow` only when `keycloak/`, `terraform/` or the auth code changed.
 - Run CI on the server's own self-hosted runner: see the next section and
   [SELF-HOSTED-RUNNER.md](SELF-HOSTED-RUNNER.md).
+
+## Measured: where a pull request's time goes (2026-11-04, a full run on the server)
+
+About 44 minutes of runner time in all, in two lanes:
+
+| Lane | Jobs (minutes on the server's i7) | Runs on |
+|---|---|---|
+| Unit (always, ready PRs) | test-backend 3.5, test-scripts 2.8, test-frontend 1, typecheck x2 0.7, gitleaks, build-backend, changes: about 9 | `RUNNER_LIGHT` |
+| Browser (only what the change needs) | idp-flow 12, accessibility 8, e2e 7.4, e2e-webkit 4.7, e2e-mobile 2.6, e2e-selfhost 0.7: about 35 | `RUNNER` |
+
+Two facts that change the choice of runner:
+
+- **Almost half of the wait on the server is dead time.** Both lanes share one host and the fixed ports of the realm
+  (:5173, :8080), so `scripts/ci/port-lock.sh` serialises the browser jobs: 232 s of the 484 s of `accessibility` and 168 s
+  of the 716 s of `idp-flow` were spent waiting for the lock, and the single heavy runner takes one job at a time anyway.
+  On GitHub-hosted runners every job has its own machine, the lock is free and the lane runs in parallel: a pull request
+  waits for its slowest job (idp-flow, about 12 to 18 minutes there) instead of the sum (25 to 45 minutes).
+- **Volume, not size, is what spends the allowance.** On GitHub-hosted runners the browser lane is about 45 to 55 minutes
+  per pull request (a 2-core machine is slower than the server's i7, and Docker images are pulled each time), so 2000 free
+  minutes are about 35 to 45 browser pull requests a month, fewer if every push to a ready pull request re-runs it.
+
+Recommended use: keep the unit lane on the server (free, fast enough) and switch the browser lane to GitHub-hosted only
+while the allowance lasts (`RUNNER` = `"ubuntu-latest"`, spending limit at $0 in Billing so nothing is ever charged and
+the jobs simply stop when it is used up; put `RUNNER` back to the server's labels to return). Either way, batch the work:
+open the pull request as a draft, check it locally, mark it ready once, and avoid a push per small fix.
 
 ## Which runner runs CI: switching by variable
 
