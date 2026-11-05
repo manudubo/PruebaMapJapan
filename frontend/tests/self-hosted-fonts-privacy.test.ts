@@ -57,10 +57,10 @@ describe('privacy page', () => {
     expect(read('vite.config.ts')).toMatch(/privacy:\s*resolve\(__dirname, 'privacy\.html'\)/);
     expect(html).toContain('<script type="module" src="/src/pages/privacy.ts"></script>');
     expect(html).toMatch(/<html lang="en">/);
-    expect(html).toContain('<a href="#main-content" class="skip-link">');
+    expect(html).toContain('<a href="#main-content" class="skip-link"');
     expect(html).toContain('<travel-nav></travel-nav>');
     expect(html.match(/<main\b/g)).toHaveLength(1);
-    expect(html.match(/<h1>/g)).toHaveLength(1);
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
   });
 
   it('says what it stores, that it has no analytics, and how to ask for deletion', () => {
