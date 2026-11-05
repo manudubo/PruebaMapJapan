@@ -58,6 +58,7 @@ jobs:
       # Retry helper used for every CI image pull (registry rate limits), against a stub docker.
       - run: bash scripts/ci/docker-pull-retry.test.sh
       - run: bash scripts/ci/port-lock.test.sh
+      - run: bash scripts/ci/actions-minutes.test.sh
       # Self-hosting kit (docs/SELF-HOSTING.md): lint, then unit tests with a
       # stub tailscale, `docker compose config` per mode and Caddyfile parsing.
       - run: shellcheck -x deploy/selfhost/scripts/*.sh deploy/selfhost/scripts/lib/*.sh deploy/selfhost/tests/*.sh deploy/selfhost/postgres/init/*.sh deploy/selfhost/runner/*.sh

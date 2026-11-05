@@ -65,10 +65,17 @@ Two facts that change the choice of runner:
   per pull request (a 2-core machine is slower than the server's i7, and Docker images are pulled each time), so 2000 free
   minutes are about 35 to 45 browser pull requests a month, fewer if every push to a ready pull request re-runs it.
 
-Recommended use: keep the unit lane on the server (free, fast enough) and switch the browser lane to GitHub-hosted only
-while the allowance lasts (`RUNNER` = `"ubuntu-latest"`, spending limit at $0 in Billing so nothing is ever charged and
-the jobs simply stop when it is used up; put `RUNNER` back to the server's labels to return). Either way, batch the work:
-open the pull request as a draft, check it locally, mark it ready once, and avoid a push per small fix.
+What the first month on the Free plan showed (`scripts/ci/actions-minutes.sh`, 2026-11-01 to 2026-11-04): the server ran
+427 jobs and 787 minutes, which on GitHub-hosted runners would have been about 1000 to 1200 billed minutes, more than half of the
+2000 free minutes in four days, because that pace is one pull request or fix after another. The runs that always use GitHub
+(the Pages and Workers deploys after each merge, Dependabot's own jobs) took 39 billed minutes in the same days, about 290 a
+month.
+
+So, for a Free plan: **the server stays the default** (it is free and has no monthly limit), and GitHub-hosted runners are a
+**burst reserve** of roughly 1700 minutes a month. Use it for a day when the wait matters (switch `RUNNER` to
+`"ubuntu-latest"`, work, put the server's labels back) and watch it with `scripts/ci/actions-minutes.sh --allowance 2000`.
+Keep the spending limit for Actions at $0 in Billing so nothing is ever charged. Whatever the runner, batch the work: open the
+pull request as a draft, check it locally, mark it ready once, and avoid a push per small fix; that is what spends minutes.
 
 ## Which runner runs CI: switching by variable
 
@@ -119,6 +126,20 @@ and the GitHub changelog entry "Pricing changes for GitHub Actions". Sources:
 <https://tenki.cloud/blog/github-actions-runner-pricing-2026>,
 <https://www.crosstecch.com/blog/self-hosted-github-actions-runners-real-cost>,
 <https://prodevs.in/tutorials/self-hosted-github-runners-cost-2026/>.
+
+## Minutes used this month (`actions-minutes.sh`)
+
+The billing API is not available to the tools that build this repository, so `scripts/ci/actions-minutes.sh` adds up the
+durations of the month's jobs the way GitHub bills them (each GitHub-hosted job rounded up to whole minutes) and keeps the jobs
+of the self-hosted runners apart, because they do not draw on the allowance:
+
+```bash
+scripts/ci/actions-minutes.sh --allowance 2000            # used, left, and where the month ends at this pace
+scripts/ci/actions-minutes.sh --month 2026-10 --json
+```
+
+It needs `gh` authenticated (`gh auth login`), only reads, and uses no minutes. It is an estimate; the Billing page is the
+figure that counts. Tested against a fixture in `scripts/ci/actions-minutes.test.sh`.
 
 ## Failure rate per job (CI-METRICS-01)
 
