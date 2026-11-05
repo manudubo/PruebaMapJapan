@@ -17,7 +17,7 @@
 .ai-entry p {
   flex: 1 1 220px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   color: var(--jp-text-secondary);
 }
 

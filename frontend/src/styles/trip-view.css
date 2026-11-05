@@ -42,7 +42,7 @@
   padding: 0 4px;
   max-width: 100%;
   color: var(--jp-accent-text);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 500;
   text-decoration: none;
   overflow: hidden;
@@ -63,8 +63,8 @@
 .dest-tab:focus-visible,
 .trip-card:focus-visible,
 .trip-card-edit:focus-visible {
-  outline: 2px solid var(--jp-accent);
-  outline-offset: 2px;
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
 }
 
 .trip-chip {
@@ -73,7 +73,7 @@
   padding: 3px 10px;
   border: 1px solid var(--jp-border-strong);
   color: var(--jp-text-secondary);
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -106,7 +106,7 @@
   padding: 0;
   list-style: none;
   color: var(--jp-text-secondary);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 500;
 }
 
@@ -182,7 +182,7 @@
 .calendar-url-group input {
   width: 100%;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
 }
 
 /* A note is a sentence that starts with "Note:", set apart by a rule on the left: never colour alone. */
@@ -239,7 +239,7 @@
   padding: 10px 40px;
   border-top: 1px solid var(--jp-border);
   color: var(--jp-text-secondary);
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
 }
 
 .trip-countdown-wrap {
@@ -294,7 +294,7 @@
 .trip-progress p {
   margin-top: 8px;
   color: var(--jp-text-secondary);
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 500;
 }
 
@@ -318,7 +318,7 @@
 
 .trip-view .quick-links h2 {
   margin-bottom: 24px;
-  font-size: 18px;
+  font-size: var(--jp-text-lg);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -374,7 +374,7 @@
   display: block;
   margin-top: 4px;
   color: var(--jp-text-secondary);
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-weight: 500;
 }
 
@@ -397,7 +397,7 @@
 .trip-empty-note,
 .legend-empty {
   color: var(--jp-text-secondary);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 
 .legend-empty {
@@ -437,7 +437,7 @@
   background: var(--jp-surface);
   color: var(--jp-text-secondary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 500;
   line-height: 1.3;
   text-decoration: none;
@@ -506,7 +506,7 @@
   padding: 16px 40px;
   border-top: 1px solid var(--jp-border);
   color: var(--jp-text-secondary);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 
 .trip-slow .btn {
@@ -554,7 +554,7 @@
   grid-column: 1 / -1;
   margin: 8px 0 -4px;
   color: var(--jp-text-secondary);
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -678,7 +678,7 @@
 .trip-card-title {
   margin: 0;
   color: var(--jp-text);
-  font-size: 16px;
+  font-size: var(--jp-text-md);
   font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -691,7 +691,7 @@
 .trip-card-desc {
   margin: 0;
   color: var(--jp-text-secondary);
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   line-height: 1.5;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -703,7 +703,7 @@
 .trip-card-dates {
   margin: 0;
   color: var(--jp-text);
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 500;
 }
 
@@ -715,7 +715,7 @@
   padding: 8px 0 0;
   list-style: none;
   color: var(--jp-text-secondary);
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
 }
 
 .trip-card-progress {
@@ -725,7 +725,7 @@
 .trip-card-when {
   margin: 0;
   color: var(--jp-text-secondary);
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
 }
 
@@ -775,7 +775,7 @@
 .trips-state h2 {
   margin-bottom: 8px;
   color: var(--jp-text);
-  font-size: 20px;
+  font-size: var(--jp-text-xl);
   font-weight: 600;
 }
 
@@ -819,7 +819,7 @@
   border: 1px solid var(--jp-border-strong);
   background: var(--jp-accent-subtle);
   color: var(--jp-text);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 
 .trips-notice .btn {
@@ -876,7 +876,7 @@
 
 @media (max-width: 480px) {
   .trip-header h1 {
-    font-size: 24px;
+    font-size: var(--jp-text-2xl);
   }
 
   .trip-actions > .btn {
@@ -901,7 +901,7 @@
 
 .trip-weather .weather-caption {
   margin: 12px 0 0;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   line-height: 1.4;
   color: var(--jp-text-secondary);
 }
@@ -934,7 +934,7 @@
 
 .trip-feed-note {
   margin: -8px 0 20px;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   line-height: 1.4;
   color: var(--jp-text-secondary);
 }
@@ -1001,20 +1001,20 @@
 .trip-transits[hidden] { display: none; }
 .trip-transits--city { margin: 12px 24px; }
 @media (max-width: 768px) { .trip-transits--city { margin: 12px 16px; } }
-.trip-transits h2 { font-size: 18px; margin: 0 0 8px; }
+.trip-transits h2 { font-size: var(--jp-text-lg); margin: 0 0 8px; }
 .transit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .transit-item { border: 1px solid var(--jp-border); border-left-width: 4px; background: var(--jp-surface); padding: 10px 12px; }
 .transit-item p { margin: 2px 0; overflow-wrap: anywhere; }
-.transit-head { font-size: 16px; font-weight: 600; color: var(--jp-text); }
-.transit-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 14px; color: var(--jp-text-secondary); }
+.transit-head { font-size: var(--jp-text-md); font-weight: 600; color: var(--jp-text); }
+.transit-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: var(--jp-text-base); color: var(--jp-text-secondary); }
 .transit-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--jp-text); }
 .transit-icon { flex: none; }
-.transit-places, .transit-notes, .transit-ref { font-size: 13px; color: var(--jp-text-secondary); }
+.transit-places, .transit-notes, .transit-ref { font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
 
 /* Widgets: the card carries the only border; the eyebrow is sentence case at a readable size */
 .trip-weather.widgets-section,
 .trip-feed.widgets-section { margin-top: 16px; border-top: 0; background: transparent; }
-.trip-view .widget-header h4 { font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--jp-text); }
+.trip-view .widget-header h4 { font-size: var(--jp-text-base); text-transform: none; letter-spacing: 0; color: var(--jp-text); }
 .trip-view .weather-caption, .trip-feed-note { color: var(--jp-text-secondary); }
 
 /* Switching stop or day: a short cross-fade where the browser supports it (script: pages/tripDetail.ts) */

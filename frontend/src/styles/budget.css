@@ -16,8 +16,8 @@
   background: var(--jp-surface);
   min-width: 0;
 }
-.bd-total dt { font-size: 12px; font-weight: 600; color: var(--jp-text-secondary); }
-.bd-total dd { margin: 0; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.bd-total dt { font-size: var(--jp-text-xs); font-weight: 600; color: var(--jp-text-secondary); }
+.bd-total dd { margin: 0; font-size: var(--jp-text-md); font-weight: 700; overflow-wrap: anywhere; }
 .bd-uncounted { margin: 0; border-left: 3px solid var(--jp-hotel); padding-left: 8px; }
 
 /* ---- Rates ------------------------------------------------------------------------------------------------ */
@@ -36,30 +36,30 @@
 }
 .bd-item-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .bd-item-name { overflow-wrap: anywhere; }
-.bd-item-meta { font-size: 12px; color: var(--jp-text-secondary); }
+.bd-item-meta { font-size: var(--jp-text-xs); color: var(--jp-text-secondary); }
 .bd-item-amount { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-weight: 600; }
 .bd-item-amount .form-hint { margin: 0; font-weight: 400; }
 .bd-item-actions { grid-column: 1 / -1; display: flex; gap: 12px; }
 
 /* ---- Chart ------------------------------------------------------------------------------------------------ */
 .bd-chart { margin: 0; display: flex; flex-direction: column; gap: 10px; color: var(--jp-accent-text); }
-.bd-caption { font-size: 13px; font-weight: 600; color: var(--jp-text); }
+.bd-caption { font-size: var(--jp-text-sm); font-weight: 600; color: var(--jp-text); }
 .bd-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .bd-row { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--jp-border); }
-.bd-cat { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--jp-text); }
+.bd-cat { display: flex; align-items: center; gap: 8px; font-size: var(--jp-text-sm); font-weight: 600; color: var(--jp-text); }
 .bd-swatch { flex: none; }
 .bd-line { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 2px 8px; align-items: center; }
-.bd-kind { font-size: 12px; color: var(--jp-text-secondary); }
-.bd-val { grid-column: 2; font-size: 12px; font-weight: 600; color: var(--jp-text); overflow-wrap: anywhere; }
+.bd-kind { font-size: var(--jp-text-xs); color: var(--jp-text-secondary); }
+.bd-val { grid-column: 2; font-size: var(--jp-text-xs); font-weight: 600; color: var(--jp-text); overflow-wrap: anywhere; }
 .bd-bar { display: block; height: 16px; width: 100%; overflow: visible; }
 .bd-axis { stroke: var(--jp-border-strong); stroke-width: 1; }
 .bd-rect { stroke: currentColor; stroke-width: 1; }
 .bd-bar--planned .bd-rect { stroke-dasharray: 4 2; opacity: 0.75; }
 
 /* ---- Table twin ------------------------------------------------------------------------------------------ */
-.bd-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bd-table { width: 100%; border-collapse: collapse; font-size: var(--jp-text-sm); }
 .bd-table th, .bd-table td { padding: 6px 8px; border-bottom: 1px solid var(--jp-border-strong); text-align: left; vertical-align: top; }
-.bd-table thead th { font-size: 12px; color: var(--jp-text-secondary); }
+.bd-table thead th { font-size: var(--jp-text-xs); color: var(--jp-text-secondary); }
 .bd-table tfoot th, .bd-table tfoot td { font-weight: 700; }
 .bd-table-wrap { overflow-x: auto; }
 
@@ -75,7 +75,7 @@
   border-left: 0;
   background: var(--jp-surface);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 .bd-foreign-toggle { align-self: flex-start; min-height: 36px; margin: 0 0 8px; }
 .bd-foreign { margin-bottom: 4px; }

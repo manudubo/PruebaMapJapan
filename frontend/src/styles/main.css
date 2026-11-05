@@ -93,6 +93,23 @@
   /* Typography */
   --jp-font: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
 
+  /* Scales (docs/design/DESIGN-TOKENS.md): type, spacing, motion, layers. The z-index values stay above
+     Leaflet's own panes (400) and controls (800/1000 inside the map). */
+  --jp-text-xs: 12px;
+  --jp-text-sm: 13px;
+  --jp-text-base: 14px;
+  --jp-text-md: 16px;
+  --jp-text-lg: 18px;
+  --jp-text-xl: 20px;
+  --jp-text-2xl: 24px;
+  --jp-text-3xl: 32px;
+  --jp-z-popover: 1000;
+  --jp-z-overlay: 2000;
+  --jp-z-toast: 3000;
+  --jp-z-skip: 9999;
+  --jp-focus-ring: 2px solid var(--jp-accent);
+  --jp-focus-offset: 2px;
+
   /* Background Colors */
   --jp-bg: #f5f5f7;
   --jp-surface: #ffffff;
@@ -204,7 +221,7 @@
 }
 
 .quick-links h3 {
-  font-size: 18px;
+  font-size: var(--jp-text-lg);
   font-weight: 600;
   margin-bottom: 24px;
   letter-spacing: -0.01em;
@@ -259,13 +276,13 @@
 
 .city-info strong {
   display: block;
-  font-size: 16px;
+  font-size: var(--jp-text-md);
   font-weight: 600;
   margin-bottom: 4px;
 }
 
 .city-info small {
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   color: var(--jp-text-tertiary);
 }
 
@@ -276,8 +293,8 @@
 }
 
 .city-card:focus-visible {
-  outline: 2px solid var(--jp-accent);
-  outline-offset: 2px;
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
 }
 
 .leaflet-marker-icon.is-highlighted .numbered-marker,
@@ -318,7 +335,7 @@
 }
 
 html {
-  font-size: 16px;
+  font-size: var(--jp-text-md);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -396,7 +413,7 @@ body {
   padding: 8px 16px;
   border: 1px solid transparent;
   border-radius: var(--jp-radius);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 500;
   font-family: inherit;
   line-height: 1;
@@ -448,7 +465,7 @@ body {
 .btn-small {
   min-height: 32px;
   padding: 6px 12px;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
 }
 
 .btn:disabled,
@@ -470,7 +487,7 @@ body {
 
 .profile-section-title {
   margin: 0 0 16px;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 600;
   color: var(--jp-text-tertiary);
   text-transform: uppercase;
@@ -485,7 +502,7 @@ body {
 }
 
 .form-group label {
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 500;
   color: var(--jp-text-secondary);
 }
@@ -499,7 +516,7 @@ body {
   padding: 10px 12px;
   border: 1px solid var(--jp-border-strong);
   border-radius: var(--jp-radius);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-family: inherit;
   background: var(--jp-surface);
   color: var(--jp-text);
@@ -529,7 +546,7 @@ body {
 
 .form-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   line-height: 1.4;
   color: var(--jp-text-tertiary);
 }
@@ -570,7 +587,7 @@ body {
   align-items: center;
   gap: 8px;
   color: var(--jp-text);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 400;
   cursor: pointer;
 }
@@ -584,7 +601,7 @@ body {
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 2000;
+  z-index: var(--jp-z-overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -612,14 +629,14 @@ body {
 
 .modal h2 {
   margin: 0 0 20px;
-  font-size: 20px;
+  font-size: var(--jp-text-xl);
   font-weight: 600;
 }
 
 /* Inline form validation (create-trip modal; the guided editor adds the same in trip-edit.css). */
 .field-error {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   color: var(--jp-danger);
 }
 
@@ -637,7 +654,7 @@ body {
 }
 
 .status-msg {
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   margin-top: 8px;
 }
 
@@ -733,7 +750,7 @@ body {
   text-decoration: none;
   color: var(--jp-text-secondary);
   padding: 10px 16px;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 500;
   white-space: nowrap;
   transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
@@ -761,7 +778,7 @@ body {
   background: var(--jp-surface);
   border: 1px solid var(--jp-border);
   color: var(--jp-text-secondary);
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -814,7 +831,7 @@ body {
 }
 
 .header h1 {
-  font-size: 32px;
+  font-size: var(--jp-text-3xl);
   font-weight: 700;
   letter-spacing: -0.025em;
   margin-bottom: 8px;
@@ -843,7 +860,7 @@ body {
   border: 1px solid var(--jp-border);
   background: var(--jp-surface-subtle);
   color: var(--jp-text-secondary);
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -898,7 +915,7 @@ body {
   /* Clears the tile attribution in the bottom-right corner. */
   bottom: 28px;
   right: 20px;
-  z-index: 1000;
+  z-index: var(--jp-z-popover);
   width: 44px;
   height: 44px;
   background: var(--jp-surface-raised);
@@ -910,7 +927,7 @@ body {
   justify-content: center;
   color: var(--jp-hotel);
   font-weight: 700;
-  font-size: 16px;
+  font-size: var(--jp-text-md);
   font-family: inherit;
   transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
@@ -934,7 +951,7 @@ body {
 
 .legend h2,
 .legend h3 {
-  font-size: 18px;
+  font-size: var(--jp-text-lg);
   font-weight: 600;
   margin-bottom: 20px;
   letter-spacing: -0.01em;
@@ -979,7 +996,7 @@ body {
 }
 
 .day-group-label {
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 600;
   color: var(--jp-text);
 }
@@ -1053,7 +1070,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   color: var(--jp-white);
   flex-shrink: 0;
@@ -1066,7 +1083,7 @@ body {
 
 .legend-content strong {
   display: block;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 600;
   margin-bottom: 2px;
 }
@@ -1079,7 +1096,7 @@ body {
 }
 
 .legend-content small {
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   color: var(--jp-text-tertiary);
   line-height: 1.4;
   display: block;
@@ -1156,12 +1173,12 @@ body {
   justify-content: center;
   color: var(--jp-white);
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   flex-shrink: 0;
 }
 
 .hotel-info > span {
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 500;
   flex: 1;
 }
@@ -1177,7 +1194,7 @@ body {
 }
 
 .widgets-title {
-  font-size: 18px;
+  font-size: var(--jp-text-lg);
   font-weight: 600;
   margin-bottom: 24px;
   letter-spacing: -0.01em;
@@ -1209,7 +1226,7 @@ body {
 }
 
 .widget-header h4 {
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1240,7 +1257,7 @@ body {
 }
 
 .weather-icon-large {
-  font-size: 32px;
+  font-size: var(--jp-text-3xl);
   margin-bottom: 4px;
   line-height: 1;
 }
@@ -1268,13 +1285,13 @@ body {
 }
 
 .forecast-icon {
-  font-size: 20px;
+  font-size: var(--jp-text-xl);
   margin-bottom: 6px;
   display: block;
 }
 
 .forecast-temp {
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 600;
   display: flex;
   flex-direction: column;
@@ -1329,7 +1346,7 @@ body {
 }
 
 .widget-link-title {
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 500;
   line-height: 1.4;
   margin-bottom: 6px;
@@ -1403,7 +1420,7 @@ body {
 
 .widget-empty {
   color: var(--jp-text-tertiary);
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   text-align: center;
   margin-top: 40px;
 }
@@ -1433,14 +1450,14 @@ body {
 }
 
 .leaflet-popup-content p {
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   color: var(--jp-text-secondary);
   line-height: 1.5;
   margin: 4px 0;
 }
 
 .leaflet-popup-content .day-label {
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1478,7 +1495,7 @@ body {
   background: var(--jp-surface);
   border: 1px solid var(--jp-border);
   color: var(--jp-accent);
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-weight: 500;
   text-decoration: none;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
@@ -1507,7 +1524,7 @@ body {
 
 .leaflet-popup-close-button {
   color: var(--jp-text-tertiary) !important;
-  font-size: 20px !important;
+  font-size: var(--jp-text-xl) !important;
   padding: 8px 12px !important;
   width: auto !important;
   height: auto !important;
@@ -1612,7 +1629,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
 
 .today-widget-eyebrow {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1623,7 +1640,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   margin: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   line-height: 1.5;
   color: var(--jp-text-secondary);
 }
@@ -1654,7 +1671,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
 }
 
 .today-activities li {
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   line-height: 1.5;
   overflow-wrap: anywhere;
   color: var(--jp-text-secondary);
@@ -1666,14 +1683,14 @@ html[data-theme="dark"] .leaflet-tile-pane {
   top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 1000;
+  z-index: var(--jp-z-popover);
   max-width: calc(100% - 96px);
   margin: 0;
   padding: 6px 10px;
   background: var(--jp-surface-raised);
   border: 1px solid var(--jp-border-strong);
   color: var(--jp-text-secondary);
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   line-height: 1.4;
   text-align: center;
   pointer-events: none;
@@ -1708,7 +1725,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   align-items: center;
   justify-content: center;
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   color: var(--jp-white);
   font-family: 'Inter', sans-serif;
   box-shadow: var(--jp-shadow-md);
@@ -1727,7 +1744,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   justify-content: center;
   color: var(--jp-white);
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   box-shadow: var(--jp-shadow-md);
 }
 
@@ -1751,7 +1768,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
 
   .top-nav a {
     padding: 8px 12px;
-    font-size: 12px;
+    font-size: var(--jp-text-xs);
   }
 
   .header {
@@ -1759,11 +1776,11 @@ html[data-theme="dark"] .leaflet-tile-pane {
   }
 
   .header h1 {
-    font-size: 24px;
+    font-size: var(--jp-text-2xl);
   }
 
   .header p {
-    font-size: 14px;
+    font-size: var(--jp-text-base);
   }
 
 
@@ -1784,7 +1801,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
 
   .day-btn {
     padding: 6px 10px;
-    font-size: 12px;
+    font-size: var(--jp-text-xs);
   }
 
   .popup-links {
@@ -1847,7 +1864,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   .hotel-btn {
     width: 40px;
     height: 40px;
-    font-size: 14px;
+    font-size: var(--jp-text-base);
   }
 }
 
@@ -1910,11 +1927,11 @@ html[data-theme="dark"] .leaflet-tile-pane {
 }
 /* The hidden account field that password managers read (createUsernameHint) is still a text input: keep it at 16px
    so no input anywhere can trigger iOS focus zoom. */
-input.sr-only { font-size: 16px; }
+input.sr-only { font-size: var(--jp-text-md); }
 
 :focus-visible {
-  outline: 2px solid var(--jp-accent);
-  outline-offset: 2px;
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
 }
 
 .skip-link {
@@ -1927,7 +1944,7 @@ input.sr-only { font-size: 16px; }
   color: var(--jp-white);
   text-decoration: none;
   font-weight: 600;
-  z-index: 9999;
+  z-index: var(--jp-z-skip);
   transition: top 0.2s ease;
 }
 
@@ -2103,7 +2120,7 @@ input.sr-only { font-size: 16px; }
   position: fixed;
   top: 16px;
   right: 16px;
-  z-index: 3000;
+  z-index: var(--jp-z-toast);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2132,7 +2149,7 @@ input.sr-only { font-size: 16px; }
   border-radius: var(--jp-radius);
   box-shadow: var(--jp-shadow-lg);
   font-family: var(--jp-font);
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 400;
   line-height: 1.4;
   min-width: 0;
@@ -2167,7 +2184,7 @@ input.sr-only { font-size: 16px; }
   border: none;
   cursor: pointer;
   color: var(--jp-text-secondary);
-  font-size: 16px;
+  font-size: var(--jp-text-md);
   line-height: 1;
   padding: 0;
   margin: -4px -4px -4px 4px;
@@ -2243,13 +2260,13 @@ input.sr-only { font-size: 16px; }
   min-height: 1.5em;
   margin: 12px 0 0;
   color: var(--jp-text-secondary);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 
 .auth-pending {
   padding: 16px;
   color: var(--jp-text-secondary);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   text-align: center;
 }
 
@@ -2264,7 +2281,7 @@ input.sr-only { font-size: 16px; }
   border: 1px solid var(--jp-border-strong);
   border-inline-start: 3px solid var(--jp-hotel);
   color: var(--jp-text);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 
 .offline-banner:empty {
@@ -2281,7 +2298,7 @@ input.sr-only { font-size: 16px; }
   border-block-end: 1px solid var(--jp-border-strong);
   border-inline-start: 3px solid var(--jp-hotel);
   color: var(--jp-text);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 
 .offline-banner svg {
@@ -2359,7 +2376,7 @@ travel-nav:not(:defined) {
 .code-input-legend {
   margin: 0 auto 10px;
   padding: 0;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 500;
   color: var(--jp-text-secondary);
 }
@@ -2381,7 +2398,7 @@ travel-nav:not(:defined) {
   background: var(--jp-surface);
   color: var(--jp-text);
   font: inherit;
-  font-size: 24px;
+  font-size: var(--jp-text-2xl);
   font-weight: 600;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -2399,13 +2416,13 @@ travel-nav:not(:defined) {
   min-height: 1.5em;
   margin: 0 0 12px;
   color: var(--jp-danger);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 
 .verify-email .verify-email-hint {
   margin: 20px 0 12px;
   color: var(--jp-text-secondary);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 
 .btn-link {
@@ -2487,7 +2504,7 @@ travel-nav:not(:defined) {
 
 .pw-rules-title {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 600;
   color: var(--jp-text-secondary);
 }
@@ -2503,7 +2520,7 @@ travel-nav:not(:defined) {
   display: flex;
   gap: 8px;
   padding: 2px 0;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   color: var(--jp-text-secondary);
 }
 
@@ -2532,7 +2549,7 @@ travel-nav:not(:defined) {
 
 /* 16px keeps iOS Safari from zooming into a focused field; 44px is a finger. */
 .pwchange-modal .form-group input {
-  font-size: 16px;
+  font-size: var(--jp-text-md);
   min-height: 44px;
 }
 
@@ -2596,14 +2613,14 @@ travel-nav:not(:defined) {
 .delete-account-label {
   display: block;
   margin: 12px 0 6px;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 600;
 }
 
 .delete-account-hint {
   display: block;
   margin: 6px 0 12px;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   color: var(--jp-text-secondary);
   overflow-wrap: anywhere;
 }
@@ -2655,14 +2672,14 @@ travel-nav:not(:defined) {
 
 .password-backup-title {
   margin: 0 0 6px;
-  font-size: 16px;
+  font-size: var(--jp-text-md);
   font-weight: 600;
   color: var(--jp-text);
 }
 
 .password-backup-body {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   color: var(--jp-text-secondary);
   line-height: 1.5;
 }
@@ -2726,7 +2743,7 @@ travel-nav:not(:defined) {
   padding: 16px;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: 16px;
+  font-size: var(--jp-text-md);
   font-weight: 600;
   text-align: center;
   pointer-events: none;
@@ -2792,7 +2809,7 @@ travel-nav:not(:defined) {
      component rules such as `.form-group textarea`. */
   :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]) {
     min-height: 44px;
-    font-size: 16px;
+    font-size: var(--jp-text-md);
   }
 
   input[type="range"] {
@@ -2845,7 +2862,7 @@ travel-nav:not(:defined) {
   margin: 0 auto;
   padding: 8px 16px 24px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
 }
 
 .site-footer a {
@@ -2873,7 +2890,7 @@ travel-nav:not(:defined) {
 
 .privacy-card h2 {
   margin: 28px 0 8px;
-  font-size: 18px;
+  font-size: var(--jp-text-lg);
 }
 
 .privacy-card ul {
