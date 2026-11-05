@@ -162,6 +162,9 @@
                         </div>
                     </div>
                 </#if>
+
+                <#-- Passkey steps: "Can't use a passkey? Get a code by email" is part of the card (footer.ftl). -->
+                <@loginFooter.recovery/>
             </div>
         </div>
     </main>

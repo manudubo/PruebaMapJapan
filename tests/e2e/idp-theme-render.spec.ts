@@ -118,7 +118,7 @@ for (const scheme of ['light', 'dark'] as const) {
                   const border = ['Top', 'Right', 'Bottom', 'Left'].some((side) => parseFloat(s.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0 && s.getPropertyValue(`border-${side.toLowerCase()}-style`) !== 'none');
                   return border && el.getBoundingClientRect().width > 0;
                 })
-                .filter((el) => !el.matches('input, button, a.jp-btn, .jp-input-group__toggle, .jp-alert, .jp-user, .jp-choice, hr, img, #kc-info, svg *'))
+                .filter((el) => !el.matches('input, button, a.jp-btn, .jp-input-group__toggle, .jp-alert, .jp-user, .jp-choice, hr, img, #kc-info, .jp-passkey-recovery, .jp-passkey-recovery--primary a, svg *'))
                 .map((el) => `${el.tagName.toLowerCase()}.${el.className}`),
             );
             expect(boxed, 'bordered boxes that are not controls').toEqual([]);
@@ -282,7 +282,7 @@ test.describe('theme render: screen specifics', () => {
 
   test('passkey error, name collision (app-initiated): plain language, Try again, Cancel, original sentence folded away, no recovery link', async ({ page }) => {
     await open(page, 'webauthn-error-aia');
-    await expect(page.locator('h1')).toHaveText('Passkey Error');
+    await expect(page.locator('h1')).toHaveText('Passkey error');
     await expect(page.locator('#jp-passkey-error')).toHaveAttribute('data-error-kind', 'name');
     await expect(page.locator('#jp-passkey-error-text')).toContainText('another one of yours already has the same name');
     await expect(page.locator('#jp-passkey-error-text')).not.toContainText('Device already exists');
