@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/auth/keycloak', () => ({
+  hasSessionHint: () => true,
   keycloak: { login: vi.fn() },
   loginRedirectUri: () => 'x',
   getToken: vi.fn(async () => 'tok'),

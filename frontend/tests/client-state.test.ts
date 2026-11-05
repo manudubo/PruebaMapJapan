@@ -7,7 +7,7 @@ import { createPrefsStore, LOCAL_KEY_PREFIX } from '@/modules/passkeyCampaign';
 import { VERIFIED_SIGNAL_PREFIX } from '@/auth/verifyEmail';
 import { createCooldown } from '@/modules/cooldown';
 
-vi.mock('@/auth/keycloak', () => ({ keycloak: {}, loginRedirectUri: () => '', getToken: vi.fn(), keycloakBaseUrl: () => '', KEYCLOAK_REALM: 'r' }));
+vi.mock('@/auth/keycloak', () => ({ keycloak: {}, hasSessionHint: () => true, loginRedirectUri: () => '', getToken: vi.fn(), keycloakBaseUrl: () => '', KEYCLOAK_REALM: 'r' }));
 
 afterEach(() => {
   localStorage.clear();
