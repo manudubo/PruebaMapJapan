@@ -26,7 +26,7 @@
   flex: 1 1 200px;
   min-width: 0;
   margin: 0;
-  font-size: clamp(20px, 3.4vw, 28px);
+  font-size: clamp(18px, 3vw, 26px);
   font-weight: 700;
   letter-spacing: -0.02em;
   overflow: hidden;
@@ -86,22 +86,35 @@
   z-index: 3000;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 4px;
+  width: max-content;
   max-width: calc(100vw - 32px);
-  padding: 10px 12px 10px 16px;
-  background: var(--jp-text);
-  color: var(--jp-bg);
+  padding: 4px 4px 4px 16px;
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  border: 1px solid var(--jp-border-strong);
   font-size: 14px;
   box-shadow: var(--jp-shadow-lg);
 }
 .te-snackbar[hidden] { display: none; }
-.te-snackbar #te-snackbar-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.te-snackbar-btn {
+.te-snackbar #te-snackbar-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.te-snackbar-btn, .te-snackbar-close {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
   background: transparent;
-  border: 1px solid currentColor;
-  color: inherit;
+  border: 0;
+  color: var(--jp-accent-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
-.te-snackbar-btn:hover { background: color-mix(in srgb, var(--jp-bg) 18%, transparent); }
+.te-snackbar-close { color: var(--jp-text-secondary); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.te-snackbar-btn:hover, .te-snackbar-close:hover { background: var(--jp-accent-subtle); }
+.te-snackbar-btn:focus-visible, .te-snackbar-close:focus-visible { outline: 2px solid var(--jp-accent); outline-offset: -2px; }
+@media (max-width: 599px) {
+  .te-snackbar { left: 16px; right: 16px; transform: none; width: auto; max-width: none; }
+}
 
 /* ---- Layout: tabs on narrow screens, two panes on wide ------------------------------ */
 .te-tabs {
@@ -224,7 +237,7 @@
 
 /* ---- Common view bits -------------------------------------------------------------------- */
 .te-view { display: flex; flex-direction: column; gap: 16px; }
-.te-h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.te-h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
 .te-h2:focus { outline: none; }
 .te-h3 { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
 .te-lead { margin: -8px 0 0; color: var(--jp-text-secondary); font-size: 14px; }
@@ -240,22 +253,33 @@
 .te-next { align-self: flex-end; }
 .te-length { margin: -8px 0 0; }
 
-.te-more {
-  border: 1px solid var(--jp-border);
-  background: var(--jp-surface);
-}
+.te-more { border-top: 1px solid var(--jp-border); }
 .te-more > summary {
   cursor: pointer;
-  padding: 12px 14px;
+  list-style: none;
+  padding: 0;
   font-size: 14px;
-  font-weight: 500;
-  color: var(--jp-text-secondary);
+  font-weight: 700;
+  color: var(--jp-text);
   min-height: 44px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
-.te-more[open] > summary { border-bottom: 1px solid var(--jp-border); color: var(--jp-text); }
-.te-more > :not(summary) { margin: 14px; }
+.te-more > summary::-webkit-details-marker { display: none; }
+/* A chevron drawn in CSS (shape, not colour, says it opens); it turns when open. */
+.te-more > summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--jp-text-secondary);
+  border-bottom: 2px solid var(--jp-text-secondary);
+  transform: rotate(45deg);
+}
+.te-more[open] > summary::after { transform: rotate(-135deg); }
+.te-more > :not(summary) { margin: 0 0 14px; }
 .te-more[hidden] { display: none; }
 
 /* Day colour picker (Day options): 8 round swatches, the checked one is ringed. */

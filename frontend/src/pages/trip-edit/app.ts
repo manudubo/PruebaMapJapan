@@ -372,6 +372,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     setText(snackbarMsg, tr(u.verb === 'moved' ? 'editor.undo.moved' : 'editor.undo.deleted', { label: u.label }));
     snackbar.hidden = false;
   }
+  // Dismiss only hides the bar: the delete stays undoable (Ctrl+Z) until its window closes.
+  $('snackbar-dismiss').addEventListener('click', () => { snackbar.hidden = true; });
   undoBtn.addEventListener('click', () => {
     if (store.undoDelete()) announce(tr('editor.announce.restored'));
   });
