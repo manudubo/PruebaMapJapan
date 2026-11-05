@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Blob as NodeBlob } from 'node:buffer';
 
 vi.mock('@/auth/keycloak', () => ({
   getToken: vi.fn().mockResolvedValue('fake'),
@@ -18,17 +19,28 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('exportMyData', () => {
-  it('GETs /users/me/export with the bearer token and returns the file, not a JSON envelope', async () => {
-    vi.mocked(fetch).mockResolvedValue(new Response('{"format":"travelmap-export","version":1}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  it.each(['fetch Response', 'browser Blob', 'Node Blob'] as const)('GETs /users/me/export with the bearer token and returns the file, not a JSON envelope (%s)', async (implementation) => {
+    const body = '{"format":"travelmap-export","version":1}';
+    const response = new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const expectedBlob = implementation === 'browser Blob'
+      ? new Blob([body], { type: 'application/json' })
+      : implementation === 'Node Blob'
+        ? new NodeBlob([body], { type: 'application/json' }) as unknown as Blob
+        : undefined;
+    if (expectedBlob) vi.spyOn(response, 'blob').mockResolvedValue(expectedBlob);
+    vi.mocked(fetch).mockResolvedValue(response);
     const blob = await exportMyData();
-    // jsdom's Blob lacks .text(); read the actual returned bytes through its FileReader.
-    const content = await new Promise<string>((resolve, reject) => {
+    if (expectedBlob) expect(blob).toBe(expectedBlob);
+    // Native fetch returns Node Blob on some supported Node versions; jsdom's Blob has
+    // no .text(), while its FileReader rejects Node Blob. Exercise both representations.
+    const content = typeof blob.text === 'function' ? await blob.text() : await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
       reader.onerror = () => reject(reader.error);
       reader.readAsText(blob);
     });
-    expect(content).toContain('travelmap-export');
+    expect(content).toBe(body);
+    expect(blob.type).toBe('application/json');
     const [url, init] = vi.mocked(fetch).mock.calls[0]!;
     expect(String(url)).toMatch(/\/users\/me\/export$/);
     expect((init as RequestInit).method).toBe('GET');
