@@ -8,6 +8,7 @@ import type { en as trip } from './en/trip';
 import type { en as map } from './en/mapText';
 import type { en as editor } from './en/editor';
 import type { en as site } from './en/site';
+import type { en as privacy } from './en/privacy';
 
 export type English = typeof core &
   typeof trips &
@@ -17,4 +18,5 @@ export type English = typeof core &
   typeof trip &
   typeof map &
   typeof editor &
-  typeof site;
+  typeof site &
+  typeof privacy;
