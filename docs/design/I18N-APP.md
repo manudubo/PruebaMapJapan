@@ -242,14 +242,16 @@ violations.
 screen-reader pronunciation, `auth.spec` and the real-stack specs (they need a real Keycloak), the public (signed-out) trip link in a
 browser, and the Spanish wording (the owner reads `src/i18n/catalog/es/*.ts`).
 
-## Switch-on (owner decision 2026-10-29)
+## Switch-on (done 2026-11-05)
 
-The site is never half Spanish. Spanish is behind the build flag `VITE_SPANISH_UI` (`frontend/src/i18n/locale.ts`,
-`SPANISH_ENABLED`), unset in the public build, so every visitor sees English whatever the saved choice, the Keycloak
-`locale` claim or the browser say. Unit tests (`vitest.config.ts`) and the e2e/axe/bundle jobs in CI build with it on,
-so the Spanish work stays tested. To go live, set `VITE_SPANISH_UI=true` in `deploy-frontend.yml` and the self-host
-build in the same release that finishes the last page (trip view, editor, landing, city pages, widgets,
-`privacy.html`). The Keycloak login and e-mails keep their own en/es choice, outside this flag.
+The site is never half Spanish. Spanish stayed behind the build flag `VITE_SPANISH_UI` until the last page
+(`privacy.html`) was translated; it is now on in every build (`frontend/src/i18n/locale.ts`, `SPANISH_ENABLED` is true
+unless `VITE_SPANISH_UI=false`). Language order: the language saved in the browser, the Keycloak `locale` claim, the
+browser's languages, English. A visitor whose browser says `es` (any region) sees Spanish; everyone else, English.
+**Rollback with no code change:** build with `VITE_SPANISH_UI=false` (`deploy-frontend.yml` and the self-host build)
+and every input resolves to English again. The Keycloak login and e-mails keep their own en/es choice, outside this flag.
+Still open: the in-app language selector, `ui_locales` on the login redirect and the owner's read of
+`src/i18n/catalog/es/*.ts`.
 
 ## Appendix: how the counts were made
 

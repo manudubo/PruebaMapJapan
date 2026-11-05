@@ -138,3 +138,22 @@ describe('html lang and Intl tags', () => {
     expect(intlLocale('es')).toBe('es-ES');
   });
 });
+
+describe('the build switch', () => {
+  const load = async (value: string | undefined) => {
+    vi.resetModules();
+    if (value === undefined) vi.stubEnv('VITE_SPANISH_UI', '');
+    else vi.stubEnv('VITE_SPANISH_UI', value);
+    return (await import('@/i18n/locale')).SPANISH_ENABLED;
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is on when the variable is unset or anything but "false"', async () => {
+    expect(await load(undefined)).toBe(true);
+    expect(await load('true')).toBe(true);
+  });
+
+  it('VITE_SPANISH_UI=false turns Spanish off at build time', async () => {
+    expect(await load('false')).toBe(false);
+  });
+});
