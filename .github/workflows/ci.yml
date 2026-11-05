@@ -31,6 +31,7 @@ jobs:
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
       stack: ${{ steps.paths.outputs.stack }}
+      cross: ${{ steps.paths.outputs.cross }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,6 +58,7 @@ jobs:
       # Retry helper used for every CI image pull (registry rate limits), against a stub docker.
       - run: bash scripts/ci/docker-pull-retry.test.sh
       - run: bash scripts/ci/port-lock.test.sh
+      - run: bash scripts/ci/actions-minutes.test.sh
       # Self-hosting kit (docs/SELF-HOSTING.md): lint, then unit tests with a
       # stub tailscale, `docker compose config` per mode and Caddyfile parsing.
       - run: shellcheck -x deploy/selfhost/scripts/*.sh deploy/selfhost/scripts/lib/*.sh deploy/selfhost/tests/*.sh deploy/selfhost/postgres/init/*.sh deploy/selfhost/runner/*.sh
@@ -296,7 +298,8 @@ jobs:
   e2e-mobile:
     runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     needs: [changes, typecheck-frontend]
-    if: needs.changes.outputs.ui == 'true'
+    # Other engines only when the product code changed (scripts/ci/changed-paths.sh `cross`); a spec-only change is checked on chromium.
+    if: needs.changes.outputs.cross == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -343,7 +346,8 @@ jobs:
   e2e-webkit:
     runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
     needs: [changes, typecheck-frontend]
-    if: needs.changes.outputs.ui == 'true'
+    # Other engines only when the product code changed (scripts/ci/changed-paths.sh `cross`); a spec-only change is checked on chromium.
+    if: needs.changes.outputs.cross == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
