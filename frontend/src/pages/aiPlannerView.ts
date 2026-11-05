@@ -124,37 +124,39 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
   const frag = document.createDocumentFragment();
   const c = draftCounts(draft);
 
-  frag.append(
-    el(
-      'p',
-      { class: 'ai-disclaimer' },
-      'Drafted by an AI model. Places can be wrong, closed or in the wrong spot. Every place is marked Unverified: ' +
-        'use Check on Google Maps before you rely on it. Nothing is saved until you press Save as new trip.',
-    ),
-  );
-
-  const nameInput = el('input', { type: 'text', maxlength: '255', 'data-trip': 'name' });
+  const nameInput = el('input', { type: 'text', maxlength: '255', 'data-trip': 'name', class: 'ai-name-input' });
   nameInput.value = draft.name;
   const descInput = el('textarea', { rows: '2', 'data-trip': 'description' });
   descInput.value = draft.description ?? '';
-  frag.append(
-    field({ id: 'ai-trip-name', label: 'Trip name', control: nameInput }),
-    field({ id: 'ai-trip-description', label: 'Description', control: descInput }),
-  );
 
+  const stops = el('ul', { class: 'ai-summary-stops' });
+  for (const d of draft.destinations) {
+    const dates = d.start_date ? `${d.start_date}${d.end_date && d.end_date !== d.start_date ? ` to ${d.end_date}` : ''}` : 'no dates';
+    stops.append(el('li', {}, el('strong', {}, `${d.city_name}, ${d.country}`), el('span', { class: 'ai-dates' }, dates), d.hotel ? el('span', { class: 'ai-hotel-line' }, `Hotel: ${d.hotel.name}`) : null));
+  }
   frag.append(
     el(
-      'p',
-      { class: 'ai-counts', id: 'ai-counts', role: 'status' },
-      `${c.destinations} ${c.destinations === 1 ? 'destination' : 'destinations'}, ${c.days} ${c.days === 1 ? 'day' : 'days'}, ${c.activities} ${c.activities === 1 ? 'activity' : 'activities'}. ` +
-        `${draft.start_date ?? ''} to ${draft.end_date ?? ''}.`,
+      'div',
+      { class: 'ai-summary' },
+      field({ id: 'ai-trip-name', label: 'Trip name', control: nameInput }),
+      el(
+        'p',
+        { class: 'ai-counts', id: 'ai-counts', role: 'status' },
+        `${c.destinations} ${c.destinations === 1 ? 'destination' : 'destinations'}, ${c.days} ${c.days === 1 ? 'day' : 'days'}, ${c.activities} ${c.activities === 1 ? 'activity' : 'activities'}. ` +
+          `${draft.start_date ?? ''} to ${draft.end_date ?? ''}.`,
+      ),
+      stops,
+      el('p', { class: 'ai-disclaimer' }, 'Drafted by an AI model. Places can be wrong or closed. Every place is marked Unverified: check it on Google Maps before you rely on it. Nothing is saved until you press Save and open editor.'),
     ),
   );
+
+  const more = el('details', { class: 'ai-expand ai-review', id: 'ai-review-more' }, el('summary', {}, 'Review places'));
+  more.append(field({ id: 'ai-trip-description', label: 'Description', control: descInput }));
 
   if (warnings.length > 0) {
     const list = el('ul', { class: 'ai-warnings' });
     for (const w of warnings.slice(0, 20)) list.append(el('li', {}, w.message));
-    frag.append(
+    more.append(
       el(
         'section',
         { class: 'ai-warning-box', 'aria-labelledby': 'ai-warn-title' },
@@ -163,6 +165,7 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
       ),
     );
   }
+  frag.append(more);
 
   draft.destinations.forEach((dest, di) => {
     const dates = dest.start_date ? `${dest.start_date}${dest.end_date && dest.end_date !== dest.start_date ? ` to ${dest.end_date}` : ''}` : 'no dates';
@@ -197,7 +200,7 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
         ),
       );
     });
-    frag.append(section);
+    more.append(section);
   });
 
   return frag;

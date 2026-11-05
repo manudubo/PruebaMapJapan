@@ -9,13 +9,19 @@
  * Loaded on demand from dashboard.ts when "Plan with AI" is pressed.
  */
 
+import '@/styles/ai-planner.css';
 import { AI_PROVIDERS, providerById, type AiProvider } from '@/data/aiProviders';
 import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import { clearAiKey, getAiKey, setAiKey } from '@/modules/ai/keyStore';
 import { cleanText, cleanNotes, validateDraft, type DraftWarning, type DraftWindow, type TripDraft } from '@/modules/ai/draft';
 import { carryNotes, MAX_ADJUSTMENTS, removeStop, routeChanged, setStopDates, setStopNote } from '@/modules/ai/routeEdit';
 import { MAX_ROUTE_NOTE_CHARS, requestOutline, type Outline } from '@/modules/ai/outline';
-import { preferencesBlock, requestQuestions, type Question } from '@/modules/ai/questions';
+import { preferencesBlock, requestQuestions, withTastesQuestion, type Question } from '@/modules/ai/questions';
+import { QuestionCarousel } from '@/modules/ai/carousel';
+import { CityPlan } from '@/modules/ai/cityPlan';
+import { requestHotelOptions, type HotelOption } from '@/modules/ai/hotelSuggest';
+import { TASTES_QUESTION_ID } from '@/modules/ai/tastes';
+import { withStageTransition } from '@/modules/motion';
 import { StagedSession, type StagedEvent } from '@/modules/ai/staged';
 import type { DelayFn } from '@/modules/ai/scheduler';
 import { daysBetween } from '@/modules/dates';
@@ -24,7 +30,6 @@ import {
   endDateOf,
   MAX_PROMPT_CHARS,
   MAX_REQUEST_DAYS,
-  STYLE_LABELS,
   TRIP_STYLES,
   validateRequest,
   type PlanRequest,
@@ -37,7 +42,21 @@ import { isSlowRightNow, testConnection } from '@/modules/ai/connectionTest';
 import { formatDiagnostics, type CallDiagnostics } from '@/modules/ai/diagnostics';
 import { buildTech, renderTestResult, setTech } from './aiPlannerTech';
 import { el, field, renderPreview, setFieldError } from './aiPlannerView';
-import { buildBuildingPane, buildQuestionsPane, buildRoutePane, readAnswers, renderBuildList, renderQuestions, renderRoute, updateBuildStop } from './aiPlannerStages';
+import { buildBuildingPane, buildRoutePane, renderBuildList, renderRoute, updateBuildStop } from './aiPlannerStages';
+import {
+  buildCitiesPane,
+  buildQuestionsPane,
+  chipGroup,
+  readChips,
+  readQuestionCard,
+  renderHotelChoice,
+  renderHotelFailure,
+  renderHotelLoading,
+  renderHotelOptions,
+  renderQuestionCard,
+  renderTastesCard,
+  type HotelMode,
+} from './aiPlannerCards';
 
 /** Seams for tests; production uses fetch, the API client and a real navigation. */
 export interface PlannerDeps {
@@ -55,14 +74,13 @@ export function __setPlannerDeps(next: PlannerDeps): void {
   deps = next;
 }
 
-type Pane = 'setup' | 'working' | 'questions' | 'route' | 'building' | 'error' | 'preview';
+type Pane = 'setup' | 'working' | 'questions' | 'route' | 'cities' | 'building' | 'error' | 'preview';
 
 interface State {
   root: HTMLElement;
   focus: ModalFocusHandle;
   pane: Pane;
   run: Run | null;
-  tick: ReturnType<typeof setInterval> | null;
   draft: TripDraft | null;
   warnings: DraftWarning[];
   window: DraftWindow | null;
@@ -78,12 +96,17 @@ interface State {
   slow: Set<string>;
 }
 
+const SAVE_LABEL = 'Save and open editor';
+const EXPRESS_PROMPT = 'Surprise me: a well-rounded trip with the best-known highlights.';
+const DAY_CHOICES = [3, 5, 7, 10, 14] as const;
+const PACE_LABEL: Record<TripStyle, string> = { relaxed: 'Relaxed', balanced: 'Balanced', packed: 'Packed' };
+
 /** Above this many days the form warns that the answer takes longer. */
 export const LONG_TRIP_DAYS = 10;
 
 let state: State | null = null;
 
-const PANES: Pane[] = ['setup', 'working', 'questions', 'route', 'building', 'error', 'preview'];
+const PANES: Pane[] = ['setup', 'working', 'questions', 'route', 'cities', 'building', 'error', 'preview'];
 
 function paneEl(name: Pane): HTMLElement {
   return state!.root.querySelector<HTMLElement>(`[data-pane="${name}"]`)!;
@@ -92,18 +115,17 @@ function paneEl(name: Pane): HTMLElement {
 function show(name: Pane): void {
   if (!state) return;
   state.pane = name;
-  for (const p of PANES) {
-    const node = paneEl(p);
-    if (p === name) node.removeAttribute('hidden');
-    else node.setAttribute('hidden', '');
-  }
-  const heading = paneEl(name).querySelector<HTMLElement>('[data-heading]');
-  heading?.focus();
-}
-
-function stopTick(): void {
-  if (state?.tick) clearInterval(state.tick);
-  if (state) state.tick = null;
+  const root = state.root;
+  // The swap may run on the next frame inside a View Transition; focus moves to the new heading once it is visible.
+  withStageTransition(() => {
+    for (const p of PANES) {
+      const node = root.querySelector<HTMLElement>(`[data-pane="${p}"]`);
+      if (!node) continue;
+      if (p === name) node.removeAttribute('hidden');
+      else node.setAttribute('hidden', '');
+    }
+    root.querySelector<HTMLElement>(`[data-pane="${name}"] [data-heading]`)?.focus();
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -214,11 +236,23 @@ function buildSetup(): HTMLElement {
   const testBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-test-connection' }, 'Test the connection');
   const testResult = el('div', { class: 'ai-test-result', id: 'ai-test-result', role: 'status', 'aria-live': 'polite' });
   const modelPlan = el('p', { class: 'ai-hint', id: 'ai-model-plan' });
-  const prompt = el('textarea', { name: 'ai-prompt', rows: '4', maxlength: String(MAX_PROMPT_CHARS + 500) });
+  const prompt = el('textarea', { name: 'ai-prompt', rows: '3', maxlength: String(MAX_PROMPT_CHARS + 500) });
   prompt.setAttribute('placeholder', 'e.g. A food and temples trip around Kyoto and Osaka with one quiet day');
   const start = el('input', { type: 'date', name: 'ai-start', min: todayIso() });
   const days = el('input', { type: 'number', name: 'ai-days', min: '1', max: String(MAX_REQUEST_DAYS), step: '1', inputmode: 'numeric' });
   days.value = '5';
+  const dayChips = chipGroup({
+    name: 'ai-days-chip',
+    multi: false,
+    options: DAY_CHOICES.map((n) => `${n} days`),
+    selected: ['5 days'],
+    labelledBy: 'ai-days-chips-label',
+    onChange: () => {
+      const picked = readChips(dayChips)[0];
+      if (picked) days.value = String(parseInt(picked, 10));
+      daysHint();
+    },
+  });
   const daysHint = (): void => {
     const hint = document.getElementById('ai-days-hint');
     if (!hint) return;
@@ -231,10 +265,18 @@ function buildSetup(): HTMLElement {
       hint.setAttribute('hidden', '');
     }
   };
-  days.addEventListener('input', daysHint);
-  const style = el('select', { name: 'ai-style' });
-  for (const s of TRIP_STYLES) style.append(el('option', { value: s }, STYLE_LABELS[s]));
-  style.value = 'balanced';
+  days.addEventListener('input', () => {
+    // The chips follow the number typed in "More options".
+    for (const i of Array.from(dayChips.querySelectorAll<HTMLInputElement>('input'))) i.checked = parseInt(i.value, 10) === Number(days.value);
+    daysHint();
+  });
+  const paceChips = chipGroup({
+    name: 'ai-pace',
+    multi: false,
+    options: TRIP_STYLES.map((s) => PACE_LABEL[s]),
+    selected: [PACE_LABEL.balanced],
+    labelledBy: 'ai-pace-chips-label',
+  });
 
   const keyHint = el('p', { class: 'ai-hint', id: 'ai-key-note' });
   const keyLink = el('a', { href: '#', target: '_blank', rel: 'noopener noreferrer' }, 'Get a key');
@@ -278,7 +320,10 @@ function buildSetup(): HTMLElement {
   });
 
   const form = el('form', { id: 'ai-setup-form', novalidate: true });
-  form.append(
+  const more = el(
+    'details',
+    { class: 'ai-more', id: 'ai-more' },
+    el('summary', {}, 'AI provider, key and dates'),
     el(
       'p',
       { class: 'ai-privacy' },
@@ -294,16 +339,22 @@ function buildSetup(): HTMLElement {
     modelStatus,
     testResult,
     modelListGroup,
-    field({ id: 'ai-prompt', label: 'What kind of trip do you want?', control: prompt, hint: `Up to ${MAX_PROMPT_CHARS} characters. Only this text is sent to the provider.` }),
     el('div', { class: 'form-row' }, field({ id: 'ai-start', label: 'First day', control: start }), field({ id: 'ai-days', label: `Number of days (1 to ${MAX_REQUEST_DAYS})`, control: days })),
+  );
+  if (getAiKey() === '') more.setAttribute('open', '');
+  form.append(
+    field({ id: 'ai-prompt', label: 'What kind of trip do you want?', control: prompt, hint: `Up to ${MAX_PROMPT_CHARS} characters. Only this text is sent to the provider.` }),
+    el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-days-chips-label' }, 'Days'), dayChips),
+    el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-pace-chips-label' }, 'Pace'), paceChips),
     el('p', { class: 'ai-hint', id: 'ai-days-hint', role: 'status', hidden: true }),
-    field({ id: 'ai-style', label: 'Pace', control: style }),
+    more,
     el('p', { class: 'field-error', id: 'ai-setup-error', role: 'alert', hidden: true }),
     el(
       'div',
-      { class: 'form-actions' },
+      { class: 'form-actions ai-actions' },
       el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-cancel' }, 'Cancel'),
-      el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-generate' }, 'Generate draft'),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-express' }, 'Surprise me'),
+      el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-generate' }, 'Plan my trip'),
     ),
   );
 
@@ -311,6 +362,7 @@ function buildSetup(): HTMLElement {
     'section',
     { 'data-pane': 'setup' },
     el('h2', { id: 'ai-title', tabindex: '-1', 'data-heading': true }, 'Plan with AI'),
+    el('p', { class: 'ai-hint ai-lead' }, 'Describe the trip in a sentence. Then answer a few quick questions, or press Surprise me to skip them all.'),
     form,
   );
 }
@@ -322,7 +374,6 @@ function buildWorking(): HTMLElement {
     el('h2', { tabindex: '-1', 'data-heading': true }, 'Drafting your trip'),
     el('p', { id: 'ai-working-text', role: 'status', 'aria-live': 'polite' }, 'Planning the route...'),
     el('progress', { 'aria-label': 'Waiting for the provider' }),
-    el('p', { class: 'ai-hint', id: 'ai-elapsed' }, 'Elapsed: 0 seconds'),
     el(
       'div',
       { class: 'form-actions' },
@@ -356,7 +407,7 @@ function buildPreview(): HTMLElement {
   return el(
     'section',
     { 'data-pane': 'preview', hidden: true },
-    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-preview-title' }, 'Review the draft'),
+    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-preview-title', class: 'ai-question' }, 'Your trip is ready'),
     el('div', { id: 'ai-preview-body' }),
     el('p', { class: 'field-error', id: 'ai-save-error', role: 'alert', hidden: true }),
     el(
@@ -364,7 +415,7 @@ function buildPreview(): HTMLElement {
       { class: 'form-actions', id: 'ai-preview-actions' },
       el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-discard' }, 'Discard draft'),
       el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-edit-request' }, 'Change the request'),
-      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-save' }, 'Save as new trip'),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-save' }, SAVE_LABEL),
     ),
     el(
       'div',
@@ -380,6 +431,11 @@ function buildPreview(): HTMLElement {
 // Flow
 // ---------------------------------------------------------------------------
 
+function paceValue(): TripStyle {
+  const label = readChips(document.getElementById('ai-setup-form')!).find((l) => TRIP_STYLES.some((s) => PACE_LABEL[s] === l));
+  return TRIP_STYLES.find((s) => PACE_LABEL[s] === label) ?? 'balanced';
+}
+
 function readRequest(): { provider: AiProvider; model: string; request: PlanRequest } {
   const val = (id: string): string => (document.getElementById(id) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
   return {
@@ -388,16 +444,16 @@ function readRequest(): { provider: AiProvider; model: string; request: PlanRequ
     request: {
       prompt: val('ai-prompt'),
       days: Number(val('ai-days')),
-      style: val('ai-style') as TripStyle,
+      style: paceValue(),
       startDate: val('ai-start'),
     },
   };
 }
 
-const FIELD_ID: Record<RequestProblem['field'], string> = { prompt: 'ai-prompt', days: 'ai-days', startDate: 'ai-start', style: 'ai-style' };
+const FIELD_ID: Record<RequestProblem['field'], string> = { prompt: 'ai-prompt', days: 'ai-days', startDate: 'ai-start', style: 'ai-pace-chips-label' };
 
 function showSetupErrors(problems: RequestProblem[], keyMissing: boolean): boolean {
-  for (const id of ['ai-key', 'ai-prompt', 'ai-days', 'ai-start', 'ai-style']) setFieldError(id, null);
+  for (const id of ['ai-key', 'ai-prompt', 'ai-days', 'ai-start']) setFieldError(id, null);
   let first: string | null = null;
   if (keyMissing) {
     setFieldError('ai-key', 'Paste your API key. It is used only for this request.');
@@ -408,6 +464,7 @@ function showSetupErrors(problems: RequestProblem[], keyMissing: boolean): boole
     setFieldError(id, p.message);
     first ??= id;
   }
+  if (first && first !== 'ai-prompt') document.getElementById('ai-more')?.setAttribute('open', '');
   if (first) document.getElementById(first)?.focus();
   return first !== null;
 }
@@ -450,6 +507,14 @@ interface Run {
   /** Stage 0: the questions asked and the preferences block made from the answers ('' = none). */
   questions: Question[];
   preferences: string;
+  carousel: QuestionCarousel | null;
+  /** Tastes from the general question; they pre-fill the first per-city card. */
+  globalTastes: string[];
+  /** Express ("Surprise me"): no question of any kind. */
+  express: boolean;
+  plan: CityPlan | null;
+  cityView: CityView | null;
+  hotelAbort: AbortController | null;
   skipQuestions: AbortController | null;
   /** Stage 1: the route as the AI gave it last, and as the person edited it. */
   original: Outline | null;
@@ -458,11 +523,19 @@ interface Run {
   /** Stops whose edited dates were refused: they block "Looks good". */
   invalidStops: Set<number>;
   session: StagedSession | null;
-  started: number;
   /** Which model each stage uses in this run. */
   models: StageModels;
   /** Provider calls of this run that failed or needed a second attempt, for "Technical details". */
   diag: CallDiagnostics[];
+}
+
+/** What the card of the current per-city step holds. */
+interface CityView {
+  mode: HotelMode | null;
+  typed: string;
+  options: HotelOption[] | null;
+  picked: HotelOption | null;
+  loading: boolean;
 }
 
 let lastPreferences = '';
@@ -484,16 +557,6 @@ function failureWords(provider: AiProvider): (err: Error) => string {
   };
 }
 
-function startTick(run: Run): void {
-  stopTick();
-  state!.tick = setInterval(() => {
-    const s = Math.floor((Date.now() - run.started) / 1000);
-    const text = `Elapsed: ${plural(s, 'second', 'seconds')}`;
-    sayIn('ai-elapsed', text);
-    sayIn('ai-build-elapsed', text);
-  }, 1000);
-}
-
 function setBusy(text: string, canSkipQuestions = false): void {
   sayIn('ai-working-text', text);
   const skip = document.getElementById('ai-working-skip')!;
@@ -508,7 +571,6 @@ function cancelRun(): void {
   run.cancelled = true;
   run.abort.abort();
   run.session?.cancel();
-  stopTick();
   state!.run = null;
   show('setup');
 }
@@ -517,8 +579,10 @@ function runIsLive(run: Run): boolean {
   return state?.run === run && !run.cancelled;
 }
 
-async function generate(opts: { reuseQuestions?: boolean } = {}): Promise<void> {
+async function generate(opts: { reuseQuestions?: boolean; express?: boolean } = {}): Promise<void> {
   if (!state || state.pane === 'working' || state.pane === 'building') return;
+  const promptEl = document.getElementById('ai-prompt') as HTMLTextAreaElement;
+  if (opts.express && promptEl.value.trim() === '') promptEl.value = EXPRESS_PROMPT;
   const parsed = readRequest();
   const key = (document.getElementById('ai-key') as HTMLInputElement).value.trim();
   const problems = validateRequest(parsed.request);
@@ -535,23 +599,26 @@ async function generate(opts: { reuseQuestions?: boolean } = {}): Promise<void> 
     cancelled: false,
     questions: [],
     preferences: opts.reuseQuestions ? lastPreferences : '',
+    carousel: null,
+    globalTastes: [],
+    express: opts.express === true,
+    plan: null,
+    cityView: null,
+    hotelAbort: null,
     skipQuestions: null,
     original: null,
     outline: null,
     adjustments: 0,
     invalidStops: new Set(),
     session: null,
-    started: Date.now(),
     models: runModels(parsed.provider, parsed.model),
     diag: [],
   };
   state.run = run;
   state.window = run.window;
-  sayIn('ai-elapsed', 'Elapsed: 0 seconds');
   show('working');
-  startTick(run);
 
-  if (opts.reuseQuestions) {
+  if (opts.reuseQuestions || opts.express) {
     await runOutline(run, '');
     return;
   }
@@ -565,7 +632,7 @@ async function generate(opts: { reuseQuestions?: boolean } = {}): Promise<void> 
     const res = await requestQuestions({ provider: run.provider, apiKey: getAiKey(), model: run.models.questions, request: run.request, signal: q.signal, fetchImpl: deps.fetchImpl });
     if (!runIsLive(run)) return;
     if (res.ok) {
-      run.questions = res.questions;
+      run.questions = withTastesQuestion(res.questions);
       showQuestions(run);
       return;
     }
@@ -581,18 +648,50 @@ async function generate(opts: { reuseQuestions?: boolean } = {}): Promise<void> 
   await runOutline(run, notice);
 }
 
+// ---- one question per screen -----------------------------------------------
+
 function showQuestions(run: Run): void {
-  stopTick();
-  renderQuestions(document.getElementById('ai-questions-fields')!, run.questions);
-  sayIn('ai-questions-status', `${plural(run.questions.length, 'question', 'questions')}. All are optional.`);
+  run.carousel = new QuestionCarousel(run.questions);
+  renderCurrentQuestion(run);
   show('questions');
+}
+
+function renderCurrentQuestion(run: Run): void {
+  const c = run.carousel;
+  if (!c) return;
+  const q = c.current;
+  if (!q) {
+    finishQuestions(run);
+    return;
+  }
+  const { n, of } = c.position;
+  const step = `Question ${n} of ${of}`;
+  renderQuestionCard(document.getElementById('ai-questions-fields')!, q, c.answerOf(q.id));
+  document.getElementById('ai-questions-title')!.textContent = q.text;
+  sayIn('ai-questions-step', step);
+  document.getElementById('ai-questions-meter')!.style.setProperty('--ai-progress', String(n / of));
+  sayIn('ai-questions-status', `${step}. ${q.text}`);
+  document.getElementById('ai-q-back')!.toggleAttribute('hidden', !c.canGoBack);
+  if (state?.pane === 'questions') document.getElementById('ai-questions-title')!.focus();
+}
+
+function readCurrentQuestion(run: Run): void {
+  const c = run.carousel;
+  const q = c?.current;
+  if (c && q) c.answer(readQuestionCard(document.getElementById('ai-questions-fields')!, q));
+}
+
+function finishQuestions(run: Run): void {
+  const answers = run.carousel?.result() ?? {};
+  run.preferences = preferencesBlock(run.questions, answers);
+  run.globalTastes = answers[TASTES_QUESTION_ID] ?? [];
+  void runOutline(run, '');
 }
 
 async function runOutline(run: Run, notice: string, adjustNote?: string): Promise<void> {
   if (!runIsLive(run)) return;
   const adjusting = adjustNote !== undefined;
   show('working');
-  startTick(run);
   setBusy(`${notice}${adjusting ? 'Asking the AI to adjust the route...' : 'Planning the route...'}`);
   const onFallback = (info: FallbackInfo): void => {
     if (info.reason === 'no-first-byte') markSlow(info.from);
@@ -618,7 +717,6 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
       retryDelaysMs: deps.retryDelaysMs,
     });
     if (!runIsLive(run)) return;
-    stopTick();
     if (!res.ok) {
       if (adjusting) {
         showRoute(run);
@@ -639,7 +737,6 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
     sayIn('ai-route-status', adjusting ? `The AI adjusted the route. ${run.adjustments} of ${MAX_ADJUSTMENTS} adjustments used.` : `Route ready: ${plural(run.outline.stops.length, 'stop', 'stops')}.`);
   } catch (err) {
     if (!runIsLive(run)) return;
-    stopTick();
     if (err instanceof AiProviderError && err.kind === 'aborted') {
       cancelRun();
       return;
@@ -727,7 +824,6 @@ async function adjustRoute(): Promise<void> {
     return;
   }
   const note = cleanText((document.getElementById('ai-route-note') as HTMLTextAreaElement).value, MAX_ROUTE_NOTE_CHARS);
-  run.started = Date.now();
   await runOutline(run, '', note || 'Please adjust the route to match my edits.');
 }
 
@@ -759,7 +855,6 @@ function draftDetails(): void {
     onChange: (e) => onStagedEvent(run, e),
   });
   run.session = session;
-  run.started = Date.now();
   renderBuildList(document.getElementById('ai-build-list')!, session.stops, {
     onRetry: (i) => {
       if (session.retryStop(i)) afterAction(i);
@@ -770,9 +865,222 @@ function draftDetails(): void {
   });
   refreshBuild(run);
   sayIn('ai-build-detail', '');
+  if (run.express) {
+    // Surprise me: no question of any kind, every stop starts at once.
+    show('building');
+    session.start();
+    return;
+  }
+  // The stops are drafted in the background while the person answers a short card per city: a stop is queued
+  // as soon as its tastes are answered or skipped; the hotel never holds a draft back.
+  run.plan = new CityPlan(session, run.globalTastes);
+  run.cityView = null;
+  show('cities');
+  renderCityStep(run);
+}
+
+// ---- per-city mini questions ------------------------------------------------
+
+const cityCard = (): HTMLElement => document.getElementById('ai-cities-card')!;
+
+function setCitiesError(message: string | null): void {
+  const node = document.getElementById('ai-cities-error')!;
+  node.textContent = message ?? '';
+  node.toggleAttribute('hidden', !message);
+}
+
+function refreshCitiesBackground(run: Run): void {
+  const s = run.session;
+  const node = document.getElementById('ai-cities-bg');
+  if (!s || !node) return;
+  const started = s.stops.filter((x) => x.released).length;
+  node.textContent = started === 0 ? '' : `Drafting in the background: ${s.doneCount} of ${s.stops.length} stops finished.`;
+}
+
+function renderCityStep(run: Run): void {
+  const plan = run.plan;
+  const step = plan?.step;
+  const pos = plan?.position;
+  if (!plan || !step || !pos) {
+    afterCities(run);
+    return;
+  }
+  setCitiesError(null);
+  const card = cityCard();
+  const next = document.getElementById('ai-cities-next') as HTMLButtonElement;
+  next.disabled = false;
+  const stepText = `Stop ${pos.n} of ${pos.of}: ${pos.city}`;
+  sayIn('ai-cities-step', stepText);
+  const finishing = step.kind === 'hotel' && step.stop === pos.of - 1;
+  next.textContent = finishing ? 'Finish' : 'Next';
+  document.getElementById('ai-cities-meter')!.style.setProperty('--ai-progress', String((step.stop * 2 + (step.kind === 'hotel' ? 2 : 1)) / (pos.of * 2)));
+  const title = document.getElementById('ai-cities-title')!;
+  if (step.kind === 'tastes') {
+    title.textContent = `What do you want more of in ${pos.city}?`;
+    renderTastesCard(card, run.globalTastes);
+    document.getElementById('ai-cities-skip')!.textContent = 'Skip';
+  } else {
+    title.textContent = `Do you have a hotel in mind for ${pos.city}?`;
+    run.cityView = { mode: null, typed: '', options: null, picked: null, loading: false };
+    renderHotelStep(run);
+  }
+  sayIn('ai-cities-status', `${stepText}. ${title.textContent}`);
+  refreshCitiesBackground(run);
+  if (state?.pane === 'cities') title.focus();
+}
+
+function renderHotelStep(run: Run): void {
+  const v = run.cityView;
+  if (!v) return;
+  const card = cityCard();
+  setCitiesError(null);
+  (document.getElementById('ai-cities-next') as HTMLButtonElement).disabled = v.loading;
+  if (v.loading) {
+    renderHotelLoading(card);
+    return;
+  }
+  if (v.mode === 'suggest' && v.options) {
+    renderHotelOptions(
+      card,
+      v.options,
+      (o) => {
+        v.picked = o;
+        (document.getElementById('ai-cities-next') as HTMLButtonElement).disabled = false;
+      },
+      () => {
+        v.options = null;
+        v.picked = null;
+        renderHotelStep(run);
+      },
+    );
+    (document.getElementById('ai-cities-next') as HTMLButtonElement).disabled = v.picked === null;
+    document.getElementById('ai-cities-next')!.textContent = 'Use this hotel';
+    return;
+  }
+  renderHotelChoice(card, v.mode, v.typed, (m) => {
+    v.mode = m;
+  });
+  const typed = card.querySelector<HTMLInputElement>('#ai-hotel-name');
+  typed?.addEventListener('input', () => {
+    v.typed = typed.value;
+  });
+}
+
+/** Submit the card on screen (Next / Enter). */
+function submitCity(run: Run): void {
+  const plan = run.plan;
+  const step = plan?.step;
+  if (!plan || !step) return;
+  if (step.kind === 'tastes') {
+    plan.answerTastes(readChips(cityCard()));
+    refreshAfterCity(run);
+    return;
+  }
+  const v = run.cityView;
+  if (!v) return;
+  if (v.mode === 'have') {
+    const name = cleanText(v.typed, 120);
+    if (!name) {
+      setCitiesError('Type the hotel name, or choose Later.');
+      cityCard().querySelector<HTMLElement>('#ai-hotel-name')?.focus();
+      return;
+    }
+    plan.answerHotel({ name, lat: null, lng: null });
+  } else if (v.mode === 'suggest') {
+    if (!v.options) {
+      void suggestHotels(run);
+      return;
+    }
+    if (!v.picked) {
+      setCitiesError('Choose one of the options, or go back to the choices.');
+      return;
+    }
+    plan.answerHotel({ name: v.picked.name, lat: null, lng: null });
+  } else if (v.mode === 'later') {
+    plan.answerHotel(null);
+  } else {
+    setCitiesError('Choose one option, or press Skip.');
+    return;
+  }
+  refreshAfterCity(run);
+}
+
+function refreshAfterCity(run: Run): void {
+  const s = run.session;
+  if (s) for (const st of s.stops) updateBuildStop(document.getElementById('ai-build-list')!, st, failureWords(run.provider));
+  renderCityStep(run);
+}
+
+async function suggestHotels(run: Run): Promise<void> {
+  const step = run.plan?.step;
+  const v = run.cityView;
+  const session = run.session;
+  if (!step || !v || !session) return;
+  const stop = session.stops[step.stop]!;
+  v.loading = true;
+  renderHotelStep(run);
+  sayIn('ai-cities-status', `Looking for places to stay in ${stop.stop.city_name}.`);
+  const abort = new AbortController();
+  run.hotelAbort = abort;
+  const onParent = (): void => abort.abort();
+  run.abort.signal.addEventListener('abort', onParent, { once: true });
+  try {
+    const res = await requestHotelOptions({
+      provider: run.provider,
+      apiKey: getAiKey(),
+      model: run.models.route,
+      fallbackModels: run.models.fallbackFor(run.models.route),
+      onFallback: (info) => {
+        if (info.reason === 'no-first-byte') markSlow(info.from);
+      },
+      request: run.request,
+      stop: stop.stop,
+      tastes: stop.tastes,
+      signal: abort.signal,
+      fetchImpl: deps.fetchImpl,
+      retryDelaysMs: deps.retryDelaysMs,
+    });
+    if (!runIsLive(run) || run.cityView !== v || run.hotelAbort !== abort) return;
+    v.loading = false;
+    if (res.ok) {
+      v.options = res.options;
+      v.picked = null;
+      renderHotelStep(run);
+      sayIn('ai-cities-status', `${plural(res.options.length, 'suggestion', 'suggestions')} for ${stop.stop.city_name}. Choose one.`);
+      cityCard().querySelector<HTMLElement>('input.ai-chip-input')?.focus();
+    } else {
+      renderHotelFailure(
+        cityCard(),
+        res.reason,
+        () => void suggestHotels(run),
+        () => {
+          v.options = null;
+          renderHotelStep(run);
+        },
+      );
+      (document.getElementById('ai-cities-next') as HTMLButtonElement).disabled = true;
+    }
+  } catch (err) {
+    if (!(err instanceof AiProviderError && err.kind === 'aborted')) throw err;
+  } finally {
+    run.abort.signal.removeEventListener('abort', onParent);
+    if (run.hotelAbort === abort) run.hotelAbort = null;
+  }
+}
+
+/** The questions are over (answered, skipped or "Skip all"): wait for the drafts in the building view. */
+function afterCities(run: Run): void {
+  run.hotelAbort?.abort();
+  run.plan = null;
+  run.cityView = null;
+  const s = run.session;
+  if (!s || !runIsLive(run)) return;
+  if (s.complete) {
+    finalize(run);
+    return;
+  }
+  refreshBuild(run);
   show('building');
-  startTick(run);
-  session.start();
 }
 
 /** Keep keyboard focus on the stop whose button was just pressed (the button itself is now hidden). */
@@ -808,6 +1116,7 @@ function onStagedEvent(run: Run, e: StagedEvent): void {
     const st = s.stops[e.index]!;
     updateBuildStop(list, st, failureWords(run.provider));
     refreshBuild(run);
+    refreshCitiesBackground(run);
     if (e.to === 'done') sayIn('ai-build-announce', `${st.stop.city_name} is done. ${s.doneCount} of ${s.stops.length} stops finished.`);
     else if (e.to === 'failed') {
       sayIn('ai-build-announce', `${st.stop.city_name} failed. You can retry this stop or skip it.`);
@@ -827,14 +1136,15 @@ function onStagedEvent(run: Run, e: StagedEvent): void {
     if (e.info.reason === 'no-first-byte') markSlow(e.info.from);
     sayIn('ai-build-detail', `${s.stops[e.index]!.stop.city_name}: ${fallbackWords(e.info)}`);
   } else if (e.type === 'fatal') {
-    stopTick();
     const t = describeError(e.error, run.provider);
     state!.failedModel = run.models.details;
     showFailure(t.title, t.detail, t.hint, [], e.error.kind === 'model_unavailable', false);
+  } else if (run.plan) {
+    // Still answering the city questions: the drafts that are done wait for the person; nothing to announce.
+    refreshCitiesBackground(run);
   } else if (s.complete) {
     finalize(run);
   } else if (s.doneCount === 0 && !s.busy && s.stops.every((x) => x.status === 'skipped')) {
-    stopTick();
     showFailure('No stop was drafted', 'Every stop was skipped, so there is nothing to build a trip from.', 'Go back to the request and try again.');
   } else {
     refreshBuild(run);
@@ -845,7 +1155,6 @@ function onStagedEvent(run: Run, e: StagedEvent): void {
 function finalize(run: Run): void {
   const s = run.session;
   if (!s || !runIsLive(run)) return;
-  stopTick();
   const res = s.assemble();
   if (!res.ok) {
     showFailure('The assembled trip was not usable', 'The stops were drafted, but the whole trip failed the final checks below. Nothing was saved.', 'Go back to the request and try again, or ask for fewer days.', res.errors);
@@ -1108,7 +1417,7 @@ async function save(): Promise<void> {
     if (!state) return;
     state.saving = false;
     btn.disabled = false;
-    btn.textContent = 'Save as new trip';
+    btn.textContent = SAVE_LABEL;
     paneEl('preview').removeAttribute('aria-busy');
     showErr(describeSaveError(e));
   }
@@ -1138,7 +1447,6 @@ export function closeAiPlanner(): void {
   loadingModels = null;
   state.testAbort?.abort();
   setDiagnosticsSink(null);
-  stopTick();
   state.focus.release();
   state.root.remove();
   state = null;
@@ -1152,7 +1460,7 @@ export function isAiPlannerOpen(): boolean {
 export function openAiPlanner(): HTMLElement {
   if (state) return state.root;
 
-  const modal = el('div', { class: 'modal ai-modal' }, buildSetup(), buildWorking(), buildQuestionsPane(), buildRoutePane(), buildBuildingPane(), buildError(), buildPreview());
+  const modal = el('div', { class: 'modal ai-modal' }, buildSetup(), buildWorking(), buildQuestionsPane(), buildRoutePane(), buildCitiesPane(), buildBuildingPane(), buildError(), buildPreview());
   const root = el('div', { class: 'overlay', id: 'ai-planner-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ai-title' }, modal);
   document.body.append(root);
 
@@ -1164,14 +1472,14 @@ export function openAiPlanner(): HTMLElement {
     canClose: () => state !== null && !state.saving && state.pane !== 'preview',
     requestClose: () => {
       // While the AI is working, or at a question or the route, Escape steps back to the request; it never closes with work in flight.
-      if (state && ['working', 'building', 'questions', 'route'].includes(state.pane)) {
+      if (state && ['working', 'building', 'questions', 'route', 'cities'].includes(state.pane)) {
         cancelRun();
         return;
       }
       closeAiPlanner();
     },
   });
-  state = { root, focus, pane: 'setup', run: null, tick: null, draft: null, warnings: [], window: null, saving: false, failedModel: '', models: [], shortOverride: null, testAbort: null, slow: new Set() };
+  state = { root, focus, pane: 'setup', run: null, draft: null, warnings: [], window: null, saving: false, failedModel: '', models: [], shortOverride: null, testAbort: null, slow: new Set() };
   // Provider calls that failed or needed a second attempt are kept for the "Technical details" (not the connection test).
   setDiagnosticsSink((d) => {
     if (d.stage !== 'connection test') state?.run?.diag.push(d);
@@ -1189,17 +1497,53 @@ export function openAiPlanner(): HTMLElement {
   document.getElementById('ai-stop')!.addEventListener('click', cancelRun);
   document.getElementById('ai-build-cancel')!.addEventListener('click', cancelRun);
   document.getElementById('ai-working-skip')!.addEventListener('click', () => state?.run?.skipQuestions?.abort());
+  document.getElementById('ai-express')!.addEventListener('click', () => void generate({ express: true }));
   document.getElementById('ai-q-skip')!.addEventListener('click', () => {
     const run = state?.run;
-    if (run) void runOutline(run, 'Questions skipped. ');
+    if (!run?.carousel) return;
+    run.carousel.skip();
+    renderCurrentQuestion(run);
+  });
+  document.getElementById('ai-q-back')!.addEventListener('click', () => {
+    const run = state?.run;
+    if (!run?.carousel) return;
+    readCurrentQuestion(run);
+    if (run.carousel.back()) renderCurrentQuestion(run);
+  });
+  document.getElementById('ai-q-skip-all')!.addEventListener('click', () => {
+    const run = state?.run;
+    if (!run?.carousel) return;
+    readCurrentQuestion(run);
+    finishQuestions(run);
   });
   document.getElementById('ai-questions-form')!.addEventListener('submit', (e) => {
     e.preventDefault();
     const run = state?.run;
-    if (!run) return;
-    run.preferences = preferencesBlock(run.questions, readAnswers(document.getElementById('ai-questions-fields')!, run.questions));
-    void runOutline(run, '');
+    if (!run?.carousel) return;
+    readCurrentQuestion(run);
+    run.carousel.next();
+    renderCurrentQuestion(run);
   });
+  document.getElementById('ai-cities-form')!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (state?.run) submitCity(state.run);
+  });
+  document.getElementById('ai-cities-skip')!.addEventListener('click', () => {
+    const run = state?.run;
+    const step = run?.plan?.step;
+    if (!run?.plan || !step) return;
+    run.hotelAbort?.abort();
+    if (step.kind === 'tastes') run.plan.answerTastes(null);
+    else run.plan.answerHotel(null);
+    refreshAfterCity(run);
+  });
+  document.getElementById('ai-cities-skip-all')!.addEventListener('click', () => {
+    const run = state?.run;
+    if (!run?.plan) return;
+    run.plan.skipAll();
+    afterCities(run);
+  });
+  document.getElementById('ai-cities-cancel')!.addEventListener('click', cancelRun);
   document.getElementById('ai-route-back')!.addEventListener('click', cancelRun);
   document.getElementById('ai-route-adjust')!.addEventListener('click', () => void adjustRoute());
   document.getElementById('ai-route-go')!.addEventListener('click', draftDetails);

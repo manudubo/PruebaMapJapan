@@ -205,3 +205,81 @@ NOT confirmed (treated defensively):
 
 * i18n ratchet allowances: `src/pages/aiPlanner.ts` 102 to 109 (the later edits changed the count again: see `tests/i18n-ratchet.json`), new entries `modules/ai/connectionTest.ts`, `modules/ai/diagnostics.ts`, `modules/ai/modelPolicy.ts`, `pages/aiPlannerTech.ts` (new English texts, like the rest of the planner).
 * Tests: `tests/ai-diagnostics.test.ts` (timeline with fake clocks, no key or prompt in object or text, truncated numbers, thinking field per model, model policy and first-byte waits, the fallback chain: stall, overload, 2 hops and no more, same model, idle, cancel, connection test verdicts and slow marking), `tests/ai-planner-diagnostics.test.ts` (dialog: model line, technical details disclosure, Copy details and its fallback, both attempts in the drafting pane, fallback announcements, test button states, labels and focus, abort on close). Older AI tests were adapted to the new default and the shorter waits.
+
+## The cards redesign (v4.5): one question per screen, per-city questions
+
+The dialog went from a long form plus walls of text to a sequence of small cards. Same requests, same key rules
+(header to the provider origin only, never logged, stored or sent to our API), same strict validation.
+
+### The flow, screen by screen
+
+1. **Start.** One prompt, compact chips for the days (3, 5, 7, 10, 14) and the pace, **Plan my trip**, and **Surprise me**
+   (express: no question of any kind, the prompt may stay empty, the route is still checked, then every stop starts at once).
+   The provider, key, model and dates sit in a "AI provider, key and dates" disclosure, open while there is no key.
+2. **Questions, one per screen.** The batch still comes from ONE request. The app puts its own fixed tastes question first
+   ("What do you enjoy most?", seven chips plus **No preference**; a model question asking the same is dropped). The heading is the
+   question and takes focus, a thin step line says "Question 2 of 5", **Skip**, **Back**, **Skip all questions**, a polite live region
+   announces each card. The schema gained an optional `showIf: { id, value }` (a follow-up that only appears after one answer to an
+   EARLIER question), so the flow adapts with no extra request (`modules/ai/carousel.ts`).
+3. **Route.** A vertical timeline of stop cards (city, dates, nights), Remove, "Edit dates" and the per-stop note inline, the route
+   adjustment note behind a small **Adjust** disclosure, **Looks good**.
+4. **Per-city mini questions, while the stops draft in the background** (`modules/ai/cityPlan.ts`). For each city, in this order:
+   (A) tastes ("What do you want more of in <city>?", fixed chips, pre-filled with the general tastes answer so it is not asked twice);
+   a stop is queued the moment its tastes are answered or skipped, and not before, because the tastes enter that stop's prompt
+   as a delimited `<stop_tastes>` block (labels of the fixed list only). (B) hotel ("Do you have a hotel in mind for <city>?"):
+   **I have one** (name field), **Suggest 3**, **Later**. The hotel never blocks a draft: it is asked while the stop is already
+   drafting and attached afterwards. **Skip all questions** queues every held stop at once. Two requests at a time stays the session's rule.
+   **Suggest 3** is a mini request (`modules/ai/hotelSuggest.ts`: fast model, 700 token cap, same retry, fallback and diagnostics) returning
+   name, a one-line why and the area; three selectable cards labelled "AI suggestion - please verify", each with a free Google Maps
+   search link built only by `googleMapsPlaceUrl` (no Places API, no coordinates guessed or kept). A chosen or typed hotel becomes the
+   stop's `hotel` (name, null coordinates). The details prompts no longer ask the model for a hotel (the shape has no `hotel` key and the
+   rules say not to propose one); `validateStopPiece` returns `hotel: null`; the person's hotel is added at assembly.
+5. **Drafting.** A calm timeline: each stop has a status word (Waiting, Drafting, Done, Needs a decision, Skipped) and a skeleton
+   shimmer while it fills; a finished stop shows "4 days, 12 places" and a "Show days" disclosure with compact rows (time, name; the tip
+   behind a disclosure). Retry this stop, Skip this stop, Use what I have and Cancel stay. No elapsed seconds; "Technical details"
+   only appears after a failure.
+6. **Review.** Trip name editable in place, one line of counts, the stops with their hotels, a short disclaimer, one primary button
+   **Save and open editor**; descriptions, automatic changes and the places (remove day / place) are behind "Review places"; discard stays confirmed.
+
+### Motion rules
+
+Progressive enhancement, 120 to 250 ms, **transform and opacity only**: CSS transitions and `@starting-style` for entering cards,
+the View Transitions API for stage changes (`modules/motion.ts`: feature-detected, skipped with reduced motion or a hidden tab; the
+promises of a skipped transition are all handled, so no unhandled rejection reaches the client-error report), a shimmer made of a
+transformed pseudo-element. Everything is off under `prefers-reduced-motion: reduce`. A chosen chip is shown by a check box plus a heavier
+border, never by colour alone. No layout shift: chips reserve their check slot.
+
+### Library decision: `@formkit/auto-animate` NOT added
+
+Checked on the registry: 0.10.0, MIT, standalone bundle 7.9 KB minified, **3.1 KB gzip** (esbuild, measured). It would only add
+enter/exit animation for list changes; our lists are rebuilt with `replaceChildren`, entry is already covered by `@starting-style` and
+exits are instant by design, so it would simplify nothing measurable while adding a dependency and 3.1 KB. CSS only.
+
+### Bundle
+
+The planner stays a lazy chunk: 30.9 KB to 36.2 KB gzip. Its stylesheet moved from `dashboard.css` to the lazy `ai-planner.css`
+(dashboard up-front CSS 12327, was over budget otherwise). Budget raised, measured plus 1%: total JS 297175 to 300200, total CSS 27301 to 27600
+(both count lazy chunks).
+
+### Tests
+
+`tests/ai-carousel`, `ai-hotel-suggest`, `ai-city-plan`, `ai-planner-flow` (jsdom: focus, live regions, keyboard, express, tastes and hotel
+paths, background drafting, concurrency 2), the existing planner tests updated to the new selectors. Playwright `tests/e2e/ai-planner-flow.spec.ts`
+against a fake Gemini (`fixtures/mockGemini.ts`): happy path with a skipped question, "I have one", "Suggest 3", Surprise me, reduced motion,
+390 px no overflow, axe 0 violations on every stage (light and dark, 390 and 1280). `ai-planner-screenshots.spec.ts` is an opt-in screenshot tool
+(`AI_UI_SHOTS=<dir>`).
+
+### Live check (opt-in, NOT part of CI)
+
+`npm run ai:live --workspace=frontend` with `AI_LIVE_KEY` (and optionally `AI_LIVE_PROVIDER=gemini|openai|openrouter`, `AI_LIVE_DAYS=10`,
+`AI_LIVE_MODEL` for the details model) runs the real flow with the app's own modules: questions, route, simulated per-city tastes with fixed
+answers, drafts with two in flight, one hotel suggestion, final assembly and validation. It prints only seconds to first byte and in total per
+request, the models, retries, fallback hops, stops done or failed, the number of activities and the verdict; never the key, the prompts or any
+answer text. Exit 0 assembled with no error and no failed stop, 1 otherwise, 2 (no request made) when the key or an option is missing.
+It uses YOUR key and spends your provider quota; run it deliberately, never in CI, and revoke a key you shared or pasted into a shell
+history once you are done. Logic in `frontend/scripts/aiLiveCheck.ts` (unit-tested with a fake fetch), entry in `ai-live-check.ts`.
+
+### Not verified
+
+No real provider was called in this change (the live check exists for that). The View Transition look was only seen in Chromium.
+

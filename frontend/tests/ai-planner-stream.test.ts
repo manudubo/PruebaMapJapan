@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 describe('while the provider is thinking', () => {
-  it('says what is happening in words, keeps Cancel, and shows elapsed time only as a secondary line', async () => {
+  it('says what is happening in words, keeps Cancel, and shows no elapsed counter', async () => {
     const never = vi.fn((_u: unknown, init?: RequestInit) => new Promise<Response>((_r, rej) => init!.signal!.addEventListener('abort', () => rej(new DOMException('x', 'AbortError')))));
     __setPlannerDeps({ fetchImpl: never as unknown as typeof fetch, importTrip: vi.fn(), navigate: vi.fn() });
     openAiPlanner();
@@ -54,8 +54,7 @@ describe('while the provider is thinking', () => {
     expect(live.getAttribute('role')).toBe('status');
     expect(live.getAttribute('aria-live')).toBe('polite');
     expect(live.textContent).toBe('Preparing a few questions about your trip...');
-    expect(byId('ai-elapsed').classList.contains('ai-hint')).toBe(true);
-    expect(byId('ai-elapsed').textContent).toMatch(/^Elapsed: \d+ seconds?$/);
+    expect(document.getElementById('ai-elapsed')).toBeNull(); // no noisy elapsed seconds in the main view
     expect(byId('ai-stop').textContent).toBe('Cancel');
     expect(byId('ai-working-skip').hasAttribute('hidden')).toBe(false);
 
