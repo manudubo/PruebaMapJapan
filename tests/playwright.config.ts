@@ -108,12 +108,15 @@ export default defineConfig({
   // test run) and is torn down afterwards. Locally, dev servers are started by hand.
   // PW_NO_WEBSERVER=1: specs that never load the app (keycloak-flow.yml drives Keycloak
   // directly) skip the frontend build and preview server.
+  // reuseExistingServer is off: a preview left on :5173 by another run (CI shares the port on one host)
+  // serves another build, and every spec then fails for reasons that look unrelated. Better a loud
+  // "port already used" at the start.
   webServer: process.env.CI && !process.env.PW_NO_WEBSERVER
     ? {
         command: 'npm run preview:frontend',
         cwd: '..',
         url: 'http://localhost:5173/PruebaMapJapan/',
-        reuseExistingServer: true,
+        reuseExistingServer: false,
         timeout: 60_000,
       }
     : undefined,
