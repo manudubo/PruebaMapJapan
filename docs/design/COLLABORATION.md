@@ -1,6 +1,6 @@
 # Multi-traveller trips (collaboration)
 
-Status: analysis only, for the owner's go/no-go. No code, migration or Keycloak change follows from this document. Date: 2026-10-27. Task DESIGN-GEMINI-01, part 2 of 4. Source of the idea: `docs/audits/2026-10-26-AUDITORIA-GEMINI.md` section 13.4 ("invite registered users by e-mail with roles Editor or Companion").
+Status: sections 1 to 12 are the original analysis (2026-10-27) that led to COLLAB-01; section 13 records the follow-ups built afterwards (COLLAB-02, decisions delegated by the owner) and wins where the two differ. Date: 2026-10-27, addendum 2026-11-06. Task DESIGN-GEMINI-01, part 2 of 4. Source of the idea: `docs/audits/2026-10-26-AUDITORIA-GEMINI.md` section 13.4 ("invite registered users by e-mail with roles Editor or Companion").
 
 Tags: VERIFIED = read in this repo (file given); ASSUMED = my inference; not verified = could not confirm.
 
@@ -147,3 +147,64 @@ Prerequisites: F8 (rotating the slug) done; a decision that PRIV-01's privacy te
 **GO for slice 1 (read-only companion), after F8 is fixed. NO-GO for Editor in the same change and for any real-time editing.** Reason: slice 1 delivers the "plan together, travel together" value (everyone sees the plan) while leaving every write path owner-only.
 
 Exact owner decision needed: "Approve a read-only companion role (invite a verified registered user by e-mail, accept in-app, owner revokes), to be built after the F8 slug-rotation fix, with Editor deferred? Yes / No. And: may members see each other's display names (e-mails visible to the owner only)?"
+
+## 13. Addendum: follow-ups built after COLLAB-01 (COLLAB-02)
+
+What COLLAB-01 shipped (migration 0020): roles `viewer` and `editor`, invitations to verified accounts with one uniform `202` answer, accept or decline in the app, owner-only budget and booking references, "Shared with me". It left five things open. The owner delegated the decisions to the implementer; they are recorded here before the code, one subsection per slice, and each slice is its own commit with its own migration (0024 to 0028, forward-only, `IF NOT EXISTS`). Separate migrations, not one file, so every commit builds, tests and rolls back on its own.
+
+Numbers that apply to the whole addendum live in code constants and are repeated here:
+
+| Constant | Value | Where |
+|---|---|---|
+| `INVITATION_TTL_DAYS` | 14 | `backend/src/db/queries/collaborators.ts` (invitations and ownership offers) |
+| members + invitations per trip | 10 | unchanged (`COLLABORATOR_LIMITS.perTrip`); expired invitations still count until removed or resent |
+| live pending invitations per owner | 20 | unchanged, but expired ones no longer count |
+| invitation attempts | 30 per user per day, 60 per IP per hour | unchanged (`collabInvitePerUser/PerIp`); Resend counts as an attempt |
+| invitation e-mails | 10 per owner per 24 h, 3 per recipient per 24 h | slice 5 (`EMAIL_CAPS`) |
+
+### 13.1 Invitation expiry
+
+* A pending invitation carries `expires_at` (set when it is created or resent; `created_at + 14 days` for rows that existed before 0024). Expiry is **lazy**: nothing runs on a timer; every read compares `expires_at` with `now()` in SQL. No cleanup job is needed because the per-trip cap bounds the rows; an owner clears old ones with Remove.
+* The invitee never sees an expired invitation (it is not listed). The owner sees it in the panel as **Expired** (a word plus a tag, never colour alone) with **Resend**. Resend sets a new `expires_at`, keeps role and person, and is only for pending rows of that trip.
+* Inviting the same address again while its invitation is expired behaves like Resend (same uniform `202`, the role is not changed). A live pending invitation, an accepted member, an unknown or unverified address, and the owner's own address still insert nothing and answer the same.
+* Accepting an expired invitation fails with `410 invitation_expired` and a clear message. This is not an oracle: the invitation is the caller's own row, and "not yours" and "does not exist" keep answering the same `404`.
+* Threat: none new for the owner's form, whose answer stays uniform; the invitee-side `410` reveals only what the invitee could already see.
+
+### 13.2 Stop inviting me (block)
+
+* Two switches, both on the invitee's side and both server-side: **block one owner** (rows in `invitation_blocks`, created from an invitation: "Decline and block NAME") and **block everyone** (`users.block_all_invitations`). They are dedicated columns and a table, not `users.preferences`: that JSON is replaced wholesale by `PATCH /api/users/me`, so an unrelated save from an older client would silently switch a block off.
+* The check is inside the same `INSERT ... SELECT` that already decides whether the address exists (`NOT EXISTS (blocks)`), so a blocked invitation is not created, takes the same code path and the same single statement, and the owner's `202` is byte-identical. A blocked invitation does not count toward the owner's quotas (no row exists).
+* Blocking deletes the pending invitations from that owner (or from everyone) and any ownership offer from that owner. It does not remove memberships already accepted: leaving a trip is its own action, offered next to it. Unblocking never recreates anything; the owner has to invite again.
+* The block list is the invitee's data: GET shows owner display names (the invitee already saw those names on the invitations); the owner never learns about it.
+* Threats: harassment (the reason it exists), oracle (uniform answer), block-list leak (only the blocker reads it), stale block after the owner deletes the account (explicit delete in the deletion statement, section 13.6).
+
+### 13.3 Ownership transfer
+
+* **Two steps, not typed confirmation.** The owner proposes to one existing collaborator; the recipient accepts in "Shared with me". The alternative (immediate transfer after typing the trip name) protects against a mis-click but not against the real risk, which is handing a trip, its cost and its owner-only data to someone who did not ask for it, or to an account the owner mistook for somebody else. A pending offer is reversible (the owner cancels, it expires after 14 days, the recipient declines); an immediate transfer is not.
+* Only an **accepted** collaborator whose e-mail is **verified** can receive an offer (checked when the offer is made and again when it is accepted). One offer per trip (a new offer replaces the old one). The offer dies if the owner changed, if the recipient is no longer a member, or if it expired.
+* On acceptance, in ONE transaction: `trips.user_id` moves to the recipient; the recipient's membership row is deleted; the previous owner becomes an **editor** (they keep working on the plan and can leave; the new owner can remove them or change the role); pending invitations on the trip are deleted (the new owner invites again, nobody joins a trip under an owner they did not choose); the public link is made private with a **new** `public_slug` (the old URL is dead, the new owner publishes on purpose); the calendar subscription link is switched **off** and its token deleted (the new owner turns it on and gets a new one).
+* **Consequences stated in the confirm text, both sides:** the budget (currency, rates, expenses) and the booking reference codes are owner-only data, so they move with the trip to the new owner and the previous owner stops seeing them. Nothing is copied.
+* Account deletion (ACC-01) deletes the trips where `user_id` is the deleted account. A transferred trip belongs to the new owner, so it survives the former owner's deletion; the former owner's editor row goes with the account (removed by the deletion statement, not by a cascade, because the placeholder `users` row is kept for an hour). The reverse also holds: if the NEW owner deletes the account, the trip goes, as before; the offer text says so. Offers to or from a deleted account are removed by the same statement. Tested in `account/deletion-v42-data.test.ts`.
+* Threats: hostile takeover (only the owner starts, only the named verified member accepts, both with explicit text), offer replay (the offer is deleted when answered and carries the owner it was made by), trip-dumping spam (one offer per trip, only to members who accepted an invitation, decline and leave exist), race between transfer and delete (one transaction, `trips.user_id` is compared in the `UPDATE`).
+* The block switch is not consulted for offers: an offer only reaches somebody who already accepted an invitation, and **Leave** plus **block** ends it. A block action cancels offers from that owner.
+
+### 13.4 Two writers: optimistic concurrency
+
+* Verified before building: the editor saves per resource (`PATCH` destination, day, activity, transit, `PUT` hotel), last writer wins, and nothing detected two writers. With editors this loses edits silently.
+* Mechanism: an integer `version` (default 1) on destinations, hotels, days, activities and transits, bumped by every `PATCH`/`PUT` of that row and returned in the row and as the `ETag` response header. The client sends `If-Match: "<version>"` with the version it last saw. A stale value answers **`409 stale_trip`** and writes nothing; the message is "Someone else changed this trip; reload to see their changes". Per row, not per trip, so two people editing different places never conflict, and a person's own consecutive saves never conflict with themselves (each response carries the next version).
+* Never a silent overwrite: an **editor** must send `If-Match` (`428 precondition_required` without it). The **owner** may omit it on a trip with no editors (one writer, as before, so every existing client keeps working); on a trip with an accepted editor, a write without `If-Match` also answers `428`. The editor client always sends it.
+* Not guarded on purpose: `POST` (creating), `DELETE` (the row is gone, a later `PATCH` of it answers 404 and the client shows the same reload message), reorder and move (they change position only, never the fields a `PATCH` writes, and bumping versions there would make every neighbouring row stale for the person who just moved one), and the trip's own facts (owner only, a single writer by design).
+* `version` is projected out of the public payload (it is an internal counter).
+
+### 13.5 Notification e-mail
+
+* Optional and best effort, in the background (`waitUntil`), after the response is decided, so it can never change the owner's uniform `202` or its timing. It is sent only for a row that was actually created or renewed, to the **verified** address on that account, never to an address that was only typed.
+* Two messages: to the invitee when invited (or when an expired invitation is resent), and to the owner when the invitation is accepted. English and Spanish from the same layout and tokens as the other mails (`email/layout.ts`, `config/email-theme.json`, radius 0, no images, no remote content). The only link goes to the app's dashboard; there is no token, accepting still happens signed in. The inviter's name and the trip name are escaped and shortened to 60 characters.
+* Caps (counted in the database from `invite_notified_at`, so they hold across Workers isolates): 10 invitation e-mails per owner per 24 hours, 3 per recipient per 24 hours. Over a cap the invitation still exists and appears in the app; only the mail is skipped. Acceptance mails are bounded by the invitations that produced them and are claimed once per row (`accepted_notified_at IS NULL`).
+* A user setting turns both kinds off (`users.collab_emails`, default on), and a blocked invitation sends nothing because no row exists. A column for the same reason as the block switch.
+* Language: the account has no stored language, so the mail uses the language of the request that caused it (the inviter's, or the person who accepted). Known limit.
+* Logs carry user ids and the event name, never an address, a trip name or a token (`collab.notice_sent` / `collab.notice_failed`).
+
+### 13.6 Data categories (privacy and deletion)
+
+New personal data: the invitee's block list (who blocked whom), ownership offers (from, to, trip), the two e-mail switches, and timestamps of invitation e-mails. All belong to the account holder, are removed by the deletion statement together with `trip_collaborators` (explicit deletes, because the `users` placeholder row outlives the data), and none is in a public payload. `docs/design/ACCOUNT-DELETION.md` is updated with it.
