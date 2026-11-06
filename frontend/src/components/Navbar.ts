@@ -12,6 +12,8 @@ export interface NavDestination {
   index?: number;
 }
 
+const MY_TRIPS_ICON = '<svg class="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v13H3z"/><path d="M9 7V4h6v3"/><path d="M3 13h18"/></svg>';
+
 class TravelNav extends HTMLElement {
   private shadow: ShadowRoot;
   private destinations: NavDestination[] = [];
@@ -113,40 +115,56 @@ class TravelNav extends HTMLElement {
           display: block;
         }
 
-        nav {
-          background: var(--jp-surface, #fff);
-          border-bottom: 1px solid var(--jp-border, rgba(0,0,0,0.1));
-          position: sticky;
-          top: 0;
-          z-index: 100;
+        /* The page's reset does not reach a shadow root: without this the 44px touch minimums
+           below were content boxes (44px plus padding and border) and overflowed the 56px row. */
+        *, *::before, *::after {
+          box-sizing: border-box;
         }
 
+        nav {
+          background: var(--jp-surface);
+          border-bottom: 1px solid var(--jp-border);
+          position: sticky;
+          top: 0;
+          /* Above Leaflet's panes (400): the open search results hang below the bar over the map. */
+          z-index: var(--jp-z-popover);
+        }
+
+        /* One row at every width: brand, My Trips, search (the slotted search-bar element), account, theme.
+           Positioned so the search field can overlay the whole row when it opens on a phone. */
         .nav-inner {
+          position: relative;
           max-width: 1200px;
           margin: 0 auto;
           padding: 0 16px;
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 8px;
           height: 56px;
+        }
+
+        a:focus-visible,
+        button:focus-visible {
+          outline: var(--jp-focus-ring);
+          outline-offset: -2px;
         }
 
         .nav-brand {
           font-weight: 600;
           font-size: 15px;
-          color: var(--jp-text, #1d1d1f);
+          color: var(--jp-text);
           text-decoration: none;
           display: flex;
           align-items: center;
           gap: 8px;
           flex-shrink: 0;
           padding: 8px 12px;
-          transition: all 0.2s ease;
+          transition: color 0.15s ease, background 0.15s ease;
         }
 
         .nav-brand:hover {
-          color: var(--jp-accent, #0071e3);
-          background: var(--jp-accent-subtle, rgba(0, 113, 227, 0.08));
+          color: var(--jp-accent-text);
+          background: var(--jp-accent-subtle);
         }
 
         .nav-brand svg {
@@ -172,10 +190,10 @@ class TravelNav extends HTMLElement {
           gap: 4px;
           overflow-x: auto;
           scrollbar-width: thin;
-          scrollbar-color: var(--jp-text-tertiary, #86868b) transparent;
-          -ms-overflow-style: auto;
+          scrollbar-color: var(--jp-text-tertiary) transparent;
           padding: 4px;
           flex: 1;
+          min-width: 0;
         }
 
         .top-nav li {
@@ -183,42 +201,36 @@ class TravelNav extends HTMLElement {
           flex-shrink: 0;
         }
 
-        .top-nav::-webkit-scrollbar {
-          height: 8px;
-          display: block;
-        }
-
-        .top-nav::-webkit-scrollbar-track {
-          background: rgba(0,0,0,0.05);
-        }
-
-        .top-nav::-webkit-scrollbar-thumb {
-          background: var(--jp-text-tertiary, #86868b);
-        }
-
-        .top-nav::-webkit-scrollbar-thumb:hover {
-          background: var(--jp-text, #1d1d1f);
-        }
-
         .nav-link {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
           padding: 8px 12px;
-          font-size: 13px;
+          font-size: var(--jp-text-sm);
           font-weight: 500;
-          color: var(--jp-text-secondary, #515154);
+          color: var(--jp-text-secondary);
           text-decoration: none;
           white-space: nowrap;
-          transition: all 0.2s ease;
+          transition: color 0.15s ease, background 0.15s ease;
           flex-shrink: 0;
         }
 
         .nav-link:hover {
-          color: var(--jp-text, #1d1d1f);
-          background: var(--jp-border, rgba(0,0,0,0.1));
+          color: var(--jp-text);
+          background: var(--jp-border);
         }
 
         .nav-link.is-active {
-          color: var(--jp-accent-text, var(--jp-accent, #0071e3));
-          background: var(--jp-accent-subtle, rgba(0,113,227,0.1));
+          color: var(--jp-accent-text);
+          background: var(--jp-accent-subtle);
+        }
+
+        /* My Trips: the icon takes the label's place on phones (the label stays for screen readers). */
+        .nav-link-icon {
+          display: none;
+          width: 18px;
+          height: 18px;
+          flex-shrink: 0;
         }
 
         .nav-auth {
@@ -239,9 +251,9 @@ class TravelNav extends HTMLElement {
         }
 
         .nav-auth-user {
-          font-size: 13px;
+          font-size: var(--jp-text-sm);
           font-weight: 500;
-          color: var(--jp-text-secondary, #515154);
+          color: var(--jp-text-secondary);
           padding: 0 4px;
           text-decoration: none;
           /* Long names / e-mail addresses: one line, ellipsis. The full text stays in the DOM
@@ -254,63 +266,55 @@ class TravelNav extends HTMLElement {
         }
 
         .nav-auth-user:hover {
-          color: var(--jp-text, #1d1d1f);
-        }
-
-        .nav-auth-btn {
-          display: inline-flex;
-          align-items: center;
-          padding: 6px 14px;
-          font-size: 13px;
-          font-weight: 500;
-          font-family: inherit;
-          border-radius: 0;
-          cursor: pointer;
-          transition: all 0.15s ease;
-          white-space: nowrap;
-          flex-shrink: 0;
+          color: var(--jp-text);
         }
 
         .nav-auth-btn {
           min-height: 44px;
+          display: inline-flex;
+          align-items: center;
           justify-content: center;
+          padding: 6px 14px;
+          font-size: var(--jp-text-sm);
+          font-weight: 500;
+          font-family: inherit;
+          border-radius: 0;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+          white-space: nowrap;
+          flex-shrink: 0;
         }
 
         .nav-auth-primary {
-          background: var(--jp-accent-solid, #0071e3);
-          color: var(--jp-white, #fff);
-          border: 1px solid var(--jp-accent-solid, #0071e3);
+          background: var(--jp-accent-solid);
+          color: var(--jp-white);
+          border: 1px solid var(--jp-accent-solid);
         }
 
         .nav-auth-primary:hover {
-          background: var(--jp-accent-solid-hover, #0066cc);
-          border-color: var(--jp-accent-solid-hover, #0066cc);
+          background: var(--jp-accent-solid-hover);
+          border-color: var(--jp-accent-solid-hover);
         }
 
         .nav-auth-outline {
           background: transparent;
-          color: var(--jp-text, #1d1d1f);
-          border: 1px solid var(--jp-border-strong, rgba(0,0,0,0.25));
+          color: var(--jp-text);
+          border: 1px solid var(--jp-border-strong);
         }
 
         .nav-auth-outline:hover {
-          border-color: var(--jp-text-secondary, #515154);
-        }
-
-        @media (max-width: 400px) {
-          .nav-inner { gap: 6px; padding: 0 8px; }
-          .nav-auth-btn { padding: 6px 10px; }
+          border-color: var(--jp-text-secondary);
         }
 
         .nav-auth-logout {
           background: transparent;
-          color: var(--jp-text-secondary, #515154);
-          border: 1px solid var(--jp-border, rgba(0,0,0,0.1));
+          color: var(--jp-text-secondary);
+          border: 1px solid var(--jp-border);
         }
 
         .nav-auth-logout:hover {
-          color: var(--jp-text, #1d1d1f);
-          border-color: var(--jp-text-secondary, #515154);
+          color: var(--jp-text);
+          border-color: var(--jp-text-secondary);
         }
 
         .theme-toggle {
@@ -318,20 +322,20 @@ class TravelNav extends HTMLElement {
           align-items: center;
           gap: 6px;
           padding: 8px 12px;
-          font-size: 13px;
+          font-size: var(--jp-text-sm);
           font-weight: 500;
-          color: var(--jp-text-secondary, #515154);
+          color: var(--jp-text-secondary);
           background: transparent;
-          border: 1px solid var(--jp-border, rgba(0,0,0,0.1));
+          border: 1px solid var(--jp-border);
           cursor: pointer;
-          transition: all 0.2s ease;
+          transition: color 0.15s ease, border-color 0.15s ease;
           flex-shrink: 0;
           font-family: inherit;
         }
 
         .theme-toggle:hover {
-          color: var(--jp-text, #1d1d1f);
-          border-color: var(--jp-text-secondary, #515154);
+          color: var(--jp-text);
+          border-color: var(--jp-text-secondary);
         }
 
         .theme-toggle svg {
@@ -347,6 +351,27 @@ class TravelNav extends HTMLElement {
           .theme-toggle span {
             display: inline;
           }
+        }
+
+        /* Phones: everything fits one 56px row down to 320px. */
+        @media (max-width: 440px) {
+          .nav-inner { gap: 4px; padding: 0 8px; }
+          .nav-link-icon { display: block; }
+          .top-nav { padding: 0; }
+          .nav-link-text {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+          }
+        }
+
+        @media (max-width: 400px) {
+          .nav-inner { gap: 2px; }
+          .nav-auth { gap: 2px; }
+          .nav-auth-btn { padding: 6px 8px; }
         }
 
         /* Touch screens: 44px targets (this lives in a shadow root, so main.css cannot reach it). */
@@ -365,6 +390,13 @@ class TravelNav extends HTMLElement {
           .nav-auth-user { padding: 0 8px; display: block; line-height: 44px; }
         }
 
+        /* 320px: every pixel counts for the single row (kept after the touch rules it overrides). */
+        @media (max-width: 360px) {
+          .nav-inner { padding: 0; }
+          .nav-auth-user { padding: 0; }
+          .nav-auth-btn { padding: 6px 4px; }
+        }
+
         /* Landscape phone (~375px tall): a 56px sticky bar is 15% of the screen. Slim it and let it
            scroll away; the page's own sticky parts (save-status banner) stay. 44px targets stay. */
         @media (max-height: 500px) and (orientation: landscape) {
@@ -374,24 +406,8 @@ class TravelNav extends HTMLElement {
           .top-nav { padding: 0 4px; scrollbar-width: none; }
           .top-nav::-webkit-scrollbar { display: none; }
         }
-
-        /* A trip's cities need the full width to be reachable: on a phone they get their own
-           scrolling row under the brand / account / theme buttons instead of a 60px sliver. */
-        @media (max-width: 600px) {
-          nav.has-dest .nav-inner { flex-wrap: wrap; height: auto; min-height: 56px; padding-block: 4px; }
-          nav.has-dest .top-nav { order: 3; flex: 1 1 100%; }
-          nav.has-dest .nav-auth { margin-left: auto; }
-        }
-
-        /* Narrower than ~400px even the single "My Trips" link is cut off beside the account
-           buttons (Test, Sign out, theme), so the links drop to their own row there too. */
-        @media (max-width: 400px) {
-          .nav-inner { flex-wrap: wrap; height: auto; min-height: 56px; padding-block: 4px; }
-          .top-nav { order: 3; flex: 1 1 100%; }
-          .nav-auth { margin-left: auto; }
-        }
       </style>
-      <nav aria-label="${t('nav.main')}" class="${this.destinations.length > 0 ? 'has-dest' : ''}">
+      <nav aria-label="${t('nav.main')}">
         <div class="nav-inner">
           <a href="${HOME_HREF}" class="nav-brand" aria-label="${t('nav.goHome')}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -401,6 +417,7 @@ class TravelNav extends HTMLElement {
             <span>${t('nav.home')}</span>
           </a>
           <ul class="top-nav">${this.renderNavLinks(currentPage)}</ul>
+          <slot name="search"></slot>
           <div class="nav-auth">
             <a class="nav-auth-user" hidden></a>
             <button type="button" class="nav-auth-btn nav-auth-login ${registrationEnabled() ? 'nav-auth-outline' : 'nav-auth-primary'}" hidden>${t('nav.signIn')}</button>
@@ -416,10 +433,11 @@ class TravelNav extends HTMLElement {
     const dashboardActive = currentPage === 'dashboard';
 
     let links = '';
-    links += `<li><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''} title="${t('dashboard.title')}">${t('dashboard.title')}</a></li>`;
+    links += `<li><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''} title="${t('dashboard.title')}">${MY_TRIPS_ICON}<span class="nav-link-text">${t('dashboard.title')}</span></a></li>`;
 
-    // Dynamic destination links
-    if (this.destinations.length > 0) {
+    // Dynamic destination links. Not on the trip page itself: its own city tabs list the same
+    // cities, and a second scrolling row of them above the content only pushed it down.
+    if (this.destinations.length > 0 && currentPage !== 'trip') {
       const params = new URLSearchParams(window.location.search);
       const currentTripId = params.get('tripId');
       const currentDestIndex = parseInt(params.get('destIndex') ?? '-1', 10);

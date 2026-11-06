@@ -705,102 +705,6 @@ body {
 }
 
 /* ============================================
-   Navigation
-   ============================================ */
-.top-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px;
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-border);
-  box-shadow: none;
-  margin-bottom: 24px;
-  position: relative;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: var(--jp-text-tertiary) transparent;
-}
-
-.top-nav::-webkit-scrollbar {
-  height: 6px;
-  display: block;
-}
-
-.top-nav::-webkit-scrollbar-track {
-  background: var(--jp-surface-subtle);
-}
-
-.top-nav::-webkit-scrollbar-thumb {
-  background: var(--jp-text-tertiary);
-  min-width: 40px;
-}
-
-.top-nav::-webkit-scrollbar-thumb:hover {
-  background: var(--jp-text-secondary);
-}
-
-.top-nav::before {
-  content: none;
-}
-
-.top-nav a {
-  text-decoration: none;
-  color: var(--jp-text-secondary);
-  padding: 10px 16px;
-  font-size: var(--jp-text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
-  border: 1px solid transparent;
-  flex-shrink: 0;
-}
-
-.top-nav a:hover {
-  color: var(--jp-text);
-  background: var(--jp-accent-subtle);
-}
-
-.top-nav a.is-active {
-  color: var(--jp-accent);
-  background: var(--jp-accent-subtle);
-  border-color: var(--jp-accent-border);
-}
-
-/* ============================================
-   Theme Toggle
-   ============================================ */
-.theme-toggle {
-  margin-left: auto;
-  padding: 8px 14px;
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-border);
-  color: var(--jp-text-secondary);
-  font-size: var(--jp-text-sm);
-  font-weight: 500;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.theme-toggle:hover {
-  background: var(--jp-surface);
-  color: var(--jp-text);
-  box-shadow: none;
-}
-
-.theme-toggle svg {
-  width: 16px;
-  height: 16px;
-}
-
-/* ============================================
    Page Card
    ============================================ */
 .page-card {
@@ -1760,17 +1664,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
     padding: 24px;
   }
 
-  .top-nav {
-    gap: 2px;
-    padding: 6px;
-    padding-bottom: 12px;
-  }
-
-  .top-nav a {
-    padding: 8px 12px;
-    font-size: var(--jp-text-xs);
-  }
-
   .header {
     padding: 32px 24px;
   }
@@ -1855,10 +1748,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
 
   .legend-item {
     padding: 12px 14px;
-  }
-
-  .theme-toggle span {
-    display: none;
   }
 
   .hotel-btn {
@@ -1973,7 +1862,7 @@ input.sr-only { font-size: var(--jp-text-md); }
 }
 
 @media (pointer: coarse) {
-  .day-btn, .legend-action-btn, .calendar-btn, .nav-link, .theme-toggle {
+  .day-btn, .legend-action-btn, .calendar-btn {
     min-height: 44px;
     min-width: 44px;
   }
@@ -2343,19 +2232,12 @@ input.sr-only { font-size: var(--jp-text-md); }
   color: var(--jp-text);
 }
 
-/* Reserve the space of the not-yet-upgraded custom elements (the page paints before the JS
-   defines them), so <main> does not jump when they render: CLS 0 on the landing (A11Y-05).
-   Heights match the rendered components; the search strip is fixed (out of flow) from 1320px. */
+/* Reserve the space of the not-yet-upgraded <travel-nav> (the page paints before the JS defines
+   it), so <main> does not jump when it renders: CLS 0 on the landing (A11Y-05). The height is the
+   one row (56px plus its border); the search field lives inside that row. */
 travel-nav:not(:defined) {
   display: block;
   min-height: 57px;
-}
-
-@media (max-width: 1319.98px) {
-  search-bar:not(:defined) {
-    display: block;
-    min-height: 55px;
-  }
 }
 
 /* Sign-up outcome notice (src/auth/authStatusUI.ts showSignUpNotice): text + dismiss only */

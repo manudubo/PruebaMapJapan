@@ -460,8 +460,6 @@
    (non-sticky) site nav; only the save-status banner stays pinned. */
 @media (max-height: 500px) and (orientation: landscape) {
   .te-container { padding-top: 0; padding-bottom: 8px; }
-  /* The search strip is a whole extra 55px row under the nav; the editor has its own place search. */
-  .te-container > search-bar { display: none; }
   .te { padding-bottom: 24px; }
   .te-bar { padding: 2px 0; gap: 0 12px; flex-wrap: nowrap; }
   .te-title { font-size: 18px; flex: 1 1 0; }

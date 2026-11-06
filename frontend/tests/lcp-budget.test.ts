@@ -31,10 +31,11 @@ describe('no font-load opacity gate', () => {
     expect(css).toMatch(/--jp-font:\s*'Inter',\s*'Inter Fallback'/);
   });
 
-  it('reserves space for the nav and search custom elements until they upgrade (CLS)', () => {
+  it('reserves the one nav row until the nav upgrades (CLS); the search field lives inside that row', () => {
     const css = read('src/styles/main.css');
     expect(css).toMatch(/travel-nav:not\(:defined\)\s*\{[^}]*min-height:\s*57px/);
-    expect(css).toMatch(/search-bar:not\(:defined\)\s*\{[^}]*min-height:\s*55px/);
+    // No second row to reserve: <search-bar> is slotted into the nav row.
+    expect(css).not.toMatch(/search-bar:not\(:defined\)/);
   });
 });
 
