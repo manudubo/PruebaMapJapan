@@ -6,6 +6,7 @@ export const es: CatalogOf<typeof en> = {
   'privacy.title': 'Privacidad',
   'privacy.metaDescription': 'Qué guarda el planificador de viajes sobre vos, qué no recolecta, cómo descargar tus datos y cómo funciona la eliminación de tu cuenta.',
   'privacy.heading': 'Privacidad',
+  'privacy.toc': 'En esta página',
   'privacy.updated': 'Última actualización: 29 de octubre de 2026. Es un planificador de viajes privado, a cargo de una sola persona para amigos y familia; no es una empresa.',
   'privacy.stored': 'Qué se guarda sobre vos',
   'privacy.account.label': 'Tu cuenta:',

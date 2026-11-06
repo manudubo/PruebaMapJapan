@@ -246,9 +246,14 @@
   min-height: 44px;
 }
 
+/* Privacy page and account-deleted (they share the article card). The 720px focus column keeps lines near 72ch. */
 .privacy-card {
-  padding: 28px 24px;
+  padding: 32px 24px;
   line-height: 1.6;
+}
+
+.privacy-card > * {
+  max-width: 72ch;
 }
 
 .privacy-card h1 {
@@ -256,13 +261,23 @@
   font-size: clamp(22px, 4vw, 28px);
 }
 
+.privacy-card h1:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
 .privacy-card h2 {
-  margin: 28px 0 8px;
+  margin: 40px 0 8px;
   font-size: var(--jp-text-lg);
+  scroll-margin-top: 16px;
+}
+
+.privacy-card p,
+.privacy-card ul {
+  margin: 0 0 12px;
 }
 
 .privacy-card ul {
-  margin: 0;
   padding-left: 20px;
 }
 
@@ -273,6 +288,42 @@
 .privacy-card .privacy-updated {
   margin: 0;
   color: var(--jp-text-secondary);
+}
+
+.privacy-card a:not(.btn) {
+  color: var(--jp-accent-text);
+  text-underline-offset: 2px;
+}
+
+.privacy-card a:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
+.privacy-card .privacy-actions {
+  margin-top: 24px;
+}
+
+.privacy-toc {
+  margin: 20px 0 0;
+}
+
+.privacy-toc ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.privacy-toc li + li {
+  margin-top: 0;
+}
+
+.privacy-toc a {
+  display: inline-block;
+  padding-block: 8px;
 }
 
 @media (max-width: 480px) {

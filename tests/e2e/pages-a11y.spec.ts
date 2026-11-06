@@ -44,12 +44,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
  * Rules known to fail today, per state name. Keep empty: record a finding here only with a comment
  * naming the violation and a TODO, so the restyle work removes the entry. Format: { 'state/scheme': ['rule-id'] }.
  */
-const KNOWN_ISSUES: Record<string, string[]> = {
-  // TODO(restyle): account-deleted.html in dark mode: the footer link `a[href$="privacy.html"]` keeps the
-  // browser default #0000ee on #1c1c1e (contrast 1.81, needs 4.5). Remove these two entries once fixed.
-  'account-deleted/dark': ['color-contrast'],
-  'account-deleted-pending/dark': ['color-contrast'],
-};
+const KNOWN_ISSUES: Record<string, string[]> = {};
 
 interface State {
   name: string;

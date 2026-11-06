@@ -40,7 +40,20 @@
         <h1 data-i18n="privacy.heading">Privacy</h1>
         <p class="privacy-updated" data-i18n="privacy.updated">Last updated 29 October 2026. This is a private trip planner run by one person for friends and family, not a company.</p>
 
-        <h2 data-i18n="privacy.stored">What is stored about you</h2>
+        <nav class="privacy-toc" aria-label="On this page" data-i18n-attr="aria-label:privacy.toc">
+          <ul>
+            <li><a href="#privacy-stored" data-i18n="privacy.stored">What is stored about you</a></li>
+            <li><a href="#privacy-logs" data-i18n="privacy.logs.heading">Server logs</a></li>
+            <li><a href="#privacy-email" data-i18n="privacy.email.heading">E-mail</a></li>
+            <li><a href="#privacy-not-collected" data-i18n="privacy.notCollected">What is not collected</a></li>
+            <li><a href="#privacy-services" data-i18n="privacy.services.heading">Services your browser contacts</a></li>
+            <li><a href="#privacy-download" data-i18n="privacy.download.heading">Downloading your data</a></li>
+            <li><a href="#privacy-delete" data-i18n="privacy.delete.heading">Deleting your account</a></li>
+          </ul>
+        </nav>
+
+
+        <h2 id="privacy-stored" data-i18n="privacy.stored">What is stored about you</h2>
         <ul>
           <li><strong data-i18n="privacy.account.label">Your account:</strong> <span data-i18n="privacy.account.text">the e-mail address you signed up with and the way you sign in (a password stored only as a hash, or a passkey, of which only the public part is kept). The sign-in service is Keycloak, running on the same server.</span></li>
           <li><strong data-i18n="privacy.trips.label">Your trips:</strong> <span data-i18n="privacy.trips.text">the destinations, dates, activities and notes you write, and the address of the public link if you choose to share a trip. Trips you do not share are visible only to you.</span></li>
@@ -48,26 +61,26 @@
           <li><strong data-i18n="privacy.browser.label">In your browser:</strong> <span data-i18n="privacy.browser.text">your sign-in session, and settings such as light or dark theme. Nothing is used for tracking.</span></li>
         </ul>
 
-        <h2 data-i18n="privacy.logs.heading">Server logs</h2>
+        <h2 id="privacy-logs" data-i18n="privacy.logs.heading">Server logs</h2>
         <p><span data-i18n="privacy.logs.before">The server keeps technical logs to find faults: the page or API route, the status code and how long it took. The logs do not contain query strings, e-mail addresses, passwords, codes or tokens. The backend log holds no IP address; the web server log keeps only a shortened one (the last part is zeroed, for example</span> <code>198.51.100.0</code><span data-i18n="privacy.logs.after">). Old lines are dropped automatically: the server keeps only the most recent ones, so how long a line lives depends on how busy the site is, not on the calendar. Deleting your account does not rewrite the logs; they hold nothing that names you.</span></p>
 
-        <h2 data-i18n="privacy.email.heading">E-mail</h2>
+        <h2 id="privacy-email" data-i18n="privacy.email.heading">E-mail</h2>
         <p data-i18n="privacy.email.text">Sign-in codes and security notices are sent through an e-mail provider. Messages already sent stay in that provider's own records, which this site cannot edit or delete, so deleting your account does not remove them.</p>
 
-        <h2 data-i18n="privacy.notCollected">What is not collected</h2>
+        <h2 id="privacy-not-collected" data-i18n="privacy.notCollected">What is not collected</h2>
         <ul>
           <li data-i18n="privacy.notCollected.tracking">No analytics, advertising or tracking scripts, and no profile built from what you do.</li>
           <li data-i18n="privacy.notCollected.fonts">No third-party fonts: the typeface (Inter, SIL Open Font License) is served from this site.</li>
           <li data-i18n="privacy.notCollected.sold">Your data is not sold or shared.</li>
         </ul>
 
-        <h2 data-i18n="privacy.services.heading">Services your browser contacts</h2>
+        <h2 id="privacy-services" data-i18n="privacy.services.heading">Services your browser contacts</h2>
         <p data-i18n="privacy.services.text">Some features load content from other services, and those services see your IP address when they do: map tiles from OpenStreetMap, weather from Open-Meteo, news through public RSS proxies, and place photos from Wikimedia. They are used only for the map, weather, news and photos on the page.</p>
 
-        <h2 data-i18n="privacy.download.heading">Downloading your data</h2>
+        <h2 id="privacy-download" data-i18n="privacy.download.heading">Downloading your data</h2>
         <p><span data-i18n="privacy.download.before">On your profile page,</span> <strong data-i18n="privacy.download.button">Download my data</strong> <span data-i18n="privacy.download.after">gives you one JSON file with your profile and all your trips (destinations, hotels, days and places, the legs between stops, your budget, and for each trip the role and dates of the people it is shared with). It does not contain your password or passkeys, which cannot be exported, the names or e-mail addresses of other people, or the addresses of shared links and calendar links. It is generated when you ask and is never e-mailed.</span></p>
 
-        <h2 data-i18n="privacy.delete.heading">Deleting your account</h2>
+        <h2 id="privacy-delete" data-i18n="privacy.delete.heading">Deleting your account</h2>
         <p><span data-i18n="privacy.delete.before">On your profile page,</span> <strong data-i18n="privacy.delete.button">Delete my account</strong> <span data-i18n="privacy.delete.after">erases your account right away, after you sign in again and type your e-mail address. It removes your trips, places, shared links and one-time codes from the database, the product events recorded under your account, and your sign-in (password and passkeys) from the sign-in service. It cannot be undone, and you may download your data first. There is no waiting period.</span></p>
         <p data-i18n="privacy.kept">What is kept, and for how long:</p>
         <ul>
