@@ -288,7 +288,7 @@ test.describe('@qa-noauth new-user passkey onboarding', () => {
     await page.goto('dashboard.html');
     const d = dialog(page);
     await expect(d).toBeVisible();
-    await expect(d).toHaveAccessibleName('Welcome! Sign in faster with a passkey');
+    await expect(d).toHaveAccessibleName('Sign in faster with a passkey');
     await expect(d.getByRole('button', { name: 'Create a passkey' })).toBeFocused();
     await expect(d.getByRole('button', { name: 'Not now' })).toBeVisible();
     await expect(d.getByRole('button', { name: "Don't ask again" })).toBeVisible();
