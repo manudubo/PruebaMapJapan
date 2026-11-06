@@ -9,10 +9,10 @@ token is not.
 | Group | Tokens | Values |
 |-------|--------|--------|
 | Type | `--jp-text-xs / sm / base / md / lg / xl / 2xl / 3xl` | 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32 px |
-| Layers | `--jp-z-popover / overlay / toast / skip` | 1000 / 2000 / 3000 / 9999 |
+| Layers | `--jp-z-popover / nav / overlay / toast / skip` | 1000 / 1500 / 2000 / 3000 / 9999 |
 | Focus | `--jp-focus-ring`, `--jp-focus-offset` | `2px solid var(--jp-accent)`, 2px |
 
-Layers sit above Leaflet's own panes (400) and controls. Nothing visible was reordered.
+Layers sit above Leaflet's own panes (400) and controls. `--jp-z-nav` is the sticky site nav: above Leaflet's controls (1000) so the open search results are not painted over by the map, below dialogs (`--jp-z-overlay`).
 `--jp-z-popover` is also used by the hotel button and the tile notice, which float over the map.
 
 ## Planned scales (not defined yet)
@@ -25,7 +25,7 @@ still costs bytes, so these are added in the change that first uses them, with e
   The blanket `prefers-reduced-motion` rule in `main.css` forces `transition-duration` and `animation-duration`
   to 0.01ms with `!important`, so duration tokens need no override there.
 - `--jp-measure: 68ch` for reading width.
-- Layers `--jp-z-sticky` 10, `--jp-z-nav` 100, `--jp-z-map-controls` 400.
+- Layers `--jp-z-sticky` 10, `--jp-z-map-controls` 400.
 
 ## Rules
 

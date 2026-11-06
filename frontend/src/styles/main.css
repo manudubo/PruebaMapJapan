@@ -104,6 +104,7 @@
   --jp-text-2xl: 24px;
   --jp-text-3xl: 32px;
   --jp-z-popover: 1000;
+  --jp-z-nav: 1500;
   --jp-z-overlay: 2000;
   --jp-z-toast: 3000;
   --jp-z-skip: 9999;

@@ -126,8 +126,9 @@ class TravelNav extends HTMLElement {
           border-bottom: 1px solid var(--jp-border);
           position: sticky;
           top: 0;
-          /* Above Leaflet's panes (400): the open search results hang below the bar over the map. */
-          z-index: var(--jp-z-popover);
+          /* Above Leaflet's panes (400) and controls (1000): the open search results hang below the
+             bar over the map. Below dialogs (--jp-z-overlay) and toasts. */
+          z-index: var(--jp-z-nav);
         }
 
         /* One row at every width: brand, My Trips, search (the slotted search-bar element), account, theme.
