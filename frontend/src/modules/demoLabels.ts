@@ -7,10 +7,11 @@ import { formatIsoDate, parseLocalDate } from './dates';
  * language: English keeps the labels of the data ("Sun 22", "22 Feb – 1 Mar 2026"), Spanish builds them with Intl.
  */
 
-/** "Sun 22" in English (as in the data), "dom 22" in Spanish, from the day's ISO date. */
+/** "Sun 22" in English (as in the data), "Dom 22" in Spanish, from the day's ISO date. */
 export function demoDayLabel(dateKey: string, label: string): string {
   if (locale() === 'en') return label;
-  return formatIsoDate(dateKey, { weekday: 'short', day: 'numeric' }, intlLocale()) || label;
+  const raw = formatIsoDate(dateKey, { weekday: 'short', day: 'numeric' }, intlLocale()) || label;
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
 /** "22 Feb – 1 Mar 2026" in English (as in the data), "22 feb – 1 mar 2026" in Spanish, from the first and last day. */
