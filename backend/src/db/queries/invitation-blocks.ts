@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { Db } from '../index';
-import { invitationBlocks, tripCollaborators, users } from '../schema';
+import { invitationBlocks, tripCollaborators, tripTransfers, users } from '../schema';
 
 // ---------------------------------------------------------------------------
 // "Stop inviting me" (COLLAB-02, docs/design/COLLABORATION.md section 13.2).
@@ -47,6 +47,8 @@ export async function setBlockAll(db: Db, userId: number, value: boolean): Promi
     await db
       .delete(tripCollaborators)
       .where(and(eq(tripCollaborators.user_id, userId), eq(tripCollaborators.status, 'pending')));
+    // An open offer to hand a trip to this person is the same kind of unwanted push: withdraw it too.
+    await db.delete(tripTransfers).where(eq(tripTransfers.to_user_id, userId));
   }
 }
 
@@ -82,6 +84,7 @@ export async function blockInviterOf(db: Db, invitationId: number, userId: numbe
         eq(tripCollaborators.status, 'pending'),
       ),
     );
+  await db.delete(tripTransfers).where(and(eq(tripTransfers.to_user_id, userId), eq(tripTransfers.from_user_id, inv.owner)));
   return true;
 }
 

@@ -6,7 +6,7 @@
 
 import { dateLocale } from '@/i18n';
 import { plural, t as tr } from '@/i18n';
-import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit } from '@/api/client';
+import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit } from '@/api/client';
 import { setText } from '@/modules/dom';
 import { accessOf, readOnlyReason } from '@/modules/collaboration';
 import { enforceReadOnly } from './ui/readOnly';
@@ -177,6 +177,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       invite: inviteCollaborator,
       setRole: updateCollaboratorRole,
       resend: resendInvitation,
+      offerTransfer,
+      cancelTransfer,
       remove: removeCollaborator,
     },
     go,

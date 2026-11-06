@@ -144,6 +144,9 @@ export async function eraseAccountData(env: Partial<Env>, db: Db, user: Pick<Use
          c AS (DELETE FROM trip_collaborators WHERE user_id = ${id} AND ${marked} RETURNING id),
          -- "Stop inviting me" (COLLAB-02): the blocks this person set AND the blocks other people set against them.
          b AS (DELETE FROM invitation_blocks WHERE (user_id = ${id} OR blocked_user_id = ${id}) AND ${marked} RETURNING id),
+         -- Ownership offers made by or to the person (COLLAB-02). A trip they OWN goes with the trips statement above;
+         -- one they handed over is the new owner's and stays.
+         x AS (DELETE FROM trip_transfers WHERE (from_user_id = ${id} OR to_user_id = ${id}) AND ${marked} RETURNING trip_id),
          e AS (DELETE FROM app_events WHERE ${actor}::text IS NOT NULL AND actor = ${actor}::text AND ${marked} RETURNING id),
          u AS (
            UPDATE users
@@ -152,7 +155,7 @@ export async function eraseAccountData(env: Partial<Env>, db: Db, user: Pick<Use
             WHERE id = ${id} AND deletion_state IN ('deleting', 'erased')
             RETURNING id)
     SELECT (SELECT count(*) FROM t)::int AS trips, (SELECT count(*) FROM c)::int AS collaborations, (SELECT count(*) FROM o)::int AS otp_codes,
-           (SELECT count(*) FROM e)::int AS events, (SELECT count(*) FROM b)::int AS blocks, (SELECT count(*) FROM u)::int AS updated`);
+           (SELECT count(*) FROM e)::int AS events, (SELECT count(*) FROM b)::int AS blocks, (SELECT count(*) FROM x)::int AS transfers, (SELECT count(*) FROM u)::int AS updated`);
   const row = rows[0] as { trips: number; otp_codes: number; events: number; updated: number } | undefined;
   if (!row || row.updated !== 1) throw new NotInDeletionError();
   return { trips: row.trips, otp_codes: row.otp_codes, events: row.events };

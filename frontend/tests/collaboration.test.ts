@@ -3,16 +3,17 @@ import { accessOf, readOnlyReason, ROLE_LABEL } from '@/modules/collaboration';
 import { enforceReadOnly, lockControls, READONLY_NOTE_ID } from '@/pages/trip-edit/ui/readOnly';
 import { inviteSentText, inviteErrorText, mountCollaboratorsPanel } from '@/pages/trip-edit/views/collaboratorsPanel';
 import { invitationSentence, loadShared, renderSharedTripCard, type SharedApi } from '@/pages/sharedTrips';
+import { __resetTransferDialogForTests } from '@/pages/transferDialog';
 import { mountShareView } from '@/pages/trip-edit/views/shareView';
 import { mountTripView } from '@/pages/trip-edit/views/tripView';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue } from '@/pages/trip-edit/saveQueue';
 import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
 import type { CollaboratorsApi, ViewCtx } from '@/pages/trip-edit/views/types';
-import type { ApiInvitation, ApiInvitationSettings, ApiSharedTrip } from '@/api/client';
+import type { ApiIncomingTransfer, ApiInvitation, ApiInvitationSettings, ApiSharedTrip } from '@/api/client';
 import type { ApiTrip } from '@/types';
 
-beforeEach(() => { document.body.innerHTML = ''; });
+beforeEach(() => { document.body.innerHTML = ''; __resetTransferDialogForTests(); });
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); };
 
 describe('accessOf', () => {
@@ -90,6 +91,8 @@ describe('collaborators panel (owner)', () => {
       invite: vi.fn(async () => {}),
       setRole: vi.fn(async () => {}),
       resend: vi.fn(async () => {}),
+      offerTransfer: vi.fn(async () => {}),
+      cancelTransfer: vi.fn(async () => {}),
       remove: vi.fn(async () => {}),
       ...over,
     };
@@ -145,7 +148,7 @@ describe('collaborators panel (owner)', () => {
     expect(select.value).toBe('editor');
     expect(document.getElementById('collab-status')!.textContent).toMatch(/Could not change/);
 
-    (document.querySelector('.te-collab-row button') as HTMLButtonElement).click();
+    (document.querySelector('.te-collab-row .btn-danger') as HTMLButtonElement).click();
     await flush();
     expect(a.remove).toHaveBeenCalledWith('7', 1);
   });
@@ -235,7 +238,7 @@ function editorCtx(trip: ApiTrip, collaborators?: CollaboratorsApi) {
 describe('editor views by role', () => {
   const collabApi: CollaboratorsApi = {
     list: vi.fn(async () => ({ role: 'owner' as const, owner_name: 'Me', collaborators: [] })),
-    invite: vi.fn(), setRole: vi.fn(), resend: vi.fn(), remove: vi.fn(),
+    invite: vi.fn(), setRole: vi.fn(), resend: vi.fn(), offerTransfer: vi.fn(), cancelTransfer: vi.fn(), remove: vi.fn(),
   };
 
   it('the owner sees the visibility toggle, the collaborators panel and the danger zone', () => {
@@ -285,6 +288,8 @@ const fakeApi = (over: Partial<SharedApi> = {}): SharedApi => ({
   setBlockAll: vi.fn(async (blockAll: boolean) => ({ block_all: blockAll, owners: [] })),
   blockInviter: vi.fn(async () => {}),
   unblockOwner: vi.fn(async () => {}),
+  getTransfers: vi.fn(async () => []),
+  answerTransfer: vi.fn(async () => {}),
   ...over,
 });
 
@@ -467,5 +472,210 @@ describe('dashboard: stop inviting me (COLLAB-02)', () => {
     await loadShared(fakeApi({ getInvitationSettings: vi.fn(async () => { throw new Error('x'); }) }));
     expect(document.querySelector('.invitation')).not.toBeNull();
     expect(document.getElementById('invitation-settings')).toBeNull();
+  });
+});
+
+describe('ownership transfer, owner side (COLLAB-02)', () => {
+  const accepted = { id: 1, name: 'Ana', email: 'ana@example.com', role: 'editor' as const, status: 'accepted' as const };
+  const viewer = { id: 4, name: 'Cy', email: 'cy@example.com', role: 'viewer' as const, status: 'accepted' as const };
+  const pending = { id: 2, name: 'Bo', email: 'bo@example.com', role: 'viewer' as const, status: 'pending' as const, expired: false };
+  const open = { to_name: 'Ana', collaborator_id: 1, expires_at: '2099-01-01T00:00:00.000Z', expired: false };
+
+  function api(over: Partial<CollaboratorsApi> = {}, transfer: unknown = null): CollaboratorsApi {
+    return {
+      list: vi.fn(async () => ({ role: 'owner' as const, owner_name: 'Me', collaborators: [{ ...accepted }, { ...viewer }, { ...pending }], transfer: transfer as never })),
+      invite: vi.fn(async () => {}),
+      setRole: vi.fn(async () => {}),
+      resend: vi.fn(async () => {}),
+      offerTransfer: vi.fn(async () => {}),
+      cancelTransfer: vi.fn(async () => {}),
+      remove: vi.fn(async () => {}),
+      ...over,
+    };
+  }
+  const mount = async (a: CollaboratorsApi) => {
+    document.body.innerHTML = '';
+    document.body.append(mountCollaboratorsPanel(a, '7', () => 'Japan 2026').el);
+    await flush();
+  };
+  const dialog = () => document.getElementById('transfer-dialog');
+
+  it('offers ownership only to accepted members, and the button names the person', async () => {
+    await mount(api());
+    const rows = [...document.querySelectorAll('.te-collab-row')];
+    const label = (row: Element) => [...row.querySelectorAll('button')].map((b) => b.textContent);
+    expect(label(rows[0]!)).toContain('Offer ownership');
+    expect(label(rows[1]!)).toContain('Offer ownership');
+    expect(label(rows[2]!)).not.toContain('Offer ownership'); // a pending invitation is not a member yet
+    expect(rows[0]!.querySelector('button.btn-secondary')!.getAttribute('aria-label')).toBe('Offer ownership of this trip to Ana');
+  });
+
+  it('the confirmation says what changes before anything is sent: roles, budget and bookings, links, invitations, deletion', async () => {
+    const a = api();
+    await mount(a);
+    const opener = document.querySelector('.te-collab-row button.btn-secondary') as HTMLButtonElement;
+    opener.click();
+    const d = dialog()!;
+    expect(d.querySelector('[role="alertdialog"]')!.getAttribute('aria-modal')).toBe('true');
+    expect(d.querySelector('h2')!.textContent).toBe('Hand over “Japan 2026” to Ana?');
+    const text = d.textContent!;
+    expect(text).toMatch(/Nothing changes until they accept/);
+    expect(text).toMatch(/expires after 14 days/);
+    expect(text).toMatch(/Ana becomes the owner and you become an editor/);
+    expect(text).toMatch(/budget and the booking reference codes are visible to the owner only, so they move to Ana and you stop seeing them/);
+    expect(text).toMatch(/public link stops working and the trip becomes private/);
+    expect(text).toMatch(/calendar link is switched off/);
+    expect(text).toMatch(/Invitations that are still waiting are withdrawn/);
+    expect(text).toMatch(/deletes their account later, the trip is deleted for everyone/);
+    // Focus starts on the safe choice, and nothing was sent.
+    expect(document.activeElement!.textContent).toBe('Cancel');
+    expect(a.offerTransfer).not.toHaveBeenCalled();
+  });
+
+  it('Cancel and Escape close it without sending, and focus returns to the button', async () => {
+    const a = api();
+    await mount(a);
+    const opener = document.querySelector('.te-collab-row button.btn-secondary') as HTMLButtonElement;
+    opener.click();
+    (dialog()!.querySelector('.btn-secondary') as HTMLButtonElement).click();
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    opener.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(dialog()).toBeNull();
+    expect(a.offerTransfer).not.toHaveBeenCalled();
+  });
+
+  it('confirming sends the offer for that member, closes the dialog, says it in words and reloads the list', async () => {
+    const a = api();
+    await mount(a);
+    (document.querySelector('.te-collab-row button.btn-secondary') as HTMLButtonElement).click();
+    (dialog()!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    await flush();
+    expect(a.offerTransfer).toHaveBeenCalledWith('7', 1);
+    expect(dialog()).toBeNull();
+    expect(document.getElementById('collab-status')!.textContent).toBe('Ownership offer sent to Ana. Nothing changes until they accept.');
+    expect(a.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failure stays in the dialog as an alert, in words, and the buttons come back', async () => {
+    const a = api({ offerTransfer: vi.fn(async () => { throw Object.assign(new Error('x'), { status: 404 }); }) });
+    await mount(a);
+    (document.querySelector('.te-collab-row button.btn-secondary') as HTMLButtonElement).click();
+    const confirm = dialog()!.querySelector('.btn-primary') as HTMLButtonElement;
+    confirm.click();
+    expect(confirm.getAttribute('aria-busy')).toBe('true');
+    expect(confirm.disabled).toBe(true);
+    await flush();
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe('This person is not an accepted member of the trip any more. Reload the list.');
+    expect(confirm.disabled).toBe(false);
+    expect(confirm.hasAttribute('aria-busy')).toBe(false);
+    (dialog()!.querySelector('.btn-secondary') as HTMLButtonElement).click();
+  });
+
+  it('shows an open offer in words on the right row, with a note, and Withdraw calls the server', async () => {
+    const a = api({}, open);
+    await mount(a);
+    const row = document.querySelector('.te-collab-row')!;
+    expect(row.querySelector('.te-tag')!.textContent).toBe('Ownership offer sent');
+    expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toContain('Withdraw offer');
+    expect([...row.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Offer ownership');
+    expect(document.getElementById('collab-transfer-note')!.hidden).toBe(false);
+    expect(document.getElementById('collab-transfer-note')!.textContent).toMatch(/^You offered this trip to Ana\. It stays yours until they accept/);
+    // The other member still has the plain Offer button.
+    expect([...document.querySelectorAll('.te-collab-row')[1]!.querySelectorAll('button')].map((b) => b.textContent)).toContain('Offer ownership');
+
+    ([...row.querySelectorAll('button')].find((b) => b.textContent === 'Withdraw offer') as HTMLButtonElement).click();
+    await flush();
+    expect(a.cancelTransfer).toHaveBeenCalledWith('7');
+    expect(document.getElementById('collab-status')!.textContent).toBe('The ownership offer to Ana was withdrawn.');
+  });
+
+  it('an expired offer says so and can be made again', async () => {
+    await mount(api({}, { ...open, expired: true }));
+    const row = document.querySelector('.te-collab-row')!;
+    expect(row.querySelector('.te-tag')!.textContent).toBe('Ownership offer expired');
+    expect([...row.querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining(['Offer again', 'Withdraw offer']));
+    expect(document.getElementById('collab-transfer-note')!.hidden).toBe(true);
+  });
+});
+
+describe('ownership transfer, recipient side (COLLAB-02)', () => {
+  const offer: ApiIncomingTransfer = { trip_id: 9, trip_name: 'Japan', from_name: 'Maria', expires_at: '2099-01-01T00:00:00.000Z' };
+
+  it('lists the offer with who, what and until when, and reaching it does not accept anything', async () => {
+    sharedDom();
+    const api = fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => []), getTransfers: vi.fn(async () => [offer]) });
+    await loadShared(api);
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(false);
+    expect(document.querySelector('#transfers h3')!.textContent).toBe('Ownership offers');
+    expect(document.querySelector('#transfers-list .invitation-text')!.textContent).toMatch(/^Maria offered you ownership of “Japan”\. Valid until /);
+    expect(api.answerTransfer).not.toHaveBeenCalled();
+    expect(document.querySelector('#transfers-list button')!.getAttribute('aria-label')).toBe('Review the ownership offer for Japan');
+  });
+
+  it('Review opens the confirmation with the consequences; accepting then calls the server and offers a link to the trip', async () => {
+    sharedDom();
+    const api = fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => [shared({ id: '9' })]), getTransfers: vi.fn(async () => [offer]) });
+    await loadShared(api);
+    (document.querySelector('#transfers-list .btn-primary') as HTMLButtonElement).click();
+    const d = document.getElementById('transfer-dialog')!;
+    expect(d.querySelector('h2')!.textContent).toBe('Become the owner of “Japan”?');
+    expect(d.textContent).toMatch(/You become the owner and Maria becomes an editor/);
+    expect(d.textContent).toMatch(/budget and the booking reference codes of the trip become yours, and Maria stops seeing them/);
+    expect(d.textContent).toMatch(/If you delete your account later, the trip is deleted for everyone/);
+    expect(api.answerTransfer).not.toHaveBeenCalled();
+
+    (d.querySelector('.btn-primary') as HTMLButtonElement).click();
+    await flush();
+    expect(api.answerTransfer).toHaveBeenCalledWith(9, 'accept');
+    expect(document.getElementById('transfer-dialog')).toBeNull();
+    expect(document.getElementById('shared-status')!.textContent).toBe('You are now the owner of “Japan”.');
+    const link = document.querySelector('#transfers-list a') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('trip.html?tripId=9');
+    expect(link.getAttribute('aria-label')).toBe('Open Japan');
+    // The trip left Shared with me.
+    expect(document.querySelector('.trip-card-shared')).toBeNull();
+  });
+
+  it('an offer that expired or was withdrawn meanwhile is explained inside the dialog and nothing else changes', async () => {
+    sharedDom();
+    const answerTransfer = vi.fn(async () => { throw Object.assign(new Error('x'), { status: 410 }); });
+    await loadShared(fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => []), getTransfers: vi.fn(async () => [offer]), answerTransfer }));
+    (document.querySelector('#transfers-list .btn-primary') as HTMLButtonElement).click();
+    (document.getElementById('transfer-dialog')!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    await flush();
+    expect(document.getElementById('transfer-dialog')!.querySelector('[role="alert"]')!.textContent).toBe('The ownership offer for “Japan” has expired. Ask the owner to make it again.');
+    expect(document.querySelector('#transfers-list .invitation-text')).not.toBeNull();
+  });
+
+  it('declining removes the row and says so; a failure brings the buttons back', async () => {
+    sharedDom();
+    const answerTransfer = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue(undefined);
+    await loadShared(fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => []), getTransfers: vi.fn(async () => [offer]), answerTransfer }));
+    (document.querySelector('#transfers-list .btn-secondary') as HTMLButtonElement).click();
+    await flush();
+    expect((document.querySelector('#transfers-list .btn-secondary') as HTMLButtonElement).disabled).toBe(false);
+    expect(document.getElementById('shared-status')!.textContent).toMatch(/Could not answer the offer/);
+    (document.querySelector('#transfers-list .btn-secondary') as HTMLButtonElement).click();
+    await flush();
+    expect(answerTransfer).toHaveBeenLastCalledWith(9, 'decline');
+    expect(document.querySelector('#transfers-list .invitation')).toBeNull();
+    expect(document.getElementById('shared-status')!.textContent).toBe('Ownership offer for “Japan” declined.');
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(true);
+  });
+
+  it('shows names as text and tolerates an older backend without the offers route', async () => {
+    sharedDom();
+    await loadShared(fakeApi({
+      getTransfers: vi.fn(async () => [{ ...offer, from_name: '<img src=x onerror=alert(1)>', trip_name: '<b>x</b>' }]),
+    }));
+    expect(document.querySelector('#transfers-list img')).toBeNull();
+    expect(document.querySelector('#transfers-list b')).toBeNull();
+    sharedDom();
+    await loadShared(fakeApi({ getTransfers: vi.fn(async () => { throw new Error('404'); }) }));
+    expect(document.querySelector('#transfers-list .invitation')).toBeNull();
+    expect(document.querySelector('#invitations-list .invitation')).not.toBeNull();
   });
 });

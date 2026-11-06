@@ -567,10 +567,29 @@ export interface ApiCollaborator {
   expires_at?: string | null;
 }
 
+/** The open ownership offer on a trip, as the owner sees it (COLLAB-02). */
+export interface ApiTransfer {
+  to_name: string;
+  /** The collaborator row of the person it was offered to. */
+  collaborator_id: number | null;
+  expires_at: string;
+  expired: boolean;
+}
+
 export interface ApiCollaboratorList {
   role: TripRole;
   owner_name: string | undefined;
   collaborators: ApiCollaborator[];
+  /** Owner only: the open offer to hand the trip over, or null. */
+  transfer?: ApiTransfer | null;
+}
+
+/** An ownership offer waiting for the caller. */
+export interface ApiIncomingTransfer {
+  trip_id: number;
+  trip_name: string;
+  from_name: string;
+  expires_at: string;
 }
 
 /** Trips shared with the caller (accepted invitations). Distinct from getMyTrips(). */
@@ -607,6 +626,23 @@ export async function blockInviter(invitationId: number): Promise<void> {
 
 export async function unblockOwner(blockId: number): Promise<void> {
   await request<unknown>(`/trips/invitations/blocks/${blockId}`, { method: 'DELETE', auth: true });
+}
+
+export async function getIncomingTransfers(): Promise<ApiIncomingTransfer[]> {
+  return request<ApiIncomingTransfer[]>('/trips/transfers', { auth: true });
+}
+
+export async function answerTransfer(tripId: number, answer: 'accept' | 'decline'): Promise<void> {
+  await request<unknown>(`/trips/transfers/${tripId}/${answer}`, { method: 'POST', auth: true });
+}
+
+/** Owner: offer the trip to an accepted member (their collaborator row). Nothing changes hands until they accept. */
+export async function offerTransfer(tripId: string, collaboratorId: number): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/transfer`, { method: 'POST', body: { collaborator_id: collaboratorId }, auth: true });
+}
+
+export async function cancelTransfer(tripId: string): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/transfer`, { method: 'DELETE', auth: true });
 }
 
 export async function getCollaborators(tripId: string): Promise<ApiCollaboratorList> {

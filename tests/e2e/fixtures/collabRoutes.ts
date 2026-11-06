@@ -28,7 +28,7 @@ export function collabRoute(
   method: string,
   path: string,
   body: Record<string, unknown> = {},
-  state: { blocks?: typeof NO_BLOCKS } = {},
+  state: { blocks?: typeof NO_BLOCKS; transfers?: unknown[] } = {},
 ): CollabAnswer | null {
   const m = (re: RegExp) => re.exec(path);
 
@@ -72,5 +72,20 @@ export function collabRoute(
     }
   }
   if (m(/^\/trips\/invitations\/blocks\/\d+$/) && method === 'DELETE') return ok(undefined, 'Block removed');
+
+  // ---- ownership transfer (COLLAB-02) -------------------------------------------------------------------------------
+  if (m(/^\/trips\/transfers$/) && method === 'GET') return ok(state.transfers ?? []);
+  const offerAnswer = m(/^\/trips\/transfers\/\d+\/(accept|decline)$/);
+  if (offerAnswer && method === 'POST') return offerAnswer[1] === 'accept' ? ok({ trip_id: 1 }) : ok(undefined, 'Offer declined');
+  if (m(/^\/trips\/\d+\/transfer$/)) {
+    if (method === 'POST') {
+      const id = body['collaborator_id'];
+      if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) {
+        return { status: 422, body: { success: false, error: 'Validation failed', code: 'validation_failed' } };
+      }
+      return { status: 201, body: { success: true, data: { expires_at: '2026-12-01T00:00:00.000Z' } } };
+    }
+    if (method === 'DELETE') return ok(undefined, 'Offer withdrawn');
+  }
   return null;
 }

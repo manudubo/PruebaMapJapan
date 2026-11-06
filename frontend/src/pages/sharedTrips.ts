@@ -7,13 +7,16 @@
  */
 
 import '@/i18n/areas/collab';
-import { t } from '@/i18n';
+import { formatDateTime, t } from '@/i18n';
 import {
-  answerInvitation, blockInviter, getInvitations, getInvitationSettings, getSharedTrips, leaveTrip, setBlockAllInvitations, unblockOwner,
-  type ApiInvitation, type ApiInvitationSettings, type ApiSharedTrip,
+  answerInvitation, answerTransfer, blockInviter, getIncomingTransfers, getInvitations, getInvitationSettings, getSharedTrips, leaveTrip,
+  setBlockAllInvitations, unblockOwner,
+  type ApiIncomingTransfer, type ApiInvitation, type ApiInvitationSettings, type ApiSharedTrip,
 } from '@/api/client';
 import { ROLE_HELP, ROLE_LABEL } from '@/modules/collaboration';
 import { announce } from '@/pages/trip-edit/ui/h';
+import { tripHref } from '@/modules/tripView';
+import { openTransferDialog } from '@/pages/transferDialog';
 import { renderTripCard } from '@/pages/tripCards';
 
 export interface SharedApi {
@@ -25,6 +28,8 @@ export interface SharedApi {
   setBlockAll: (blockAll: boolean) => Promise<ApiInvitationSettings>;
   blockInviter: (invitationId: number) => Promise<void>;
   unblockOwner: (blockId: number) => Promise<void>;
+  getTransfers: () => Promise<ApiIncomingTransfer[]>;
+  answerTransfer: (tripId: number, answer: 'accept' | 'decline') => Promise<void>;
 }
 
 // Wrapped so the client functions are looked up when called, not when this module loads.
@@ -37,6 +42,8 @@ export const realSharedApi: SharedApi = {
   setBlockAll: (blockAll) => setBlockAllInvitations(blockAll),
   blockInviter: (invitationId) => blockInviter(invitationId),
   unblockOwner: (blockId) => unblockOwner(blockId),
+  getTransfers: () => getIncomingTransfers(),
+  answerTransfer: (tripId, answer) => answerTransfer(tripId, answer),
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -117,6 +124,36 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
   return card;
 }
 
+/**
+ * Ownership offers waiting for the caller (COLLAB-02): who offered which trip, until when, with Review (opens the
+ * confirmation that says what changes) and Decline. Nothing is accepted without that dialog.
+ */
+export function renderTransfers(
+  host: HTMLElement,
+  offers: ApiIncomingTransfer[],
+  on: { review: (offer: ApiIncomingTransfer, opener: HTMLElement) => void; decline: (offer: ApiIncomingTransfer, row: HTMLElement) => void },
+): void {
+  host.replaceChildren();
+  for (const offer of offers) {
+    const row = el('li', 'invitation');
+    row.dataset['tripId'] = String(offer.trip_id);
+    const date = formatDateTime(new Date(offer.expires_at), { dateStyle: 'medium' });
+    const text = el('p', 'invitation-text', t('transfer.incoming', { from: offer.from_name, trip: offer.trip_name, date }));
+    const review = el('button', 'btn btn-primary btn-small', t('transfer.review'));
+    review.type = 'button';
+    review.setAttribute('aria-label', t('transfer.reviewFor', { trip: offer.trip_name }));
+    const decline = el('button', 'btn btn-secondary btn-small', t('transfer.decline'));
+    decline.type = 'button';
+    decline.setAttribute('aria-label', t('transfer.declineFor', { trip: offer.trip_name }));
+    review.addEventListener('click', () => on.review(offer, review));
+    decline.addEventListener('click', () => on.decline(offer, row));
+    const actions = el('div', 'invitation-actions');
+    actions.append(review, decline);
+    row.append(text, actions);
+    host.append(row);
+  }
+}
+
 /** What the settings area asks of its owner: the current switches and what to do when one changes. */
 export interface SettingsHandlers {
   onBlockAll: (value: boolean) => void;
@@ -186,14 +223,90 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
     section.hidden = true;
     return;
   }
-  // The switches are an extra: an older backend, or a failure here, never hides the invitations themselves.
+  // The switches and the ownership offers are extras: an older backend, or a failure here, never hides the invitations.
   try { settings = await api.getInvitationSettings(); } catch { settings = null; }
+  let offers: ApiIncomingTransfer[] = [];
+  try { offers = await api.getTransfers(); } catch { offers = []; }
+
+  // The ownership offers get their own list under the invitations, built here so the page markup does not change.
+  document.getElementById('transfers')?.remove();
+  const offersBox = el('div');
+  offersBox.id = 'transfers';
+  const offersHeading = el('h3', undefined, t('transfer.heading'));
+  const offersList = el('ul', 'invitation-list');
+  offersList.id = 'transfers-list';
+  offersBox.append(offersHeading, offersList);
+  invitationsBox.after(offersBox);
 
   const refreshVisibility = (): void => {
     invitationsBox.hidden = invitationsList.children.length === 0;
+    offersBox.hidden = offersList.children.length === 0;
     const none = grid.children.length === 0;
     const blocking = settings !== null && (settings.block_all || settings.owners.length > 0);
-    section.hidden = invitationsBox.hidden && none && !blocking;
+    section.hidden = invitationsBox.hidden && offersBox.hidden && none && !blocking;
+  };
+
+  /** The confirmation that says what changes, then the one request. The trip changes hands only if it succeeds. */
+  const reviewOffer = (offer: ApiIncomingTransfer, opener: HTMLElement): void => {
+    const from = offer.from_name;
+    openTransferDialog({
+      title: t('transfer.acceptTitle', { trip: offer.trip_name }),
+      lead: [t('transfer.acceptLead', { from })],
+      consequencesTitle: t('transfer.ifYouAccept'),
+      consequences: [
+        t('transfer.a.roles', { from }),
+        t('transfer.a.private', { from }),
+        t('transfer.a.links'),
+        t('transfer.a.invites'),
+        t('transfer.a.delete'),
+      ],
+      confirmLabel: t('transfer.acceptConfirm'),
+      busyLabel: t('transfer.acceptBusy'),
+      onConfirm: () => api.answerTransfer(offer.trip_id, 'accept'),
+      errorText: (err) => {
+        const status = (err as { status?: number } | null)?.status;
+        if (status === 410) return t('transfer.expired', { trip: offer.trip_name });
+        if (status === 404) return t('transfer.gone');
+        return t('transfer.acceptFailed');
+      },
+      onDone: () => {
+        // The trip is the person's own now: say so, point at it, and take it out of Shared with me.
+        offers = offers.filter((o) => o.trip_id !== offer.trip_id);
+        shared = shared.filter((s) => s.id !== String(offer.trip_id));
+        renderGrid();
+        const row = offersList.querySelector(`[data-trip-id="${offer.trip_id}"]`);
+        const done = el('li', 'invitation');
+        const link = el('a', 'btn btn-secondary btn-small', t('transfer.openTrip'));
+        link.href = tripHref({ tripId: String(offer.trip_id) });
+        link.setAttribute('aria-label', t('transfer.openTripFor', { trip: offer.trip_name }));
+        done.append(el('p', 'invitation-text', t('transfer.accepted', { trip: offer.trip_name })), link);
+        if (row) row.replaceWith(done); else offersList.append(done);
+        say(t('transfer.accepted', { trip: offer.trip_name }));
+        refreshVisibility();
+        link.focus();
+      },
+      opener,
+    });
+  };
+
+  const renderOffers = (): void => {
+    renderTransfers(offersList, offers, {
+      review: reviewOffer,
+      decline: (offer, row) => {
+        row.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        api.answerTransfer(offer.trip_id, 'decline')
+          .then(() => {
+            row.remove();
+            offers = offers.filter((o) => o.trip_id !== offer.trip_id);
+            say(t('transfer.declined', { trip: offer.trip_name }));
+            refreshVisibility();
+          })
+          .catch(() => {
+            row.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+            say(t('transfer.answerFailed'));
+          });
+      },
+    });
   };
 
   const renderGrid = (): void => {
@@ -287,6 +400,7 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
   };
 
   renderInvitationList();
+  renderOffers();
   renderSettings();
   renderGrid();
   refreshVisibility();

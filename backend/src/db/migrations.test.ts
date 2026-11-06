@@ -787,3 +787,52 @@ describe('0025 invitation blocks (COLLAB-02)', () => {
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
+
+describe('0026 trip transfers (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0025_invitation_blocks');
+    const a = await seedUser('a@example.com');
+    const b = await seedUser('b@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [a]);
+    await db.migrateToLatest();
+    return { a, b, trip: trip.id as number };
+  }
+
+  it('is additive: existing trips are untouched and no offer exists', async () => {
+    await setup();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Trip' }]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_transfers')).toEqual([{ n: 0 }]);
+  });
+
+  it('one offer per trip, never to yourself, and it goes with the trip or either account', async () => {
+    const { a, b, trip } = await setup();
+    await q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [trip, a, b]);
+    await expect(
+      q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [trip, a, b]),
+    ).rejects.toSatisfy((e) => pgErrorCode(e) === '23505');
+    await q(`DELETE FROM trip_transfers`);
+    await expect(
+      q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $2, now() + interval '1 day')`, [trip, a]),
+    ).rejects.toSatisfy((e) => pgErrorCode(e) === '23514');
+    await q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [trip, a, b]);
+    await q(`DELETE FROM users WHERE id = $1`, [b]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_transfers')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again and keeps an open offer', async () => {
+    const { a, b, trip } = await setup();
+    await q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [trip, a, b]);
+    const file = readFileSync(new URL('./migrations/0026_trip_transfers.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT count(*)::int AS n FROM trip_transfers')).toEqual([{ n: 1 }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0026_trip_transfers');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});

@@ -192,7 +192,7 @@ export function mountShareView(ctx: ViewCtx): MountedView {
     : [];
 
   const panel = ctx.access.can('manage_collaborators') && ctx.collaborators && !ctx.isNew
-    ? mountCollaboratorsPanel(ctx.collaborators, store.trip.id)
+    ? mountCollaboratorsPanel(ctx.collaborators, store.trip.id, () => store.trip.name)
     : null;
 
   const el = h('div', { class: 'te-view te-share' },

@@ -183,6 +183,13 @@
       "when": 1791651600000,
       "tag": "0025_invitation_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1791738000000,
+      "tag": "0026_trip_transfers",
+      "breakpoints": true
     }
   ]
 }

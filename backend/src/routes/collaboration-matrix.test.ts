@@ -163,6 +163,9 @@ const ROWS: Row[] = [
   { method: 'GET', template: '/api/trips/invitations/settings', needs: 'self', ok: 200 },
   { method: 'PUT', template: '/api/trips/invitations/settings', needs: 'self', ok: 200, body: () => ({ block_all: false }) },
   { method: 'DELETE', template: '/api/trips/invitations/blocks/:blockId', needs: 'self', ok: 200 },
+  { method: 'GET', template: '/api/trips/transfers', needs: 'self', ok: 200 },
+  { method: 'POST', template: '/api/trips/transfers/:tripId/accept', needs: 'self', ok: 200 },
+  { method: 'POST', template: '/api/trips/transfers/:tripId/decline', needs: 'self', ok: 200 },
   // Trip
   { method: 'GET', template: T, needs: 'read', ok: 200 },
   { method: 'PATCH', template: T, needs: 'edit_trip', label: 'name', ok: 200, body: () => ({ name: 'Renamed' }) },
@@ -214,6 +217,8 @@ const ROWS: Row[] = [
   { method: 'POST', template: `${T}/collaborators`, needs: 'manage_collaborators', ok: 202, body: () => ({ email: 'nobody@example.com', role: 'viewer' }) },
   { method: 'PATCH', template: `${T}/collaborators/:collaboratorId`, needs: 'manage_collaborators', ok: 200, body: () => ({ role: 'viewer' }) },
   { method: 'POST', template: `${T}/collaborators/:collaboratorId/resend`, needs: 'manage_collaborators', ok: 200 },
+  { method: 'POST', template: `${T}/transfer`, needs: 'manage_collaborators', ok: 201, body: (w) => ({ collaborator_id: w.viewerRowId }) },
+  { method: 'DELETE', template: `${T}/transfer`, needs: 'manage_collaborators', ok: 200 },
   { method: 'DELETE', template: `${T}/collaborators/:collaboratorId`, needs: 'manage_collaborators', ok: 200 },
   { method: 'DELETE', template: `${T}/membership`, needs: 'member', ok: 200 },
 ];

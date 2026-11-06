@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vites
 vi.mock('../middleware/auth', () => import('../test-utils/fake-auth'));
 
 import { closeDbPools } from '../db';
-import { call } from '../test-utils/app';
+import { call, snapshotDb } from '../test-utils/app';
 import { __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../middleware/rate-limit';
 import {
   closeTestPool,
@@ -610,5 +610,216 @@ describe('stop inviting me (COLLAB-02)', () => {
       expect((await invite(trip.id, `q${i}@example.com`)).status).toBe(202);
     }
     expect(await rows()).toHaveLength(10);
+  });
+});
+
+describe('ownership transfer (COLLAB-02)', () => {
+  async function world() {
+    const s = await setup();
+    const viewer = await user('viewer');
+    const pendingUser = await user('invitee');
+    const q = (sql: string, params: unknown[] = []) => testPool().query(sql, params);
+    const member = async (userId: number, role: string) =>
+      (await q(
+        `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by, accepted_at) VALUES ($1, $2, $3, 'accepted', $4, now()) RETURNING id`,
+        [s.trip.id, userId, role, s.owner.id],
+      )).rows[0].id as number;
+    const guestRow = await member(s.guest.id, 'editor');
+    const viewerRow = await member(viewer.id, 'viewer');
+    const pendingRow = (await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by, expires_at) VALUES ($1, $2, 'viewer', 'pending', $3, now() + interval '14 days') RETURNING id`,
+      [s.trip.id, pendingUser.id, s.owner.id],
+    )).rows[0].id as number;
+    // The owner-only data and the links that must change hands or die.
+    await q(`INSERT INTO trip_budgets (trip_id, base_currency) VALUES ($1, 'EUR')`, [s.trip.id]);
+    const dest2 = await insertDestination(s.trip.id);
+    await q(`INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, reference_code) VALUES ($1, $2, $3, 'train', 'PNR-SECRET')`, [s.trip.id, s.dest.id, dest2.id]);
+    return { ...s, viewer, guestRow, viewerRow, pendingRow, q };
+  }
+
+  const offer = (tripId: number, collaboratorId: number, sub = 'owner') =>
+    call('POST', `/api/trips/${tripId}/transfer`, { sub, body: { collaborator_id: collaboratorId } });
+  const offers = (sub: string) => call('GET', '/api/trips/transfers', { sub });
+  const accept = (tripId: number, sub = 'guest') => call('POST', `/api/trips/transfers/${tripId}/accept`, { sub });
+  const tripRow = async (id: number) => (await rows(`SELECT user_id, is_public, public_slug FROM trips WHERE id = ${id}`))[0];
+
+  it('the owner offers; only the recipient sees the offer, the owner sees it pending, nothing changes hands yet', async () => {
+    const w = await world();
+    const res = await offer(w.trip.id, w.guestRow);
+    expect(res.status).toBe(201);
+    expect(res.body['data']).toHaveProperty('expires_at');
+
+    const list = (await offers('guest')).body['data'] as { trip_id: number; trip_name: string; from_name: string }[];
+    expect(list).toMatchObject([{ trip_id: w.trip.id, from_name: 'owner' }]);
+    expect(JSON.stringify(list)).not.toMatch(/@example\.com|user_id/);
+    for (const sub of ['stranger', 'viewer', 'owner']) expect((await offers(sub)).body['data']).toEqual([]);
+
+    const owner = (await call('GET', `/api/trips/${w.trip.id}/collaborators`, { sub: 'owner' })).body['data'] as { transfer: Record<string, unknown> };
+    expect(owner.transfer).toMatchObject({ to_name: 'guest', collaborator_id: w.guestRow, expired: false });
+    const member = (await call('GET', `/api/trips/${w.trip.id}/collaborators`, { sub: 'guest' })).body['data'] as Record<string, unknown>;
+    expect(member).not.toHaveProperty('transfer');
+    expect(await tripRow(w.trip.id)).toMatchObject({ user_id: w.owner.id });
+  });
+
+  it('only an accepted, verified member of this trip can receive it: a pending invitee, another trip\'s row, an unknown id and an unverified member are the same 404', async () => {
+    const w = await world();
+    const other = await insertTrip(w.owner.id);
+    const otherRow = (await w.q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by, accepted_at) VALUES ($1, $2, 'viewer', 'accepted', $3, now()) RETURNING id`,
+      [other.id, w.viewer.id, w.owner.id],
+    )).rows[0].id as number;
+    const ghost = await user('ghost', false);
+    const ghostRow = (await w.q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by, accepted_at) VALUES ($1, $2, 'viewer', 'accepted', $3, now()) RETURNING id`,
+      [w.trip.id, ghost.id, w.owner.id],
+    )).rows[0].id as number;
+    for (const id of [w.pendingRow, otherRow, 999999, ghostRow]) {
+      const res = await offer(w.trip.id, id);
+      expect(res.status, String(id)).toBe(404);
+    }
+    expect(await rows('SELECT * FROM trip_transfers')).toHaveLength(0);
+  });
+
+  it('a body without a collaborator id is a 422; an editor, a stranger and a pending invitee cannot offer', async () => {
+    const w = await world();
+    expect((await call('POST', `/api/trips/${w.trip.id}/transfer`, { sub: 'owner', body: {} })).status).toBe(422);
+    expect((await offer(w.trip.id, w.viewerRow, 'guest')).status).toBe(403);
+    expect((await offer(w.trip.id, w.viewerRow, 'stranger')).status).toBe(404);
+    expect((await offer(w.trip.id, w.viewerRow, 'invitee')).status).toBe(404);
+    expect(await rows('SELECT * FROM trip_transfers')).toHaveLength(0);
+  });
+
+  it('a new offer replaces the old one (one per trip); the owner can withdraw it, and withdrawing twice is fine', async () => {
+    const w = await world();
+    await offer(w.trip.id, w.guestRow);
+    await offer(w.trip.id, w.viewerRow);
+    expect(await rows('SELECT to_user_id FROM trip_transfers')).toEqual([{ to_user_id: w.viewer.id }]);
+    expect((await offers('guest')).body['data']).toEqual([]);
+
+    expect((await call('DELETE', `/api/trips/${w.trip.id}/transfer`, { sub: 'owner' })).status).toBe(200);
+    expect((await call('DELETE', `/api/trips/${w.trip.id}/transfer`, { sub: 'owner' })).status).toBe(200);
+    expect(await rows('SELECT * FROM trip_transfers')).toHaveLength(0);
+    expect((await accept(w.trip.id, 'viewer')).status).toBe(404);
+    expect((await call('DELETE', `/api/trips/${w.trip.id}/transfer`, { sub: 'guest' })).status).toBe(403);
+  });
+
+  it('the recipient can decline; nobody else can answer for them', async () => {
+    const w = await world();
+    await offer(w.trip.id, w.guestRow);
+    for (const sub of ['stranger', 'owner', 'viewer']) {
+      expect((await call('POST', `/api/trips/transfers/${w.trip.id}/decline`, { sub })).status).toBe(404);
+      expect((await accept(w.trip.id, sub)).status).toBe(404);
+    }
+    expect(await rows('SELECT * FROM trip_transfers')).toHaveLength(1);
+    expect((await call('POST', `/api/trips/transfers/${w.trip.id}/decline`, { sub: 'guest' })).status).toBe(200);
+    expect(await rows('SELECT * FROM trip_transfers')).toHaveLength(0);
+    expect(await tripRow(w.trip.id)).toMatchObject({ user_id: w.owner.id });
+  });
+
+  it('accepting hands everything over in one step: owner, former owner as editor, budget and bookings, links, invitations', async () => {
+    const w = await world();
+    // Before: a public link, a calendar link, a budget and a booking reference the owner holds.
+    const shared = await call('PATCH', `/api/trips/${w.trip.id}`, { sub: 'owner', body: { is_public: true } });
+    const oldSlug = (shared.body['data'] as { public_slug: string }).public_slug;
+    await w.q(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [w.trip.id, 'F'.repeat(43)]);
+    expect((await call('GET', `/api/trips/${w.trip.id}/budget`, { sub: 'owner' })).status).toBe(200);
+    expect((await call('GET', `/api/trips/${w.trip.id}/budget`, { sub: 'guest' })).status).toBe(403);
+
+    await offer(w.trip.id, w.guestRow);
+    const res = await accept(w.trip.id);
+    expect(res.status).toBe(200);
+
+    // The trip is the recipient's.
+    const t = await tripRow(w.trip.id);
+    expect(t).toMatchObject({ user_id: w.guest.id, is_public: false });
+    expect(t.public_slug).not.toBe(oldSlug);
+    expect((await call('GET', `/api/public/trips/${oldSlug}`)).status).toBe(404);
+    expect(await rows('SELECT * FROM trip_calendar_feeds')).toHaveLength(0);
+    expect(await rows('SELECT * FROM trip_transfers')).toHaveLength(0);
+
+    // Roles: new owner owns, former owner is an editor, the others keep theirs.
+    const asNew = (await call('GET', `/api/trips/${w.trip.id}`, { sub: 'guest' })).body['data'] as Record<string, unknown>;
+    expect(asNew['role']).toBe('owner');
+    expect(JSON.stringify(asNew['transits'])).toContain('PNR-SECRET');
+    expect(typeof asNew['public_slug']).toBe('string');
+    const asOld = (await call('GET', `/api/trips/${w.trip.id}`, { sub: 'owner' })).body['data'] as Record<string, unknown>;
+    expect(asOld).toMatchObject({ role: 'editor', public_slug: null, permissions: ['read', 'edit_content'] });
+    expect(JSON.stringify(asOld)).not.toContain('PNR-SECRET');
+    expect((await call('GET', `/api/trips/${w.trip.id}`, { sub: 'viewer' })).body['data']).toMatchObject({ role: 'viewer' });
+
+    // Owner-only data followed the trip.
+    expect((await call('GET', `/api/trips/${w.trip.id}/budget`, { sub: 'guest' })).status).toBe(200);
+    expect((await call('GET', `/api/trips/${w.trip.id}/budget`, { sub: 'owner' })).status).toBe(403);
+    expect((await call('GET', `/api/trips/${w.trip.id}/collaborators`, { sub: 'owner' })).body['data']).toMatchObject({ role: 'editor' });
+
+    // Membership table: no row for the new owner, an accepted editor row for the former one, the pending invitation is gone,
+    // and every remaining member is now invited by the new owner (so deleting the former owner cannot remove them).
+    const members = await rows(`SELECT user_id, role, status, invited_by FROM trip_collaborators WHERE trip_id = ${w.trip.id} ORDER BY user_id`);
+    expect(members).toEqual([
+      { user_id: w.owner.id, role: 'editor', status: 'accepted', invited_by: w.guest.id },
+      { user_id: w.viewer.id, role: 'viewer', status: 'accepted', invited_by: w.guest.id },
+    ]);
+    expect((await call('GET', '/api/trips/invitations', { sub: 'invitee' })).body['data']).toEqual([]);
+
+    // The new owner manages people; the former owner no longer does, and cannot delete the trip.
+    expect((await invite(w.trip.id, 'stranger@example.com', 'viewer', 'guest')).status).toBe(202);
+    expect((await invite(w.trip.id, 'stranger@example.com', 'viewer', 'owner')).status).toBe(403);
+    expect((await call('DELETE', `/api/trips/${w.trip.id}`, { sub: 'owner' })).status).toBe(403);
+    expect((await accept(w.trip.id)).status).toBe(404);
+  });
+
+  it('refuses an offer that is no longer good and moves nothing: expired (410), owner changed, recipient left, recipient unverified', async () => {
+    const w = await world();
+    await offer(w.trip.id, w.guestRow);
+    await w.q(`UPDATE trip_transfers SET expires_at = now() - interval '1 minute'`);
+    const before = await snapshotDb();
+    const expired = await accept(w.trip.id);
+    expect(expired.status).toBe(410);
+    expect(expired.body).toMatchObject({ success: false, code: 'transfer_expired' });
+    expect((await offers('guest')).body['data']).toEqual([]);
+    expect(await snapshotDb()).toBe(before);
+    expect((await call('GET', `/api/trips/${w.trip.id}/collaborators`, { sub: 'owner' })).body['data']).toMatchObject({ transfer: { expired: true } });
+    // Making it again works.
+    await offer(w.trip.id, w.guestRow);
+    expect(await rows('SELECT * FROM trip_transfers WHERE expires_at > now()')).toHaveLength(1);
+
+    // The trip changed hands another way since the offer: the offer is dead.
+    await w.q(`UPDATE trips SET user_id = $1 WHERE id = $2`, [w.viewer.id, w.trip.id]);
+    const before2 = await snapshotDb();
+    expect((await accept(w.trip.id)).status).toBe(404);
+    expect(await snapshotDb()).toBe(before2);
+    await w.q(`UPDATE trips SET user_id = $1 WHERE id = $2`, [w.owner.id, w.trip.id]);
+
+    // The recipient left the trip after the offer.
+    await call('DELETE', `/api/trips/${w.trip.id}/membership`, { sub: 'guest' });
+    expect((await accept(w.trip.id)).status).toBe(404);
+    expect(await tripRow(w.trip.id)).toMatchObject({ user_id: w.owner.id });
+
+    // The recipient's address is no longer verified.
+    await w.q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by, accepted_at) VALUES ($1, $2, 'editor', 'accepted', $3, now())`,
+      [w.trip.id, w.guest.id, w.owner.id],
+    );
+    await w.q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day') ON CONFLICT (trip_id) DO UPDATE SET to_user_id = EXCLUDED.to_user_id, expires_at = EXCLUDED.expires_at`, [w.trip.id, w.owner.id, w.guest.id]);
+    await w.q(`UPDATE users SET email_verified_at = NULL WHERE id = $1`, [w.guest.id]);
+    expect((await accept(w.trip.id)).status).toBe(404);
+    expect(await tripRow(w.trip.id)).toMatchObject({ user_id: w.owner.id });
+  });
+
+  it('two accepts at once hand the trip over exactly once', async () => {
+    const w = await world();
+    await offer(w.trip.id, w.guestRow);
+    const results = await Promise.all([accept(w.trip.id), accept(w.trip.id)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 404]);
+    expect(await rows(`SELECT user_id FROM trip_collaborators WHERE trip_id = ${w.trip.id} AND user_id = ${w.owner.id}`)).toHaveLength(1);
+    expect(await tripRow(w.trip.id)).toMatchObject({ user_id: w.guest.id });
+  });
+
+  it('blocking everyone withdraws an open offer to you as well', async () => {
+    const w = await world();
+    await offer(w.trip.id, w.guestRow);
+    await setBlockAll('guest', true);
+    expect(await rows('SELECT * FROM trip_transfers')).toHaveLength(0);
+    expect((await call('GET', `/api/trips/${w.trip.id}`, { sub: 'guest' })).status).toBe(200); // still a member
   });
 });

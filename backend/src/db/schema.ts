@@ -182,6 +182,33 @@ export const invitationBlocks = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// trip_transfers (0026) — an open offer to hand a trip to one of its members
+// ---------------------------------------------------------------------------
+// At most one per trip (the trip id is the key). Valid only while `from_user_id` still owns the trip and the
+// recipient is still an accepted member; accepting moves trips.user_id in ONE statement (queries/transfers.ts).
+export const tripTransfers = pgTable(
+  'trip_transfers',
+  {
+    trip_id: integer('trip_id')
+      .primaryKey()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    from_user_id: integer('from_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    to_user_id: integer('to_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    distinctCheck: check('trip_transfers_distinct_check', sql`${table.from_user_id} <> ${table.to_user_id}`),
+    toIdx: index('trip_transfers_to_idx').on(table.to_user_id),
+    fromIdx: index('trip_transfers_from_idx').on(table.from_user_id),
+  }),
+);
+
+// ---------------------------------------------------------------------------
 // trip_calendar_feeds (0021) — the private calendar subscription link of a trip
 // ---------------------------------------------------------------------------
 // A row exists exactly while the owner has the feed ON; `token` is 256 random bits, never logged. Its own
