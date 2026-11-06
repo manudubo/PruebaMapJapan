@@ -55,6 +55,16 @@ const HOTELS = {
   ],
 };
 
+/** The same answers in Spanish, used when the prompt asks for it (the system prompt carries the voseo rule). */
+const QUESTIONS_ES = {
+  questions: [
+    { id: 'who', text: '¿Quiénes viajan?', type: 'single', options: ['Solo', 'En pareja', 'En familia', 'Con amigos'] },
+    { id: 'budget', text: '¿Qué presupuesto diario manejás?', type: 'single', options: ['Ajustado', 'Cómodo', 'Generoso'] },
+  ],
+};
+const ROUTE_ES = { ...ROUTE, name: 'Tokio y Kioto en ocho días', description: 'Luces de la ciudad, después templos y comida.' };
+const HOTELS_ES = { options: HOTELS.options.map((o) => ({ ...o, why: 'Habitaciones tranquilas cerca de la estación.' })) };
+
 function datesBetween(a: string, b: string): string[] {
   const out: string[] = [];
   for (let d = new Date(`${a}T00:00:00Z`); d <= new Date(`${b}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) out.push(d.toISOString().slice(0, 10));
@@ -95,7 +105,9 @@ export async function mockGemini(page: Page, opts: GeminiOptions = {}): Promise<
     calls.push({ task, user, system, keyHeader: req.headers()['x-goog-api-key'] ?? null, url: req.url() });
     await new Promise((r) => setTimeout(r, opts.delays?.[task] ?? (task === 'stop details' ? 900 : 250)));
     if (opts.fail?.includes(task)) return route.fulfill({ status: 500, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ error: { message: 'fake outage' } }) });
-    const answer = task === 'questions' ? QUESTIONS : task === 'route' || task === 'adjust the route' ? ROUTE : task === 'hotel suggestions' ? HOTELS : details(system, user);
+    const es = system.includes('Argentine voseo');
+    const answer =
+      task === 'questions' ? (es ? QUESTIONS_ES : QUESTIONS) : task === 'route' || task === 'adjust the route' ? (es ? ROUTE_ES : ROUTE) : task === 'hotel suggestions' ? (es ? HOTELS_ES : HOTELS) : details(system, user);
     return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse(answer) });
   });
   return { calls, of: (t) => calls.filter((c) => c.task === t) };
