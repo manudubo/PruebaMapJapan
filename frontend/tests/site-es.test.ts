@@ -97,7 +97,7 @@ describe('demo labels, map popups and search entries', () => {
 
   it('Spanish builds the date labels with Intl and translates the interface around the data', () => {
     setLocale('es');
-    expect(demoDayLabel('2026-02-22', day.label)).toBe('dom 22');
+    expect(demoDayLabel('2026-02-22', day.label)).toBe('Dom 22');
     expect(demoCityDates(ITINERARY['tokyo']!)).toBe('22 feb – 1 mar 2026');
     expect(demoCityDates(ITINERARY['nagoya']!)).toBe('2–3 mar 2026');
     const popup = createPopupContent(activity, day, 'https://maps.example/x', demoDayLabel('2026-02-22', day.label));
@@ -108,7 +108,7 @@ describe('demo labels, map popups and search entries', () => {
     expect(createHotelPopup({ name: 'Hotel X', coords: [35, 139] }, null)).toContain('Alojamiento');
     const entries = buildDemoEntries();
     expect(entries.find((e) => e.type === 'hotel')?.subtitle).toBe('Hotel en Tokyo');
-    expect(entries.find((e) => e.type === 'day')?.title).toBe('dom 22 - Tokyo');
+    expect(entries.find((e) => e.type === 'day')?.title).toBe('Dom 22 - Tokyo');
   });
 });
 
