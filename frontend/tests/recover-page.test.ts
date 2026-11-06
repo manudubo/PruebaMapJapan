@@ -27,6 +27,10 @@ describe('recover.html', () => {
     expect(html).toContain('id="recover-root"');
   });
 
+  it('starts the sign-in client itself (no navbar does it any more) so Sign in after recovery has a settled client', () => {
+    expect(read('src/pages/recover.ts')).toMatch(/initKeycloak\(\)/);
+  });
+
   it('is kept out of search indexes and referrers (the email may be in the query string)', () => {
     expect(html).toContain('<meta name="robots" content="noindex">');
     expect(html).toContain('<meta name="referrer" content="no-referrer">');
