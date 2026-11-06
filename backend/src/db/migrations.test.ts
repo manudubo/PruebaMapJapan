@@ -690,3 +690,55 @@ describe('0021 trip_calendar_feeds (EXPORT-02)', () => {
     expect(await q('SELECT token FROM trip_calendar_feeds')).toEqual([{ token: TOKEN_A }]);
   });
 });
+
+describe('0024 invitation expiry (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0023_pending_recovery');
+    const owner = await seedUser('owner@example.com');
+    const guest = await seedUser('guest@example.com');
+    const member = await seedUser('member@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status, created_at)
+       VALUES ($1, $2, 'viewer', $3, 'pending', now() - interval '20 days')`,
+      [trip.id, guest, owner],
+    );
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status, accepted_at)
+       VALUES ($1, $2, 'editor', $3, 'accepted', now())`,
+      [trip.id, member, owner],
+    );
+    await db.migrateToLatest();
+    return { owner, guest, member, trip: trip.id as number };
+  }
+
+  it('gives a pending row the default lifetime counted from its creation and leaves members without one', async () => {
+    await setup();
+    const rows = await q(
+      `SELECT status, expires_at IS NULL AS no_expiry, expires_at = created_at + interval '14 days' AS from_creation, expires_at < now() AS expired
+         FROM trip_collaborators ORDER BY id`,
+    );
+    expect(rows).toEqual([
+      { status: 'pending', no_expiry: false, from_creation: true, expired: true },
+      { status: 'accepted', no_expiry: true, from_creation: null, expired: null },
+    ]);
+  });
+
+  it('is idempotent: the file can run again and does not change an expiry that was already set or renewed', async () => {
+    await setup();
+    await q(`UPDATE trip_collaborators SET expires_at = now() + interval '3 days' WHERE status = 'pending'`);
+    const before = await q(`SELECT expires_at FROM trip_collaborators WHERE status = 'pending'`);
+    const file = readFileSync(new URL('./migrations/0024_invitation_expiry.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q(`SELECT expires_at FROM trip_collaborators WHERE status = 'pending'`)).toEqual(before);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0024_invitation_expiry');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});

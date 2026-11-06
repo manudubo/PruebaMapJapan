@@ -76,8 +76,8 @@ async function user(sub: string) {
 
 async function addCollaborator(tripId: number, userId: number, role: string, status: string, invitedBy: number) {
   const { rows } = await testPool().query(
-    `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by, accepted_at)
-     VALUES ($1, $2, $3, $4, $5, CASE WHEN $4 = 'accepted' THEN now() END) RETURNING id`,
+    `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by, accepted_at, expires_at)
+     VALUES ($1, $2, $3, $4, $5, CASE WHEN $4 = 'accepted' THEN now() END, CASE WHEN $4 = 'pending' THEN now() + interval '14 days' END) RETURNING id`,
     [tripId, userId, role, status, invitedBy],
   );
   return rows[0].id as number;
@@ -209,6 +209,7 @@ const ROWS: Row[] = [
   { method: 'GET', template: `${T}/collaborators`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/collaborators`, needs: 'manage_collaborators', ok: 202, body: () => ({ email: 'nobody@example.com', role: 'viewer' }) },
   { method: 'PATCH', template: `${T}/collaborators/:collaboratorId`, needs: 'manage_collaborators', ok: 200, body: () => ({ role: 'viewer' }) },
+  { method: 'POST', template: `${T}/collaborators/:collaboratorId/resend`, needs: 'manage_collaborators', ok: 200 },
   { method: 'DELETE', template: `${T}/collaborators/:collaboratorId`, needs: 'manage_collaborators', ok: 200 },
   { method: 'DELETE', template: `${T}/membership`, needs: 'member', ok: 200 },
 ];

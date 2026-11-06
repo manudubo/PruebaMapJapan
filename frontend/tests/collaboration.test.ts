@@ -89,6 +89,7 @@ describe('collaborators panel (owner)', () => {
       list: vi.fn(async () => ({ role: 'owner' as const, owner_name: 'Me', collaborators: list.map((c) => ({ ...c })) })),
       invite: vi.fn(async () => {}),
       setRole: vi.fn(async () => {}),
+      resend: vi.fn(async () => {}),
       remove: vi.fn(async () => {}),
       ...over,
     };
@@ -149,6 +150,57 @@ describe('collaborators panel (owner)', () => {
     expect(a.remove).toHaveBeenCalledWith('7', 1);
   });
 
+  it('shows an expired invitation as Expired in words with a Resend that names the person, and a live one with its date', async () => {
+    const a = api({
+      list: vi.fn(async () => ({
+        role: 'owner' as const,
+        owner_name: 'Me',
+        collaborators: [
+          { id: 2, name: 'Bo', email: 'bo@example.com', role: 'viewer' as const, status: 'pending' as const, expired: true, expires_at: '2026-01-01T00:00:00.000Z' },
+          { id: 3, name: 'Cy', email: 'cy@example.com', role: 'viewer' as const, status: 'pending' as const, expired: false, expires_at: '2099-01-01T00:00:00.000Z' },
+        ],
+      })),
+    });
+    document.body.append(mountCollaboratorsPanel(a, '7').el);
+    await flush();
+    const rows = [...document.querySelectorAll('.te-collab-row')];
+    expect(rows[0]!.querySelector('.te-collab-state')!.textContent).toBe('Expired: the invitation ran out');
+    expect(rows[0]!.querySelector('.te-collab-state')!.classList.contains('te-tag')).toBe(true);
+    const resend = rows[0]!.querySelector('button.btn-secondary') as HTMLButtonElement;
+    expect(resend.textContent).toBe('Resend');
+    expect(resend.getAttribute('aria-label')).toBe('Resend the invitation to Bo');
+    // A live pending invitation has no Resend and says until when it is valid.
+    expect([...rows[1]!.querySelectorAll('button')].some((b) => b.textContent === 'Resend')).toBe(false);
+    expect(rows[1]!.querySelector('.te-collab-state')!.textContent).toBe('Pending: has not accepted yet');
+    expect(rows[1]!.textContent).toMatch(/Valid until/);
+  });
+
+  it('Resend calls the server for that person, announces it and reloads; a failure is said in words and the button comes back', async () => {
+    const expired = { id: 2, name: 'Bo', email: 'bo@example.com', role: 'viewer' as const, status: 'pending' as const, expired: true };
+    const resend = vi.fn(async () => {});
+    const a = api({ list: vi.fn(async () => ({ role: 'owner' as const, owner_name: 'Me', collaborators: [{ ...expired }] })), resend });
+    document.body.append(mountCollaboratorsPanel(a, '7').el);
+    await flush();
+    (document.querySelector('.te-collab-row button.btn-secondary') as HTMLButtonElement).click();
+    await flush();
+    expect(resend).toHaveBeenCalledWith('7', 2);
+    expect(document.getElementById('collab-status')!.textContent).toBe('The invitation to Bo was sent again.');
+    expect(a.list).toHaveBeenCalledTimes(2);
+
+    const failing = api({
+      list: vi.fn(async () => ({ role: 'owner' as const, owner_name: 'Me', collaborators: [{ ...expired }] })),
+      resend: vi.fn(async () => { throw Object.assign(new Error('x'), { status: 409 }); }),
+    });
+    document.body.innerHTML = '';
+    document.body.append(mountCollaboratorsPanel(failing, '7').el);
+    await flush();
+    const btn = document.querySelector('.te-collab-row button.btn-secondary') as HTMLButtonElement;
+    btn.click();
+    await flush();
+    expect(btn.disabled).toBe(false);
+    expect(document.getElementById('collab-status')!.textContent).toMatch(/limit/);
+  });
+
   it('offers Try again when the list cannot load', async () => {
     const a = api({ list: vi.fn(async () => { throw new Error('x'); }) });
     document.body.append(mountCollaboratorsPanel(a, '7').el);
@@ -183,7 +235,7 @@ function editorCtx(trip: ApiTrip, collaborators?: CollaboratorsApi) {
 describe('editor views by role', () => {
   const collabApi: CollaboratorsApi = {
     list: vi.fn(async () => ({ role: 'owner' as const, owner_name: 'Me', collaborators: [] })),
-    invite: vi.fn(), setRole: vi.fn(), remove: vi.fn(),
+    invite: vi.fn(), setRole: vi.fn(), resend: vi.fn(), remove: vi.fn(),
   };
 
   it('the owner sees the visibility toggle, the collaborators panel and the danger zone', () => {
@@ -274,6 +326,20 @@ describe('dashboard: Shared with me', () => {
     await flush();
     expect((document.querySelector('.invitation .btn-primary') as HTMLButtonElement).disabled).toBe(false);
     expect(document.getElementById('shared-status')!.textContent).toMatch(/withdrawn/);
+  });
+
+  it('an invitation that expired while the page was open says so, leaves the list and does not offer a retry', async () => {
+    sharedDom();
+    const api = fakeApi({
+      getSharedTrips: vi.fn(async () => []),
+      answerInvitation: vi.fn(async () => { throw Object.assign(new Error('x'), { status: 410, code: 'invitation_expired' }); }),
+    });
+    await loadShared(api);
+    (document.querySelector('.invitation .btn-primary') as HTMLButtonElement).click();
+    await flush();
+    expect(document.querySelector('.invitation')).toBeNull();
+    expect(document.getElementById('shared-status')!.textContent).toBe('The invitation to “Japan” has expired. Ask the owner to send it again.');
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(true);
   });
 
   it('leaving asks to confirm first, then calls the server and removes the card', async () => {

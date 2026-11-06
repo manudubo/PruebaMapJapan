@@ -133,7 +133,7 @@ describe('invitations by e-mail (COLLAB-01)', () => {
       for (let i = 0; i < 8 && t * 8 + i < 20; i++) {
         const u = await user(`p${t}_${i}`);
         await testPool().query(
-          `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by) VALUES ($1, $2, 'viewer', $3)`,
+          `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, expires_at) VALUES ($1, $2, 'viewer', $3, now() + interval '14 days')`,
           [trip.id, u.id, owner.id],
         );
       }
@@ -334,5 +334,154 @@ describe('what each role sees (COLLAB-01)', () => {
     expect((await call('PATCH', `/api/trips/${trip.id}`, { sub: 'guest', body: { name: 'Mine now' } })).status).toBe(403);
     expect((await call('DELETE', `/api/trips/${trip.id}`, { sub: 'guest' })).status).toBe(403);
     expect(await rows('SELECT 1 FROM trips WHERE name = \'Mine now\'')).toHaveLength(0);
+  });
+});
+
+/** Make every pending invitation expired (the clock is the database's, so the test moves the row, not time). */
+const expireAll = () => testPool().query(`UPDATE trip_collaborators SET expires_at = now() - interval '1 hour' WHERE status = 'pending'`);
+
+describe('invitation expiry (COLLAB-02)', () => {
+  it('a new invitation expires in 14 days', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    const [r] = await rows(`SELECT extract(epoch FROM (expires_at - now())) / 86400 AS days FROM trip_collaborators`);
+    expect(Number(r.days)).toBeGreaterThan(13.99);
+    expect(Number(r.days)).toBeLessThanOrEqual(14);
+  });
+
+  it('an expired invitation is not shown to the invitee and cannot be accepted: 410 with a clear code, for the invitee only', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com', 'editor');
+    const id = await invitationIdOf('guest');
+    await expireAll();
+
+    expect((await call('GET', '/api/trips/invitations', { sub: 'guest' })).body['data']).toEqual([]);
+    const accepted = await call('POST', `/api/trips/invitations/${id}/accept`, { sub: 'guest' });
+    expect(accepted.status).toBe(410);
+    expect(accepted.body).toMatchObject({ success: false, code: 'invitation_expired' });
+    expect(await rows()).toMatchObject([{ status: 'pending' }]);
+    expect((await call('GET', `/api/trips/${trip.id}`, { sub: 'guest' })).status).toBe(404);
+
+    // Nobody else learns that the id exists or that it expired: same 404 as an id that does not exist.
+    const missing = await call('POST', '/api/trips/invitations/999999/accept', { sub: 'stranger' });
+    for (const sub of ['stranger', 'owner']) {
+      const res = await call('POST', `/api/trips/invitations/${id}/accept`, { sub });
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual(missing.body);
+    }
+  });
+
+  it('the owner sees it as expired, with its date, and a live one as not expired', async () => {
+    const { trip } = await setup();
+    await user('fresh');
+    await invite(trip.id, 'guest@example.com');
+    await expireAll();
+    await invite(trip.id, 'fresh@example.com'); // a different person, live
+    const list = (await call('GET', `/api/trips/${trip.id}/collaborators`, { sub: 'owner' })).body['data'] as {
+      collaborators: { name: string; status: string; expired: boolean; expires_at: string }[];
+    };
+    expect(list.collaborators.map((c) => [c.name, c.status, c.expired])).toEqual([['guest', 'pending', true], ['fresh', 'pending', false]]);
+    expect(typeof list.collaborators[0]!.expires_at).toBe('string');
+  });
+
+  it('a legacy pending row with no expiry fails closed: expired, not listed, not acceptable', async () => {
+    const { trip, owner, guest } = await setup();
+    await testPool().query(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by) VALUES ($1, $2, 'viewer', $3)`,
+      [trip.id, guest.id, owner.id],
+    );
+    expect((await call('GET', '/api/trips/invitations', { sub: 'guest' })).body['data']).toEqual([]);
+    const list = (await call('GET', `/api/trips/${trip.id}/collaborators`, { sub: 'owner' })).body['data'] as { collaborators: { expired: boolean }[] };
+    expect(list.collaborators[0]!.expired).toBe(true);
+  });
+
+  it('inviting the same address again renews an expired invitation with the same 202 and without changing the role', async () => {
+    const { trip } = await setup();
+    const first = await invite(trip.id, 'guest@example.com', 'viewer');
+    await expireAll();
+    const again = await invite(trip.id, 'guest@example.com', 'editor');
+    expect(again.status).toBe(202);
+    expect(again.body).toEqual(first.body);
+    expect(await rows()).toMatchObject([{ role: 'viewer', status: 'pending' }]);
+    const inv = (await call('GET', '/api/trips/invitations', { sub: 'guest' })).body['data'] as { expires_at: string }[];
+    expect(inv).toHaveLength(1);
+    expect((await call('POST', `/api/trips/invitations/${await invitationIdOf('guest')}/accept`, { sub: 'guest' })).status).toBe(200);
+  });
+
+  it('inviting again while the invitation is still live changes nothing, including its expiry', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    const before = await rows();
+    await invite(trip.id, 'guest@example.com');
+    expect(await rows()).toEqual(before);
+  });
+
+  it('Resend gives an expired invitation a new expiry; the invitee can then accept', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com', 'editor');
+    const [row] = await rows();
+    await expireAll();
+    const res = await call('POST', `/api/trips/${trip.id}/collaborators/${row.id}/resend`, { sub: 'owner' });
+    expect(res.status).toBe(200);
+    expect(res.body['data']).toHaveProperty('expires_at');
+    expect(await rows()).toMatchObject([{ role: 'editor', status: 'pending' }]);
+    expect((await call('POST', `/api/trips/invitations/${row.id}/accept`, { sub: 'guest' })).status).toBe(200);
+    const [accepted] = await rows();
+    expect(accepted.expires_at).toBeNull();
+  });
+
+  it('Resend only reaches pending rows of this trip', async () => {
+    const { trip, owner } = await setup();
+    const other = await insertTrip(owner.id);
+    await invite(trip.id, 'guest@example.com');
+    const [row] = await rows();
+    expect((await call('POST', `/api/trips/${other.id}/collaborators/${row.id}/resend`, { sub: 'owner' })).status).toBe(404);
+    expect((await call('POST', `/api/trips/${trip.id}/collaborators/999999/resend`, { sub: 'owner' })).status).toBe(404);
+    await call('POST', `/api/trips/invitations/${row.id}/accept`, { sub: 'guest' });
+    expect((await call('POST', `/api/trips/${trip.id}/collaborators/${row.id}/resend`, { sub: 'owner' })).status).toBe(404);
+    expect((await rows())[0].expires_at).toBeNull();
+  });
+
+  it('Resend counts as an invitation attempt for the rate limit', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    const [row] = await rows();
+    __resetRateLimitsForTests();
+    __setRateLimitingEnabledForTests(true);
+    const statuses: number[] = [];
+    for (let i = 0; i < 32; i++) statuses.push((await call('POST', `/api/trips/${trip.id}/collaborators/${row.id}/resend`, { sub: 'owner' })).status);
+    expect(statuses.slice(0, 30).every((s) => s === 200)).toBe(true);
+    expect(statuses[30]).toBe(429);
+  });
+
+  it('expired invitations do not count toward the 20 pending of the owner, but stay on the trip until removed (10 per trip)', async () => {
+    const { owner } = await setup();
+    for (let t = 0; t < 3; t++) {
+      const trip = await insertTrip(owner.id);
+      for (let i = 0; i < 8 && t * 8 + i < 20; i++) {
+        const u = await user(`e${t}_${i}`);
+        await testPool().query(
+          `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, expires_at) VALUES ($1, $2, 'viewer', $3, now() - interval '1 day')`,
+          [trip.id, u.id, owner.id],
+        );
+      }
+    }
+    const fresh = await insertTrip(owner.id);
+    expect((await invite(fresh.id, 'guest@example.com')).status).toBe(202);
+
+    // 10 expired rows on one trip still fill it (the owner removes or resends them).
+    const full = await insertTrip(owner.id);
+    for (let i = 0; i < 10; i++) {
+      const u = await user(`f${i}`);
+      await testPool().query(
+        `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, expires_at) VALUES ($1, $2, 'viewer', $3, now() - interval '1 day')`,
+        [full.id, u.id, owner.id],
+      );
+    }
+    const res = await invite(full.id, 'stranger@example.com');
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ limit: 'trip_members' });
+    const [one] = await rows(`SELECT id FROM trip_collaborators WHERE trip_id = ${full.id} LIMIT 1`);
+    expect((await call('POST', `/api/trips/${full.id}/collaborators/${one.id}/resend`, { sub: 'owner' })).status).toBe(200);
   });
 });

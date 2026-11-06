@@ -40,6 +40,7 @@ export const es: CatalogOf<typeof en> = {
   'sharedWithMe.leaveFailed': 'No se pudo dejar “{trip}”. Probá de nuevo.',
   'sharedWithMe.joined': 'Te sumaste a “{trip}” como {role}.',
   'sharedWithMe.declined': 'Invitación a “{trip}” rechazada.',
+  'sharedWithMe.expired': 'La invitación a “{trip}” venció. Pedile a quien es dueño del viaje que te la envíe de nuevo.',
   'sharedWithMe.answerFailed': 'No se pudo responder la invitación. Puede que se haya retirado. Recargá para ver la lista actual.',
   'create.aiText': '¿Querés un primer borrador? Describí el viaje y dejá que tu propia clave de proveedor de IA lo redacte. Lo revisás vos antes de guardar nada.',
   'create.aiButton': 'Planear con IA',

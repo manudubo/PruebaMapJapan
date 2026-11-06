@@ -154,7 +154,14 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
         }
         refreshVisibility();
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        // 410: the invitation ran out. Nothing more can be done with it here, so it leaves the list.
+        if ((err as { status?: number } | null)?.status === 410) {
+          row.remove();
+          say(t('sharedWithMe.expired', { trip: inv.trip_name }));
+          refreshVisibility();
+          return;
+        }
         row.querySelectorAll('button').forEach((b) => { b.disabled = false; });
         say(t('sharedWithMe.answerFailed'));
       });

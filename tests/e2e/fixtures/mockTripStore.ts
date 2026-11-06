@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test';
 import { mockUserApiResponse } from './mockTrip';
 import { apiContract, apiError, validationFailure } from './contracts';
+import { collabRoute } from './collabRoutes';
 import { rejectUnmodelled } from './unmodelled';
 import type { Violation } from './unmodelled';
 import { answerCityFeed, cityFeedMock, type CityFeedMock } from './mockCityFeed';
@@ -203,6 +204,10 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     const parts = path.split('/').filter(Boolean); // trips, id, destinations, id, days, id, activities, id
 
     if (parts[0] !== 'trips') return unmodelled('no such route in the fake');
+
+    // Collaboration writes (invite, role, remove, resend, leave, answer an invitation): fixtures/collabRoutes.ts.
+    const collab = collabRoute(method, path, body);
+    if (collab) return route.fulfill(json(collab.status, collab.body));
 
     // The dashboard's lazily imported "Shared with me" section: nothing is shared with the caller and nothing is pending.
     if (parts.length === 2 && (parts[1] === 'shared' || parts[1] === 'invitations')) {

@@ -551,6 +551,8 @@ export interface ApiInvitation {
   /** Display name of the person who owns the trip and invited you. */
   invited_by_name: string;
   created_at: string;
+  /** Until when you can answer it (COLLAB-02); older backends omit it. */
+  expires_at?: string | null;
 }
 
 /** The owner's view of one collaborator (e-mail included) or, for a member, name and role only. */
@@ -560,6 +562,9 @@ export interface ApiCollaborator {
   email?: string;
   role: CollaboratorRole;
   status?: 'pending' | 'accepted';
+  /** A pending invitation whose time ran out (COLLAB-02): shown as Expired, with Resend. */
+  expired?: boolean;
+  expires_at?: string | null;
 }
 
 export interface ApiCollaboratorList {
@@ -592,6 +597,11 @@ export async function inviteCollaborator(tripId: string, email: string, role: Co
 
 export async function updateCollaboratorRole(tripId: string, collaboratorId: number, role: CollaboratorRole): Promise<void> {
   await request<unknown>(`/trips/${tripId}/collaborators/${collaboratorId}`, { method: 'PATCH', body: { role }, auth: true });
+}
+
+/** Give a pending (usually expired) invitation a new expiry; role and person are unchanged. */
+export async function resendInvitation(tripId: string, collaboratorId: number): Promise<void> {
+  await request<unknown>(`/trips/${tripId}/collaborators/${collaboratorId}/resend`, { method: 'POST', auth: true });
 }
 
 export async function removeCollaborator(tripId: string, collaboratorId: number): Promise<void> {

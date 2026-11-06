@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mockTrip, mockUserApiResponse, toTripListItem } from './mockTrip';
 import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
+import { collabRoute } from './collabRoutes';
 import { apiContract, apiError, validationFailure } from './contracts';
 import { rejectUnmodelled, withViolations } from './unmodelled';
 import type { Violation, WithViolations } from './unmodelled';
@@ -241,6 +242,9 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET and POST are modelled on /trips');
       return route.fulfill(json(S['list']!, { success: true, data: trips.map(toTripListItem) }));
     }
+    // Collaboration writes (invite, role, remove, resend, leave, answer an invitation): fixtures/collabRoutes.ts.
+    const collab = collabRoute(request.method(), path, payload);
+    if (collab) return route.fulfill(json(collab.status, collab.body));
     // The dashboard's lazily imported "Shared with me" section (collaboration, backend/src/routes/collaboration.ts).
     if (path === '/trips/shared' || path === '/trips/invitations') {
       if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on this route');

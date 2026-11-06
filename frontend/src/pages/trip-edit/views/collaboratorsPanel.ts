@@ -9,6 +9,7 @@
 import { t as tr } from '@/i18n';
 import type { ApiCollaborator } from '@/api/client';
 import { ROLE_HELP, ROLE_LABEL, type CollaboratorRole } from '@/modules/collaboration';
+import { formatDateTime } from '@/i18n';
 import { announce, h } from '../ui/h';
 import type { CollaboratorsApi } from './types';
 
@@ -89,14 +90,34 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
     });
 
     const pending = c.status === 'pending';
-    const state = h('span', { class: 'te-collab-state', text: pending ? tr('editor.collab.pending') : tr('editor.collab.member') });
+    const expired = pending && c.expired === true;
+    const stateText = expired ? tr('editor.collab.expired') : pending ? tr('editor.collab.pending') : tr('editor.collab.member');
+    const state = h('span', { class: 'te-collab-state', text: stateText });
     if (pending) state.classList.add('te-tag', 'te-tag--warn'); // a tag, and the word says it too
+    const expiry = pending && !expired && c.expires_at
+      ? h('span', { class: 'te-collab-email', text: tr('editor.collab.expiresOn', { date: formatDateTime(new Date(c.expires_at), { dateStyle: 'medium' }) }) })
+      : null;
+
+    // An expired invitation can be sent again (same role, same person). It is offered for any pending row only
+    // when the time ran out: a live one needs nothing.
+    const resend = expired
+      ? h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: tr('editor.collab.resend'), attrs: { 'aria-label': tr('editor.collab.resendFor', { who }) } })
+      : null;
+    resend?.addEventListener('click', () => {
+      if (c.id === undefined) return;
+      resend.disabled = true;
+      api.resend(tripId, c.id)
+        .then(() => { say(tr('editor.collab.resent', { who })); void load(); })
+        .catch((err: unknown) => { resend.disabled = false; say(inviteErrorText(statusOf(err))); });
+    });
     return h('li', { class: 'te-collab-row' },
       h('div', { class: 'te-collab-who' },
         h('strong', { text: c.name }),
         c.email ? h('span', { class: 'te-collab-email', text: c.email }) : null,
-        state),
+        state,
+        expiry),
       roleSelect,
+      resend,
       remove);
   }
 

@@ -17,6 +17,8 @@ import {
   listMyInvitations,
   acceptInvitation,
   declineInvitation,
+  isOwnInvitationExpired,
+  resendInvitation,
   createTrip,
   updateTrip,
   revokeTripShare,
@@ -85,6 +87,7 @@ const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 // Trip creation is the only unbounded-growth write a new account can spam.
 tripsRoute.on('POST', '/', rateLimit(POLICIES.tripCreatePerIp));
 tripsRoute.on('POST', '/:tripId/collaborators', rateLimit(POLICIES.collabInvitePerIp));
+tripsRoute.on('POST', '/:tripId/collaborators/:collaboratorId/resend', rateLimit(POLICIES.collabInvitePerIp));
 tripsRoute.on('POST', '/import', rateLimit(POLICIES.tripImportPerIp));
 tripsRoute.use('*', authMiddleware, dbMiddleware, ensureUserProvisioned, requireVerifiedEmail);
 
@@ -206,7 +209,7 @@ tripsRoute.get('/invitations', async (c) => {
  * POST /api/trips/invitations/:invitationId/accept   |   .../decline
  * The invited user answers an invitation. Accepting is an authenticated action by the invited account
  * (never a token in a link), so a forwarded e-mail grants nothing. Not theirs, already answered or
- * withdrawn all answer the same 404.
+ * withdrawn all answer the same 404; the caller's own EXPIRED invitation answers 410 `invitation_expired`.
  */
 tripsRoute.post('/invitations/:invitationId/accept', async (c) => {
   const invitationId = parseId(c.req.param('invitationId'));
@@ -216,6 +219,14 @@ tripsRoute.post('/invitations/:invitationId/accept', async (c) => {
   }
   const accepted = await acceptInvitation(c.get('db'), invitationId, c.get('dbUserId'));
   if (!accepted) {
+    // The caller's OWN invitation whose time ran out is told apart from "not found" (410): they already know
+    // it exists, and it tells them to ask for it again. Anyone else's id, or none, stays a plain 404.
+    if (await isOwnInvitationExpired(c.get('db'), invitationId, c.get('dbUserId'))) {
+      return c.json(
+        { success: false, error: 'This invitation has expired. Ask the owner to send it again.', code: 'invitation_expired' },
+        410,
+      );
+    }
     const response: ApiResponse<never> = { success: false, error: 'Invitation not found' };
     return c.json(response, 404);
   }
@@ -1167,6 +1178,39 @@ tripsRoute.patch(
     return c.json(response);
   },
 );
+
+/**
+ * POST /api/trips/:tripId/collaborators/:collaboratorId/resend
+ * Owner only: give a pending invitation (usually an expired one) a new expiry. Role and person are unchanged.
+ * Counts as an invitation attempt (rate limit) and, for a row that was expired, against the owner's live pending
+ * quota (409 `collaborator_limit`). Only pending rows of this trip: anything else is the same 404.
+ */
+tripsRoute.post('/:tripId/collaborators/:collaboratorId/resend', rateLimit(POLICIES.collabInvitePerUser), async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  const collaboratorId = parseId(c.req.param('collaboratorId'));
+  if (isNaN(tripId) || isNaN(collaboratorId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+
+  const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
+  if ('error' in access) return denied(c, access, 'Trip not found');
+
+  const limit = await invitationLimitReached(db, tripId, userId, { renewing: true });
+  if (limit) {
+    return c.json({ success: false, error: 'Invitation limit reached', code: 'collaborator_limit', limit }, 409);
+  }
+
+  const renewed = await resendInvitation(db, tripId, collaboratorId);
+  if (!renewed) {
+    const response: ApiResponse<never> = { success: false, error: 'Collaborator not found' };
+    return c.json(response, 404);
+  }
+  const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: renewed.expires_at } };
+  return c.json(response);
+});
 
 /**
  * DELETE /api/trips/:tripId/collaborators/:collaboratorId

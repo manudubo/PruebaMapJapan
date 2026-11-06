@@ -43,6 +43,7 @@ export const en = {
   'sharedWithMe.leaveFailed': 'Could not leave “{trip}”. Try again.',
   'sharedWithMe.joined': 'You joined “{trip}” as {role}.',
   'sharedWithMe.declined': 'Invitation to “{trip}” declined.',
+  'sharedWithMe.expired': 'The invitation to “{trip}” has expired. Ask the owner to send it again.',
   'sharedWithMe.answerFailed': 'Could not answer the invitation. It may have been withdrawn. Reload to see the current list.',
   'create.aiText': 'Want a first draft? Describe the trip and let your own AI provider key draft it. You review it before anything is saved.',
   'create.aiButton': 'Plan with AI',

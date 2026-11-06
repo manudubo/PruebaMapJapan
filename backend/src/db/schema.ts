@@ -138,6 +138,8 @@ export const tripCollaborators = pgTable(
     status: text('status').$type<'pending' | 'accepted'>().notNull().default('pending'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     accepted_at: timestamp('accepted_at', { withTimezone: true }),
+    // 0024: a pending invitation is live until this instant (NULL on an accepted row). Read lazily in SQL.
+    expires_at: timestamp('expires_at', { withTimezone: true }),
   },
   (table) => ({
     roleCheck: check('trip_collaborators_role_check', sql`${table.role} IN ('viewer', 'editor')`),
