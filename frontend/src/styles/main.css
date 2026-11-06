@@ -1787,21 +1787,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
     font-size: 12px;
   }
 
-  .legend-item {
-    flex-wrap: wrap;
-  }
-
-  .legend-actions {
-    width: 100%;
-    margin-top: 10px;
-    margin-left: 40px;
-  }
-
-  .legend-action-btn {
-    flex: 1;
-    width: auto;
-  }
-
   .popup-links {
     flex-direction: column;
   }
@@ -1863,11 +1848,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
     width: 40px;
     height: 40px;
     font-size: 14px;
-  }
-
-  .legend-actions {
-    margin-left: 0;
-    justify-content: flex-start;
   }
 }
 

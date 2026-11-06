@@ -1011,13 +1011,6 @@
 .transit-icon { flex: none; }
 .transit-places, .transit-notes, .transit-ref { font-size: 13px; color: var(--jp-text-secondary); }
 
-/* Activity rows: the Maps and Directions icons stay on the row, right of the name (main.css wraps them below on phones) */
-.trip-view .legend-item { flex-wrap: nowrap; }
-.trip-view .legend-content { flex: 1 1 auto; min-width: 0; }
-.trip-view .legend-content small { color: var(--jp-text-secondary); overflow-wrap: anywhere; }
-.trip-view .legend-actions { width: auto; margin: 0 0 0 auto; }
-.trip-view .legend-action-btn { flex: none; width: 36px; }
-
 /* Widgets: the card carries the only border; the eyebrow is sentence case at a readable size */
 .trip-weather.widgets-section,
 .trip-feed.widgets-section { margin-top: 16px; border-top: 0; background: transparent; }
