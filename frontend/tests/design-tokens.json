@@ -25,7 +25,7 @@
     "transitionAll": 0
   },
   "trip-view.css": {
-    "fontSizes": 4,
+    "fontSizes": 3,
     "zIndexes": 1,
     "transitionAll": 0
   }
