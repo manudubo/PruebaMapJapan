@@ -1,4 +1,9 @@
 {
+  "account.css": {
+    "fontSizes": 7,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "ai-planner.css": {
     "fontSizes": 2,
     "zIndexes": 2,
@@ -15,7 +20,7 @@
     "transitionAll": 0
   },
   "main.css": {
-    "fontSizes": 12,
+    "fontSizes": 11,
     "zIndexes": 1,
     "transitionAll": 0
   },

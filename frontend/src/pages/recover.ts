@@ -1,6 +1,7 @@
 import '@/modules/formNormalizationInit';
 import { initI18n } from '@/i18n';
 import '@/styles/main.css';
+import '@/styles/account.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
 
