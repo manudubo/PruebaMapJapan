@@ -9,6 +9,7 @@ export const es: CatalogOf<typeof en> = {
   'common.cancel': 'Cancelar',
   'common.back': 'Volver',
   'common.tryAgain': 'Reintentar',
+  'common.optional': 'Opcional',
   'common.notifications': 'Notificaciones',
   'common.dismiss': 'Cerrar',
   'common.unexpectedError': 'Ocurrió un error inesperado',

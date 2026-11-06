@@ -162,6 +162,7 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
   const mapsUrl = resolveActivityMapsUrl(activity, city);
   const item = document.createElement('li');
   item.className = 'legend-item' + (isOptional ? ' is-optional' : '');
+  if (isOptional) item.dataset['optionalLabel'] = t('common.optional');
   // Lets a search deep link find the row to highlight (see selectDayAndFocusActivity in map.ts).
   item.dataset['activityIndex'] = String(idx);
   if (activity.id) item.dataset['activityId'] = activity.id;

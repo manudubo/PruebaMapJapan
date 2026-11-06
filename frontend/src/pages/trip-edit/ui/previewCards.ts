@@ -96,6 +96,8 @@ function legendItem(): HTMLElement {
 
 function updateLegendItem(el: HTMLElement, item: PreviewItem, color: string, onFocus: (key: string) => void): void {
   el.classList.toggle('is-optional', item.optional);
+  if (item.optional) el.dataset['optionalLabel'] = tr('common.optional');
+  else delete el.dataset['optionalLabel'];
   const marker = el.querySelector<HTMLElement>('.legend-marker')!;
   marker.textContent = item.label;
   marker.style.setProperty('background', item.optional ? '#af52de' : color);

@@ -6,6 +6,7 @@
  * (role, "Pending"), never colour alone. The section stays hidden when there is nothing to show.
  */
 
+import { t } from '@/i18n';
 import { answerInvitation, getInvitations, getSharedTrips, leaveTrip, type ApiInvitation, type ApiSharedTrip } from '@/api/client';
 import { ROLE_HELP, ROLE_LABEL } from '@/modules/collaboration';
 import { announce } from '@/pages/trip-edit/ui/h';
@@ -35,7 +36,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 
 /** "Maria invited you to Japan 2026 as Editor". */
 export function invitationSentence(inv: ApiInvitation): string {
-  return `${inv.invited_by_name} invited you to “${inv.trip_name}” as ${ROLE_LABEL[inv.role]}.`;
+  return t('sharedWithMe.invited', { inviter: inv.invited_by_name, trip: inv.trip_name, role: ROLE_LABEL[inv.role] });
 }
 
 export function renderInvitations(
@@ -48,13 +49,13 @@ export function renderInvitations(
     const row = el('li', 'invitation');
     row.dataset['invitationId'] = String(inv.id);
     const text = el('p', 'invitation-text', invitationSentence(inv));
-    const help = el('p', 'invitation-help form-hint', `${ROLE_LABEL[inv.role]}: ${ROLE_HELP[inv.role]} Anything you can see, you can copy.`);
-    const accept = el('button', 'btn btn-primary btn-small', 'Accept');
+    const help = el('p', 'invitation-help form-hint', t('sharedWithMe.inviteHelp', { role: ROLE_LABEL[inv.role], help: ROLE_HELP[inv.role] }));
+    const accept = el('button', 'btn btn-primary btn-small', t('sharedWithMe.accept'));
     accept.type = 'button';
-    accept.setAttribute('aria-label', `Accept the invitation to ${inv.trip_name}`);
-    const decline = el('button', 'btn btn-secondary btn-small', 'Decline');
+    accept.setAttribute('aria-label', t('sharedWithMe.acceptFor', { trip: inv.trip_name }));
+    const decline = el('button', 'btn btn-secondary btn-small', t('sharedWithMe.decline'));
     decline.type = 'button';
-    decline.setAttribute('aria-label', `Decline the invitation to ${inv.trip_name}`);
+    decline.setAttribute('aria-label', t('sharedWithMe.declineFor', { trip: inv.trip_name }));
     accept.addEventListener('click', () => onAnswer(inv, 'accept', row));
     decline.addEventListener('click', () => onAnswer(inv, 'decline', row));
     const actions = el('div', 'invitation-actions');
@@ -69,22 +70,22 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
   const card = renderTripCard(trip);
   const body = card.querySelector('.trip-card-body') ?? card;
 
-  const who = el('p', 'trip-card-shared', `Shared by ${trip.owner_name}. Your role: ${ROLE_LABEL[trip.role]}.`);
+  const who = el('p', 'trip-card-shared', t('sharedWithMe.sharedBy', { owner: trip.owner_name, role: ROLE_LABEL[trip.role] }));
   body.prepend(who);
 
-  const leave = el('button', 'btn btn-secondary btn-small trip-card-leave', 'Leave trip');
+  const leave = el('button', 'btn btn-secondary btn-small trip-card-leave', t('sharedWithMe.leave'));
   leave.type = 'button';
-  leave.setAttribute('aria-label', `Leave ${trip.name}`);
+  leave.setAttribute('aria-label', t('sharedWithMe.leaveFor', { trip: trip.name }));
   let confirming = false;
   leave.addEventListener('click', () => {
     if (!confirming) {
       confirming = true;
-      leave.textContent = 'Confirm: leave this trip';
-      const cancel = el('button', 'btn btn-secondary btn-small', 'Cancel');
+      leave.textContent = t('sharedWithMe.leaveConfirm');
+      const cancel = el('button', 'btn btn-secondary btn-small', t('common.cancel'));
       cancel.type = 'button';
       cancel.addEventListener('click', () => {
         confirming = false;
-        leave.textContent = 'Leave trip';
+        leave.textContent = t('sharedWithMe.leave');
         cancel.remove();
         leave.focus();
       });
@@ -127,16 +128,16 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
   };
 
   const renderGrid = (): void => {
-    grid.replaceChildren(...shared.map((t) => renderSharedTripCard(t, (trip, card) => {
+    grid.replaceChildren(...shared.map((s) => renderSharedTripCard(s, (trip, card) => {
       api.leaveTrip(trip.id)
         .then(() => {
           shared = shared.filter((s) => s.id !== trip.id);
           card.remove();
-          say(`You left “${trip.name}”.`);
+          say(t('sharedWithMe.left', { trip: trip.name }));
           refreshVisibility();
           document.getElementById('shared-heading')?.focus();
         })
-        .catch(() => say(`Could not leave “${trip.name}”. Try again.`));
+        .catch(() => say(t('sharedWithMe.leaveFailed', { trip: trip.name })));
     })));
   };
 
@@ -146,16 +147,16 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
       .then(async () => {
         row.remove();
         if (answer === 'accept') {
-          say(`You joined “${inv.trip_name}” as ${ROLE_LABEL[inv.role]}.`);
+          say(t('sharedWithMe.joined', { trip: inv.trip_name, role: ROLE_LABEL[inv.role] }));
           try { shared = await api.getSharedTrips(); renderGrid(); } catch { /* the list refreshes on the next visit */ }
         } else {
-          say(`Invitation to “${inv.trip_name}” declined.`);
+          say(t('sharedWithMe.declined', { trip: inv.trip_name }));
         }
         refreshVisibility();
       })
       .catch(() => {
         row.querySelectorAll('button').forEach((b) => { b.disabled = false; });
-        say('Could not answer the invitation. It may have been withdrawn. Reload to see the current list.');
+        say(t('sharedWithMe.answerFailed'));
       });
   });
   renderGrid();
