@@ -81,7 +81,7 @@ export function showEmailVerification(options: VerifyEmailOptions): Promise<void
 
   // --- build ------------------------------------------------------------------
   const section = document.createElement('section');
-  section.className = 'page-card auth-unavailable verify-email';
+  section.className = 'page-card auth-card auth-unavailable verify-email';
   section.id = VERIFY_SECTION_ID;
   section.lang = locale;
   section.setAttribute('aria-labelledby', `${VERIFY_SECTION_ID}-title`);

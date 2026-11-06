@@ -48,67 +48,63 @@
 /* ============================================
    Account recovery (recover.html, src/pages/recoverView.ts)
    ============================================ */
-.recover-card {
-  max-width: 520px;
-  margin: 24px auto 0;
-  padding: 32px;
-}
-
-@media (max-width: 600px) {
-  .recover-card {
-    padding: 24px 20px;
-  }
-}
-
-.recover-card .code-input {
-  margin-inline: 0;
-}
-
-.recover-card .code-input-row {
-  justify-content: flex-start;
-}
-
-.recover-card .code-input-legend {
-  margin-inline: 0;
-}
-
-.recover-card h1 {
-  margin: 0 0 12px;
-  font-size: clamp(20px, 4vw, 26px);
-  font-weight: 700;
-  color: var(--jp-text);
-}
-
-.recover-card h1:focus {
-  outline: none;
-}
-
 .recover-intro {
-  margin: 0 0 20px;
+  margin: 0 0 16px;
   color: var(--jp-text-secondary);
   line-height: 1.5;
 }
 
-.recover-form .btn-primary {
-  width: 100%;
-  min-height: 44px;
+/* Eye toggle inside the first password field (src/modules/passwordToggle.ts), like the Keycloak theme. */
+.input-toggle {
+  position: relative;
 }
 
-.recover-toggle {
-  margin: -8px 0 12px;
-  min-height: 44px;
-  padding-inline: 0;
+.input-toggle input {
+  padding-right: 44px;
 }
 
+.pw-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--jp-text-secondary);
+  cursor: pointer;
+}
+
+.pw-toggle:hover {
+  color: var(--jp-text);
+}
+
+.pw-toggle svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Secondary actions under the primary button: one secondary-button style, side by side. */
 .recover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 16px;
 }
 
+.recover-actions .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+
+/* The requirements are a plain list under the fields, not a box inside the card. */
 .pw-rules {
   margin: 0 0 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--jp-border-strong);
-  background: var(--jp-surface);
 }
 
 .pw-rules-title {
@@ -164,6 +160,14 @@
 
 .pwchange-modal .btn {
   min-height: 44px;
+}
+
+.pwchange-modal .btn-primary {
+  width: 100%;
+}
+
+.recover-form .code-error:empty {
+  display: none;
 }
 
 .pwchange-code {
@@ -298,13 +302,13 @@
 }
 
 .privacy-card h1 {
-  margin: 0 0 8px;
+  margin: 0 0 12px;
   font-size: clamp(22px, 4vw, 28px);
 }
 
 .privacy-card h1:focus-visible {
   outline: var(--jp-focus-ring);
-  outline-offset: var(--jp-focus-offset);
+  outline-offset: 6px;
 }
 
 .privacy-card h2 {
