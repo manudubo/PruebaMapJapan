@@ -18,19 +18,19 @@
   border-left: 4px solid var(--jp-accent);
   border-radius: var(--jp-radius);
   background: var(--jp-surface);
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   color: var(--jp-text);
 }
 
 .ai-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   color: var(--jp-text-secondary);
 }
 
 .ai-modal [data-heading]:focus-visible {
-  outline: 2px solid var(--jp-accent);
-  outline-offset: 2px;
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
 }
 
 .ai-edit summary, .ai-expand summary { color: var(--jp-accent-text); }
@@ -44,7 +44,7 @@
 
 .ai-counts {
   margin: 12px 0;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   font-weight: 600;
 }
 
@@ -61,14 +61,14 @@
 .ai-dest-head h3,
 .ai-day-head h4 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 600;
 }
 
 .ai-warnings {
   margin: 6px 0 0;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
 }
 
 .ai-dest {
@@ -89,12 +89,12 @@
 
 .ai-dest-head h3 {
   flex: 1 1 auto;
-  font-size: 16px;
+  font-size: var(--jp-text-md);
 }
 
 .ai-dates,
 .ai-time {
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--jp-text-secondary);
 }
@@ -136,7 +136,7 @@
   background: var(--jp-surface);
   color: var(--jp-text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
 }
 
 .ai-act-actions {
@@ -149,7 +149,7 @@
 
 .ai-notes {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   color: var(--jp-text-secondary);
 }
 
@@ -167,26 +167,26 @@
 }
 
 .ai-check {
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   color: var(--jp-accent-text);
 }
 
 .ai-remove {
   min-height: 32px;
   padding: 4px 10px;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
 }
 
 .ai-empty,
 .ai-hotel {
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
   color: var(--jp-text-secondary);
 }
 
 .ai-confirm-text {
   flex: 1 1 100%;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
 }
 
 #ai-preview-actions,
@@ -200,26 +200,26 @@
 /* Staged planner. One card at a time, flat, square corners; every state is a word or an icon plus a word. */
 .ai-modal h2.ai-question {
   margin: 0 0 16px;
-  font-size: 24px;
+  font-size: var(--jp-text-2xl);
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.01em;
 }
 .ai-modal h2#ai-title { margin: 0 0 8px; }
-.ai-lead { margin: 0 0 20px; font-size: 14px; }
-.ai-step { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--jp-text-secondary); }
+.ai-lead { margin: 0 0 20px; font-size: var(--jp-text-base); }
+.ai-step { margin: 0 0 8px; font-size: var(--jp-text-sm); font-weight: 500; color: var(--jp-text-secondary); }
 .ai-meter { height: 2px; margin: 0 0 20px; background: var(--jp-border-strong); overflow: hidden; }
 .ai-meter span { display: block; height: 100%; background: var(--jp-accent); transform-origin: left center; transform: scaleX(var(--ai-progress, 0)); transition: transform 0.22s ease; }
 .ai-card { min-height: 64px; margin: 0 0 8px; }
 .ai-actions { margin-top: 16px; }
 .ai-actions .btn-primary { margin-left: auto; }
 .ai-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
-.ai-modal .btn-link { padding: 8px 4px; min-height: 44px; border: 0; font: inherit; font-size: 13px; cursor: pointer; }
+.ai-modal .btn-link { padding: 8px 4px; min-height: 44px; border: 0; font: inherit; font-size: var(--jp-text-sm); cursor: pointer; }
 .ai-bg { margin-top: 12px; }
 .ai-chip-row { margin: 0 0 12px; }
-.ai-chip-label { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--jp-text-secondary); }
+.ai-chip-label { margin: 0 0 6px; font-size: var(--jp-text-sm); font-weight: 500; color: var(--jp-text-secondary); }
 .ai-more { margin: 0 0 12px; border: 1px solid var(--jp-border-strong); padding: 8px 12px; background: var(--jp-surface); }
-.ai-more summary, .ai-adjust summary, .ai-edit summary, .ai-expand summary { cursor: pointer; font-size: 13px; font-weight: 500; min-height: 32px; display: flex; align-items: center; }
+.ai-more summary, .ai-adjust summary, .ai-edit summary, .ai-expand summary { cursor: pointer; font-size: var(--jp-text-sm); font-weight: 500; min-height: 32px; display: flex; align-items: center; }
 .ai-more[open] > summary { margin-bottom: 12px; }
 .ai-adjust { margin: 0 0 12px; }
 .ai-adjust summary { color: var(--jp-accent-text); text-decoration: underline; }
@@ -242,7 +242,7 @@
   border-radius: var(--jp-radius);
   background: var(--jp-surface);
   color: var(--jp-text);
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 500;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -254,9 +254,9 @@
 .ai-chip:has(input:checked), .ai-option:has(input:checked) { border-color: var(--jp-accent); background: var(--jp-accent-subtle); box-shadow: inset 0 0 0 1px var(--jp-accent); }
 .ai-chip:has(input:checked) .ai-check-icon, .ai-option:has(input:checked) .ai-check-icon { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-white); }
 .ai-chip:has(input:checked) .ai-check-icon path, .ai-option:has(input:checked) .ai-check-icon path { opacity: 1; }
-.ai-chip:has(input:focus-visible), .ai-option:has(input:focus-visible) { outline: 2px solid var(--jp-accent); outline-offset: 2px; }
+.ai-chip:has(input:focus-visible), .ai-option:has(input:focus-visible) { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
 .ai-reveal { margin-top: 12px; }
-.ai-reveal label { display: block; margin: 0 0 4px; font-size: 13px; font-weight: 500; }
+.ai-reveal label { display: block; margin: 0 0 4px; font-size: var(--jp-text-sm); font-weight: 500; }
 .ai-reveal input { width: 100%; }
 
 /* Hotel suggestions: three compact selectable cards. */
@@ -267,9 +267,9 @@
 .ai-option-main .ai-check-icon { grid-row: 1; grid-column: 1; align-self: center; }
 .ai-option-main > :not(.ai-chip-input):not(.ai-check-icon) { grid-column: 2; }
 .ai-option-name { font-weight: 600; font-size: 15px; }
-.ai-option-why { font-size: 13px; color: var(--jp-text-secondary); }
-.ai-option-meta { font-size: 12px; color: var(--jp-text-secondary); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.ai-option > .ai-check { position: relative; z-index: 2; margin-left: 26px; font-size: 13px; }
+.ai-option-why { font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
+.ai-option-meta { font-size: var(--jp-text-xs); color: var(--jp-text-secondary); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ai-option > .ai-check { position: relative; z-index: 2; margin-left: 26px; font-size: var(--jp-text-sm); }
 .ai-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 
 /* Route and drafting: a vertical timeline of stop cards. */
@@ -279,25 +279,25 @@
 .ai-timeline > li { position: relative; }
 .ai-timeline > li::before { content: ''; position: absolute; left: -21px; top: 20px; width: 8px; height: 8px; background: var(--jp-accent); }
 .ai-stop-card { padding: 14px; border: 1px solid var(--jp-border-strong); border-radius: var(--jp-radius); background: var(--jp-surface); }
-.ai-stop-card:focus { outline: 2px solid var(--jp-accent); outline-offset: 2px; }
+.ai-stop-card:focus { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
 .ai-stop-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .ai-stop-main { min-width: 0; }
-.ai-stop-card h3 { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-.ai-stop-dates { margin: 2px 0 0; font-size: 13px; color: var(--jp-text-secondary); font-variant-numeric: tabular-nums; }
+.ai-stop-card h3 { margin: 0; font-size: var(--jp-text-md); font-weight: 600; overflow-wrap: anywhere; }
+.ai-stop-dates { margin: 2px 0 0; font-size: var(--jp-text-sm); color: var(--jp-text-secondary); font-variant-numeric: tabular-nums; }
 .ai-stop-status { flex: none; }
-.ai-stop-summary { margin: 8px 0 0; font-size: 13px; color: var(--jp-text-secondary); }
-.ai-stop-error { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--jp-border-strong); border-left: 4px solid var(--jp-accent); font-size: 13px; }
+.ai-stop-summary { margin: 8px 0 0; font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
+.ai-stop-error { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--jp-border-strong); border-left: 4px solid var(--jp-accent); font-size: var(--jp-text-sm); }
 .ai-edit, .ai-expand { margin-top: 8px; }
 .ai-edit[open] summary, .ai-expand[open] summary { margin-bottom: 8px; }
 .ai-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
-.ai-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: 13px; }
+.ai-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: var(--jp-text-sm); }
 .ai-row-notes summary { min-height: 0; font-weight: 400; }
 .ai-row-notes .ai-notes { margin: 2px 0 6px; }
-.ai-name-input { width: 100%; font-size: 20px; font-weight: 600; padding: 8px 10px; border: 1px solid transparent; background: transparent; border-bottom-color: var(--jp-border-strong); }
+.ai-name-input { width: 100%; font-size: var(--jp-text-xl); font-weight: 600; padding: 8px 10px; border: 1px solid transparent; background: transparent; border-bottom-color: var(--jp-border-strong); }
 .ai-name-input:hover, .ai-name-input:focus { border-color: var(--jp-border-strong); background: var(--jp-surface); }
 .ai-summary-stops { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 6px; }
-.ai-summary-stops li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 14px; }
-.ai-hotel-line { font-size: 13px; color: var(--jp-text-secondary); }
+.ai-summary-stops li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: var(--jp-text-base); }
+.ai-hotel-line { font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
 .ai-review { margin: 12px 0; }
 
 /* Skeleton shimmer: the highlight is a transformed pseudo-element, so only transform moves. */
@@ -358,7 +358,7 @@
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--jp-text-xs);
   border: 1px solid var(--jp-border-strong);
   border-radius: var(--jp-radius);
   background: var(--jp-surface);
@@ -367,7 +367,7 @@
 
 .ai-test-result {
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: var(--jp-text-sm);
 }
 
 .ai-test-verdict {
