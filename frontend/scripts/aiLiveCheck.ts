@@ -19,6 +19,7 @@
  * option is invalid (no request is made).
  */
 
+import '../src/i18n/areas/ai';
 import { AI_PROVIDERS, providerById, type AiProvider } from '../src/data/aiProviders';
 import { CityPlan } from '../src/modules/ai/cityPlan';
 import { draftCounts } from '../src/modules/ai/draft';

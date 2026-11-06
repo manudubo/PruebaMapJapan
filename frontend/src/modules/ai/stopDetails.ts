@@ -9,6 +9,7 @@
  * Pure: no DOM. The network goes through callProvider (injectable fetch).
  */
 
+import { t } from '@/i18n';
 import type { AiProvider } from '@/data/aiProviders';
 import { DRAFT_LIMITS, cleanText, parseModelJson, validateDraft, type DraftDay, type DraftWarning } from './draft';
 import { MAX_PROMPT_CHARS, STYLE_HINT, fence, plainText, type PlanRequest } from './prompt';
@@ -120,7 +121,7 @@ export type StopPieceCheck = { ok: true; piece: StopPiece } | { ok: false; error
 /** Check one answer for one chunk of one stop. A missing day is a warning; no day at all is a failure. */
 export function validateStopPiece(raw: unknown, stop: OutlineStop, chunk: DayRange): StopPieceCheck {
   const o = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
-  if (!o) return { ok: false, errors: ['The answer is not a JSON object.'] };
+  if (!o) return { ok: false, errors: [t('ai.stop.notObject')] };
   const res = validateDraft(
     {
       name: stop.city_name,
@@ -134,11 +135,11 @@ export function validateStopPiece(raw: unknown, stop: OutlineStop, chunk: DayRan
   );
   if (!res.ok) return { ok: false, errors: res.errors };
   const dest = res.draft.destinations[0]!;
-  if (dest.days.length === 0) return { ok: false, errors: [`The answer has no days for ${stop.city_name}.`] };
+  if (dest.days.length === 0) return { ok: false, errors: [t('ai.stop.noDays', { city: stop.city_name })] };
   const warnings = [...res.warnings];
   const have = new Set(dest.days.map((d) => d.date));
   for (const d of eachDay(chunk.start, chunk.end)) {
-    if (!have.has(d)) warnings.push({ path: 'destinations.0', message: `${stop.city_name}: ${d} was not planned.` });
+    if (!have.has(d)) warnings.push({ path: 'destinations.0', message: t('ai.stop.notPlanned', { city: stop.city_name, date: d }) });
   }
   return { ok: true, piece: { days: dest.days, hotel: null, warnings } };
 }

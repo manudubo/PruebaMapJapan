@@ -18,6 +18,7 @@
  * Pure: no DOM, no network. The text it returns is rendered with textContent only.
  */
 
+import { t } from '@/i18n';
 import { haversineKm, MAX_PLACE_DISTANCE_KM } from '../placeScope';
 
 /** Same caps as backend/src/validation/import.ts (IMPORT_LIMITS). */
@@ -32,47 +33,8 @@ export const DRAFT_LIMITS = {
 /** Column sizes (backend/src/validation/schemas.ts); notes has no column cap, this one keeps the preview readable. */
 export const FIELD_MAX = { name: 255, city: 255, country: 100, label: 255, notes: 1000, description: 2000 } as const;
 
-export interface DraftActivity {
-  name: string;
-  time: string | null;
-  notes: string | null;
-  is_optional: boolean;
-  lat: number | null;
-  lng: number | null;
-}
-
-export interface DraftDay {
-  date: string;
-  label: string | null;
-  activities: DraftActivity[];
-}
-
-export interface DraftHotel {
-  name: string;
-  lat: number | null;
-  lng: number | null;
-}
-
-export interface DraftDestination {
-  city_name: string;
-  country: string;
-  start_date: string | null;
-  end_date: string | null;
-  lat: number | null;
-  lng: number | null;
-  hotel: DraftHotel | null;
-  days: DraftDay[];
-}
-
-/** Body of POST /api/trips/import. */
-export interface TripDraft {
-  name: string;
-  description: string | null;
-  start_date: string | null;
-  end_date: string | null;
-  countries: string[];
-  destinations: DraftDestination[];
-}
+export type { DraftActivity, DraftDay, DraftHotel, DraftDestination, TripDraft } from '@/types/aiDraft';
+import type { DraftActivity, DraftDay, DraftHotel, DraftDestination, TripDraft } from '@/types/aiDraft';
 
 /** A place or field the checker changed or doubts. `path` is dotted (destinations.0.days.1.activities.2). */
 export interface DraftWarning {
@@ -176,11 +138,11 @@ function clampPoint(
   const lat = parseCoord(rawLat, 90);
   const lng = parseCoord(rawLng, 180);
   if (lat === null || lng === null) {
-    warnings.push({ path, message: `${what}: the coordinates were not valid and were removed.` });
+    warnings.push({ path, message: t('ai.draft.coordsInvalid', { what }) });
     return none;
   }
   if (lat === 0 && lng === 0) {
-    warnings.push({ path, message: `${what}: the coordinates were 0,0 (unknown) and were removed.` });
+    warnings.push({ path, message: t('ai.draft.coordsZero', { what }) });
     return none;
   }
   if (anchor && anchor.lat !== null && anchor.lng !== null) {
@@ -188,7 +150,7 @@ function clampPoint(
     if (km > MAX_PLACE_DISTANCE_KM) {
       warnings.push({
         path,
-        message: `${what}: the coordinates were ${Math.round(km)} km from the stop (more than ${MAX_PLACE_DISTANCE_KM} km) and were removed.`,
+        message: t('ai.draft.coordsFar', { what, km: Math.round(km), max: MAX_PLACE_DISTANCE_KM }),
       });
       return none;
     }
@@ -208,7 +170,7 @@ export function parseModelJson(text: string): { ok: true; value: unknown } | { o
   try {
     return { ok: true, value: JSON.parse(body) as unknown };
   } catch {
-    return { ok: false, error: 'The answer was not valid JSON.' };
+    return { ok: false, error: t('ai.draft.notJson') };
   }
 }
 
@@ -231,33 +193,33 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
   const errors: string[] = [];
   const warnings: DraftWarning[] = [];
 
-  if (!isRecord(raw)) return { ok: false, errors: ['The answer is not a trip (expected a JSON object).'] };
+  if (!isRecord(raw)) return { ok: false, errors: [t('ai.draft.notTrip')] };
   const rawDests = raw['destinations'];
   if (!Array.isArray(rawDests) || rawDests.length === 0) {
-    return { ok: false, errors: ['The answer has no destinations.'] };
+    return { ok: false, errors: [t('ai.draft.noDestinations')] };
   }
   if (rawDests.length > DRAFT_LIMITS.destinations) {
-    return { ok: false, errors: [`The answer has more than ${DRAFT_LIMITS.destinations} destinations.`] };
+    return { ok: false, errors: [t('ai.draft.tooManyDestinations', { max: DRAFT_LIMITS.destinations })] };
   }
 
   const name = cleanText(raw['name'], FIELD_MAX.name);
-  if (!name) errors.push('The trip has no name.');
+  if (!name) errors.push(t('ai.draft.noName'));
 
   let tripStart: string | null = null;
   let tripEnd: string | null = null;
   if (raw['start_date'] != null) {
     if (isCalendarDate(raw['start_date'])) tripStart = raw['start_date'];
-    else errors.push('The trip start date is not a valid date.');
+    else errors.push(t('ai.draft.badStart'));
   }
   if (raw['end_date'] != null) {
     if (isCalendarDate(raw['end_date'])) tripEnd = raw['end_date'];
-    else errors.push('The trip end date is not a valid date.');
+    else errors.push(t('ai.draft.badEnd'));
   }
   tripStart ??= window.start;
   tripEnd ??= window.end;
-  if (tripStart > tripEnd) errors.push('The trip ends before it starts.');
+  if (tripStart > tripEnd) errors.push(t('ai.draft.endsBefore'));
   if (tripStart < window.start || tripEnd > window.end) {
-    errors.push(`The trip dates leave the range you asked for (${window.start} to ${window.end}).`);
+    errors.push(t('ai.draft.outsideRange', { start: window.start, end: window.end }));
   }
 
   let totalDays = 0;
@@ -267,21 +229,21 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
   rawDests.forEach((rd, i) => {
     const dp = `destinations.${i}`;
     if (!isRecord(rd)) {
-      errors.push(`Destination ${i + 1} is not an object.`);
+      errors.push(t('ai.draft.destNotObject', { n: i + 1 }));
       return;
     }
     const city = cleanText(rd['city_name'], FIELD_MAX.city);
     const country = cleanText(rd['country'], FIELD_MAX.country);
-    if (!city) errors.push(`Destination ${i + 1} has no city name.`);
-    if (!country) errors.push(`Destination ${i + 1} has no country.`);
+    if (!city) errors.push(t('ai.draft.destNoCity', { n: i + 1 }));
+    if (!country) errors.push(t('ai.draft.destNoCountry', { n: i + 1 }));
 
-    const destPoint = clampPoint(rd['lat'], rd['lng'], null, dp, city || `Destination ${i + 1}`, warnings);
+    const destPoint = clampPoint(rd['lat'], rd['lng'], null, dp, city || t('ai.draft.destination', { n: i + 1 }), warnings);
 
     const rawDays = rd['days'];
-    if (rawDays != null && !Array.isArray(rawDays)) errors.push(`Destination ${i + 1}: days is not a list.`);
+    if (rawDays != null && !Array.isArray(rawDays)) errors.push(t('ai.draft.daysNotList', { n: i + 1 }));
     const dayList = Array.isArray(rawDays) ? rawDays : [];
     if (dayList.length > DRAFT_LIMITS.daysPerDestination) {
-      errors.push(`${city || `Destination ${i + 1}`} has more than ${DRAFT_LIMITS.daysPerDestination} days.`);
+      errors.push(t('ai.draft.tooManyDays', { city: city || t('ai.draft.destination', { n: i + 1 }), max: DRAFT_LIMITS.daysPerDestination }));
       return;
     }
 
@@ -290,25 +252,25 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
     dayList.forEach((rday, j) => {
       const yp = `${dp}.days.${j}`;
       if (!isRecord(rday)) {
-        errors.push(`${city}: day ${j + 1} is not an object.`);
+        errors.push(t('ai.draft.dayNotObject', { city, n: j + 1 }));
         return;
       }
       const date = rday['date'];
       if (!isCalendarDate(date)) {
-        errors.push(`${city}: day ${j + 1} has no valid date.`);
+        errors.push(t('ai.draft.dayNoDate', { city, n: j + 1 }));
         return;
       }
-      if (seen.has(date)) errors.push(`${city}: two days have the same date (${date}).`);
+      if (seen.has(date)) errors.push(t('ai.draft.dayDuplicate', { city, date }));
       seen.add(date);
       if (date < window.start || date > window.end) {
-        errors.push(`${city}: ${date} is outside the range you asked for (${window.start} to ${window.end}).`);
+        errors.push(t('ai.draft.dayOutside', { city, date, start: window.start, end: window.end }));
       }
 
       const rawActs = rday['activities'];
-      if (rawActs != null && !Array.isArray(rawActs)) errors.push(`${city}, ${date}: activities is not a list.`);
+      if (rawActs != null && !Array.isArray(rawActs)) errors.push(t('ai.draft.actsNotList', { city, date }));
       const actList = Array.isArray(rawActs) ? rawActs : [];
       if (actList.length > DRAFT_LIMITS.activitiesPerDay) {
-        errors.push(`${city}, ${date}: more than ${DRAFT_LIMITS.activitiesPerDay} activities in one day.`);
+        errors.push(t('ai.draft.tooManyActs', { city, date, max: DRAFT_LIMITS.activitiesPerDay }));
         return;
       }
       const activities: DraftActivity[] = [];
@@ -317,14 +279,14 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
         if (!isRecord(ra)) return;
         const aname = cleanText(ra['name'], FIELD_MAX.name);
         if (!aname) {
-          warnings.push({ path: ap, message: 'An activity without a name was dropped.' });
+          warnings.push({ path: ap, message: t('ai.draft.actNoName') });
           return;
         }
         const point = clampPoint(ra['lat'], ra['lng'], destPoint, ap, aname, warnings);
         const rawTime = ra['time'];
         const time = normalizeTime(rawTime);
         if (rawTime != null && rawTime !== '' && time === null) {
-          warnings.push({ path: ap, message: `${aname}: the time was not a valid 24-hour time and was removed.` });
+          warnings.push({ path: ap, message: t('ai.draft.badTime', { name: aname }) });
         }
         activities.push({
           name: aname,
@@ -345,19 +307,19 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
     for (const key of ['start_date', 'end_date'] as const) {
       const v = rd[key];
       if (v == null) continue;
-      if (!isCalendarDate(v)) errors.push(`${city || `Destination ${i + 1}`}: ${key} is not a valid date.`);
+      if (!isCalendarDate(v)) errors.push(t('ai.draft.badDateKey', { city: city || t('ai.draft.destination', { n: i + 1 }), key }));
       else if (key === 'start_date') start = v;
       else end = v;
     }
     const dates = days.map((d) => d.date).sort();
     start ??= dates[0] ?? null;
     end ??= dates[dates.length - 1] ?? null;
-    if (start && end && start > end) errors.push(`${city}: the stop ends before it starts.`);
-    if (start && start < tripStart!) errors.push(`${city}: starts before the trip.`);
-    if (end && end > tripEnd!) errors.push(`${city}: ends after the trip.`);
+    if (start && end && start > end) errors.push(t('ai.draft.stopEndsBefore', { city }));
+    if (start && start < tripStart!) errors.push(t('ai.draft.startsBeforeTrip', { city }));
+    if (end && end > tripEnd!) errors.push(t('ai.draft.endsAfterTrip', { city }));
     for (const d of days) {
-      if (start && d.date < start) errors.push(`${city}: ${d.date} is before the stop starts.`);
-      if (end && d.date > end) errors.push(`${city}: ${d.date} is after the stop ends.`);
+      if (start && d.date < start) errors.push(t('ai.draft.dayBeforeStop', { city, date: d.date }));
+      if (end && d.date > end) errors.push(t('ai.draft.dayAfterStop', { city, date: d.date }));
     }
 
     let hotel: DraftHotel | null = null;
@@ -383,9 +345,9 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
     });
   });
 
-  if (totalDays > DRAFT_LIMITS.totalDays) errors.push(`The answer has more than ${DRAFT_LIMITS.totalDays} days in total.`);
+  if (totalDays > DRAFT_LIMITS.totalDays) errors.push(t('ai.draft.tooManyTotalDays', { max: DRAFT_LIMITS.totalDays }));
   if (totalActivities > DRAFT_LIMITS.totalActivities) {
-    errors.push(`The answer has more than ${DRAFT_LIMITS.totalActivities} activities in total.`);
+    errors.push(t('ai.draft.tooManyTotalActs', { max: DRAFT_LIMITS.totalActivities }));
   }
 
   // Dated destinations may share a boundary day but not overlap (BIZ-07 in the database).
@@ -395,7 +357,7 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
   let latest: { end: string; city: string } | null = null;
   for (const s of spans) {
-    if (latest && s.start < latest.end) errors.push(`${s.city} overlaps in time with ${latest.city}.`);
+    if (latest && s.start < latest.end) errors.push(t('ai.draft.overlap', { city: s.city, other: latest.city }));
     if (!latest || s.end > latest.end) latest = { end: s.end, city: s.city };
   }
 

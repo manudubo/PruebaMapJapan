@@ -7,6 +7,7 @@
  * scrubbed of the key, `fetch` is injectable. The list URL is built from the registry, not from input.
  */
 
+import { t as say } from '@/i18n';
 import type { AiProvider } from '@/data/aiProviders';
 import { AiProviderError, DEFAULT_TIMEOUT_MS, headers, readCapped, scrubSecrets, statusError } from './providers';
 
@@ -163,7 +164,7 @@ export function pickAlternativeModel(provider: AiProvider, models: readonly Mode
 /** Fetch the provider's model list. Throws AiProviderError (key scrubbed) on any failure. */
 export async function listModels(opts: ListModelsOptions): Promise<ModelChoice[]> {
   const { provider, apiKey, signal, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = opts;
-  if (!apiKey.trim()) throw new AiProviderError('auth', 'Enter your API key first.');
+  if (!apiKey.trim()) throw new AiProviderError('auth', say('ai.provider.enterKey'));
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -190,14 +191,14 @@ export async function listModels(opts: ListModelsOptions): Promise<ModelChoice[]
         redirect: 'error',
       });
     } catch {
-      if (timedOut) throw new AiProviderError('timeout', 'The provider took too long to answer.');
+      if (timedOut) throw new AiProviderError('timeout', say('ai.provider.tooSlow'));
       if (controller.signal.aborted) throw new AiProviderError('aborted', 'Cancelled.');
-      throw new AiProviderError('network', 'Could not reach the provider. Check your connection and try again.');
+      throw new AiProviderError('network', say('ai.provider.unreachable'));
     }
     const body = await readCapped(res, MAX_LIST_CHARS).catch((err: unknown) => {
       if (err instanceof AiProviderError) throw err;
-      if (controller.signal.aborted) throw new AiProviderError(timedOut ? 'timeout' : 'aborted', timedOut ? 'The provider took too long to answer.' : 'Cancelled.');
-      throw new AiProviderError('network', 'The connection to the provider dropped.');
+      if (controller.signal.aborted) throw new AiProviderError(timedOut ? 'timeout' : 'aborted', timedOut ? say('ai.provider.tooSlow') : 'Cancelled.');
+      throw new AiProviderError('network', say('ai.provider.dropped'));
     });
     if (!res.ok) {
       const e = statusError(res, body, apiKey);
@@ -208,10 +209,10 @@ export async function listModels(opts: ListModelsOptions): Promise<ModelChoice[]
     try {
       json = JSON.parse(body);
     } catch {
-      throw new AiProviderError('bad_response', 'The provider did not answer with JSON.');
+      throw new AiProviderError('bad_response', say('ai.provider.notJson'));
     }
     const models = parseModelList(provider, json);
-    if (models.length === 0) throw new AiProviderError('bad_response', 'The provider listed no models this page can use. Type a model name instead.');
+    if (models.length === 0) throw new AiProviderError('bad_response', say('ai.provider.noModels'));
     return models;
   } finally {
     clearTimeout(timer);

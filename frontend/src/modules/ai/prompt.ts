@@ -10,6 +10,7 @@
  * Pure: no DOM, no network.
  */
 
+import { t } from '@/i18n';
 import { cleanText, isCalendarDate } from './draft';
 
 export const TRIP_STYLES = ['relaxed', 'balanced', 'packed'] as const;
@@ -46,15 +47,15 @@ export type RequestProblem = { field: 'prompt' | 'days' | 'startDate' | 'style';
 /** Problems with a request as typed; empty when it can be sent. */
 export function validateRequest(r: PlanRequest): RequestProblem[] {
   const out: RequestProblem[] = [];
-  if (!cleanText(r.prompt, MAX_PROMPT_CHARS)) out.push({ field: 'prompt', message: 'Describe the trip you want.' });
+  if (!cleanText(r.prompt, MAX_PROMPT_CHARS)) out.push({ field: 'prompt', message: t('ai.request.describe') });
   if (r.prompt.length > MAX_PROMPT_CHARS) {
-    out.push({ field: 'prompt', message: `Keep the description under ${MAX_PROMPT_CHARS} characters.` });
+    out.push({ field: 'prompt', message: t('ai.request.tooLong', { max: MAX_PROMPT_CHARS }) });
   }
   if (!Number.isInteger(r.days) || r.days < MIN_REQUEST_DAYS || r.days > MAX_REQUEST_DAYS) {
-    out.push({ field: 'days', message: `Choose between ${MIN_REQUEST_DAYS} and ${MAX_REQUEST_DAYS} days.` });
+    out.push({ field: 'days', message: t('ai.request.days', { min: MIN_REQUEST_DAYS, max: MAX_REQUEST_DAYS }) });
   }
-  if (!isCalendarDate(r.startDate)) out.push({ field: 'startDate', message: 'Pick the first day of the trip.' });
-  if (!TRIP_STYLES.includes(r.style)) out.push({ field: 'style', message: 'Choose a pace.' });
+  if (!isCalendarDate(r.startDate)) out.push({ field: 'startDate', message: t('ai.request.start') });
+  if (!TRIP_STYLES.includes(r.style)) out.push({ field: 'style', message: t('ai.request.pace') });
   return out;
 }
 

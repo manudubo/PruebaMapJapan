@@ -47,6 +47,17 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'editor.city.hotel',
   'editor.budget.total',
   'editor.budget.barLabel', // only placeholders and punctuation
+  'ai.failure.joinHint', // only placeholders and punctuation
+  'ai.questions.status',
+  'ai.cities.status',
+  'ai.hotel.areaPrefix',
+  'ai.build.cityNote',
+  'ai.build.summary',
+  'ai.build.hotel', // "Hotel: " is the same word
+  'ai.review.hotel',
+  'ai.review.hotelLine',
+  'ai.tech.seconds', // "{n} s" is the same abbreviation
+  'ai.tech.http', // "HTTP" is the protocol name
 ]);
 
 const holes = (s: string): string[] => (s.match(/\{\w+\}/g) ?? []).sort();

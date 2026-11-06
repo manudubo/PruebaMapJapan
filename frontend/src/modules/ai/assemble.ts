@@ -6,6 +6,7 @@
  * Pure: no DOM, no network.
  */
 
+import { t } from '@/i18n';
 import { validateDraft, type DraftDay, type DraftHotel, type DraftResult, type DraftWarning, type DraftWindow } from './draft';
 import type { Outline, OutlineStop } from './outline';
 
@@ -17,7 +18,7 @@ export interface DraftedStop {
 }
 
 export function assembleDraft(outline: Outline, drafted: readonly DraftedStop[], window: DraftWindow): DraftResult {
-  if (drafted.length === 0) return { ok: false, errors: ['No stop has been drafted yet.'] };
+  if (drafted.length === 0) return { ok: false, errors: [t('ai.build.noDays')] };
   const all = drafted.length === outline.stops.length;
   const starts = drafted.map((d) => d.stop.start_date).sort();
   const ends = drafted.map((d) => d.stop.end_date).sort();

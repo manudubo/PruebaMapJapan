@@ -12,6 +12,7 @@
  * 429 included, instead of a generic "something went wrong". `fetch` is injectable for tests.
  */
 
+import { plural, t as say } from '@/i18n';
 import { providerUrl, type AiProvider } from '@/data/aiProviders';
 import { SseOverflowError, SseParser, type SseEvent } from './sse';
 import { debugDiagnostics, newAttempt, type AttemptTrace, type CallDiagnostics } from './diagnostics';
@@ -136,7 +137,7 @@ export function normalizeModel(provider: AiProvider, model: string | undefined):
   const m = (model ?? '').trim();
   if (m === '') return provider.defaultModel;
   if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(m) || m.includes('..') || m.includes('//')) {
-    throw new AiProviderError('bad_response', 'The model name has characters that are not allowed.');
+    throw new AiProviderError('bad_response', say('ai.provider.badModelName'));
   }
   return m;
 }
@@ -203,11 +204,11 @@ function clipError(text: string, apiKey: string): string {
 export async function readCapped(res: Response, maxChars: number): Promise<string> {
   const declared = Number(res.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxChars * 4) {
-    throw new AiProviderError('too_large', 'The answer is larger than this page accepts.');
+    throw new AiProviderError('too_large', say('ai.provider.tooLarge'));
   }
   if (!res.body) {
     const t = await res.text();
-    if (t.length > maxChars) throw new AiProviderError('too_large', 'The answer is larger than this page accepts.');
+    if (t.length > maxChars) throw new AiProviderError('too_large', say('ai.provider.tooLarge'));
     return t;
   }
   const reader = res.body.getReader();
@@ -219,7 +220,7 @@ export async function readCapped(res: Response, maxChars: number): Promise<strin
     text += decoder.decode(value, { stream: true });
     if (text.length > maxChars) {
       void reader.cancel().catch(() => undefined);
-      throw new AiProviderError('too_large', 'The answer is larger than this page accepts.');
+      throw new AiProviderError('too_large', say('ai.provider.tooLarge'));
     }
   }
   return text + decoder.decode();
@@ -280,17 +281,17 @@ export function statusError(res: Response, bodyText: string, apiKey: string): Ai
 /** HTTP status (or the status a mid-stream error object stands for) + scrubbed detail -> typed error. */
 function classifyFailure(s: number, detail: string, retryAfterS?: number): AiProviderError {
   if (s === 404 || ((s === 400 || s === 403 || s === 410) && MODEL_GONE.test(detail))) {
-    return new AiProviderError('model_unavailable', detail || 'The provider does not know this model.', s);
+    return new AiProviderError('model_unavailable', detail || say('ai.provider.unknownModel'), s);
   }
   if (s === 429) {
-    return new AiProviderError('rate_limit', detail || 'The provider says too many requests or the quota is used up.', s, retryAfterS);
+    return new AiProviderError('rate_limit', detail || say('ai.provider.quota'), s, retryAfterS);
   }
   if (s === 401 || s === 403 || s === 400) {
     // Google answers a wrong key with 400 "API key not valid"; a plain 400 can also be a bad request.
-    return new AiProviderError('auth', detail || 'The provider did not accept the request or the key.', s);
+    return new AiProviderError('auth', detail || say('ai.provider.refusedKey'), s);
   }
-  if (s >= 500) return new AiProviderError('server', detail || 'The provider had an error.', s);
-  return new AiProviderError('bad_response', detail || `Unexpected answer (HTTP ${s}).`, s);
+  if (s >= 500) return new AiProviderError('server', detail || say('ai.provider.error'), s);
+  return new AiProviderError('bad_response', detail || say('ai.provider.unexpected', { status: s }), s);
 }
 
 function text(v: unknown): string | null {
@@ -299,9 +300,9 @@ function text(v: unknown): string | null {
 
 /** A finish at the output cap, reported with the numbers so "too small a cap" and "model rambling" can be told apart. */
 function truncatedError(chars: number, thoughts: number | null, maxTokens: number | undefined): AiProviderError {
-  const cap = maxTokens !== undefined ? ' of ' + maxTokens + ' tokens' : '';
-  const think = thoughts !== null ? ' and ' + thoughts + ' thinking tokens' : '';
-  return new AiProviderError('truncated', 'The answer was cut off at the output limit' + cap + ' after ' + chars + ' characters of answer' + think + '. A thinking model may have used part of the limit for thinking.');
+  const cap = maxTokens !== undefined ? say('ai.provider.truncatedCap', { n: maxTokens }) : '';
+  const think = thoughts !== null ? say('ai.provider.truncatedThink', { n: thoughts }) : '';
+  return new AiProviderError('truncated', say('ai.provider.truncated', { cap, chars, think }));
 }
 
 /** Gemini usageMetadata: tokens of the answer and of the hidden thinking (null when absent). */
@@ -315,14 +316,14 @@ function usageOf(o: Record<string, unknown>): { output: number | null; thoughts:
 
 /** The model's text out of a provider answer; refusals, blocks and truncation become typed errors. */
 export function extractText(provider: AiProvider, json: unknown, maxTokens?: number): string {
-  const bad = () => new AiProviderError('bad_response', 'The provider answered in a shape this page does not understand.');
+  const bad = () => new AiProviderError('bad_response', say('ai.provider.shape'));
   if (typeof json !== 'object' || json === null) throw bad();
   const o = json as Record<string, unknown>;
 
   if (provider.style === 'gemini') {
     const feedback = o['promptFeedback'] as Record<string, unknown> | undefined;
     if (feedback && typeof feedback['blockReason'] === 'string') {
-      throw new AiProviderError('blocked', `The provider declined this request (${feedback['blockReason']}).`);
+      throw new AiProviderError('blocked', say('ai.provider.declinedRequest', { reason: String(feedback['blockReason']) }));
     }
     const cand = Array.isArray(o['candidates']) ? (o['candidates'][0] as Record<string, unknown> | undefined) : undefined;
     if (!cand) throw bad();
@@ -333,7 +334,7 @@ export function extractText(provider: AiProvider, json: unknown, maxTokens?: num
       : '';
     if (reason === 'MAX_TOKENS') throw truncatedError(out.length, usageOf(o).thoughts, maxTokens);
     if (reason && ['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'].includes(reason)) {
-      throw new AiProviderError('blocked', `The provider declined to answer (${reason}).`);
+      throw new AiProviderError('blocked', say('ai.provider.declinedAnswer', { reason }));
     }
     if (!out.trim()) throw bad();
     return out;
@@ -343,11 +344,11 @@ export function extractText(provider: AiProvider, json: unknown, maxTokens?: num
   if (!choice) throw bad();
   const msg = choice['message'] as Record<string, unknown> | undefined;
   if (msg && typeof msg['refusal'] === 'string' && msg['refusal']) {
-    throw new AiProviderError('blocked', 'The model refused this request.');
+    throw new AiProviderError('blocked', say('ai.provider.refused'));
   }
   const finish = text(choice['finish_reason']);
   if (finish === 'length') throw truncatedError((text(msg?.['content']) ?? '').length, null, maxTokens);
-  if (finish === 'content_filter') throw new AiProviderError('blocked', 'The provider filtered this answer.');
+  if (finish === 'content_filter') throw new AiProviderError('blocked', say('ai.provider.filtered'));
   const out = text(msg?.['content']);
   if (!out || !out.trim()) throw bad();
   return out;
@@ -402,16 +403,16 @@ function applyStreamData(provider: AiProvider, data: string, st: StreamState, ap
   try {
     json = JSON.parse(data);
   } catch {
-    throw new AiProviderError('bad_response', 'The provider sent a part of the answer this page cannot read.');
+    throw new AiProviderError('bad_response', say('ai.provider.badPart'));
   }
-  if (typeof json !== 'object' || json === null) throw new AiProviderError('bad_response', 'The provider answered in a shape this page does not understand.');
+  if (typeof json !== 'object' || json === null) throw new AiProviderError('bad_response', say('ai.provider.shape'));
   const o = json as Record<string, unknown>;
   if (o['error'] !== undefined && o['error'] !== null) throw errorFromObject(o['error'], apiKey);
 
   if (provider.style === 'gemini') {
     const feedback = o['promptFeedback'] as Record<string, unknown> | undefined;
     if (feedback && typeof feedback['blockReason'] === 'string') {
-      throw new AiProviderError('blocked', `The provider declined this request (${feedback['blockReason']}).`);
+      throw new AiProviderError('blocked', say('ai.provider.declinedRequest', { reason: String(feedback['blockReason']) }));
     }
     const cand = Array.isArray(o['candidates']) ? (o['candidates'][0] as Record<string, unknown> | undefined) : undefined;
     const usage = usageOf(o);
@@ -435,7 +436,7 @@ function applyStreamData(provider: AiProvider, data: string, st: StreamState, ap
   if (!choice) return; // the final usage chunk has `choices: []`
   const delta = (choice['delta'] ?? choice['message']) as Record<string, unknown> | undefined;
   if (delta && typeof delta['refusal'] === 'string' && delta['refusal']) {
-    throw new AiProviderError('blocked', 'The model refused this request.');
+    throw new AiProviderError('blocked', say('ai.provider.refused'));
   }
   const piece = text(delta?.['content']);
   if (piece) st.text += piece;
@@ -449,15 +450,15 @@ function finishStream(provider: AiProvider, st: StreamState, maxTokens: number):
   if (provider.style === 'gemini') {
     if (st.finish === 'MAX_TOKENS') throw cut;
     if (st.finish && ['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII'].includes(st.finish)) {
-      throw new AiProviderError('blocked', `The provider declined to answer (${st.finish}).`);
+      throw new AiProviderError('blocked', say('ai.provider.declinedAnswer', { reason: st.finish }));
     }
   } else {
     if (st.finish === 'length') throw cut;
-    if (st.finish === 'content_filter') throw new AiProviderError('blocked', 'The provider filtered this answer.');
-    if (st.finish === 'error') throw new AiProviderError('server', 'The provider stopped in the middle of the answer.');
+    if (st.finish === 'content_filter') throw new AiProviderError('blocked', say('ai.provider.filtered'));
+    if (st.finish === 'error') throw new AiProviderError('server', say('ai.provider.stoppedMid'));
   }
-  if (!st.text.trim()) throw new AiProviderError('bad_response', 'The provider answered in a shape this page does not understand.');
-  if (!st.finish && !st.done) throw new AiProviderError('network', 'The connection to the provider dropped before the answer was complete.');
+  if (!st.text.trim()) throw new AiProviderError('bad_response', say('ai.provider.shape'));
+  if (!st.finish && !st.done) throw new AiProviderError('network', say('ai.provider.droppedEarly'));
   return st.text;
 }
 
@@ -544,7 +545,7 @@ function fallbackReason(err: AiProviderError): FallbackInfo['reason'] | null {
  */
 export async function callProvider(opts: CallOptions): Promise<string> {
   const { provider, apiKey } = opts;
-  if (!apiKey.trim()) throw new AiProviderError('auth', 'Enter your API key first.');
+  if (!apiKey.trim()) throw new AiProviderError('auth', say('ai.provider.enterKey'));
   const model = normalizeModel(provider, opts.model);
   const chain: string[] = [];
   for (const m of opts.fallbackModels ?? []) {
@@ -684,9 +685,9 @@ async function attemptOnce(
   }
   const stopped = (): AiProviderError => {
     let e: AiProviderError;
-    if (why === 'first') e = new AiProviderError('timeout', `The provider sent nothing for ${Math.round(firstMs / 1000)} seconds (the model may have been thinking).`);
-    else if (why === 'idle') e = new AiProviderError('timeout', `The provider stopped answering for ${Math.round(idleMs / 1000)} seconds.`);
-    else if (why === 'total') e = new AiProviderError('timeout', `The provider was still working after ${Math.round(totalMs / 60_000)} minutes, so we stopped waiting.`);
+    if (why === 'first') e = new AiProviderError('timeout', plural('ai.provider.noneFirst', Math.round(firstMs / 1000)));
+    else if (why === 'idle') e = new AiProviderError('timeout', plural('ai.provider.noneIdle', Math.round(idleMs / 1000)));
+    else if (why === 'total') e = new AiProviderError('timeout', plural('ai.provider.noneTotal', Math.round(totalMs / 60_000)));
     else return new AiProviderError('aborted', 'Cancelled.');
     e.phase = why;
     return e;
@@ -718,7 +719,7 @@ async function attemptOnce(
     } catch (err) {
       if (err instanceof AiProviderError) throw err;
       if (controller.signal.aborted) throw stopped();
-      throw new AiProviderError('network', 'Could not reach the provider. Check your connection and try again.');
+      throw new AiProviderError('network', say('ai.provider.unreachable'));
     }
     trace.headersMs = since();
     trace.status = res.status;
@@ -733,7 +734,7 @@ async function attemptOnce(
       const body = await Promise.race([readCapped(res, MAX_RESPONSE_CHARS), whenStopped]).catch((err: unknown) => {
         if (err instanceof AiProviderError) throw err;
         if (controller.signal.aborted) throw stopped();
-        throw new AiProviderError('network', 'The connection to the provider dropped.');
+        throw new AiProviderError('network', say('ai.provider.dropped'));
       });
       throw statusError(res, body, apiKey);
     }
@@ -743,7 +744,7 @@ async function attemptOnce(
       const body = await Promise.race([readCapped(res, MAX_RESPONSE_CHARS), whenStopped]).catch((err: unknown) => {
         if (err instanceof AiProviderError) throw err;
         if (controller.signal.aborted) throw stopped();
-        throw new AiProviderError('network', 'The connection to the provider dropped.');
+        throw new AiProviderError('network', say('ai.provider.dropped'));
       });
       // The body arrives in one piece here: first and last byte are when it was fully read.
       trace.firstByteMs = trace.lastByteMs = since();
@@ -752,7 +753,7 @@ async function attemptOnce(
       try {
         json = JSON.parse(body);
       } catch {
-        throw new AiProviderError('bad_response', 'The provider did not answer with JSON.');
+        throw new AiProviderError('bad_response', say('ai.provider.notJson'));
       }
       if (typeof json === 'object' && json !== null) {
         const u = usageOf(json as Record<string, unknown>);
@@ -766,7 +767,7 @@ async function attemptOnce(
       return extractText(provider, json, trace.maxOutputTokens);
     }
 
-    if (!res.body) throw new AiProviderError('bad_response', 'The provider sent no answer body.');
+    if (!res.body) throw new AiProviderError('bad_response', say('ai.provider.noBody'));
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     const parser = new SseParser(MAX_RESPONSE_CHARS);
@@ -776,7 +777,7 @@ async function attemptOnce(
       trace.events += events.length;
       for (const ev of events) {
         applyStreamData(provider, ev.data, st, apiKey);
-        if (st.text.length > MAX_RESPONSE_CHARS) throw new AiProviderError('too_large', 'The answer is larger than this page accepts.');
+        if (st.text.length > MAX_RESPONSE_CHARS) throw new AiProviderError('too_large', say('ai.provider.tooLarge'));
         if (st.done) break;
       }
       trace.finishReason = st.finish;
@@ -795,7 +796,7 @@ async function attemptOnce(
         } catch (err) {
           if (err instanceof AiProviderError) throw err;
           if (controller.signal.aborted) throw stopped();
-          throw new AiProviderError('network', 'The connection to the provider dropped.');
+          throw new AiProviderError('network', say('ai.provider.dropped'));
         }
         if (chunk.done) break;
         gotByte = true;
@@ -806,7 +807,7 @@ async function attemptOnce(
         try {
           handle(parser.push(decoder.decode(chunk.value, { stream: true })));
         } catch (err) {
-          if (err instanceof SseOverflowError) throw new AiProviderError('too_large', 'The answer is larger than this page accepts.');
+          if (err instanceof SseOverflowError) throw new AiProviderError('too_large', say('ai.provider.tooLarge'));
           throw err;
         }
       }

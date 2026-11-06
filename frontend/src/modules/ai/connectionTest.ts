@@ -7,6 +7,7 @@
  * Nothing secret reaches the result: only seconds, a status, a short error and words.
  */
 
+import { t } from '@/i18n';
 import type { AiProvider } from '@/data/aiProviders';
 import type { CallDiagnostics } from './diagnostics';
 import { AiProviderError, callProvider } from './providers';
@@ -117,7 +118,7 @@ export async function testConnection(o: TestOptions): Promise<ConnectionTestResu
   return { model: o.model, stream, plain, verdict: verdictFor(stream, plain, o.firstByteTimeoutMs ?? TEST_FIRST_BYTE_MS) };
 }
 
-const sec = (n: number | null): string => (n === null ? 'never' : `${n} s`);
+const sec = (n: number | null): string => (n === null ? t('ai.tech.never') : t('ai.tech.seconds', { n }));
 
 /** Plain-language verdict. Exported for tests. */
 export function verdictFor(stream: ProbeResult, plain: ProbeResult, limitMs: number = TEST_FIRST_BYTE_MS): string {
@@ -125,26 +126,26 @@ export function verdictFor(stream: ProbeResult, plain: ProbeResult, limitMs: num
   if (stream.ok && plain.ok) {
     const start = stream.firstByteS ?? 0;
     if (start >= SLOW_START_S) {
-      return `Streaming works but the model takes ${sec(stream.firstByteS)} to start: choose a faster model (a "lite", "flash" or "mini" one).`;
+      return t('ai.test.verdict.slowStart', { start: sec(stream.firstByteS) });
     }
-    return `Everything works. The model starts answering after ${sec(stream.firstByteS)}. If planning still stalls, the cause is the size of the request or the model's thinking time, not the connection.`;
+    return t('ai.test.verdict.allWorks', { start: sec(stream.firstByteS) });
   }
   if (stream.ok && !plain.ok) {
-    return `Streaming works (first byte after ${sec(stream.firstByteS)}); the non-streaming request failed (${plain.errorMessage ?? plain.errorKind}). This page streams, so this is not a problem for planning.`;
+    return t('ai.test.verdict.plainFailed', { start: sec(stream.firstByteS), why: plain.errorMessage ?? plain.errorKind ?? '' });
   }
   if (!stream.ok && plain.ok) {
     if (stream.timedOut && stream.bytes === 0) {
-      return `Non-streaming works but streaming gives no bytes${stream.headersS !== null ? ` (the provider answered with headers after ${sec(stream.headersS)}, then nothing)` : ''}: something between you and the provider may be holding the stream back (a VPN, proxy, firewall or browser extension), or the model is slow to start streaming. Try another network or model.`;
+      return t('ai.test.verdict.noBytes', { headers: stream.headersS !== null ? t('ai.test.verdict.noBytesHeaders', { headers: sec(stream.headersS) }) : '' });
     }
-    return `Non-streaming works but streaming failed (${stream.errorMessage ?? stream.errorKind}). Try another model.`;
+    return t('ai.test.verdict.streamFailed', { why: stream.errorMessage ?? stream.errorKind ?? '' });
   }
   if (stream.timedOut && plain.timedOut) {
-    return `The provider did not answer within ${limit} seconds, with or without streaming. The model may be overloaded or too slow: choose another model, or try again later.`;
+    return t('ai.test.verdict.timedOut', { n: limit });
   }
-  const why = stream.errorMessage ?? plain.errorMessage ?? 'unknown error';
+  const why = stream.errorMessage ?? plain.errorMessage ?? t('ai.test.unknownError');
   const kind = stream.errorKind ?? plain.errorKind;
-  if (kind === 'auth') return `The provider did not accept the request: ${why} Check the key and the model name.`;
-  if (kind === 'model_unavailable') return `The provider does not offer this model: ${why} Load the models your key can use and pick one.`;
-  if (kind === 'network') return 'Could not reach the provider with either request. Check your connection, VPN, firewall or browser extensions.';
-  return `Both requests failed: ${why}`;
+  if (kind === 'auth') return t('ai.test.verdict.auth', { why });
+  if (kind === 'model_unavailable') return t('ai.test.verdict.modelGone', { why });
+  if (kind === 'network') return t('ai.test.verdict.network');
+  return t('ai.test.verdict.bothFailed', { why });
 }

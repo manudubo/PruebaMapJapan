@@ -6,6 +6,7 @@
  * Pure: no DOM. The network goes through callProvider (injectable fetch).
  */
 
+import { t } from '@/i18n';
 import type { AiProvider } from '@/data/aiProviders';
 import { DRAFT_LIMITS, cleanText, parseModelJson, validateDraft, type DraftWindow } from './draft';
 import { MAX_PROMPT_CHARS, STYLE_HINT, endDateOf, fence, plainText, validateRequest, type PlanRequest } from './prompt';
@@ -91,7 +92,7 @@ export type OutlineCheck = { ok: true; outline: Outline } | { ok: false; errors:
 /** Check a route with the draft rules (dates inside the window, no overlap, caps) and require dated stops. */
 export function validateOutline(raw: unknown, window: DraftWindow): OutlineCheck {
   const o = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
-  if (!o) return { ok: false, errors: ['The route is not a JSON object.'] };
+  if (!o) return { ok: false, errors: [t('ai.outline.notObject')] };
   const rawStops = Array.isArray(o['stops']) ? (o['stops'] as unknown[]) : [];
   const asDraft = {
     name: o['name'],
@@ -105,9 +106,9 @@ export function validateOutline(raw: unknown, window: DraftWindow): OutlineCheck
     }),
   };
   const res = validateDraft(asDraft, window);
-  if (!res.ok) return { ok: false, errors: res.errors.map((e) => e.replace('The answer has no destinations.', 'The route has no stops.')) };
+  if (!res.ok) return { ok: false, errors: res.errors.map((e) => (e === t('ai.draft.noDestinations') ? t('ai.outline.noStops') : e)) };
   const missing = res.draft.destinations.findIndex((d) => !d.start_date || !d.end_date);
-  if (missing >= 0) return { ok: false, errors: [`Stop ${missing + 1} has no dates.`] };
+  if (missing >= 0) return { ok: false, errors: [t('ai.outline.noDates', { n: missing + 1 })] };
   return {
     ok: true,
     outline: {

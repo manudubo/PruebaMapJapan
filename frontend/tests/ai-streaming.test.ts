@@ -249,7 +249,7 @@ describe('idle and total timeouts', () => {
     await vi.advanceTimersByTimeAsync(1001);
     const err = await p;
     expect(err).toMatchObject({ kind: 'timeout' });
-    expect(err.message).toContain('sent nothing for 1 seconds');
+    expect(err.message).toContain('sent nothing for 1 second ');
   });
 
   it('does not fire while data (or keep-alive comments) keep flowing, even past the idle time', async () => {

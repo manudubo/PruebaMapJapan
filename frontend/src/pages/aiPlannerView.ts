@@ -8,6 +8,7 @@
  * Square corners and no emojis. State is never carried by colour alone: every tag is a word.
  */
 
+import { plural, t } from '@/i18n';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import type { DraftActivity, DraftDestination, DraftWarning, TripDraft } from '@/modules/ai/draft';
 import { draftCounts } from '@/modules/ai/draft';
@@ -86,20 +87,20 @@ function tag(text: string, extra = ''): HTMLElement {
 }
 
 function removeButton(label: string, onClick: () => void): HTMLButtonElement {
-  const b = el('button', { type: 'button', class: 'btn btn-secondary ai-remove', 'aria-label': `Remove ${label}` }, 'Remove');
+  const b = el('button', { type: 'button', class: 'btn btn-secondary ai-remove', 'aria-label': t('ai.review.removeLabel', { what: label }) }, t('ai.review.remove'));
   b.addEventListener('click', onClick);
   return b;
 }
 
 function activityRow(dest: DraftDestination, act: DraftActivity, di: number, yi: number, ai: number, h: PreviewHandlers): HTMLElement {
   const nameId = `ai-act-${di}-${yi}-${ai}`;
-  const name = el('input', { type: 'text', maxlength: '255', 'data-act': `${di}.${yi}.${ai}`, 'aria-label': 'Activity name' });
+  const name = el('input', { type: 'text', maxlength: '255', 'data-act': `${di}.${yi}.${ai}`, 'aria-label': t('ai.review.activityName') });
   name.id = nameId;
   name.value = act.name;
 
   const url = googleMapsPlaceUrl({ name: act.name, city: dest.city_name, country: dest.country, lat: act.lat, lng: act.lng });
   const check = url
-    ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'ai-check' }, 'Check on Google Maps')
+    ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'ai-check' }, t('ai.hotel.checkMaps'))
     : null;
 
   return el(
@@ -110,13 +111,19 @@ function activityRow(dest: DraftDestination, act: DraftActivity, di: number, yi:
       { class: 'ai-act-main' },
       act.time ? el('span', { class: 'ai-time' }, act.time) : null,
       name,
-      tag('Unverified'),
-      act.lat === null || act.lng === null ? tag('No location') : null,
-      act.is_optional ? tag('Optional') : null,
+      tag(t('ai.review.unverified')),
+      act.lat === null || act.lng === null ? tag(t('ai.review.noLocation')) : null,
+      act.is_optional ? tag(t('ai.review.optional')) : null,
     ),
     act.notes ? el('p', { class: 'ai-notes' }, act.notes) : null,
     el('div', { class: 'ai-act-actions' }, check, removeButton(act.name, () => h.onRemoveActivity(di, yi, ai))),
   );
+}
+
+/** "2026-04-01 to 2026-04-04", a single date, or "no dates". */
+function datesText(start: string | null, end: string | null): string {
+  if (!start) return t('ai.review.noDates');
+  return end && end !== start ? t('ai.route.dates', { start, end }) : start;
 }
 
 /** The editable preview of a draft. Edits to text fields are applied to `draft` by the caller's input listeners. */
@@ -131,27 +138,32 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
 
   const stops = el('ul', { class: 'ai-summary-stops' });
   for (const d of draft.destinations) {
-    const dates = d.start_date ? `${d.start_date}${d.end_date && d.end_date !== d.start_date ? ` to ${d.end_date}` : ''}` : 'no dates';
-    stops.append(el('li', {}, el('strong', {}, `${d.city_name}, ${d.country}`), el('span', { class: 'ai-dates' }, dates), d.hotel ? el('span', { class: 'ai-hotel-line' }, `Hotel: ${d.hotel.name}`) : null));
+    const dates = datesText(d.start_date, d.end_date);
+    stops.append(el('li', {}, el('strong', {}, `${d.city_name}, ${d.country}`), el('span', { class: 'ai-dates' }, dates), d.hotel ? el('span', { class: 'ai-hotel-line' }, t('ai.review.hotelLine', { name: d.hotel.name })) : null));
   }
   frag.append(
     el(
       'div',
       { class: 'ai-summary' },
-      field({ id: 'ai-trip-name', label: 'Trip name', control: nameInput }),
+      field({ id: 'ai-trip-name', label: t('ai.review.tripName'), control: nameInput }),
       el(
         'p',
         { class: 'ai-counts', id: 'ai-counts', role: 'status' },
-        `${c.destinations} ${c.destinations === 1 ? 'destination' : 'destinations'}, ${c.days} ${c.days === 1 ? 'day' : 'days'}, ${c.activities} ${c.activities === 1 ? 'activity' : 'activities'}. ` +
-          `${draft.start_date ?? ''} to ${draft.end_date ?? ''}.`,
+        t('ai.review.counts', {
+          destinations: plural('ai.count.destinations', c.destinations),
+          days: plural('common.days', c.days),
+          activities: plural('ai.count.activities', c.activities),
+          start: draft.start_date ?? '',
+          end: draft.end_date ?? '',
+        }),
       ),
       stops,
-      el('p', { class: 'ai-disclaimer' }, 'Drafted by an AI model. Places can be wrong or closed. Every place is marked Unverified: check it on Google Maps before you rely on it. Nothing is saved until you press Save and open editor.'),
+      el('p', { class: 'ai-disclaimer' }, t('ai.review.disclaimer')),
     ),
   );
 
-  const more = el('details', { class: 'ai-expand ai-review', id: 'ai-review-more' }, el('summary', {}, 'Review places'));
-  more.append(field({ id: 'ai-trip-description', label: 'Description', control: descInput }));
+  const more = el('details', { class: 'ai-expand ai-review', id: 'ai-review-more' }, el('summary', {}, t('ai.review.places')));
+  more.append(field({ id: 'ai-trip-description', label: t('ai.review.description'), control: descInput }));
 
   if (warnings.length > 0) {
     const list = el('ul', { class: 'ai-warnings' });
@@ -160,7 +172,7 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
       el(
         'section',
         { class: 'ai-warning-box', 'aria-labelledby': 'ai-warn-title' },
-        el('h3', { id: 'ai-warn-title' }, `Checked automatically: ${warnings.length} ${warnings.length === 1 ? 'change' : 'changes'}`),
+        el('h3', { id: 'ai-warn-title' }, t('ai.review.checked', { changes: plural('ai.count.changes', warnings.length) })),
         list,
       ),
     );
@@ -168,7 +180,7 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
   frag.append(more);
 
   draft.destinations.forEach((dest, di) => {
-    const dates = dest.start_date ? `${dest.start_date}${dest.end_date && dest.end_date !== dest.start_date ? ` to ${dest.end_date}` : ''}` : 'no dates';
+    const dates = datesText(dest.start_date, dest.end_date);
     const section = el(
       'section',
       { class: 'ai-dest', 'aria-labelledby': `ai-dest-${di}-title` },
@@ -177,11 +189,11 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
         { class: 'ai-dest-head' },
         el('h3', { id: `ai-dest-${di}-title` }, `${dest.city_name}, ${dest.country}`),
         el('span', { class: 'ai-dates' }, dates),
-        removeButton(`destination ${dest.city_name}`, () => h.onRemoveDestination(di)),
+        removeButton(t('ai.review.destination', { city: dest.city_name }), () => h.onRemoveDestination(di)),
       ),
     );
     if (dest.hotel) {
-      section.append(el('p', { class: 'ai-hotel' }, el('strong', {}, 'Hotel: '), dest.hotel.name, ' ', tag('Unverified')));
+      section.append(el('p', { class: 'ai-hotel' }, el('strong', {}, t('ai.review.hotel')), dest.hotel.name, ' ', tag(t('ai.review.unverified'))));
     }
     dest.days.forEach((day, yi) => {
       const list = el('ul', { class: 'ai-acts' });
@@ -194,9 +206,9 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
             'div',
             { class: 'ai-day-head' },
             el('h4', {}, day.label ? `${day.date}: ${day.label}` : day.date),
-            removeButton(`day ${day.date} in ${dest.city_name}`, () => h.onRemoveDay(di, yi)),
+            removeButton(t('ai.review.day', { date: day.date, city: dest.city_name }), () => h.onRemoveDay(di, yi)),
           ),
-          day.activities.length > 0 ? list : el('p', { class: 'ai-empty' }, 'No activities planned.'),
+          day.activities.length > 0 ? list : el('p', { class: 'ai-empty' }, t('ai.build.noActivities')),
         ),
       );
     });

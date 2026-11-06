@@ -12,7 +12,7 @@ import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
 import { reportApiFailure, reportApiStatus } from '@/modules/offlineBanner';
 import { resolveConfigUrl } from '@/config/configUrl';
-import type { TripDraft } from '@/modules/ai/draft';
+import type { TripDraft } from '@/types/aiDraft';
 
 export { EMAIL_NOT_VERIFIED_EVENT };
 import type { CollaboratorRole, TripRole } from '@/modules/collaboration';
