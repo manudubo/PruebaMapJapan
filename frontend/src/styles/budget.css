@@ -93,7 +93,7 @@
   min-height: 44px;
   cursor: pointer;
   list-style: none;
-  font-size: 16px;
+  font-size: var(--jp-text-md);
   font-weight: 600;
 }
 .bd-fold-title::-webkit-details-marker { display: none; }
@@ -116,7 +116,7 @@
   .bd-table, .bd-table tbody, .bd-table tfoot, .bd-table tr, .bd-table th, .bd-table td { display: block; }
   .bd-table tr { padding: 6px 0; border-bottom: 1px solid var(--jp-border-strong); }
   .bd-table th, .bd-table td { padding: 2px 0; border: 0; }
-  .bd-table th[scope="row"] { font-size: 14px; }
+  .bd-table th[scope="row"] { font-size: var(--jp-text-base); }
   .bd-table td { display: flex; justify-content: space-between; gap: 12px; }
   .bd-table td::before { content: attr(data-label); color: var(--jp-text-secondary); }
 }
