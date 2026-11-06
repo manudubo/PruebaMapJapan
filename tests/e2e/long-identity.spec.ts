@@ -35,10 +35,10 @@ async function signedInAs(page: Page, identity: string, verified: boolean): Prom
   await mockAuthFlows(page);
 }
 
-async function expectFits(page: Page): Promise<void> {
+async function expectFits(page: Page, signOutSelector = 'travel-nav .nav-auth-logout'): Promise<void> {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, 'document.scrollWidth - innerWidth').toBeLessThanOrEqual(0);
-  const signOut = page.locator('travel-nav .nav-auth-logout');
+  const signOut = page.locator(signOutSelector);
   await expect(signOut).toBeVisible();
   const box = (await signOut.boundingBox())!;
   const vw = await page.evaluate(() => window.innerWidth);
@@ -54,7 +54,7 @@ for (const locale of LOCALES) {
     for (const [label, identity] of Object.entries(IDENTITIES)) {
       for (const width of WIDTHS) {
         for (const scheme of SCHEMES) {
-          test(`${label} @ ${width}px ${scheme}: dashboard and verify-email keep Sign out on screen`, async ({ page }) => {
+          test(`${label} @ ${width}px ${scheme}: dashboard keeps Sign out and verify-email its way out on screen`, async ({ page }) => {
             await page.setViewportSize({ width, height: Math.round(width * 2.05) });
             await page.emulateMedia({ colorScheme: scheme });
 
@@ -74,7 +74,9 @@ for (const locale of LOCALES) {
             const verify = page.locator('#verify-email');
             await expect(verify).toBeVisible();
             await expect(verify).toContainText(identity.slice(0, 20));
-            await expectFits(page);
+            // The verify screen uses the focus layout (no navbar): the way out is its own "Use a different account".
+            await expect(page.locator('travel-nav')).toBeHidden();
+            await expectFits(page, '#verify-email-other-account');
           });
         }
       }

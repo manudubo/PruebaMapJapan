@@ -2,6 +2,10 @@ import '@/i18n/areas/deleted';
 import { initI18n } from '@/i18n';
 import '@/styles/main.css';
 import '@/styles/account.css';
+// Not rendered here (focus layout) but still imported: it keeps the shared chunk graph, and so every other page's
+// up-front JS, as it was (docs: build/bundle-budget.json note).
+import '@/components/Navbar';
+import '@/components/SearchBar';
 
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import { initTheme } from '@/modules/theme';

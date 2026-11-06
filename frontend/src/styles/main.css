@@ -391,6 +391,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 44px;
   min-height: 44px;
   color: var(--jp-text);
   font-weight: 600;

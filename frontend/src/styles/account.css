@@ -553,6 +553,10 @@
 }
 
 @media (max-width: 600px) {
+  .profile-page .container {
+    padding-inline: 16px;
+  }
+
   .profile-header {
     padding: 8px 0 16px;
   }

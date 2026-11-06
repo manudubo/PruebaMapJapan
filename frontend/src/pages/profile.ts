@@ -31,7 +31,6 @@ import {
   rememberDeleteReauth,
   takeDeleteReauth,
 } from '@/modules/accountDelete';
-import { openPasswordChangeDialog } from '@/modules/passwordChangeDialog';
 import {
   renderPasskeyList,
   renderPasskeyListError,
@@ -158,23 +157,24 @@ async function offerPasswordBackup(userKey: string | null, accountPrefs: Record<
   header?.after(holder);
   renderPasswordBackupCard(holder, {
     // PWD-OTP-01: a mailbox code first, in the app; no Keycloak UPDATE_PASSWORD page.
-    start: () => {
-      openPasswordChangeDialog({
+    start: async () => {
+      const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      (await import('@/modules/passwordChangeDialog')).openPasswordChangeDialog({
         email: getUserInfo()?.email ?? '',
         mode: 'set',
-        opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+        opener,
         onDone: () => holder.remove(),
       });
-      return Promise.resolve();
     },
     onError: (message) => showToast(message, 'error'),
   });
 }
 
 /** PWD-OTP-01: proactive change = mailbox code + new password in an in-app dialog (server enforced). */
-function changePassword(): void {
+async function changePassword(): Promise<void> {
   const btn = document.getElementById('btn-change-password') as HTMLButtonElement | null;
-  openPasswordChangeDialog({
+  // The dialog loads on first use: most visits to the profile never open it (bundle budget).
+  (await import('@/modules/passwordChangeDialog')).openPasswordChangeDialog({
     email: getUserInfo()?.email ?? '',
     opener: btn,
   });
@@ -443,7 +443,7 @@ function wireActions(): void {
   });
   if (exportBtn) exportBtn.disabled = false;
   if (deleteBtn) deleteBtn.disabled = false;
-  change?.addEventListener('click', changePassword);
+  change?.addEventListener('click', () => { void changePassword(); });
   document.getElementById('btn-logout')?.addEventListener('click', () => {
     logout(new URL('index.html', window.location.href).href);
   });
