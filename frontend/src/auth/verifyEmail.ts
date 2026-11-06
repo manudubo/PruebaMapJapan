@@ -27,6 +27,7 @@ import { EMAIL_NOT_VERIFIED_EVENT } from './emailEvent';
 import { createCodeInput } from '@/modules/codeInput';
 import { createCooldown } from '@/modules/cooldown';
 import { showToast } from '@/modules/toast';
+import { mountFocusBar } from '@/modules/focusBar';
 
 export const VERIFY_SECTION_ID = 'verify-email';
 /** Cooldown when the server does not say (it normally sends retryAfter). */
@@ -150,6 +151,7 @@ export function showEmailVerification(options: VerifyEmailOptions): Promise<void
 
   section.append(h1, body, form, hint, actions, statusLine);
   main.prepend(section);
+  const unmountFocusBar = mountFocusBar();
 
   // --- state --------------------------------------------------------------------
   const cooldown = createCooldown(`email-verify.${options.userKey}`);
@@ -186,6 +188,7 @@ export function showEmailVerification(options: VerifyEmailOptions): Promise<void
     window.clearInterval(timer);
     window.removeEventListener('storage', onStorage);
     section.remove();
+    unmountFocusBar();
     for (const child of Array.from(main.querySelectorAll<HTMLElement>('[data-verify-hidden]'))) {
       child.hidden = false;
       delete child.dataset['verifyHidden'];

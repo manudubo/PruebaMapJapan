@@ -10,7 +10,7 @@ import { setLocale } from '@/i18n/locale';
 
 const html = readFileSync(join(__dirname, '..', 'privacy.html'), 'utf8');
 const body = (): HTMLElement => {
-  document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(html)![1]!.replace(/<script[\s\S]*?<\/script>/g, '');
+  document.body.innerHTML = /<body[^>]*>([\s\S]*)<\/body>/.exec(html)![1]!.replace(/<script[\s\S]*?<\/script>/g, '');
   return document.body;
 };
 const keys = (): string[] => [...document.querySelectorAll('[data-i18n]')].map((el) => el.getAttribute('data-i18n')!);

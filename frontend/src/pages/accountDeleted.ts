@@ -2,8 +2,6 @@ import '@/i18n/areas/deleted';
 import { initI18n } from '@/i18n';
 import '@/styles/main.css';
 import '@/styles/account.css';
-import '@/components/Navbar';
-import '@/components/SearchBar';
 
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import { initTheme } from '@/modules/theme';

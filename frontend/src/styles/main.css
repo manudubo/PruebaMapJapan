@@ -363,6 +363,59 @@ body {
   padding: 24px;
 }
 
+/* Focus layout (src/modules/focusBar.ts): recover, privacy, account-deleted and the verify screen show the brand and
+   one way back instead of the app navbar and search. */
+.focus-layout .container {
+  max-width: 720px;
+}
+
+.focus-layout travel-nav,
+.focus-layout search-bar {
+  display: none;
+}
+
+.focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+}
+
+.focus-brand,
+.focus-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--jp-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.focus-brand svg {
+  width: 18px;
+  height: 18px;
+}
+
+.focus-back {
+  color: var(--jp-accent-text);
+  font-weight: 500;
+}
+
+.focus-brand:hover {
+  color: var(--jp-accent-text);
+}
+
+.focus-back:hover {
+  text-decoration: underline;
+}
+
+.focus-bar a:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
 /* ============================================
    Shared App Components
    ============================================ */

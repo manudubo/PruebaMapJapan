@@ -536,10 +536,12 @@ test.describe('@qa-noauth recover.html', () => {
     expect(calls.filter((c) => c.path === '/auth/recovery/request')).toHaveLength(1);
   });
 
-  test('the page is a normal part of the app: skip link, navbar, one h1, noindex', async ({ page }) => {
+  test('the page uses the focus layout: skip link, brand and back link, no navbar or search, one h1, noindex', async ({ page }) => {
     await openRecover(page);
     await expect(page.locator('a.skip-link')).toHaveCount(1);
-    await expect(page.locator('travel-nav')).toBeVisible();
+    await expect(page.locator('.focus-bar .focus-brand')).toBeVisible();
+    await expect(page.locator('.focus-bar .focus-back')).toBeVisible();
+    await expect(page.locator('travel-nav, search-bar')).toHaveCount(0);
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
   });
