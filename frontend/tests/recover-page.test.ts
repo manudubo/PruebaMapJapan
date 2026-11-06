@@ -11,17 +11,25 @@ const read = (p: string): string => readFileSync(resolve(root, p), 'utf8');
 describe('recover.html', () => {
   const html = read('recover.html');
 
+  it('signs in to the dashboard, not back to this form', () => {
+    // login() with no target remembers the current page and returns the person to "Recover your access" after sign-in
+    expect(read('src/pages/recoverView.ts')).toContain("kc.login(kc.appPageUrl('dashboard.html'))");
+  });
+
   it('is a Vite entry like the other app pages', () => {
     expect(read('vite.config.ts')).toMatch(/recover:\s*resolve\(__dirname, 'recover\.html'\)/);
     expect(html).toContain('<script type="module" src="/src/pages/recover.ts"></script>');
   });
 
-  it('has the shared shell: lang, viewport, title, skip link, navbar, one main landmark', () => {
+  it('has the shared shell: lang, viewport, title, skip link, focus bar, one main landmark', () => {
     expect(html).toMatch(/<html lang="en">/);
     expect(html).toMatch(/name="viewport"/);
     expect(html).toMatch(/<title[^>]*>[^<]+<\/title>/);
     expect(html).toMatch(/<a href="#main-content" class="skip-link"( data-i18n="common.skipToMain")?>/);
-    expect(html).toContain('<travel-nav><search-bar slot="search"></search-bar></travel-nav>');
+    expect(html).toContain('class="focus-bar"');
+    // mounted so it starts the sign-in client, hidden by the focus layout (no nav shown on a recovery screen)
+    expect(html).toContain('<travel-nav>');
+    expect(html).toContain('<body class="focus-layout">');
     expect(html.match(/<main\b/g)).toHaveLength(1);
     expect(html).toContain('id="recover-root"');
   });

@@ -32,9 +32,20 @@ function emptyItem(message: string): HTMLLIElement {
   return li;
 }
 
+/** Keycloak names a passkey it was not told a name for "webauthn-passwordless 0": that is not a label a person chose. */
+const GENERATED_LABEL = /^webauthn-passwordless(\s+\d+)?$/i;
+
+/** A name the person did not choose becomes "Passkey", or "Passkey 2" when there are several (the date tells them apart too). */
+function passkeyLabel(userLabel: string | undefined, position?: number): string {
+  const label = userLabel?.trim() ?? '';
+  if (label !== '' && !GENERATED_LABEL.test(label)) return userLabel!;
+  return position === undefined ? t('profile.passkeys.default') : t('profile.passkeys.numbered', { n: position });
+}
+
 export function buildPasskeyItem(
   c: PasskeyCredential,
   onDelete: (credentialId: string) => void,
+  position?: number,
 ): HTMLLIElement {
   const li = document.createElement('li');
   li.className = 'passkey-item';
@@ -46,7 +57,7 @@ export function buildPasskeyItem(
   const name = document.createElement('span');
   name.className = 'passkey-name';
   // Empty/whitespace labels fall back like a missing one.
-  name.textContent = c.userLabel && c.userLabel.trim() !== '' ? c.userLabel : t('profile.passkeys.default');
+  name.textContent = passkeyLabel(c.userLabel, position);
   info.appendChild(name);
 
   const created = formatCreated(c.createdDate);
@@ -58,7 +69,7 @@ export function buildPasskeyItem(
   }
 
   const btn = document.createElement('button');
-  btn.className = 'btn btn-danger';
+  btn.className = 'btn btn-secondary'; // red is for deleting the account, not for removing one passkey
   btn.type = 'button';
   btn.dataset.credentialId = c.id;
   btn.setAttribute('data-passkey-delete', '');
@@ -81,7 +92,7 @@ export function renderPasskeyList(
     list.replaceChildren(emptyItem(emptyPasskeysMessage()));
     return;
   }
-  list.replaceChildren(...credentials.map((c) => buildPasskeyItem(c, onDelete)));
+  list.replaceChildren(...credentials.map((c, i) => buildPasskeyItem(c, onDelete, credentials.length > 1 ? i + 1 : undefined)));
 }
 
 export function renderPasskeyListError(list: HTMLElement): void {

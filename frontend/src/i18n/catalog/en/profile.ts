@@ -25,6 +25,7 @@ export const en = {
   'profile.passkeys.add': 'Add passkey',
   'profile.passkeys.empty': "You don't have any passkeys registered yet.",
   'profile.passkeys.default': 'Passkey',
+  'profile.passkeys.numbered': 'Passkey {n}',
   'profile.passkeys.registered': 'Registered: {date}',
   'profile.passkeys.loadError': 'Could not load passkey list.',
   'profile.passkeys.registerError': 'Error starting passkey registration.',
@@ -52,10 +53,16 @@ export const en = {
 
   // Delete-account dialogs (modules/accountDeleteDialog.ts, accountDeleteMessages.ts)
   'accountDelete.intro.title': 'Delete your account?',
-  'accountDelete.intro.erases':
-    'This erases your account right away: your trips, destinations, days and places, the links of shared trips, and your sign-in (password and passkeys). It cannot be undone.',
-  'accountDelete.intro.stays':
-    'What stays for a while: encrypted backups made before today keep a copy for up to 14 days and are not read for any purpose; if one is restored, your deletion is applied again. Server logs hold no e-mail address and rotate out by themselves. E-mails already sent stay with the mail provider.',
+  'accountDelete.intro.lead': 'This erases your account right away. It cannot be undone.',
+  'accountDelete.intro.erasedTitle': 'Erased now',
+  'accountDelete.intro.erased.trips': 'Your trips, destinations, days and places',
+  'accountDelete.intro.erased.links': 'The links of shared trips',
+  'accountDelete.intro.erased.signIn': 'Your sign-in (password and passkeys)',
+  'accountDelete.intro.staysTitle': 'What stays for a while',
+  'accountDelete.intro.stays.backups':
+    'Encrypted backups made before today keep a copy for up to 14 days and are not read for any purpose; if one is restored, your deletion is applied again.',
+  'accountDelete.intro.stays.logs': 'Server logs hold no e-mail address and rotate out by themselves.',
+  'accountDelete.intro.stays.mail': 'E-mails already sent stay with the mail provider.',
   'accountDelete.intro.next':
     'Download your data first if you want to keep it. Next we will ask you to sign in again, then to type your e-mail address.',
   'accountDelete.intro.export': 'Download my data (JSON)',

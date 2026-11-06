@@ -80,7 +80,7 @@ export function showEmailVerification(options: VerifyEmailOptions): Promise<void
 
   // --- build ------------------------------------------------------------------
   const section = document.createElement('section');
-  section.className = 'page-card auth-unavailable verify-email';
+  section.className = 'page-card auth-card auth-unavailable verify-email';
   section.id = VERIFY_SECTION_ID;
   section.lang = locale;
   section.setAttribute('aria-labelledby', `${VERIFY_SECTION_ID}-title`);
@@ -150,6 +150,8 @@ export function showEmailVerification(options: VerifyEmailOptions): Promise<void
 
   section.append(h1, body, form, hint, actions, statusLine);
   main.prepend(section);
+  // Loaded when the screen shows, not with every gated page (bundle budget); removed with the screen.
+  const unmountFocusBar = import('@/modules/focusBar').then((m) => m.mountFocusBar());
 
   // --- state --------------------------------------------------------------------
   const cooldown = createCooldown(`email-verify.${options.userKey}`);
@@ -186,6 +188,7 @@ export function showEmailVerification(options: VerifyEmailOptions): Promise<void
     window.clearInterval(timer);
     window.removeEventListener('storage', onStorage);
     section.remove();
+    void unmountFocusBar.then((unmount) => unmount());
     for (const child of Array.from(main.querySelectorAll<HTMLElement>('[data-verify-hidden]'))) {
       child.hidden = false;
       delete child.dataset['verifyHidden'];

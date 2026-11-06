@@ -288,7 +288,7 @@ test.describe('@qa-noauth new-user passkey onboarding', () => {
     await page.goto('dashboard.html');
     const d = dialog(page);
     await expect(d).toBeVisible();
-    await expect(d).toHaveAccessibleName('Welcome! Sign in faster with a passkey');
+    await expect(d).toHaveAccessibleName('Sign in faster with a passkey');
     await expect(d.getByRole('button', { name: 'Create a passkey' })).toBeFocused();
     await expect(d.getByRole('button', { name: 'Not now' })).toBeVisible();
     await expect(d.getByRole('button', { name: "Don't ask again" })).toBeVisible();
@@ -536,10 +536,15 @@ test.describe('@qa-noauth recover.html', () => {
     expect(calls.filter((c) => c.path === '/auth/recovery/request')).toHaveLength(1);
   });
 
-  test('the page is a normal part of the app: skip link, navbar, one h1, noindex', async ({ page }) => {
+  test('the page uses the focus layout: skip link, brand and back link, no navbar or search, one h1, noindex', async ({ page }) => {
     await openRecover(page);
     await expect(page.locator('a.skip-link')).toHaveCount(1);
-    await expect(page.locator('travel-nav')).toBeVisible();
+    await expect(page.locator('.focus-bar .focus-brand')).toBeVisible();
+    await expect(page.locator('.focus-bar .focus-back')).toBeVisible();
+    // mounted (it starts the sign-in client) but display:none: not visible, not in the accessibility tree
+    await expect(page.locator('travel-nav')).toBeHidden();
+    await expect(page.locator('search-bar')).toBeHidden();
+    await expect(page.getByRole('navigation')).toHaveCount(0);
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
   });

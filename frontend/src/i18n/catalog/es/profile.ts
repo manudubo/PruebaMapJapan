@@ -22,6 +22,7 @@ export const es: CatalogOf<typeof en> = {
   'profile.passkeys.add': 'Agregar passkey',
   'profile.passkeys.empty': 'Todavía no tenés ninguna passkey registrada.',
   'profile.passkeys.default': 'Passkey',
+  'profile.passkeys.numbered': 'Passkey {n}',
   'profile.passkeys.registered': 'Registrada: {date}',
   'profile.passkeys.loadError': 'No se pudo cargar la lista de passkeys.',
   'profile.passkeys.registerError': 'No se pudo iniciar el registro de la passkey.',
@@ -49,10 +50,16 @@ export const es: CatalogOf<typeof en> = {
 
   // Delete-account dialogs
   'accountDelete.intro.title': '¿Eliminar tu cuenta?',
-  'accountDelete.intro.erases':
-    'Esto borra tu cuenta de inmediato: tus viajes, destinos, días y lugares, los enlaces de los viajes compartidos y tu acceso (contraseña y passkeys). No se puede deshacer.',
-  'accountDelete.intro.stays':
-    'Lo que queda por un tiempo: las copias de seguridad cifradas hechas antes de hoy conservan una copia hasta 14 días y no se leen con ningún fin; si se restaura una, tu eliminación se vuelve a aplicar. Los registros del servidor no guardan ninguna dirección de correo y se renuevan solos. Los correos ya enviados quedan en el proveedor de correo.',
+  'accountDelete.intro.lead': 'Esto borra tu cuenta de inmediato. No se puede deshacer.',
+  'accountDelete.intro.erasedTitle': 'Se borra ahora',
+  'accountDelete.intro.erased.trips': 'Tus viajes, destinos, días y lugares',
+  'accountDelete.intro.erased.links': 'Los enlaces de los viajes compartidos',
+  'accountDelete.intro.erased.signIn': 'Tu acceso (contraseña y passkeys)',
+  'accountDelete.intro.staysTitle': 'Lo que queda por un tiempo',
+  'accountDelete.intro.stays.backups':
+    'Las copias de seguridad cifradas hechas antes de hoy conservan una copia hasta 14 días y no se leen con ningún fin; si se restaura una, tu eliminación se vuelve a aplicar.',
+  'accountDelete.intro.stays.logs': 'Los registros del servidor no guardan ninguna dirección de correo y se renuevan solos.',
+  'accountDelete.intro.stays.mail': 'Los correos ya enviados quedan en el proveedor de correo.',
   'accountDelete.intro.next':
     'Descargá tus datos antes si querés conservarlos. Después te vamos a pedir que vuelvas a iniciar sesión y que escribas tu dirección de correo.',
   'accountDelete.intro.export': 'Descargar mis datos (JSON)',

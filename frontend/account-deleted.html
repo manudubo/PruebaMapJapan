@@ -26,11 +26,13 @@
     })();
   </script>
 </head>
-<body>
+<body class="focus-layout">
   <a href="#main-content" class="skip-link" data-i18n="common.skipToMain">Skip to main content</a>
 
   <div class="container">
-    <travel-nav><search-bar slot="search"></search-bar></travel-nav>
+    <header class="focus-bar">
+      <a class="focus-brand" href="index.html?home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span data-i18n="nav.home">Home</span></a>
+    </header>
 
     <main id="main-content">
       <article class="page-card privacy-card">
@@ -45,7 +47,7 @@
           <li><strong data-i18n="deleted.emails.label">E-mails already sent:</strong> <span data-i18n="deleted.emails.text">the mail provider may keep a copy of the codes and notices sent to your address.</span></li>
         </ul>
         <p><span data-i18n="deleted.details">Details:</span> <a href="privacy.html" data-i18n="common.privacy">Privacy</a>. <span data-i18n="deleted.newAccount">You can create a new account with the same address at any time; it starts empty.</span></p>
-        <p><a class="btn btn-primary" href="index.html" data-i18n="deleted.home">Go to the home page</a></p>
+        <p class="privacy-actions"><a class="btn btn-primary" href="index.html" data-i18n="deleted.home">Go to the home page</a></p>
       </article>
     </main>
   </div>

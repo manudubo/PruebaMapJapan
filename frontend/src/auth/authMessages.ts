@@ -55,7 +55,7 @@ const MESSAGES = {
     otherAccount: 'Use a different account',
     verified: 'Email verified. Welcome aboard!',
     // New-user passkey onboarding (src/modules/passkeyCampaign.ts)
-    onboardTitle: 'Welcome! Sign in faster with a passkey',
+    onboardTitle: 'Sign in faster with a passkey',
     onboardBody:
       "A passkey lets you sign in with your fingerprint, face or screen lock, so there's no password to remember or leak.",
     onboardCreate: 'Create a passkey',
@@ -83,8 +83,6 @@ const MESSAGES = {
     confirmPassword: 'Confirm new password',
     showPassword: 'Show password',
     hidePassword: 'Hide password',
-    show: 'Show',
-    hide: 'Hide',
     rulesHeading: 'Password requirements',
     ruleLength: 'At least 12 characters',
     ruleCharacters: 'Not only spaces or invisible characters',
@@ -164,7 +162,7 @@ const MESSAGES = {
     spamHint: '¿No te llegó? Revisá la carpeta de spam o reenviá el código.',
     otherAccount: 'Usar otra cuenta',
     verified: 'Correo verificado. ¡Bienvenido!',
-    onboardTitle: '¡Bienvenido! Iniciá sesión más rápido con una passkey',
+    onboardTitle: 'Iniciá sesión más rápido con una passkey',
     onboardBody:
       'Una passkey te permite iniciar sesión con tu huella, tu rostro o el bloqueo de pantalla, sin contraseñas que recordar ni filtrar.',
     onboardCreate: 'Crear una passkey',
@@ -191,8 +189,6 @@ const MESSAGES = {
     confirmPassword: 'Confirmá la nueva contraseña',
     showPassword: 'Mostrar contraseña',
     hidePassword: 'Ocultar contraseña',
-    show: 'Mostrar',
-    hide: 'Ocultar',
     rulesHeading: 'Requisitos de la contraseña',
     ruleLength: 'Al menos 12 caracteres',
     ruleCharacters: 'No solo espacios ni caracteres invisibles',

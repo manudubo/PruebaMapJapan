@@ -96,7 +96,8 @@ for (const width of [320, 360, 430, 1024]) {
     await page.setViewportSize({ width, height: width === 1024 ? 768 : 800 });
     await SCREEN('profile').open(page);
     const gap = await page.evaluate(() => {
-      const card = document.querySelector('.page-card')!.getBoundingClientRect();
+      // the page card is a frameless wrapper now: the edge that matters is the viewport's
+      const card = { left: 0, right: window.innerWidth };
       const h1 = document.getElementById('profile-name')!.getBoundingClientRect();
       const sec = document.querySelector('.profile-section')!.getBoundingClientRect();
       const list = document.querySelector('#passkey-list')!.getBoundingClientRect();

@@ -290,7 +290,7 @@ describe('onboarding dialog', () => {
     void open();
     const d = q('[role="dialog"]');
     expect(d.getAttribute('aria-modal')).toBe('true');
-    expect(q('#' + d.getAttribute('aria-labelledby')!).textContent).toBe('Welcome! Sign in faster with a passkey');
+    expect(q('#' + d.getAttribute('aria-labelledby')!).textContent).toBe('Sign in faster with a passkey');
     expect(q('#' + d.getAttribute('aria-describedby')!).textContent).toMatch(/fingerprint/);
     expect(q(`#${DIALOG_ID}-create`).textContent).toBe('Create a passkey');
     expect(q(`#${DIALOG_ID}-later`).textContent).toBe('Not now');
@@ -309,7 +309,7 @@ describe('onboarding dialog', () => {
     document.body.innerHTML = '';
     void showOnboardingDialog({ mode: 'passkey', start: async () => {}, locale: 'es' });
     expect(q('[role="dialog"]').lang).toBe('es');
-    expect(q('h2').textContent).toMatch(/Bienvenido/);
+    expect(q('h2').textContent).toMatch(/Iniciá sesión más rápido/);
   });
 
   it('Not now / Don\'t ask again resolve and restore the page and focus', async () => {

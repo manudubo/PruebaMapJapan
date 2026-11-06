@@ -27,6 +27,7 @@ import { allMet, checkPassword, createUsernameHint, MAX_PASSWORD_LENGTH, PASSWOR
 import { createCodeInput, type CodeInput } from '@/modules/codeInput';
 import { createCooldown } from '@/modules/cooldown';
 import { ruleIcon } from '@/modules/ruleIcon';
+import { withPasswordToggle } from '@/modules/passwordToggle';
 
 export const RECOVER_REQUEST_COOLDOWN = 'recovery.request';
 export const RECOVER_CONFIRM_COOLDOWN = 'recovery.confirm';
@@ -94,7 +95,9 @@ export function mountRecover(
   const signIn =
     deps.signIn ??
     ((): void => {
-      void import('@/auth/keycloak').then((kc) => kc.login());
+      // To the app, not back to this form: login() defaults to the current page, which would be remembered as the
+      // post-login target and send the person back to "Recover your access" right after signing in.
+      void import('@/auth/keycloak').then((kc) => kc.login(kc.appPageUrl('dashboard.html')));
     });
 
   const requestCooldown = createCooldown(RECOVER_REQUEST_COOLDOWN);
@@ -264,7 +267,6 @@ export function mountRecover(
     passwordInput.autocomplete = 'new-password';
     passwordInput.setAttribute('passwordrules', PASSWORD_RULES_ATTRIBUTE);
     passwordInput.maxLength = MAX_PASSWORD_LENGTH * 2; // UTF-16 units; the rule counts code points
-    pwGroup.append(pwLabel, passwordInput);
 
     const confirmGroup = node('div', { className: 'form-group' });
     const confirmLabel = node('label', { text: t('confirmPassword') });
@@ -277,17 +279,10 @@ export function mountRecover(
     confirmInput.maxLength = MAX_PASSWORD_LENGTH * 2;
     confirmGroup.append(confirmLabel, confirmInput);
 
-    const toggle = node('button', { className: 'btn btn-link recover-toggle', id: 'recover-toggle', text: t('show') });
-    toggle.type = 'button';
-    toggle.setAttribute('aria-label', t('showPassword'));
-    toggle.setAttribute('aria-controls', `${passwordInput.id} ${confirmInput.id}`);
-    toggle.addEventListener('click', () => {
-      const show = passwordInput.type === 'password';
-      passwordInput.type = show ? 'text' : 'password';
-      confirmInput.type = show ? 'text' : 'password';
-      toggle.textContent = show ? t('hide') : t('show');
-      toggle.setAttribute('aria-label', show ? t('hidePassword') : t('showPassword'));
-    });
+    pwGroup.append(
+      pwLabel,
+      withPasswordToggle({ id: 'recover-toggle', inputs: [passwordInput, confirmInput], showLabel: t('showPassword'), hideLabel: t('hidePassword') }).wrapper,
+    );
 
     // Live checklist: each item announces its own change (aria-live on the list), the status
     // is words as well as an icon so it does not rely on color.
@@ -438,17 +433,17 @@ export function mountRecover(
         renderResend();
       });
     });
-    const other = node('button', { className: 'btn btn-link', id: 'recover-other-email', text: t('differentEmail') });
+    const other = node('button', { className: 'btn btn-secondary', id: 'recover-other-email', text: t('differentEmail') });
     other.type = 'button';
     other.addEventListener('click', () => {
       if (!busy) renderEmail(true);
     });
-    const actions = node('div', { className: 'auth-unavailable-actions recover-actions' });
+    const actions = node('div', { className: 'recover-actions' });
     actions.append(resend, other);
 
     const hint = createUsernameHint(email);
     const usernameHint = hint ? [hint] : [];
-    form.append(...usernameHint, codeInput.element, pwGroup, confirmGroup, toggle, rulesBox, error, submit);
+    form.append(...usernameHint, codeInput.element, pwGroup, confirmGroup, rulesBox, error, submit);
     root.append(h1, sent, form, actions, status);
     renderRules();
     setTicker(() => {

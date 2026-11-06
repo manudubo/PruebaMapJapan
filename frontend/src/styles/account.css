@@ -1,0 +1,584 @@
+/*
+ * Account area and standalone pages: profile, recover, privacy, account-deleted, and the dialogs the
+ * profile opens (password change, delete account, password-backup card). Loaded only by those pages,
+ * after main.css, so the shared stylesheet stays small.
+ */
+
+.profile-section {
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border);
+  border-radius: var(--jp-radius);
+}
+
+.profile-section {
+  padding: 24px;
+  margin-bottom: 16px;
+}
+
+.profile-section-title {
+  margin: 0 0 16px;
+  font-size: var(--jp-text-sm);
+  font-weight: 600;
+  color: var(--jp-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.loading-bar {
+  width: 96px;
+  height: 2px;
+  background: var(--jp-border);
+  overflow: hidden;
+}
+
+.loading-bar::before {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--jp-accent);
+  animation: loading-bar 0.9s ease-in-out infinite;
+}
+
+@keyframes loading-bar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
+/* ============================================
+   Account recovery (recover.html, src/pages/recoverView.ts)
+   ============================================ */
+.recover-intro {
+  margin: 0 0 16px;
+  color: var(--jp-text-secondary);
+  line-height: 1.5;
+}
+
+/* Eye toggle inside the first password field (src/modules/passwordToggle.ts), like the Keycloak theme. */
+.input-toggle {
+  position: relative;
+}
+
+.input-toggle input {
+  padding-right: 44px;
+}
+
+.pw-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--jp-text-secondary);
+  cursor: pointer;
+}
+
+.pw-toggle:hover {
+  color: var(--jp-text);
+}
+
+.pw-toggle svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Secondary actions under the primary button: one secondary-button style, side by side. */
+.recover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.recover-actions .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+
+/* The requirements are a plain list under the fields, not a box inside the card. */
+.pw-rules {
+  margin: 0 0 16px;
+}
+
+.pw-rules-title {
+  margin: 0 0 6px;
+  font-size: var(--jp-text-sm);
+  font-weight: 600;
+  color: var(--jp-text-secondary);
+}
+
+#recover-rules,
+.pw-rules-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pw-rule {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: var(--jp-text-base);
+  color: var(--jp-text-secondary);
+}
+
+.pw-rule-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1em;
+  height: 1.43em; /* one line of the 14px row */
+}
+
+.pw-rule--met {
+  color: var(--jp-text);
+}
+
+.pw-rule--met .pw-rule-icon {
+  color: var(--jp-text);
+}
+
+/* Password-change dialog (src/modules/passwordChangeDialog.ts): the code box is one wide field. */
+.pwchange-modal {
+  /* Taller than most modals: scroll inside it, never the page, and clear the home indicator. */
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+}
+
+/* 16px keeps iOS Safari from zooming into a focused field; 44px is a finger. */
+.pwchange-modal .form-group input {
+  font-size: var(--jp-text-md);
+  min-height: 44px;
+}
+
+.pwchange-modal .btn {
+  min-height: 44px;
+}
+
+.pwchange-modal .btn-primary {
+  width: 100%;
+}
+
+.recover-form .code-error:empty {
+  display: none;
+}
+
+.pwchange-code {
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pwchange-code::placeholder {
+  letter-spacing: normal;
+}
+
+/* Delete-account dialogs (src/modules/accountDeleteDialog.ts): same body rhythm as the delete-trip dialog. */
+.delete-account-modal p {
+  margin: 0 0 12px;
+  font-size: var(--jp-text-base);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Two short lists instead of one wall of text: what is erased now, what stays for a while. */
+.delete-account-list {
+  margin: 0 0 16px;
+}
+
+.delete-account-list h3 {
+  margin: 0 0 4px;
+  font-size: var(--jp-text-base);
+  font-weight: 600;
+}
+
+.delete-account-list ul {
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--jp-text-base);
+  line-height: 1.5;
+  color: var(--jp-text-secondary);
+}
+
+.delete-account-list li + li {
+  margin-top: 4px;
+}
+
+.delete-account-export {
+  margin: 0 0 12px;
+  padding-inline: 0;
+  min-height: 44px;
+}
+
+/* Cancel then the destructive button, right-aligned; stacked on a phone with the destructive one last. */
+.delete-account-modal .delete-trip-actions {
+  margin-top: 16px;
+}
+
+@media (max-width: 600px) {
+  .delete-account-modal .delete-trip-actions {
+    flex-direction: column;
+  }
+}
+
+.delete-account-modal:focus {
+  outline: none;
+}
+
+.delete-account-label {
+  display: block;
+  margin: 12px 0 6px;
+  font-size: var(--jp-text-base);
+  font-weight: 600;
+}
+
+.delete-account-hint {
+  display: block;
+  margin: 6px 0 12px;
+  font-size: var(--jp-text-sm);
+  color: var(--jp-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.delete-account-error:empty,
+.delete-account-export-status:empty {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .pwchange-modal {
+    padding: 20px 16px max(20px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Profile: "Add a password as a backup" (src/modules/passwordBackup.ts) */
+.password-backup {
+  margin: 0 0 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--jp-accent-border);
+  background: var(--jp-accent-subtle);
+}
+
+.password-backup-title {
+  margin: 0 0 6px;
+  font-size: var(--jp-text-md);
+  font-weight: 600;
+  color: var(--jp-text);
+}
+
+.password-backup-body {
+  margin: 0 0 12px;
+  font-size: var(--jp-text-base);
+  color: var(--jp-text-secondary);
+  line-height: 1.5;
+}
+
+.password-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.password-backup-actions .btn {
+  min-height: 44px;
+}
+
+/* Privacy page and account-deleted (they share the article card). The 720px focus column keeps lines near 72ch. */
+.privacy-card {
+  padding: 32px 24px;
+  line-height: 1.6;
+}
+
+.privacy-card > * {
+  max-width: 72ch;
+}
+
+.privacy-card h1 {
+  width: fit-content;
+  margin: 0 0 12px;
+  font-size: clamp(22px, 4vw, 28px);
+}
+
+.privacy-card h1:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: 6px;
+}
+
+.privacy-card h2 {
+  margin: 40px 0 8px;
+  font-size: var(--jp-text-lg);
+  scroll-margin-top: 16px;
+}
+
+.privacy-card p,
+.privacy-card ul {
+  margin: 0 0 12px;
+}
+
+.privacy-card ul {
+  padding-left: 20px;
+}
+
+.privacy-card li + li {
+  margin-top: 8px;
+}
+
+.privacy-card .privacy-updated {
+  margin: 0;
+  color: var(--jp-text-secondary);
+}
+
+.privacy-card a:not(.btn) {
+  color: var(--jp-accent-text);
+  text-underline-offset: 2px;
+}
+
+.privacy-card a:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
+.privacy-card .privacy-actions {
+  margin-top: 24px;
+}
+
+.privacy-toc {
+  margin: 20px 0 0;
+}
+
+.privacy-toc ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.privacy-toc li + li {
+  margin-top: 0;
+}
+
+.privacy-toc a {
+  display: inline-block;
+  padding-block: 8px;
+}
+
+@media (max-width: 480px) {
+  .privacy-card {
+    padding: 20px 16px;
+  }
+}
+
+/* Profile page (profile.html): a 720px column of cards; the outer page card is only a wrapper. */
+.profile-page .container {
+  max-width: 720px;
+}
+
+.profile-page .page-card {
+  background: none;
+  border: 0;
+  overflow: visible;
+}
+
+.profile-header {
+  padding: 16px 0 20px;
+}
+
+.profile-header h1 {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+  font-size: clamp(20px, 4vw, 26px);
+  font-weight: 700;
+  color: var(--jp-text);
+}
+
+.profile-header p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--jp-text-base);
+  color: var(--jp-text-secondary);
+}
+
+.page-card .profile-section {
+  margin: 0 0 16px;
+}
+
+/* Read-only facts: label and value side by side at every width. */
+.profile-dl {
+  display: grid;
+  grid-template-columns: minmax(80px, 30%) minmax(0, 1fr);
+  margin: 0;
+}
+
+.profile-dl dt,
+.profile-dl dd {
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--jp-border);
+  font-size: var(--jp-text-base);
+}
+
+.profile-dl dt {
+  padding-right: 12px;
+  font-weight: 500;
+  color: var(--jp-text);
+}
+
+.profile-dl dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--jp-text-secondary);
+}
+
+.profile-dl > :first-child,
+.profile-dl > :nth-child(2) {
+  padding-top: 0;
+}
+
+.profile-dl > :nth-last-child(-n + 2) {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--jp-border);
+}
+
+.profile-row > div {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.profile-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.profile-row:first-of-type {
+  padding-top: 0;
+}
+
+.profile-row-label {
+  font-size: var(--jp-text-base);
+  font-weight: 500;
+  color: var(--jp-text);
+}
+
+.passkey-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.passkey-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--jp-border);
+}
+
+.passkey-item:last-child {
+  border-bottom: none;
+}
+
+.passkey-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.passkey-name {
+  font-size: var(--jp-text-base);
+  font-weight: 500;
+  color: var(--jp-text);
+}
+
+.passkey-meta {
+  font-size: var(--jp-text-xs);
+  color: var(--jp-text-tertiary);
+}
+
+.passkey-delete-target {
+  margin: 0 0 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.loading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--jp-text-secondary);
+  font-size: var(--jp-text-base);
+  padding: 12px 0;
+}
+
+.passkey-empty {
+  padding: 8px 0;
+  color: var(--jp-text-secondary);
+  font-size: var(--jp-text-base);
+}
+
+.profile-note,
+.profile-row-note {
+  color: var(--jp-text-secondary);
+}
+
+.profile-note {
+  margin: 0 0 16px;
+  font-size: var(--jp-text-base);
+}
+
+.profile-row-note {
+  margin: 4px 0 0;
+  font-size: var(--jp-text-sm);
+}
+
+@media (max-width: 600px) {
+  .profile-page .container {
+    padding-inline: 16px;
+  }
+
+  .profile-header {
+    padding: 8px 0 16px;
+  }
+
+  .page-card .profile-section {
+    margin-bottom: 12px;
+    padding: 16px;
+  }
+
+  .passkey-item {
+    flex-wrap: wrap;
+  }
+
+  .profile-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  /* a column: the 280px flex-basis of the desktop row would become a 280px height */
+  .profile-row > div {
+    flex: none;
+  }
+}

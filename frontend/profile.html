@@ -27,148 +27,8 @@
     })();
   </script>
 
-  <style>
-    /* The page card has no padding of its own: the header and the section boxes inset themselves
-       (24px, 16px on phones) so the heading never sits flush against the card edge. */
-    .profile-header {
-      padding: 28px 24px 20px;
-      border-bottom: 1px solid var(--jp-border-strong);
-      margin-bottom: 28px;
-    }
-
-    .page-card .profile-section {
-      margin: 0 24px 16px;
-    }
-
-    .page-card > .profile-section:last-child {
-      margin-bottom: 24px;
-    }
-
-    .profile-header h1 {
-      margin: 0 0 4px;
-      overflow-wrap: anywhere;
-      font-size: clamp(20px, 4vw, 26px);
-      font-weight: 700;
-      color: var(--jp-text, #1d1d1f);
-    }
-
-    .profile-header p {
-      margin: 0;
-      overflow-wrap: anywhere;
-      font-size: 14px;
-      color: var(--jp-text-secondary, #515154);
-    }
-
-    .profile-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-      padding: 12px 0;
-      border-bottom: 1px solid var(--jp-border);
-    }
-
-    .profile-row:last-child {
-      border-bottom: none;
-      padding-bottom: 0;
-    }
-
-    .profile-row:first-of-type {
-      padding-top: 0;
-    }
-
-    .profile-row-label {
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--jp-text, #1d1d1f);
-    }
-
-    .profile-row-value {
-      font-size: 14px;
-      color: var(--jp-text-secondary, #515154);
-    }
-
-    .passkey-list {
-      list-style: none;
-      margin: 0 0 16px;
-      padding: 0;
-    }
-
-    .passkey-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 0;
-      border-bottom: 1px solid var(--jp-border);
-    }
-
-    .passkey-item:last-child { border-bottom: none; }
-
-    .passkey-info {
-      min-width: 0;
-      overflow-wrap: anywhere;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .passkey-name {
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--jp-text, #1d1d1f);
-    }
-
-    .passkey-meta {
-      font-size: 12px;
-      color: var(--jp-text-tertiary, #86868b);
-    }
-
-    .loading-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--jp-text-secondary, #515154);
-      font-size: 14px;
-      padding: 12px 0;
-    }
-
-    .passkey-empty {
-      padding: 8px 0;
-      color: var(--jp-text-secondary, #515154);
-      font-size: 14px;
-    }
-
-    .profile-note,
-    .profile-row-note {
-      color: var(--jp-text-secondary, #515154);
-    }
-
-    .profile-note {
-      margin: 0 0 16px;
-      font-size: 14px;
-    }
-
-    .profile-row-note {
-      margin: 4px 0 0;
-      font-size: 13px;
-    }
-
-    @media (max-width: 600px) {
-      .profile-header { padding: 20px 16px 16px; margin-bottom: 16px; }
-      .page-card .profile-section { margin: 0 16px 12px; padding: 16px; }
-      .page-card > .profile-section:last-child { margin-bottom: 16px; }
-      .passkey-item { flex-wrap: wrap; }
-      .profile-row {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 8px;
-      }
-    }
-  </style>
 </head>
-<body>
+<body class="profile-page">
   <a href="#main-content" class="skip-link" data-i18n="common.skipToMain">Skip to main content</a>
 
   <div class="container">
@@ -184,22 +44,21 @@
         <!-- Account info -->
         <section class="profile-section" aria-labelledby="section-info-title">
           <h2 class="profile-section-title" id="section-info-title" data-i18n="profile.info.title">Account Information</h2>
-          <div class="profile-row">
-            <span class="profile-row-label" data-i18n="profile.info.name">Name</span>
-            <span class="profile-row-value" id="info-name">—</span>
-          </div>
-          <div class="profile-row">
-            <span class="profile-row-label" data-i18n="profile.info.email">Email</span>
-            <span class="profile-row-value" id="info-email">—</span>
-          </div>
-          <div class="profile-row">
-            <span class="profile-row-label" data-i18n="profile.info.username">Username</span>
-            <span class="profile-row-value" id="info-username">—</span>
-          </div>
-          <div class="profile-row">
-            <span class="profile-row-label" data-i18n="profile.info.password">Password</span>
-            <button id="btn-change-password" class="btn btn-secondary" type="button" disabled data-i18n="profile.info.changePassword">Change password</button>
-          </div>
+          <dl class="profile-dl">
+            <dt data-i18n="profile.info.name">Name</dt>
+            <dd id="info-name">—</dd>
+            <dt data-i18n="profile.info.email">Email</dt>
+            <dd id="info-email">—</dd>
+            <dt data-i18n="profile.info.username">Username</dt>
+            <dd id="info-username">—</dd>
+            <dt data-i18n="profile.info.password">Password</dt>
+            <dd><button id="btn-change-password" class="btn btn-secondary" type="button" disabled data-i18n="profile.info.changePassword">Change password</button></dd>
+            <dt data-i18n="profile.session.title">Session</dt>
+            <dd>
+              <button id="btn-logout" class="btn btn-secondary" type="button" data-i18n="nav.signOut">Sign out</button>
+              <p class="profile-row-note" data-i18n="profile.session.signOutNote">Signs you out on this device.</p>
+            </dd>
+          </dl>
         </section>
 
         <!-- Passkeys -->
@@ -241,18 +100,6 @@
             <button id="btn-delete-account" class="btn btn-danger" type="button" disabled data-i18n="profile.data.deleteButton">Delete my account…</button>
           </div>
           <div id="delete-status" class="status-msg" hidden></div>
-        </section>
-
-        <!-- Danger zone -->
-        <section class="profile-section" aria-labelledby="section-danger-title">
-          <h2 class="profile-section-title" id="section-danger-title" data-i18n="profile.session.title">Session</h2>
-          <div class="profile-row">
-            <div>
-              <span class="profile-row-label" data-i18n="nav.signOut">Sign out</span>
-              <p class="profile-row-note" data-i18n="profile.session.signOutNote">Signs you out on this device.</p>
-            </div>
-            <button id="btn-logout" class="btn btn-danger" type="button" data-i18n="nav.signOut">Sign out</button>
-          </div>
         </section>
       </div>
     </main>

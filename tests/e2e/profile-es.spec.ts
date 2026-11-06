@@ -45,7 +45,7 @@ test.describe('profile in Spanish', () => {
       await expect(page.getByRole('heading', { name: 'Tus datos' })).toBeVisible();
       await expect(page.locator('#btn-export')).toHaveText('Descargar mis datos');
       await expect(page.locator('#btn-delete-account')).toHaveText('Eliminar mi cuenta…');
-      await expect(page.locator('#passkey-list .passkey-item .btn-danger').first()).toHaveText('Eliminar');
+      await expect(page.locator('#passkey-list .passkey-item [data-passkey-delete]').first()).toHaveText('Eliminar');
       const body = await page.locator('#main-content, .skip-link, .site-footer').allInnerTexts();
       for (const word of ENGLISH_ANCHORS) expect(body.join('\n'), `"${word}" is still English`).not.toMatch(new RegExp(`\\b${word}\\b`));
     } finally {

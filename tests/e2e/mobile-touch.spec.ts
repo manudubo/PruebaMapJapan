@@ -135,7 +135,8 @@ test.describe('search by touch', () => {
 
   test('the clear button is a 44px target and empties the field', async ({ page }) => {
     await mockKeycloakLoggedOut(page);
-    await page.goto('recover.html');
+    await stubMapThirdParty(page);
+    await page.goto('index.html#demo');
     await searchInput(page).tap();
     await searchInput(page).fill('kyoto');
     const clear = page.locator('search-bar .clear-btn');

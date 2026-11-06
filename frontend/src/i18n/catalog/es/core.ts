@@ -7,6 +7,7 @@ export const es: CatalogOf<typeof en> = {
   'common.skipToMain': 'Saltar al contenido principal',
   'common.privacy': 'Privacidad',
   'common.cancel': 'Cancelar',
+  'common.back': 'Volver',
   'common.tryAgain': 'Reintentar',
   'common.notifications': 'Notificaciones',
   'common.dismiss': 'Cerrar',

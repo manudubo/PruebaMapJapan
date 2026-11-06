@@ -31,6 +31,7 @@ import { enhanceOtpInput } from '@/modules/otpInput';
 import { createCooldown } from '@/modules/cooldown';
 import { showToast } from '@/modules/toast';
 import { ruleIcon } from '@/modules/ruleIcon';
+import { withPasswordToggle } from '@/modules/passwordToggle';
 
 export const PASSWORD_CHANGE_DIALOG_ID = 'password-change-dialog';
 export const PASSWORD_CHANGE_COOLDOWN = 'pwchange.request';
@@ -137,7 +138,6 @@ export function openPasswordChangeDialog(
   passwordInput.autocomplete = 'new-password';
   passwordInput.setAttribute('passwordrules', PASSWORD_RULES_ATTRIBUTE);
   passwordInput.maxLength = MAX_PASSWORD_LENGTH * 2; // UTF-16 units; the rule counts code points
-  pwGroup.append(pwLabel, passwordInput);
 
   const confirmGroup = node('div', { className: 'form-group' });
   const confirmLabel = node('label', { text: t('confirmPassword') });
@@ -150,17 +150,10 @@ export function openPasswordChangeDialog(
   confirmInput.maxLength = MAX_PASSWORD_LENGTH * 2;
   confirmGroup.append(confirmLabel, confirmInput);
 
-  const toggle = node('button', { className: 'btn btn-link recover-toggle', id: 'pwchange-toggle', text: t('show') });
-  toggle.type = 'button';
-  toggle.setAttribute('aria-label', t('showPassword'));
-  toggle.setAttribute('aria-controls', `${passwordInput.id} ${confirmInput.id}`);
-  toggle.addEventListener('click', () => {
-    const show = passwordInput.type === 'password';
-    passwordInput.type = show ? 'text' : 'password';
-    confirmInput.type = show ? 'text' : 'password';
-    toggle.textContent = show ? t('hide') : t('show');
-    toggle.setAttribute('aria-label', show ? t('hidePassword') : t('showPassword'));
-  });
+  pwGroup.append(
+    pwLabel,
+    withPasswordToggle({ id: 'pwchange-toggle', inputs: [passwordInput, confirmInput], showLabel: t('showPassword'), hideLabel: t('hidePassword') }).wrapper,
+  );
 
   // --- live rules (same checklist as recover.html) -----------------------------
   const rulesBox = node('div', { className: 'pw-rules' });
@@ -209,16 +202,16 @@ export function openPasswordChangeDialog(
   submit.type = 'submit';
   const resend = node('button', { className: 'btn btn-secondary', id: 'pwchange-resend' });
   resend.type = 'button';
-  const cancel = node('button', { className: 'btn btn-link', id: 'pwchange-cancel', text: t('pwChangeCancel') });
+  const cancel = node('button', { className: 'btn btn-secondary', id: 'pwchange-cancel', text: t('pwChangeCancel') });
   cancel.type = 'button';
-  const actions = node('div', { className: 'auth-unavailable-actions recover-actions' });
+  const actions = node('div', { className: 'recover-actions' });
   actions.append(resend, cancel);
   const status = node('p', { className: 'auth-unavailable-status', id: 'pwchange-status' });
   status.setAttribute('role', 'status');
 
   const hint = createUsernameHint(email);
   const usernameHint = hint ? [hint] : [];
-  form.append(...usernameHint, codeGroup, pwGroup, confirmGroup, toggle, rulesBox, error, submit);
+  form.append(...usernameHint, codeGroup, pwGroup, confirmGroup, rulesBox, error, submit);
   modal.append(title, sent, form, actions, status);
   overlay.appendChild(modal);
 
@@ -277,7 +270,8 @@ export function openPasswordChangeDialog(
     if (result.ok) {
       cooldown.start(result.retryAfter ?? DEFAULT_COOLDOWN_S);
       showSent(false);
-      status.textContent = t('codeSent');
+      // "We sent you a new code" is for a resend; the line above already says what the first open did.
+      if (!initial) status.textContent = t('codeSent');
       if (focusCode) codeInput.focus();
     } else if (result.error === 'otp_pending') {
       // A code is already on its way (mailed earlier, 10 minutes valid): say so, do not re-send.

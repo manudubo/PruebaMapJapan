@@ -10,6 +10,7 @@ export const en = {
   'common.skipToMain': 'Skip to main content',
   'common.privacy': 'Privacy',
   'common.cancel': 'Cancel',
+  'common.back': 'Back',
   'common.tryAgain': 'Try again',
   'common.notifications': 'Notifications',
   'common.dismiss': 'Dismiss',

@@ -2,6 +2,7 @@ import '@/modules/formNormalizationInit';
 import '@/i18n/areas/profile';
 import { initI18n, t } from '@/i18n';
 import '@/styles/main.css';
+import '@/styles/account.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
 
@@ -30,7 +31,6 @@ import {
   rememberDeleteReauth,
   takeDeleteReauth,
 } from '@/modules/accountDelete';
-import { openPasswordChangeDialog } from '@/modules/passwordChangeDialog';
 import {
   renderPasskeyList,
   renderPasskeyListError,
@@ -157,14 +157,14 @@ async function offerPasswordBackup(userKey: string | null, accountPrefs: Record<
   header?.after(holder);
   renderPasswordBackupCard(holder, {
     // PWD-OTP-01: a mailbox code first, in the app; no Keycloak UPDATE_PASSWORD page.
-    start: () => {
-      openPasswordChangeDialog({
+    start: async () => {
+      const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      (await import('@/modules/passwordChangeDialog')).openPasswordChangeDialog({
         email: getUserInfo()?.email ?? '',
         mode: 'set',
-        opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+        opener,
         onDone: () => holder.remove(),
       });
-      return Promise.resolve();
     },
     onError: (message) => showToast(message, 'error'),
   });
@@ -173,10 +173,11 @@ async function offerPasswordBackup(userKey: string | null, accountPrefs: Record<
 /** PWD-OTP-01: proactive change = mailbox code + new password in an in-app dialog (server enforced). */
 function changePassword(): void {
   const btn = document.getElementById('btn-change-password') as HTMLButtonElement | null;
-  openPasswordChangeDialog({
+  // The dialog loads on first use: most visits to the profile never open it (bundle budget).
+  void import('@/modules/passwordChangeDialog').then((m) => m.openPasswordChangeDialog({
     email: getUserInfo()?.email ?? '',
     opener: btn,
-  });
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -239,8 +240,13 @@ function buildDeleteModal(): void {
   modal.className = 'modal';
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', 'passkey-delete-title');
   const heading = document.createElement('h2');
+  heading.id = 'passkey-delete-title';
   heading.textContent = t('profile.passkeys.deleteTitle');
+  const target = document.createElement('p');
+  target.className = 'passkey-delete-target';
+  target.id = 'passkey-delete-target';
   const note = document.createElement('p');
   note.textContent = t('profile.passkeys.deleteNote');
   const actions = document.createElement('div');
@@ -254,7 +260,7 @@ function buildDeleteModal(): void {
   confirm.id = 'passkey-delete-confirm';
   confirm.textContent = t('common.delete');
   actions.append(cancel, confirm);
-  modal.append(heading, note, actions);
+  modal.append(heading, target, note, actions);
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
 }
@@ -267,6 +273,14 @@ function openDeleteConfirm(credentialId: string, afterReauth = false): void {
   if (!overlay || !cancelBtn || !confirmBtn) return;
 
   overlay.removeAttribute('hidden');
+
+  // Say which passkey: its name and date as the list shows them (textContent only).
+  const row = Array.from(document.querySelectorAll<HTMLElement>('#passkey-list [data-credential-id]')).find((el) => el.dataset['credentialId'] === credentialId && el.tagName === 'LI');
+  const target = document.getElementById('passkey-delete-target');
+  if (target) {
+    target.textContent = [row?.querySelector('.passkey-name')?.textContent, row?.querySelector('.passkey-meta')?.textContent].filter(Boolean).join(' · ');
+    target.hidden = target.textContent === '';
+  }
 
   // Clone buttons to strip prior event listeners (destinations.ts pattern, line 348-352)
   const freshCancel = cancelBtn.cloneNode(true) as HTMLButtonElement;
@@ -282,7 +296,7 @@ function openDeleteConfirm(credentialId: string, afterReauth = false): void {
     document.removeEventListener('keydown', onEscape);
     // Reset guard state so the modal is clean for the next open
     overlay.querySelector('[data-passkey-guard]')?.remove();
-    const modalP = overlay.querySelector('p');
+    const modalP = overlay.querySelector('p:not(.passkey-delete-target)');
     if (modalP) modalP.textContent = t('profile.passkeys.deleteNote');
     freshConfirm.removeAttribute('hidden');
   };
@@ -368,7 +382,7 @@ function resumePasskeyDeleteAfterReauth(): void {
 
 /** D-17/D-18: last credential guard: hide Delete, offer to register another passkey first. */
 function showLastGuard(overlay: HTMLElement, confirmBtn: HTMLElement): void {
-  const modalP = overlay.querySelector('p');
+  const modalP = overlay.querySelector('p:not(.passkey-delete-target)');
   if (modalP) modalP.textContent = deleteLastMessage();
   confirmBtn.setAttribute('hidden', '');
   if (overlay.querySelector('[data-passkey-guard]')) return;
