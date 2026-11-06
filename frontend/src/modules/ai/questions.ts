@@ -16,7 +16,7 @@ import { cleanText, parseModelJson } from './draft';
 import { MAX_PROMPT_CHARS, fence, plainText, type PlanRequest } from './prompt';
 import type { CallDiagnostics } from './diagnostics';
 import { FIRST_BYTE_MS } from './modelPolicy';
-import { AiProviderError, callProvider } from './providers';
+import { AiProviderError, RETRY_DELAYS_MS, callProvider, isTransient, type FallbackInfo, type RetryInfo } from './providers';
 import { TASTES, TASTES_QUESTION_ID } from './tastes';
 
 export const QUESTION_TYPES = ['single', 'multi', 'text'] as const;
@@ -28,6 +28,8 @@ export const QUESTIONS_FIRST_BYTE_MS = FIRST_BYTE_MS.questions;
 const QUESTIONS_IDLE_MS = 20_000;
 const QUESTIONS_TOTAL_MS = 45_000;
 const QUESTIONS_MAX_TOKENS = 1_500;
+/** One retry after a 503 / transient 429: the first pause of the shared backoff policy (the stage is optional, so no more). */
+export const QUESTIONS_RETRY_DELAYS_MS: readonly number[] = RETRY_DELAYS_MS.slice(0, 1);
 
 export interface Question {
   id: string;
@@ -122,6 +124,12 @@ export interface QuestionsOptions {
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
   firstByteTimeoutMs?: number;
+  /** Tried in order (at most 2) when `model` gives no first byte in time or stays overloaded after the retry. */
+  fallbackModels?: readonly string[];
+  onFallback?: (info: FallbackInfo) => void;
+  onRetry?: (info: RetryInfo) => void;
+  retryDelaysMs?: readonly number[];
+  random?: () => number;
 }
 
 export type QuestionsOutcome = { ok: true; questions: Question[] } | { ok: false; reason: string; diagnostics?: CallDiagnostics };
@@ -146,7 +154,11 @@ export async function requestQuestions(opts: QuestionsOptions): Promise<Question
       idleTimeoutMs: QUESTIONS_IDLE_MS,
       totalTimeoutMs: QUESTIONS_TOTAL_MS,
       maxOutputTokens: QUESTIONS_MAX_TOKENS,
-      retryDelaysMs: [],
+      fallbackModels: opts.fallbackModels,
+      onFallback: opts.onFallback,
+      onRetry: opts.onRetry,
+      retryDelaysMs: opts.retryDelaysMs ?? QUESTIONS_RETRY_DELAYS_MS,
+      random: opts.random,
     });
     const parsed = parseModelJson(text);
     if (!parsed.ok) return { ok: false, reason: t('ai.questions.unreadable') };
@@ -158,7 +170,7 @@ export async function requestQuestions(opts: QuestionsOptions): Promise<Question
       if (err.kind === 'timeout') {
         return { ok: false, reason: plural('ai.questions.noStart', Math.round((opts.firstByteTimeoutMs ?? QUESTIONS_FIRST_BYTE_MS) / 1000)), diagnostics: err.diagnostics };
       }
-      return { ok: false, reason: t('ai.questions.noAnswer'), diagnostics: err.diagnostics };
+      return { ok: false, reason: isTransient(err) ? t('ai.questions.busy') : t('ai.questions.noAnswer'), diagnostics: err.diagnostics };
     }
     throw err;
   }
