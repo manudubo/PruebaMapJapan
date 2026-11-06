@@ -69,18 +69,45 @@ test.describe('navbar by touch', () => {
     });
   }
 
-  test('on a trip, the cities get their own full-width row on a phone', async ({ page }) => {
+  for (const width of [320, 360, 390]) {
+    test(`at ${width}px the header is one row: home, My Trips, search, account and theme side by side`, async ({ page }) => {
+      await page.setViewportSize(phoneViewport(width));
+      await mockKeycloakLoggedIn(page);
+      await mockApi(page, { trips: [] });
+      await page.goto('dashboard.html');
+      await expect(page.locator('travel-nav .nav-auth-user')).toBeVisible();
+      const tops = await page.evaluate(() => {
+        const root = document.querySelector('travel-nav')!.shadowRoot!;
+        const search = document.querySelector('search-bar')!.shadowRoot!.querySelector('.search-input-wrapper')!;
+        const els = [
+          root.querySelector('.nav-brand')!,
+          root.querySelector('.nav-link')!,
+          search,
+          root.querySelector('.nav-auth-user')!,
+          root.querySelector('.nav-auth-logout')!,
+          root.querySelector('.theme-toggle')!,
+        ];
+        return {
+          navHeight: root.querySelector('nav')!.getBoundingClientRect().height,
+          rows: els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)),
+        };
+      });
+      expect(tops.navHeight).toBeLessThanOrEqual(58);
+      expect(Math.max(...tops.rows) - Math.min(...tops.rows)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  test('on a trip the nav does not list the cities again (the page has its own city tabs) and stays one row', async ({ page }) => {
     await mockKeycloakLoggedIn(page);
     await mockApi(page);
     await stubMapThirdParty(page);
     const { routeOwnerTrip, japanTrip } = await import('./fixtures/mockTripView');
     await routeOwnerTrip(page, japanTrip());
     await page.goto('trip.html?tripId=11');
-    const links = page.locator('travel-nav .top-nav');
-    await expect(links.locator('.nav-link')).not.toHaveCount(1);
-    const box = (await links.boundingBox())!;
-    // Not squeezed beside the account buttons: wide enough to read several city names at once.
-    expect(box.width).toBeGreaterThan(300);
+    await expect(page.locator('travel-nav .nav-auth-user')).toBeVisible();
+    await expect(page.locator('travel-nav .top-nav .nav-link')).toHaveCount(1);
+    const height = await page.locator('travel-nav nav').evaluate((e) => e.getBoundingClientRect().height);
+    expect(height).toBeLessThanOrEqual(58);
   });
 });
 

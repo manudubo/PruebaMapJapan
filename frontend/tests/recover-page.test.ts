@@ -21,7 +21,7 @@ describe('recover.html', () => {
     expect(html).toMatch(/name="viewport"/);
     expect(html).toMatch(/<title[^>]*>[^<]+<\/title>/);
     expect(html).toMatch(/<a href="#main-content" class="skip-link"( data-i18n="common.skipToMain")?>/);
-    expect(html).toContain('<travel-nav></travel-nav>');
+    expect(html).toContain('<travel-nav><search-bar slot="search"></search-bar></travel-nav>');
     expect(html.match(/<main\b/g)).toHaveLength(1);
     expect(html).toContain('id="recover-root"');
   });

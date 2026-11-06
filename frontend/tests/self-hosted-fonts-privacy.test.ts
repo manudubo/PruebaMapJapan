@@ -58,7 +58,7 @@ describe('privacy page', () => {
     expect(html).toContain('<script type="module" src="/src/pages/privacy.ts"></script>');
     expect(html).toMatch(/<html lang="en">/);
     expect(html).toContain('<a href="#main-content" class="skip-link"');
-    expect(html).toContain('<travel-nav></travel-nav>');
+    expect(html).toContain('<travel-nav><search-bar slot="search"></search-bar></travel-nav>');
     expect(html.match(/<main\b/g)).toHaveLength(1);
     expect(html.match(/<h1\b/g)).toHaveLength(1);
   });

@@ -353,7 +353,7 @@ test.describe('Search scope: failure and edge states', () => {
 test.describe('Search at 375px', () => {
   test.use({ viewport: { width: 375, height: 740 } });
 
-  test('the button does not overlap content and the expanded box and its results fit the screen', async ({ page }) => {
+  test('the button sits in the nav row, and the expanded box and its results fit the screen', async ({ page }) => {
     await mockKeycloakLoggedIn(page);
     await stubMapThirdParty(page);
     await mockTripsBackend(page);
@@ -365,7 +365,9 @@ test.describe('Search at 375px', () => {
     expect(closed.width).toBeGreaterThanOrEqual(44);
     expect(closed.height).toBeGreaterThanOrEqual(44);
     const nav = (await page.locator('travel-nav').boundingBox())!;
-    expect(closed.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1); // below the navbar, not over it
+    // Inside the navbar's single row (no second row under it), and not clipped by it.
+    expect(closed.y).toBeGreaterThanOrEqual(nav.y);
+    expect(closed.y + closed.height).toBeLessThanOrEqual(nav.y + nav.height);
 
     await input(page).fill('ramen');
     await expect(hint(page)).toBeVisible();

@@ -40,4 +40,27 @@ describe('travel-nav link titles', () => {
     expect(link.title).toBe('Kyoto "old" & <b>Nara</b>');
     expect(link.getAttributeNames().sort()).toEqual(['class', 'href', 'title']);
   });
+
+  it('My Trips keeps its words for screen readers beside the phone icon, and the icon is decorative', async () => {
+    const root = await mount();
+    const link = root.querySelector<HTMLAnchorElement>('ul.top-nav a.nav-link')!;
+    expect(link.querySelector('svg.nav-link-icon')?.getAttribute('aria-hidden')).toBe('true');
+    expect(link.querySelector('.nav-link-text')?.textContent).toBe('My Trips');
+  });
+
+  it('has a slot for the search field, so the nav stays one row', async () => {
+    const root = await mount();
+    expect(root.querySelector('slot[name="search"]')).not.toBeNull();
+  });
+
+  it('on the trip page the cities are not listed again (the page has its own city tabs)', async () => {
+    window.history.pushState({}, '', '/PruebaMapJapan/trip.html?tripId=7');
+    try {
+      const root = await mount();
+      const links = [...root.querySelectorAll<HTMLAnchorElement>('ul.top-nav a.nav-link')];
+      expect(links.map((a) => a.title)).toEqual(['My Trips']);
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
 });

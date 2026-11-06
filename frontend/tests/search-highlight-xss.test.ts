@@ -149,12 +149,15 @@ describe('<search-bar> result rendering (SEC-10)', () => {
     mocked.results = results;
     const input = shadow().querySelector('input')!;
     input.value = query;
-    (bar['run'] as (q: string) => void).call(bar, query);
+    const panel = bar['panel'] as Record<string, unknown>;
+    (panel['run'] as (q: string) => void).call(panel, query);
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     bar = document.createElement('search-bar') as HTMLElement & Record<string, unknown>;
     document.body.appendChild(bar);
+    // The search code loads on first interaction: wake it, as a first focus or keystroke would.
+    await (bar as unknown as { activate(): Promise<void> }).activate();
     (window as unknown as Record<string, unknown>)['__pwned'] = undefined;
   });
 
@@ -194,7 +197,7 @@ describe('<search-bar> result rendering (SEC-10)', () => {
 
   it('clicking a result navigates with that exact result', () => {
     const spy = vi.fn();
-    bar['handleResultClick'] = spy;
+    (bar['panel'] as Record<string, unknown>)['handleResultClick'] = spy;
     searchFor('kin', [plain, { ...plain, title: 'Second' }]);
     shadow().querySelectorAll<HTMLAnchorElement>('.search-result')[1]!.click();
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ title: 'Second' }));

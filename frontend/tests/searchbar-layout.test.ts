@@ -1,6 +1,7 @@
-// QA follow-up (finding 2): the search button was a fixed overlay (top:64px; right:12px) that
-// covered page content on phones. Layout is only measurable in a real browser (see
-// tests/e2e/qa-followup.spec.ts); these checks pin the CSS contract in jsdom.
+// The search field sits inside the nav row (a slotted <search-bar>), as a 46px icon square. It used
+// to be a second row under the nav (and, before that, a fixed overlay that covered page content on
+// phones). Layout is only measurable in a real browser (tests/e2e/qa-followup.spec.ts, mobile-layout);
+// these checks pin the CSS contract in jsdom.
 import { describe, it, expect, beforeAll } from 'vitest';
 
 let css = '';
@@ -36,15 +37,20 @@ describe('SearchBar layout contract', () => {
     expect(css).toContain(':host');
   });
 
-  it('is in normal flow below the wide breakpoint (never a fixed overlay on phones)', () => {
-    expect(withoutMedia(css)).not.toMatch(/position:\s*fixed/);
+  it('is never a fixed overlay: collapsed it is a box in the nav row, expanded it is absolute inside it', () => {
+    expect(css).not.toMatch(/position:\s*fixed/);
+    expect(withoutMedia(css)).toMatch(/\.search-container\.expanded\s*\{[^}]*position:\s*absolute/);
   });
 
-  it('only floats (fixed) when the viewport has a gutter beside the 1200px container', () => {
+  it('keeps a fixed 46px square in the row, so opening the field does not move its neighbours', () => {
+    const host = /:host\s*\{([^}]*)\}/.exec(withoutMedia(css))?.[1] ?? '';
+    expect(host).toMatch(/width:\s*46px/);
+    expect(host).toMatch(/height:\s*46px/);
+  });
+
+  it('only changes layout with min-width queries (phone first), and the wide layout starts at 1000px', () => {
     const media = [...css.matchAll(/@media\s*\(min-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
-    expect(media.length).toBeGreaterThan(0);
-    // 1200px container + 44px button + 16px offset + ~15px scrollbar + breathing room
-    for (const w of media) expect(w).toBeGreaterThanOrEqual(1290);
+    expect(media).toEqual([1000]);
     expect(css).not.toMatch(/@media\s*\(max-width/);
   });
 
@@ -61,8 +67,19 @@ describe('SearchBar layout contract', () => {
     expect(Number(w?.[1])).toBeGreaterThanOrEqual(46); // 44px + 1px border each side
   });
 
+  it('shows a visible focus ring on the field (the input itself has no outline)', () => {
+    expect(css).toMatch(/\.search-input-wrapper:focus-within\s*\{[^}]*outline:\s*var\(--jp-focus-ring\)/);
+  });
+
   it('keeps box styles off :host (the page universal reset zeroes :host padding)', () => {
     const host = /:host\s*\{([^}]*)\}/.exec(withoutMedia(css))?.[1] ?? '';
     expect(host).not.toMatch(/padding|margin/);
+  });
+
+  it('uses the page tokens, not hard-coded colours or sizes', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(css).not.toMatch(/rgba?\(/);
+    expect(css).not.toMatch(/transition:\s*all/);
+    expect(css).not.toMatch(/font-size:\s*\d+px/);
   });
 });
