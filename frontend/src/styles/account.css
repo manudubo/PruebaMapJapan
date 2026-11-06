@@ -576,4 +576,9 @@
     align-items: flex-start;
     gap: 8px;
   }
+
+  /* a column: the 280px flex-basis of the desktop row would become a 280px height */
+  .profile-row > div {
+    flex: none;
+  }
 }
