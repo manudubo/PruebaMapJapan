@@ -12,6 +12,16 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
+/**
+ * Give a freshly inserted element the class `is-entering` (a short fade, see trip-edit.css) and drop it when
+ * that animation ends, so moving the node later does not replay it. No-op with reduced motion.
+ */
+export function markEntering(el: HTMLElement): void {
+  if (prefersReducedMotion()) return;
+  el.classList.add('is-entering');
+  el.addEventListener('animationend', (e) => { if (e.target === el) el.classList.remove('is-entering'); });
+}
+
 interface ViewTransitionLike {
   finished: Promise<void>;
   ready: Promise<void>;

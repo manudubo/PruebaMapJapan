@@ -432,7 +432,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
     const labels = markerLabels(acts);
     const moveTargets = chips.filter((c) => c.date && c.date !== date).map((c) => ({ date: c.date, label: tr('editor.city.moveTarget', { label: c.label, n: c.number }) }));
-    reconcile(list, acts, (a) => a._key, (a) => buildActivityRow(ctx, a._key));
+    reconcile(list, acts, (a) => a._key, (a) => buildActivityRow(ctx, a._key), undefined, true);
     acts.forEach((a, i) => {
       const li = byKey(list, a._key);
       if (li) updateActivityRow(li, { act: a, index: i, count: acts.length, label: labels[i]!, color: chip?.color ?? dayColor(0), moveTargets });

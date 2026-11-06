@@ -1,3 +1,5 @@
+import { markEntering } from '../../../modules/motion';
+
 /**
  * Keyed list reconciliation: keep the DOM node of every row that still exists
  * (so focus, caret and open <details> survive an autosave or a reorder),
@@ -10,6 +12,7 @@ export function reconcile<T>(
   keyOf: (item: T) => string,
   create: (item: T) => HTMLElement,
   update?: (el: HTMLElement, item: T) => void,
+  animate = false,
 ): void {
   const existing = new Map<string, HTMLElement>();
   for (const child of Array.from(container.children) as HTMLElement[]) {
@@ -26,6 +29,9 @@ export function reconcile<T>(
     if (!el) {
       el = create(item);
       el.dataset['key'] = key;
+      // A row that appears in a list the person is looking at fades in (CSS .is-entering, trip-edit.css).
+      // Rows built before the list is on screen (a step change) get no class.
+      if (animate && container.isConnected) markEntering(el);
     } else {
       update?.(el, item);
     }

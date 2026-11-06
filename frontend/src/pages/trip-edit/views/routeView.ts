@@ -260,7 +260,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     empty.hidden = dests.length > 0;
     list.hidden = dests.length === 0;
     next.hidden = dests.length === 0;
-    reconcile(list, dests, (d) => d._key, build);
+    reconcile(list, dests, (d) => d._key, build, undefined, true);
     const firstUndated = dests.findIndex(isUndatedDestination);
     const undated = firstUndated < 0 ? 0 : dests.length - firstUndated;
     orderHint.hidden = dests.length === 0;
