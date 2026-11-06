@@ -497,6 +497,47 @@ describe('budget chart: square, not colour-only, with a table twin', () => {
   });
 });
 
+describe('budget view: CSV download', () => {
+  async function mountWithDownload(api: BudgetApi) {
+    const saved: Array<{ name: string; text: string }> = [];
+    const view = mountBudgetView(ctxFor(), { api, locale: 'en', today: () => '2026-03-01', download: (name, text) => saved.push({ name, text }) });
+    document.body.append(view.el);
+    await flush();
+    return saved;
+  }
+
+  it('has no download button until there is an expense', async () => {
+    await mountWithDownload(fakeApi({ base: 'JPY' }));
+    expect($('#budget-csv')).toBeNull();
+  });
+
+  it('downloads what the page shows: same rows, the rate used, announced in words', async () => {
+    const saved = await mountWithDownload(fakeApi({
+      base: 'JPY',
+      rates: [{ currency: 'USD', rate_e8: 15_000_000_000, as_of: '2026-03-01' }],
+      expenses: [E(1), E(2, { currency: 'USD', amount_minor: 1250, description: '=bad' })],
+    }));
+    const btn = $<HTMLButtonElement>('#budget-csv');
+    expect(btn.textContent).toBe('Download CSV');
+    expect(btn.getAttribute('aria-describedby')).toBe('budget-csv-hint');
+    expect(text('#budget-csv-hint')).toContain('JPY');
+    btn.click();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.name).toBe('t-budget-2026-03-01.csv');
+    expect(saved[0]!.text.startsWith('\uFEFF')).toBe(true);
+    expect(saved[0]!.text).toContain(",Food,'=bad,12.50,USD,Actual,1875,150");
+    expect(text('#budget-status')).toBe('Budget downloaded as a CSV file.');
+  });
+
+  it('keeps the CSV out of the API: no call besides the two loads', async () => {
+    const api = fakeApi({ base: 'JPY', expenses: [E(1)] });
+    await mountWithDownload(api);
+    $<HTMLButtonElement>('#budget-csv').click();
+    expect(api.getBudget).toHaveBeenCalledTimes(1);
+    expect(api.listExpenses).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('square corners and no emoji in the budget sources', () => {
   const files = [
     'src/pages/trip-edit/ui/budgetChart.ts',
@@ -504,6 +545,7 @@ describe('square corners and no emoji in the budget sources', () => {
     'src/styles/budget.css',
     'src/modules/money.ts',
     'src/modules/budgetSummary.ts',
+    'src/modules/budgetCsv.ts',
     'src/api/budgetApi.ts',
   ];
   const read = (f: string) => readFileSync(resolve(__dirname, '..', f), 'utf8');

@@ -123,3 +123,8 @@
 
 .bd-content { display: flex; flex-direction: column; gap: 16px; }
 .bd-content[hidden] { display: none; }
+
+/* ---- CSV export ------------------------------------------------------------------------------------------ */
+.bd-csv-row { display: flex; }
+.bd-csv { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.bd-csv-hint { margin: 0; }

@@ -33,7 +33,8 @@ import {
   type Category,
   type Kind,
 } from '@/modules/budgetSummary';
-import { h, announce } from '../ui/h';
+import { buildBudgetCsv, csvFileName, saveCsv } from '@/modules/budgetCsv';
+import { h, icon, announce } from '../ui/h';
 import { field } from '../ui/fields';
 import { genericSaveError } from '../formHelpers';
 import { buildBudgetChart, buildBudgetTable, CATEGORY_LABEL, differenceText } from '../ui/budgetChart';
@@ -45,6 +46,8 @@ export interface BudgetViewDeps {
   locale?: string;
   /** Today as YYYY-MM-DD (the default date of a new rate). */
   today?: () => string;
+  /** Receives the CSV file (name and text); the default saves it through the browser. Injected so tests read the text. */
+  download?: (fileName: string, content: string) => void;
 }
 
 const KIND_LABEL: Readonly<Record<Kind, string>> = lazyMessages<Kind>({ planned: 'editor.budget.kind.planned', actual: 'editor.budget.kind.actual' });
@@ -86,6 +89,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const api = deps.api ?? realBudgetApi;
   const locale = deps.locale ?? defaultLocale();
   const today = deps.today ?? localToday;
+  const download = deps.download ?? saveCsv;
   const tripId = ctx.store.trip.id;
   // Currency names follow the interface language; numbers follow the injected locale.
   const currencies = listCurrencies(activeLocale());
@@ -389,6 +393,19 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     if (expenses.length === 0) {
       listEl.append(h('p', { class: 'form-hint', id: 'budget-empty', text: tr('editor.budget.expensesEmpty') }));
       return;
+    }
+    if (base) {
+      const csvBtn = h('button', { type: 'button', class: 'btn btn-secondary bd-csv', id: 'budget-csv', attrs: { 'aria-describedby': 'budget-csv-hint' } },
+        icon('download', 16), h('span', { text: tr('editor.budget.csv.download') }));
+      csvBtn.addEventListener('click', () => {
+        if (!base) return;
+        download(csvFileName(ctx.store.trip.name, today()), buildBudgetCsv(base, expenses, rates));
+        say(tr('editor.budget.csv.downloaded'));
+      });
+      listEl.append(
+        h('div', { class: 'bd-csv-row' }, csvBtn),
+        h('p', { class: 'form-hint bd-csv-hint', id: 'budget-csv-hint', text: tr('editor.budget.csv.hint', { base }) }),
+      );
     }
     const s = base ? summarize(base, expenses, rates) : null;
     const list = h('ul', { class: 'bd-list', id: 'expense-list' });
