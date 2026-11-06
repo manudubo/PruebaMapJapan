@@ -171,13 +171,13 @@ async function offerPasswordBackup(userKey: string | null, accountPrefs: Record<
 }
 
 /** PWD-OTP-01: proactive change = mailbox code + new password in an in-app dialog (server enforced). */
-async function changePassword(): Promise<void> {
+function changePassword(): void {
   const btn = document.getElementById('btn-change-password') as HTMLButtonElement | null;
   // The dialog loads on first use: most visits to the profile never open it (bundle budget).
-  (await import('@/modules/passwordChangeDialog')).openPasswordChangeDialog({
+  void import('@/modules/passwordChangeDialog').then((m) => m.openPasswordChangeDialog({
     email: getUserInfo()?.email ?? '',
     opener: btn,
-  });
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -443,7 +443,7 @@ function wireActions(): void {
   });
   if (exportBtn) exportBtn.disabled = false;
   if (deleteBtn) deleteBtn.disabled = false;
-  change?.addEventListener('click', () => { void changePassword(); });
+  change?.addEventListener('click', changePassword);
   document.getElementById('btn-logout')?.addEventListener('click', () => {
     logout(new URL('index.html', window.location.href).href);
   });
