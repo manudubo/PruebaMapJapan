@@ -221,6 +221,7 @@ Spanish page, as its own lazy chunk (a top-level `await`). `t()`, `plural()` and
 | `mapText` | 31 | demo pages, trip page, editor (maps, weather conditions, countdown) |
 | `editor` | 464 | trip editor only (form, views, dialogs, budget, transits, pickers, preview, errors) |
 | `site` | 77 | landing page and the demo city pages (hero, shells, demo map, widgets, demo search entries) |
+| `ai` | about 340 | the Plan with AI dialog and the messages `modules/ai/*` give back (checks, errors, diagnostics); imported by `pages/aiPlanner.ts`, so it travels with the lazy planner chunk. Prompts, JSON shapes and the tastes values stay English (the chips show a translated label and carry the English word) |
 
 `tests/i18n-areas.test.ts` reads each page's import graph (static and dynamic imports) and fails when a page can reach a key whose
 area it does not load (the visitor would see the key), when an area has no page, when a page loads an area it cannot reach, and when
