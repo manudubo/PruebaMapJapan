@@ -1,5 +1,7 @@
-/* Trip editor (trip-edit.html). Flat like the demo: square markers, hairline borders,
-   no shadows; colours only from the site's --jp-* tokens, so light and dark match. */
+/* Trip editor (trip-edit.html), shell: header bar, banners, layout, steps, common bits, place search,
+   countries, preview cards, landscape, danger zone. Split per area (this file, trip-edit-activity.css,
+   trip-edit-transit.css, trip-edit-share.css); the editor entry imports the first three, shareView the last. Flat like the demo:
+   square markers, hairline borders, no shadows; colours only from the site's --jp-* tokens. */
 
 .te-container { max-width: 1440px; }
 .te { padding-bottom: 96px; }
@@ -24,7 +26,7 @@
   flex: 1 1 200px;
   min-width: 0;
   margin: 0;
-  font-size: clamp(20px, 3.4vw, 28px);
+  font-size: clamp(18px, 3vw, 26px);
   font-weight: 700;
   letter-spacing: -0.02em;
   overflow: hidden;
@@ -84,22 +86,35 @@
   z-index: 3000;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 4px;
+  width: max-content;
   max-width: calc(100vw - 32px);
-  padding: 10px 12px 10px 16px;
-  background: var(--jp-text);
-  color: var(--jp-bg);
+  padding: 4px 4px 4px 16px;
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  border: 1px solid var(--jp-border-strong);
   font-size: 14px;
   box-shadow: var(--jp-shadow-lg);
 }
 .te-snackbar[hidden] { display: none; }
-.te-snackbar #te-snackbar-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.te-snackbar-btn {
+.te-snackbar #te-snackbar-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.te-snackbar-btn, .te-snackbar-close {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
   background: transparent;
-  border: 1px solid currentColor;
-  color: inherit;
+  border: 0;
+  color: var(--jp-accent-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
-.te-snackbar-btn:hover { background: color-mix(in srgb, var(--jp-bg) 18%, transparent); }
+.te-snackbar-close { color: var(--jp-text-secondary); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.te-snackbar-btn:hover, .te-snackbar-close:hover { background: var(--jp-accent-subtle); }
+.te-snackbar-btn:focus-visible, .te-snackbar-close:focus-visible { outline: 2px solid var(--jp-accent); outline-offset: -2px; }
+@media (max-width: 599px) {
+  .te-snackbar { left: 16px; right: 16px; transform: none; width: auto; max-width: none; }
+}
 
 /* ---- Layout: tabs on narrow screens, two panes on wide ------------------------------ */
 .te-tabs {
@@ -222,7 +237,7 @@
 
 /* ---- Common view bits -------------------------------------------------------------------- */
 .te-view { display: flex; flex-direction: column; gap: 16px; }
-.te-h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.te-h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
 .te-h2:focus { outline: none; }
 .te-h3 { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
 .te-lead { margin: -8px 0 0; color: var(--jp-text-secondary); font-size: 14px; }
@@ -238,22 +253,33 @@
 .te-next { align-self: flex-end; }
 .te-length { margin: -8px 0 0; }
 
-.te-more {
-  border: 1px solid var(--jp-border);
-  background: var(--jp-surface);
-}
+.te-more { border-top: 1px solid var(--jp-border); }
 .te-more > summary {
   cursor: pointer;
-  padding: 12px 14px;
+  list-style: none;
+  padding: 0;
   font-size: 14px;
-  font-weight: 500;
-  color: var(--jp-text-secondary);
+  font-weight: 700;
+  color: var(--jp-text);
   min-height: 44px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
-.te-more[open] > summary { border-bottom: 1px solid var(--jp-border); color: var(--jp-text); }
-.te-more > :not(summary) { margin: 14px; }
+.te-more > summary::-webkit-details-marker { display: none; }
+/* A chevron drawn in CSS (shape, not colour, says it opens); it turns when open. */
+.te-more > summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--jp-text-secondary);
+  border-bottom: 2px solid var(--jp-text-secondary);
+  transform: rotate(45deg);
+}
+.te-more[open] > summary::after { transform: rotate(-135deg); }
+.te-more > :not(summary) { margin: 0 0 14px; }
 .te-more[hidden] { display: none; }
 
 /* Day colour picker (Day options): 8 round swatches, the checked one is ringed. */
@@ -401,276 +427,6 @@
 .te-country-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; margin-top: 2px; }
 .te-derived-countries { margin: 0 0 12px; }
 
-/* ---- Rows: destinations and places ----------------------------------------------------------------- */
-.te-dest-list, .te-acts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.te-dest-list[hidden], .te-acts[hidden] { display: none; }
-
-.te-grip {
-  width: 32px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  color: var(--jp-text-tertiary);
-  cursor: grab;
-  touch-action: none;
-  flex-shrink: 0;
-}
-.te-grip:hover { color: var(--jp-text); }
-.te-grip:active { cursor: grabbing; }
-
-.te-num {
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--jp-white);
-  background: var(--jp-marker-1);
-}
-.te-num.optional { border: 2px dashed var(--jp-marker-dash); }
-button.te-num-btn { cursor: pointer; }
-button.te-num-btn:disabled { cursor: default; }
-.te-num-btn.is-unlocated { opacity: 0.55; }
-
-.te-dest, .te-act {
-  position: relative;
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-border);
-}
-.te-dest {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 8px 8px 4px;
-}
-/* A stop with dates has no drag handle: keep its number aligned with the stops that do. */
-.te-dest--fixed { padding-left: 12px; }
-.te-order-hint { margin: 8px 0 0; }
-.te-order-hint[hidden] { display: none; }
-.te-dest-open {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 44px;
-  padding: 2px 4px;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.te-dest-open:hover .te-dest-name { color: var(--jp-accent-text); }
-.te-dest-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-.te-dest-meta { font-size: 13px; color: var(--jp-text-tertiary); overflow-wrap: anywhere; }
-/* Wraps instead of pushing the page sideways: a place row has the move-to-day select, Details and three icon buttons,
-   which do not fit one line in a 320-430px card. */
-.te-row-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 100%; min-width: 0; }
-.te-icon-btn { width: 36px; height: 36px; min-height: 36px; padding: 0; }
-.te-icon-btn:disabled { opacity: 0.35; }
-/* "Move to day" select: the keyboard / touch way to change a place's day (dragging onto a day tab is the pointer shortcut). */
-.te-move-day { height: 36px; min-height: 36px; max-width: 11rem; padding: 0 8px; font: inherit; font-size: 0.8125rem; border-radius: 0; }
-.te-move-day[hidden] { display: none; }
-/* A day tab a dragged place is over: a dashed frame (shape, not only colour). */
-.te-day.is-drop-target { outline: 2px dashed var(--jp-accent); outline-offset: 2px; }
-
-/* TRANSIT-01: the legs that leave a stop sit under its row, full width. */
-.te-dest { flex-wrap: wrap; }
-.te-transit-zone { flex: 0 0 100%; display: flex; flex-direction: column; gap: 8px; padding: 4px 4px 4px 8px; border-top: 1px dashed var(--jp-border); }
-.te-transit-zone[hidden], .te-transit-list[hidden] { display: none; }
-.te-transit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.te-transit { border: 1px solid var(--jp-border); border-left-width: 4px; background: var(--jp-surface); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-.te-transit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.te-transit-title { font-size: 14px; overflow-wrap: anywhere; }
-/* 390px: transport and number share a row (the select keeps room for "Transport"), the two times share the next, the overnight box takes a full row. */
-.te-transit-main { display: grid; grid-template-columns: minmax(8.5rem, 0.9fr) minmax(0, 1.1fr); gap: 0 8px; }
-.te-transit-main > .te-check { grid-column: 1 / -1; }
-.te-transit-date { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
-.te-transit-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 8px; padding-top: 6px; }
-.te-transit .te-field { margin-bottom: 6px; }
-.te-transit .input { box-sizing: border-box; width: 100%; min-width: 0; }
-.te-transit-more > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; font-size: 13px; color: var(--jp-text-tertiary); }
-.te-transit-warn { margin: 0; }
-.te-transit-add { align-self: flex-start; gap: 6px; }
-@media (min-width: 640px) {
-  .te-transit-main { grid-template-columns: minmax(8.5rem, 1fr) minmax(0, 1.4fr) repeat(2, minmax(0, 1.2fr)); }
-  .te-transit-extra { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-.te-act { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-.te-act-main { display: flex; align-items: center; gap: 6px; }
-.te-act-name {
-  flex: 1;
-  min-width: 0;
-  min-height: 36px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--jp-text);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-}
-.te-act-name:hover { border-color: var(--jp-border-strong); }
-.te-act-name:focus { border-color: var(--jp-accent); outline: none; background: var(--jp-surface); }
-.te-act-time {
-  width: 112px;
-  min-height: 36px;
-  padding: 4px 6px;
-  border: 1px solid var(--jp-border);
-  background: var(--jp-surface);
-  color: var(--jp-text);
-  font: inherit;
-  font-size: 13px;
-}
-.te-act-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-left: 38px; }
-.te-tags { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.te-tag {
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  background: var(--jp-border);
-  color: var(--jp-text-secondary);
-}
-.te-tag--option { background: var(--jp-optional-subtle); color: var(--jp-text); border: 1px dashed var(--jp-optional); }
-.te-tag--warn { background: var(--jp-hotel-subtle); border: 1px solid var(--jp-hotel-border); color: var(--jp-text); }
-.te-act-details { padding: 10px 4px 4px 38px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--jp-border); }
-.te-act-details[hidden] { display: none; }
-.te-details-body { display: flex; flex-direction: column; gap: 12px; }
-.te-checks { display: flex; flex-direction: column; gap: 8px; }
-.te-checks .form-group, .te-details-body .form-group { margin: 0; }
-.te-pin-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.te-pin-line { margin: 0; font-size: 13px; color: var(--jp-text-secondary); flex: 1 1 100%; }
-.te-act .field-error { padding-left: 38px; }
-
-.te-act.is-dragging, .te-dest.is-dragging { opacity: 0.55; }
-.te-act.is-drop-before, .te-dest.is-drop-before { box-shadow: 0 -2px 0 0 var(--jp-accent); }
-.te-act.is-drop-after, .te-dest.is-drop-after { box-shadow: 0 2px 0 0 var(--jp-accent); }
-.te-act.is-new { background: var(--jp-accent-subtle); }
-@media (prefers-reduced-motion: no-preference) {
-  .te-act { transition: background-color 0.6s ease; }
-}
-
-/* ---- City view -------------------------------------------------------------------------------------- */
-.te-back-btn {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 4px 8px 4px 0;
-  background: transparent;
-  border: 0;
-  color: var(--jp-accent-text);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.te-city-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: -8px; }
-.te-city-title { overflow-wrap: anywhere; }
-.te-city-sub { margin: 0; color: var(--jp-text-tertiary); font-size: 14px; }
-.te-view .te-dates, .te-form .form-row { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
-.te-date input { min-height: 44px; }
-.range-row { display: flex; align-items: center; gap: 12px; }
-.te-zoom-out { min-width: 2ch; font-size: 13px; color: var(--jp-text-secondary); }
-
-.te-days { padding: 0; border: 0; background: transparent; gap: 6px; flex-wrap: wrap; }
-.te-day { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
-.te-day-dot { width: 10px; height: 10px; flex-shrink: 0; }
-.te-day-count {
-  min-width: 18px;
-  padding: 0 5px;
-  font-size: 11px;
-  line-height: 18px;
-  text-align: center;
-  background: var(--jp-border-strong);
-  color: var(--jp-text);
-}
-/* White text needs the solid accent: dark mode's --jp-accent (#0a84ff) gives only 3.6:1 (same fix as trip-view.css). */
-.te-day.active { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); }
-.te-day.active .te-day-count { background: color-mix(in srgb, var(--jp-white) 28%, transparent); color: var(--jp-white); }
-.te-day-panel { display: flex; flex-direction: column; gap: 12px; }
-.te-day-panel[hidden] { display: none; }
-.te-day-title { margin: 0; font-size: 16px; font-weight: 600; }
-
-.te-composer { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
-.te-composer-or { display: flex; align-items: center; gap: 10px; color: var(--jp-text-tertiary); font-size: 12px; }
-.te-composer-or::before, .te-composer-or::after { content: ''; flex: 1; height: 1px; background: var(--jp-border); }
-.te-pick { align-self: flex-start; min-height: 44px; }
-.te-pick.is-on { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-white); }
-.te-pick-hint { margin: 0; }
-.te-pick-hint[hidden] { display: none; }
-.te-pick-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.te-pick-cancel, .te-pick-banner .btn { min-height: 44px; min-width: 44px; }
-.te-pick-cancel[hidden] { display: none; }
-
-.te-hotel { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px solid var(--jp-border); }
-.te-hotel-card input {
-  flex: 1;
-  min-width: 0;
-  min-height: 36px;
-  padding: 6px 8px;
-  border: 1px solid var(--jp-border-strong);
-  background: var(--jp-surface);
-  color: var(--jp-text);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-/* ---- Share ----------------------------------------------------------------------------------------------- */
-.te-stats { margin: -8px 0 0; color: var(--jp-text-secondary); font-size: 14px; }
-.te-checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.te-check-item { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.te-check-mark {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid var(--jp-border-strong);
-  color: var(--jp-white);
-}
-.te-check-item.is-done .te-check-mark { background: var(--jp-success); border-color: var(--jp-success); }
-.te-check-item:not(.is-done) .te-check-text { color: var(--jp-text-secondary); }
-.te-published { border: 1px solid var(--jp-border-strong); padding: 10px 12px; background: var(--jp-surface); }
-.te-published summary { cursor: pointer; font-weight: 600; box-sizing: border-box; min-height: 44px; padding: 10px 0; }
-.te-published summary:focus-visible { outline: 2px solid var(--jp-text); outline-offset: 2px; }
-.te-preview-summary { margin: 8px 0; font-size: 14px; }
-.te-published-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-.te-published-list li { overflow-wrap: anywhere; }
-.te-published-where { color: var(--jp-text-secondary); }
-.te-revoke-confirm { border: 1px solid var(--jp-danger); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-.te-revoke-confirm[hidden] { display: none; }
-.te-link-row { display: flex; gap: 8px; }
-.te-link-row[hidden] { display: none; }
-.te-link-input {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px 10px;
-  border: 1px solid var(--jp-border-strong);
-  background: var(--jp-surface);
-  color: var(--jp-text);
-  font: inherit;
-  font-size: 13px;
-}
-
 /* ---- Preview cards: reuse the demo's classes, tighter paddings -------------------------------------------------- */
 .te-cards .quick-links, .te-cards .legend { padding: 16px; }
 .te-cards .te-day-selector { padding: 12px 16px; }
@@ -686,46 +442,16 @@ button.te-num-btn:disabled { cursor: default; }
 .te-preview-empty[hidden], .te-cards [hidden] { display: none; }
 .te-cards .te-day-selector[hidden] { display: none; }
 
-@media (max-width: 420px) {
-  .te-act-time { width: 104px; }
-  .te-act-sub { padding-left: 0; }
-  .te-act-details { padding-left: 4px; }
-  .te-act .field-error { padding-left: 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .te * { transition: none !important; animation: none !important; }
 }
 
-/* ---- Touch screens: 44px targets for every control in the editor (docs/design/MOBILE-COVERAGE.md) ---- */
+/* ---- Touch screens: 44px targets (docs/design/MOBILE-COVERAGE.md); the rules of the other areas sit in their files ---- */
 @media (pointer: coarse) {
-  .te-back,
-  .te-back-btn,
-  .te-day {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-  }
-  .te-grip { width: 44px; height: 44px; }
-  .te-num { width: 44px; height: 44px; }
-  .te-icon-btn { width: 44px; height: 44px; min-height: 44px; }
-  .te-move-day { height: 44px; min-height: 44px; }
+  .te-back { display: inline-flex; align-items: center; min-height: 44px; }
   .place-clear { width: 44px; height: 44px; right: 0; }
-  .te-act-name, .te-act-time, .te-hotel-card input { min-height: 44px; }
-  .te-swatch { width: 44px; height: 44px; }
-  .te-swatches { gap: 6px; }
-  .te-row-actions { gap: 2px; }
-  .te-act-main { gap: 2px; }
-}
-
-/* 44px controls need more room than a 320-430px card has on one line: let the destination's
-   actions drop under its name, and put a place's time under its name instead of beside it. */
-@media (pointer: coarse) and (max-width: 479px) {
-  .te-dest { flex-wrap: wrap; }
-  .te-dest-open { flex: 1 1 0; min-width: 120px; }
-  .te-row-actions { margin-left: auto; }
-  .te-act-main { display: grid; grid-template-columns: 44px 44px minmax(0, 1fr); }
-  .te-act-time { grid-column: 3; width: 100%; }
+  .te-chip { min-height: 44px; }
+  .te-chip-remove { width: 44px; height: 42px; }
 }
 
 /* Landscape phones are ~375px tall (667x375, 844x390): the page chrome (nav, back/title/status bar,
@@ -761,11 +487,6 @@ button.te-num-btn:disabled { cursor: default; }
 .te-danger-text { margin: 0; font-size: 14px; color: var(--jp-text-secondary); overflow-wrap: anywhere; }
 .te-danger-btn { min-height: 44px; }
 
-@media (pointer: coarse) {
-  .te-chip { min-height: 44px; }
-  .te-chip-remove { width: 44px; height: 42px; }
-}
-
 /* COLLAB-01: view-only note, owner-only notes and the collaborators panel. Square corners; state is always written. */
 .te-readonly-note {
   margin: 0 0 var(--jp-space-3, 12px);
@@ -774,87 +495,4 @@ button.te-num-btn:disabled { cursor: default; }
   border-left-width: 4px;
   background: var(--jp-surface-2, transparent);
   color: var(--jp-text, inherit);
-}
-.te-collab { margin-top: 24px; }
-.te-collab-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
-.te-collab-row {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--jp-border, currentColor);
-}
-.te-collab-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.te-collab-email, .te-collab-state { color: var(--jp-text-secondary, inherit); font-size: 0.875rem; }
-.te-collab-form { display: grid; gap: 12px; max-width: 28rem; }
-@media (max-width: 480px) {
-  .te-collab-row { grid-template-columns: 1fr; }
-}
-
-/* ---- Suggestions (F5) -------------------------------------------------------- */
-.te-suggestions { margin-top: 1.5rem; }
-.te-suggestions-title { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; color: var(--jp-text-tertiary); }
-.te-suggestions-list { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; }
-.te-suggestion-card { flex: 0 0 180px; border: 1px solid var(--jp-border); border-radius: var(--jp-radius); overflow: hidden; font-size: 0.85rem; }
-.te-suggestion-img { width: 100%; height: 90px; object-fit: cover; background: var(--jp-surface-subtle); display: block; }
-.te-suggestion-body { padding: 0.5rem; }
-.te-suggestion-name { display: block; font-weight: 600; margin-bottom: 0.2rem; }
-.te-suggestion-desc { margin: 0 0 0.4rem; color: var(--jp-text-tertiary); font-size: 0.78rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-
-/* ---- Inline date sub-form of the route view ("Dates for <city>") ------------------------------ */
-.te-add-dates {
-  margin: 12px 0;
-  padding: 16px;
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-border-strong);
-  border-radius: var(--jp-radius);
-}
-
-.te-add-dates-title {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--jp-text-secondary);
-}
-
-.te-add-dates-title strong {
-  color: var(--jp-text);
-  overflow-wrap: anywhere;
-}
-
-.te-date-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-}
-
-.te-date-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--jp-text-secondary);
-}
-
-.te-date-row .input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  margin-bottom: 8px;
-}
-
-.te-date-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-@media (min-width: 600px) {
-  /* Two columns, label above its field: arrival | departure. */
-  .te-date-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto auto;
-    grid-auto-flow: column;
-    column-gap: 12px;
-  }
 }

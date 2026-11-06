@@ -1,0 +1,328 @@
+/* Trip editor, stops, places, city view, suggestions and the inline date sub-form. */
+
+/* ---- Rows: destinations and places ----------------------------------------------------------------- */
+.te-dest-list, .te-acts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.te-dest-list[hidden], .te-acts[hidden] { display: none; }
+
+.te-grip {
+  width: 32px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--jp-text-tertiary);
+  cursor: grab;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.te-grip:hover { color: var(--jp-text); }
+.te-grip:active { cursor: grabbing; }
+
+.te-num {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--jp-white);
+  background: var(--jp-marker-1);
+}
+.te-num.optional { border: 2px dashed var(--jp-marker-dash); }
+button.te-num-btn { cursor: pointer; }
+button.te-num-btn:disabled { cursor: default; }
+.te-num-btn.is-unlocated { opacity: 0.55; }
+
+.te-dest, .te-act {
+  position: relative;
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border);
+}
+.te-dest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 4px;
+}
+/* A stop with dates has no drag handle: keep its number aligned with the stops that do. */
+.te-dest--fixed { padding-left: 12px; }
+.te-order-hint { margin: 8px 0 0; }
+.te-order-hint[hidden] { display: none; }
+.te-dest-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding: 2px 4px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.te-dest-open:hover .te-dest-name { color: var(--jp-accent-text); }
+.te-dest-name { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.te-dest-meta { font-size: 13px; color: var(--jp-text-tertiary); overflow-wrap: anywhere; }
+/* Wraps instead of pushing the page sideways: a place row has the move-to-day select, Details and three icon buttons,
+   which do not fit one line in a 320-430px card. */
+.te-row-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 100%; min-width: 0; }
+.te-icon-btn { width: 36px; height: 36px; min-height: 36px; padding: 0; }
+.te-icon-btn:disabled { opacity: 0.35; }
+/* "Move to day" select: the keyboard / touch way to change a place's day (dragging onto a day tab is the pointer shortcut). */
+.te-move-day { height: 36px; min-height: 36px; max-width: 9rem; padding: 0 8px; font: inherit; font-size: 0.8125rem; border-radius: 0; }
+.te-move-day[hidden] { display: none; }
+/* A day tab a dragged place is over: a dashed frame (shape, not only colour). */
+.te-day.is-drop-target { outline: 2px dashed var(--jp-accent); outline-offset: 2px; }
+
+.te-dest { flex-wrap: wrap; }
+
+.te-act { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.te-act-main { display: flex; align-items: center; gap: 6px; }
+.te-act-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--jp-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+.te-act-name:hover { border-color: var(--jp-border-strong); }
+.te-act-name:focus { border-color: var(--jp-accent); outline: none; background: var(--jp-surface); }
+.te-act-time {
+  width: 112px;
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 1px solid var(--jp-border);
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  font: inherit;
+  font-size: 13px;
+}
+.te-act-sub { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-left: 38px; }
+.te-tags { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; margin-right: auto; }
+.te-tag {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--jp-border);
+  color: var(--jp-text-secondary);
+}
+.te-tag--option { background: var(--jp-optional-subtle); color: var(--jp-text); border: 1px dashed var(--jp-optional); }
+.te-tag--warn { background: var(--jp-hotel-subtle); border: 1px solid var(--jp-hotel-border); color: var(--jp-text); }
+.te-act-details { padding: 10px 4px 4px 38px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--jp-border); }
+.te-act-details[hidden] { display: none; }
+.te-details-body { display: flex; flex-direction: column; gap: 12px; }
+.te-checks { display: flex; flex-direction: column; gap: 8px; }
+.te-checks .form-group, .te-details-body .form-group { margin: 0; }
+.te-pin-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.te-pin-line { margin: 0; font-size: 13px; color: var(--jp-text-secondary); flex: 1 1 100%; }
+.te-act .field-error { padding-left: 38px; }
+
+.te-act.is-dragging, .te-dest.is-dragging { opacity: 0.55; }
+.te-act.is-drop-before, .te-dest.is-drop-before { box-shadow: 0 -2px 0 0 var(--jp-accent); }
+.te-act.is-drop-after, .te-dest.is-drop-after { box-shadow: 0 2px 0 0 var(--jp-accent); }
+.te-act.is-new { background: var(--jp-accent-subtle); }
+@media (prefers-reduced-motion: no-preference) {
+  .te-act { transition: background-color 0.6s ease; }
+}
+
+/* ---- City view -------------------------------------------------------------------------------------- */
+.te-back-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 8px 4px 0;
+  background: transparent;
+  border: 0;
+  color: var(--jp-accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.te-city-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: -8px; }
+.te-city-title { overflow-wrap: anywhere; }
+.te-city-sub { margin: 0; color: var(--jp-text-tertiary); font-size: 14px; }
+.te-view .te-dates, .te-form .form-row { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.te-date input { min-height: 44px; }
+.range-row { display: flex; align-items: center; gap: 12px; }
+.te-zoom-out { min-width: 2ch; font-size: 13px; color: var(--jp-text-secondary); }
+
+.te-days { padding: 0; border: 0; background: transparent; gap: 6px; flex-wrap: wrap; }
+.te-day { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.te-day-dot { width: 10px; height: 10px; flex-shrink: 0; }
+.te-day-count {
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  background: var(--jp-border-strong);
+  color: var(--jp-text);
+}
+/* White text needs the solid accent: dark mode's --jp-accent (#0a84ff) gives only 3.6:1 (same fix as trip-view.css). */
+.te-day.active { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); }
+.te-day.active .te-day-count { background: color-mix(in srgb, var(--jp-white) 28%, transparent); color: var(--jp-white); }
+.te-day-panel { display: flex; flex-direction: column; gap: 12px; }
+.te-day-panel[hidden] { display: none; }
+.te-day-title { margin: 0; font-size: 16px; font-weight: 600; }
+
+.te-composer { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.te-composer-or { display: flex; align-items: center; gap: 10px; color: var(--jp-text-tertiary); font-size: 12px; }
+.te-composer-or::before, .te-composer-or::after { content: ''; flex: 1; height: 1px; background: var(--jp-border); }
+.te-pick { align-self: flex-start; min-height: 44px; }
+.te-pick.is-on { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-white); }
+.te-pick-hint { margin: 0; }
+.te-pick-hint[hidden] { display: none; }
+.te-pick-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.te-pick-cancel, .te-pick-banner .btn { min-height: 44px; min-width: 44px; }
+.te-pick-cancel[hidden] { display: none; }
+
+.te-hotel { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px solid var(--jp-border); }
+.te-hotel-card input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--jp-border-strong);
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@media (max-width: 420px) {
+
+  .te-act-sub { padding-left: 0; }
+  .te-act-details { padding-left: 4px; }
+  .te-act .field-error { padding-left: 0; }
+}
+
+@media (pointer: coarse) {
+  .te-back-btn,
+  .te-day { display: inline-flex; align-items: center; min-height: 44px; }
+  .te-grip { width: 44px; height: 44px; }
+  .te-num { width: 44px; height: 44px; }
+  .te-icon-btn { width: 44px; height: 44px; min-height: 44px; }
+  .te-move-day { height: 44px; min-height: 44px; }
+  .te-act-name, .te-act-time, .te-hotel-card input { min-height: 44px; }
+  .te-swatch { width: 44px; height: 44px; }
+  .te-swatches { gap: 6px; }
+  .te-row-actions { gap: 2px; }
+  .te-act-main { gap: 2px; }
+}
+
+/* 44px controls need more room than a 320-430px card has on one line: let the destination's
+   actions drop under its name. */
+@media (pointer: coarse) and (max-width: 479px) {
+  .te-dest { flex-wrap: wrap; }
+  .te-dest-open { flex: 1 1 0; min-width: 120px; }
+  .te-row-actions { margin-left: auto; }
+}
+
+/* A place: line 1 name and time, line 2 Details and More; "More" holds move to day, up, down and delete
+   (inline from 480px up, where there is room). */
+.te-act-extra { display: flex; align-items: center; gap: 4px; }
+.te-more-btn { display: none; align-items: center; gap: 6px; }
+.te-more-btn[aria-expanded="true"] svg { transform: rotate(90deg); }
+@media (max-width: 479px) {
+  .te-act-time { width: 112px; }
+  .te-more-btn { display: inline-flex; }
+  .te-act-extra { display: none; flex: 1 0 100%; flex-wrap: wrap; justify-content: flex-end; padding-top: 6px; border-top: 1px solid var(--jp-border); }
+  .te-act.is-menu-open .te-act-extra { display: flex; }
+  .te-move-day { flex: 1 1 8rem; max-width: none; }
+}
+@media (pointer: coarse) {
+  .te-more-btn { min-height: 44px; }
+}
+
+/* ---- Suggestions (F5) -------------------------------------------------------- */
+.te-suggestions { margin-top: 1.5rem; }
+.te-suggestions-title { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; color: var(--jp-text-tertiary); }
+.te-suggestions-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.75rem; }
+.te-suggestion-card { min-width: 0; border: 1px solid var(--jp-border); border-radius: var(--jp-radius); overflow: hidden; font-size: 0.85rem; background: var(--jp-surface); }
+.te-suggestion-add { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); color: var(--jp-white); }
+.te-suggestion-add:hover { background: var(--jp-accent-solid); filter: brightness(0.92); }
+.te-suggestion-img { width: 100%; height: 90px; object-fit: cover; background: var(--jp-surface-subtle); display: block; }
+.te-suggestion-body { padding: 0.5rem; }
+.te-suggestion-name { display: block; font-weight: 600; margin-bottom: 0.2rem; }
+.te-suggestion-desc { margin: 0 0 0.4rem; color: var(--jp-text-tertiary); font-size: 0.78rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---- Inline date sub-form of the route view ("Dates for <city>") ------------------------------ */
+.te-add-dates {
+  margin: 12px 0;
+  padding: 16px;
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border-strong);
+  border-radius: var(--jp-radius);
+}
+
+.te-add-dates-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--jp-text-secondary);
+}
+
+.te-add-dates-title strong {
+  color: var(--jp-text);
+  overflow-wrap: anywhere;
+}
+
+.te-date-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.te-date-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--jp-text-secondary);
+}
+
+.te-date-row .input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.te-date-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (min-width: 600px) {
+  /* Two columns, label above its field: arrival | departure. */
+  .te-date-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    column-gap: 12px;
+  }
+}
+
+/* Hotel: a neutral card; the hotel colour stays on its "H" badge (the demo's marker). */
+.te-hotel .te-hotel-card { margin: 0; padding: 12px; background: var(--jp-surface); border-color: var(--jp-border); }

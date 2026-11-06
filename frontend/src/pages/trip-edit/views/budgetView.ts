@@ -170,7 +170,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const formError = h('p', { class: 'field-error', id: 'expense-form-error', hidden: true, attrs: { role: 'alert' } });
   const submitBtn = h('button', { type: 'submit', class: 'btn btn-primary', id: 'expense-save', text: tr('editor.budget.addExpense') });
   const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary', id: 'expense-cancel', text: tr('common.cancel'), hidden: true });
-  const formTitle = h('h3', { class: 'te-h3', id: 'expense-form-title', text: tr('editor.budget.addTitle') });
+  const formTitle = h('summary', { class: 'bd-fold-title', id: 'expense-form-title', text: tr('editor.budget.addTitle') });
 
   const form = h('form', { class: 'te-form bd-form', id: 'expense-form', noValidate: true },
     h('div', { class: 'form-row' }, fKind.el, fCat.el),
@@ -298,10 +298,12 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   });
 
   // ---- sections that are rebuilt on every change ------------------------------------------------------------------
+  // Rates, the add-expense form and the chart are folds, closed until needed: the step was ~3800px tall on a phone.
+  const addEl = h('details', { class: 'bd-fold', id: 'budget-add' }, formTitle, form);
   const summaryEl = h('section', { class: 'bd-section', id: 'budget-summary', attrs: { 'aria-labelledby': 'budget-summary-title' } });
-  const ratesEl = h('section', { class: 'bd-section', id: 'budget-rates', attrs: { 'aria-labelledby': 'budget-rates-title' } });
+  const ratesEl = h('details', { class: 'bd-fold', id: 'budget-rates' });
   const listEl = h('section', { class: 'bd-section', id: 'budget-expenses', attrs: { 'aria-labelledby': 'budget-list-title' } });
-  const chartEl = h('section', { class: 'bd-section', id: 'budget-breakdown', attrs: { 'aria-labelledby': 'budget-chart-title' } });
+  const chartEl = h('details', { class: 'bd-fold', id: 'budget-breakdown' });
 
   function renderSummary(): void {
     summaryEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-summary-title', text: tr('editor.budget.summaryTitle') }));
@@ -323,7 +325,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   }
 
   function renderRates(): void {
-    ratesEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-rates-title', text: tr('editor.budget.ratesTitle') }));
+    ratesEl.replaceChildren(h('summary', { class: 'bd-fold-title', id: 'budget-rates-title', text: tr('editor.budget.ratesTitle') }));
     if (!base) return;
     const codes = rates.map((r) => r.currency).sort();
     if (codes.length === 0) {
@@ -438,12 +440,13 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     submitBtn.textContent = tr('editor.budget.saveChanges');
     cancelBtn.hidden = false;
     formTitle.textContent = tr('editor.budget.editTitle');
+    addEl.open = true;
     form.scrollIntoView?.({ block: 'center' });
     descIn.focus();
   }
 
   function renderChart(): void {
-    chartEl.replaceChildren(h('h3', { class: 'te-h3', id: 'budget-chart-title', text: tr('editor.budget.chartTitle') }));
+    chartEl.replaceChildren(h('summary', { class: 'bd-fold-title', id: 'budget-chart-title', text: tr('editor.budget.chartTitle') }));
     if (!base) return;
     const s = summarize(base, expenses, rates);
     if (s.planned === 0n && s.actual === 0n) {
@@ -467,7 +470,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     curSel.value = keep && keep !== base && currencies.some((c) => c.code === keep) ? keep : '';
     if (foreign && !curSel.value) setForeign(false);
     syncCurrency();
-    for (const el of [formTitle, form, summaryEl, ratesEl, listEl, chartEl]) el.hidden = !hasBase;
+    for (const el of [addEl, form, summaryEl, ratesEl, listEl, chartEl]) el.hidden = !hasBase;
     renderSummary();
     renderRates();
     renderList();
@@ -495,8 +498,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     summaryEl,
     chartEl,
     ratesEl,
-    formTitle,
-    form,
+    addEl,
     listEl,
   );
 

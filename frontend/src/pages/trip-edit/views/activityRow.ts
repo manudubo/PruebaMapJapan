@@ -53,11 +53,14 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const moveDay = h('select', { class: 'te-move-day', attrs: { [ROLE]: 'move-day' } });
   const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: tr('editor.act.delete'), attrs: { [ROLE]: 'delete' } }, icon('trash', 16));
   const detailsHost = h('div', { class: 'te-act-details', hidden: true });
+  // Under 480px the move-to-day select, up, down and delete sit behind "More" (CSS); wider, they stay inline.
+  const extra = h('div', { class: 'te-act-extra', id: uid('extra') }, moveDay, up, down, del);
+  const more = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-more-btn', attrs: { [ROLE]: 'more', 'aria-expanded': 'false', 'aria-controls': extra.id } }, icon('more', 16), tr('editor.act.more'));
 
   const li = h('li', { class: 'te-act' },
     h('div', { class: 'te-act-main' }, grip, num, name, time),
     nameError,
-    h('div', { class: 'te-act-sub' }, tags, h('div', { class: 'te-row-actions' }, moveDay, toggle, up, down, del)),
+    h('div', { class: 'te-act-sub' }, tags, h('div', { class: 'te-row-actions' }, toggle, more), extra),
     detailsHost,
   );
 
@@ -111,6 +114,14 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     if (!store.moveActivityToDate(actKey, date)) return;
     announce(tr('editor.act.movedToDay', { name: act.name, day: label }));
     (next?.querySelector<HTMLElement>(`[${ROLE}="move-day"]`) ?? next?.querySelector<HTMLElement>(`[${ROLE}="name"]`))?.focus();
+  });
+  const setMenu = (open: boolean): void => {
+    li.classList.toggle('is-menu-open', open);
+    more.setAttribute('aria-expanded', String(open));
+  };
+  more.addEventListener('click', () => setMenu(!li.classList.contains('is-menu-open')));
+  extra.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && li.classList.contains('is-menu-open')) { setMenu(false); more.focus(); }
   });
   up.addEventListener('click', () => move(-1));
   down.addEventListener('click', () => move(1));
@@ -246,6 +257,7 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
   get<HTMLElement>('delete').setAttribute('aria-label', tr('editor.act.deleteLabel', { name: act.name }));
   get<HTMLElement>('grip').setAttribute('aria-label', tr('editor.act.gripLabel', { name: act.name }));
   get<HTMLElement>('toggle').setAttribute('aria-label', tr('editor.act.detailsLabel', { name: act.name }));
+  get<HTMLElement>('more').setAttribute('aria-label', tr('editor.act.moreLabel', { name: act.name }));
 
   const tags = get<HTMLElement>('tags');
   tags.replaceChildren();

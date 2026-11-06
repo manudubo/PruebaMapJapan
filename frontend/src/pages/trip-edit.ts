@@ -6,6 +6,8 @@ import '@/i18n/areas/editor';
 import { initI18n } from '@/i18n';
 import '@/styles/main.css';
 import '@/styles/trip-edit.css';
+import '@/styles/trip-edit-activity.css';
+import '@/styles/trip-edit-transit.css';
 import '@/components/Navbar';
 
 import { initTheme } from '@/modules/theme';

@@ -15,6 +15,7 @@ export const READONLY_NOTE_ID = 'te-readonly-note';
 const KEEP = [
   '[data-allow-readonly]',
   '[data-role="toggle"]', // "Details" of a place: reading its notes is not editing
+  '[data-role="more"]',
   '[data-role="open"]', // open a destination
   '#day-chips button',
   '#city-back',

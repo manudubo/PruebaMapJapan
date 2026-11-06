@@ -172,6 +172,7 @@ test.describe('trip editor by touch', () => {
     const names = page.locator('.te-act .te-act-name');
     await expect(names).toHaveCount(3);
     const first = await names.nth(0).inputValue();
+    await page.locator('.te-act').nth(0).locator('[data-role="more"]').tap();
     await page.locator('.te-act').nth(0).locator('[data-role="down"]').tap();
     await expect(names.nth(1)).toHaveValue(first);
   });
@@ -197,6 +198,7 @@ test.describe('trip editor by touch', () => {
 
   test('delete shows the undo snackbar fully on screen; tapping Undo restores the place', async ({ page }) => {
     await openEditorAt(page, '#city/11');
+    await page.locator('.te-act').nth(1).locator('[data-role="more"]').tap();
     await page.locator('.te-act').nth(1).locator('[data-role="delete"]').tap();
     const bar = page.locator('#te-snackbar');
     await expect(bar).toBeVisible();
@@ -231,7 +233,8 @@ test.describe('trip editor by touch', () => {
     await openEditorAt(page, '#city/11');
     const hover = await page.evaluate(() => matchMedia('(hover: hover)').matches);
     expect(hover).toBe(false);
-    for (const role of ['grip', 'up', 'down', 'delete', 'toggle']) {
+    await page.locator('.te-act').nth(1).locator('[data-role="more"]').tap(); // up, down and delete sit behind "More"
+    for (const role of ['grip', 'more', 'up', 'down', 'delete', 'toggle']) {
       const el = page.locator('.te-act').nth(1).locator(`[data-role="${role}"]`);
       await expect(el).toBeVisible();
       expect(await el.evaluate((e) => getComputedStyle(e).opacity)).not.toBe('0');
@@ -254,6 +257,7 @@ test.describe('virtual keyboard', () => {
   test('a focused field stays visible and is not covered by fixed UI when the viewport shrinks', async ({ page }) => {
     await openEditorAt(page, '#city/11');
     // The undo snackbar is fixed to the bottom: the worst possible thing to leave under a keyboard.
+    await page.locator('.te-act').nth(2).locator('[data-role="more"]').tap();
     await page.locator('.te-act').nth(2).locator('[data-role="delete"]').tap();
     await expect(page.locator('#te-snackbar')).toBeVisible();
     await page.setViewportSize({ width: 390, height: 330 });
