@@ -169,6 +169,13 @@
       "when": 1791478800000,
       "tag": "0023_pending_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1791565200000,
+      "tag": "0024_users_claims_issued_at",
+      "breakpoints": true
     }
   ]
 }

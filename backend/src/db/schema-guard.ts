@@ -32,6 +32,7 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'table trip_collaborators', // 0020 — collaborators; every trip route resolves the caller's role through it
   'table trip_calendar_feeds', // 0021 — the public calendar feed and the owner's switch for it
   'table pending_recovery', // 0023 — recovery before the first authenticated app request
+  'column users.claims_issued_at', // 0024 — selected with every user row, written by the claims refresh
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -55,6 +56,7 @@ interface CatalogRow extends Record<string, unknown> {
   trip_collaborators: boolean;
   trip_calendar_feeds: boolean;
   pending_recovery: boolean;
+  claims_issued_at: boolean;
 }
 
 /** One round-trip; returns the names of required objects that are absent. */
@@ -93,7 +95,10 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
       to_regclass('transits') IS NOT NULL AS transits,
       to_regclass('trip_collaborators') IS NOT NULL AS trip_collaborators,
       to_regclass('trip_calendar_feeds') IS NOT NULL AS trip_calendar_feeds,
-      to_regclass('pending_recovery') IS NOT NULL AS pending_recovery`);
+      to_regclass('pending_recovery') IS NOT NULL AS pending_recovery,
+      EXISTS (SELECT 1 FROM pg_attribute a
+               WHERE a.attrelid = to_regclass('users') AND a.attname = 'claims_issued_at'
+                 AND NOT a.attisdropped) AS claims_issued_at`);
   const row = rows[0];
   if (!row) throw new Error('schema guard: catalog query returned no row');
   const present = [
@@ -112,6 +117,7 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.trip_collaborators,
     row.trip_calendar_feeds,
     row.pending_recovery,
+    row.claims_issued_at,
   ];
   return REQUIRED_SCHEMA_OBJECTS.filter((_, i) => present[i] !== true);
 }
