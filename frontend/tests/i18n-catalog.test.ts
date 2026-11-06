@@ -30,6 +30,7 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'search.type.hotel', // "hotel" is the same word in both languages
   'profile.passkeys.title', // "passkeys" is the product word in both languages
   'profile.passkeys.default',
+  'profile.passkeys.numbered',
   'tripPage.unit.min', // the abbreviation is the same
   'collab.role.editor', // "Editor" is the same word
   'transit.mode.ferry',

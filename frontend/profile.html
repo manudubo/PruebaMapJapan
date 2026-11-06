@@ -28,7 +28,7 @@
   </script>
 
 </head>
-<body>
+<body class="profile-page">
   <a href="#main-content" class="skip-link" data-i18n="common.skipToMain">Skip to main content</a>
 
   <div class="container">
@@ -44,22 +44,21 @@
         <!-- Account info -->
         <section class="profile-section" aria-labelledby="section-info-title">
           <h2 class="profile-section-title" id="section-info-title" data-i18n="profile.info.title">Account Information</h2>
-          <div class="profile-row">
-            <span class="profile-row-label" data-i18n="profile.info.name">Name</span>
-            <span class="profile-row-value" id="info-name">—</span>
-          </div>
-          <div class="profile-row">
-            <span class="profile-row-label" data-i18n="profile.info.email">Email</span>
-            <span class="profile-row-value" id="info-email">—</span>
-          </div>
-          <div class="profile-row">
-            <span class="profile-row-label" data-i18n="profile.info.username">Username</span>
-            <span class="profile-row-value" id="info-username">—</span>
-          </div>
-          <div class="profile-row">
-            <span class="profile-row-label" data-i18n="profile.info.password">Password</span>
-            <button id="btn-change-password" class="btn btn-secondary" type="button" disabled data-i18n="profile.info.changePassword">Change password</button>
-          </div>
+          <dl class="profile-dl">
+            <dt data-i18n="profile.info.name">Name</dt>
+            <dd id="info-name">—</dd>
+            <dt data-i18n="profile.info.email">Email</dt>
+            <dd id="info-email">—</dd>
+            <dt data-i18n="profile.info.username">Username</dt>
+            <dd id="info-username">—</dd>
+            <dt data-i18n="profile.info.password">Password</dt>
+            <dd><button id="btn-change-password" class="btn btn-secondary" type="button" disabled data-i18n="profile.info.changePassword">Change password</button></dd>
+            <dt data-i18n="profile.session.title">Session</dt>
+            <dd>
+              <button id="btn-logout" class="btn btn-secondary" type="button" data-i18n="nav.signOut">Sign out</button>
+              <p class="profile-row-note" data-i18n="profile.session.signOutNote">Signs you out on this device.</p>
+            </dd>
+          </dl>
         </section>
 
         <!-- Passkeys -->
@@ -101,18 +100,6 @@
             <button id="btn-delete-account" class="btn btn-danger" type="button" disabled data-i18n="profile.data.deleteButton">Delete my account…</button>
           </div>
           <div id="delete-status" class="status-msg" hidden></div>
-        </section>
-
-        <!-- Danger zone -->
-        <section class="profile-section" aria-labelledby="section-danger-title">
-          <h2 class="profile-section-title" id="section-danger-title" data-i18n="profile.session.title">Session</h2>
-          <div class="profile-row">
-            <div>
-              <span class="profile-row-label" data-i18n="nav.signOut">Sign out</span>
-              <p class="profile-row-note" data-i18n="profile.session.signOutNote">Signs you out on this device.</p>
-            </div>
-            <button id="btn-logout" class="btn btn-danger" type="button" data-i18n="nav.signOut">Sign out</button>
-          </div>
         </section>
       </div>
     </main>

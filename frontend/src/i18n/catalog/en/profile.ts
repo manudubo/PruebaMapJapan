@@ -25,6 +25,7 @@ export const en = {
   'profile.passkeys.add': 'Add passkey',
   'profile.passkeys.empty': "You don't have any passkeys registered yet.",
   'profile.passkeys.default': 'Passkey',
+  'profile.passkeys.numbered': 'Passkey {n}',
   'profile.passkeys.registered': 'Registered: {date}',
   'profile.passkeys.loadError': 'Could not load passkey list.',
   'profile.passkeys.registerError': 'Error starting passkey registration.',

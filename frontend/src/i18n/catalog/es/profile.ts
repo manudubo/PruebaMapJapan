@@ -22,6 +22,7 @@ export const es: CatalogOf<typeof en> = {
   'profile.passkeys.add': 'Agregar passkey',
   'profile.passkeys.empty': 'Todavía no tenés ninguna passkey registrada.',
   'profile.passkeys.default': 'Passkey',
+  'profile.passkeys.numbered': 'Passkey {n}',
   'profile.passkeys.registered': 'Registrada: {date}',
   'profile.passkeys.loadError': 'No se pudo cargar la lista de passkeys.',
   'profile.passkeys.registerError': 'No se pudo iniciar el registro de la passkey.',
