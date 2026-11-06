@@ -214,23 +214,24 @@
   align-items: center;
   justify-content: center;
   flex-wrap: wrap; /* four steps: with enlarged text the number sits above the label instead of widening the page */
-  gap: 2px 8px;
+  gap: 2px 6px;
   width: 100%;
   min-height: 44px;
-  padding: 8px 6px;
+  padding: 8px 4px;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
   color: var(--jp-text-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 .te-step:hover:not(:disabled) { color: var(--jp-text); }
 .te-step:disabled { opacity: 0.45; cursor: not-allowed; }
 .te-step.is-current { color: var(--jp-accent-text); border-bottom-color: var(--jp-accent); }
+.te-step span:not(.te-step-n) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .te-step-n {
   display: inline-flex;
   align-items: center;
