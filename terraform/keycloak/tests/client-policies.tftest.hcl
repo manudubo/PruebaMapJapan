@@ -122,7 +122,7 @@ run "policy_requires_pkce_s256_and_a_secure_session_for_the_frontend_scope" {
   assert {
     condition = alltrue([
       length(keycloak_realm_client_policy_profile.frontend_hardening) == 1,
-      [for e in keycloak_realm_client_policy_profile.frontend_hardening[0].executor : e.name] == ["pkce-enforcer", "secure-session-enforcer"],
+      [for e in keycloak_realm_client_policy_profile.frontend_hardening[0].executor : e.name] == ["pkce-enforcer", "secure-session"],
       keycloak_realm_client_policy_profile.frontend_hardening[0].executor[0].configuration["auto-configure"] == "true",
     ])
     error_message = "The profile carries the PKCE enforcer (auto-configure) and the secure-session enforcer."
@@ -132,7 +132,7 @@ run "policy_requires_pkce_s256_and_a_secure_session_for_the_frontend_scope" {
       keycloak_realm_client_policy_profile_policy.frontend_hardening[0].enabled == true,
       contains(keycloak_realm_client_policy_profile_policy.frontend_hardening[0].profiles, "japan-trip-frontend-hardening"),
       keycloak_realm_client_policy_profile_policy.frontend_hardening[0].condition[0].name == "client-scopes",
-      keycloak_realm_client_policy_profile_policy.frontend_hardening[0].condition[0].configuration["scope"] == jsonencode(["japan-trip-frontend"]),
+      keycloak_realm_client_policy_profile_policy.frontend_hardening[0].condition[0].configuration["scopes"] == jsonencode(["japan-trip-frontend"]),
       keycloak_realm_client_policy_profile_policy.frontend_hardening[0].condition[0].configuration["type"] == "Default",
     ])
     error_message = "The policy applies the profile only to clients whose DEFAULT scopes include japan-trip-frontend (not to account-console)."

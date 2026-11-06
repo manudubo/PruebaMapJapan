@@ -24,11 +24,13 @@
 #   PKCE S256 or without state/nonce even if someone edits the client in the console (and, with auto-configure,
 #   re-sets S256 on every client update).
 #   KNOWN BROKEN on Keycloak 26.8.1 (CI, 2026-11-04): the profile PUT answered 400 "proposed client profile contains the executor, which
-#   does not have valid provider, or has invalid configuration". Keep client_policies_enabled = false until the executors are fixed.
-#   UNVERIFIED (no real Keycloak 26.8.1 here): the executor and condition names and configuration keys
-#   (pkce-enforcer / auto-configure, secure-session-enforcer, client-scopes / type, scope), how the provider
-#   encodes list values in `configuration`, and that the provider's profile and policy resources leave
-#   Keycloak's built-in (global) profiles and policies alone.
+#   does not have valid provider, or has invalid configuration". Cause found by reading the Keycloak source (tags 26.0.0 and main,
+#   PKCEEnforcerExecutorFactory, SecureSessionEnforceExecutorFactory, ClientScopesConditionFactory): the secure-session executor's provider id is
+#   `secure-session`, not `secure-session-enforcer` (the Java class is SecureSessionEnforceExecutor). `pkce-enforcer` + `auto-configure` is right.
+#   The condition `client-scopes` takes the keys `scopes` (multivalued) and `type` (Default | Optional | Any); the old key `scope` did not exist.
+#   Corrected, but NOT yet run against a real Keycloak: keep client_policies_enabled = false until CI applies it.
+#   STILL UNVERIFIED: how the provider encodes the multivalued `scopes` in `configuration` (jsonencode of a list is the best guess), and that
+#   the provider's profile and policy resources leave Keycloak's built-in (global) profiles and policies alone.
 #
 # Lockout risk: a mistake here can make every SPA sign-in fail with an authorization error, and the SPA is
 # the only way into the app. The master realm console is a different realm and is not affected. Roll back with
@@ -87,7 +89,7 @@ resource "keycloak_realm_client_policy_profile" "frontend_hardening" {
   }
 
   executor {
-    name = "secure-session-enforcer"
+    name = "secure-session"
   }
 
   lifecycle {
@@ -111,7 +113,7 @@ resource "keycloak_realm_client_policy_profile_policy" "frontend_hardening" {
     name = "client-scopes"
     configuration = {
       type  = "Default"
-      scope = jsonencode([local.frontend_scope_name])
+      scopes = jsonencode([local.frontend_scope_name])
     }
   }
 
