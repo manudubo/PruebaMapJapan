@@ -110,6 +110,9 @@
   --jp-z-skip: 9999;
   --jp-focus-ring: 2px solid var(--jp-accent);
   --jp-focus-offset: 2px;
+  --jp-dur-fast: 120ms;
+  --jp-dur: 200ms;
+  --jp-ease: cubic-bezier(.2, 0, 0, 1);
 
   /* Background Colors */
   --jp-bg: #f5f5f7;
@@ -2023,11 +2026,6 @@ input.sr-only { font-size: var(--jp-text-md); }
 }
 
 /* ---- Toast notifications (Phase 11) ---- */
-@keyframes toast-in {
-  from { transform: translateX(calc(100% + 16px)); opacity: 0; }
-  to   { transform: translateX(0); opacity: 1; }
-}
-
 #toast-container {
   position: fixed;
   top: 16px;
@@ -2066,7 +2064,6 @@ input.sr-only { font-size: var(--jp-text-md); }
   line-height: 1.4;
   min-width: 0;
   pointer-events: all;
-  animation: toast-in 0.2s ease;
 }
 
 .toast--error {
@@ -2118,12 +2115,16 @@ input.sr-only { font-size: var(--jp-text-md); }
   transition: opacity 0.2s ease;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: none;
-  }
-  .toast--exiting {
-    transition: opacity 0.15s ease;
+/* Motion (CSS only, transform and opacity): dialogs and toasts fade in with a short slide, and pages
+   cross-fade on navigation. All of it sits behind no-preference; the blanket reduce rule below stays. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--jp-dur-fast); animation-timing-function: var(--jp-ease); }
+  .overlay, .modal, .toast { transition: opacity var(--jp-dur) var(--jp-ease), translate var(--jp-dur) var(--jp-ease); }
+  @starting-style {
+    .overlay { opacity: 0; }
+    .modal { translate: 0 8px; }
+    .toast { opacity: 0; translate: 24px 0; }
   }
 }
 

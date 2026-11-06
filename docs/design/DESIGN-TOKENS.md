@@ -11,6 +11,7 @@ token is not.
 | Type | `--jp-text-xs / sm / base / md / lg / xl / 2xl / 3xl` | 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32 px |
 | Layers | `--jp-z-popover / nav / overlay / toast / skip` | 1000 / 1500 / 2000 / 3000 / 9999 |
 | Focus | `--jp-focus-ring`, `--jp-focus-offset` | `2px solid var(--jp-accent)`, 2px |
+| Motion | `--jp-dur-fast / dur`, `--jp-ease` | 120 ms / 200 ms, `cubic-bezier(.2, 0, 0, 1)` |
 
 Layers sit above Leaflet's own panes (400) and controls. `--jp-z-nav` is the sticky site nav: above Leaflet's controls (1000) so the open search results are not painted over by the map, below dialogs (`--jp-z-overlay`).
 `--jp-z-popover` is also used by the hotel button and the tile notice, which float over the map.
@@ -21,9 +22,10 @@ The shared stylesheet has a gzip budget (`frontend/build/bundle-budget.json`) an
 still costs bytes, so these are added in the change that first uses them, with exactly these values:
 
 - Spacing `--jp-space-1..8`: 4, 8, 12, 16, 20, 24, 32, 40 px.
-- Motion `--jp-dur-fast` 120ms, `--jp-dur` 200ms, `--jp-dur-slow` 320ms, `--jp-ease` `cubic-bezier(.2, 0, 0, 1)`.
-  The blanket `prefers-reduced-motion` rule in `main.css` forces `transition-duration` and `animation-duration`
-  to 0.01ms with `!important`, so duration tokens need no override there.
+- Motion `--jp-dur-slow` 320ms (the other three motion tokens are defined, see above). The blanket
+  `prefers-reduced-motion` rule in `main.css` forces `transition-duration` and `animation-duration` to 0.01ms
+  with `!important`; motion rules also sit inside `@media (prefers-reduced-motion: no-preference)`, animate only
+  `opacity` and `translate`/`transform`, and use `modules/motion.ts` for View Transitions.
 - `--jp-measure: 68ch` for reading width.
 - Layers `--jp-z-sticky` 10, `--jp-z-map-controls` 400.
 
