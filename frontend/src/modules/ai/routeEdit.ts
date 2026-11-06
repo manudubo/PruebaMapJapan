@@ -8,6 +8,7 @@
  * Pure: no DOM. Every function returns a new outline.
  */
 
+import { t } from '@/i18n';
 import { daysBetween } from '@/modules/dates';
 import { findDestinationOverlap, isStorableDate } from '@/modules/destinationOrder';
 import { DRAFT_LIMITS, type DraftWindow } from './draft';
@@ -20,23 +21,23 @@ export const MAX_ADJUSTMENTS = 2;
 export type RouteEdit = { ok: true; outline: Outline } | { ok: false; message: string };
 
 export function removeStop(o: Outline, index: number): RouteEdit {
-  if (index < 0 || index >= o.stops.length) return { ok: false, message: 'That stop no longer exists.' };
-  if (o.stops.length === 1) return { ok: false, message: 'Keep at least one stop, or go back and change the request.' };
+  if (index < 0 || index >= o.stops.length) return { ok: false, message: t('ai.routeEdit.gone') };
+  if (o.stops.length === 1) return { ok: false, message: t('ai.routeEdit.keepOne') };
   return { ok: true, outline: { ...o, stops: o.stops.filter((_, i) => i !== index) } };
 }
 
 /** Why these dates are not allowed for stop `index`, or null when they are. */
 export function dateProblem(o: Outline, index: number, start: string, end: string, window: DraftWindow): string | null {
-  if (!start) return 'Enter the first day of this stop.';
-  if (!isStorableDate(start)) return 'The first day is not a valid date.';
-  if (!end) return 'Enter the last day of this stop.';
-  if (!isStorableDate(end)) return 'The last day is not a valid date.';
-  if (end < start) return 'The last day cannot be before the first day.';
-  if (start < window.start || end > window.end) return `Keep this stop inside the trip (${window.start} to ${window.end}).`;
-  if ((daysBetween(start, end) ?? 0) + 1 > DRAFT_LIMITS.daysPerDestination) return `A stop can have at most ${DRAFT_LIMITS.daysPerDestination} days.`;
+  if (!start) return t('ai.routeEdit.firstMissing');
+  if (!isStorableDate(start)) return t('ai.routeEdit.firstInvalid');
+  if (!end) return t('ai.routeEdit.lastMissing');
+  if (!isStorableDate(end)) return t('ai.routeEdit.lastInvalid');
+  if (end < start) return t('ai.routeEdit.lastBeforeFirst');
+  if (start < window.start || end > window.end) return t('ai.routeEdit.outside', { start: window.start, end: window.end });
+  if ((daysBetween(start, end) ?? 0) + 1 > DRAFT_LIMITS.daysPerDestination) return t('ai.routeEdit.tooLong', { n: DRAFT_LIMITS.daysPerDestination });
   const siblings = o.stops.filter((_, i) => i !== index);
   const clash = findDestinationOverlap(start, end, siblings);
-  if (clash) return `These dates overlap ${clash.city_name} (${clash.start_date} to ${clash.end_date}). Stops may only share one day.`;
+  if (clash) return t('ai.routeEdit.overlap', { city: clash.city_name, start: clash.start_date, end: clash.end_date });
   return null;
 }
 

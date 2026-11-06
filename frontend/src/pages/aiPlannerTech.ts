@@ -6,19 +6,20 @@
  * text (modules/ai/diagnostics.ts); they are selectable and copyable so the person can send them on.
  */
 
+import { t } from '@/i18n';
 import type { ConnectionTestResult, ProbeResult } from '@/modules/ai/connectionTest';
 import { el } from './aiPlannerView';
 
 /** `<details>` with the text, a Copy button and a polite status line. Hidden until it has text. */
 export function buildTech(prefix: string): HTMLElement {
-  const copy = el('button', { type: 'button', class: 'btn btn-secondary', id: `${prefix}-copy` }, 'Copy details');
+  const copy = el('button', { type: 'button', class: 'btn btn-secondary', id: `${prefix}-copy` }, t('ai.tech.copy'));
   copy.addEventListener('click', () => void copyDetails(prefix));
   return el(
     'details',
     { class: 'ai-tech', id: `${prefix}-tech`, hidden: true },
-    el('summary', {}, 'Technical details'),
-    el('p', { class: 'ai-hint', id: `${prefix}-tech-hint` }, 'Plain text: the stage, the model, the timing and the provider answer. It has no key and none of your request text. Copy it if you ask for help.'),
-    el('pre', { class: 'ai-tech-text', id: `${prefix}-tech-text`, tabindex: '0', 'aria-label': 'Technical details text', 'aria-describedby': `${prefix}-tech-hint` }),
+    el('summary', {}, t('ai.tech.summary')),
+    el('p', { class: 'ai-hint', id: `${prefix}-tech-hint` }, t('ai.tech.hint')),
+    el('pre', { class: 'ai-tech-text', id: `${prefix}-tech-text`, tabindex: '0', 'aria-label': t('ai.tech.textLabel'), 'aria-describedby': `${prefix}-tech-hint` }),
     el('div', { class: 'form-actions' }, copy),
     el('p', { class: 'ai-hint', id: `${prefix}-copy-status`, role: 'status', 'aria-live': 'polite' }),
   );
@@ -43,7 +44,7 @@ async function copyDetails(prefix: string): Promise<void> {
   try {
     if (!navigator.clipboard?.writeText) throw new Error('no clipboard');
     await navigator.clipboard.writeText(text);
-    status.textContent = 'Details copied.';
+    status.textContent = t('ai.tech.copied');
   } catch {
     // Select the text so Ctrl+C works, and say so.
     const range = document.createRange();
@@ -52,24 +53,25 @@ async function copyDetails(prefix: string): Promise<void> {
     sel?.removeAllRanges();
     sel?.addRange(range);
     pre.focus();
-    status.textContent = 'Could not copy automatically. The text is selected: press Ctrl+C (Command+C on a Mac).';
+    status.textContent = t('ai.tech.copyFailed');
   }
 }
 
-const secs = (n: number | null): string => (n === null ? 'never' : `${n} s`);
+const secs = (n: number | null): string => (n === null ? t('ai.tech.never') : t('ai.tech.seconds', { n }));
 
 function probeLine(label: string, p: ProbeResult): string {
-  const ttfb = `Time to first byte: ${secs(p.firstByteS)}`;
-  const timing = `response headers ${secs(p.headersS)}, total ${secs(p.totalS)}`;
-  if (p.ok) return `${label}: works. ${ttfb} (${timing}).`;
-  return `${label}: failed - ${p.errorMessage ?? p.errorKind ?? 'no answer'}. ${ttfb} (${timing}${p.status !== null ? `, HTTP ${p.status}` : ''}).`;
+  const firstByte = t('ai.tech.firstByte', { t: secs(p.firstByteS) });
+  const timing = t('ai.tech.timing', { headers: secs(p.headersS), total: secs(p.totalS) });
+  if (p.ok) return t('ai.tech.works', { label, firstByte, timing });
+  const why = p.errorMessage ?? p.errorKind ?? t('ai.tech.noAnswer');
+  return t('ai.tech.failed', { label, why, firstByte, timing, http: p.status !== null ? t('ai.tech.http', { status: p.status }) : '' });
 }
 
 /** The connection test result as a short list inside `box` (a polite live region). */
 export function renderTestResult(box: HTMLElement, r: ConnectionTestResult): void {
   box.replaceChildren(
-    el('p', {}, `Tested model: ${r.model}`),
-    el('ul', { class: 'ai-warnings' }, el('li', {}, probeLine('Streaming', r.stream)), el('li', {}, probeLine('Non-streaming', r.plain))),
-    el('p', { class: 'ai-test-verdict' }, `Result: ${r.verdict}`),
+    el('p', {}, t('ai.test.tested', { model: r.model })),
+    el('ul', { class: 'ai-warnings' }, el('li', {}, probeLine(t('ai.test.streamingLabel'), r.stream)), el('li', {}, probeLine(t('ai.test.plainLabel'), r.plain))),
+    el('p', { class: 'ai-test-verdict' }, t('ai.test.result', { verdict: r.verdict })),
   );
 }

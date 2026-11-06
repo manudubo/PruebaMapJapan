@@ -8,6 +8,8 @@
  * key, never the prompt or any text of the answer. The text form is plain, for a "Copy details" button.
  */
 
+import { t } from '@/i18n';
+
 export type EndpointKind = 'stream' | 'non-stream';
 
 /** One request to a provider, with its timeline. Times are milliseconds since the request was sent; null = never happened. */
@@ -68,26 +70,30 @@ export function newAttempt(init: Pick<AttemptTrace, 'stage' | 'model' | 'endpoin
   };
 }
 
-const secs = (ms: number | null): string => (ms === null ? 'never' : `${(ms / 1000).toFixed(1)} s`);
+const secs = (ms: number | null): string => (ms === null ? t('ai.tech.never') : t('ai.tech.seconds', { n: (ms / 1000).toFixed(1) }));
 
 /** Plain text for one attempt (no key, no prompt). */
 export function formatAttempt(a: AttemptTrace, index: number, total: number): string {
   const lines = [
-    `Stage: ${a.stage}${total > 1 ? ` (attempt ${index + 1} of ${total})` : ''}`,
-    `Model: ${a.model}`,
-    `Endpoint: ${a.endpoint === 'stream' ? 'streaming (SSE)' : 'non-streaming'}`,
-    `Request size: ${a.requestChars} characters; output cap ${a.maxOutputTokens} tokens; thinking level ${a.thinkingLevel ?? 'not sent'}`,
-    `Timeline: request sent 0.0 s; response headers ${secs(a.headersMs)}; first body byte ${secs(a.firstByteMs)}; last byte ${secs(a.lastByteMs)}; ended ${secs(a.endedMs)}`,
-    `Wait allowed for the first byte: ${Math.round(a.firstByteLimitMs / 1000)} s`,
-    `HTTP status: ${a.status ?? 'none'}`,
-    `Received: ${a.bytes} bytes, ${a.events} SSE events`,
-    `Finish reason: ${a.finishReason ?? 'none'}`,
+    total > 1 ? t('ai.diag.stageAttempt', { stage: a.stage, n: index + 1, of: total }) : t('ai.diag.stage', { stage: a.stage }),
+    t('ai.diag.model', { model: a.model }),
+    t('ai.diag.endpoint', { endpoint: a.endpoint === 'stream' ? t('ai.diag.endpointStream') : t('ai.diag.endpointPlain') }),
+    t('ai.diag.size', { chars: a.requestChars, cap: a.maxOutputTokens, level: a.thinkingLevel ?? t('ai.diag.notSent') }),
+    t('ai.diag.timeline', { headers: secs(a.headersMs), first: secs(a.firstByteMs), last: secs(a.lastByteMs), ended: secs(a.endedMs) }),
+    t('ai.diag.wait', { n: Math.round(a.firstByteLimitMs / 1000) }),
+    t('ai.diag.status', { status: a.status ?? t('ai.diag.none') }),
+    t('ai.diag.received', { bytes: a.bytes, events: a.events }),
+    t('ai.diag.finish', { reason: a.finishReason ?? t('ai.diag.none') }),
   ];
   if (a.outputTokens !== null || a.thoughtsTokens !== null) {
-    lines.push(`Tokens reported: output ${a.outputTokens ?? 'n/a'}, thinking ${a.thoughtsTokens ?? 'n/a'}`);
+    lines.push(t('ai.diag.tokens', { output: a.outputTokens ?? t('ai.diag.notAvailable'), thinking: a.thoughtsTokens ?? t('ai.diag.notAvailable') }));
   }
-  lines.push(`Outcome: ${a.outcome}${a.timeoutPhase ? ` (waiting for the ${a.timeoutPhase === 'first' ? 'first byte' : a.timeoutPhase === 'idle' ? 'next bytes' : 'whole answer'})` : ''}`);
-  if (a.errorCode || a.errorMessage) lines.push(`Provider error: ${a.errorCode ?? 'no code'}${a.errorMessage ? `: ${a.errorMessage}` : ''}`);
+  const phase = a.timeoutPhase === 'first' ? t('ai.diag.phaseFirst') : a.timeoutPhase === 'idle' ? t('ai.diag.phaseIdle') : t('ai.diag.phaseTotal');
+  lines.push(a.timeoutPhase ? t('ai.diag.outcomeWaiting', { outcome: a.outcome, phase }) : t('ai.diag.outcome', { outcome: a.outcome }));
+  if (a.errorCode || a.errorMessage) {
+    const code = a.errorCode ?? t('ai.diag.noCode');
+    lines.push(a.errorMessage ? t('ai.diag.errorMessage', { code, message: a.errorMessage }) : t('ai.diag.error', { code }));
+  }
   return lines.join('\n');
 }
 

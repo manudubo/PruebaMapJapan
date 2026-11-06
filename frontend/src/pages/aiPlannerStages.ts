@@ -5,6 +5,7 @@
  * State is always a word, never colour alone.
  */
 
+import { lazyMessages, plural, t } from '@/i18n';
 import type { Outline } from '@/modules/ai/outline';
 import { MAX_ROUTE_NOTE_CHARS, MAX_STOP_NOTE_CHARS } from '@/modules/ai/outline';
 import type { StopFailure, StopState, StopStatus } from '@/modules/ai/staged';
@@ -18,28 +19,28 @@ import { el, field } from './aiPlannerView';
 
 export function buildRoutePane(): HTMLElement {
   const note = el('textarea', { rows: '2', maxlength: String(MAX_ROUTE_NOTE_CHARS), name: 'ai-route-note' });
-  note.setAttribute('placeholder', 'e.g. I want 3 days in Kyoto and fewer in Osaka');
+  note.setAttribute('placeholder', t('ai.route.notePlaceholder'));
   return el(
     'section',
     { 'data-pane': 'route', hidden: true },
-    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-route-title', class: 'ai-question' }, 'Check the route'),
+    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-route-title', class: 'ai-question' }, t('ai.route.title')),
     el('p', { id: 'ai-route-summary', class: 'ai-hint' }),
-    el('ol', { id: 'ai-route-list', class: 'ai-route ai-timeline', 'aria-label': 'Route' }),
+    el('ol', { id: 'ai-route-list', class: 'ai-route ai-timeline', 'aria-label': t('ai.route.list') }),
     el(
       'details',
       { class: 'ai-adjust', id: 'ai-route-adjust-box' },
-      el('summary', {}, 'Adjust'),
-      field({ id: 'ai-route-note', label: 'Anything to change about the route?', control: note, hint: 'Sent to your AI provider only if you press Ask the AI to adjust the route.' }),
+      el('summary', {}, t('ai.route.adjust')),
+      field({ id: 'ai-route-note', label: t('ai.route.noteLabel'), control: note, hint: t('ai.route.noteHint') }),
       el('p', { id: 'ai-route-adjust-hint', class: 'ai-hint' }),
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-route-adjust' }, 'Ask the AI to adjust the route')),
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-route-adjust' }, t('ai.route.askAdjust'))),
     ),
     el('p', { id: 'ai-route-status', class: 'sr-only', role: 'status', 'aria-live': 'polite' }),
     el('p', { class: 'field-error', id: 'ai-route-error', role: 'alert', hidden: true }),
     el(
       'div',
       { class: 'form-actions ai-actions' },
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-route-back' }, 'Back'),
-      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-route-go' }, 'Looks good'),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-route-back' }, t('common.back')),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-route-go' }, t('ai.route.looksGood')),
     ),
   );
 }
@@ -54,8 +55,9 @@ export interface RouteHandlers {
 /** "2026-04-01 to 2026-04-04 - 3 nights". */
 export function stopDatesText(start: string, end: string): string {
   const n = daysBetween(start, end);
-  const nights = n === null || n < 0 ? '' : n === 0 ? ' - day trip' : ` - ${n} ${n === 1 ? 'night' : 'nights'}`;
-  return `${start} to ${end}${nights}`;
+  const range = t('ai.route.dates', { start, end });
+  if (n === null || n < 0) return range;
+  return n === 0 ? t('ai.route.dayTrip', { range }) : plural('ai.count.nights', n, { range });
 }
 
 export function renderRoute(list: HTMLElement, outline: Outline, h: RouteHandlers): void {
@@ -67,8 +69,8 @@ export function renderRoute(list: HTMLElement, outline: Outline, h: RouteHandler
       end.value = s.end_date;
       const note = el('input', { type: 'text', maxlength: String(MAX_STOP_NOTE_CHARS), autocomplete: 'off' });
       note.value = s.note ?? '';
-      const startField = field({ id: `ai-route-start-${i}`, label: `First day in ${s.city_name}`, control: start });
-      const endField = field({ id: `ai-route-end-${i}`, label: `Last day in ${s.city_name}`, control: end });
+      const startField = field({ id: `ai-route-start-${i}`, label: t('ai.route.firstDay', { city: s.city_name }), control: start });
+      const endField = field({ id: `ai-route-end-${i}`, label: t('ai.route.lastDay', { city: s.city_name }), control: end });
       const dates = el('p', { class: 'ai-stop-dates' }, stopDatesText(s.start_date, s.end_date));
       const dateChanged = (): void => {
         const msg = h.onDates(i, start.value, end.value);
@@ -84,7 +86,7 @@ export function renderRoute(list: HTMLElement, outline: Outline, h: RouteHandler
       start.addEventListener('change', dateChanged);
       end.addEventListener('change', dateChanged);
       note.addEventListener('input', () => h.onNote(i, note.value));
-      const remove = el('button', { type: 'button', class: 'btn-link ai-remove', 'aria-label': `Remove ${s.city_name} from the route` }, 'Remove');
+      const remove = el('button', { type: 'button', class: 'btn-link ai-remove', 'aria-label': t('ai.route.removeFrom', { city: s.city_name }) }, t('ai.route.remove'));
       remove.addEventListener('click', () => h.onRemove(i));
       return el(
         'li',
@@ -93,9 +95,9 @@ export function renderRoute(list: HTMLElement, outline: Outline, h: RouteHandler
         el(
           'details',
           { class: 'ai-edit' },
-          el('summary', {}, el('span', {}, 'Edit dates'), el('span', { class: 'sr-only' }, ` for ${s.city_name}`)),
+          el('summary', {}, el('span', {}, t('ai.route.editDates')), el('span', { class: 'sr-only' }, t('ai.route.forCity', { city: s.city_name }))),
           el('div', { class: 'form-row' }, startField, endField),
-          field({ id: `ai-route-stopnote-${i}`, label: `Notes for ${s.city_name} (optional)`, control: note }),
+          field({ id: `ai-route-stopnote-${i}`, label: t('ai.route.stopNotes', { city: s.city_name }), control: note }),
         ),
       );
     }),
@@ -110,29 +112,29 @@ export function buildBuildingPane(): HTMLElement {
   return el(
     'section',
     { 'data-pane': 'building', hidden: true, 'aria-busy': 'true' },
-    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-build-title', class: 'ai-question' }, 'Drafting your trip'),
+    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-build-title', class: 'ai-question' }, t('ai.build.title')),
     el('p', { id: 'ai-build-status', class: 'ai-hint', role: 'status', 'aria-live': 'polite' }),
     el('p', { id: 'ai-build-announce', class: 'sr-only', role: 'status', 'aria-live': 'polite' }),
     el('p', { class: 'ai-hint', id: 'ai-build-detail' }),
-    el('progress', { id: 'ai-build-progress', max: '1', value: '0', 'aria-label': 'Stops drafted' }),
-    el('ol', { id: 'ai-build-list', class: 'ai-route ai-timeline', 'aria-label': 'Stops' }),
+    el('progress', { id: 'ai-build-progress', max: '1', value: '0', 'aria-label': t('ai.build.progress') }),
+    el('ol', { id: 'ai-build-list', class: 'ai-route ai-timeline', 'aria-label': t('ai.build.list') }),
     buildTech('ai-build'),
     el(
       'div',
       { class: 'form-actions ai-actions' },
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-build-cancel' }, 'Cancel'),
-      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-build-use', hidden: true }, 'Use what I have'),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-build-cancel' }, t('common.cancel')),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-build-use', hidden: true }, t('ai.build.useWhatIHave')),
     ),
   );
 }
 
-export const STATUS_WORDS: Record<StopStatus, string> = {
-  waiting: 'Waiting',
-  drafting: 'Drafting',
-  done: 'Done',
-  failed: 'Needs a decision',
-  skipped: 'Skipped',
-};
+export const STATUS_WORDS = lazyMessages<StopStatus>({
+  waiting: 'ai.build.status.waiting',
+  drafting: 'ai.build.status.drafting',
+  done: 'ai.build.status.done',
+  failed: 'ai.build.status.failed',
+  skipped: 'ai.build.status.skipped',
+});
 
 export interface BuildHandlers {
   onRetry(index: number): void;
@@ -142,9 +144,9 @@ export interface BuildHandlers {
 export function renderBuildList(list: HTMLElement, stops: readonly StopState[], h: BuildHandlers): void {
   list.replaceChildren(
     ...stops.map((s) => {
-      const retry = el('button', { type: 'button', class: 'btn btn-primary btn-small', 'data-act': 'retry', hidden: true, 'aria-label': `Retry this stop: ${s.stop.city_name}` }, 'Retry this stop');
+      const retry = el('button', { type: 'button', class: 'btn btn-primary btn-small', 'data-act': 'retry', hidden: true, 'aria-label': t('ai.build.retryFor', { city: s.stop.city_name }) }, t('ai.build.retry'));
       retry.addEventListener('click', () => h.onRetry(s.index));
-      const skip = el('button', { type: 'button', class: 'btn btn-secondary btn-small', 'data-act': 'skip', hidden: true, 'aria-label': `Skip this stop: ${s.stop.city_name}` }, 'Skip this stop');
+      const skip = el('button', { type: 'button', class: 'btn btn-secondary btn-small', 'data-act': 'skip', hidden: true, 'aria-label': t('ai.build.skipFor', { city: s.stop.city_name }) }, t('ai.build.skip'));
       skip.addEventListener('click', () => h.onSkip(s.index));
       return el(
         'li',
@@ -169,12 +171,12 @@ export function renderBuildList(list: HTMLElement, stops: readonly StopState[], 
 export function failureText(f: StopFailure | null, describe: (err: Error) => string): string {
   if (!f) return '';
   if (f.kind === 'provider') return describe(f.error);
-  return `The answer was not a usable plan for this stop: ${f.errors.slice(0, 3).join(' ')}`;
+  return t('ai.failure.stopFailed', { errors: f.errors.slice(0, 3).join(' ') });
 }
 
 function summaryText(s: StopState): string {
   const places = s.days.reduce((n, d) => n + d.activities.length, 0);
-  return `${s.days.length} ${s.days.length === 1 ? 'day' : 'days'}, ${places} ${places === 1 ? 'place' : 'places'}`;
+  return t('ai.build.summary', { days: plural('common.days', s.days.length), places: plural('ai.count.places', places) });
 }
 
 /** Compact rows: time and name; the tip sits behind a disclosure. */
@@ -198,14 +200,14 @@ function dayBlock(d: StopState['days'][number]): HTMLElement {
             ),
           ),
         )
-      : el('p', { class: 'ai-empty' }, 'No activities planned.'),
+      : el('p', { class: 'ai-empty' }, t('ai.build.noActivities')),
   );
 }
 
 export function updateBuildStop(list: HTMLElement, s: StopState, describe: (err: Error) => string = (e) => e.message): void {
   const li = list.querySelector<HTMLElement>(`li[data-stop="${s.index}"]`);
   if (!li) return;
-  const part = s.status === 'drafting' && s.chunks.length > 1 ? ` (part ${Math.min(s.chunkDone + 1, s.chunks.length)} of ${s.chunks.length})` : '';
+  const part = s.status === 'drafting' && s.chunks.length > 1 ? t('ai.build.part', { n: Math.min(s.chunkDone + 1, s.chunks.length), of: s.chunks.length }) : '';
   li.dataset['status'] = s.status;
   li.querySelector('.ai-stop-status')!.textContent = `${STATUS_WORDS[s.status]}${part}`;
   li.querySelector<HTMLElement>('.ai-skeletons')!.toggleAttribute('hidden', s.status !== 'drafting' && s.status !== 'waiting');
@@ -222,7 +224,7 @@ export function updateBuildStop(list: HTMLElement, s: StopState, describe: (err:
   }
   days.replaceChildren(
     el('p', { class: 'ai-stop-summary' }, summaryText(s)),
-    ...(s.hotel ? [el('p', { class: 'ai-hotel' }, el('strong', {}, 'Hotel: '), s.hotel.name)] : []),
-    el('details', { class: 'ai-expand' }, el('summary', {}, el('span', {}, 'Show days'), el('span', { class: 'sr-only' }, ` for ${s.stop.city_name}`)), ...s.days.map(dayBlock)),
+    ...(s.hotel ? [el('p', { class: 'ai-hotel' }, el('strong', {}, t('ai.build.hotel')), s.hotel.name)] : []),
+    el('details', { class: 'ai-expand' }, el('summary', {}, el('span', {}, t('ai.build.showDays')), el('span', { class: 'sr-only' }, t('ai.route.forCity', { city: s.stop.city_name }))), ...s.days.map(dayBlock)),
   );
 }

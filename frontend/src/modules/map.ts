@@ -242,6 +242,7 @@ function createLegendItem(activity: Activity, idx: number, day: Day): HTMLElemen
   const mapsUrl = getMapsUrl(activity.name);
   const item = document.createElement('li');
   item.className = 'legend-item' + (isOptional ? ' is-optional' : '');
+  if (isOptional) item.dataset['optionalLabel'] = t('common.optional');
   item.dataset.activityIndex = String(idx);
   const noteText = activity.notes ? (activity.notes.length > 50 ? activity.notes.substring(0, 50) + '...' : activity.notes) : '';
   const markerDiv = document.createElement('div');

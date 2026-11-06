@@ -7,9 +7,10 @@
  * shown by a check mark icon and a heavier border as well as by colour, and read out by the input itself.
  */
 
+import { lazyMessages, t } from '@/i18n';
 import { QUESTION_LIMITS, type Question } from '@/modules/ai/questions';
 import type { HotelOption } from '@/modules/ai/hotelSuggest';
-import { NO_PREFERENCE, TASTES } from '@/modules/ai/tastes';
+import { NO_PREFERENCE, TASTES, TASTES_QUESTION_ID, tasteLabel } from '@/modules/ai/tastes';
 import { el } from './aiPlannerView';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -36,6 +37,8 @@ export interface ChipOptions {
   selected: readonly string[];
   /** Id of the element that names the group. */
   labelledBy: string;
+  /** What a chip says, when that is not its value (the tastes are English words in the prompt and translated on screen). */
+  labelOf?: (value: string) => string;
   /** Multi only: a chip that clears the rest ("No preference"). It is never an answer. */
   none?: string;
   onChange?: () => void;
@@ -48,7 +51,7 @@ export function chipGroup(o: ChipOptions): HTMLElement {
     const input = el('input', { type: o.multi ? 'checkbox' : 'radio', id: `${o.name}-${i}`, name: o.name, value: label, class: 'ai-chip-input' });
     if (isNone) input.dataset['none'] = 'true';
     input.checked = o.selected.includes(label);
-    return el('label', { class: 'ai-chip', for: input.id }, input, checkIcon(), el('span', {}, label));
+    return el('label', { class: 'ai-chip', for: input.id }, input, checkIcon(), el('span', {}, isNone ? tasteLabel(label) : (o.labelOf?.(label) ?? label)));
   };
   o.options.forEach((label, i) => group.append(make(label, i, false)));
   if (o.multi && o.none) group.append(make(o.none, o.options.length, true));
@@ -84,8 +87,8 @@ export function buildQuestionsPane(): HTMLElement {
     { 'data-pane': 'questions', hidden: true },
     el('p', { class: 'ai-step', id: 'ai-questions-step' }),
     el('div', { class: 'ai-meter', 'aria-hidden': 'true' }, el('span', { id: 'ai-questions-meter' })),
-    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-questions-title', class: 'ai-question' }, 'A few questions'),
-    el('p', { class: 'ai-hint', id: 'ai-questions-intro' }, 'Optional. Your answers go only to your AI provider, never to TravelMap.'),
+    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-questions-title', class: 'ai-question' }, t('ai.questions.title')),
+    el('p', { class: 'ai-hint', id: 'ai-questions-intro' }, t('ai.questions.intro')),
     el('p', { class: 'sr-only', id: 'ai-questions-status', role: 'status', 'aria-live': 'polite' }),
     el(
       'form',
@@ -94,12 +97,12 @@ export function buildQuestionsPane(): HTMLElement {
       el(
         'div',
         { class: 'form-actions ai-actions' },
-        el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-q-back' }, 'Back'),
-        el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-q-skip' }, 'Skip'),
-        el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-q-continue' }, 'Next'),
+        el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-q-back' }, t('common.back')),
+        el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-q-skip' }, t('ai.questions.skip')),
+        el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-q-continue' }, t('ai.questions.next')),
       ),
     ),
-    el('div', { class: 'ai-links' }, el('button', { type: 'button', class: 'btn-link', id: 'ai-q-skip-all' }, 'Skip all questions')),
+    el('div', { class: 'ai-links' }, el('button', { type: 'button', class: 'btn-link', id: 'ai-q-skip-all' }, t('ai.questions.skipAll'))),
   );
 }
 
@@ -113,7 +116,8 @@ export function renderQuestionCard(container: HTMLElement, q: Question, selected
     return;
   }
   const none = q.type === 'multi' ? NO_PREFERENCE : undefined;
-  container.replaceChildren(chipGroup({ name, multi: q.type === 'multi', options: q.options, selected, labelledBy: 'ai-questions-title', none }));
+  const labelOf = q.id === TASTES_QUESTION_ID ? tasteLabel : undefined;
+  container.replaceChildren(chipGroup({ name, multi: q.type === 'multi', options: q.options, selected, labelledBy: 'ai-questions-title', none, labelOf }));
 }
 
 /** What the person gave for the question on screen. */
@@ -135,7 +139,7 @@ export function buildCitiesPane(): HTMLElement {
     { 'data-pane': 'cities', hidden: true },
     el('p', { class: 'ai-step', id: 'ai-cities-step' }),
     el('div', { class: 'ai-meter', 'aria-hidden': 'true' }, el('span', { id: 'ai-cities-meter' })),
-    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-cities-title', class: 'ai-question' }, 'Your stops'),
+    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-cities-title', class: 'ai-question' }, t('ai.cities.title')),
     el('p', { class: 'sr-only', id: 'ai-cities-status', role: 'status', 'aria-live': 'polite' }),
     el(
       'form',
@@ -145,34 +149,34 @@ export function buildCitiesPane(): HTMLElement {
       el(
         'div',
         { class: 'form-actions ai-actions' },
-        el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-cities-skip' }, 'Skip'),
-        el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-cities-next' }, 'Next'),
+        el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-cities-skip' }, t('ai.cities.skip')),
+        el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-cities-next' }, t('ai.cities.next')),
       ),
     ),
     el('p', { class: 'ai-hint ai-bg', id: 'ai-cities-bg' }),
     el(
       'div',
       { class: 'ai-links' },
-      el('button', { type: 'button', class: 'btn-link', id: 'ai-cities-skip-all' }, 'Skip all questions'),
-      el('button', { type: 'button', class: 'btn-link', id: 'ai-cities-cancel' }, 'Cancel'),
+      el('button', { type: 'button', class: 'btn-link', id: 'ai-cities-skip-all' }, t('ai.cities.skipAll')),
+      el('button', { type: 'button', class: 'btn-link', id: 'ai-cities-cancel' }, t('common.cancel')),
     ),
   );
 }
 
 /** Step (A): "What do you want more of in <city>?" with the fixed chips and "No preference". */
 export function renderTastesCard(card: HTMLElement, selected: readonly string[]): void {
-  card.replaceChildren(chipGroup({ name: 'ai-tastes', multi: true, options: TASTES, selected, labelledBy: 'ai-cities-title', none: NO_PREFERENCE }));
+  card.replaceChildren(chipGroup({ name: 'ai-tastes', multi: true, options: TASTES, selected, labelledBy: 'ai-cities-title', none: NO_PREFERENCE, labelOf: tasteLabel }));
 }
 
 export type HotelMode = 'have' | 'suggest' | 'later';
-export const HOTEL_MODE_LABEL: Record<HotelMode, string> = { have: 'I have one', suggest: 'Suggest 3', later: 'Later' };
+export const HOTEL_MODE_LABEL = lazyMessages<HotelMode>({ have: 'ai.hotel.have', suggest: 'ai.hotel.suggest', later: 'ai.hotel.later' });
 
 export function renderHotelChoice(card: HTMLElement, mode: HotelMode | null, typed: string, onMode: (m: HotelMode) => void): void {
   const modes: HotelMode[] = ['have', 'suggest', 'later'];
   const group = chipGroup({ name: 'ai-hotel-mode', multi: false, options: modes.map((m) => HOTEL_MODE_LABEL[m]), selected: mode ? [HOTEL_MODE_LABEL[mode]] : [], labelledBy: 'ai-cities-title' });
-  const name = el('input', { type: 'text', id: 'ai-hotel-name', name: 'ai-hotel-name', maxlength: '120', autocomplete: 'off', 'aria-label': 'Hotel name' });
+  const name = el('input', { type: 'text', id: 'ai-hotel-name', name: 'ai-hotel-name', maxlength: '120', autocomplete: 'off', 'aria-label': t('ai.hotel.name') });
   name.value = typed;
-  const nameBox = el('div', { class: 'ai-reveal', id: 'ai-hotel-name-box', hidden: mode !== 'have' }, el('label', { for: 'ai-hotel-name' }, 'Hotel name'), name);
+  const nameBox = el('div', { class: 'ai-reveal', id: 'ai-hotel-name-box', hidden: mode !== 'have' }, el('label', { for: 'ai-hotel-name' }, t('ai.hotel.name')), name);
   const sync = (): void => {
     const picked = readChips(group)[0];
     const m = modes.find((x) => HOTEL_MODE_LABEL[x] === picked) ?? null;
@@ -187,17 +191,17 @@ export function renderHotelChoice(card: HTMLElement, mode: HotelMode | null, typ
 /** Three skeleton rows with a subtle shimmer while the mini request runs. */
 export function renderHotelLoading(card: HTMLElement): void {
   card.replaceChildren(
-    el('p', { class: 'ai-hint' }, 'Looking for places to stay...'),
+    el('p', { class: 'ai-hint' }, t('ai.hotel.looking')),
     el('div', { class: 'ai-skeletons', 'aria-hidden': 'true' }, el('span', { class: 'ai-skeleton' }), el('span', { class: 'ai-skeleton' }), el('span', { class: 'ai-skeleton' })),
   );
 }
 
 export function renderHotelFailure(card: HTMLElement, reason: string, onRetry: () => void, onBack: () => void): void {
-  const retry = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-hotel-retry' }, 'Try again');
+  const retry = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-hotel-retry' }, t('common.tryAgain'));
   retry.addEventListener('click', onRetry);
-  const back = el('button', { type: 'button', class: 'btn-link', id: 'ai-hotel-back' }, 'Back to choices');
+  const back = el('button', { type: 'button', class: 'btn-link', id: 'ai-hotel-back' }, t('ai.hotel.backToChoices'));
   back.addEventListener('click', onBack);
-  card.replaceChildren(el('p', { class: 'ai-stop-error', role: 'alert' }, `Could not get suggestions: ${reason}.`), el('div', { class: 'ai-actions-inline' }, retry, back));
+  card.replaceChildren(el('p', { class: 'ai-stop-error', role: 'alert' }, t('ai.hotel.failed', { reason })), el('div', { class: 'ai-actions-inline' }, retry, back));
 }
 
 /** Three selectable cards. Each says it is an AI suggestion to verify and links to a free Google Maps search. */
@@ -206,7 +210,7 @@ export function renderHotelOptions(card: HTMLElement, options: readonly HotelOpt
   options.forEach((opt, i) => {
     const input = el('input', { type: 'radio', id: `ai-hotel-opt-${i}`, name: 'ai-hotel-option', value: String(i), class: 'ai-chip-input' });
     input.addEventListener('change', () => onPick(opt));
-    const link = opt.mapsUrl ? el('a', { href: opt.mapsUrl, target: '_blank', rel: 'noopener noreferrer', class: 'ai-check', 'aria-label': `Check ${opt.name} on Google Maps` }, 'Check on Google Maps') : null;
+    const link = opt.mapsUrl ? el('a', { href: opt.mapsUrl, target: '_blank', rel: 'noopener noreferrer', class: 'ai-check', 'aria-label': t('ai.hotel.checkMapsFor', { name: opt.name }) }, t('ai.hotel.checkMaps')) : null;
     list.append(
       el(
         'li',
@@ -218,13 +222,13 @@ export function renderHotelOptions(card: HTMLElement, options: readonly HotelOpt
           checkIcon(),
           el('span', { class: 'ai-option-name' }, opt.name),
           opt.why ? el('span', { class: 'ai-option-why' }, opt.why) : null,
-          el('span', { class: 'ai-option-meta' }, opt.area ? `${opt.area} - ` : '', el('span', { class: 'ai-tag' }, 'AI suggestion - please verify')),
+          el('span', { class: 'ai-option-meta' }, opt.area ? t('ai.hotel.areaPrefix', { area: opt.area }) : '', el('span', { class: 'ai-tag' }, t('ai.hotel.disclaimer'))),
         ),
         link,
       ),
     );
   });
-  const back = el('button', { type: 'button', class: 'btn-link', id: 'ai-hotel-back' }, 'Back to choices');
+  const back = el('button', { type: 'button', class: 'btn-link', id: 'ai-hotel-back' }, t('ai.hotel.backToChoices'));
   back.addEventListener('click', onBack);
   card.replaceChildren(list, back);
 }

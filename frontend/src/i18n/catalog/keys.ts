@@ -9,6 +9,7 @@ import type { en as map } from './en/mapText';
 import type { en as editor } from './en/editor';
 import type { en as site } from './en/site';
 import type { en as privacy } from './en/privacy';
+import type { en as ai } from './en/ai';
 
 export type English = typeof core &
   typeof trips &
@@ -19,4 +20,5 @@ export type English = typeof core &
   typeof map &
   typeof editor &
   typeof site &
-  typeof privacy;
+  typeof privacy &
+  typeof ai;

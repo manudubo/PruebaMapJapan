@@ -19,6 +19,8 @@
  *    submit is about to happen. The caller keeps a visible submit button.
  */
 
+import { authText } from '@/auth/authMessages';
+
 /** Characters that are never part of a code: everything except ASCII digits. */
 export function normalizeOtp(raw: string, length = 6): string {
   return raw.replace(/\D+/g, '').slice(0, length);
@@ -102,7 +104,7 @@ export function enhanceOtpInput(input: HTMLInputElement, options: OtpInputOption
     }
     if (digits === lastCompleted) return; // autofill + input + change must not submit twice
     lastCompleted = digits;
-    if (region) region.textContent = options.completeMessage ?? 'Code complete';
+    if (region) region.textContent = options.completeMessage ?? authText('codeComplete');
     options.onComplete(digits);
   };
 

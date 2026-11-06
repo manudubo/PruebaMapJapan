@@ -7,6 +7,7 @@
  * A stage that stalls is retried once with the fast model (callProvider's `fallbackModel`).
  */
 
+import { t } from '@/i18n';
 import type { AiProvider } from '@/data/aiProviders';
 import { pickFastModel, type ModelChoice } from './models';
 
@@ -60,6 +61,6 @@ export function detailsFirstByteMs(): number {
 /** One sentence for the form: which model each stage will use. */
 export function describeStageModels(m: StageModels): string {
   return m.questions === m.details
-    ? `Questions, route and details all use ${m.details}.`
-    : `Questions and route use ${m.questions}. Details use ${m.details}.`;
+    ? t('ai.stageModels.same', { details: m.details })
+    : t('ai.stageModels.split', { questions: m.questions, details: m.details });
 }

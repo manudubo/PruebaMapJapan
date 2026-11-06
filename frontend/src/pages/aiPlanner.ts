@@ -10,7 +10,9 @@
  */
 
 import '@/styles/ai-planner.css';
-import { AI_PROVIDERS, providerById, type AiProvider } from '@/data/aiProviders';
+import '@/i18n/areas/ai';
+import { formatList, lazyMessages, plural, t, type MessageKey } from '@/i18n';
+import { AI_PROVIDERS, providerById, type AiProvider, type AiProviderId } from '@/data/aiProviders';
 import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import { clearAiKey, getAiKey, setAiKey } from '@/modules/ai/keyStore';
 import { cleanText, cleanNotes, validateDraft, type DraftWarning, type DraftWindow, type TripDraft } from '@/modules/ai/draft';
@@ -96,10 +98,10 @@ interface State {
   slow: Set<string>;
 }
 
-const SAVE_LABEL = 'Save and open editor';
-const EXPRESS_PROMPT = 'Surprise me: a well-rounded trip with the best-known highlights.';
 const DAY_CHOICES = [3, 5, 7, 10, 14] as const;
-const PACE_LABEL: Record<TripStyle, string> = { relaxed: 'Relaxed', balanced: 'Balanced', packed: 'Packed' };
+const PACE_LABEL = lazyMessages<TripStyle>({ relaxed: 'ai.pace.relaxed', balanced: 'ai.pace.balanced', packed: 'ai.pace.packed' });
+const COST_NOTE: Record<AiProviderId, MessageKey> = { gemini: 'ai.cost.gemini', openai: 'ai.cost.openai', openrouter: 'ai.cost.openrouter' };
+const dayLabel = (n: number): string => plural('common.days', n);
 
 /** Above this many days the form warns that the answer takes longer. */
 export const LONG_TRIP_DAYS = 10;
@@ -140,52 +142,35 @@ export interface ErrorText {
 
 /** What to tell the person about a failed provider call. A provider 429 is shown as it is. */
 export function describeError(err: unknown, provider: AiProvider): ErrorText {
+  const name = provider.label;
   if (!(err instanceof AiProviderError)) {
-    return { title: 'Something went wrong', detail: '', hint: 'Nothing was saved. Try again in a moment.' };
+    return { title: t('ai.failure.generic.title'), detail: '', hint: t('ai.failure.generic.hint') };
   }
   switch (err.kind) {
     case 'rate_limit':
       return {
-        title: `${provider.label} is limiting your requests`,
+        title: t('ai.failure.rateLimit.title', { provider: name }),
         detail: err.message,
-        hint:
-          (err.retryAfterS !== undefined ? `The provider asks you to wait about ${err.retryAfterS} seconds. ` : 'Wait a little and try again. ') +
-          'This limit belongs to your provider account (free tiers are small and change); TravelMap adds none. You can also try another model or provider.',
+        hint: [err.retryAfterS !== undefined ? plural('ai.failure.rateLimit.waitFor', err.retryAfterS) : t('ai.failure.rateLimit.wait'), t('ai.failure.rateLimit.account')].join(' '),
       };
     case 'model_unavailable':
-      return {
-        title: 'That model is not available',
-        detail: err.message,
-        hint: `${provider.label} no longer offers this model name, or your key cannot use it. Load the models your key can use and pick one.`,
-      };
+      return { title: t('ai.failure.model.title'), detail: err.message, hint: t('ai.failure.model.hint', { provider: name }) };
     case 'auth':
-      return {
-        title: `${provider.label} did not accept the request`,
-        detail: err.message,
-        hint: 'Check that the key is complete and active, and that the model name exists for your account.',
-      };
+      return { title: t('ai.failure.auth.title', { provider: name }), detail: err.message, hint: t('ai.failure.auth.hint') };
     case 'network':
-      return {
-        title: 'Could not reach the provider',
-        detail: '',
-        hint: 'Check your connection. A VPN, firewall or browser extension that blocks requests to the provider can also cause this.',
-      };
+      return { title: t('ai.failure.network.title'), detail: '', hint: t('ai.failure.network.hint') };
     case 'timeout':
-      return {
-        title: 'The provider stopped answering',
-        detail: err.message,
-        hint: 'Nothing was lost on your side. Open "Technical details" below to see which stage stalled and for how long. On the request form, "Test the connection" tells a slow model from a connection problem. You can also try again, ask for fewer days, or pick a faster model (a "lite", "flash" or "mini" one).',
-      };
+      return { title: t('ai.failure.timeout.title'), detail: err.message, hint: t('ai.failure.timeout.hint') };
     case 'server':
-      return { title: `${provider.label} had a problem`, detail: err.message, hint: 'This is on the provider side. Try again later.' };
+      return { title: t('ai.failure.server.title', { provider: name }), detail: err.message, hint: t('ai.failure.server.hint') };
     case 'blocked':
-      return { title: 'The provider declined to answer', detail: err.message, hint: 'Rephrase the request and try again.' };
+      return { title: t('ai.failure.blocked.title'), detail: err.message, hint: t('ai.failure.blocked.hint') };
     case 'truncated':
-      return { title: 'The answer was cut off', detail: err.message, hint: 'Ask for fewer days or a lighter pace and try again, or pick a model that thinks less.' };
+      return { title: t('ai.failure.truncated.title'), detail: err.message, hint: t('ai.failure.truncated.hint') };
     case 'too_large':
-      return { title: 'The answer was too large', detail: '', hint: 'Ask for fewer days and try again.' };
+      return { title: t('ai.failure.tooLarge.title'), detail: '', hint: t('ai.failure.tooLarge.hint') };
     default:
-      return { title: 'The provider answered in an unexpected way', detail: err.message, hint: 'Try again, or pick another model.' };
+      return { title: t('ai.failure.unexpected.title'), detail: err.message, hint: t('ai.failure.unexpected.hint') };
   }
 }
 
@@ -194,12 +179,12 @@ export function describeSaveError(err: unknown): string {
   const e = err as { status?: number; issues?: Array<{ message: string }> } | null;
   if (e?.status === 422) {
     const first = e.issues?.[0]?.message;
-    return `TravelMap could not accept this trip${first ? `: ${first}` : ''}. Remove or fix the part it points at and save again.`;
+    return first ? t('ai.save.error.invalid', { first }) : t('ai.save.error.invalidPlain');
   }
-  if (e?.status === 413) return 'This draft is too large to save. Remove some days and try again.';
-  if (e?.status === 429) return 'You have saved several AI trips in a short time. Wait a while and try again; your draft is still here.';
-  if (err instanceof TypeError) return 'Could not reach TravelMap. Check your connection and try again; your draft is still here.';
-  return 'The trip could not be saved. Your draft is still here; try again.';
+  if (e?.status === 413) return t('ai.save.error.tooLarge');
+  if (e?.status === 429) return t('ai.save.error.tooMany');
+  if (err instanceof TypeError) return t('ai.save.error.network');
+  return t('ai.save.error.other');
 }
 
 // ---------------------------------------------------------------------------
@@ -228,24 +213,24 @@ function buildSetup(): HTMLElement {
   key.value = getAiKey();
 
   const model = el('input', { type: 'text', name: 'ai-model', autocomplete: 'off', spellcheck: 'false', maxlength: '100' });
-  const loadBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-load-models' }, 'Load available models');
+  const loadBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-load-models' }, t('ai.models.load'));
   const modelList = el('select', { name: 'ai-model-list' });
-  const modelListGroup = field({ id: 'ai-model-list', label: 'Available models', control: modelList, hint: 'Models your key can use for text. Picking one fills the model field above.' });
+  const modelListGroup = field({ id: 'ai-model-list', label: t('ai.models.listLabel'), control: modelList, hint: t('ai.models.listHint') });
   modelListGroup.setAttribute('hidden', '');
   const modelStatus = el('p', { class: 'ai-hint', id: 'ai-model-status', role: 'status' });
-  const testBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-test-connection' }, 'Test the connection');
+  const testBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-test-connection' }, t('ai.models.test'));
   const testResult = el('div', { class: 'ai-test-result', id: 'ai-test-result', role: 'status', 'aria-live': 'polite' });
   const modelPlan = el('p', { class: 'ai-hint', id: 'ai-model-plan' });
   const prompt = el('textarea', { name: 'ai-prompt', rows: '3', maxlength: String(MAX_PROMPT_CHARS + 500) });
-  prompt.setAttribute('placeholder', 'e.g. A food and temples trip around Kyoto and Osaka with one quiet day');
+  prompt.setAttribute('placeholder', t('ai.setup.promptPlaceholder'));
   const start = el('input', { type: 'date', name: 'ai-start', min: todayIso() });
   const days = el('input', { type: 'number', name: 'ai-days', min: '1', max: String(MAX_REQUEST_DAYS), step: '1', inputmode: 'numeric' });
   days.value = '5';
   const dayChips = chipGroup({
     name: 'ai-days-chip',
     multi: false,
-    options: DAY_CHOICES.map((n) => `${n} days`),
-    selected: ['5 days'],
+    options: DAY_CHOICES.map(dayLabel),
+    selected: [dayLabel(5)],
     labelledBy: 'ai-days-chips-label',
     onChange: () => {
       const picked = readChips(dayChips)[0];
@@ -258,7 +243,7 @@ function buildSetup(): HTMLElement {
     if (!hint) return;
     const n = Number(days.value);
     if (n > LONG_TRIP_DAYS) {
-      hint.textContent = `Trips of more than ${LONG_TRIP_DAYS} days are drafted stop by stop. You see the route first and each stop as it is finished, and you can cancel at any time.`;
+      hint.textContent = t('ai.setup.longTrip', { n: LONG_TRIP_DAYS });
       hint.removeAttribute('hidden');
     } else {
       hint.textContent = '';
@@ -279,15 +264,15 @@ function buildSetup(): HTMLElement {
   });
 
   const keyHint = el('p', { class: 'ai-hint', id: 'ai-key-note' });
-  const keyLink = el('a', { href: '#', target: '_blank', rel: 'noopener noreferrer' }, 'Get a key');
+  const keyLink = el('a', { href: '#', target: '_blank', rel: 'noopener noreferrer' }, t('ai.setup.getKey'));
   const costNote = el('span', {});
   keyHint.append(keyLink, ' ', costNote);
   const syncProvider = (): void => {
     const p = providerById(provider.value) ?? AI_PROVIDERS[0]!;
     keyLink.setAttribute('href', p.keyPageUrl);
-    keyLink.textContent = `Get a key from ${p.label}`;
-    costNote.textContent = p.costNote;
-    model.setAttribute('placeholder', `${p.fastModel} (fast, default)`);
+    keyLink.textContent = t('ai.setup.getKeyFrom', { provider: p.label });
+    costNote.textContent = t(COST_NOTE[p.id]);
+    model.setAttribute('placeholder', t('ai.setup.modelPlaceholder', { model: p.fastModel }));
     // A list belongs to one provider and one key: forget it when either changes.
     modelList.replaceChildren();
     modelListGroup.setAttribute('hidden', '');
@@ -323,46 +308,45 @@ function buildSetup(): HTMLElement {
   const more = el(
     'details',
     { class: 'ai-more', id: 'ai-more' },
-    el('summary', {}, 'AI provider, key and dates'),
+    el('summary', {}, t('ai.setup.more')),
     el(
       'p',
       { class: 'ai-privacy' },
-      'Your key stays in this tab\'s memory. It is sent only to the provider you pick below, never to TravelMap, and it is forgotten when you reload or close the page. ' +
-        'Use a key with a spending limit. TravelMap does not provide or pay for any AI.',
+      t('ai.setup.privacy'),
     ),
-    field({ id: 'ai-provider', label: 'AI provider', control: provider }),
-    field({ id: 'ai-key', label: 'Your API key', control: key }),
+    field({ id: 'ai-provider', label: t('ai.setup.provider'), control: provider }),
+    field({ id: 'ai-key', label: t('ai.setup.key'), control: key }),
     keyHint,
-    field({ id: 'ai-model', label: 'Model for details (optional)', control: model, hint: 'The days of each stop. Leave empty to use the fast model. Questions and the route always use the fast model. Model names change: enter your key and load the list, or type a name.' }),
+    field({ id: 'ai-model', label: t('ai.setup.model'), control: model, hint: t('ai.setup.modelHint') }),
     modelPlan,
     el('div', { class: 'form-actions' }, loadBtn, testBtn),
     modelStatus,
     testResult,
     modelListGroup,
-    el('div', { class: 'form-row' }, field({ id: 'ai-start', label: 'First day', control: start }), field({ id: 'ai-days', label: `Number of days (1 to ${MAX_REQUEST_DAYS})`, control: days })),
+    el('div', { class: 'form-row' }, field({ id: 'ai-start', label: t('ai.setup.firstDay'), control: start }), field({ id: 'ai-days', label: t('ai.setup.numDays', { max: MAX_REQUEST_DAYS }), control: days })),
   );
   if (getAiKey() === '') more.setAttribute('open', '');
   form.append(
-    field({ id: 'ai-prompt', label: 'What kind of trip do you want?', control: prompt, hint: `Up to ${MAX_PROMPT_CHARS} characters. Only this text is sent to the provider.` }),
-    el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-days-chips-label' }, 'Days'), dayChips),
-    el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-pace-chips-label' }, 'Pace'), paceChips),
+    field({ id: 'ai-prompt', label: t('ai.setup.promptLabel'), control: prompt, hint: t('ai.setup.promptHint', { max: MAX_PROMPT_CHARS }) }),
+    el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-days-chips-label' }, t('ai.setup.daysLabel')), dayChips),
+    el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-pace-chips-label' }, t('ai.setup.paceLabel')), paceChips),
     el('p', { class: 'ai-hint', id: 'ai-days-hint', role: 'status', hidden: true }),
     more,
     el('p', { class: 'field-error', id: 'ai-setup-error', role: 'alert', hidden: true }),
     el(
       'div',
       { class: 'form-actions ai-actions' },
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-cancel' }, 'Cancel'),
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-express' }, 'Surprise me'),
-      el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-generate' }, 'Plan my trip'),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-cancel' }, t('common.cancel')),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-express' }, t('ai.setup.surprise')),
+      el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-generate' }, t('ai.setup.plan')),
     ),
   );
 
   return el(
     'section',
     { 'data-pane': 'setup' },
-    el('h2', { id: 'ai-title', tabindex: '-1', 'data-heading': true }, 'Plan with AI'),
-    el('p', { class: 'ai-hint ai-lead' }, 'Describe the trip in a sentence. Then answer a few quick questions, or press Surprise me to skip them all.'),
+    el('h2', { id: 'ai-title', tabindex: '-1', 'data-heading': true }, t('ai.title')),
+    el('p', { class: 'ai-hint ai-lead' }, t('ai.lead')),
     form,
   );
 }
@@ -371,14 +355,14 @@ function buildWorking(): HTMLElement {
   return el(
     'section',
     { 'data-pane': 'working', hidden: true, 'aria-busy': 'true' },
-    el('h2', { tabindex: '-1', 'data-heading': true }, 'Drafting your trip'),
-    el('p', { id: 'ai-working-text', role: 'status', 'aria-live': 'polite' }, 'Planning the route...'),
-    el('progress', { 'aria-label': 'Waiting for the provider' }),
+    el('h2', { tabindex: '-1', 'data-heading': true }, t('ai.working.title')),
+    el('p', { id: 'ai-working-text', role: 'status', 'aria-live': 'polite' }, t('ai.working.route')),
+    el('progress', { 'aria-label': t('ai.working.progress') }),
     el(
       'div',
       { class: 'form-actions' },
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-stop' }, 'Cancel'),
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-working-skip', hidden: true }, 'Skip questions'),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-stop' }, t('common.cancel')),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-working-skip', hidden: true }, t('ai.working.skipQuestions')),
     ),
   );
 }
@@ -387,7 +371,7 @@ function buildError(): HTMLElement {
   return el(
     'section',
     { 'data-pane': 'error', hidden: true },
-    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-error-title' }, 'Could not draft the trip'),
+    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-error-title' }, t('ai.failure.title')),
     el('p', { id: 'ai-error-detail', role: 'alert' }),
     el('ul', { id: 'ai-error-list', class: 'ai-warnings' }),
     el('p', { id: 'ai-error-hint', class: 'ai-hint' }),
@@ -395,10 +379,10 @@ function buildError(): HTMLElement {
     el(
       'div',
       { class: 'form-actions' },
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-back' }, 'Back to request'),
-      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-load', hidden: true }, 'Load available models'),
-      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-alt', hidden: true }, 'Try another model'),
-      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-retry' }, 'Try again'),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-back' }, t('ai.failure.back')),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-load', hidden: true }, t('ai.models.load')),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-alt', hidden: true }, t('ai.failure.alt')),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-retry' }, t('common.tryAgain')),
     ),
   );
 }
@@ -407,22 +391,22 @@ function buildPreview(): HTMLElement {
   return el(
     'section',
     { 'data-pane': 'preview', hidden: true },
-    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-preview-title', class: 'ai-question' }, 'Your trip is ready'),
+    el('h2', { tabindex: '-1', 'data-heading': true, id: 'ai-preview-title', class: 'ai-question' }, t('ai.review.title')),
     el('div', { id: 'ai-preview-body' }),
     el('p', { class: 'field-error', id: 'ai-save-error', role: 'alert', hidden: true }),
     el(
       'div',
       { class: 'form-actions', id: 'ai-preview-actions' },
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-discard' }, 'Discard draft'),
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-edit-request' }, 'Change the request'),
-      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-save' }, SAVE_LABEL),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-discard' }, t('ai.review.discard')),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-edit-request' }, t('ai.review.change')),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-save' }, t('ai.review.save')),
     ),
     el(
       'div',
-      { class: 'form-actions', id: 'ai-discard-confirm', hidden: true, role: 'group', 'aria-label': 'Confirm discarding the draft' },
-      el('span', { class: 'ai-confirm-text' }, 'Discard this draft? It cannot be recovered; generating again uses your provider quota.'),
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-discard-no' }, 'Keep draft'),
-      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-discard-yes' }, 'Yes, discard'),
+      { class: 'form-actions', id: 'ai-discard-confirm', hidden: true, role: 'group', 'aria-label': t('ai.review.confirmLabel') },
+      el('span', { class: 'ai-confirm-text' }, t('ai.review.confirmText')),
+      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-discard-no' }, t('ai.review.keep')),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-discard-yes' }, t('ai.review.yesDiscard')),
     ),
   );
 }
@@ -456,7 +440,7 @@ function showSetupErrors(problems: RequestProblem[], keyMissing: boolean): boole
   for (const id of ['ai-key', 'ai-prompt', 'ai-days', 'ai-start']) setFieldError(id, null);
   let first: string | null = null;
   if (keyMissing) {
-    setFieldError('ai-key', 'Paste your API key. It is used only for this request.');
+    setFieldError('ai-key', t('ai.setup.pasteKey'));
     first = 'ai-key';
   }
   for (const p of problems) {
@@ -493,7 +477,7 @@ function techText(): string {
 
 /** Words for the live region when the fast model is tried after a stall. */
 function fallbackWords(info: FallbackInfo): string {
-  return info.reason === 'no-first-byte' ? `The model did not answer in time. Trying ${info.to}.` : `The model is overloaded. Trying ${info.to}.`;
+  return info.reason === 'no-first-byte' ? t('ai.fallback.slow', { model: info.to }) : t('ai.fallback.overloaded', { model: info.to });
 }
 
 /** One generation attempt, from the request to the assembled draft. Replaced by the next "Generate". */
@@ -545,15 +529,11 @@ function sayIn(id: string, text: string): void {
   if (node && node.textContent !== text) node.textContent = text;
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /** What to show when a stop failed, in words. */
 function failureWords(provider: AiProvider): (err: Error) => string {
   return (err) => {
-    const t = describeError(err, provider);
-    return [t.title, t.detail].filter(Boolean).join(': ');
+    const info = describeError(err, provider);
+    return [info.title, info.detail].filter(Boolean).join(': ');
   };
 }
 
@@ -582,7 +562,7 @@ function runIsLive(run: Run): boolean {
 async function generate(opts: { reuseQuestions?: boolean; express?: boolean } = {}): Promise<void> {
   if (!state || state.pane === 'working' || state.pane === 'building') return;
   const promptEl = document.getElementById('ai-prompt') as HTMLTextAreaElement;
-  if (opts.express && promptEl.value.trim() === '') promptEl.value = EXPRESS_PROMPT;
+  if (opts.express && promptEl.value.trim() === '') promptEl.value = t('ai.setup.expressPrompt');
   const parsed = readRequest();
   const key = (document.getElementById('ai-key') as HTMLInputElement).value.trim();
   const problems = validateRequest(parsed.request);
@@ -622,7 +602,7 @@ async function generate(opts: { reuseQuestions?: boolean; express?: boolean } = 
     await runOutline(run, '');
     return;
   }
-  setBusy('Preparing a few questions about your trip...', true);
+  setBusy(t('ai.working.preparing'), true);
   const q = new AbortController();
   run.skipQuestions = q;
   const onParent = (): void => q.abort();
@@ -636,11 +616,11 @@ async function generate(opts: { reuseQuestions?: boolean; express?: boolean } = 
       showQuestions(run);
       return;
     }
-    notice = `Questions skipped: ${res.reason}. `;
+    notice = `${t('ai.working.questionsSkippedWhy', { reason: res.reason })} `;
   } catch (err) {
     if (!runIsLive(run)) return;
     if (!(err instanceof AiProviderError && err.kind === 'aborted')) throw err;
-    notice = 'Questions skipped. ';
+    notice = `${t('ai.working.questionsSkipped')} `;
   } finally {
     run.abort.signal.removeEventListener('abort', onParent);
     run.skipQuestions = null;
@@ -665,12 +645,12 @@ function renderCurrentQuestion(run: Run): void {
     return;
   }
   const { n, of } = c.position;
-  const step = `Question ${n} of ${of}`;
+  const step = t('ai.questions.step', { n, of });
   renderQuestionCard(document.getElementById('ai-questions-fields')!, q, c.answerOf(q.id));
   document.getElementById('ai-questions-title')!.textContent = q.text;
   sayIn('ai-questions-step', step);
   document.getElementById('ai-questions-meter')!.style.setProperty('--ai-progress', String(n / of));
-  sayIn('ai-questions-status', `${step}. ${q.text}`);
+  sayIn('ai-questions-status', t('ai.questions.status', { step, text: q.text }));
   document.getElementById('ai-q-back')!.toggleAttribute('hidden', !c.canGoBack);
   if (state?.pane === 'questions') document.getElementById('ai-questions-title')!.focus();
 }
@@ -692,14 +672,14 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
   if (!runIsLive(run)) return;
   const adjusting = adjustNote !== undefined;
   show('working');
-  setBusy(`${notice}${adjusting ? 'Asking the AI to adjust the route...' : 'Planning the route...'}`);
+  setBusy(`${notice}${adjusting ? t('ai.working.adjusting') : t('ai.working.route')}`);
   const onFallback = (info: FallbackInfo): void => {
     if (info.reason === 'no-first-byte') markSlow(info.from);
     sayIn('ai-working-text', fallbackWords(info));
   };
   const onRetry = (info: RetryInfo): void => {
     const secs = Math.max(1, Math.round(info.delayMs / 1000));
-    sayIn('ai-working-text', `The provider is busy. Retrying in ${plural(secs, 'second', 'seconds')} (retry ${info.retry} of ${info.of})...`);
+    sayIn('ai-working-text', plural('ai.retry.busy', secs, { retry: info.retry, of: info.of }));
   };
   try {
     const res = await requestOutline({
@@ -720,10 +700,10 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
     if (!res.ok) {
       if (adjusting) {
         showRoute(run);
-        showRouteError(`The AI's adjusted route failed the checks (${res.errors[0] ?? 'unknown reason'}). Your route is unchanged; edit it yourself or try again.`);
+        showRouteError(t('ai.route.adjustFailed', { reason: res.errors[0] ?? t('ai.route.unknownReason') }));
         return;
       }
-      showFailure('The route was not usable', 'The AI answered, but its route failed the checks below. Nothing was saved.', 'Try again (answers differ each time), ask for fewer days, or pick another model.', res.errors);
+      showFailure(t('ai.route.notUsable.title'), t('ai.route.notUsable.detail'), t('ai.route.notUsable.hint'), res.errors);
       return;
     }
     run.original = run.outline ? carryNotes(run.outline, res.outline) : res.outline;
@@ -734,21 +714,21 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
     }
     lastPreferences = run.preferences;
     showRoute(run);
-    sayIn('ai-route-status', adjusting ? `The AI adjusted the route. ${run.adjustments} of ${MAX_ADJUSTMENTS} adjustments used.` : `Route ready: ${plural(run.outline.stops.length, 'stop', 'stops')}.`);
+    sayIn('ai-route-status', adjusting ? t('ai.route.adjusted', { used: run.adjustments, max: MAX_ADJUSTMENTS }) : t('ai.route.ready', { stops: plural('ai.count.stops', run.outline.stops.length) }));
   } catch (err) {
     if (!runIsLive(run)) return;
     if (err instanceof AiProviderError && err.kind === 'aborted') {
       cancelRun();
       return;
     }
-    const t = describeError(err, run.provider);
+    const info = describeError(err, run.provider);
     if (adjusting) {
       showRoute(run);
-      showRouteError(`${[t.title, t.detail].filter(Boolean).join(': ')}. Your route is unchanged.`);
+      showRouteError(t('ai.failure.routeUnchanged', { what: [info.title, info.detail].filter(Boolean).join(': ') }));
       return;
     }
     state!.failedModel = run.models.route;
-    showFailure(t.title, t.detail, t.hint, [], err instanceof AiProviderError && err.kind === 'model_unavailable', err instanceof AiProviderError && isTransient(err));
+    showFailure(info.title, info.detail, info.hint, [], err instanceof AiProviderError && err.kind === 'model_unavailable', err instanceof AiProviderError && isTransient(err));
   }
 }
 
@@ -767,8 +747,8 @@ function refreshRouteControls(run: Run): void {
   const out = run.adjustments >= MAX_ADJUSTMENTS;
   adjust.disabled = out || (!changed && note === '');
   document.getElementById('ai-route-adjust-hint')!.textContent = out
-    ? `You have used both route adjustments (${MAX_ADJUSTMENTS} of ${MAX_ADJUSTMENTS}). Edit the route yourself or continue.`
-    : `Asking the AI to adjust is available after you change the route or write a note (${plural(MAX_ADJUSTMENTS - run.adjustments, 'adjustment', 'adjustments')} left).`;
+    ? t('ai.route.adjustUsedUp', { max: MAX_ADJUSTMENTS })
+    : t('ai.route.adjustHint', { left: plural('ai.count.adjustmentsLeft', MAX_ADJUSTMENTS - run.adjustments) });
 }
 
 function showRoute(run: Run): void {
@@ -777,7 +757,8 @@ function showRoute(run: Run): void {
   run.invalidStops.clear();
   showRouteError(null);
   const days = daysBetween(run.window.start, run.window.end);
-  sayIn('ai-route-summary', `${o.name}. ${plural(o.stops.length, 'stop', 'stops')}, ${run.window.start} to ${run.window.end}${days !== null ? ` (${plural(days + 1, 'day', 'days')})` : ''}.`);
+  const summary = { name: o.name, stops: plural('ai.count.stops', o.stops.length), start: run.window.start, end: run.window.end };
+  sayIn('ai-route-summary', days !== null ? t('ai.route.summaryDays', { ...summary, days: plural('common.days', days + 1) }) : t('ai.route.summary', summary));
   renderRoute(document.getElementById('ai-route-list')!, o, {
     onRemove: (i) => {
       const r = removeStop(run.outline!, i);
@@ -788,7 +769,7 @@ function showRoute(run: Run): void {
       const gone = run.outline!.stops[i]!.city_name;
       run.outline = r.outline;
       showRoute(run);
-      sayIn('ai-route-status', `Removed ${gone}. ${plural(r.outline.stops.length, 'stop', 'stops')} left.`);
+      sayIn('ai-route-status', t('ai.route.removed', { city: gone, left: plural('ai.count.stopsLeft', r.outline.stops.length) }));
       document.getElementById('ai-route-title')?.focus();
     },
     onDates: (i, start, end) => {
@@ -802,7 +783,7 @@ function showRoute(run: Run): void {
       run.outline = r.outline;
       if (reordered) {
         showRoute(run);
-        sayIn('ai-route-status', 'Dates changed. The stops are listed in date order.');
+        sayIn('ai-route-status', t('ai.route.datesChanged'));
       } else {
         refreshRouteControls(run);
       }
@@ -820,7 +801,7 @@ async function adjustRoute(): Promise<void> {
   const run = state?.run;
   if (!run || !run.outline || run.adjustments >= MAX_ADJUSTMENTS) return;
   if (run.invalidStops.size > 0) {
-    showRouteError('Fix the dates marked with an error first.');
+    showRouteError(t('ai.route.fixDatesFirst'));
     return;
   }
   const note = cleanText((document.getElementById('ai-route-note') as HTMLTextAreaElement).value, MAX_ROUTE_NOTE_CHARS);
@@ -831,11 +812,11 @@ function draftDetails(): void {
   const run = state?.run;
   if (!run || !run.outline) return;
   if (run.invalidStops.size > 0) {
-    showRouteError('Fix the dates marked with an error before you continue.');
+    showRouteError(t('ai.route.fixDatesContinue'));
     return;
   }
   if ((document.getElementById('ai-route-note') as HTMLTextAreaElement).value.trim() !== '') {
-    showRouteError('You wrote a note about the route. Press "Ask the AI to adjust the route" to use it, or clear the note, then continue.');
+    showRouteError(t('ai.route.noteUnsent'));
     return;
   }
   showRouteError(null);
@@ -894,7 +875,7 @@ function refreshCitiesBackground(run: Run): void {
   const node = document.getElementById('ai-cities-bg');
   if (!s || !node) return;
   const started = s.stops.filter((x) => x.released).length;
-  node.textContent = started === 0 ? '' : `Drafting in the background: ${s.doneCount} of ${s.stops.length} stops finished.`;
+  node.textContent = started === 0 ? '' : t('ai.cities.background', { done: s.doneCount, total: s.stops.length });
 }
 
 function renderCityStep(run: Run): void {
@@ -909,22 +890,22 @@ function renderCityStep(run: Run): void {
   const card = cityCard();
   const next = document.getElementById('ai-cities-next') as HTMLButtonElement;
   next.disabled = false;
-  const stepText = `Stop ${pos.n} of ${pos.of}: ${pos.city}`;
+  const stepText = t('ai.cities.step', { n: pos.n, of: pos.of, city: pos.city });
   sayIn('ai-cities-step', stepText);
   const finishing = step.kind === 'hotel' && step.stop === pos.of - 1;
-  next.textContent = finishing ? 'Finish' : 'Next';
+  next.textContent = finishing ? t('ai.cities.finish') : t('ai.cities.next');
   document.getElementById('ai-cities-meter')!.style.setProperty('--ai-progress', String((step.stop * 2 + (step.kind === 'hotel' ? 2 : 1)) / (pos.of * 2)));
   const title = document.getElementById('ai-cities-title')!;
   if (step.kind === 'tastes') {
-    title.textContent = `What do you want more of in ${pos.city}?`;
+    title.textContent = t('ai.cities.tastesTitle', { city: pos.city });
     renderTastesCard(card, run.globalTastes);
-    document.getElementById('ai-cities-skip')!.textContent = 'Skip';
+    document.getElementById('ai-cities-skip')!.textContent = t('ai.cities.skip');
   } else {
-    title.textContent = `Do you have a hotel in mind for ${pos.city}?`;
+    title.textContent = t('ai.cities.hotelTitle', { city: pos.city });
     run.cityView = { mode: null, typed: '', options: null, picked: null, loading: false };
     renderHotelStep(run);
   }
-  sayIn('ai-cities-status', `${stepText}. ${title.textContent}`);
+  sayIn('ai-cities-status', t('ai.cities.status', { step: stepText, text: title.textContent ?? '' }));
   refreshCitiesBackground(run);
   if (state?.pane === 'cities') title.focus();
 }
@@ -954,7 +935,7 @@ function renderHotelStep(run: Run): void {
       },
     );
     (document.getElementById('ai-cities-next') as HTMLButtonElement).disabled = v.picked === null;
-    document.getElementById('ai-cities-next')!.textContent = 'Use this hotel';
+    document.getElementById('ai-cities-next')!.textContent = t('ai.cities.useHotel');
     return;
   }
   renderHotelChoice(card, v.mode, v.typed, (m) => {
@@ -981,7 +962,7 @@ function submitCity(run: Run): void {
   if (v.mode === 'have') {
     const name = cleanText(v.typed, 120);
     if (!name) {
-      setCitiesError('Type the hotel name, or choose Later.');
+      setCitiesError(t('ai.cities.typeHotel'));
       cityCard().querySelector<HTMLElement>('#ai-hotel-name')?.focus();
       return;
     }
@@ -992,14 +973,14 @@ function submitCity(run: Run): void {
       return;
     }
     if (!v.picked) {
-      setCitiesError('Choose one of the options, or go back to the choices.');
+      setCitiesError(t('ai.cities.chooseOption'));
       return;
     }
     plan.answerHotel({ name: v.picked.name, lat: null, lng: null });
   } else if (v.mode === 'later') {
     plan.answerHotel(null);
   } else {
-    setCitiesError('Choose one option, or press Skip.');
+    setCitiesError(t('ai.cities.chooseOne'));
     return;
   }
   refreshAfterCity(run);
@@ -1019,7 +1000,7 @@ async function suggestHotels(run: Run): Promise<void> {
   const stop = session.stops[step.stop]!;
   v.loading = true;
   renderHotelStep(run);
-  sayIn('ai-cities-status', `Looking for places to stay in ${stop.stop.city_name}.`);
+  sayIn('ai-cities-status', t('ai.cities.lookingFor', { city: stop.stop.city_name }));
   const abort = new AbortController();
   run.hotelAbort = abort;
   const onParent = (): void => abort.abort();
@@ -1046,7 +1027,7 @@ async function suggestHotels(run: Run): Promise<void> {
       v.options = res.options;
       v.picked = null;
       renderHotelStep(run);
-      sayIn('ai-cities-status', `${plural(res.options.length, 'suggestion', 'suggestions')} for ${stop.stop.city_name}. Choose one.`);
+      sayIn('ai-cities-status', t('ai.cities.suggestionsFor', { suggestions: plural('ai.count.suggestions', res.options.length), city: stop.stop.city_name }));
       cityCard().querySelector<HTMLElement>('input.ai-chip-input')?.focus();
     } else {
       renderHotelFailure(
@@ -1096,15 +1077,15 @@ function refreshBuild(run: Run): void {
   const failed = s.stops.filter((x) => x.status === 'failed');
   const waiting = s.stops.filter((x) => x.status === 'waiting');
   let text: string;
-  if (drafting.length > 0) text = `Drafting ${drafting.map((x) => `${x.stop.city_name} (${x.index + 1} of ${total})`).join(' and ')}`;
-  else if (waiting.length > 0) text = 'Waiting for the provider before the next stop';
-  else if (failed.length > 0) text = `${plural(failed.length, 'stop needs', 'stops need')} your decision: retry or skip`;
-  else text = 'Putting the trip together';
+  if (drafting.length > 0) text = t('ai.build.drafting', { list: formatList(drafting.map((x) => t('ai.build.draftingItem', { city: x.stop.city_name, n: x.index + 1, total }))) });
+  else if (waiting.length > 0) text = t('ai.build.waiting');
+  else if (failed.length > 0) text = plural('ai.count.stopsNeedDecision', failed.length);
+  else text = t('ai.build.assembling');
   sayIn('ai-build-status', text);
   const progress = document.getElementById('ai-build-progress') as HTMLProgressElement;
   progress.max = total;
   progress.value = s.doneCount;
-  progress.setAttribute('aria-valuetext', `${s.doneCount} of ${total} stops done`);
+  progress.setAttribute('aria-valuetext', t('ai.build.valueText', { done: s.doneCount, total }));
   document.getElementById('ai-build-use')!.toggleAttribute('hidden', !s.canUseWhatIHave);
 }
 
@@ -1117,38 +1098,33 @@ function onStagedEvent(run: Run, e: StagedEvent): void {
     updateBuildStop(list, st, failureWords(run.provider));
     refreshBuild(run);
     refreshCitiesBackground(run);
-    if (e.to === 'done') sayIn('ai-build-announce', `${st.stop.city_name} is done. ${s.doneCount} of ${s.stops.length} stops finished.`);
+    if (e.to === 'done') sayIn('ai-build-announce', t('ai.build.isDone', { city: st.stop.city_name, done: s.doneCount, total: s.stops.length }));
     else if (e.to === 'failed') {
-      sayIn('ai-build-announce', `${st.stop.city_name} failed. You can retry this stop or skip it.`);
+      sayIn('ai-build-announce', t('ai.build.hasFailed', { city: st.stop.city_name }));
       setTech('ai-build', techText());
     }
     if (e.to === 'drafting') sayIn('ai-build-detail', '');
   } else if (e.type === 'retry') {
     const secs = Math.max(1, Math.round(e.info.delayMs / 1000));
     const city = s.stops[e.index]!.stop.city_name;
-    sayIn(
-      'ai-build-detail',
-      s.serialized
-        ? `The provider limits requests, so stops are drafted one at a time. ${city}: retrying in ${plural(secs, 'second', 'seconds')} (retry ${e.info.retry} of ${e.info.of}).`
-        : `The provider is busy. ${city}: retrying in ${plural(secs, 'second', 'seconds')} (retry ${e.info.retry} of ${e.info.of}).`,
-    );
+    sayIn('ai-build-detail', plural(s.serialized ? 'ai.build.retryLimited' : 'ai.build.retryBusy', secs, { city, retry: e.info.retry, of: e.info.of }));
   } else if (e.type === 'fallback') {
     if (e.info.reason === 'no-first-byte') markSlow(e.info.from);
-    sayIn('ai-build-detail', `${s.stops[e.index]!.stop.city_name}: ${fallbackWords(e.info)}`);
+    sayIn('ai-build-detail', t('ai.build.cityNote', { city: s.stops[e.index]!.stop.city_name, text: fallbackWords(e.info) }));
   } else if (e.type === 'fatal') {
-    const t = describeError(e.error, run.provider);
+    const info = describeError(e.error, run.provider);
     state!.failedModel = run.models.details;
-    showFailure(t.title, t.detail, t.hint, [], e.error.kind === 'model_unavailable', false);
+    showFailure(info.title, info.detail, info.hint, [], e.error.kind === 'model_unavailable', false);
   } else if (run.plan) {
     // Still answering the city questions: the drafts that are done wait for the person; nothing to announce.
     refreshCitiesBackground(run);
   } else if (s.complete) {
     finalize(run);
   } else if (s.doneCount === 0 && !s.busy && s.stops.every((x) => x.status === 'skipped')) {
-    showFailure('No stop was drafted', 'Every stop was skipped, so there is nothing to build a trip from.', 'Go back to the request and try again.');
+    showFailure(t('ai.build.noStop.title'), t('ai.build.noStop.detail'), t('ai.build.noStop.hint'));
   } else {
     refreshBuild(run);
-    sayIn('ai-build-announce', 'Drafting paused: some stops need your decision. Retry or skip them, or use what you have.');
+    sayIn('ai-build-announce', t('ai.build.paused'));
   }
 }
 
@@ -1157,7 +1133,7 @@ function finalize(run: Run): void {
   if (!s || !runIsLive(run)) return;
   const res = s.assemble();
   if (!res.ok) {
-    showFailure('The assembled trip was not usable', 'The stops were drafted, but the whole trip failed the final checks below. Nothing was saved.', 'Go back to the request and try again, or ask for fewer days.', res.errors);
+    showFailure(t('ai.build.notUsable.title'), t('ai.build.notUsable.detail'), t('ai.build.notUsable.hint'), res.errors);
     return;
   }
   state!.draft = res.draft;
@@ -1166,8 +1142,8 @@ function finalize(run: Run): void {
   show('preview');
 }
 
-const SLOW_MARK = ' (slow right now)';
-const slowLabel = (id: string, label: string): string => (state?.slow.has(id) && !label.endsWith(SLOW_MARK) ? label + SLOW_MARK : label);
+const slowMark = (): string => ` ${t('ai.models.slow')}`;
+const slowLabel = (id: string, label: string): string => (state?.slow.has(id) && !label.endsWith(slowMark()) ? label + slowMark() : label);
 
 /** Remember that a model was slow to start and say so in the models list and the plan line. */
 function markSlow(id: string): void {
@@ -1194,7 +1170,7 @@ function refreshModelPlan(): void {
   const provider = providerById(val('ai-provider')) ?? AI_PROVIDERS[0]!;
   const m = runModels(provider, val('ai-model'));
   const slow = [m.questions, m.details].filter((id, i, a) => state?.slow.has(id) && a.indexOf(id) === i);
-  node.textContent = describeStageModels(m) + (slow.length > 0 ? ` ${slow.join(' and ')} ${slow.length > 1 ? 'were' : 'was'} slow to start earlier.` : '');
+  node.textContent = describeStageModels(m) + (slow.length > 0 ? ` ${t(slow.length > 1 ? 'ai.models.slowMany' : 'ai.models.slowOne', { models: formatList(slow) })}` : '');
 }
 
 /** "Test the connection": a one-word prompt through the streaming and the plain endpoint, then the verdict. */
@@ -1207,7 +1183,7 @@ async function runConnectionTest(): Promise<void> {
   const btn = document.getElementById('ai-test-connection') as HTMLButtonElement;
   setFieldError('ai-key', null);
   if (keyValue === '') {
-    setFieldError('ai-key', 'Paste your API key first; the test sends one short message with it.');
+    setFieldError('ai-key', t('ai.models.keyFirstTest'));
     document.getElementById('ai-key')?.focus();
     return;
   }
@@ -1216,7 +1192,7 @@ async function runConnectionTest(): Promise<void> {
   state.testAbort = abort;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
-  box.replaceChildren(el('p', {}, `Testing ${model}: streaming request...`));
+  box.replaceChildren(el('p', {}, t('ai.test.streaming', { model })));
   try {
     const r = await testConnection({
       provider,
@@ -1225,7 +1201,7 @@ async function runConnectionTest(): Promise<void> {
       signal: abort.signal,
       fetchImpl: deps.fetchImpl,
       onStep: (step) => {
-        if (step === 'non-stream' && state?.testAbort === abort) box.replaceChildren(el('p', {}, `Testing ${model}: non-streaming request...`));
+        if (step === 'non-stream' && state?.testAbort === abort) box.replaceChildren(el('p', {}, t('ai.test.nonStreaming', { model })));
       },
     });
     if (!state || state.testAbort !== abort) return;
@@ -1233,8 +1209,8 @@ async function runConnectionTest(): Promise<void> {
     renderTestResult(box, r);
   } catch (err) {
     if (!state || state.testAbort !== abort) return;
-    if (err instanceof AiProviderError && err.kind === 'aborted') box.replaceChildren(el('p', {}, 'Test cancelled.'));
-    else box.replaceChildren(el('p', {}, 'The test could not run. Try again.'));
+    if (err instanceof AiProviderError && err.kind === 'aborted') box.replaceChildren(el('p', {}, t('ai.test.cancelled')));
+    else box.replaceChildren(el('p', {}, t('ai.test.failed')));
   } finally {
     if (state?.testAbort === abort) {
       state.testAbort = null;
@@ -1268,7 +1244,7 @@ async function tryAnotherModel(): Promise<void> {
   const btn = document.getElementById('ai-error-alt') as HTMLButtonElement;
   switchingModel = true;
   btn.disabled = true;
-  hint.textContent = `Asking ${provider.label} which other models your key can use...`;
+  hint.textContent = t('ai.models.askingOther', { provider: provider.label });
   const abort = new AbortController();
   loadingModels?.abort();
   loadingModels = abort;
@@ -1278,20 +1254,21 @@ async function tryAnotherModel(): Promise<void> {
     const failed = state.failedModel || provider.defaultModel;
     const alt = pickAlternativeModel(provider, models, failed);
     if (!alt) {
-      hint.textContent = 'No other model was found for your key. Go back to the request, pick or type a model, or try again later.';
+      hint.textContent = t('ai.models.noOther');
       return;
     }
     applyModelList(models, alt);
     // The model that failed may be the one the short stages use: then they move to the alternative too.
     if (state.run && failed === state.run.models.route) state.shortOverride = alt;
     refreshModelPlan();
-    document.getElementById('ai-model-status')!.textContent = `${models.length} ${models.length === 1 ? 'model' : 'models'} available. Selected: ${alt}.`;
+    document.getElementById('ai-model-status')!.textContent = plural('ai.count.models', models.length, { model: alt });
     void generate({ reuseQuestions: true });
   } catch (err) {
     if (!state || loadingModels !== abort) return;
     if (err instanceof AiProviderError && err.kind === 'aborted') return;
-    const t = describeError(err, provider);
-    hint.textContent = [t.title, t.detail].filter(Boolean).join(': ') + (t.hint ? `. ${t.hint}` : '');
+    const info = describeError(err, provider);
+    const what = [info.title, info.detail].filter(Boolean).join(': ');
+    hint.textContent = info.hint ? t('ai.failure.joinHint', { what, hint: info.hint }) : what;
   } finally {
     switchingModel = false;
     if (loadingModels === abort) loadingModels = null;
@@ -1309,7 +1286,7 @@ async function loadModels(): Promise<void> {
   const btn = document.getElementById('ai-load-models') as HTMLButtonElement;
   setFieldError('ai-key', null);
   if (keyValue === '') {
-    setFieldError('ai-key', 'Paste your API key first; it is needed to ask the provider which models you can use.');
+    setFieldError('ai-key', t('ai.models.keyFirstLoad'));
     document.getElementById('ai-key')?.focus();
     return;
   }
@@ -1317,7 +1294,7 @@ async function loadModels(): Promise<void> {
   const abort = new AbortController();
   loadingModels = abort;
   btn.disabled = true;
-  status.textContent = `Asking ${provider.label} for your models...`;
+  status.textContent = t('ai.models.asking', { provider: provider.label });
   try {
     const models = await listModels({ provider, apiKey: keyValue, signal: abort.signal, fetchImpl: deps.fetchImpl });
     if (!state || loadingModels !== abort) return;
@@ -1325,13 +1302,14 @@ async function loadModels(): Promise<void> {
     const typed = (document.getElementById('ai-model') as HTMLInputElement).value.trim();
     // Keep what the person typed when the provider still has it; otherwise choose the best default.
     const chosen = applyModelList(models, models.some((m) => m.id === typed) ? typed : pickDefaultModel(provider, models));
-    status.textContent = `${models.length} ${models.length === 1 ? 'model' : 'models'} available. Selected: ${chosen}.`;
+    status.textContent = plural('ai.count.models', models.length, { model: chosen });
     refreshModelPlan();
   } catch (err) {
     if (!state || loadingModels !== abort) return;
     if (err instanceof AiProviderError && err.kind === 'aborted') return;
-    const t = describeError(err, provider);
-    status.textContent = [t.title, t.detail].filter(Boolean).join(': ') + (t.hint ? `. ${t.hint}` : '');
+    const info = describeError(err, provider);
+    const what = [info.title, info.detail].filter(Boolean).join(': ');
+    status.textContent = info.hint ? t('ai.failure.joinHint', { what, hint: info.hint }) : what;
   } finally {
     if (loadingModels === abort) {
       loadingModels = null;
@@ -1362,14 +1340,14 @@ function mutate(fn: (d: TripDraft) => unknown): void {
 /** Text edits in the preview go straight into the draft. */
 function onPreviewInput(e: Event): void {
   if (!state?.draft || !(e.target instanceof HTMLElement)) return;
-  const t = e.target as HTMLInputElement | HTMLTextAreaElement;
-  const trip = t.dataset['trip'];
-  if (trip === 'name') state.draft.name = t.value;
-  else if (trip === 'description') state.draft.description = t.value;
-  else if (t.dataset['act']) {
-    const [di, yi, ai] = t.dataset['act'].split('.').map(Number) as [number, number, number];
+  const input = e.target as HTMLInputElement | HTMLTextAreaElement;
+  const trip = input.dataset['trip'];
+  if (trip === 'name') state.draft.name = input.value;
+  else if (trip === 'description') state.draft.description = input.value;
+  else if (input.dataset['act']) {
+    const [di, yi, ai] = input.dataset['act'].split('.').map(Number) as [number, number, number];
     const act = state.draft.destinations[di]?.days[yi]?.activities[ai];
-    if (act) act.name = t.value;
+    if (act) act.name = input.value;
   }
 }
 
@@ -1390,23 +1368,23 @@ async function save(): Promise<void> {
     description: cleanNotes(state.draft.description ?? '', 2000) || null,
   };
   if (edited.destinations.length === 0) {
-    showErr('Keep at least one destination, or discard the draft.');
+    showErr(t('ai.save.noDestination'));
     return;
   }
   if (edited.destinations.some((d) => d.days.some((y) => y.activities.some((a) => cleanText(a.name, 255) === '')))) {
-    showErr('An activity has no name. Give it one or remove it.');
+    showErr(t('ai.save.noActivityName'));
     return;
   }
   const checked = validateDraft(edited, state.window);
   if (!checked.ok) {
-    showErr(checked.errors[0] ?? 'The draft needs a fix before it can be saved.');
+    showErr(checked.errors[0] ?? t('ai.save.needsFix'));
     return;
   }
 
   state.saving = true;
   const btn = document.getElementById('ai-save') as HTMLButtonElement;
   btn.disabled = true;
-  btn.textContent = 'Saving...';
+  btn.textContent = t('ai.review.saving');
   paneEl('preview').setAttribute('aria-busy', 'true');
   try {
     const importTrip = deps.importTrip ?? (await import('@/api/client')).importTrip;
@@ -1417,7 +1395,7 @@ async function save(): Promise<void> {
     if (!state) return;
     state.saving = false;
     btn.disabled = false;
-    btn.textContent = SAVE_LABEL;
+    btn.textContent = t('ai.review.save');
     paneEl('preview').removeAttribute('aria-busy');
     showErr(describeSaveError(e));
   }

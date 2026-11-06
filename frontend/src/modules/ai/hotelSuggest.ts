@@ -9,6 +9,7 @@
  * Pure: no DOM. The network goes through callProvider (injectable fetch).
  */
 
+import { t } from '@/i18n';
 import type { AiProvider } from '@/data/aiProviders';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import { cleanText, parseModelJson } from './draft';
@@ -63,7 +64,7 @@ export type HotelCheck = { ok: true; options: HotelOption[] } | { ok: false; err
 /** Keep the well-formed options (at most 3, names unique); an answer with none is unusable. */
 export function validateHotelOptions(raw: unknown, stop: OutlineStop): HotelCheck {
   const list = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>)['options'] : undefined;
-  if (!Array.isArray(list)) return { ok: false, error: 'The suggestions were not a list.' };
+  if (!Array.isArray(list)) return { ok: false, error: t('ai.hotel.notAList') };
   const out: HotelOption[] = [];
   const seen = new Set<string>();
   for (const item of list) {
@@ -80,7 +81,7 @@ export function validateHotelOptions(raw: unknown, stop: OutlineStop): HotelChec
       mapsUrl: googleMapsPlaceUrl({ name, city: stop.city_name, country: stop.country }),
     });
   }
-  return out.length > 0 ? { ok: true, options: out } : { ok: false, error: 'The suggestions had no usable hotel.' };
+  return out.length > 0 ? { ok: true, options: out } : { ok: false, error: t('ai.hotel.noneUsable') };
 }
 
 export interface HotelRequestOptions {
@@ -127,13 +128,13 @@ export async function requestHotelOptions(o: HotelRequestOptions): Promise<Hotel
       random: o.random,
     });
     const parsed = parseModelJson(text);
-    if (!parsed.ok) return { ok: false, reason: 'the suggestions came back in a form this page could not read' };
+    if (!parsed.ok) return { ok: false, reason: t('ai.hotel.unreadable') };
     const checked = validateHotelOptions(parsed.value, o.stop);
-    return checked.ok ? checked : { ok: false, reason: 'the suggestions came back in a form this page could not use' };
+    return checked.ok ? checked : { ok: false, reason: t('ai.hotel.unusable') };
   } catch (err) {
     if (err instanceof AiProviderError) {
       if (err.kind === 'aborted') throw err;
-      return { ok: false, reason: err.kind === 'timeout' ? 'the provider did not answer in time' : 'the provider could not answer', diagnostics: err.diagnostics };
+      return { ok: false, reason: err.kind === 'timeout' ? t('ai.hotel.timeout') : t('ai.hotel.noAnswer'), diagnostics: err.diagnostics };
     }
     throw err;
   }

@@ -12,6 +12,7 @@ export const en = {
   'common.cancel': 'Cancel',
   'common.back': 'Back',
   'common.tryAgain': 'Try again',
+  'common.optional': 'Optional',
   'common.notifications': 'Notifications',
   'common.dismiss': 'Dismiss',
   'common.unexpectedError': 'An unexpected error occurred',
