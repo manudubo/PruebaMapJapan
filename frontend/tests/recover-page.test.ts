@@ -11,6 +11,11 @@ const read = (p: string): string => readFileSync(resolve(root, p), 'utf8');
 describe('recover.html', () => {
   const html = read('recover.html');
 
+  it('signs in to the dashboard, not back to this form', () => {
+    // login() with no target remembers the current page and returns the person to "Recover your access" after sign-in
+    expect(read('src/pages/recoverView.ts')).toContain("kc.login(kc.appPageUrl('dashboard.html'))");
+  });
+
   it('is a Vite entry like the other app pages', () => {
     expect(read('vite.config.ts')).toMatch(/recover:\s*resolve\(__dirname, 'recover\.html'\)/);
     expect(html).toContain('<script type="module" src="/src/pages/recover.ts"></script>');

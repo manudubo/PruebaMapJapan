@@ -95,7 +95,9 @@ export function mountRecover(
   const signIn =
     deps.signIn ??
     ((): void => {
-      void import('@/auth/keycloak').then((kc) => kc.login());
+      // To the app, not back to this form: login() defaults to the current page, which would be remembered as the
+      // post-login target and send the person back to "Recover your access" right after signing in.
+      void import('@/auth/keycloak').then((kc) => kc.login(kc.appPageUrl('dashboard.html')));
     });
 
   const requestCooldown = createCooldown(RECOVER_REQUEST_COOLDOWN);
