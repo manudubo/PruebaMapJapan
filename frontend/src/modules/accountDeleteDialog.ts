@@ -105,6 +105,21 @@ function para(text: string): HTMLParagraphElement {
   return p;
 }
 
+function list(heading: string, items: string[]): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'delete-account-list';
+  const h = document.createElement('h3');
+  h.textContent = heading;
+  const ul = document.createElement('ul');
+  for (const item of items) {
+    const li = document.createElement('li');
+    li.textContent = item;
+    ul.appendChild(li);
+  }
+  section.append(h, ul);
+  return section;
+}
+
 function button(id: string, label: string, cls: string): HTMLButtonElement {
   const b = document.createElement('button');
   b.type = 'button';
@@ -136,8 +151,17 @@ export function openDeleteIntroDialog(options: IntroOptions, deps: AccountDialog
   if (current) return current;
   const s = shell(t('accountDelete.intro.title'));
   s.body.append(
-    para(t('accountDelete.intro.erases')),
-    para(t('accountDelete.intro.stays')),
+    para(t('accountDelete.intro.lead')),
+    list(t('accountDelete.intro.erasedTitle'), [
+      t('accountDelete.intro.erased.trips'),
+      t('accountDelete.intro.erased.links'),
+      t('accountDelete.intro.erased.signIn'),
+    ]),
+    list(t('accountDelete.intro.staysTitle'), [
+      t('accountDelete.intro.stays.backups'),
+      t('accountDelete.intro.stays.logs'),
+      t('accountDelete.intro.stays.mail'),
+    ]),
     para(t('accountDelete.intro.next')),
   );
   const status = document.createElement('p');
@@ -146,10 +170,12 @@ export function openDeleteIntroDialog(options: IntroOptions, deps: AccountDialog
   status.setAttribute('aria-live', 'polite');
   s.body.appendChild(status);
 
-  const exportBtn = button('delete-account-export', t('accountDelete.intro.export'), 'btn-secondary');
+  // The export is an offer, not a step: a text link under the sentence that mentions it, not a third button.
+  const exportBtn = button('delete-account-export', t('accountDelete.intro.export'), 'btn-link delete-account-export');
   const cancel = button('delete-account-cancel', t('common.cancel'), 'btn-secondary');
   const next = button('delete-account-continue', t('accountDelete.intro.continue'), 'btn-danger btn-danger--filled');
-  s.actions.append(exportBtn, cancel, next);
+  s.body.insertBefore(exportBtn, status);
+  s.actions.append(cancel, next);
 
   let busy = false;
   let handle: ModalFocusHandle | null = null;

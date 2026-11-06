@@ -23,7 +23,7 @@ const TUTEO = [
 /** key -> forms allowed there, with the reason. Keep empty unless a word is not the "tú" verb. */
 const EXCEPTIONS: Record<string, string[]> = {
   // "se vuelve a aplicar" (third person, "is applied again"), not the imperative "volvé"
-  'catalog accountDelete.intro.stays': ['vuelve'],
+  'catalog accountDelete.intro.stays.backups': ['vuelve'],
   'catalog deleted.backups.text': ['vuelve'],
   // "Se espera: x" ("Expected: x"), passive, not the imperative "esperá"
   'catalog accountDelete.confirm.hint': ['espera'],
