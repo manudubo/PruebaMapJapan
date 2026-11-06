@@ -11,7 +11,7 @@
  * the rate of the day right there; the "Exchange rates" section only lists the rates already entered.
  */
 
-import { intlLocale, lazyMessages, locale as activeLocale, plural, t as tr } from '@/i18n';
+import { formatDay, intlLocale, lazyMessages, locale as activeLocale, plural, t as tr } from '@/i18n';
 import '@/styles/budget.css';
 import { ApiError } from '@/api/client';
 import { realBudgetApi, type BudgetApi, type BudgetState } from '@/api/budgetApi';
@@ -62,6 +62,9 @@ function defaultLocale(): string {
     return 'en';
   }
 }
+
+/** A stored YYYY-MM-DD as a calendar day in the interface language ("2 Mar 2026" / "2 mar 2026"); the raw text if it is not a date. */
+const dayText = (iso: string): string => formatDay(iso, { day: 'numeric', month: 'short', year: 'numeric' }) || iso;
 
 function localToday(): string {
   const d = new Date();
@@ -164,7 +167,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   fAmount.el.insertBefore(amountWrap, amountIn);
   amountWrap.append(amountIn, suffix);
   const amountLabel = fAmount.el.querySelector('label')!;
-  const rateIn = h('input', { type: 'text', id: 'expense-rate', name: 'rate', inputMode: 'decimal', autocomplete: 'off', placeholder: '0.0066' });
+  const rateIn = h('input', { type: 'text', id: 'expense-rate', name: 'rate', inputMode: 'decimal', autocomplete: 'off', placeholder: formatRate(660000, locale) });
   const fCur = field(tr('editor.budget.currency'), curSel);
   const fRate = field(tr('editor.budget.rate'), rateIn);
   const rateHint = h('p', { class: 'form-hint', id: 'expense-rate-hint' });
@@ -355,7 +358,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     const remove = stored
       ? h('button', { type: 'button', class: 'btn btn-secondary', id: `rate-remove-${code}`, text: tr('editor.budget.removeRate'), attrs: { 'aria-label': tr('editor.budget.removeRateLabel', { code }) } })
       : null;
-    const state = h('p', { class: 'form-hint', text: stored ? tr('editor.budget.rateSaved', { code, rate: formatRate(stored.rate_e8, locale), base: base ?? '', date: stored.as_of }) : '' });
+    const state = h('p', { class: 'form-hint', text: stored ? tr('editor.budget.rateSaved', { code, rate: formatRate(stored.rate_e8, locale), base: base ?? '', date: dayText(stored.as_of) }) : '' });
 
     save.addEventListener('click', async () => {
       fRate.setError(null); fWhen.setError(null);
@@ -437,7 +440,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       list.append(h('li', { class: 'bd-item', attrs: { 'data-id': x.id } },
         h('div', { class: 'bd-item-main' },
           h('strong', { class: 'bd-item-name', text: x.description }),
-          h('span', { class: 'bd-item-meta', text: `${KIND_LABEL[x.kind]} · ${CATEGORY_LABEL[x.category]}${x.paid_on ? ` · ${x.paid_on}` : ''}` }),
+          h('span', { class: 'bd-item-meta', text: `${KIND_LABEL[x.kind]} · ${CATEGORY_LABEL[x.category]}${x.paid_on ? ` · ${dayText(x.paid_on)}` : ''}` }),
         ),
         h('div', { class: 'bd-item-amount' },
           h('span', { text: own }),

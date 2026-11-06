@@ -1,5 +1,6 @@
 import { accessOf } from '@/modules/collaboration';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { setLocale } from '@/i18n';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
@@ -358,7 +359,7 @@ describe('budget view: rates, conversion and summary', () => {
     expect(text('#total-actual')).toBe('$9.90');
     expect(text('#expense-list')).toContain('$9.90 in USD');
     expect(document.querySelector('.bd-uncounted')).toBeNull();
-    expect(text('#budget-rates')).toContain('Saved: 1 JPY = 0.0066 USD, dated 2026-03-01.');
+    expect(text('#budget-rates')).toContain('Saved: 1 JPY = 0.0066 USD, dated 1 Mar 2026.');
   });
 
   it('refuses an invalid rate without calling the server', async () => {
@@ -495,6 +496,82 @@ describe('budget chart: square, not colour-only, with a table twin', () => {
     await mount(fakeApi({ base: 'USD', expenses: [E(1, { currency: 'USD' })] }));
     expect($('#budget-chart')).not.toBeNull();
     expect($('#budget-table')).not.toBeNull();
+  });
+});
+
+describe('budget view in Spanish: every visible word, label and number', () => {
+  beforeEach(() => { setLocale('es'); });
+  afterEach(() => { setLocale('en'); });
+
+  // User data (descriptions, currency codes) is not translated; everything else must be.
+  const ENGLISH = /\b(Planned|Actual|Lodging|Transport|Food|Leisure|Other|Expenses?|Exchange rates?|Breakdown|Download|Edit|Delete|Amount|Category|Description|Currency|Share|Difference|Result|Saved|Remove|Save|Add|Over budget|Under budget|On budget|Needs a|Loading|Choose)\b/;
+
+  const everyText = (): string => {
+    const attrs = [...document.querySelectorAll('[aria-label],[title],[placeholder]')]
+      .map((e) => ['aria-label', 'title', 'placeholder'].map((a) => e.getAttribute(a) ?? '').join(' '));
+    const options = [...document.querySelectorAll('#budget-base option, #expense-currency option')].slice(0, 3).map((o) => o.textContent);
+    return [document.body.textContent ?? '', ...attrs, ...options].join('\n');
+  };
+
+  it('the loaded step has no English left, no message key and Spanish figures and dates', async () => {
+    const view = mountBudgetView(ctxFor(), {
+      api: fakeApi({
+        base: 'JPY',
+        rates: [{ currency: 'USD', rate_e8: 15_000_000_000, as_of: '2026-03-01' }],
+        expenses: [
+          E(1, { description: 'Cena', amount_minor: 150000, paid_on: '2026-03-02', category: 'food' }),
+          E(2, { description: 'Hotel', kind: 'planned', category: 'lodging', amount_minor: 1250, currency: 'USD', paid_on: '2026-03-01' }),
+          E(3, { description: 'Regalo', category: 'other', amount_minor: 400, currency: 'EUR' }),
+        ],
+      }),
+      today: () => '2026-03-01',
+    });
+    document.body.append(view.el);
+    await flush();
+    const all = everyText();
+    expect(all).not.toMatch(ENGLISH);
+    expect(all).not.toMatch(/\b(?:editor|common|collab|transit|countries)\.[a-zA-Z]+(?:\.[a-zA-Z_]+)*\b/);
+    // Spanish names, in the headers, the legend, the table and the empty parts.
+    for (const word of ['Presupuesto', 'Planificado', 'Real', 'Alojamiento', 'Transporte', 'Comida', 'Ocio', 'Otros', 'Desglose por categoría', 'Tipos de cambio', 'Descargar CSV', 'Parte del gasto real', 'Diferencia']) {
+      expect(all).toContain(word);
+    }
+    // Dates in the list and the saved rate follow the language (not the ISO text).
+    expect(text('#expense-list')).toContain('2 mar 2026');
+    expect(text('#expense-list')).not.toContain('2026-03-02');
+    document.querySelector<HTMLDetailsElement>('#budget-rates')!.open = true;
+    expect(text('#budget-rates')).toContain('con fecha 1 mar 2026');
+    // The table, the totals and the difference in words.
+    expect(text('#budget-table')).toContain('Excedido');
+    view.destroy();
+  });
+
+  it('the empty states, the load error and the form errors are Spanish', async () => {
+    // No injected locale: the view takes the Spanish number format from the language, like the real page.
+    const empty = mountBudgetView(ctxFor(), { api: fakeApi({ base: 'JPY' }), today: () => '2026-03-01' });
+    document.body.append(empty.el);
+    await flush();
+    const all = everyText();
+    expect($<HTMLInputElement>('#expense-rate').placeholder).toBe('0,0066');
+    expect(all).toContain('Todavía no hay gastos');
+    expect(all).toContain('El desglose aparece cuando se cuenta un gasto.');
+    expect(all).toContain('Todavía no hay tipos de cambio');
+    expect(all).not.toMatch(ENGLISH);
+    $<HTMLFormElement>('#expense-form').requestSubmit();
+    await flush();
+    expect(everyText()).toContain('Ingresá una descripción.');
+    expect(everyText()).toContain('Ingresá un número.');
+    $<HTMLInputElement>('#expense-description').value = 'Cena';
+    $<HTMLInputElement>('#expense-amount').value = '12,5';
+    $<HTMLFormElement>('#expense-form').requestSubmit();
+    await flush();
+    expect(everyText()).toContain('Demasiados decimales para esta moneda.');
+    empty.destroy();
+
+    document.body.innerHTML = '';
+    const failing = fakeApi();
+    (failing.getBudget as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new ApiError(500, 'internal', 'boom'));
+    await mount(failing);
+    expect(text('#budget-load-error')).toContain('No se pudo cargar el presupuesto');
   });
 });
 
