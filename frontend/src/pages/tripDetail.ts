@@ -352,11 +352,12 @@ function overviewStop(stop: TripStop): OverviewStop {
   };
 }
 
-function cityCountsText(stop: TripStop): string {
+function cityCountParts(stop: TripStop): string[] {
   const parts = [stop.dates];
   if (stop.dayCount) parts.push(plural('trip.count.days', stop.dayCount));
   if (stop.placeCount) parts.push(plural('trip.count.places', stop.placeCount));
-  return parts.filter(Boolean).join(' · ') || t('trip.phase.undated');
+  const shown = parts.filter(Boolean);
+  return shown.length ? shown : [t('trip.phase.undated')];
 }
 
 export function buildCityCard(stop: TripStop, href: string): HTMLAnchorElement {
@@ -378,7 +379,14 @@ export function buildCityCard(stop: TripStop, href: string): HTMLAnchorElement {
   setText(name, stop.label);
   info.appendChild(name);
   const small = document.createElement('small');
-  setText(small, cityCountsText(stop));
+  // One nowrap span per segment: the line breaks between them, never inside "3 days" or a date range.
+  cityCountParts(stop).forEach((part, i) => {
+    if (i) small.append(' · ');
+    const seg = document.createElement('span');
+    seg.className = 'city-stat';
+    seg.textContent = part;
+    small.appendChild(seg);
+  });
   info.appendChild(small);
   if (!stop.coords) {
     const tag = document.createElement('span');
@@ -833,7 +841,12 @@ function updateHotelInfo(info: { hotel: Hotel; mapsUrl: string | null } | null):
 /** Logic and markup: modules/todayCard.ts (active: "Today in <city>"; upcoming: days to start + first stop). */
 function renderTodaySection(t: ApiTrip): void {
   const el = byId('today-section');
-  if (el) renderTodayCard(el, t);
+  if (!el) return;
+  // Before the start the countdown, the status pill and the dates already say "when": one block, not a fourth.
+  if (renderTodayCard(el, t) === 'upcoming') {
+    el.hidden = true;
+    el.innerHTML = '';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -842,16 +855,22 @@ function renderTodaySection(t: ApiTrip): void {
 
 function showView(requested: number | null, userInitiated: boolean, focus: FocusRequest | null = null): void {
   if (!trip) return;
-  teardownMaps();
-  const index = resolveDestIndex(requested, stops.length);
-  if (index === null) renderOverview();
-  else renderCity(index, focus);
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const apply = (): void => {
+    teardownMaps();
+    const index = resolveDestIndex(requested, stops.length);
+    if (index === null) renderOverview();
+    else renderCity(index, focus);
 
-  if (userInitiated) {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    byId('trip-header')?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
-    byId('trip-title')?.focus({ preventScroll: true });
-  }
+    if (userInitiated) {
+      byId('trip-header')?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+      byId('trip-title')?.focus({ preventScroll: true });
+    }
+  };
+  // Switching stop: a short cross-fade where the browser has View Transitions (feedback, not decoration).
+  const vt = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition;
+  if (userInitiated && !reduced && vt) vt.call(document, apply);
+  else apply();
 }
 
 /** Show what the address bar asks for: a city (or the overview), with its day/activity focus if any. */

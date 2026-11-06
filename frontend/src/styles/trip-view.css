@@ -121,6 +121,10 @@
   display: none;
 }
 
+.trip-actions {
+  align-items: flex-start;
+}
+
 .trip-actions .btn {
   min-height: 44px;
   text-decoration: none;
@@ -326,7 +330,7 @@
 
 /* City cards: long names wrap instead of pushing the grid wide */
 .trip-view .cities-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
 }
 
 .trip-view .city-card {
@@ -340,6 +344,16 @@
 .trip-view .city-info strong,
 .trip-view .city-info small {
   overflow-wrap: anywhere;
+}
+
+/* Stats: dates, days and places never break inside one segment; they wrap between segments */
+.trip-view .city-stat {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.trip-view .city-info small {
+  color: var(--jp-text-secondary);
 }
 
 /* Very long names: three lines, then an ellipsis (the full name is the card's link text) */
@@ -416,7 +430,7 @@
   flex-shrink: 0;
   min-height: 44px;
   /* A long name wraps onto more lines inside the tab (never cut with an ellipsis); the strip itself scrolls sideways. */
-  max-width: min(240px, calc(100vw - 48px));
+  max-width: min(320px, calc(100vw - 48px));
   padding: 8px 14px;
   border: 1px solid var(--jp-border-strong);
   border-radius: 0;
@@ -865,7 +879,7 @@
     font-size: 24px;
   }
 
-  .trip-actions .btn {
+  .trip-actions > .btn {
     flex: 1 1 140px;
     justify-content: center;
   }
@@ -985,12 +999,25 @@
 
 /* TRANSIT-01: legs between stops. The kind of transport is always written out; colour is only a cue. */
 .trip-transits[hidden] { display: none; }
-.trip-transits--city { margin: 12px 0; }
+.trip-transits--city { margin: 12px 24px; }
+@media (max-width: 768px) { .trip-transits--city { margin: 12px 16px; } }
 .trip-transits h2 { font-size: 18px; margin: 0 0 8px; }
 .transit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.transit-item { border: 1px solid var(--jp-border); border-left-width: 4px; background: var(--jp-surface); padding: 8px 12px; }
+.transit-item { border: 1px solid var(--jp-border); border-left-width: 4px; background: var(--jp-surface); padding: 10px 12px; }
 .transit-item p { margin: 2px 0; overflow-wrap: anywhere; }
-.transit-head { font-size: 15px; }
-.transit-route { color: var(--jp-text-secondary); }
-.transit-when, .transit-places, .transit-notes { font-size: 14px; }
-.transit-ref { font-size: 13px; color: var(--jp-text-tertiary); }
+.transit-head { font-size: 16px; font-weight: 600; color: var(--jp-text); }
+.transit-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: 14px; color: var(--jp-text-secondary); }
+.transit-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--jp-text); }
+.transit-icon { flex: none; }
+.transit-places, .transit-notes, .transit-ref { font-size: 13px; color: var(--jp-text-secondary); }
+
+/* Widgets: the card carries the only border; the eyebrow is sentence case at a readable size */
+.trip-weather.widgets-section,
+.trip-feed.widgets-section { margin-top: 16px; border-top: 0; background: transparent; }
+.trip-view .widget-header h4 { font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--jp-text); }
+.trip-view .weather-caption, .trip-feed-note { color: var(--jp-text-secondary); }
+
+/* Switching stop or day: a short cross-fade where the browser supports it (script: pages/tripDetail.ts) */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; }
+}
