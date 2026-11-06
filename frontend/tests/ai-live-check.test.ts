@@ -47,6 +47,22 @@ describe('ai-live-check', () => {
     expect(r.calls).toHaveLength(0);
   });
 
+  it('AI_LIVE_LANG: rejects an unknown value; es asks every stage for Spanish and prints only a count', async () => {
+    const r0 = fake();
+    expect((await run({ AI_LIVE_KEY: KEY, AI_LIVE_LANG: 'fr' }, r0)).code).toBe(2);
+    expect(r0.calls).toHaveLength(0);
+    const en = fake();
+    const a = await run({ AI_LIVE_KEY: KEY }, en);
+    expect(en.calls.every((c) => !c.system.includes('Argentine voseo'))).toBe(true);
+    expect(a.text).not.toContain('Language es');
+    const es = fake();
+    const b = await run({ AI_LIVE_KEY: KEY, AI_LIVE_LANG: 'es' }, es);
+    expect(b.code).toBe(0);
+    expect(es.calls.length).toBeGreaterThan(3);
+    expect(es.calls.every((c) => c.system.includes('Argentine voseo'))).toBe(true);
+    expect(b.text).toMatch(/Language es: \d+ of \d+ activity tips look Spanish/);
+  });
+
   it('runs the whole flow, exits 0, and prints only numbers and codes: no key, no prompt, no answer text', async () => {
     const r = fake();
     const { code, text } = await run({ AI_LIVE_KEY: KEY, AI_LIVE_DAYS: '10' }, r);

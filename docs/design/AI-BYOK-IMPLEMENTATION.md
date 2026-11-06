@@ -269,15 +269,29 @@ against a fake Gemini (`fixtures/mockGemini.ts`): happy path with a skipped ques
 390 px no overflow, axe 0 violations on every stage (light and dark, 390 and 1280). `ai-planner-screenshots.spec.ts` is an opt-in screenshot tool
 (`AI_UI_SHOTS=<dir>`).
 
+### Language of the model's text
+
+Every request that produces text the person reads (questions, route, stop details, hotel suggestions, the one-shot plan) carries one more
+rule line in the system prompt, `languageRules()` in `modules/ai/prompt.ts`: for the Spanish page, "write every user-facing text value in
+Spanish, Argentine voseo; JSON keys, the shape and fixed values stay English; keep place, hotel and attraction names in their usual local or
+romanised form". English adds nothing. The language is the page locale at request time (or `PlanRequest.language`, used by the live check);
+it is part of the request, never stored. The instruction itself is English, the validators are unchanged (they clip by code points and strip
+markup, so accented text passes), the app-owned tastes values stay the English words, and a Spanish "what do you enjoy" question is also
+replaced by the app's tastes question.
+
+The questions stage retries once on 503 / transient 429 (first step of the shared backoff, `QUESTIONS_RETRY_DELAYS_MS`) and then follows the
+same fallback chain as the route; if it still fails the person continues without questions and is told the provider is busy.
+
 ### Live check (opt-in, NOT part of CI)
 
 `npm run ai:live --workspace=frontend` with `AI_LIVE_KEY` (and optionally `AI_LIVE_PROVIDER=gemini|openai|openrouter`, `AI_LIVE_DAYS=10`,
-`AI_LIVE_MODEL` for the details model) runs the real flow with the app's own modules: questions, route, simulated per-city tastes with fixed
+`AI_LIVE_MODEL` for the details model, `AI_LIVE_LANG=en|es`, default `en`) runs the real flow with the app's own modules: questions, route, simulated per-city tastes with fixed
 answers, drafts with two in flight, one hotel suggestion, final assembly and validation. It prints only seconds to first byte and in total per
 request, the models, retries, fallback hops, stops done or failed, the number of activities and the verdict; never the key, the prompts or any
 answer text. Exit 0 assembled with no error and no failed stop, 1 otherwise, 2 (no request made) when the key or an option is missing.
 It uses YOUR key and spends your provider quota; run it deliberately, never in CI, and revoke a key you shared or pasted into a shell
-history once you are done. Logic in `frontend/scripts/aiLiveCheck.ts` (unit-tested with a fake fetch), entry in `ai-live-check.ts`.
+history once you are done. With `AI_LIVE_LANG=es` every request asks for Spanish (as when the page is Spanish) and the check also prints how many activity tips look
+Spanish (a word heuristic, a number only); read a few results in the app to judge the quality. Logic in `frontend/scripts/aiLiveCheck.ts` (unit-tested with a fake fetch), entry in `ai-live-check.ts`.
 
 ### Not verified
 
