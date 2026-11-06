@@ -251,8 +251,10 @@ unless `VITE_SPANISH_UI=false`). Language order: the language saved in the brows
 browser's languages, English. A visitor whose browser says `es` (any region) sees Spanish; everyone else, English.
 **Rollback with no code change:** build with `VITE_SPANISH_UI=false` (`deploy-frontend.yml` and the self-host build)
 and every input resolves to English again. The Keycloak login and e-mails keep their own en/es choice, outside this flag.
-Still open: the in-app language selector, `ui_locales` on the login redirect and the owner's read of
-`src/i18n/catalog/es/*.ts`.
+Added 2026-11-06: the in-app language selector (a `<select>` "Language / Idioma" in the shared footer, mounted by
+`initI18n`, saves with `setLocale` and reloads; `src/i18n/languageSwitch.ts`) and `ui_locales` on the login, sign-up and
+re-authentication redirects (keycloak-js `locale`, `uiLocaleOption` in `src/auth/keycloak.ts`; not sent with
+`VITE_SPANISH_UI=false`, nor on the silent `prompt=none` probes). Still open: the owner's read of `src/i18n/catalog/es/*.ts`.
 
 ## Appendix: how the counts were made
 

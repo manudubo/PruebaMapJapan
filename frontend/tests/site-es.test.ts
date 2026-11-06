@@ -54,6 +54,7 @@ describe('index.html', () => {
     document.documentElement.innerHTML = page('index.html');
     const before = document.body.innerHTML;
     initI18n();
+    document.querySelector('.language-switch')?.remove(); // the footer selector is added on purpose (language-switch.test.ts)
     expect(document.body.innerHTML).toBe(before);
   });
 });
@@ -75,6 +76,7 @@ describe('city pages', () => {
     document.documentElement.innerHTML = page(`${key}.html`);
     const before = document.documentElement.innerHTML;
     initI18n();
+    document.querySelector('.language-switch')?.remove(); // the footer selector is added on purpose (language-switch.test.ts)
     expect(document.documentElement.innerHTML).toBe(before);
   });
 });
