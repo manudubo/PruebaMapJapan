@@ -54,10 +54,14 @@ async function flush(ms = 0): Promise<void> {
   }
 }
 
-function mount(): void {
+/** The search code loads on first interaction: mount, then wake it, as a first focus or keystroke would. */
+async function mount(): Promise<void> {
   bar = document.createElement('search-bar') as Bar;
   document.body.appendChild(bar);
+  await (bar as unknown as { activate(): Promise<void> }).activate();
 }
+/** The lazily loaded behaviour behind the field (searchPanel.ts). */
+const panel = (): Record<string, unknown> => bar['panel'] as Record<string, unknown>;
 async function typeQuery(text: string): Promise<void> {
   input().value = text;
   input().dispatchEvent(new Event('input', { bubbles: true }));
@@ -102,7 +106,7 @@ describe('scope: which data the box searches', () => {
     'the demo page %s searches the demo even when signed in, and never calls the API',
     async (page) => {
       goto(`/PruebaMapJapan/${page}`);
-      mount();
+      await mount();
       expect(input().placeholder).toBe('Search the demo');
       expect(q('.search-container')!.dataset['scope']).toBe('demo');
       await typeQuery('Kyoto');
@@ -114,7 +118,7 @@ describe('scope: which data the box searches', () => {
 
   it('the landing demo anchor (index.html#demo) is still the demo', async () => {
     goto('/PruebaMapJapan/index.html#demo');
-    mount();
+    await mount();
     expect(input().placeholder).toBe('Search the demo');
   });
 
@@ -122,7 +126,7 @@ describe('scope: which data the box searches', () => {
     'the account page %s searches the signed-in user\'s trips, not the demo',
     async (page) => {
       goto(`/PruebaMapJapan/${page}`);
-      mount();
+      await mount();
       expect(input().placeholder).toBe('Search your trips');
       expect(input().getAttribute('aria-label')).toMatch(/your trips/i);
       await typeQuery('ramen');
@@ -138,7 +142,7 @@ describe('scope: which data the box searches', () => {
 
   it('logged out on an account page: demo results, with a sign-in offer that really signs in', async () => {
     setAuth('anonymous');
-    mount();
+    await mount();
     expect(input().placeholder).toBe('Search the demo');
     await typeQuery('Kyoto');
     expect(titles().some((t) => /kyoto/i.test(t))).toBe(true);
@@ -150,7 +154,7 @@ describe('scope: which data the box searches', () => {
 
   it('sign-in service down: demo results, a clear message, and Retry re-checks sign-in', async () => {
     setAuth('unavailable');
-    mount();
+    await mount();
     await typeQuery('Kyoto');
     expect(q('.scope-note')!.textContent).toMatch(/can't reach sign-in/i);
     expect(titles().length).toBeGreaterThan(0);
@@ -170,7 +174,7 @@ describe('scope: which data the box searches', () => {
     setAuth('pending');
     let settle!: () => void;
     kc.init.mockReturnValue(new Promise<boolean>((res) => { settle = () => { kc.status = 'anonymous'; res(false); }; }));
-    mount();
+    await mount();
     await typeQuery('Kyoto');
     expect(q('.search-status.loading')!.textContent).toContain('Checking sign-in');
     settle();
@@ -181,7 +185,7 @@ describe('scope: which data the box searches', () => {
   });
 
   it('follows auth changes: signing out flips the placeholder and the open results', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(qa('.scope-chip')[0]!.textContent).toBe('Your trips');
     setAuth('anonymous');
@@ -191,8 +195,8 @@ describe('scope: which data the box searches', () => {
     expect(q('.scope-note')).not.toBeNull();
   });
 
-  it('removes its listeners when detached', () => {
-    mount();
+  it('removes its listeners when detached', async () => {
+    await mount();
     expect(kc.listeners.size).toBe(1);
     bar.remove();
     expect(kc.listeners.size).toBe(0);
@@ -205,7 +209,7 @@ describe('user scope: states', () => {
   it('shows a loading state until the trips arrive, then the results', async () => {
     let release!: (t: ApiTrip[]) => void;
     api.getMyTrips.mockReturnValue(new Promise<ApiTrip[]>((res) => { release = res; }));
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(q('.search-status.loading')!.textContent).toContain('Loading your trips');
     expect(q('.spinner')).not.toBeNull();
@@ -219,7 +223,7 @@ describe('user scope: states', () => {
 
   it('an API error shows a message and Retry, and Retry recovers', async () => {
     api.getMyTrips.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }));
-    mount();
+    await mount();
     await typeQuery('ramen');
     const err = q('.search-status.error')!;
     expect(err.textContent).toContain("Couldn't load your trips");
@@ -234,7 +238,7 @@ describe('user scope: states', () => {
 
   it('typing while the API is down does not re-request on every keystroke', async () => {
     api.getMyTrips.mockRejectedValue(Object.assign(new Error('boom'), { status: 500 }));
-    mount();
+    await mount();
     await typeQuery('ra');
     await typeQuery('ram');
     await typeQuery('rame');
@@ -244,7 +248,7 @@ describe('user scope: states', () => {
 
   it('a hanging API does not hang the box: it times out into the error state', async () => {
     api.getMyTrips.mockReturnValue(new Promise(() => undefined));
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(q('.search-status.loading')).not.toBeNull();
     await flush(8100);
@@ -255,7 +259,7 @@ describe('user scope: states', () => {
 
   it('an unverified email explains itself and offers no pointless retry', async () => {
     api.getMyTrips.mockRejectedValue({ status: 403, code: 'email_not_verified' });
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(q('.search-status.error')!.textContent).toContain('Verify your email');
     expect(q('.search-status .link-btn')).toBeNull();
@@ -263,7 +267,7 @@ describe('user scope: states', () => {
 
   it('an expired session offers Sign in', async () => {
     api.getMyTrips.mockRejectedValue({ status: 401 });
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(q('.search-status.error')!.textContent).toContain('session has expired');
     q<HTMLButtonElement>('.search-status .link-btn')!.click();
@@ -272,7 +276,7 @@ describe('user scope: states', () => {
 
   it('an empty account is invited to create a trip, on focus and when searching', async () => {
     useTrips([]);
-    mount();
+    await mount();
     await focusEmpty();
     expect(q('.search-status.empty-account')!.textContent).toContain('No trips yet');
     const link = q<HTMLAnchorElement>('.search-status a.link-btn')!;
@@ -285,7 +289,7 @@ describe('user scope: states', () => {
   });
 
   it('no match is "No results found in your trips" (and not the account-empty state)', async () => {
-    mount();
+    await mount();
     await typeQuery('zzzzqqqq');
     expect(q('.search-empty')!.textContent).toContain('No results found in your trips');
     expect(q('.search-status')).toBeNull();
@@ -294,7 +298,7 @@ describe('user scope: states', () => {
 
   it('offers the user\'s trips as suggestions on focus, the current trip first', async () => {
     goto('/PruebaMapJapan/trip.html?tripId=t-winter');
-    mount();
+    await mount();
     await focusEmpty();
     expect(q('.section-header')!.textContent).toBe('Your trips');
     expect(titles()).toEqual(['Winter in Hokkaido', 'Spring in Kansai']);
@@ -310,7 +314,7 @@ describe('user scope: states', () => {
       return sampleTrips().find((t) => t.id === id);
     });
     api.getMyTrips.mockImplementation(async () => sampleTrips().map((t) => ({ ...t, destinations: undefined })));
-    mount();
+    await mount();
     await typeQuery('snow');
     expect(q('.search-note')!.textContent).toContain('could not be fully loaded');
     q<HTMLButtonElement>('.search-note .link-btn')!.click();
@@ -325,7 +329,7 @@ describe('user scope: states', () => {
 describe('user scope: results', () => {
   it('on a trip page, that trip is listed first under "This trip", the others under "Other trips"', async () => {
     goto('/PruebaMapJapan/trip.html?tripId=t-winter');
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(qa('.section-header').map((h) => h.textContent)).toEqual(['This trip', 'Other trips']);
     const hrefs = qa('.search-result').map((a) => a.getAttribute('href')!);
@@ -334,7 +338,7 @@ describe('user scope: results', () => {
   });
 
   it('on the dashboard (no current trip) results are ungrouped', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(qa('.section-header')).toHaveLength(0);
     expect(new Set(qa('.search-result').map((a) => new URL(a.getAttribute('href')!, 'http://x/').searchParams.get('tripId')))).toEqual(
@@ -343,7 +347,7 @@ describe('user scope: results', () => {
   });
 
   it('every result links to its trip, destination, day and activity', async () => {
-    mount();
+    await mount();
     await typeQuery('fushimi');
     const a = qa('.search-result')[0]!;
     const url = new URL(a.getAttribute('href')!, 'http://x/');
@@ -360,10 +364,10 @@ describe('user scope: results', () => {
   });
 
   it('clicking a result opens it (and closes the box); modified clicks are left to the browser', async () => {
-    mount();
+    await mount();
     await typeQuery('fushimi');
     const open = vi.fn();
-    bar['handleResultClick'] = open;
+    panel()['handleResultClick'] = open;
     const a = qa('.search-result')[0] as HTMLAnchorElement;
     a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
     expect(open).not.toHaveBeenCalled();
@@ -376,10 +380,10 @@ describe('user scope: results', () => {
 
   it('keyboard: arrows move across group headers, Enter opens the selected result', async () => {
     goto('/PruebaMapJapan/trip.html?tripId=t-winter');
-    mount();
+    await mount();
     await typeQuery('ramen');
     const open = vi.fn();
-    bar['handleResultClick'] = open;
+    panel()['handleResultClick'] = open;
     const key = (k: string): void => { input().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); };
     const n = qa('.search-result').length;
     for (let i = 0; i < n + 2; i++) key('ArrowDown'); // clamps at the last result
@@ -392,7 +396,7 @@ describe('user scope: results', () => {
   });
 
   it('announces counts and states to screen readers', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(q('#search-live')!.textContent).toMatch(/^\d+ results?$/);
     expect(q('#search-live')!.getAttribute('aria-live')).toBe('polite');
@@ -401,7 +405,7 @@ describe('user scope: results', () => {
   });
 
   it('keeps the listbox contract: only results are options, scope/status rows are presentational', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(q('.search-dropdown')!.getAttribute('role')).toBe('listbox');
     expect(input().getAttribute('aria-controls')).toBe('search-dropdown');
@@ -416,8 +420,8 @@ describe('user scope: staleness, cancellation, invalidation', () => {
   it('only the latest query is painted when several are waiting on a slow load', async () => {
     let release!: (t: ApiTrip[]) => void;
     api.getMyTrips.mockReturnValue(new Promise<ApiTrip[]>((res) => { release = res; }));
-    mount();
-    const paint = vi.spyOn(bar as unknown as { paintUser: (...a: unknown[]) => void }, 'paintUser');
+    await mount();
+    const paint = vi.spyOn(panel() as unknown as { paintUser: (...a: unknown[]) => void }, 'paintUser');
     await typeQuery('snow');
     await typeQuery('osaka');
     expect(paint).not.toHaveBeenCalled();
@@ -431,9 +435,9 @@ describe('user scope: staleness, cancellation, invalidation', () => {
   });
 
   it('typing quickly runs one search after the pause (debounce)', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen'); // load
-    const run = vi.spyOn(bar as unknown as { run: (...a: unknown[]) => unknown }, 'run');
+    const run = vi.spyOn(panel() as unknown as { run: (...a: unknown[]) => unknown }, 'run');
     for (const text of ['r', 'ra', 'ram', 'rame', 'ramen']) {
       input().value = text;
       input().dispatchEvent(new Event('input', { bubbles: true }));
@@ -448,8 +452,8 @@ describe('user scope: staleness, cancellation, invalidation', () => {
   it('closing while loading cancels: a late answer paints nothing, and reopening runs again', async () => {
     let release!: (t: ApiTrip[]) => void;
     api.getMyTrips.mockReturnValueOnce(new Promise<ApiTrip[]>((res) => { release = res; }));
-    mount();
-    const paint = vi.spyOn(bar as unknown as { paintUser: (...a: unknown[]) => void }, 'paintUser');
+    await mount();
+    const paint = vi.spyOn(panel() as unknown as { paintUser: (...a: unknown[]) => void }, 'paintUser');
     await typeQuery('ramen');
     expect(q('.search-status.loading')).not.toBeNull();
 
@@ -467,9 +471,9 @@ describe('user scope: staleness, cancellation, invalidation', () => {
   });
 
   it('closing before the debounce fires cancels the pending search', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen');
-    const run = vi.spyOn(bar as unknown as { run: (...a: unknown[]) => unknown }, 'run');
+    const run = vi.spyOn(panel() as unknown as { run: (...a: unknown[]) => unknown }, 'run');
     input().value = 'osaka';
     input().dispatchEvent(new Event('input', { bubbles: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -484,7 +488,7 @@ describe('user scope: staleness, cancellation, invalidation', () => {
   it('a user-scope answer that arrives after the scope flipped to demo is dropped', async () => {
     let release!: (t: ApiTrip[]) => void;
     api.getMyTrips.mockReturnValue(new Promise<ApiTrip[]>((res) => { release = res; }));
-    mount();
+    await mount();
     await typeQuery('kyoto');
     setAuth('anonymous');
     await flush();
@@ -498,7 +502,7 @@ describe('user scope: staleness, cancellation, invalidation', () => {
   });
 
   it('a trip write elsewhere invalidates the cache: the open results refresh with the new data', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen');
     expect(titles()).not.toContain('Ramen museum');
     expect(api.getMyTrips).toHaveBeenCalledTimes(1);
@@ -515,7 +519,7 @@ describe('user scope: staleness, cancellation, invalidation', () => {
   });
 
   it('a trip write while the box is closed makes the next open fetch fresh data', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     useTrips([...sampleTrips(), mkTrip({ id: 't-new', name: 'Brand new', dests: [] })]);
@@ -530,7 +534,7 @@ describe('user scope: staleness, cancellation, invalidation', () => {
   });
 
   it('the second query reuses the cache: no extra requests', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen');
     const calls = api.getMyTrips.mock.calls.length + api.getTrip.mock.calls.length;
     await typeQuery('snow');
@@ -565,7 +569,7 @@ describe('user scope: hostile data and queries', () => {
 
   it('renders trip, city, hotel, day, activity and note text as inert text', async () => {
     useTrips([evil()]);
-    mount();
+    await mount();
     await typeQuery('zzq');
     const list = q('.search-results')!;
     expect(qa('.search-result').length).toBeGreaterThanOrEqual(5);
@@ -578,7 +582,7 @@ describe('user scope: hostile data and queries', () => {
 
   it('keeps hostile text inert in the loading, error and suggestion states too', async () => {
     useTrips([evil()]);
-    mount();
+    await mount();
     await focusEmpty();
     expect(q('.search-results')!.querySelector('img, script')).toBeNull();
     expect(titles()[0]).toBe(`Zzq ${PAYLOAD}`);
@@ -586,7 +590,7 @@ describe('user scope: hostile data and queries', () => {
 
   it('a markup query is matched literally and highlighted without being parsed', async () => {
     useTrips([evil()]);
-    mount();
+    await mount();
     await typeQuery(PAYLOAD);
     expect(q('.search-results')!.querySelector('img')).toBeNull();
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
@@ -605,7 +609,7 @@ describe('user scope: hostile data and queries', () => {
     const errors: unknown[] = [];
     const onError = (e: ErrorEvent): void => { errors.push(e.error); };
     window.addEventListener('error', onError);
-    mount();
+    await mount();
     await typeQuery(text);
     window.removeEventListener('error', onError);
     expect(errors).toEqual([]);
@@ -614,13 +618,13 @@ describe('user scope: hostile data and queries', () => {
   });
 
   it('a very long query still finds results (capped at a word boundary)', async () => {
-    mount();
+    await mount();
     await typeQuery('ramen '.repeat(3000));
     expect(qa('.search-result').length).toBeGreaterThan(0);
   });
 
   it('empty-string and whitespace queries fall back to suggestions / nothing, never to "everything"', async () => {
-    mount();
+    await mount();
     await typeQuery('   ');
     expect(qa('.search-result')).toHaveLength(0);
     await typeQuery('');
@@ -634,21 +638,21 @@ describe('demo scope is unchanged', () => {
   beforeEach(() => goto('/PruebaMapJapan/index.html'));
 
   it('focus offers the demo cities', async () => {
-    mount();
+    await mount();
     await focusEmpty();
     expect(q('.section-header')!.textContent).toBe('Cities');
     expect(qa('.search-result').length).toBeGreaterThan(0);
   });
 
   it('no match shows the plain empty state', async () => {
-    mount();
+    await mount();
     await typeQuery('zzzzqqqq');
     expect(q('.search-empty')!.textContent).toContain('No results found');
     expect(q('.search-empty')!.textContent).not.toContain('your trips');
   });
 
   it('activity results deep-link with day and activity', async () => {
-    mount();
+    await mount();
     await typeQuery('Hikawa');
     const place = qa('.search-result').find((a) => a.querySelector('.result-badge')!.textContent === 'place')!;
     expect(place.getAttribute('href')).toMatch(/\.html\?day=.+&activity=/);
