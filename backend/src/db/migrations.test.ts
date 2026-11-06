@@ -742,3 +742,48 @@ describe('0024 invitation expiry (COLLAB-02)', () => {
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
+
+describe('0025 invitation blocks (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0024_invitation_expiry');
+    const a = await seedUser('a@example.com');
+    const b = await seedUser('b@example.com');
+    await db.migrateToLatest();
+    return { a, b };
+  }
+
+  it('is additive: existing users get block_all_invitations = false and no block exists', async () => {
+    await setup();
+    expect(await q('SELECT block_all_invitations FROM users ORDER BY id')).toEqual([{ block_all_invitations: false }, { block_all_invitations: false }]);
+    expect(await q('SELECT count(*)::int AS n FROM invitation_blocks')).toEqual([{ n: 0 }]);
+  });
+
+  it('one block per pair, never on yourself, and it goes with either account', async () => {
+    const { a, b } = await setup();
+    await q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [a, b]);
+    await expect(q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [a, b])).rejects.toSatisfy((e) => pgErrorCode(e) === '23505');
+    await expect(q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $1)`, [a])).rejects.toSatisfy((e) => pgErrorCode(e) === '23514');
+    await q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [b, a]); // the other direction is a different block
+    await q(`DELETE FROM users WHERE id = $1`, [b]);
+    expect(await q('SELECT count(*)::int AS n FROM invitation_blocks')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again and keeps the data', async () => {
+    const { a, b } = await setup();
+    await q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [a, b]);
+    await q(`UPDATE users SET block_all_invitations = true WHERE id = $1`, [a]);
+    const file = readFileSync(new URL('./migrations/0025_invitation_blocks.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT count(*)::int AS n FROM invitation_blocks')).toEqual([{ n: 1 }]);
+    expect(await q('SELECT block_all_invitations FROM users WHERE id = $1', [a])).toEqual([{ block_all_invitations: true }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0025_invitation_blocks');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});

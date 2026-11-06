@@ -20,8 +20,16 @@ const ok = (data?: unknown, message?: string): CollabAnswer => ({
   body: { success: true, ...(data === undefined ? {} : { data }), ...(message === undefined ? {} : { message }) },
 });
 
+/** What GET /trips/invitations/settings serves: nothing blocked. A spec that needs a block passes its own. */
+export const NO_BLOCKS = { block_all: false, owners: [] as Array<{ id: number; name: string; created_at: string }> };
+
 /** `path` is the API path without the `/api` prefix, e.g. `/trips/5/collaborators/2/resend`. */
-export function collabRoute(method: string, path: string, body: Record<string, unknown> = {}): CollabAnswer | null {
+export function collabRoute(
+  method: string,
+  path: string,
+  body: Record<string, unknown> = {},
+  state: { blocks?: typeof NO_BLOCKS } = {},
+): CollabAnswer | null {
   const m = (re: RegExp) => re.exec(path);
 
   // ---- the owner's side: /trips/:tripId/collaborators ---------------------------------------------------------
@@ -51,5 +59,18 @@ export function collabRoute(method: string, path: string, body: Record<string, u
   if (answer && method === 'POST') {
     return answer[2] === 'accept' ? ok({ trip_id: 1, role: 'viewer' }) : ok(undefined, 'Invitation declined');
   }
+
+  // ---- "stop inviting me" (COLLAB-02) -------------------------------------------------------------------------------
+  if (m(/^\/trips\/invitations\/\d+\/block$/) && method === 'POST') return ok(undefined, 'Invitations from this owner are blocked');
+  if (m(/^\/trips\/invitations\/settings$/)) {
+    if (method === 'GET') return ok(state.blocks ?? NO_BLOCKS);
+    if (method === 'PUT') {
+      if (typeof body['block_all'] !== 'boolean' || Object.keys(body).length !== 1) {
+        return { status: 422, body: { success: false, error: 'Validation failed', code: 'validation_failed' } };
+      }
+      return ok({ ...(state.blocks ?? NO_BLOCKS), block_all: body['block_all'] });
+    }
+  }
+  if (m(/^\/trips\/invitations\/blocks\/\d+$/) && method === 'DELETE') return ok(undefined, 'Block removed');
   return null;
 }

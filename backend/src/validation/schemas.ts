@@ -457,3 +457,11 @@ export const InviteCollaboratorSchema = z.object({
 export const UpdateCollaboratorSchema = z.object({
   role: z.enum(COLLABORATOR_ROLES),
 });
+
+/** The invitee's own switches (COLLAB-02). Strict: an unknown key is a 422, not silently ignored. */
+export const InvitationSettingsSchema = z
+  .object({
+    block_all: z.boolean().optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });

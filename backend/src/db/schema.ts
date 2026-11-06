@@ -53,6 +53,8 @@ export const users = pgTable(
     deletion_state: text('deletion_state').$type<'deleting' | 'erased' | 'deleted'>(),
     deletion_requested_at: timestamp('deletion_requested_at', { withTimezone: true }),
     deletion_attempts: integer('deletion_attempts').notNull().default(0),
+    // COLLAB-02 (0025): true = nobody can invite this person to a trip. Per-owner blocks are in invitation_blocks.
+    block_all_invitations: boolean('block_all_invitations').notNull().default(false),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -154,6 +156,30 @@ export const tripCollaboratorsRelations = relations(tripCollaborators, ({ one })
   trip: one(trips, { fields: [tripCollaborators.trip_id], references: [trips.id] }),
   user: one(users, { fields: [tripCollaborators.user_id], references: [users.id] }),
 }));
+
+// ---------------------------------------------------------------------------
+// invitation_blocks (0025) — "stop inviting me", per owner
+// ---------------------------------------------------------------------------
+// `user_id` (the invitee) refuses invitations from `blocked_user_id` (an owner). Read inside the statement that
+// creates an invitation, so a blocked invitation is never created and the owner's answer is unchanged.
+export const invitationBlocks = pgTable(
+  'invitation_blocks',
+  {
+    id: serial('id').primaryKey(),
+    user_id: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blocked_user_id: integer('blocked_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    pairUnique: unique('invitation_blocks_pair_unique').on(table.user_id, table.blocked_user_id),
+    notSelf: check('invitation_blocks_not_self', sql`${table.user_id} <> ${table.blocked_user_id}`),
+    blockedIdx: index('invitation_blocks_blocked_idx').on(table.blocked_user_id),
+  }),
+);
 
 // ---------------------------------------------------------------------------
 // trip_calendar_feeds (0021) — the private calendar subscription link of a trip

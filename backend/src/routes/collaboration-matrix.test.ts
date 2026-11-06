@@ -159,6 +159,10 @@ const ROWS: Row[] = [
   { method: 'POST', template: '/api/trips/import', needs: 'self', ok: 201 },
   { method: 'POST', template: '/api/trips/invitations/:invitationId/accept', needs: 'self', ok: 200 },
   { method: 'POST', template: '/api/trips/invitations/:invitationId/decline', needs: 'self', ok: 200 },
+  { method: 'POST', template: '/api/trips/invitations/:invitationId/block', needs: 'self', ok: 200 },
+  { method: 'GET', template: '/api/trips/invitations/settings', needs: 'self', ok: 200 },
+  { method: 'PUT', template: '/api/trips/invitations/settings', needs: 'self', ok: 200, body: () => ({ block_all: false }) },
+  { method: 'DELETE', template: '/api/trips/invitations/blocks/:blockId', needs: 'self', ok: 200 },
   // Trip
   { method: 'GET', template: T, needs: 'read', ok: 200 },
   { method: 'PATCH', template: T, needs: 'edit_trip', label: 'name', ok: 200, body: () => ({ name: 'Renamed' }) },

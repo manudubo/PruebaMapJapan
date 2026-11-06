@@ -82,6 +82,10 @@ export async function inviteByEmail(
        AND u.email <> ''
        AND u.email_verified_at IS NOT NULL
        AND u.id <> ${args.ownerId}::int
+       -- "Stop inviting me" (0025): in the same statement as the account checks above, so a blocked invitation
+       -- is a row that is not inserted, indistinguishable for the owner from an address with no account.
+       AND NOT u.block_all_invitations
+       AND NOT EXISTS (SELECT 1 FROM invitation_blocks ib WHERE ib.user_id = u.id AND ib.blocked_user_id = ${args.ownerId}::int)
     ON CONFLICT (trip_id, user_id) DO UPDATE SET expires_at = EXCLUDED.expires_at
       WHERE trip_collaborators.status = 'pending'
         AND (trip_collaborators.expires_at IS NULL OR trip_collaborators.expires_at <= now())`);

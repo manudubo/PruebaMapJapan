@@ -33,6 +33,8 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'table trip_calendar_feeds', // 0021 — the public calendar feed and the owner's switch for it
   'table pending_recovery', // 0023 — recovery before the first authenticated app request
   'column trip_collaborators.expires_at', // 0024 — invitation expiry, read by every invitation query
+  'table invitation_blocks', // 0025 — read inside the statement that creates an invitation
+  'column users.block_all_invitations', // 0025 — selected with every user row
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -57,6 +59,8 @@ interface CatalogRow extends Record<string, unknown> {
   trip_calendar_feeds: boolean;
   pending_recovery: boolean;
   invitation_expiry: boolean;
+  invitation_blocks: boolean;
+  block_all_invitations: boolean;
 }
 
 /** One round-trip; returns the names of required objects that are absent. */
@@ -98,7 +102,11 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
       to_regclass('pending_recovery') IS NOT NULL AS pending_recovery,
       EXISTS (SELECT 1 FROM pg_attribute a
                WHERE a.attrelid = to_regclass('trip_collaborators') AND a.attname = 'expires_at'
-                 AND NOT a.attisdropped) AS invitation_expiry`);
+                 AND NOT a.attisdropped) AS invitation_expiry,
+      to_regclass('invitation_blocks') IS NOT NULL AS invitation_blocks,
+      EXISTS (SELECT 1 FROM pg_attribute a
+               WHERE a.attrelid = to_regclass('users') AND a.attname = 'block_all_invitations'
+                 AND NOT a.attisdropped) AS block_all_invitations`);
   const row = rows[0];
   if (!row) throw new Error('schema guard: catalog query returned no row');
   const present = [
@@ -118,6 +126,8 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.trip_calendar_feeds,
     row.pending_recovery,
     row.invitation_expiry,
+    row.invitation_blocks,
+    row.block_all_invitations,
   ];
   return REQUIRED_SCHEMA_OBJECTS.filter((_, i) => present[i] !== true);
 }

@@ -135,3 +135,19 @@ describe('deleting a collaborator: their memberships and invitations go, the own
     expect(await count('trip_collaborators', `trip_id = ${t.id}`)).toBe(0);
   });
 });
+
+describe('deleting an account removes its invitation blocks, set by it or against it (COLLAB-02)', () => {
+  it('deletes the blocks of the person and the blocks other people hold against them; unrelated blocks stay', async () => {
+    const gone = await person('gone');
+    const a = await person('a');
+    const b = await person('b');
+    await testPool().query(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2), ($3, $1), ($2, $4)`, [gone.user.id, a.user.id, b.user.id, b.user.id]);
+    await testPool().query(`UPDATE users SET block_all_invitations = true WHERE id = $1`, [gone.user.id]);
+
+    expect(await deleteAccount(kc.env, db(), gone.user.id)).toBe('deleted');
+
+    expect(await count('invitation_blocks', `user_id = ${gone.user.id} OR blocked_user_id = ${gone.user.id}`)).toBe(0);
+    expect(await count('invitation_blocks')).toBe(1);
+    expect(await count('users', `id = ${gone.user.id} AND block_all_invitations`)).toBe(0);
+  });
+});

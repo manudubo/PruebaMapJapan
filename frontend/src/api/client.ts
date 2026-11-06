@@ -586,6 +586,29 @@ export async function answerInvitation(id: number, answer: 'accept' | 'decline')
   await request<unknown>(`/trips/invitations/${id}/${answer}`, { method: 'POST', auth: true });
 }
 
+/** The invitee's "stop inviting me" switches (COLLAB-02). `owners[].id` is the block's own id (what unblock sends). */
+export interface ApiInvitationSettings {
+  block_all: boolean;
+  owners: { id: number; name: string; created_at: string }[];
+}
+
+export async function getInvitationSettings(): Promise<ApiInvitationSettings> {
+  return request<ApiInvitationSettings>('/trips/invitations/settings', { auth: true });
+}
+
+export async function setBlockAllInvitations(blockAll: boolean): Promise<ApiInvitationSettings> {
+  return request<ApiInvitationSettings>('/trips/invitations/settings', { method: 'PUT', body: { block_all: blockAll }, auth: true });
+}
+
+/** Decline an invitation and stop its owner from inviting you again. */
+export async function blockInviter(invitationId: number): Promise<void> {
+  await request<unknown>(`/trips/invitations/${invitationId}/block`, { method: 'POST', auth: true });
+}
+
+export async function unblockOwner(blockId: number): Promise<void> {
+  await request<unknown>(`/trips/invitations/blocks/${blockId}`, { method: 'DELETE', auth: true });
+}
+
 export async function getCollaborators(tripId: string): Promise<ApiCollaboratorList> {
   return request<ApiCollaboratorList>(`/trips/${tripId}/collaborators`, { auth: true });
 }

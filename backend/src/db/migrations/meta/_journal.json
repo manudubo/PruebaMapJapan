@@ -176,6 +176,13 @@
       "when": 1791565200000,
       "tag": "0024_invitation_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1791651600000,
+      "tag": "0025_invitation_blocks",
+      "breakpoints": true
     }
   ]
 }

@@ -485,3 +485,130 @@ describe('invitation expiry (COLLAB-02)', () => {
     expect((await call('POST', `/api/trips/${full.id}/collaborators/${one.id}/resend`, { sub: 'owner' })).status).toBe(200);
   });
 });
+
+const settings = (sub: string) => call('GET', '/api/trips/invitations/settings', { sub });
+const setBlockAll = (sub: string, block_all: boolean) => call('PUT', '/api/trips/invitations/settings', { sub, body: { block_all } });
+
+describe('stop inviting me (COLLAB-02)', () => {
+  it('blocking everyone: the owner gets the very same 202, nothing is created, and switching it off lets invitations through again', async () => {
+    const { trip } = await setup();
+    const normal = await invite(trip.id, 'nobody@example.com'); // no such account: the reference answer
+    expect((await setBlockAll('guest', true)).status).toBe(200);
+
+    const blocked = await invite(trip.id, 'guest@example.com');
+    expect(blocked.status).toBe(202);
+    expect(blocked.body).toEqual(normal.body);
+    expect(await rows()).toHaveLength(0);
+    expect((await call('GET', '/api/trips/invitations', { sub: 'guest' })).body['data']).toEqual([]);
+
+    await setBlockAll('guest', false);
+    expect((await invite(trip.id, 'guest@example.com')).status).toBe(202);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('switching block-everyone on withdraws the invitations already waiting, and keeps memberships', async () => {
+    const { trip, owner, guest } = await setup();
+    const second = await insertTrip(owner.id);
+    await invite(trip.id, 'guest@example.com');
+    await testPool().query(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by) VALUES ($1, $2, 'viewer', 'accepted', $3)`,
+      [second.id, guest.id, owner.id],
+    );
+    await setBlockAll('guest', true);
+    expect(await rows()).toMatchObject([{ trip_id: second.id, status: 'accepted' }]);
+    expect((await call('GET', `/api/trips/${second.id}`, { sub: 'guest' })).status).toBe(200);
+  });
+
+  it('decline and block: that owner can no longer invite, their waiting invitations go, other owners still can', async () => {
+    const { trip, owner } = await setup();
+    const owner2 = await user('owner2');
+    const trip2 = await insertTrip(owner.id);
+    const trip3 = await insertTrip(owner2.id);
+    await invite(trip.id, 'guest@example.com');
+    await invite(trip2.id, 'guest@example.com');
+    await invite(trip3.id, 'guest@example.com', 'viewer', 'owner2');
+    const mine = (await call('GET', '/api/trips/invitations', { sub: 'guest' })).body['data'] as { id: number; invited_by_name: string }[];
+    const fromOwner = mine.find((i) => i.invited_by_name === 'owner')!;
+
+    const res = await call('POST', `/api/trips/invitations/${fromOwner.id}/block`, { sub: 'guest' });
+    expect(res.status).toBe(200);
+    // Both invitations from `owner` are gone, the one from `owner2` stays.
+    expect((await call('GET', '/api/trips/invitations', { sub: 'guest' })).body['data']).toMatchObject([{ invited_by_name: 'owner2' }]);
+
+    const again = await invite(trip.id, 'guest@example.com');
+    const unknown = await invite(trip.id, 'nobody@example.com');
+    expect(again.status).toBe(202);
+    expect(again.body).toEqual(unknown.body);
+    expect((await rows(`SELECT 1 FROM trip_collaborators WHERE invited_by = ${owner.id}`))).toHaveLength(0);
+
+    const list = (await settings('guest')).body['data'] as { block_all: boolean; owners: { id: number; name: string }[] };
+    expect(list.block_all).toBe(false);
+    expect(list.owners).toMatchObject([{ name: 'owner' }]);
+    expect(JSON.stringify(list)).not.toMatch(/@example\.com|user_id/);
+  });
+
+  it('a block is the invitee\'s alone: the owner sees nothing about it and the blocked person cannot read the list', async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    const id = await invitationIdOf('guest');
+    await call('POST', `/api/trips/invitations/${id}/block`, { sub: 'guest' });
+    expect(JSON.stringify((await call('GET', `/api/trips/${trip.id}/collaborators`, { sub: 'owner' })).body)).not.toMatch(/block/i);
+    expect(((await settings('owner')).body['data'] as { owners: unknown[] }).owners).toEqual([]);
+  });
+
+  it("only the caller's own pending invitation can be blocked: anyone else's id, an accepted row, or no id is the same 404", async () => {
+    const { trip } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    const id = await invitationIdOf('guest');
+    const missing = await call('POST', '/api/trips/invitations/999999/block', { sub: 'stranger' });
+    for (const sub of ['stranger', 'owner']) {
+      const res = await call('POST', `/api/trips/invitations/${id}/block`, { sub });
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual(missing.body);
+    }
+    expect(await rows('SELECT * FROM invitation_blocks')).toHaveLength(0);
+    await call('POST', `/api/trips/invitations/${id}/accept`, { sub: 'guest' });
+    expect((await call('POST', `/api/trips/invitations/${id}/block`, { sub: 'guest' })).status).toBe(404);
+    expect(await rows('SELECT * FROM invitation_blocks')).toHaveLength(0);
+  });
+
+  it('blocking twice keeps one row; unblocking removes only your own block and recreates nothing', async () => {
+    const { trip, owner } = await setup();
+    await invite(trip.id, 'guest@example.com');
+    const id = await invitationIdOf('guest');
+    await call('POST', `/api/trips/invitations/${id}/block`, { sub: 'guest' });
+    await invite(trip.id, 'guest@example.com'); // blocked: nothing
+    expect(await rows('SELECT * FROM invitation_blocks')).toHaveLength(1);
+
+    const blockId = (await rows('SELECT id FROM invitation_blocks'))[0].id as number;
+    expect((await call('DELETE', `/api/trips/invitations/blocks/${blockId}`, { sub: 'stranger' })).status).toBe(404);
+    expect(await rows('SELECT * FROM invitation_blocks')).toHaveLength(1);
+    expect((await call('DELETE', `/api/trips/invitations/blocks/${blockId}`, { sub: 'guest' })).status).toBe(200);
+    expect(await rows('SELECT * FROM invitation_blocks')).toHaveLength(0);
+    expect(await rows()).toHaveLength(0); // unblocking does not bring the invitation back
+    expect((await invite(trip.id, 'guest@example.com')).status).toBe(202);
+    expect(await rows()).toMatchObject([{ invited_by: owner.id }]);
+    expect((await call('DELETE', `/api/trips/invitations/blocks/${blockId}`, { sub: 'guest' })).status).toBe(404);
+  });
+
+  it('validates the settings body: an empty one, a wrong type and an unknown key are 422 and change nothing', async () => {
+    await setup();
+    for (const body of [{}, { block_all: 'yes' }, { block_all: true, role: 'x' }]) {
+      const res = await call('PUT', '/api/trips/invitations/settings', { sub: 'guest', body });
+      expect(res.status).toBe(422);
+    }
+    expect(((await settings('guest')).body['data'] as { block_all: boolean }).block_all).toBe(false);
+  });
+
+  it('a blocked invitation does not count toward any quota of the owner', async () => {
+    const { trip } = await setup();
+    await setBlockAll('guest', true);
+    for (let i = 0; i < 12; i++) await invite(trip.id, 'guest@example.com');
+    // The trip is still empty, so ten real invitations fit.
+    for (let i = 0; i < 10; i++) {
+      await user(`q${i}`);
+      expect((await invite(trip.id, `q${i}@example.com`)).status).toBe(202);
+    }
+    expect(await rows()).toHaveLength(10);
+  });
+});

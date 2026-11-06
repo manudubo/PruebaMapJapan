@@ -9,7 +9,7 @@ import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue } from '@/pages/trip-edit/saveQueue';
 import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
 import type { CollaboratorsApi, ViewCtx } from '@/pages/trip-edit/views/types';
-import type { ApiInvitation, ApiSharedTrip } from '@/api/client';
+import type { ApiInvitation, ApiInvitationSettings, ApiSharedTrip } from '@/api/client';
 import type { ApiTrip } from '@/types';
 
 beforeEach(() => { document.body.innerHTML = ''; });
@@ -281,6 +281,10 @@ const fakeApi = (over: Partial<SharedApi> = {}): SharedApi => ({
   getSharedTrips: vi.fn(async () => [shared()]),
   answerInvitation: vi.fn(async () => {}),
   leaveTrip: vi.fn(async () => {}),
+  getInvitationSettings: vi.fn(async () => ({ block_all: false, owners: [] })),
+  setBlockAll: vi.fn(async (blockAll: boolean) => ({ block_all: blockAll, owners: [] })),
+  blockInviter: vi.fn(async () => {}),
+  unblockOwner: vi.fn(async () => {}),
   ...over,
 });
 
@@ -361,5 +365,107 @@ describe('dashboard: Shared with me', () => {
     const card = renderSharedTripCard(shared({ name: '<b>x</b>', owner_name: '<i>y</i>' }), () => {});
     expect(card.querySelector('b, i')).toBeNull();
     expect(card.textContent).toContain('<i>y</i>');
+  });
+});
+
+describe('dashboard: stop inviting me (COLLAB-02)', () => {
+  const blockedSettings: ApiInvitationSettings = { block_all: false, owners: [{ id: 3, name: 'Maria', created_at: '2026-01-01T00:00:00Z' }] };
+
+  it('each invitation offers "Decline and block NAME", named, next to Accept and Decline', async () => {
+    sharedDom();
+    await loadShared(fakeApi());
+    const buttons = [...document.querySelectorAll('.invitation button')].map((b) => b.textContent);
+    expect(buttons).toEqual(['Accept', 'Decline', 'Decline and block Maria']);
+  });
+
+  it('blocking calls the server, says so in words, and reloads the invitations the server kept', async () => {
+    sharedDom();
+    const getInvitations = vi.fn().mockResolvedValueOnce([inv]).mockResolvedValue([]);
+    const getInvitationSettings = vi.fn().mockResolvedValueOnce({ block_all: false, owners: [] }).mockResolvedValue(blockedSettings);
+    const api = fakeApi({ getInvitations, getInvitationSettings, getSharedTrips: vi.fn(async () => []) });
+    await loadShared(api);
+    (document.querySelectorAll('.invitation button')[2] as HTMLButtonElement).click();
+    await flush();
+    expect(api.blockInviter).toHaveBeenCalledWith(5);
+    expect(document.getElementById('shared-status')!.textContent).toBe('Invitation declined. Maria can no longer invite you.');
+    expect(document.querySelector('#invitations-list .invitation')).toBeNull();
+    // The section stays: the blocked person is listed with an Unblock.
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(false);
+    expect(document.querySelector('#blocked-owners .invitation-text')!.textContent).toBe('Maria');
+  });
+
+  it('a failed block re-enables the buttons and says which person it was about', async () => {
+    sharedDom();
+    const api = fakeApi({ blockInviter: vi.fn(async () => { throw new Error('x'); }) });
+    await loadShared(api);
+    (document.querySelectorAll('.invitation button')[2] as HTMLButtonElement).click();
+    await flush();
+    expect((document.querySelector('.invitation .btn-primary') as HTMLButtonElement).disabled).toBe(false);
+    expect(document.getElementById('shared-status')!.textContent).toBe('Could not block Maria. Try again.');
+  });
+
+  it('the switch is a labelled checkbox with its consequence written next to it; turning it on tells the server and reloads', async () => {
+    sharedDom();
+    const getInvitations = vi.fn().mockResolvedValueOnce([inv]).mockResolvedValue([]);
+    const setBlockAll = vi.fn(async (v: boolean) => ({ block_all: v, owners: [] }));
+    const getInvitationSettings = vi.fn().mockResolvedValueOnce({ block_all: false, owners: [] }).mockResolvedValue({ block_all: true, owners: [] });
+    await loadShared(fakeApi({ getInvitations, setBlockAll, getInvitationSettings }));
+
+    const box = document.getElementById('block-all-invitations') as HTMLInputElement;
+    expect(box.closest('label')!.textContent).toBe('Do not let anyone invite me to trips');
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toMatch(/withdraws the invitations/);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await flush();
+    expect(setBlockAll).toHaveBeenCalledWith(true);
+    expect(document.getElementById('shared-status')!.textContent).toBe('Nobody can invite you to trips now.');
+    expect(document.querySelector('#invitations-list .invitation')).toBeNull();
+    expect((document.getElementById('block-all-invitations') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('a failed switch goes back to its old position and says so', async () => {
+    sharedDom();
+    await loadShared(fakeApi({ setBlockAll: vi.fn(async () => { throw new Error('x'); }) }));
+    const box = document.getElementById('block-all-invitations') as HTMLInputElement;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await flush();
+    expect((document.getElementById('block-all-invitations') as HTMLInputElement).checked).toBe(false);
+    expect(document.getElementById('shared-status')!.textContent).toBe('Could not change this setting. Try again.');
+  });
+
+  it('lists who is blocked with a named Unblock; unblocking says that withdrawn invitations are not restored', async () => {
+    sharedDom();
+    const getInvitationSettings = vi.fn().mockResolvedValueOnce(blockedSettings).mockResolvedValue({ block_all: false, owners: [] });
+    const api = fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => []), getInvitationSettings });
+    await loadShared(api);
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(false);
+    const unblock = document.querySelector('#blocked-owners button') as HTMLButtonElement;
+    expect(unblock.getAttribute('aria-label')).toBe('Unblock Maria');
+    unblock.click();
+    await flush();
+    expect(api.unblockOwner).toHaveBeenCalledWith(3);
+    expect(document.getElementById('shared-status')!.textContent).toMatch(/can invite you again.*not restored/);
+    expect(document.querySelector('#invitation-settings p.form-hint:last-child')!.textContent).toBe('You have not blocked anyone.');
+  });
+
+  it('blocked names are shown as text, and the section stays hidden when nothing is shared, pending or blocked', async () => {
+    sharedDom();
+    await loadShared(fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => []) }));
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(true);
+    sharedDom();
+    await loadShared(fakeApi({
+      getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => []),
+      getInvitationSettings: vi.fn(async () => ({ block_all: false, owners: [{ id: 1, name: '<img src=x onerror=alert(1)>', created_at: '2026-01-01T00:00:00Z' }] })),
+    }));
+    expect(document.querySelector('#blocked-owners img')).toBeNull();
+    expect(document.querySelector('#blocked-owners .invitation-text')!.textContent).toBe('<img src=x onerror=alert(1)>');
+  });
+
+  it('the invitations still show when the settings cannot be loaded (older backend)', async () => {
+    sharedDom();
+    await loadShared(fakeApi({ getInvitationSettings: vi.fn(async () => { throw new Error('x'); }) }));
+    expect(document.querySelector('.invitation')).not.toBeNull();
+    expect(document.getElementById('invitation-settings')).toBeNull();
   });
 });

@@ -37,6 +37,8 @@ export interface MockApiOptions {
   sharedTrips?: unknown[];
   /** Rows GET /trips/invitations serves (pending invitations for the caller); none by default. */
   invitations?: unknown[];
+  /** What GET /trips/invitations/settings serves (the owners the caller blocked, "block everyone"); nothing blocked by default. */
+  invitationBlocks?: { block_all: boolean; owners: Array<{ id: number; name: string; created_at: string }> };
   /** Trips with their full tree; GET /trips serves them in the list shape (summary, no `destinations`). */
   trips?: unknown[];
   /** Trip returned for GET /trips/:id and /public/trips/:slug. */
@@ -243,7 +245,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       return route.fulfill(json(S['list']!, { success: true, data: trips.map(toTripListItem) }));
     }
     // Collaboration writes (invite, role, remove, resend, leave, answer an invitation): fixtures/collabRoutes.ts.
-    const collab = collabRoute(request.method(), path, payload);
+    const collab = collabRoute(request.method(), path, payload, { blocks: options.invitationBlocks });
     if (collab) return route.fulfill(json(collab.status, collab.body));
     // The dashboard's lazily imported "Shared with me" section (collaboration, backend/src/routes/collaboration.ts).
     if (path === '/trips/shared' || path === '/trips/invitations') {

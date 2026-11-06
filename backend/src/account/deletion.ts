@@ -142,15 +142,17 @@ export async function eraseAccountData(env: Partial<Env>, db: Db, user: Pick<Use
          -- trips' rows go with the trip (ON DELETE CASCADE). Without this the placeholder row would keep a
          -- member row, and the display name shown to the other members, until the tombstone is purged.
          c AS (DELETE FROM trip_collaborators WHERE user_id = ${id} AND ${marked} RETURNING id),
+         -- "Stop inviting me" (COLLAB-02): the blocks this person set AND the blocks other people set against them.
+         b AS (DELETE FROM invitation_blocks WHERE (user_id = ${id} OR blocked_user_id = ${id}) AND ${marked} RETURNING id),
          e AS (DELETE FROM app_events WHERE ${actor}::text IS NOT NULL AND actor = ${actor}::text AND ${marked} RETURNING id),
          u AS (
            UPDATE users
               SET email = ${`deleted-${id}@invalid`}, name = '', avatar_url = NULL, preferences = '{}'::jsonb,
-                  email_verified_at = NULL, deletion_state = 'erased', updated_at = now()
+                  email_verified_at = NULL, block_all_invitations = false, deletion_state = 'erased', updated_at = now()
             WHERE id = ${id} AND deletion_state IN ('deleting', 'erased')
             RETURNING id)
     SELECT (SELECT count(*) FROM t)::int AS trips, (SELECT count(*) FROM c)::int AS collaborations, (SELECT count(*) FROM o)::int AS otp_codes,
-           (SELECT count(*) FROM e)::int AS events, (SELECT count(*) FROM u)::int AS updated`);
+           (SELECT count(*) FROM e)::int AS events, (SELECT count(*) FROM b)::int AS blocks, (SELECT count(*) FROM u)::int AS updated`);
   const row = rows[0] as { trips: number; otp_codes: number; events: number; updated: number } | undefined;
   if (!row || row.updated !== 1) throw new NotInDeletionError();
   return { trips: row.trips, otp_codes: row.otp_codes, events: row.events };

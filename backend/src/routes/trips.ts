@@ -18,6 +18,10 @@ import {
   acceptInvitation,
   declineInvitation,
   isOwnInvitationExpired,
+  getInvitationBlocks,
+  setBlockAll,
+  blockInviterOf,
+  unblockOwner,
   resendInvitation,
   createTrip,
   updateTrip,
@@ -73,6 +77,7 @@ import {
   UpdateTransitSchema,
   InviteCollaboratorSchema,
   UpdateCollaboratorSchema,
+  InvitationSettingsSchema,
 } from '../validation/schemas';
 import { parseId } from '../validation/ids';
 import { ImportTripSchema } from '../validation/import';
@@ -245,6 +250,61 @@ tripsRoute.post('/invitations/:invitationId/decline', async (c) => {
     return c.json(response, 404);
   }
   const response: ApiResponse<never> = { success: true, message: 'Invitation declined' };
+  return c.json(response);
+});
+
+/**
+ * GET /api/trips/invitations/settings   |   PUT /api/trips/invitations/settings   { block_all }
+ * The invitee's "stop inviting me" switches (COLLAB-02): block everyone, and the owners blocked one by one.
+ * Only about the caller; nothing here tells an owner anything.
+ */
+tripsRoute.get('/invitations/settings', async (c) => {
+  const blocks = await getInvitationBlocks(c.get('db'), c.get('dbUserId'));
+  const response: ApiResponse<typeof blocks> = { success: true, data: blocks };
+  return c.json(response);
+});
+
+tripsRoute.put('/invitations/settings', zValidator('json', InvitationSettingsSchema), async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const body = c.req.valid('json');
+  if (body.block_all !== undefined) await setBlockAll(db, userId, body.block_all);
+  const blocks = await getInvitationBlocks(db, userId);
+  const response: ApiResponse<typeof blocks> = { success: true, data: blocks };
+  return c.json(response);
+});
+
+/**
+ * POST /api/trips/invitations/:invitationId/block
+ * Decline and block: the owner of the caller's own pending invitation can no longer invite them, and every
+ * pending invitation from that owner is withdrawn. Not the caller's invitation, or not pending: the same 404.
+ */
+tripsRoute.post('/invitations/:invitationId/block', async (c) => {
+  const invitationId = parseId(c.req.param('invitationId'));
+  if (isNaN(invitationId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+  if (!(await blockInviterOf(c.get('db'), invitationId, c.get('dbUserId')))) {
+    const response: ApiResponse<never> = { success: false, error: 'Invitation not found' };
+    return c.json(response, 404);
+  }
+  const response: ApiResponse<never> = { success: true, message: 'Invitations from this owner are blocked' };
+  return c.json(response);
+});
+
+/** DELETE /api/trips/invitations/blocks/:blockId — stop blocking one owner. Nothing is recreated. */
+tripsRoute.delete('/invitations/blocks/:blockId', async (c) => {
+  const blockId = parseId(c.req.param('blockId'));
+  if (isNaN(blockId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+  if (!(await unblockOwner(c.get('db'), blockId, c.get('dbUserId')))) {
+    const response: ApiResponse<never> = { success: false, error: 'Block not found' };
+    return c.json(response, 404);
+  }
+  const response: ApiResponse<never> = { success: true, message: 'Block removed' };
   return c.json(response);
 });
 
