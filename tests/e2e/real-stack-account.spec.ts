@@ -367,9 +367,9 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       // The first token is still valid for its lifetime: the app trusts whatever claim arrives last.
       const stale = await me(one.tokens.access_token);
       const again = await me(two.tokens.access_token);
-      test.info().annotations.push({ type: 'known-gap', description: `F5 (ID-D01): with the older token the stored e-mail reads ${stale}, with the newer one ${again}; claims are applied in arrival order, not in issue order` });
       expect(again).toBe(emailB);
-      expect([emailA, emailB]).toContain(stale);
+      // F5 (ID-D01) fixed: claims apply in issue order (users.claims_issued_at), so the older token cannot put A back.
+      expect(stale).toBe(emailB);
     } finally {
       await one?.context.close();
       await two?.context.close();
