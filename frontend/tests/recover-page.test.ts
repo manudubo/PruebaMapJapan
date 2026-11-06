@@ -22,13 +22,11 @@ describe('recover.html', () => {
     expect(html).toMatch(/<title[^>]*>[^<]+<\/title>/);
     expect(html).toMatch(/<a href="#main-content" class="skip-link"( data-i18n="common.skipToMain")?>/);
     expect(html).toContain('class="focus-bar"');
-    expect(html).not.toContain('<travel-nav');
+    // mounted so it starts the sign-in client, hidden by the focus layout (no nav shown on a recovery screen)
+    expect(html).toContain('<travel-nav>');
+    expect(html).toContain('<body class="focus-layout">');
     expect(html.match(/<main\b/g)).toHaveLength(1);
     expect(html).toContain('id="recover-root"');
-  });
-
-  it('starts the sign-in client itself (no navbar does it any more) so Sign in after recovery has a settled client', () => {
-    expect(read('src/pages/recover.ts')).toMatch(/initKeycloak\(\)/);
   });
 
   it('is kept out of search indexes and referrers (the email may be in the query string)', () => {

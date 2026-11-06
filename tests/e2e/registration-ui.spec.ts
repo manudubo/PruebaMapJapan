@@ -541,7 +541,10 @@ test.describe('@qa-noauth recover.html', () => {
     await expect(page.locator('a.skip-link')).toHaveCount(1);
     await expect(page.locator('.focus-bar .focus-brand')).toBeVisible();
     await expect(page.locator('.focus-bar .focus-back')).toBeVisible();
-    await expect(page.locator('travel-nav, search-bar')).toHaveCount(0);
+    // mounted (it starts the sign-in client) but display:none: not visible, not in the accessibility tree
+    await expect(page.locator('travel-nav')).toBeHidden();
+    await expect(page.locator('search-bar')).toBeHidden();
+    await expect(page.getByRole('navigation')).toHaveCount(0);
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
   });
