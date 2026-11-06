@@ -27,6 +27,7 @@ import { PreviewMap } from './ui/previewMap';
 import { renderCityCards, renderRouteCards } from './ui/previewCards';
 import { h, announce } from './ui/h';
 import { byKey } from './ui/reconcile';
+import { markEntering } from '../../modules/motion';
 import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
@@ -238,6 +239,9 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   }
 
   function place(m: MountedView): void {
+    // Changing step (not the first mount): the new view fades in. It is mounted at once, never deferred, so
+    // focus and fast typing keep working; the opacity animation does not move anything.
+    if (mounted) markEntering(m.el);
     mounted?.destroy();
     planHost.replaceChildren();
     mounted = m;

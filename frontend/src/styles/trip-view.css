@@ -1017,7 +1017,4 @@
 .trip-view .widget-header h4 { font-size: var(--jp-text-base); text-transform: none; letter-spacing: 0; color: var(--jp-text); }
 .trip-view .weather-caption, .trip-feed-note { color: var(--jp-text-secondary); }
 
-/* Switching stop or day: a short cross-fade where the browser supports it (script: pages/tripDetail.ts) */
-@media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; }
-}
+/* Switching stop or day: a short cross-fade where the browser supports it (script: pages/tripDetail.ts; duration in main.css) */

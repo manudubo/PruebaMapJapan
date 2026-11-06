@@ -224,7 +224,7 @@ export function createTransitZone(editor: TransitEditor, showReference = true, c
       if (canEdit) editor.syncDates();
       const legs = editor.from(self._key);
       list.setAttribute('aria-label', tr('editor.transit.listLabel', { city: self.city_name }));
-      reconcile(list, legs, (t) => t._key, build, sync);
+      reconcile(list, legs, (t) => t._key, build, sync, true);
       // reconcile only calls `update` for rows that already existed; fill the new ones too.
       legs.forEach((leg) => { const li = byKey(list, leg._key); if (li) sync(li, leg); });
       list.hidden = legs.length === 0;
