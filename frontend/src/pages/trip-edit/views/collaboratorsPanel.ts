@@ -6,6 +6,7 @@
  * account. All state is written in words (role, "Pending"), never by colour alone.
  */
 
+import '@/i18n/areas/collab';
 import { t as tr } from '@/i18n';
 import type { ApiCollaborator } from '@/api/client';
 import { ROLE_HELP, ROLE_LABEL, type CollaboratorRole } from '@/modules/collaboration';

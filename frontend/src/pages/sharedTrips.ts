@@ -6,6 +6,7 @@
  * (role, "Pending"), never colour alone. The section stays hidden when there is nothing to show.
  */
 
+import '@/i18n/areas/collab';
 import { t } from '@/i18n';
 import {
   answerInvitation, blockInviter, getInvitations, getInvitationSettings, getSharedTrips, leaveTrip, setBlockAllInvitations, unblockOwner,
