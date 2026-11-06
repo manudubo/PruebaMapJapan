@@ -13,6 +13,7 @@ import { ApiError } from '@/api/client';
 import type { BudgetApi, BudgetState, ExpenseInput } from '@/api/budgetApi';
 import type { ViewCtx } from '@/pages/trip-edit/views/types';
 import type { ApiTrip } from '@/types';
+import { stageBudgetPrefill, takeBudgetPrefill } from '@/modules/budgetPrefill';
 
 const trip = (): ApiTrip => ({
   id: '7', user_id: '1', name: 'T', description: null, start_date: null, end_date: null,
@@ -494,6 +495,43 @@ describe('budget chart: square, not colour-only, with a table twin', () => {
     await mount(fakeApi({ base: 'USD', expenses: [E(1, { currency: 'USD' })] }));
     expect($('#budget-chart')).not.toBeNull();
     expect($('#budget-table')).not.toBeNull();
+  });
+});
+
+describe('budget view: prefill from a transit leg', () => {
+  const draft = { kind: 'planned', category: 'transport', description: 'Train Hikari 503: Tokyo to Kyoto', paid_on: '2026-02-24' } as const;
+
+  it('opens the add fold with kind, category, description and date set, the amount left to the person', async () => {
+    takeBudgetPrefill();
+    stageBudgetPrefill(draft);
+    await mount(fakeApi({ base: 'JPY' }));
+    expect($<HTMLDetailsElement>('#budget-add').open).toBe(true);
+    expect($<HTMLSelectElement>('#expense-kind').value).toBe('planned');
+    expect($<HTMLSelectElement>('#expense-category').value).toBe('transport');
+    expect($<HTMLInputElement>('#expense-description').value).toBe(draft.description);
+    expect($<HTMLInputElement>('#expense-date').value).toBe('2026-02-24');
+    expect($<HTMLInputElement>('#expense-amount').value).toBe('');
+    expect(document.activeElement).toBe($('#expense-amount'));
+    expect(text('#budget-status')).toContain('Train Hikari 503');
+    // it saves as a normal expense once the amount is typed
+    const api = fakeApi({ base: 'JPY' });
+    document.body.innerHTML = '';
+    stageBudgetPrefill(draft);
+    await mount(api);
+    $<HTMLInputElement>('#expense-amount').value = '14500';
+    $<HTMLFormElement>('#expense-form').requestSubmit();
+    await flush();
+    expect(api.createExpense).toHaveBeenCalledWith('7', expect.objectContaining({ category: 'transport', kind: 'planned', amount_minor: 14500, currency: 'JPY', paid_on: '2026-02-24' }));
+  });
+
+  it('is used once, and waits for the main currency when there is none yet', async () => {
+    takeBudgetPrefill();
+    stageBudgetPrefill(draft);
+    await mount(fakeApi());
+    expect($<HTMLInputElement>('#expense-description').value).toBe('');
+    await chooseBase('EUR');
+    expect($<HTMLInputElement>('#expense-description').value).toBe(draft.description);
+    expect(takeBudgetPrefill()).toBeNull();
   });
 });
 

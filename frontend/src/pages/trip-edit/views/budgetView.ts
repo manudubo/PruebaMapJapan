@@ -33,6 +33,7 @@ import {
   type Category,
   type Kind,
 } from '@/modules/budgetSummary';
+import { takeBudgetPrefill, type BudgetPrefill } from '@/modules/budgetPrefill';
 import { buildBudgetCsv, csvFileName, saveCsv } from '@/modules/budgetCsv';
 import { h, icon, announce } from '../ui/h';
 import { field } from '../ui/fields';
@@ -101,6 +102,8 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   let editingId: number | null = null;
   let foreign = false;
   let savingBase = false;
+  // A leg's "Add to budget" staged this; it fills the form once, as soon as there is a main currency to spend in.
+  let prefill: BudgetPrefill | null = takeBudgetPrefill();
 
   const status = h('p', { class: 'form-hint', id: 'budget-status', attrs: { role: 'status' } });
   const loadError = h('div', { class: 'te-banner te-banner--error', id: 'budget-load-error', hidden: true, attrs: { role: 'alert' } });
@@ -492,6 +495,20 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     renderRates();
     renderList();
     renderChart();
+    if (prefill && hasBase) applyPrefill(prefill);
+  }
+
+  function applyPrefill(draft: BudgetPrefill): void {
+    prefill = null;
+    resetForm();
+    kindSel.value = draft.kind;
+    catSel.value = draft.category;
+    descIn.value = draft.description;
+    dateIn.value = draft.paid_on ?? '';
+    addEl.open = true;
+    say(tr('editor.budget.prefilled', { name: draft.description }));
+    amountIn.focus();
+    addEl.scrollIntoView?.({ block: 'center' });
   }
 
   /** Japan trips start on yen; nothing else is guessed. */

@@ -11,6 +11,7 @@ import type { EDest, ETransit } from '../model';
 import type { TransitEditor } from '../transitEditor';
 import { describeTransitName, legDateLabel, timeOfDay, TRANSIT_LIMITS, TRANSIT_MODES, type TransitErrors, type TransitField } from '@/modules/transits';
 import { cleanText } from '../model';
+import type { BudgetPrefill } from '@/modules/budgetPrefill';
 import { h, icon, announce, uid } from '../ui/h';
 import { checkbox, field, type Field } from '../ui/fields';
 import { byKey, reconcile } from '../ui/reconcile';
@@ -44,7 +45,13 @@ const FIELD_ORDER: TransitField[] = ['mode', 'number', 'depart_at', 'arrive_at',
  * `showReference` is false for collaborators: the booking reference is the owner's private data
  * (COLLAB-01). `canEdit` false (viewer role) never re-derives and saves the legs' days.
  */
-export function createTransitZone(editor: TransitEditor, showReference = true, canEdit = true): TransitZone {
+export function createTransitZone(
+  editor: TransitEditor,
+  showReference = true,
+  canEdit = true,
+  /** Owner only (the budget is the owner's data): present means each leg offers "Add to budget". */
+  onAddToBudget?: (draft: BudgetPrefill) => void,
+): TransitZone {
   const list = h('ul', { class: 'te-transit-list' });
   const addBtn = h('button', { type: 'button', class: 'btn btn-secondary te-transit-add' }, icon('plus', 16), h('span', { class: 'te-transit-add-text' }));
   const el = h('div', { class: 'te-transit-zone' }, list, addBtn);
@@ -139,11 +146,26 @@ export function createTransitZone(editor: TransitEditor, showReference = true, c
       announce(tr('editor.transit.removed', { name: leg ? describeTransitName(leg) : tr('editor.transit.fallbackName') }));
     });
     const note = h('p', { class: 'form-hint te-transit-warn', hidden: true, text: tr('editor.transit.setDates') });
+    const budget = onAddToBudget
+      ? h('button', { type: 'button', class: 'btn btn-secondary te-transit-budget', text: tr('editor.transit.addToBudget') })
+      : null;
+    budget?.setAttribute('aria-describedby', title.id);
+    budget?.addEventListener('click', () => {
+      const leg = editor.find(key);
+      if (!leg) return;
+      onAddToBudget!({
+        kind: 'planned',
+        category: 'transport',
+        description: tr('editor.budget.fromLeg', { name: describeTransitName(leg), from: current?.self.city_name ?? '', to: editor.destName(leg.to_key) }),
+        paid_on: editor.derivedDates(leg).depart,
+      });
+    });
     fields.depart_at.el.append(departDate);
     fields.arrive_at.el.append(arriveDate);
     body.append(
       h('div', { class: 'te-transit-main' }, fields.mode.el, fields.number.el, fields.depart_at.el, fields.arrive_at.el, next.el),
       note,
+      ...(budget ? [budget] : []),
       h('details', { class: 'te-transit-more' },
         h('summary', { text: tr('editor.transit.moreDetails') }),
         h('div', { class: 'te-transit-extra' }, fields.carrier.el, fields.from_place.el, fields.to_place.el, showReference ? fields.reference_code.el : null, fields.notes.el),

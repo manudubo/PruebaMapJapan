@@ -30,3 +30,4 @@
 @media (pointer: coarse) {
   .te-transit-edit { min-height: 44px; min-width: 44px; }
 }
+.te-transit-budget { align-self: flex-start; min-height: 44px; }

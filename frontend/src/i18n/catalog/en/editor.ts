@@ -396,6 +396,10 @@ export const en = {
   'editor.budget.csv.rate': 'Exchange rate (1 unit = {base})',
   'editor.budget.csv.totalsIn': 'Totals in {base}',
   'editor.budget.csv.uncounted': 'Not counted (no exchange rate)',
+  // Transit leg -> budget
+  'editor.budget.fromLeg': '{name}: {from} to {to}',
+  'editor.budget.prefilled': 'Filled in from {name}. Enter the amount to add it.',
+  'editor.transit.addToBudget': 'Add to budget',
   'editor.transit.noDate': 'No date yet',
   'editor.transit.noTime': 'no time',
   'editor.transit.nextDay': 'Arrives the next day',

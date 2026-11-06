@@ -393,6 +393,10 @@ export const es: CatalogOf<typeof en> = {
   'editor.budget.csv.rate': 'Tipo de cambio (1 unidad = {base})',
   'editor.budget.csv.totalsIn': 'Totales en {base}',
   'editor.budget.csv.uncounted': 'No se cuenta (falta el tipo de cambio)',
+  // Transit leg -> budget
+  'editor.budget.fromLeg': '{name}: de {from} a {to}',
+  'editor.budget.prefilled': 'Se completó con los datos de {name}. Ingresá el monto para agregarlo.',
+  'editor.transit.addToBudget': 'Agregar al presupuesto',
   'editor.transit.noDate': 'Todavía sin fecha',
   'editor.transit.noTime': 'sin hora',
   'editor.transit.nextDay': 'Llega al día siguiente',
