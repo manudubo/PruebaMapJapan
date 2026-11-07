@@ -886,3 +886,43 @@ describe('0027 row versions (COLLAB-02)', () => {
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
+
+describe('0028 collaborator notifications (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0027_row_versions');
+    const owner = await seedUser('owner@example.com');
+    const guest = await seedUser('guest@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status, expires_at) VALUES ($1, $2, 'viewer', $3, 'pending', now() + interval '1 day')`,
+      [trip.id, guest, owner],
+    );
+    await db.migrateToLatest();
+    return { owner, guest };
+  }
+
+  it('is additive: e-mails default to on, and no invitation counts as already mailed', async () => {
+    await setup();
+    expect(await q('SELECT collab_emails FROM users ORDER BY id')).toEqual([{ collab_emails: true }, { collab_emails: true }]);
+    expect(await q('SELECT invite_notified_at, accepted_notified_at FROM trip_collaborators')).toEqual([{ invite_notified_at: null, accepted_notified_at: null }]);
+  });
+
+  it('is idempotent: the file can run again and keeps a switch and a stamp', async () => {
+    const { guest } = await setup();
+    await q(`UPDATE users SET collab_emails = false WHERE id = $1`, [guest]);
+    await q(`UPDATE trip_collaborators SET invite_notified_at = now()`);
+    const file = readFileSync(new URL('./migrations/0028_collab_notifications.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT collab_emails FROM users WHERE id = $1', [guest])).toEqual([{ collab_emails: false }]);
+    expect(await q('SELECT invite_notified_at IS NOT NULL AS stamped FROM trip_collaborators')).toEqual([{ stamped: true }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0028_collab_notifications');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});

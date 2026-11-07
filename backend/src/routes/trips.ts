@@ -23,6 +23,7 @@ import {
   blockInviterOf,
   unblockOwner,
   getPendingTransfer,
+  setCollabEmails,
   proposeTransfer,
   cancelTransfer,
   listIncomingTransfers,
@@ -92,6 +93,7 @@ import {
 import { parseId } from '../validation/ids';
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
 import { checkPrecondition, setEtag, staleTripResponse } from './preconditions';
 import budgetRoute from './budget';
 import calendarLinkRoute from './calendar-link';
@@ -247,6 +249,7 @@ tripsRoute.post('/invitations/:invitationId/accept', async (c) => {
     const response: ApiResponse<never> = { success: false, error: 'Invitation not found' };
     return c.json(response, 404);
   }
+  notifyAccepted(c, c.get('db'), { collaboratorId: invitationId });
   const response: ApiResponse<typeof accepted> = { success: true, data: accepted };
   return c.json(response);
 });
@@ -266,8 +269,9 @@ tripsRoute.post('/invitations/:invitationId/decline', async (c) => {
 });
 
 /**
- * GET /api/trips/invitations/settings   |   PUT /api/trips/invitations/settings   { block_all }
- * The invitee's "stop inviting me" switches (COLLAB-02): block everyone, and the owners blocked one by one.
+ * GET /api/trips/invitations/settings   |   PUT /api/trips/invitations/settings   { block_all?, email_notifications? }
+ * The invitee's "stop inviting me" switches (COLLAB-02): block everyone, the owners blocked one by one, and whether
+ * invitation e-mails reach them at all.
  * Only about the caller; nothing here tells an owner anything.
  */
 tripsRoute.get('/invitations/settings', async (c) => {
@@ -281,6 +285,7 @@ tripsRoute.put('/invitations/settings', zValidator('json', InvitationSettingsSch
   const userId = c.get('dbUserId');
   const body = c.req.valid('json');
   if (body.block_all !== undefined) await setBlockAll(db, userId, body.block_all);
+  if (body.email_notifications !== undefined) await setCollabEmails(db, userId, body.email_notifications);
   const blocks = await getInvitationBlocks(db, userId);
   const response: ApiResponse<typeof blocks> = { success: true, data: blocks };
   return c.json(response);
@@ -1278,8 +1283,8 @@ tripsRoute.get('/:tripId/collaborators', async (c) => {
  * POST /api/trips/:tripId/collaborators   { email, role }
  * Owner only. Invites a registered, e-mail-verified account. The answer is the same 202 whether the
  * address has an account or not, is the owner's own, or was already invited (so the form cannot be used
- * to find out who is registered); the invited user sees the invitation after signing in. Nothing is
- * e-mailed. Quotas: members + pending per trip, pending per owner (409 `collaborator_limit`, about the
+ * to find out who is registered); the invited user sees the invitation after signing in. A row that was really
+ * created gets an optional notification e-mail in the background (switch and caps: db/queries/collab-notices.ts). Quotas: members + pending per trip, pending per owner (409 `collaborator_limit`, about the
  * owner's own list, not about the address), and attempts per user per day / per IP per hour (429).
  */
 tripsRoute.post(
@@ -1307,7 +1312,10 @@ tripsRoute.post(
       );
     }
 
-    await inviteByEmail(db, { tripId, ownerId: userId, email: body.email, role: body.role });
+    const created = await inviteByEmail(db, { tripId, ownerId: userId, email: body.email, role: body.role });
+    // An optional e-mail to the invitee, only for a row that was really created or renewed, after the answer is
+    // decided (background): the owner's 202 is the same whatever happens here.
+    if (created) notifyInvited(c, db, { collaboratorId: created.id, ownerId: userId });
     const response: ApiResponse<never> = { success: true, message: INVITATION_ACCEPTED_MESSAGE };
     return c.json(response, 202);
   },
@@ -1373,6 +1381,7 @@ tripsRoute.post('/:tripId/collaborators/:collaboratorId/resend', rateLimit(POLIC
     const response: ApiResponse<never> = { success: false, error: 'Collaborator not found' };
     return c.json(response, 404);
   }
+  notifyInvited(c, db, { collaboratorId: renewed.id, ownerId: userId });
   const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: renewed.expires_at } };
   return c.json(response);
 });

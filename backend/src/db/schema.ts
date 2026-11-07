@@ -55,6 +55,8 @@ export const users = pgTable(
     deletion_attempts: integer('deletion_attempts').notNull().default(0),
     // COLLAB-02 (0025): true = nobody can invite this person to a trip. Per-owner blocks are in invitation_blocks.
     block_all_invitations: boolean('block_all_invitations').notNull().default(false),
+    // COLLAB-02 (0028): false = no invitation e-mail to this person, either direction.
+    collab_emails: boolean('collab_emails').notNull().default(true),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -142,6 +144,9 @@ export const tripCollaborators = pgTable(
     accepted_at: timestamp('accepted_at', { withTimezone: true }),
     // 0024: a pending invitation is live until this instant (NULL on an accepted row). Read lazily in SQL.
     expires_at: timestamp('expires_at', { withTimezone: true }),
+    // 0028: when each notification e-mail was claimed (the caps are counted from invite_notified_at).
+    invite_notified_at: timestamp('invite_notified_at', { withTimezone: true }),
+    accepted_notified_at: timestamp('accepted_notified_at', { withTimezone: true }),
   },
   (table) => ({
     roleCheck: check('trip_collaborators_role_check', sql`${table.role} IN ('viewer', 'editor')`),

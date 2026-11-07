@@ -22,18 +22,20 @@ export interface BlockedOwner {
 
 export interface InvitationBlocks {
   block_all: boolean;
+  /** The person's switch for invitation e-mails (COLLAB-02, users.collab_emails). */
+  email_notifications: boolean;
   owners: BlockedOwner[];
 }
 
 export async function getInvitationBlocks(db: Db, userId: number): Promise<InvitationBlocks> {
-  const [me] = await db.select({ block_all: users.block_all_invitations }).from(users).where(eq(users.id, userId)).limit(1);
+  const [me] = await db.select({ block_all: users.block_all_invitations, email: users.collab_emails }).from(users).where(eq(users.id, userId)).limit(1);
   const owners = await db
     .select({ id: invitationBlocks.id, name: users.name, created_at: invitationBlocks.created_at })
     .from(invitationBlocks)
     .innerJoin(users, eq(users.id, invitationBlocks.blocked_user_id))
     .where(eq(invitationBlocks.user_id, userId))
     .orderBy(asc(invitationBlocks.created_at), asc(invitationBlocks.id));
-  return { block_all: me?.block_all ?? false, owners };
+  return { block_all: me?.block_all ?? false, email_notifications: me?.email ?? true, owners };
 }
 
 /**

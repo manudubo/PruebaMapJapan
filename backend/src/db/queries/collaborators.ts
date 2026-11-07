@@ -65,16 +65,17 @@ export async function invitationLimitReached(
  * ONE statement whether or not the address matches anything: an unknown or unverified address, the
  * owner's own address, and an existing invitation or membership all insert zero rows, and the caller
  * answers the same thing in every case (the form must not be an account-existence oracle). A duplicate
- * never changes the existing row's role or status (use updateCollaboratorRole for that).
+ * never changes the existing row's role or status (use updateCollaboratorRole for that). Returns the row that was
+ * created or renewed (the only case that may be e-mailed), never anything about why there is none.
  */
 export async function inviteByEmail(
   db: Db,
   args: { tripId: number; ownerId: number; email: string; role: CollaboratorRole },
-): Promise<void> {
+): Promise<{ id: number } | undefined> {
   const email = args.email.trim().toLowerCase();
   // An EXPIRED pending invitation for the same person is renewed (same as Resend: role and person unchanged);
   // a live one, an accepted member and everything else insert and change nothing.
-  await db.execute(sql`
+  const { rows } = await db.execute<{ id: number }>(sql`
     INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, expires_at)
     SELECT ${args.tripId}::int, u.id, ${args.role}, ${args.ownerId}::int, ${newExpiry}
       FROM users u
@@ -88,7 +89,11 @@ export async function inviteByEmail(
        AND NOT EXISTS (SELECT 1 FROM invitation_blocks ib WHERE ib.user_id = u.id AND ib.blocked_user_id = ${args.ownerId}::int)
     ON CONFLICT (trip_id, user_id) DO UPDATE SET expires_at = EXCLUDED.expires_at
       WHERE trip_collaborators.status = 'pending'
-        AND (trip_collaborators.expires_at IS NULL OR trip_collaborators.expires_at <= now())`);
+        AND (trip_collaborators.expires_at IS NULL OR trip_collaborators.expires_at <= now())
+    RETURNING id`);
+  // The row that was created or renewed, if any: the only case that may produce a notification e-mail. The caller
+  // answers the owner the same either way.
+  return rows[0];
 }
 
 export interface CollaboratorForOwner {

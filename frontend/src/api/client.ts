@@ -616,6 +616,8 @@ export async function answerInvitation(id: number, answer: 'accept' | 'decline')
 /** The invitee's "stop inviting me" switches (COLLAB-02). `owners[].id` is the block's own id (what unblock sends). */
 export interface ApiInvitationSettings {
   block_all: boolean;
+  /** Whether invitation e-mails reach the caller (COLLAB-02). Older backends omit it: treated as on. */
+  email_notifications?: boolean;
   owners: { id: number; name: string; created_at: string }[];
 }
 
@@ -625,6 +627,11 @@ export async function getInvitationSettings(): Promise<ApiInvitationSettings> {
 
 export async function setBlockAllInvitations(blockAll: boolean): Promise<ApiInvitationSettings> {
   return request<ApiInvitationSettings>('/trips/invitations/settings', { method: 'PUT', body: { block_all: blockAll }, auth: true });
+}
+
+/** Turn the invitation e-mails (to you when invited, and about an acceptance) on or off. */
+export async function setInvitationEmails(on: boolean): Promise<ApiInvitationSettings> {
+  return request<ApiInvitationSettings>('/trips/invitations/settings', { method: 'PUT', body: { email_notifications: on }, auth: true });
 }
 
 /** Decline an invitation and stop its owner from inviting you again. */

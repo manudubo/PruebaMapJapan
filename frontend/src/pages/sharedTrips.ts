@@ -10,7 +10,7 @@ import '@/i18n/areas/collab';
 import { formatDateTime, t } from '@/i18n';
 import {
   answerInvitation, answerTransfer, blockInviter, getIncomingTransfers, getInvitations, getInvitationSettings, getSharedTrips, leaveTrip,
-  setBlockAllInvitations, unblockOwner,
+  setBlockAllInvitations, setInvitationEmails, unblockOwner,
   type ApiIncomingTransfer, type ApiInvitation, type ApiInvitationSettings, type ApiSharedTrip,
 } from '@/api/client';
 import { ROLE_HELP, ROLE_LABEL } from '@/modules/collaboration';
@@ -26,6 +26,7 @@ export interface SharedApi {
   leaveTrip: (tripId: string) => Promise<void>;
   getInvitationSettings: () => Promise<ApiInvitationSettings>;
   setBlockAll: (blockAll: boolean) => Promise<ApiInvitationSettings>;
+  setEmails: (on: boolean) => Promise<ApiInvitationSettings>;
   blockInviter: (invitationId: number) => Promise<void>;
   unblockOwner: (blockId: number) => Promise<void>;
   getTransfers: () => Promise<ApiIncomingTransfer[]>;
@@ -40,6 +41,7 @@ export const realSharedApi: SharedApi = {
   leaveTrip: (tripId) => leaveTrip(tripId),
   getInvitationSettings: () => getInvitationSettings(),
   setBlockAll: (blockAll) => setBlockAllInvitations(blockAll),
+  setEmails: (on) => setInvitationEmails(on),
   blockInviter: (invitationId) => blockInviter(invitationId),
   unblockOwner: (blockId) => unblockOwner(blockId),
   getTransfers: () => getIncomingTransfers(),
@@ -157,6 +159,7 @@ export function renderTransfers(
 /** What the settings area asks of its owner: the current switches and what to do when one changes. */
 export interface SettingsHandlers {
   onBlockAll: (value: boolean) => void;
+  onEmails: (value: boolean) => void;
   onUnblock: (blockId: number, ownerName: string) => void;
 }
 
@@ -167,7 +170,7 @@ export interface SettingsHandlers {
 export function renderInvitationSettings(settings: ApiInvitationSettings, handlers: SettingsHandlers): HTMLElement {
   const box = el('details', 'invitation-settings');
   box.id = 'invitation-settings';
-  box.open = settings.block_all || settings.owners.length > 0;
+  box.open = settings.block_all || settings.owners.length > 0 || settings.email_notifications === false;
   box.append(el('summary', undefined, t('sharedWithMe.settings')));
 
   const label = el('label', 'checkbox-label');
@@ -180,6 +183,18 @@ export function renderInvitationSettings(settings: ApiInvitationSettings, handle
   label.append(all, document.createTextNode(t('sharedWithMe.blockAll')));
   const help = el('p', 'form-hint', t('sharedWithMe.blockAllHelp'));
   help.id = 'block-all-help';
+
+  // Invitation e-mails (COLLAB-02): one switch for both directions, on unless the person turned it off.
+  const mailLabel = el('label', 'checkbox-label');
+  const mail = el('input');
+  mail.type = 'checkbox';
+  mail.id = 'invitation-emails';
+  mail.checked = settings.email_notifications !== false;
+  mail.setAttribute('aria-describedby', 'invitation-emails-help');
+  mail.addEventListener('change', () => handlers.onEmails(mail.checked));
+  mailLabel.append(mail, document.createTextNode(t('sharedWithMe.emails')));
+  const mailHelp = el('p', 'form-hint', t('sharedWithMe.emailsHelp'));
+  mailHelp.id = 'invitation-emails-help';
 
   const heading = el('h3', 'invitation-settings-heading', t('sharedWithMe.blockedOwners'));
   const list = el('ul', 'invitation-list');
@@ -194,7 +209,7 @@ export function renderInvitationSettings(settings: ApiInvitationSettings, handle
     row.append(el('p', 'invitation-text', o.name), unblock);
     list.append(row);
   }
-  box.append(label, help, heading);
+  box.append(label, help, mailLabel, mailHelp, heading);
   if (settings.owners.length > 0) box.append(list);
   else box.append(el('p', 'form-hint', t('sharedWithMe.blockedNone')));
   return box;
@@ -242,7 +257,7 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
     invitationsBox.hidden = invitationsList.children.length === 0;
     offersBox.hidden = offersList.children.length === 0;
     const none = grid.children.length === 0;
-    const blocking = settings !== null && (settings.block_all || settings.owners.length > 0);
+    const blocking = settings !== null && (settings.block_all || settings.owners.length > 0 || settings.email_notifications === false);
     section.hidden = invitationsBox.hidden && offersBox.hidden && none && !blocking;
   };
 
@@ -345,6 +360,18 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
           })
           .catch(() => {
             const box = document.getElementById('block-all-invitations') as HTMLInputElement | null;
+            if (box) box.checked = !value;
+            say(t('sharedWithMe.blockAllFailed'));
+          });
+      },
+      onEmails: (value) => {
+        api.setEmails(value)
+          .then((next) => {
+            settings = next;
+            say(t(value ? 'sharedWithMe.emailsOn' : 'sharedWithMe.emailsOff'));
+          })
+          .catch(() => {
+            const box = document.getElementById('invitation-emails') as HTMLInputElement | null;
             if (box) box.checked = !value;
             say(t('sharedWithMe.blockAllFailed'));
           });

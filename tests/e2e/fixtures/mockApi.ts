@@ -38,7 +38,7 @@ export interface MockApiOptions {
   /** Rows GET /trips/invitations serves (pending invitations for the caller); none by default. */
   invitations?: unknown[];
   /** What GET /trips/invitations/settings serves (the owners the caller blocked, "block everyone"); nothing blocked by default. */
-  invitationBlocks?: { block_all: boolean; owners: Array<{ id: number; name: string; created_at: string }> };
+  invitationBlocks?: { block_all: boolean; email_notifications?: boolean; owners: Array<{ id: number; name: string; created_at: string }> };
   /** Rows GET /trips/transfers serves (ownership offers waiting for the caller); none by default. */
   incomingTransfers?: unknown[];
   /** Trips with their full tree; GET /trips serves them in the list shape (summary, no `destinations`). */

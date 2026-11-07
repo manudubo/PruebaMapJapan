@@ -197,6 +197,13 @@
       "when": 1791824400000,
       "tag": "0027_row_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1791910800000,
+      "tag": "0028_collab_notifications",
+      "breakpoints": true
     }
   ]
 }

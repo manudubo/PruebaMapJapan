@@ -286,6 +286,7 @@ const fakeApi = (over: Partial<SharedApi> = {}): SharedApi => ({
   leaveTrip: vi.fn(async () => {}),
   getInvitationSettings: vi.fn(async () => ({ block_all: false, owners: [] })),
   setBlockAll: vi.fn(async (blockAll: boolean) => ({ block_all: blockAll, owners: [] })),
+  setEmails: vi.fn(async (on: boolean) => ({ block_all: false, email_notifications: on, owners: [] })),
   blockInviter: vi.fn(async () => {}),
   unblockOwner: vi.fn(async () => {}),
   getTransfers: vi.fn(async () => []),
@@ -677,5 +678,50 @@ describe('ownership transfer, recipient side (COLLAB-02)', () => {
     await loadShared(fakeApi({ getTransfers: vi.fn(async () => { throw new Error('404'); }) }));
     expect(document.querySelector('#transfers-list .invitation')).toBeNull();
     expect(document.querySelector('#invitations-list .invitation')).not.toBeNull();
+  });
+});
+
+describe('dashboard: invitation e-mails switch (COLLAB-02)', () => {
+  it('is a labelled checkbox that is on unless the person turned it off, with what it does written next to it', async () => {
+    sharedDom();
+    await loadShared(fakeApi());
+    const box = document.getElementById('invitation-emails') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(box.closest('label')!.textContent).toBe('E-mail me about invitations');
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toMatch(/never signs you in or shares anything/);
+    sharedDom();
+    await loadShared(fakeApi({ getInvitationSettings: vi.fn(async () => ({ block_all: false, email_notifications: false, owners: [] })) }));
+    expect((document.getElementById('invitation-emails') as HTMLInputElement).checked).toBe(false);
+    expect((document.getElementById('invitation-settings') as HTMLDetailsElement).open).toBe(true);
+  });
+
+  it('turning it off tells the server and says so in words; a failure puts it back', async () => {
+    sharedDom();
+    const api = fakeApi();
+    await loadShared(api);
+    const box = document.getElementById('invitation-emails') as HTMLInputElement;
+    box.checked = false;
+    box.dispatchEvent(new Event('change'));
+    await flush();
+    expect(api.setEmails).toHaveBeenCalledWith(false);
+    expect(document.getElementById('shared-status')!.textContent).toBe('You will not get e-mails about invitations. They still appear here.');
+
+    sharedDom();
+    await loadShared(fakeApi({ setEmails: vi.fn(async () => { throw new Error('x'); }) }));
+    const again = document.getElementById('invitation-emails') as HTMLInputElement;
+    again.checked = false;
+    again.dispatchEvent(new Event('change'));
+    await flush();
+    expect((document.getElementById('invitation-emails') as HTMLInputElement).checked).toBe(true);
+    expect(document.getElementById('shared-status')!.textContent).toMatch(/Could not change this setting/);
+  });
+
+  it('keeps the section reachable when the only thing set is "no e-mails"', async () => {
+    sharedDom();
+    await loadShared(fakeApi({
+      getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => []),
+      getInvitationSettings: vi.fn(async () => ({ block_all: false, email_notifications: false, owners: [] })),
+    }));
+    expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(false);
   });
 });

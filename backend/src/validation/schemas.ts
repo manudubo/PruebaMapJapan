@@ -467,6 +467,7 @@ export const ProposeTransferSchema = z.object({
 export const InvitationSettingsSchema = z
   .object({
     block_all: z.boolean().optional(),
+    email_notifications: z.boolean().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });

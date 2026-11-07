@@ -124,4 +124,5 @@ export * from './queries/otp';
 export * from './queries/collaborators';
 export * from './queries/invitation-blocks';
 export * from './queries/transfers';
+export * from './queries/collab-notices';
 export * from './queries/access';

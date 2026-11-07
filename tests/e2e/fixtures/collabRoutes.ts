@@ -21,7 +21,7 @@ const ok = (data?: unknown, message?: string): CollabAnswer => ({
 });
 
 /** What GET /trips/invitations/settings serves: nothing blocked. A spec that needs a block passes its own. */
-export const NO_BLOCKS = { block_all: false, owners: [] as Array<{ id: number; name: string; created_at: string }> };
+export const NO_BLOCKS = { block_all: false, email_notifications: true, owners: [] as Array<{ id: number; name: string; created_at: string }> };
 
 /** `path` is the API path without the `/api` prefix, e.g. `/trips/5/collaborators/2/resend`. */
 export function collabRoute(
@@ -65,10 +65,12 @@ export function collabRoute(
   if (m(/^\/trips\/invitations\/settings$/)) {
     if (method === 'GET') return ok(state.blocks ?? NO_BLOCKS);
     if (method === 'PUT') {
-      if (typeof body['block_all'] !== 'boolean' || Object.keys(body).length !== 1) {
+      const keys = Object.keys(body);
+      const allowed = keys.every((k) => (k === 'block_all' || k === 'email_notifications') && typeof body[k] === 'boolean');
+      if (keys.length === 0 || !allowed) {
         return { status: 422, body: { success: false, error: 'Validation failed', code: 'validation_failed' } };
       }
-      return ok({ ...(state.blocks ?? NO_BLOCKS), block_all: body['block_all'] });
+      return ok({ ...(state.blocks ?? NO_BLOCKS), ...body });
     }
   }
   if (m(/^\/trips\/invitations\/blocks\/\d+$/) && method === 'DELETE') return ok(undefined, 'Block removed');
