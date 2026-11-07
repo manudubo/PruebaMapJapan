@@ -77,7 +77,10 @@ test.describe('language selector', () => {
     await mockApi(page, {});
     const isAuthorize = (r: Request) =>
       r.isNavigationRequest() && r.frame() === page.mainFrame() && r.url().includes('/protocol/openid-connect/auth') && !r.url().includes('prompt=none');
-    await page.addInitScript(() => localStorage.setItem('travelmap.locale', 'es'));
+    // Seed only the first load: an init script runs on every navigation and would overwrite the later choice.
+    await page.addInitScript(() => {
+      if (localStorage.getItem('travelmap.locale') === null) localStorage.setItem('travelmap.locale', 'es');
+    });
     await page.goto('dashboard.html');
     const es = page.waitForRequest(isAuthorize);
     await page.locator('#auth-login-prompt-btn').click();
