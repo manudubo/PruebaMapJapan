@@ -490,9 +490,18 @@ describe('route view', () => {
     const draft = takeBudgetPrefill();
     expect(draft).toEqual({
       kind: 'planned', category: 'transport', description: 'Train JR Central Hikari 503: Tokyo to Kyoto', paid_on: '2026-02-24',
+      transit_id: 70, price: null,
     });
     expect(JSON.stringify(draft)).not.toContain(REF);
     expect(takeBudgetPrefill()).toBeNull();
+    view.destroy();
+  });
+
+  it('a priced leg stages its price and its id with the expense', () => {
+    takeBudgetPrefill();
+    const { view } = mount(trip({ transits: [apiLeg({ price_minor: 1450000, price_currency: 'JPY' })] }));
+    document.querySelector<HTMLButtonElement>('.te-transit-budget')!.click();
+    expect(takeBudgetPrefill()).toMatchObject({ transit_id: 70, price: { minor: 1450000, currency: 'JPY' } });
     view.destroy();
   });
 
@@ -500,5 +509,105 @@ describe('route view', () => {
     const { view } = mount(trip(), accessOf({ role: 'editor' }));
     expect(document.querySelectorAll('.te-transit-budget')).toHaveLength(0);
     view.destroy();
+  });
+});
+
+describe('leg price (the owner\'s private budget data)', () => {
+  it('normalizeTrip holds the stored price, and the editor writes it the way the person types it', () => {
+    const { store, editor } = setup(trip({ transits: [apiLeg({ price_minor: 1450000, price_currency: 'JPY' }), apiLeg({ id: '71', price_minor: 1250, price_currency: 'USD' }), apiLeg({ id: '72' })] }));
+    const [jpy, usd, none] = store.trip.transits;
+    expect(jpy).toMatchObject({ price_minor: 1450000, price_currency: 'JPY', price_amount: null });
+    expect([jpy, usd, none].map((l) => editor.amountOf(l!))).toEqual(['1450000', '12.50', '']);
+    expect(none).toMatchObject({ price_minor: null, price_currency: '' });
+    // A collaborator's payload has no price keys at all.
+    const { reference_code: _r, ...bare } = apiLeg();
+    expect(normalizeTrip(trip({ transits: [bare as ApiTransit] })).transits[0]).toMatchObject({ price_minor: null, price_currency: '' });
+  });
+
+  it('saves the amount in minor units with the currency, in one PATCH', async () => {
+    const { store, editor, calls, queue } = setup();
+    const leg = editor.from(store.trip.destinations[0]!._key)[0]!;
+    expect(editor.patch(leg._key, { price_amount: '12.50', price_currency: 'USD' })!.errors).toEqual({});
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    expect(calls).toEqual([{ fn: 'updateTransit', args: ['1', '70', { price_minor: 1250, price_currency: 'USD' }] }]);
+  });
+
+  it('clearing both clears the price (both null)', async () => {
+    const { store, editor, calls, queue } = setup(trip({ transits: [apiLeg({ price_minor: 900, price_currency: 'JPY' })] }));
+    const leg = editor.from(store.trip.destinations[0]!._key)[0]!;
+    editor.patch(leg._key, { price_amount: '', price_currency: '' });
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    expect(calls).toEqual([{ fn: 'updateTransit', args: ['1', '70', { price_minor: null, price_currency: null }] }]);
+  });
+
+  it('an amount without a currency, a currency without an amount and a bad amount are blocking and not sent', async () => {
+    const { store, editor, calls, queue } = setup();
+    const leg = editor.from(store.trip.destinations[0]!._key)[0]!;
+    expect(editor.patch(leg._key, { price_amount: '900' })!.errors.price_currency).toBeTruthy();
+    expect(editor.patch(leg._key, { price_amount: '', price_currency: 'JPY' })!.errors.price_amount).toBeTruthy();
+    expect(editor.patch(leg._key, { price_amount: '1.5', price_currency: 'JPY' })!.errors.price_amount).toBe('Too many decimal places for this currency.');
+    expect(editor.patch(leg._key, { price_amount: 'abc', price_currency: 'JPY' })!.errors.price_amount).toBeTruthy();
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    expect(calls).toEqual([]);
+  });
+
+  it('a new leg is created without price keys until a price is chosen', async () => {
+    const { store, editor, calls, queue } = setup(trip({ transits: [] }));
+    const [tokyo, kyoto] = store.trip.destinations;
+    editor.add(tokyo!._key, kyoto!._key);
+    await queue.idle();
+    expect(calls[0]!.args[1]).not.toHaveProperty('price_minor');
+  });
+
+  describe('in the route view', () => {
+    function mount(access = accessOf(null), t: ApiTrip = trip({ transits: [apiLeg({ price_minor: 1450000, price_currency: 'JPY' })] })) {
+      const env = setup(t);
+      const ctx: ViewCtx = {
+        store: env.store, go: vi.fn(), access,
+        createSearch: () => new PlaceSearch({ search: async () => [], mode: 'direct' }),
+        pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), isNew: false,
+        createTrip: vi.fn(async () => {}),
+        tripPageUrl: (id) => `https://x/trip.html?tripId=${id}`,
+        publicPageUrl: (s) => `https://x/trip.html?slug=${s}`,
+        copyText: vi.fn(async () => true),
+        confirmDeleteTrip: vi.fn(), highlight: vi.fn(),
+      };
+      const view = mountRouteView(ctx);
+      document.body.append(view.el);
+      return { ...env, view };
+    }
+
+    it('the owner sees the price field filled and the price on the leg line', () => {
+      const { view } = mount();
+      expect(document.querySelector<HTMLInputElement>('[name="transit-price"]')!.value).toBe('1450000');
+      expect(document.querySelector<HTMLSelectElement>('[name="transit-price-currency"]')!.value).toBe('JPY');
+      expect(document.querySelector('.te-transit-price')!.textContent).toContain('1,450,000');
+      view.destroy();
+    });
+
+    it('typing a price saves it, and a missing currency is said in words next to the field', async () => {
+      const { view, calls, queue } = mount(accessOf(null), trip());
+      const amount = document.querySelector<HTMLInputElement>('[name="transit-price"]')!;
+      amount.value = '900';
+      amount.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(document.querySelector('.te-transit-price-row .field-error:not([hidden])')!.textContent).toBe('Choose the currency of the price.');
+      const currency = document.querySelector<HTMLSelectElement>('[name="transit-price-currency"]')!;
+      currency.value = 'JPY';
+      currency.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(document.querySelector('.te-transit-price-row .field-error:not([hidden])')).toBeNull();
+      vi.advanceTimersByTime(700);
+      await queue.idle();
+      expect(calls).toEqual([{ fn: 'updateTransit', args: ['1', '70', { price_minor: 900, price_currency: 'JPY' }] }]);
+      view.destroy();
+    });
+
+    it('a collaborator gets no price field (the budget is the owner\'s data)', () => {
+      const { view } = mount(accessOf({ role: 'editor' }));
+      expect(document.querySelectorAll('[name="transit-price"], [name="transit-price-currency"], .te-transit-price')).toHaveLength(0);
+      view.destroy();
+    });
   });
 });

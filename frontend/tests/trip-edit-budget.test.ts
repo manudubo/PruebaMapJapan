@@ -175,7 +175,7 @@ describe('budget view: expenses', () => {
     const api = fakeApi({ base: 'USD' });
     await mount(api);
     await fillExpense({ kind: 'planned', category: 'lodging', description: 'Hotel', amount: '12.50' });
-    expect(api.createExpense).toHaveBeenCalledWith('7', { kind: 'planned', category: 'lodging', description: 'Hotel', amount_minor: 1250, currency: 'USD', paid_on: null });
+    expect(api.createExpense).toHaveBeenCalledWith('7', { kind: 'planned', category: 'lodging', description: 'Hotel', amount_minor: 1250, currency: 'USD', paid_on: null, transit_id: null });
     expect(document.querySelectorAll('#expense-list > li')).toHaveLength(1);
     expect(text('#expense-list')).toContain('$12.50');
     expect(text('#total-planned')).toBe('$12.50');
@@ -576,7 +576,7 @@ describe('budget view in Spanish: every visible word, label and number', () => {
 });
 
 describe('budget view: prefill from a transit leg', () => {
-  const draft = { kind: 'planned', category: 'transport', description: 'Train Hikari 503: Tokyo to Kyoto', paid_on: '2026-02-24' } as const;
+  const draft = { kind: 'planned', category: 'transport', description: 'Train Hikari 503: Tokyo to Kyoto', paid_on: '2026-02-24', transit_id: null, price: null } as const;
 
   it('opens the add fold with kind, category, description and date set, the amount left to the person', async () => {
     takeBudgetPrefill();
@@ -609,6 +609,70 @@ describe('budget view: prefill from a transit leg', () => {
     await chooseBase('EUR');
     expect($<HTMLInputElement>('#expense-description').value).toBe(draft.description);
     expect(takeBudgetPrefill()).toBeNull();
+  });
+});
+
+describe('budget view: link to a transit leg', () => {
+  const legTrip = (): ApiTrip => ({
+    ...trip(),
+    destinations: [
+      { id: '5', trip_id: '7', city_name: 'Tokyo', country: 'Japan', start_date: '2026-02-22', end_date: '2026-02-24', lat: 35, lng: 139, zoom_level: 12, order_index: 0, days: [] },
+      { id: '6', trip_id: '7', city_name: 'Kyoto', country: 'Japan', start_date: '2026-02-24', end_date: '2026-02-27', lat: 35, lng: 135, zoom_level: 12, order_index: 1, days: [] },
+    ],
+    transits: [{ id: '70', trip_id: '7', from_destination_id: '5', to_destination_id: '6', mode: 'train', carrier: null, number: 'Hikari 503', from_place: null, to_place: null, depart_at: null, arrive_at: null, notes: null, order_index: 0 }],
+  });
+  const LEG = 'Train Hikari 503: Tokyo to Kyoto';
+
+  it('has no leg field while the trip has no saved legs', async () => {
+    await mount(fakeApi({ base: 'JPY' }));
+    expect($('#expense-leg').closest('.te-field')!.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('lists the legs, saves the chosen one with the expense and shows it in the list', async () => {
+    const api = fakeApi({ base: 'JPY' });
+    await mount(api, legTrip());
+    const options = [...$<HTMLSelectElement>('#expense-leg').options].map((o) => [o.value, o.textContent]);
+    expect(options).toEqual([['', 'Not for a transport'], ['70', LEG]]);
+    $<HTMLSelectElement>('#expense-leg').value = '70';
+    await fillExpense({ description: 'Shinkansen', amount: '14500' });
+    expect(api.createExpense).toHaveBeenCalledWith('7', expect.objectContaining({ transit_id: 70, amount_minor: 14500 }));
+    expect(text('#expense-list')).toContain(`For ${LEG}`);
+    // the link is cleared by choosing "not for a transport" when editing
+    $<HTMLButtonElement>('#expense-list .btn-link').click();
+    expect($<HTMLSelectElement>('#expense-leg').value).toBe('70');
+    $<HTMLSelectElement>('#expense-leg').value = '';
+    await fillExpense({});
+    expect(api.updateExpense).toHaveBeenCalledWith('7', 100, expect.objectContaining({ transit_id: null }));
+    expect(text('#expense-list')).not.toContain('For Train');
+  });
+
+  it('an expense with no leg is saved with transit_id null', async () => {
+    const api = fakeApi({ base: 'JPY' });
+    await mount(api, legTrip());
+    await fillExpense({ description: 'Ramen', amount: '900' });
+    expect(api.createExpense).toHaveBeenCalledWith('7', expect.objectContaining({ transit_id: null }));
+  });
+
+  it('Add to budget from a priced leg fills the leg, the amount and the currency', async () => {
+    takeBudgetPrefill();
+    stageBudgetPrefill({ kind: 'planned', category: 'transport', description: LEG, paid_on: null, transit_id: 70, price: { minor: 1450000, currency: 'JPY' } });
+    await mount(fakeApi({ base: 'JPY' }), legTrip());
+    expect($<HTMLSelectElement>('#expense-leg').value).toBe('70');
+    expect($<HTMLInputElement>('#expense-amount').value).toBe('1450000');
+    expect(text('#budget-status')).toContain('with its price');
+  });
+
+  it('the CSV names the leg of each linked expense', async () => {
+    const saved: Array<{ name: string; text: string }> = [];
+    const api = fakeApi({ base: 'JPY', expenses: [E(1, { description: 'Shinkansen', transit_id: 70 }), E(2, { description: 'Ramen' })] });
+    const view = mountBudgetView(ctxFor(legTrip()), { api, locale: 'en', today: () => '2026-03-01', download: (name, content) => saved.push({ name, text: content }) });
+    document.body.append(view.el);
+    await flush();
+    $<HTMLButtonElement>('#budget-csv').click();
+    const rows = saved[0]!.text.split('\r\n');
+    expect(rows[0]).toMatch(/,Transport$/);
+    expect(rows.find((r) => r.includes('Shinkansen'))).toMatch(new RegExp(`,"?${LEG}"?$`));
+    expect(rows.find((r) => r.includes('Ramen'))).toMatch(/,1,$/);
   });
 });
 

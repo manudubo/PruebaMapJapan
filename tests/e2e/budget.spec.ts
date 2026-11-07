@@ -118,7 +118,7 @@ test.describe('budget: transit leg hand-off', () => {
     await mockKeycloakLoggedIn(page);
     await stubMapThirdParty(page);
     await mockTripStore(page, { trips: [trip()] });
-    await mockBudget(page, { base: 'JPY' });
+    const fake = await mockBudget(page, { base: 'JPY', legIds: [70] });
     await page.goto('trip-edit.html?tripId=1#route');
     await expect(page.locator('.te-transit')).toHaveCount(1);
     await page.locator('.te-transit-edit').click();
@@ -130,11 +130,15 @@ test.describe('budget: transit leg hand-off', () => {
     await expect(page.locator('#expense-category')).toHaveValue('transport');
     await expect(page.locator('#expense-date')).toHaveValue('2026-02-24');
     await expect(page.locator('#expense-amount')).toBeFocused();
+    // The expense is tied to the leg it came from (migration 0030).
+    await expect(page.locator('#expense-leg')).toHaveValue('70');
     await expect(page.locator('#expense-description')).not.toHaveValue(/PNR/);
     await page.locator('#expense-amount').fill('14500');
     await page.locator('#expense-save').click();
     await expect(page.locator('#expense-list .bd-item')).toHaveCount(1);
     await expect(page.locator('#total-planned')).toHaveText('¥14,500');
+    expect(fake.state.expenses[0]).toMatchObject({ transit_id: 70, amount_minor: 14500 });
+    await expect(page.locator('#expense-list .bd-item-meta')).toContainText('For Train JR Central Hikari 503: Tokyo to Kyoto');
   });
 });
 
