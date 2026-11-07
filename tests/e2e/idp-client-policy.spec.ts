@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 /**
  * KC-POL-01, the client policy (terraform/keycloak/client-policies.tf), against a REAL Keycloak: the CI realm is applied with
  * client_policies_enabled = true (scripts/ci/keycloak-flow.sh). The policy applies to clients that have the default scope
- * `japan-trip-frontend` and runs two executors: PKCE S256 (pkce-enforcer) and a secure session (secure-session-enforcer: state and nonce).
+ * `japan-trip-frontend` and runs two executors: PKCE S256 (pkce-enforcer) and a secure session (secure-session: state and nonce).
  *
  *   - the profile and the policy exist in the realm, and the policy is enabled;
  *   - a throwaway PUBLIC client that has that scope refuses an authorization request WITHOUT PKCE, and one with PKCE but WITHOUT a nonce,
@@ -39,7 +39,7 @@ test('KC-POL-01: the policy profile and the policy exist and are enabled', async
   };
   const profile = profiles.profiles?.find((p) => p.name === 'japan-trip-frontend-hardening');
   expect(profile, 'client policy profile japan-trip-frontend-hardening').toBeTruthy();
-  expect((profile!.executors ?? []).map((e) => e.executor).sort()).toEqual(['pkce-enforcer', 'secure-session-enforcer']);
+  expect((profile!.executors ?? []).map((e) => e.executor).sort()).toEqual(['pkce-enforcer', 'secure-session']);
 
   const policies = (await (await request.get(`${ADMIN}/client-policies/policies`, { headers })).json()) as {
     policies?: Array<{ name: string; enabled: boolean; profiles?: string[]; conditions?: Array<{ condition: string }> }>;
