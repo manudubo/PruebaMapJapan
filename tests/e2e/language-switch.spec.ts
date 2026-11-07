@@ -86,6 +86,9 @@ test.describe('language selector', () => {
     await page.locator('#auth-login-prompt-btn').click();
     expect(new URL((await es).url()).searchParams.get('ui_locales')).toBe('es');
 
+    // The first click left the app for the Keycloak origin: come back before choosing, so the choice is stored
+    // under the app's origin (localStorage is per origin).
+    await page.goto('dashboard.html');
     await page.evaluate(() => localStorage.setItem('travelmap.locale', 'en'));
     await page.goto('dashboard.html');
     const en = page.waitForRequest(isAuthorize);
