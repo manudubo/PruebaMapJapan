@@ -4,6 +4,7 @@ import { clearUserStorage } from './clientState';
 import { clearTripCache } from '@/modules/tripCache';
 import { clearAiKey } from '@/modules/ai/keyStore';
 import { resolveConfigUrl } from '@/config/configUrl';
+import { SPANISH_ENABLED, locale as appLocale } from '@/i18n/locale';
 import { __resetSessionTimingForTests, endSessionCheck, startSessionCheck } from './sessionTiming';
 
 // ---------------------------------------------------------------------------
@@ -802,6 +803,15 @@ export function __resetAuthForTests(): void {
 // ---------------------------------------------------------------------------
 
 /**
+ * `ui_locales` for the login redirect (keycloak-js `locale` option): the Keycloak page opens in the app's language
+ * (saved choice, claim, browser, else English; see src/i18n/locale.ts). Empty while Spanish is off, so the realm
+ * keeps choosing by itself (Accept-Language, then the theme's default). Not sent on the silent prompt=none probe.
+ */
+export function uiLocaleOption(enabled: boolean = SPANISH_ENABLED): { locale?: string } {
+  return enabled ? { locale: appLocale() } : {};
+}
+
+/**
  * Redirect to Keycloak login page with PKCE + passkey flow. After login the
  * user comes back to `target` (default: this page, query string included);
  * see loginRedirectUri.
@@ -813,6 +823,7 @@ export async function login(target?: string): Promise<void> {
   await keycloak.login({
     redirectUri: loginRedirectUri(target),
     scope: 'openid profile email',
+    ...uiLocaleOption(),
   });
 }
 
@@ -842,6 +853,7 @@ export async function register(target?: string, options: { probe?: boolean } = {
   await keycloak.register({
     redirectUri: loginRedirectUri(target),
     scope: 'openid profile email',
+    ...uiLocaleOption(),
   });
 }
 
@@ -858,6 +870,7 @@ export async function reauthenticate(target?: string): Promise<void> {
     scope: 'openid profile email',
     prompt: 'login',
     maxAge: 0,
+    ...uiLocaleOption(),
     // The person is already known: Keycloak's username step comes pre-filled (one less field to type before the passkey).
     ...(loginHint ? { loginHint } : {}),
   });
