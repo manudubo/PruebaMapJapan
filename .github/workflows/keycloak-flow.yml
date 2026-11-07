@@ -232,6 +232,24 @@ jobs:
             e2e/contract-theme-snapshots.spec.ts e2e/contract-openmeteo.spec.ts \
             --project=chromium --retries=0 --workers=1
 
+      # KC-POL-01 client policy, applied last because it makes Keycloak refuse authorization requests without PKCE, state or
+      # nonce (several specs build those by hand). The real app sends all three. The two specs show that the policy is in place,
+      # that it hits only clients with the frontend scope, and that the SPA client still signs in and gets the same token.
+      - name: Apply the client policy and run its specs (chromium)
+        working-directory: tests
+        env:
+          CI_KEYCLOAK: '1'
+          CI_BACKEND: '1'
+          SKIP_REAL_AUTH: 'true'
+          PW_NO_WEBSERVER: '1'
+        run: |
+          ../scripts/ci/keycloak-flow.sh policy
+          set -a
+          . "$RUNNER_TEMP/keycloak-flow/e2e.env"
+          set +a
+          npx playwright test e2e/idp-client-policy.spec.ts e2e/idp-spa-token.spec.ts \
+            --project=chromium --retries=0 --workers=1
+
       - name: Keycloak and backend logs (on failure)
         if: failure()
         run: |

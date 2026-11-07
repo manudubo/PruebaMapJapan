@@ -1356,7 +1356,7 @@ Four switches (the policy needs the scope), to enable one at a time (`terraform/
 | `frontend_dedicated_scope` | `false` | creates the client scope `japan-trip-frontend` with its own audience mapper and attaches it to the SPA client as a default scope |
 | `frontend_default_scopes` | `acr basic email profile roles web-origins` | the default scopes the SPA client must keep; the provider resource is **authoritative**: scopes not in this list (plus the dedicated one) are detached |
 | `frontend_full_scope_allowed` | `true` | `false` removes the deprecated full scope: the token stops carrying realm roles and every client role **except** `manage-account` and `view-profile` of the `account` client, which are mapped back to the SPA client because Keycloak's Account REST API needs them (below). The backend reads no role from the token (it checks `aud`, `azp` and the profile claims). Needs `frontend_dedicated_scope` |
-| `client_policies_enabled` | `false` | **broken on 26.8.1, keep false (see below)**: a client policy profile (`pkce-enforcer` with auto-configure, `secure-session-enforcer`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
+| `client_policies_enabled` | `false` | **broken on 26.8.1, keep false (see below)**: a client policy profile (`pkce-enforcer` with auto-configure, `secure-session`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
 
 The policy keys on the scope, not on "public clients", so it does not also catch the built-in `account-console`
 client. The SPA already uses PKCE S256, `state` and a nonce, and its client already has
@@ -1406,8 +1406,7 @@ scope that the variable does not, add it to the variable.
   specs against the real stack".
 - **`client_policies_enabled` does NOT work as written; keep it `false`.** The first CI run against Keycloak 26.8.1 (2026-11-04) applied the policy
   profile and Keycloak answered `400 Bad Request: proposed client profile contains the executor, which does not have valid provider, or has invalid
-  configuration` (`PUT /admin/realms/japan-trip/client-policies/profiles`). The executor names or configuration in `client-policies.tf` (`pkce-enforcer`
-  with auto-configure, `secure-session-enforcer`) are wrong for this version, or the provider encodes them in a way Keycloak refuses. Nothing of it was
+  configuration` (`PUT /admin/realms/japan-trip/client-policies/profiles`). The cause, found in the Keycloak source (2026-11): the secure-session executor id is `secure-session` (was `secure-session-enforcer`), and the `client-scopes` condition key is `scopes` (was `scope`); both are corrected in `client-policies.tf`, still unrun on a real Keycloak (the list encoding of `scopes` is the open point). Nothing of it was
   ever applied to a real realm. Until it is fixed against a running Keycloak (the policy is defence in depth: the SPA client already has
   `pkce_code_challenge_method = "S256"`), do not set it. The scope change above does not need it.
 - **What stays for the owner:** (1) the CI compares against a fresh realm, not yours: open the console, `japan-trip` realm, Clients,

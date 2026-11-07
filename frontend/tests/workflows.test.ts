@@ -484,7 +484,7 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     const kcStop = idx((s) => s.run === 'scripts/ci/keycloak-flow.sh stop');
     const specs = steps.filter((s) => (s.run ?? '').includes('npx playwright test'));
     expect(stack).toBeGreaterThan(apply);
-    expect(specs).toHaveLength(4);
+    expect(specs).toHaveLength(5);
     for (const s of specs) {
       expect(idx((x) => x === s)).toBeGreaterThan(stack);
       // Missing backend/frontend must fail the job, not mark the tests fixme.
@@ -496,8 +496,8 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(integration.env?.['E2E_RATE_LIMIT']).toBe('1');
     // The real-stack journeys need no recovery limit of their own and run after the integration spec.
     const journeys = specs.find((s) => s.run!.includes('real-stack-journeys.spec.ts'))!;
-    expect(specs.indexOf(journeys)).toBe(specs.length - 2);
-    expect(specs.indexOf(integration)).toBe(specs.length - 3);
+    expect(specs.indexOf(journeys)).toBe(specs.length - 3);
+    expect(specs.indexOf(integration)).toBe(specs.length - 4);
     // The real-stack session, account and trip specs ride in the journeys step (one worker: they change realm
     // settings), after a restart that gives them a clean per-IP budget (docs/design/REAL-STACK-COVERAGE.md).
     for (const spec of ['real-stack-sessions.spec.ts', 'real-stack-account.spec.ts', 'real-stack-trips.spec.ts']) {
@@ -515,10 +515,17 @@ describe('keycloak-flow: KC-01 regression tests against a real Keycloak (S3)', (
     expect(raw).toContain('END real-stack coverage block');
     // The contract specs come last: their 429 test burns the trip-creation limit of the backend's IP.
     const contracts = specs.find((s) => s.run!.includes('contract-api.spec.ts'))!;
-    expect(specs.indexOf(contracts)).toBe(specs.length - 1);
+    expect(specs.indexOf(contracts)).toBe(specs.length - 2);
     for (const spec of ['contract-idp.spec.ts', 'contract-theme-snapshots.spec.ts', 'contract-openmeteo.spec.ts']) {
       expect(contracts.run).toContain(spec);
     }
+    // The client policy (KC-POL-01) is applied after everything else: it refuses authorization requests without PKCE, state or
+    // nonce, which several specs build by hand. Only its own two specs run under it.
+    const policy = specs[specs.length - 1]!;
+    expect(policy.run).toContain('scripts/ci/keycloak-flow.sh policy');
+    expect(policy.run).toContain('e2e/idp-client-policy.spec.ts');
+    expect(policy.run).toContain('e2e/idp-spa-token.spec.ts');
+    expect(contracts.run).not.toContain('idp-client-policy');
     // The stack reads the Keycloak work dir, so it must stop first.
     expect(steps[stop]!.if).toBe('always()');
     expect(stop).toBeGreaterThan(-1);
