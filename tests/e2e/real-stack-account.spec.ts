@@ -360,6 +360,9 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
 
       one = await signIn(browser, emailA, PASSWORD);
       expect(await me(one.tokens.access_token)).toBe(emailA);
+      // `iat` has a one-second resolution: let the second turn over so the new token is issued strictly later than A
+      // (two tokens of the same second cannot be told apart, which is documented on refreshProfile).
+      await new Promise((resolve) => setTimeout(resolve, 1100));
       expect((await admin.call('PUT', `/users/${userId}`, { email: emailB, emailVerified: true })).status()).toBe(204);
       two = await signIn(browser, emailB, PASSWORD); // the username follows the e-mail: the token now carries B
       expect(await me(two.tokens.access_token)).toBe(emailB);
@@ -369,7 +372,7 @@ test.describe('Real-stack account lifecycle (real Keycloak, backend, Postgres, m
       const again = await me(two.tokens.access_token);
       expect(again).toBe(emailB);
       // F5 (ID-D01) fixed: claims apply in issue order (users.claims_issued_at), so the older token cannot put A back.
-      expect(stale).toBe(emailB);
+      expect(stale, `iat of the older token ${String(claimsOf(one.tokens.access_token)['iat'])}, of the newer ${String(claimsOf(two.tokens.access_token)['iat'])}`).toBe(emailB);
     } finally {
       await one?.context.close();
       await two?.context.close();
