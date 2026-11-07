@@ -25,11 +25,16 @@ import { log } from '../observability/logger';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { AccountDeleteSchema, UpdateUserSchema } from '../validation/schemas';
 
-/** The security epoch (RI-01) and the deletion marker (ACC-01) are server state: the client gets the profile only. */
-function publicUser<T extends { tokens_valid_after?: unknown; deletion_state?: unknown; deletion_requested_at?: unknown; deletion_attempts?: unknown }>(
+/**
+ * The security epoch (RI-01), the deletion marker (ACC-01) and the claims order marker (F5) are server state: the client
+ * gets the profile only.
+ */
+function publicUser<
+  T extends { tokens_valid_after?: unknown; claims_issued_at?: unknown; deletion_state?: unknown; deletion_requested_at?: unknown; deletion_attempts?: unknown },
+>(
   user: T,
-): Omit<T, 'tokens_valid_after' | 'deletion_state' | 'deletion_requested_at' | 'deletion_attempts'> {
-  const { tokens_valid_after: _epoch, deletion_state: _state, deletion_requested_at: _at, deletion_attempts: _tries, ...rest } = user;
+): Omit<T, 'tokens_valid_after' | 'claims_issued_at' | 'deletion_state' | 'deletion_requested_at' | 'deletion_attempts'> {
+  const { tokens_valid_after: _epoch, claims_issued_at: _issued, deletion_state: _state, deletion_requested_at: _at, deletion_attempts: _tries, ...rest } = user;
   return rest;
 }
 
