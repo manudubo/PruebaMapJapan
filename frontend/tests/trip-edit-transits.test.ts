@@ -8,6 +8,7 @@ import { isTempId, normalizeTrip } from '@/pages/trip-edit/model';
 import type { ViewCtx } from '@/pages/trip-edit/views/types';
 import { arrivalBeforeDeparture } from '@/modules/transits';
 import type { ApiTransit, ApiTrip } from '@/types';
+import { takeBudgetPrefill } from '@/modules/budgetPrefill';
 
 const REF = 'PNR-PRIVATE-42';
 
@@ -336,10 +337,10 @@ describe('PII', () => {
 });
 
 describe('route view', () => {
-  function mount(t: ApiTrip = trip()) {
+  function mount(t: ApiTrip = trip(), access = accessOf(null)) {
     const env = setup(t);
     const ctx: ViewCtx = {
-      store: env.store, go: vi.fn(), access: accessOf(null),
+      store: env.store, go: vi.fn(), access,
       createSearch: () => new PlaceSearch({ search: async () => [], mode: 'direct' }),
       pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), isNew: false,
       createTrip: vi.fn(async () => {}),
@@ -350,7 +351,7 @@ describe('route view', () => {
     };
     const view = mountRouteView(ctx);
     document.body.append(view.el);
-    return { ...env, view };
+    return { ...env, view, ctx };
   }
   const rows = () => [...document.querySelectorAll<HTMLElement>('#destinations-list > li')];
 
@@ -476,6 +477,28 @@ describe('route view', () => {
       .map((e) => `${e.getAttribute('aria-label') ?? ''} ${e.getAttribute('title') ?? ''}`).join(' ');
     expect(labels).not.toContain(REF);
     expect(document.querySelector('.te-transit-title')!.textContent).not.toContain(REF);
+    view.destroy();
+  });
+
+  it('Add to budget stages a planned transport expense from the leg and opens the budget step (no booking reference)', () => {
+    takeBudgetPrefill();
+    const { view, ctx } = mount();
+    const btn = document.querySelector<HTMLButtonElement>('.te-transit-budget')!;
+    expect(btn.textContent).toBe('Add to budget');
+    btn.click();
+    expect(ctx.go).toHaveBeenCalledWith({ step: 'budget' });
+    const draft = takeBudgetPrefill();
+    expect(draft).toEqual({
+      kind: 'planned', category: 'transport', description: 'Train JR Central Hikari 503: Tokyo to Kyoto', paid_on: '2026-02-24',
+    });
+    expect(JSON.stringify(draft)).not.toContain(REF);
+    expect(takeBudgetPrefill()).toBeNull();
+    view.destroy();
+  });
+
+  it('a collaborator never sees Add to budget (the budget is the owner\'s data)', () => {
+    const { view } = mount(trip(), accessOf({ role: 'editor' }));
+    expect(document.querySelectorAll('.te-transit-budget')).toHaveLength(0);
     view.destroy();
   });
 });

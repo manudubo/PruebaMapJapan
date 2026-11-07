@@ -102,7 +102,7 @@ jobs:
       # (new form, plan, map) and the Keycloak login theme's screens rendered from captured HTML.
       # Without AXE_CORE_PATH these specs are marked fixme (silently skipped), so it is always set here.
       - name: axe-core on dialogs, editor, recover and the Keycloak theme (light + dark, 375 and 1280 px)
-        run: npx playwright test e2e/registration-ui-a11y.spec.ts e2e/editor-a11y.spec.ts e2e/idp-theme-render.spec.ts --project=chromium
+        run: npx playwright test e2e/registration-ui-a11y.spec.ts e2e/editor-a11y.spec.ts e2e/budget-a11y.spec.ts e2e/idp-theme-render.spec.ts --project=chromium
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'

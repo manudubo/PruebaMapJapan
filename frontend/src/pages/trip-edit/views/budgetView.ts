@@ -11,7 +11,7 @@
  * the rate of the day right there; the "Exchange rates" section only lists the rates already entered.
  */
 
-import { intlLocale, lazyMessages, locale as activeLocale, plural, t as tr } from '@/i18n';
+import { formatDay, intlLocale, lazyMessages, locale as activeLocale, plural, t as tr } from '@/i18n';
 import '@/styles/budget.css';
 import { ApiError } from '@/api/client';
 import { realBudgetApi, type BudgetApi, type BudgetState } from '@/api/budgetApi';
@@ -33,7 +33,9 @@ import {
   type Category,
   type Kind,
 } from '@/modules/budgetSummary';
-import { h, announce } from '../ui/h';
+import { takeBudgetPrefill, type BudgetPrefill } from '@/modules/budgetPrefill';
+import { buildBudgetCsv, csvFileName, saveCsv } from '@/modules/budgetCsv';
+import { h, icon, announce } from '../ui/h';
 import { field } from '../ui/fields';
 import { genericSaveError } from '../formHelpers';
 import { buildBudgetChart, buildBudgetTable, CATEGORY_LABEL, differenceText } from '../ui/budgetChart';
@@ -45,6 +47,8 @@ export interface BudgetViewDeps {
   locale?: string;
   /** Today as YYYY-MM-DD (the default date of a new rate). */
   today?: () => string;
+  /** Receives the CSV file (name and text); the default saves it through the browser. Injected so tests read the text. */
+  download?: (fileName: string, content: string) => void;
 }
 
 const KIND_LABEL: Readonly<Record<Kind, string>> = lazyMessages<Kind>({ planned: 'editor.budget.kind.planned', actual: 'editor.budget.kind.actual' });
@@ -58,6 +62,9 @@ function defaultLocale(): string {
     return 'en';
   }
 }
+
+/** A stored YYYY-MM-DD as a calendar day in the interface language ("2 Mar 2026" / "2 mar 2026"); the raw text if it is not a date. */
+const dayText = (iso: string): string => formatDay(iso, { day: 'numeric', month: 'short', year: 'numeric' }) || iso;
 
 function localToday(): string {
   const d = new Date();
@@ -86,6 +93,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const api = deps.api ?? realBudgetApi;
   const locale = deps.locale ?? defaultLocale();
   const today = deps.today ?? localToday;
+  const download = deps.download ?? saveCsv;
   const tripId = ctx.store.trip.id;
   // Currency names follow the interface language; numbers follow the injected locale.
   const currencies = listCurrencies(activeLocale());
@@ -97,6 +105,8 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   let editingId: number | null = null;
   let foreign = false;
   let savingBase = false;
+  // A leg's "Add to budget" staged this; it fills the form once, as soon as there is a main currency to spend in.
+  let prefill: BudgetPrefill | null = takeBudgetPrefill();
 
   const status = h('p', { class: 'form-hint', id: 'budget-status', attrs: { role: 'status' } });
   const loadError = h('div', { class: 'te-banner te-banner--error', id: 'budget-load-error', hidden: true, attrs: { role: 'alert' } });
@@ -157,7 +167,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   fAmount.el.insertBefore(amountWrap, amountIn);
   amountWrap.append(amountIn, suffix);
   const amountLabel = fAmount.el.querySelector('label')!;
-  const rateIn = h('input', { type: 'text', id: 'expense-rate', name: 'rate', inputMode: 'decimal', autocomplete: 'off', placeholder: '0.0066' });
+  const rateIn = h('input', { type: 'text', id: 'expense-rate', name: 'rate', inputMode: 'decimal', autocomplete: 'off', placeholder: formatRate(660000, locale) });
   const fCur = field(tr('editor.budget.currency'), curSel);
   const fRate = field(tr('editor.budget.rate'), rateIn);
   const rateHint = h('p', { class: 'form-hint', id: 'expense-rate-hint' });
@@ -348,7 +358,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     const remove = stored
       ? h('button', { type: 'button', class: 'btn btn-secondary', id: `rate-remove-${code}`, text: tr('editor.budget.removeRate'), attrs: { 'aria-label': tr('editor.budget.removeRateLabel', { code }) } })
       : null;
-    const state = h('p', { class: 'form-hint', text: stored ? tr('editor.budget.rateSaved', { code, rate: formatRate(stored.rate_e8, locale), base: base ?? '', date: stored.as_of }) : '' });
+    const state = h('p', { class: 'form-hint', text: stored ? tr('editor.budget.rateSaved', { code, rate: formatRate(stored.rate_e8, locale), base: base ?? '', date: dayText(stored.as_of) }) : '' });
 
     save.addEventListener('click', async () => {
       fRate.setError(null); fWhen.setError(null);
@@ -390,6 +400,19 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       listEl.append(h('p', { class: 'form-hint', id: 'budget-empty', text: tr('editor.budget.expensesEmpty') }));
       return;
     }
+    if (base) {
+      const csvBtn = h('button', { type: 'button', class: 'btn btn-secondary bd-csv', id: 'budget-csv', attrs: { 'aria-describedby': 'budget-csv-hint' } },
+        icon('download', 16), h('span', { text: tr('editor.budget.csv.download') }));
+      csvBtn.addEventListener('click', () => {
+        if (!base) return;
+        download(csvFileName(ctx.store.trip.name, today()), buildBudgetCsv(base, expenses, rates));
+        say(tr('editor.budget.csv.downloaded'));
+      });
+      listEl.append(
+        h('div', { class: 'bd-csv-row' }, csvBtn),
+        h('p', { class: 'form-hint bd-csv-hint', id: 'budget-csv-hint', text: tr('editor.budget.csv.hint', { base }) }),
+      );
+    }
     const s = base ? summarize(base, expenses, rates) : null;
     const list = h('ul', { class: 'bd-list', id: 'expense-list' });
     for (const x of expenses) {
@@ -417,7 +440,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       list.append(h('li', { class: 'bd-item', attrs: { 'data-id': x.id } },
         h('div', { class: 'bd-item-main' },
           h('strong', { class: 'bd-item-name', text: x.description }),
-          h('span', { class: 'bd-item-meta', text: `${KIND_LABEL[x.kind]} · ${CATEGORY_LABEL[x.category]}${x.paid_on ? ` · ${x.paid_on}` : ''}` }),
+          h('span', { class: 'bd-item-meta', text: `${KIND_LABEL[x.kind]} · ${CATEGORY_LABEL[x.category]}${x.paid_on ? ` · ${dayText(x.paid_on)}` : ''}` }),
         ),
         h('div', { class: 'bd-item-amount' },
           h('span', { text: own }),
@@ -475,6 +498,20 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     renderRates();
     renderList();
     renderChart();
+    if (prefill && hasBase) applyPrefill(prefill);
+  }
+
+  function applyPrefill(draft: BudgetPrefill): void {
+    prefill = null;
+    resetForm();
+    kindSel.value = draft.kind;
+    catSel.value = draft.category;
+    descIn.value = draft.description;
+    dateIn.value = draft.paid_on ?? '';
+    addEl.open = true;
+    say(tr('editor.budget.prefilled', { name: draft.description }));
+    amountIn.focus();
+    addEl.scrollIntoView?.({ block: 'center' });
   }
 
   /** Japan trips start on yen; nothing else is guessed. */

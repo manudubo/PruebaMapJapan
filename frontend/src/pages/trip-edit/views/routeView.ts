@@ -13,6 +13,7 @@ import { h, icon, announce } from '../ui/h';
 import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
 import { createTransitZone, type TransitZone } from './transitZone';
+import { stageBudgetPrefill } from '@/modules/budgetPrefill';
 import type { MountedView, ViewCtx } from './types';
 
 function placesIn(dest: EDest): number {
@@ -213,7 +214,8 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       actions,
     );
     controls.set(li, { grip, up, down, actions });
-    const zone = createTransitZone(store.transitEditor, ctx.access.can('owner_data'), ctx.access.can('edit_content'));
+    const zone = createTransitZone(store.transitEditor, ctx.access.can('owner_data'), ctx.access.can('edit_content'),
+      ctx.access.can('owner_data') ? (draft) => { stageBudgetPrefill(draft); ctx.go({ step: 'budget' }); } : undefined);
     zones.set(li, zone);
     li.append(zone.el);
     open.addEventListener('click', () => ctx.go({ step: 'city', destKey: dest._key, date: null }));

@@ -1,5 +1,6 @@
 import { accessOf } from '@/modules/collaboration';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { setLocale } from '@/i18n';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
@@ -13,6 +14,7 @@ import { ApiError } from '@/api/client';
 import type { BudgetApi, BudgetState, ExpenseInput } from '@/api/budgetApi';
 import type { ViewCtx } from '@/pages/trip-edit/views/types';
 import type { ApiTrip } from '@/types';
+import { stageBudgetPrefill, takeBudgetPrefill } from '@/modules/budgetPrefill';
 
 const trip = (): ApiTrip => ({
   id: '7', user_id: '1', name: 'T', description: null, start_date: null, end_date: null,
@@ -357,7 +359,7 @@ describe('budget view: rates, conversion and summary', () => {
     expect(text('#total-actual')).toBe('$9.90');
     expect(text('#expense-list')).toContain('$9.90 in USD');
     expect(document.querySelector('.bd-uncounted')).toBeNull();
-    expect(text('#budget-rates')).toContain('Saved: 1 JPY = 0.0066 USD, dated 2026-03-01.');
+    expect(text('#budget-rates')).toContain('Saved: 1 JPY = 0.0066 USD, dated 1 Mar 2026.');
   });
 
   it('refuses an invalid rate without calling the server', async () => {
@@ -497,6 +499,160 @@ describe('budget chart: square, not colour-only, with a table twin', () => {
   });
 });
 
+describe('budget view in Spanish: every visible word, label and number', () => {
+  beforeEach(() => { setLocale('es'); });
+  afterEach(() => { setLocale('en'); });
+
+  // User data (descriptions, currency codes) is not translated; everything else must be.
+  const ENGLISH = /\b(Planned|Actual|Lodging|Transport|Food|Leisure|Other|Expenses?|Exchange rates?|Breakdown|Download|Edit|Delete|Amount|Category|Description|Currency|Share|Difference|Result|Saved|Remove|Save|Add|Over budget|Under budget|On budget|Needs a|Loading|Choose)\b/;
+
+  const everyText = (): string => {
+    const attrs = [...document.querySelectorAll('[aria-label],[title],[placeholder]')]
+      .map((e) => ['aria-label', 'title', 'placeholder'].map((a) => e.getAttribute(a) ?? '').join(' '));
+    const options = [...document.querySelectorAll('#budget-base option, #expense-currency option')].slice(0, 3).map((o) => o.textContent);
+    return [document.body.textContent ?? '', ...attrs, ...options].join('\n');
+  };
+
+  it('the loaded step has no English left, no message key and Spanish figures and dates', async () => {
+    const view = mountBudgetView(ctxFor(), {
+      api: fakeApi({
+        base: 'JPY',
+        rates: [{ currency: 'USD', rate_e8: 15_000_000_000, as_of: '2026-03-01' }],
+        expenses: [
+          E(1, { description: 'Cena', amount_minor: 150000, paid_on: '2026-03-02', category: 'food' }),
+          E(2, { description: 'Hotel', kind: 'planned', category: 'lodging', amount_minor: 1250, currency: 'USD', paid_on: '2026-03-01' }),
+          E(3, { description: 'Regalo', category: 'other', amount_minor: 400, currency: 'EUR' }),
+        ],
+      }),
+      today: () => '2026-03-01',
+    });
+    document.body.append(view.el);
+    await flush();
+    const all = everyText();
+    expect(all).not.toMatch(ENGLISH);
+    expect(all).not.toMatch(/\b(?:editor|common|collab|transit|countries)\.[a-zA-Z]+(?:\.[a-zA-Z_]+)*\b/);
+    // Spanish names, in the headers, the legend, the table and the empty parts.
+    for (const word of ['Presupuesto', 'Planificado', 'Real', 'Alojamiento', 'Transporte', 'Comida', 'Ocio', 'Otros', 'Desglose por categoría', 'Tipos de cambio', 'Descargar CSV', 'Parte del gasto real', 'Diferencia']) {
+      expect(all).toContain(word);
+    }
+    // Dates in the list and the saved rate follow the language (not the ISO text).
+    expect(text('#expense-list')).toContain('2 mar 2026');
+    expect(text('#expense-list')).not.toContain('2026-03-02');
+    document.querySelector<HTMLDetailsElement>('#budget-rates')!.open = true;
+    expect(text('#budget-rates')).toContain('con fecha 1 mar 2026');
+    // The table, the totals and the difference in words.
+    expect(text('#budget-table')).toContain('Excedido');
+    view.destroy();
+  });
+
+  it('the empty states, the load error and the form errors are Spanish', async () => {
+    // No injected locale: the view takes the Spanish number format from the language, like the real page.
+    const empty = mountBudgetView(ctxFor(), { api: fakeApi({ base: 'JPY' }), today: () => '2026-03-01' });
+    document.body.append(empty.el);
+    await flush();
+    const all = everyText();
+    expect($<HTMLInputElement>('#expense-rate').placeholder).toBe('0,0066');
+    expect(all).toContain('Todavía no hay gastos');
+    expect(all).toContain('El desglose aparece cuando se cuenta un gasto.');
+    expect(all).toContain('Todavía no hay tipos de cambio');
+    expect(all).not.toMatch(ENGLISH);
+    $<HTMLFormElement>('#expense-form').requestSubmit();
+    await flush();
+    expect(everyText()).toContain('Ingresá una descripción.');
+    expect(everyText()).toContain('Ingresá un número.');
+    $<HTMLInputElement>('#expense-description').value = 'Cena';
+    $<HTMLInputElement>('#expense-amount').value = '12,5';
+    $<HTMLFormElement>('#expense-form').requestSubmit();
+    await flush();
+    expect(everyText()).toContain('Demasiados decimales para esta moneda.');
+    empty.destroy();
+
+    document.body.innerHTML = '';
+    const failing = fakeApi();
+    (failing.getBudget as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new ApiError(500, 'internal', 'boom'));
+    await mount(failing);
+    expect(text('#budget-load-error')).toContain('No se pudo cargar el presupuesto');
+  });
+});
+
+describe('budget view: prefill from a transit leg', () => {
+  const draft = { kind: 'planned', category: 'transport', description: 'Train Hikari 503: Tokyo to Kyoto', paid_on: '2026-02-24' } as const;
+
+  it('opens the add fold with kind, category, description and date set, the amount left to the person', async () => {
+    takeBudgetPrefill();
+    stageBudgetPrefill(draft);
+    await mount(fakeApi({ base: 'JPY' }));
+    expect($<HTMLDetailsElement>('#budget-add').open).toBe(true);
+    expect($<HTMLSelectElement>('#expense-kind').value).toBe('planned');
+    expect($<HTMLSelectElement>('#expense-category').value).toBe('transport');
+    expect($<HTMLInputElement>('#expense-description').value).toBe(draft.description);
+    expect($<HTMLInputElement>('#expense-date').value).toBe('2026-02-24');
+    expect($<HTMLInputElement>('#expense-amount').value).toBe('');
+    expect(document.activeElement).toBe($('#expense-amount'));
+    expect(text('#budget-status')).toContain('Train Hikari 503');
+    // it saves as a normal expense once the amount is typed
+    const api = fakeApi({ base: 'JPY' });
+    document.body.innerHTML = '';
+    stageBudgetPrefill(draft);
+    await mount(api);
+    $<HTMLInputElement>('#expense-amount').value = '14500';
+    $<HTMLFormElement>('#expense-form').requestSubmit();
+    await flush();
+    expect(api.createExpense).toHaveBeenCalledWith('7', expect.objectContaining({ category: 'transport', kind: 'planned', amount_minor: 14500, currency: 'JPY', paid_on: '2026-02-24' }));
+  });
+
+  it('is used once, and waits for the main currency when there is none yet', async () => {
+    takeBudgetPrefill();
+    stageBudgetPrefill(draft);
+    await mount(fakeApi());
+    expect($<HTMLInputElement>('#expense-description').value).toBe('');
+    await chooseBase('EUR');
+    expect($<HTMLInputElement>('#expense-description').value).toBe(draft.description);
+    expect(takeBudgetPrefill()).toBeNull();
+  });
+});
+
+describe('budget view: CSV download', () => {
+  async function mountWithDownload(api: BudgetApi) {
+    const saved: Array<{ name: string; text: string }> = [];
+    const view = mountBudgetView(ctxFor(), { api, locale: 'en', today: () => '2026-03-01', download: (name, text) => saved.push({ name, text }) });
+    document.body.append(view.el);
+    await flush();
+    return saved;
+  }
+
+  it('has no download button until there is an expense', async () => {
+    await mountWithDownload(fakeApi({ base: 'JPY' }));
+    expect($('#budget-csv')).toBeNull();
+  });
+
+  it('downloads what the page shows: same rows, the rate used, announced in words', async () => {
+    const saved = await mountWithDownload(fakeApi({
+      base: 'JPY',
+      rates: [{ currency: 'USD', rate_e8: 15_000_000_000, as_of: '2026-03-01' }],
+      expenses: [E(1), E(2, { currency: 'USD', amount_minor: 1250, description: '=bad' })],
+    }));
+    const btn = $<HTMLButtonElement>('#budget-csv');
+    expect(btn.textContent).toBe('Download CSV');
+    expect(btn.getAttribute('aria-describedby')).toBe('budget-csv-hint');
+    expect(text('#budget-csv-hint')).toContain('JPY');
+    btn.click();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.name).toBe('t-budget-2026-03-01.csv');
+    expect(saved[0]!.text.startsWith('\uFEFF')).toBe(true);
+    expect(saved[0]!.text).toContain(",Food,'=bad,12.50,USD,Actual,1875,150");
+    expect(text('#budget-status')).toBe('Budget downloaded as a CSV file.');
+  });
+
+  it('keeps the CSV out of the API: no call besides the two loads', async () => {
+    const api = fakeApi({ base: 'JPY', expenses: [E(1)] });
+    await mountWithDownload(api);
+    $<HTMLButtonElement>('#budget-csv').click();
+    expect(api.getBudget).toHaveBeenCalledTimes(1);
+    expect(api.listExpenses).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('square corners and no emoji in the budget sources', () => {
   const files = [
     'src/pages/trip-edit/ui/budgetChart.ts',
@@ -504,6 +660,7 @@ describe('square corners and no emoji in the budget sources', () => {
     'src/styles/budget.css',
     'src/modules/money.ts',
     'src/modules/budgetSummary.ts',
+    'src/modules/budgetCsv.ts',
     'src/api/budgetApi.ts',
   ];
   const read = (f: string) => readFileSync(resolve(__dirname, '..', f), 'utf8');
