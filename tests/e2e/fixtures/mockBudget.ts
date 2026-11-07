@@ -14,7 +14,8 @@ import type { Page, Route } from '@playwright/test';
  * request to the trip fake, whose 'unmodelled route' guard still fires for anything neither fake knows.
  *
  * What it keeps from the real route: changing the main currency clears the rates; a rate for the main currency or
- * before a main currency exists is refused; amounts are integers in 1..1e12; a verb or path outside the list above
+ * before a main currency exists is refused; amounts are integers in 1..1e12; an expense's `transit_id` must be one of
+ * `options.legIds` (null clears it); a verb or path outside the list above
  * is NOT answered here, it is rejected loudly like the other fakes do (status 599, a soft assertion failure).
  */
 
@@ -26,6 +27,8 @@ export interface FakeExpense {
   amount_minor: number;
   currency: string;
   paid_on: string | null;
+  /** The transit leg this expense pays for (migration 0030), null when none. */
+  transit_id: number | null;
 }
 
 export interface FakeRate {
@@ -38,6 +41,8 @@ export interface BudgetOptions {
   base?: string | null;
   rates?: FakeRate[];
   expenses?: FakeExpense[];
+  /** Ids of the trip's transit legs: a `transit_id` outside them is refused with 422, like the real route (legs of another trip). */
+  legIds?: number[];
   /** 'down': every budget request fails with 500 (the load-error state). */
   mode?: 'up' | 'down';
 }
@@ -105,7 +110,9 @@ export async function mockBudget(page: Page, options: BudgetOptions = {}): Promi
         const amount = body['amount_minor'];
         if (!Number.isInteger(amount) || (amount as number) < 1 || (amount as number) > 1_000_000_000_000) return invalid('amount_minor', 'must be an integer from 1 to 1000000000000');
         if (typeof body['description'] !== 'string' || !(body['description'] as string).trim()) return invalid('description', 'String must contain at least 1 character(s)');
-        const created = { id: nextId++, paid_on: null, ...body } as unknown as FakeExpense;
+        const link = body['transit_id'];
+        if (link != null && !(Number.isInteger(link) && (options.legIds ?? []).includes(link as number))) return invalid('transit_id', 'must be a transit leg of this trip');
+        const created = { id: nextId++, paid_on: null, transit_id: null, ...body } as unknown as FakeExpense;
         state.expenses = [...state.expenses, created];
         return ok(created, 201);
       }
@@ -114,6 +121,8 @@ export async function mockBudget(page: Page, options: BudgetOptions = {}): Promi
         const found = state.expenses.find((x) => x.id === id);
         if (!found) return notFound('Expense');
         if (method === 'PATCH') {
+          const link = body['transit_id'];
+          if (link != null && !(Number.isInteger(link) && (options.legIds ?? []).includes(link as number))) return invalid('transit_id', 'must be a transit leg of this trip');
           const updated = { ...found, ...body } as FakeExpense;
           state.expenses = state.expenses.map((x) => (x.id === id ? updated : x));
           return ok(updated);

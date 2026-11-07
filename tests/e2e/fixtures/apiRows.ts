@@ -60,6 +60,19 @@ export function hotelRow(over: Row = {}): HotelRow {
   ) as HotelRow;
 }
 
+/**
+ * A leg between two stops as the owner reads it (GET /trips/:id, `transits`): every column present. `price_minor` and
+ * `price_currency` (migration 0030) are null together or set together; collaborators and the public payload do not
+ * get them (nor `reference_code`).
+ */
+export function transitRow(over: Row = {}): Row {
+  return {
+    id: 1, trip_id: 1, from_destination_id: 1, to_destination_id: 2, mode: 'train', carrier: null, number: null,
+    from_place: null, to_place: null, depart_at: null, arrive_at: null, reference_code: null, notes: null,
+    price_minor: null, price_currency: null, order_index: 0, version: 1, created_at: FIXED_TIMESTAMP, ...over,
+  };
+}
+
 export function destinationRow(over: Row = {}): DestinationRow {
   return withCoords(
     {

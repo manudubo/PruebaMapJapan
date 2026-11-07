@@ -3,7 +3,7 @@ import type { Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
 import { activities, days, destinations, transits, tripCollaborators, trips, users } from '../schema';
 import { can, type Role } from './access';
-import { PUBLIC_TRANSIT_COLUMNS } from './transits';
+import { PUBLIC_TRANSIT_COLUMNS, withoutOwnerFields } from './transits';
 import { WITHOUT_VERSION } from './versioning';
 
 // ---------------------------------------------------------------------------
@@ -202,10 +202,10 @@ export async function getTripById(db: Db, tripId: number, userId: number) {
 
   const { collaborators, ...trip } = result;
   const role: Role = trip.user_id === userId ? 'owner' : (collaborators[0]?.role ?? 'viewer');
-  // Booking references are the owner's private data (anyone holding one can manage the booking).
+  // Booking references and prices are the owner's private data (anyone holding a reference can manage the booking).
   const transitRows = can(role, 'owner_data')
     ? trip.transits
-    : trip.transits.map(({ reference_code: _ref, ...leg }) => leg);
+    : trip.transits.map(withoutOwnerFields);
   return {
     ...trip,
     transits: transitRows,

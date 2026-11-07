@@ -267,6 +267,76 @@ describe('PATCH /api/trips/:tripId/transits/:id', () => {
   });
 });
 
+describe('leg price (BUDGET-01: the owner\'s private data)', () => {
+  const PRICE = { price_minor: 1450000, price_currency: 'jpy' };
+
+  it('stores an amount in minor units and an upper-cased currency, and reads them back', async () => {
+    const w = await world();
+    const res = await create(w, PRICE);
+    expect(res.status).toBe(201);
+    expect(res.body['data']).toMatchObject({ price_minor: 1450000, price_currency: 'JPY' });
+    expect(typeof (res.body['data'] as { price_minor: number }).price_minor).toBe('number');
+    const list = await call('GET', `/api/trips/${w.tripA.id}/transits`, { sub: 'owner' });
+    expect((list.body['data'] as Record<string, unknown>[])[0]).toMatchObject({ price_minor: 1450000, price_currency: 'JPY' });
+  });
+
+  it('is optional, and a PATCH sets, changes and clears it (both null clears)', async () => {
+    const w = await world();
+    const id = (await create(w)).body['data'] as { id: number; version: number };
+    expect(id).toMatchObject({ price_minor: null, price_currency: null });
+    const url = `/api/trips/${w.tripA.id}/transits/${id.id}`;
+    const set = await call('PATCH', url, { sub: 'owner', body: PRICE });
+    expect(set.body['data']).toMatchObject({ price_minor: 1450000, price_currency: 'JPY' });
+    const other = await call('PATCH', url, { sub: 'owner', body: { price_minor: 0, price_currency: 'EUR' } });
+    expect(other.body['data']).toMatchObject({ price_minor: 0, price_currency: 'EUR' });
+    const cleared = await call('PATCH', url, { sub: 'owner', body: { price_minor: null, price_currency: null } });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body['data']).toMatchObject({ price_minor: null, price_currency: null });
+  });
+
+  it('the price changes bump the row version like any other field', async () => {
+    const w = await world();
+    const made = (await create(w)).body['data'] as { id: number; version: number };
+    const url = `/api/trips/${w.tripA.id}/transits/${made.id}`;
+    const ok = await call('PATCH', url, { sub: 'owner', body: PRICE, headers: { 'If-Match': `"${made.version}"` } });
+    expect(ok.status).toBe(200);
+    const stale = await call('PATCH', url, {
+      sub: 'owner',
+      body: { price_minor: 5, price_currency: 'JPY' },
+      headers: { 'If-Match': `"${made.version}"` },
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.body['code']).toBe('stale_trip');
+  });
+
+  it.each([
+    ['negative amount', { price_minor: -1, price_currency: 'JPY' }, 'price_minor'],
+    ['amount above the cap', { price_minor: 1_000_000_000_001, price_currency: 'JPY' }, 'price_minor'],
+    ['fractional amount', { price_minor: 12.5, price_currency: 'JPY' }, 'price_minor'],
+    ['amount as string', { price_minor: '1500', price_currency: 'JPY' }, 'price_minor'],
+    ['unknown currency', { price_minor: 10, price_currency: 'XXX' }, 'price_currency'],
+    ['malformed currency', { price_minor: 10, price_currency: 'yen' }, 'price_currency'],
+    ['amount without currency', { price_minor: 10 }, 'price_currency'],
+    ['currency without amount', { price_currency: 'JPY' }, 'price_minor'],
+    ['amount with null currency', { price_minor: 10, price_currency: null }, 'price_currency'],
+  ])('rejects %s with 422 and writes nothing', async (_n, extra, path) => {
+    const w = await world();
+    const res = await create(w, extra);
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body['issues'])).toContain(path);
+    expect(await count()).toBe(0);
+  });
+
+  it('a PATCH with half a price is a 422 and keeps the stored price', async () => {
+    const w = await world();
+    const made = (await create(w, PRICE)).body['data'] as { id: number };
+    const res = await call('PATCH', `/api/trips/${w.tripA.id}/transits/${made.id}`, { sub: 'owner', body: { price_minor: 7 } });
+    expect(res.status).toBe(422);
+    const { rows } = await testPool().query('SELECT price_minor::int AS p FROM transits WHERE id = $1', [made.id]);
+    expect(rows[0].p).toBe(1450000);
+  });
+});
+
 describe('DELETE /api/trips/:tripId/transits/:id', () => {
   it('deletes the leg', async () => {
     const w = await world();
@@ -454,6 +524,15 @@ describe('public share payload', () => {
     expect(body.data.transits[0]).toMatchObject({ mode: 'train', number: 'Hikari 503', from_place: 'Tokyo Station' });
     expect(body.data.transits[0]).not.toHaveProperty('reference_code');
     expect(JSON.stringify(body)).not.toContain(REF);
+  });
+
+  it('never carries the leg price either', async () => {
+    const w = await world();
+    await create(w, { price_minor: 1450000, price_currency: 'JPY' });
+    const { body } = await share(w);
+    expect(body.data.transits[0]).not.toHaveProperty('price_minor');
+    expect(body.data.transits[0]).not.toHaveProperty('price_currency');
+    expect(JSON.stringify(body)).not.toContain('1450000');
   });
 
   it('a private trip still answers 404', async () => {

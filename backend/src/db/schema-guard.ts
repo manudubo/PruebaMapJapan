@@ -39,6 +39,8 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'table trip_transfers', // 0027 — the owner's panel and the recipient's list read it
   'column activities.version', // 0028 — selected with every trip tree (and the other four tables get it in the same migration)
   'column users.collab_emails', // 0029 — selected with every user row
+  'column transits.price_minor', // 0030 — selected with every leg (the trip tree, the legs route, the export)
+  'column trip_expenses.transit_id', // 0030 — selected with every expense
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -69,6 +71,8 @@ interface CatalogRow extends Record<string, unknown> {
   trip_transfers: boolean;
   row_versions: boolean;
   collab_emails: boolean;
+  transit_price: boolean;
+  expense_transit: boolean;
 }
 
 /** One round-trip; returns the names of required objects that are absent. */
@@ -125,7 +129,13 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
           AND a.attname = 'version' AND NOT a.attisdropped) AS row_versions,
       EXISTS (SELECT 1 FROM pg_attribute a
                WHERE a.attrelid = to_regclass('users') AND a.attname = 'collab_emails'
-                 AND NOT a.attisdropped) AS collab_emails`);
+                 AND NOT a.attisdropped) AS collab_emails,
+      EXISTS (SELECT 1 FROM pg_attribute a
+               WHERE a.attrelid = to_regclass('transits') AND a.attname = 'price_minor'
+                 AND NOT a.attisdropped) AS transit_price,
+      EXISTS (SELECT 1 FROM pg_attribute a
+               WHERE a.attrelid = to_regclass('trip_expenses') AND a.attname = 'transit_id'
+                 AND NOT a.attisdropped) AS expense_transit`);
   const row = rows[0];
   if (!row) throw new Error('schema guard: catalog query returned no row');
   const present = [
@@ -151,6 +161,8 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.trip_transfers,
     row.row_versions,
     row.collab_emails,
+    row.transit_price,
+    row.expense_transit,
   ];
   return REQUIRED_SCHEMA_OBJECTS.filter((_, i) => present[i] !== true);
 }

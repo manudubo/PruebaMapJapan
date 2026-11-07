@@ -7,7 +7,7 @@ import { mockBudget, type BudgetFake, type BudgetOptions, type FakeExpense } fro
 /** Shared by the budget specs (budget, budget-es, budget-a11y): sample data and the way to reach the Budget step. */
 
 export const X = (id: number, o: Partial<FakeExpense> = {}): FakeExpense => ({
-  id, kind: 'actual', category: 'food', description: 'Ramen', amount_minor: 1500, currency: 'JPY', paid_on: null, ...o,
+  id, kind: 'actual', category: 'food', description: 'Ramen', amount_minor: 1500, currency: 'JPY', paid_on: null, transit_id: null, ...o,
 });
 
 /** A spread of everything the page can show: both kinds, several categories, a foreign currency with a rate and one without. */

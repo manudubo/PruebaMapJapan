@@ -409,6 +409,9 @@ export const transits = pgTable(
     // User data (booking reference): never logged, not in the public payload.
     reference_code: varchar('reference_code', { length: 64 }),
     notes: text('notes'),
+    // 0030: optional price of the leg, the owner's private data (same units and limits as a budget expense).
+    price_minor: bigint('price_minor', { mode: 'number' }),
+    price_currency: char('price_currency', { length: 3 }),
     order_index: integer('order_index').notNull().default(0),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -432,6 +435,13 @@ export const transits = pgTable(
       sql`${table.depart_at} IS NULL OR ${table.arrive_at} IS NULL OR ${table.arrive_at} >= ${table.depart_at}`,
     ),
     notesLength: check('transits_notes_length_check', sql`${table.notes} IS NULL OR char_length(${table.notes}) <= 2000`),
+    priceCheck: check(
+      'transits_price_check',
+      sql`(${table.price_minor} IS NULL AND ${table.price_currency} IS NULL)
+        OR (${table.price_minor} IS NOT NULL AND ${table.price_currency} IS NOT NULL
+            AND ${table.price_minor} >= 0 AND ${table.price_minor} <= 1000000000000
+            AND ${table.price_currency} ~ '^[A-Z]{3}$')`,
+    ),
   }),
 );
 
@@ -507,11 +517,15 @@ export const tripExpenses = pgTable(
     amount_minor: bigint('amount_minor', { mode: 'number' }).notNull(),
     currency: char('currency', { length: 3 }).notNull(),
     paid_on: date('paid_on'),
+    // 0030: the leg this expense pays for. The leg is deleted, the expense stays (SET NULL); that it is a leg
+    // of the same trip is checked by the route.
+    transit_id: integer('transit_id').references(() => transits.id, { onDelete: 'set null' }),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
     tripIdx: index('trip_expenses_trip_idx').on(table.trip_id),
+    transitIdx: index('trip_expenses_transit_idx').on(table.transit_id).where(sql`${table.transit_id} IS NOT NULL`),
   }),
 );
 

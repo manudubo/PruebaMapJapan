@@ -48,8 +48,8 @@ async function world() {
   const day = await insertDay(tokyo.id, { date: '2026-02-23' });
   const act = await insertActivity(day.id, { name: 'Senso-ji', time: '09:30' });
   await testPool().query(
-    `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, carrier, depart_at, arrive_at, reference_code)
-     VALUES ($1, $2, $3, 'train', 'JR', '2026-02-25 10:03:00', '2026-02-25 12:15:00', 'PNR-SECRET')`,
+    `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, carrier, depart_at, arrive_at, reference_code, price_minor, price_currency)
+     VALUES ($1, $2, $3, 'train', 'JR', '2026-02-25 10:03:00', '2026-02-25 12:15:00', 'PNR-SECRET', 7654321, 'EUR')`,
     [trip.id, tokyo.id, kyoto.id],
   );
   await testPool().query(`INSERT INTO trip_budgets (trip_id, base_currency) VALUES ($1, 'EUR')`, [trip.id]);
@@ -203,6 +203,7 @@ describe('GET /api/calendar/<token>.ics', () => {
     const body = await (await fetchFeed(await enable(trip.id))).text();
     const { rows } = await testPool().query('SELECT public_slug FROM trips WHERE id = $1', [trip.id]);
     expect(body).not.toContain('PNR-SECRET');
+    expect(body).not.toContain('7654321');
     expect(body).not.toContain('Ramen-budget-line');
     expect(body).not.toMatch(/guest|owner|@example\.com|EUR|budget|reference/i);
     expect(body).not.toContain(rows[0].public_slug);
