@@ -691,7 +691,7 @@ describe('0021 trip_calendar_feeds (EXPORT-02)', () => {
   });
 });
 
-describe('0024 invitation expiry (COLLAB-02)', () => {
+describe('0025 invitation expiry (COLLAB-02)', () => {
   async function setup() {
     db = await scratchDbAt('0023_pending_recovery');
     const owner = await seedUser('owner@example.com');
@@ -728,7 +728,7 @@ describe('0024 invitation expiry (COLLAB-02)', () => {
     await setup();
     await q(`UPDATE trip_collaborators SET expires_at = now() + interval '3 days' WHERE status = 'pending'`);
     const before = await q(`SELECT expires_at FROM trip_collaborators WHERE status = 'pending'`);
-    const file = readFileSync(new URL('./migrations/0024_invitation_expiry.sql', import.meta.url).pathname, 'utf8');
+    const file = readFileSync(new URL('./migrations/0025_invitation_expiry.sql', import.meta.url).pathname, 'utf8');
     await q(file.replaceAll('--> statement-breakpoint', ''));
     expect(await q(`SELECT expires_at FROM trip_collaborators WHERE status = 'pending'`)).toEqual(before);
   });
@@ -737,15 +737,15 @@ describe('0024 invitation expiry (COLLAB-02)', () => {
     const journal = JSON.parse(
       readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
     ) as { entries: { tag: string; when: number }[] };
-    const i = journal.entries.findIndex((e) => e.tag === '0024_invitation_expiry');
+    const i = journal.entries.findIndex((e) => e.tag === '0025_invitation_expiry');
     expect(i).toBeGreaterThan(0);
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
 
-describe('0025 invitation blocks (COLLAB-02)', () => {
+describe('0026 invitation blocks (COLLAB-02)', () => {
   async function setup() {
-    db = await scratchDbAt('0024_invitation_expiry');
+    db = await scratchDbAt('0025_invitation_expiry');
     const a = await seedUser('a@example.com');
     const b = await seedUser('b@example.com');
     await db.migrateToLatest();
@@ -772,7 +772,7 @@ describe('0025 invitation blocks (COLLAB-02)', () => {
     const { a, b } = await setup();
     await q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [a, b]);
     await q(`UPDATE users SET block_all_invitations = true WHERE id = $1`, [a]);
-    const file = readFileSync(new URL('./migrations/0025_invitation_blocks.sql', import.meta.url).pathname, 'utf8');
+    const file = readFileSync(new URL('./migrations/0026_invitation_blocks.sql', import.meta.url).pathname, 'utf8');
     await q(file.replaceAll('--> statement-breakpoint', ''));
     expect(await q('SELECT count(*)::int AS n FROM invitation_blocks')).toEqual([{ n: 1 }]);
     expect(await q('SELECT block_all_invitations FROM users WHERE id = $1', [a])).toEqual([{ block_all_invitations: true }]);
@@ -782,15 +782,15 @@ describe('0025 invitation blocks (COLLAB-02)', () => {
     const journal = JSON.parse(
       readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
     ) as { entries: { tag: string; when: number }[] };
-    const i = journal.entries.findIndex((e) => e.tag === '0025_invitation_blocks');
+    const i = journal.entries.findIndex((e) => e.tag === '0026_invitation_blocks');
     expect(i).toBeGreaterThan(0);
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
 
-describe('0026 trip transfers (COLLAB-02)', () => {
+describe('0027 trip transfers (COLLAB-02)', () => {
   async function setup() {
-    db = await scratchDbAt('0025_invitation_blocks');
+    db = await scratchDbAt('0026_invitation_blocks');
     const a = await seedUser('a@example.com');
     const b = await seedUser('b@example.com');
     const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [a]);
@@ -822,7 +822,7 @@ describe('0026 trip transfers (COLLAB-02)', () => {
   it('is idempotent: the file can run again and keeps an open offer', async () => {
     const { a, b, trip } = await setup();
     await q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [trip, a, b]);
-    const file = readFileSync(new URL('./migrations/0026_trip_transfers.sql', import.meta.url).pathname, 'utf8');
+    const file = readFileSync(new URL('./migrations/0027_trip_transfers.sql', import.meta.url).pathname, 'utf8');
     await q(file.replaceAll('--> statement-breakpoint', ''));
     expect(await q('SELECT count(*)::int AS n FROM trip_transfers')).toEqual([{ n: 1 }]);
   });
@@ -831,15 +831,15 @@ describe('0026 trip transfers (COLLAB-02)', () => {
     const journal = JSON.parse(
       readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
     ) as { entries: { tag: string; when: number }[] };
-    const i = journal.entries.findIndex((e) => e.tag === '0026_trip_transfers');
+    const i = journal.entries.findIndex((e) => e.tag === '0027_trip_transfers');
     expect(i).toBeGreaterThan(0);
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
 
-describe('0027 row versions (COLLAB-02)', () => {
+describe('0028 row versions (COLLAB-02)', () => {
   async function setup() {
-    db = await scratchDbAt('0026_trip_transfers');
+    db = await scratchDbAt('0027_trip_transfers');
     const owner = await seedUser('owner@example.com');
     const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
     const [dest] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Kyoto', 'Japan') RETURNING id`, [trip.id]);
@@ -872,7 +872,7 @@ describe('0027 row versions (COLLAB-02)', () => {
   it('is idempotent: the file can run again and keeps a bumped version', async () => {
     await setup();
     await q(`UPDATE activities SET version = 5`);
-    const file = readFileSync(new URL('./migrations/0027_row_versions.sql', import.meta.url).pathname, 'utf8');
+    const file = readFileSync(new URL('./migrations/0028_row_versions.sql', import.meta.url).pathname, 'utf8');
     await q(file.replaceAll('--> statement-breakpoint', ''));
     expect(await q('SELECT version FROM activities')).toEqual([{ version: 5 }]);
   });
@@ -881,15 +881,15 @@ describe('0027 row versions (COLLAB-02)', () => {
     const journal = JSON.parse(
       readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
     ) as { entries: { tag: string; when: number }[] };
-    const i = journal.entries.findIndex((e) => e.tag === '0027_row_versions');
+    const i = journal.entries.findIndex((e) => e.tag === '0028_row_versions');
     expect(i).toBeGreaterThan(0);
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
 
-describe('0028 collaborator notifications (COLLAB-02)', () => {
+describe('0029 collaborator notifications (COLLAB-02)', () => {
   async function setup() {
-    db = await scratchDbAt('0027_row_versions');
+    db = await scratchDbAt('0028_row_versions');
     const owner = await seedUser('owner@example.com');
     const guest = await seedUser('guest@example.com');
     const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
@@ -911,7 +911,7 @@ describe('0028 collaborator notifications (COLLAB-02)', () => {
     const { guest } = await setup();
     await q(`UPDATE users SET collab_emails = false WHERE id = $1`, [guest]);
     await q(`UPDATE trip_collaborators SET invite_notified_at = now()`);
-    const file = readFileSync(new URL('./migrations/0028_collab_notifications.sql', import.meta.url).pathname, 'utf8');
+    const file = readFileSync(new URL('./migrations/0029_collab_notifications.sql', import.meta.url).pathname, 'utf8');
     await q(file.replaceAll('--> statement-breakpoint', ''));
     expect(await q('SELECT collab_emails FROM users WHERE id = $1', [guest])).toEqual([{ collab_emails: false }]);
     expect(await q('SELECT invite_notified_at IS NOT NULL AS stamped FROM trip_collaborators')).toEqual([{ stamped: true }]);
@@ -921,7 +921,7 @@ describe('0028 collaborator notifications (COLLAB-02)', () => {
     const journal = JSON.parse(
       readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
     ) as { entries: { tag: string; when: number }[] };
-    const i = journal.entries.findIndex((e) => e.tag === '0028_collab_notifications');
+    const i = journal.entries.findIndex((e) => e.tag === '0029_collab_notifications');
     expect(i).toBeGreaterThan(0);
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });

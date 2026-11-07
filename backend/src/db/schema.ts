@@ -46,6 +46,8 @@ export const users = pgTable(
     email_verified_at: timestamp('email_verified_at', { withTimezone: true }),
     // Security epoch (RI-01): tokens issued before this instant are refused. NULL = none. Set on recovery.
     tokens_valid_after: timestamp('tokens_valid_after', { withTimezone: true }),
+    // F5 / ID-D01 (0024): `iat` of the token whose claims wrote email/name last; an older token cannot overwrite them. NULL = none recorded.
+    claims_issued_at: timestamp('claims_issued_at', { withTimezone: true }),
     // ACC-01 (0017), the marker between the steps of an account deletion: NULL = a normal account,
     // 'deleting' = accepted and fenced (the data may still exist), 'erased' = the data and the personal
     // fields are gone and only the Keycloak user is left, 'deleted' = done (a placeholder row kept for an
@@ -53,9 +55,9 @@ export const users = pgTable(
     deletion_state: text('deletion_state').$type<'deleting' | 'erased' | 'deleted'>(),
     deletion_requested_at: timestamp('deletion_requested_at', { withTimezone: true }),
     deletion_attempts: integer('deletion_attempts').notNull().default(0),
-    // COLLAB-02 (0025): true = nobody can invite this person to a trip. Per-owner blocks are in invitation_blocks.
+    // COLLAB-02 (0026): true = nobody can invite this person to a trip. Per-owner blocks are in invitation_blocks.
     block_all_invitations: boolean('block_all_invitations').notNull().default(false),
-    // COLLAB-02 (0028): false = no invitation e-mail to this person, either direction.
+    // COLLAB-02 (0029): false = no invitation e-mail to this person, either direction.
     collab_emails: boolean('collab_emails').notNull().default(true),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -142,9 +144,9 @@ export const tripCollaborators = pgTable(
     status: text('status').$type<'pending' | 'accepted'>().notNull().default('pending'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     accepted_at: timestamp('accepted_at', { withTimezone: true }),
-    // 0024: a pending invitation is live until this instant (NULL on an accepted row). Read lazily in SQL.
+    // 0025: a pending invitation is live until this instant (NULL on an accepted row). Read lazily in SQL.
     expires_at: timestamp('expires_at', { withTimezone: true }),
-    // 0028: when each notification e-mail was claimed (the caps are counted from invite_notified_at).
+    // 0029: when each notification e-mail was claimed (the caps are counted from invite_notified_at).
     invite_notified_at: timestamp('invite_notified_at', { withTimezone: true }),
     accepted_notified_at: timestamp('accepted_notified_at', { withTimezone: true }),
   },
@@ -163,7 +165,7 @@ export const tripCollaboratorsRelations = relations(tripCollaborators, ({ one })
 }));
 
 // ---------------------------------------------------------------------------
-// invitation_blocks (0025) — "stop inviting me", per owner
+// invitation_blocks (0026) — "stop inviting me", per owner
 // ---------------------------------------------------------------------------
 // `user_id` (the invitee) refuses invitations from `blocked_user_id` (an owner). Read inside the statement that
 // creates an invitation, so a blocked invitation is never created and the owner's answer is unchanged.
@@ -187,7 +189,7 @@ export const invitationBlocks = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// trip_transfers (0026) — an open offer to hand a trip to one of its members
+// trip_transfers (0027) — an open offer to hand a trip to one of its members
 // ---------------------------------------------------------------------------
 // At most one per trip (the trip id is the key). Valid only while `from_user_id` still owns the trip and the
 // recipient is still an accepted member; accepting moves trips.user_id in ONE statement (queries/transfers.ts).
@@ -253,7 +255,7 @@ export const destinations = pgTable(
   'destinations',
   {
     id: serial('id').primaryKey(),
-    // 0027: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
     version: integer('version').notNull().default(1),
     trip_id: integer('trip_id')
       .notNull()
@@ -294,7 +296,7 @@ export const hotels = pgTable(
   'hotels',
   {
     id: serial('id').primaryKey(),
-    // 0027: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
     version: integer('version').notNull().default(1),
     destination_id: integer('destination_id')
       .notNull()
@@ -326,7 +328,7 @@ export const hotelsRelations = relations(hotels, ({ one }) => ({
 // ---------------------------------------------------------------------------
 export const days = pgTable('days', {
   id: serial('id').primaryKey(),
-  // 0027: bumped by every PATCH of the row; the client sends it back as If-Match (queries/versioning.ts).
+  // 0028: bumped by every PATCH of the row; the client sends it back as If-Match (queries/versioning.ts).
   version: integer('version').notNull().default(1),
   destination_id: integer('destination_id')
     .notNull()
@@ -352,7 +354,7 @@ export const activities = pgTable(
   'activities',
   {
     id: serial('id').primaryKey(),
-    // 0027: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
     version: integer('version').notNull().default(1),
     day_id: integer('day_id')
       .notNull()
@@ -389,7 +391,7 @@ export const transits = pgTable(
   'transits',
   {
     id: serial('id').primaryKey(),
-    // 0027: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
     version: integer('version').notNull().default(1),
     trip_id: integer('trip_id')
       .notNull()

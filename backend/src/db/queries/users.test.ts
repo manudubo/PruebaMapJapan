@@ -224,6 +224,33 @@ describe('upsertUser — Keycloak profile sync (BUG-08)', () => {
   });
 });
 
+describe('upsertUser — claims arrive out of order (F5 / ID-D01)', () => {
+  const at = (sec: number) => new Date(sec * 1000);
+
+  it('an older token that arrives after a newer one does not put the old e-mail and name back', async () => {
+    await upsertUser(testDb(), { ...claims, issued_at: at(100) }); // token 1: A
+    const b = await upsertUser(testDb(), { ...claims, email: 'new@example.com', name: 'New Name', issued_at: at(200) }); // token 2: B
+    expect(b.user.email).toBe('new@example.com');
+
+    const stale = await upsertUser(testDb(), { ...claims, issued_at: at(100) }); // token 1 again, still valid
+    expect(stale.user).toMatchObject({ email: 'new@example.com', name: 'New Name' });
+    expect((await userRows())[0]).toMatchObject({ email: 'new@example.com', name: 'New Name' });
+  });
+
+  it('a newer token still wins, and a token issued in the same second as the stored one is applied', async () => {
+    await upsertUser(testDb(), { ...claims, issued_at: at(100) });
+    expect((await upsertUser(testDb(), { ...claims, email: 'b@example.com', issued_at: at(200) })).user.email).toBe('b@example.com');
+    expect((await upsertUser(testDb(), { ...claims, email: 'c@example.com', issued_at: at(200) })).user.email).toBe('c@example.com');
+    expect((await upsertUser(testDb(), { ...claims, email: 'd@example.com', issued_at: at(300) })).user.email).toBe('d@example.com');
+  });
+
+  it('claims without an issue time (or a row without a recorded one) keep the arrival-order behaviour', async () => {
+    await upsertUser(testDb(), claims);
+    expect((await upsertUser(testDb(), { ...claims, email: 'b@example.com', issued_at: at(100) })).user.email).toBe('b@example.com');
+    expect((await upsertUser(testDb(), { ...claims, email: 'c@example.com' })).user.email).toBe('c@example.com');
+  });
+});
+
 describe('user query helpers', () => {
   it('getUserByKeycloakId returns undefined for an unknown subject', async () => {
     expect(await getUserByKeycloakId(testDb(), 'missing')).toBeUndefined();

@@ -21,7 +21,7 @@ export const COLLABORATOR_LIMITS = {
 /**
  * How long a pending invitation (and, in the transfer slice, an ownership offer) stays answerable. A constant,
  * not a setting: the owner can always Resend, and a longer default only keeps stale invitations around
- * (docs/design/COLLABORATION.md section 13.1). The same 14 days are in migration 0024's backfill.
+ * (docs/design/COLLABORATION.md section 13.1). The same 14 days are in migration 0025's backfill.
  */
 export const INVITATION_TTL_DAYS = 14;
 
@@ -83,7 +83,7 @@ export async function inviteByEmail(
        AND u.email <> ''
        AND u.email_verified_at IS NOT NULL
        AND u.id <> ${args.ownerId}::int
-       -- "Stop inviting me" (0025): in the same statement as the account checks above, so a blocked invitation
+       -- "Stop inviting me" (0026): in the same statement as the account checks above, so a blocked invitation
        -- is a row that is not inserted, indistinguishable for the owner from an address with no account.
        AND NOT u.block_all_invitations
        AND NOT EXISTS (SELECT 1 FROM invitation_blocks ib WHERE ib.user_id = u.id AND ib.blocked_user_id = ${args.ownerId}::int)

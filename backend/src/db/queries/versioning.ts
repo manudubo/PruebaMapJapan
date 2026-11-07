@@ -5,7 +5,7 @@ import { tripCollaborators } from '../schema';
 // ---------------------------------------------------------------------------
 // Optimistic concurrency for the rows people edit (COLLAB-02, docs/design/COLLABORATION.md section 13.4).
 //
-// Every destination, hotel, day, activity and transit carries an integer `version` (migration 0027) that each
+// Every destination, hotel, day, activity and transit carries an integer `version` (migration 0028) that each
 // PATCH/PUT of the row bumps. A client sends the version it last saw as `If-Match: "<n>"`. When the stored version is
 // different, someone else changed the row since: the answer is 409 `stale_trip` and nothing is written, so a save never
 // silently overwrites another person's change. Per row, not per trip: two people editing different places never

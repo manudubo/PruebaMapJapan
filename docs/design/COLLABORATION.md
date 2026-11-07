@@ -150,7 +150,7 @@ Exact owner decision needed: "Approve a read-only companion role (invite a verif
 
 ## 13. Addendum: follow-ups built after COLLAB-01 (COLLAB-02)
 
-What COLLAB-01 shipped (migration 0020): roles `viewer` and `editor`, invitations to verified accounts with one uniform `202` answer, accept or decline in the app, owner-only budget and booking references, "Shared with me". It left five things open. The owner delegated the decisions to the implementer; they are recorded here before the code, one subsection per slice, and each slice is its own commit with its own migration (0024 to 0028, forward-only, `IF NOT EXISTS`). Separate migrations, not one file, so every commit builds, tests and rolls back on its own.
+What COLLAB-01 shipped (migration 0020): roles `viewer` and `editor`, invitations to verified accounts with one uniform `202` answer, accept or decline in the app, owner-only budget and booking references, "Shared with me". It left five things open. The owner delegated the decisions to the implementer; they are recorded here before the code, one subsection per slice, and each slice is its own commit with its own migration (0025 to 0029, forward-only, `IF NOT EXISTS`). Separate migrations, not one file, so every commit builds, tests and rolls back on its own.
 
 Numbers that apply to the whole addendum live in code constants and are repeated here:
 
@@ -164,7 +164,7 @@ Numbers that apply to the whole addendum live in code constants and are repeated
 
 ### 13.1 Invitation expiry
 
-* A pending invitation carries `expires_at` (set when it is created or resent; `created_at + 14 days` for rows that existed before 0024). Expiry is **lazy**: nothing runs on a timer; every read compares `expires_at` with `now()` in SQL. No cleanup job is needed because the per-trip cap bounds the rows; an owner clears old ones with Remove.
+* A pending invitation carries `expires_at` (set when it is created or resent; `created_at + 14 days` for rows that existed before 0025). Expiry is **lazy**: nothing runs on a timer; every read compares `expires_at` with `now()` in SQL. No cleanup job is needed because the per-trip cap bounds the rows; an owner clears old ones with Remove.
 * The invitee never sees an expired invitation (it is not listed). The owner sees it in the panel as **Expired** (a word plus a tag, never colour alone) with **Resend**. Resend sets a new `expires_at`, keeps role and person, and is only for pending rows of that trip.
 * Inviting the same address again while its invitation is expired behaves like Resend (same uniform `202`, the role is not changed). A live pending invitation, an accepted member, an unknown or unverified address, and the owner's own address still insert nothing and answer the same.
 * Accepting an expired invitation fails with `410 invitation_expired` and a clear message. This is not an oracle: the invitation is the caller's own row, and "not yours" and "does not exist" keep answering the same `404`.
@@ -211,6 +211,6 @@ New personal data: the invitee's block list (who blocked whom), ownership offers
 
 ### 13.7 What was built, and what was not
 
-Migrations 0024 (expiry), 0025 (blocks), 0026 (transfers), 0027 (row versions), 0028 (e-mail switch and stamps). Routes added to `routes/trips.ts` (every one is a row of the role matrix in `collaboration-matrix.test.ts`): `POST .../collaborators/:id/resend`, `POST /invitations/:id/block`, `GET|PUT /invitations/settings`, `DELETE /invitations/blocks/:id`, `GET /transfers`, `POST /transfers/:tripId/accept|decline`, `POST|DELETE /:tripId/transfer`.
+Migrations 0025 (expiry), 0026 (blocks), 0027 (transfers), 0028 (row versions), 0029 (e-mail switch and stamps). Routes added to `routes/trips.ts` (every one is a row of the role matrix in `collaboration-matrix.test.ts`): `POST .../collaborators/:id/resend`, `POST /invitations/:id/block`, `GET|PUT /invitations/settings`, `DELETE /invitations/blocks/:id`, `GET /transfers`, `POST /transfers/:tripId/accept|decline`, `POST|DELETE /:tripId/transfer`.
 
 Limits worth knowing: the invitation settings live in the dashboard's Shared with me area, which stays hidden until there is an invitation, an offer, a shared trip or a setting, so a person who has never been invited cannot switch "block everyone" on in advance; the e-mail language is the request's (no stored language); the block list and e-mail switches are not in the account export; the editor shows one stale-save banner per dropped save until Reload; deletes, reorder, move and the trip's own facts are not version-guarded (see 13.4).

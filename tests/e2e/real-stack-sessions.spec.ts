@@ -650,7 +650,8 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
   }
 
   test('12a. device clock 10 minutes AHEAD: the token is not taken for expired (no refresh before each call), the app works and nothing is refused', async ({ page, request, kcAdmin }) => {
-    // OPEN (CLOCK-SKEW-01): on the CI stack the token this journey measured lives 5 s even though the realm was
+    // OPEN (CLOCK-SKEW-01; probable cause fixed, needs one CI run to un-fixme: idp-session-hardening's withShortTokens left
+    // access.token.lifespan=5 on the SPA client, which outranks the realm value; it now clears and verifies it): on the CI stack the token this journey measured lives 5 s even though the realm was
     // patched to 300 s first (renewals at +949, +976, +1251, +1463, +1614, +1656 ms: one per page load or call, all 200,
     // nothing refused). With 5-second tokens a renewal per load is normal, so the premise 'no renewal' cannot be
     // judged until we know where the 5 s comes from (a client-level override? the realm PUT not applying?). The
