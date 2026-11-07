@@ -32,4 +32,5 @@
 .invitation-settings-heading { margin: 16px 0 8px; font-size: var(--jp-text-md); }
 .trip-card-shared { margin: 0 0 4px; font-weight: 600; }
 .trip-card-leave { margin-top: 8px; }
-
+.transfer-modal ul { margin: 0 0 12px; padding-left: 20px; }
+.transfer-modal li { margin-bottom: 6px; overflow-wrap: anywhere; }

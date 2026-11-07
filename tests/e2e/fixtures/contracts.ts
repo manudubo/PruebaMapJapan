@@ -50,8 +50,17 @@ export const publicTripShape: Skeleton = (() => {
     apiContract.shapes.tripDetail as { [key: string]: Skeleton };
   const [leg] = transits as [{ [key: string]: Skeleton }];
   const { reference_code: _reference, ...publicLeg } = leg;
-  return { ...rest, transits: [publicLeg] };
+  return withoutVersionKeys({ ...rest, transits: [publicLeg] }) as Skeleton;
 })();
+
+/** The row `version` is an internal counter (backend WITHOUT_VERSION): the public payload has none, at any depth. */
+function withoutVersionKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutVersionKeys);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'version').map(([k, v]) => [k, withoutVersionKeys(v)]));
+  }
+  return value;
+}
 
 /** A Playwright `route.fulfill()` argument for one of the backend's documented error answers. */
 export function apiError(
