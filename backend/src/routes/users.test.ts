@@ -39,6 +39,14 @@ describe('GET /api/users/me', () => {
     expect(Object.keys(res.body['data'] as object)).not.toContain('tokens_valid_after');
   });
 
+  it('never sends the claims order marker to the client either (F5)', async () => {
+    const res = await call('GET', '/api/users/me', { sub: 'kc-claims' });
+    expect(res.status).toBe(201);
+    expect(Object.keys(res.body['data'] as object)).not.toContain('claims_issued_at');
+    const patched = await call('PATCH', '/api/users/me', { sub: 'kc-claims', body: { name: 'Otra' } });
+    expect(Object.keys((patched.body['data'] ?? {}) as object)).not.toContain('claims_issued_at');
+  });
+
   it('8 concurrent first requests → exactly one 201, the rest 200, one row', async () => {
     const results = await Promise.all(
       Array.from({ length: 8 }, () => call('GET', '/api/users/me', { sub: 'kc-race' })),

@@ -25,6 +25,7 @@ export type UpdateUserData = Partial<{
   avatar_url: string | null;
   preferences: Record<string, unknown>;
   email_verified_at: Date | null;
+  claims_issued_at: Date | null;
 }>;
 
 // ---------------------------------------------------------------------------
@@ -164,6 +165,12 @@ export type UserClaims = {
   name: string;
   /** The token's `email_verified` claim: Keycloak vouches for the (new) address. */
   email_verified?: boolean | undefined;
+  /**
+   * F5 / ID-D01: when the token was issued (its `iat`). Claims are applied in issue order, not arrival order: a
+   * token issued before the one that last wrote the e-mail and name cannot write them again (A to B, then an
+   * older token with A still valid). Absent = no ordering is known and the claims apply as they arrive.
+   */
+  issued_at?: Date | undefined;
 };
 
 /**
@@ -199,6 +206,7 @@ export async function upsertUser(
         name: claims.name,
         avatar_url: null,
         preferences: {},
+        claims_issued_at: claims.issued_at ?? null,
       })
       .onConflictDoNothing({ target: users.keycloak_id })
       .returning();
@@ -221,11 +229,17 @@ export async function upsertUser(
 
 /** BUG-08 / DATA-02: bring the stored email/name in line with the token. */
 async function refreshProfile(db: Db, existing: User, claims: UserClaims): Promise<User> {
+  // F5 / ID-D01: a token issued before the one whose claims were stored last carries an older view of the
+  // account (e.g. the e-mail before it changed in Keycloak) and must not overwrite the newer one. Same second
+  // counts as not older: `iat` has a one-second resolution.
+  if (claims.issued_at && existing.claims_issued_at && claims.issued_at < existing.claims_issued_at) return existing;
+
   const changes: UpdateUserData = {};
   if (claims.email && claims.email !== existing.email) changes.email = claims.email;
   if (claims.name && claims.name !== existing.name) changes.name = claims.name;
 
   if (Object.keys(changes).length === 0) return existing;
+  if (claims.issued_at) changes.claims_issued_at = claims.issued_at;
 
   // IAM-B01: email_verified_at is the proof of ownership of the address it was recorded for. A different
   // address has no proof yet: drop it (unless the token itself says Keycloak verified the new one) and

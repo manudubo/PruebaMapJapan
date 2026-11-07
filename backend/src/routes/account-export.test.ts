@@ -95,7 +95,7 @@ describe('GET /api/users/me/export', () => {
     const text = JSON.stringify(res.body);
     expect(text).not.toContain(slug);
     expect(text).not.toContain(u.sub);
-    for (const key of ['"id"', 'keycloak_id', 'public_slug', 'slug', 'user_id', 'trip_id', 'destination_id', 'day_id', 'tokens_valid_after', 'deletion_', 'code_hash', 'password']) {
+    for (const key of ['"id"', 'keycloak_id', 'public_slug', 'slug', 'user_id', 'trip_id', 'destination_id', 'day_id', 'tokens_valid_after', 'claims_issued_at', 'deletion_', 'code_hash', 'password']) {
       expect(text, key).not.toContain(key);
     }
   });

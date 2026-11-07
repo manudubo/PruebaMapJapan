@@ -46,6 +46,8 @@ export const users = pgTable(
     email_verified_at: timestamp('email_verified_at', { withTimezone: true }),
     // Security epoch (RI-01): tokens issued before this instant are refused. NULL = none. Set on recovery.
     tokens_valid_after: timestamp('tokens_valid_after', { withTimezone: true }),
+    // F5 / ID-D01 (0024): `iat` of the token whose claims wrote email/name last; an older token cannot overwrite them. NULL = none recorded.
+    claims_issued_at: timestamp('claims_issued_at', { withTimezone: true }),
     // ACC-01 (0017), the marker between the steps of an account deletion: NULL = a normal account,
     // 'deleting' = accepted and fenced (the data may still exist), 'erased' = the data and the personal
     // fields are gone and only the Keycloak user is left, 'deleted' = done (a placeholder row kept for an

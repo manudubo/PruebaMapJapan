@@ -129,11 +129,14 @@ async function withShortTokens(request: APIRequestContext, seconds: number, body
   const client = ((await list.json()) as Array<{ id: string; attributes?: Record<string, string> }>)[0]!;
   const previous = client.attributes?.['access.token.lifespan'];
   const put = async (value: string | undefined) => {
-    const attributes = { ...(client.attributes ?? {}) };
-    if (value === undefined) delete attributes['access.token.lifespan'];
-    else attributes['access.token.lifespan'] = value;
+    // CLOCK-SKEW-01: leaving the key out of the PUT does not reliably remove it on the server, and the 5 s stayed on
+    // the client for every later spec of the job (real-stack-sessions 12a measured a 5 s token under a 300 s realm:
+    // a client attribute outranks the realm). An empty value is the admin API's way to clear an attribute.
+    const attributes = { ...(client.attributes ?? {}), 'access.token.lifespan': value ?? '' };
     const res = await request.put(`${KEYCLOAK_URL}/admin/realms/${REALM}/clients/${client.id}`, { headers, data: { ...client, attributes } });
     expect(res.status(), 'client updated').toBe(204);
+    const after = (await (await request.get(`${KEYCLOAK_URL}/admin/realms/${REALM}/clients/${client.id}`, { headers })).json()) as { attributes?: Record<string, string> };
+    expect(after.attributes?.['access.token.lifespan'] || undefined, 'the client lifespan is what was asked for (not left behind)').toBe(value);
   };
   await put(String(seconds));
   try {
