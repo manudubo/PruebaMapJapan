@@ -17,6 +17,7 @@ import { call } from '../test-utils/app';
 import { closeTestPool, insertTrip, insertUser, resetDb, testPool } from '../test-utils/db';
 import { __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../middleware/rate-limit';
 import { __settleCollabNoticesForTests } from '../auth/collab-notice';
+import { setMinLogLevel } from '../observability/logger';
 
 // COLLAB-02 slice 5: optional notification e-mail about invitations. Real routes and Postgres, recorded transport.
 
@@ -33,8 +34,11 @@ beforeEach(async () => {
   vi.spyOn(console, 'info').mockImplementation(keep);
   __resetRateLimitsForTests();
   __setRateLimitingEnabledForTests(false);
+  // The notice logs at info; the test setup keeps info out of the output, and these tests read the log.
+  setMinLogLevel('info');
 });
 afterEach(() => {
+  setMinLogLevel(process.env.TEST_LOG_LEVEL ?? 'warn');
   __setRateLimitingEnabledForTests(false);
   vi.restoreAllMocks();
 });
@@ -144,10 +148,11 @@ describe('invitation e-mail to the invitee', () => {
 
   it('caps: 10 invitation e-mails per owner and 3 per recipient in 24 hours; over the cap the invitation still exists', async () => {
     const { owner } = await world();
-    const trip = await insertTrip(owner.id);
+    // A trip takes 10 people at most (COLLABORATOR_LIMITS.perTrip), so the 12 invitations go to two trips.
+    const trips = [await insertTrip(owner.id), await insertTrip(owner.id)];
     for (let i = 0; i < 12; i++) {
       await user(`p${i}`);
-      expect((await invite(trip.id, `p${i}@example.com`)).status).toBe(202);
+      expect((await invite(trips[i % 2]!.id, `p${i}@example.com`)).status).toBe(202);
     }
     await settle();
     expect(mail.sent).toHaveLength(10);

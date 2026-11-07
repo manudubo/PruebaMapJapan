@@ -2,8 +2,15 @@ import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vites
 
 vi.mock('../middleware/auth', () => import('../test-utils/fake-auth'));
 
+// Invitations may send a notice e-mail in the background (COLLAB-02): never open a connection from these tests.
+vi.mock('../auth/otp-email', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../auth/otp-email')>()),
+  deliverEmail: async () => {},
+}));
+
 import { closeDbPools } from '../db';
 import { call, snapshotDb } from '../test-utils/app';
+import { __settleCollabNoticesForTests } from '../auth/collab-notice';
 import { __resetRateLimitsForTests, __setRateLimitingEnabledForTests } from '../middleware/rate-limit';
 import {
   closeTestPool,
@@ -411,8 +418,10 @@ describe('invitation expiry (COLLAB-02)', () => {
   it('inviting again while the invitation is still live changes nothing, including its expiry', async () => {
     const { trip } = await setup();
     await invite(trip.id, 'guest@example.com');
+    await __settleCollabNoticesForTests(); // the first invitation stamps invite_notified_at in the background
     const before = await rows();
     await invite(trip.id, 'guest@example.com');
+    await __settleCollabNoticesForTests();
     expect(await rows()).toEqual(before);
   });
 
