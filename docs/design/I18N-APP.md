@@ -256,6 +256,22 @@ Added 2026-11-06: the in-app language selector (a `<select>` "Language / Idioma"
 re-authentication redirects (keycloak-js `locale`, `uiLocaleOption` in `src/auth/keycloak.ts`; not sent with
 `VITE_SPANISH_UI=false`, nor on the silent `prompt=none` probes). Still open: the owner's read of `src/i18n/catalog/es/*.ts`.
 
+**Language selector and `ui_locales` (closed 2026-11-07).** Decisions: Spanish and English only; the default is not fixed
+to either language: saved choice, then the Keycloak `locale` claim, then the first `es*` or `en*` of `navigator.languages`,
+then English (so an unknown browser gets English, as before; nothing visible changed by default). The selector is one
+native `<select>` in the shared footer (on all 16 pages, so also on the profile page and the dashboard), labelled in both
+languages, each option in its own name, 44 px, square, keyboard operable; it saves to `localStorage` (guarded) and reloads,
+because pages render once. Nothing is stored server-side (the preferences model has no language field and no migration
+was added); signed-in users keep the choice per browser, and a `locale` claim, when Keycloak sends one, only fills in
+when nothing was chosen. `ui_locales` goes out through keycloak-js `locale` on login, sign-up and re-authentication, not
+on the silent `prompt=none` probes, and never with `VITE_SPANISH_UI=false`. The realm already lists `en` and `es`
+(`terraform/keycloak/main.tf`), so no Terraform change is needed. Tests: `tests/i18n-locale.test.ts` (resolution order,
+persistence, blocked storage), `tests/language-switch.test.ts`, `tests/auth-ui-locales.test.ts`; Playwright
+`tests/e2e/language-switch.spec.ts` with fakes (switch on the landing page and on the profile page, `<html lang>`, a visible
+string, `ui_locales` on the authorize request in both languages, axe on the selector in light and dark, size, square
+corners, keyboard). Not run in the build sandbox (no Playwright browsers); `landing-es` and the demo-parity specs need no
+change because the default did not change.
+
 ## Appendix: how the counts were made
 
 Run from `frontend/`. The scripts are throwaway (not committed); the rules they apply are these, so the numbers can
