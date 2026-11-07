@@ -1356,7 +1356,7 @@ Four switches (the policy needs the scope), to enable one at a time (`terraform/
 | `frontend_dedicated_scope` | `false` | creates the client scope `japan-trip-frontend` with its own audience mapper and attaches it to the SPA client as a default scope |
 | `frontend_default_scopes` | `acr basic email profile roles web-origins` | the default scopes the SPA client must keep; the provider resource is **authoritative**: scopes not in this list (plus the dedicated one) are detached |
 | `frontend_full_scope_allowed` | `true` | `false` removes the deprecated full scope: the token stops carrying realm roles and every client role **except** `manage-account` and `view-profile` of the `account` client, which are mapped back to the SPA client because Keycloak's Account REST API needs them (below). The backend reads no role from the token (it checks `aud`, `azp` and the profile claims). Needs `frontend_dedicated_scope` |
-| `client_policies_enabled` | `false` | **broken on 26.8.1, keep false (see below)**: a client policy profile (`pkce-enforcer` with auto-configure, `secure-session`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
+| `client_policies_enabled` | `false` | **off by default; works in CI since 2026-11-07, see "What CI verifies now"**: a client policy profile (`pkce-enforcer` with auto-configure, `secure-session`) applied by a policy to clients whose default scopes include `japan-trip-frontend`. Needs `frontend_dedicated_scope` |
 
 The policy keys on the scope, not on "public clients", so it does not also catch the built-in `account-console`
 client. The SPA already uses PKCE S256, `state` and a nonce, and its client already has
@@ -1404,11 +1404,14 @@ scope that the variable does not, add it to the variable.
   `GET /api/users/me` and `GET /api/trips`; and the admin API lists the client's default scopes as exactly `acr`, `basic`, `email`,
   `japan-trip-frontend`, `profile`, `roles`, `web-origins`, with `offline_access` neither default nor optional. The specs run in the job "Run contract
   specs against the real stack".
-- **`client_policies_enabled` does NOT work as written; keep it `false`.** The first CI run against Keycloak 26.8.1 (2026-11-04) applied the policy
-  profile and Keycloak answered `400 Bad Request: proposed client profile contains the executor, which does not have valid provider, or has invalid
-  configuration` (`PUT /admin/realms/japan-trip/client-policies/profiles`). The cause, found in the Keycloak source (2026-11): the secure-session executor id is `secure-session` (was `secure-session-enforcer`), and the `client-scopes` condition key is `scopes` (was `scope`); both are corrected in `client-policies.tf`, still unrun on a real Keycloak (the list encoding of `scopes` is the open point). Nothing of it was
-  ever applied to a real realm. Until it is fixed against a running Keycloak (the policy is defence in depth: the SPA client already has
-  `pkce_code_challenge_method = "S256"`), do not set it. The scope change above does not need it.
+- **`client_policies_enabled`: names fixed, verified in CI (2026-11-07), still off on your realm.** The first CI run against Keycloak 26.8.1 (2026-11-04) answered
+  `400 Bad Request: proposed client profile contains the executor, which does not have valid provider, or has invalid configuration`. The cause, found in the
+  Keycloak source: the secure-session executor id is `secure-session` (it was `secure-session-enforcer`) and the `client-scopes` condition key is `scopes` (it was `scope`).
+  With both corrected the CI applies the policy as the last step of the job (`scripts/ci/keycloak-flow.sh policy`): the plan must be exactly the two creations
+  above, and `tests/e2e/idp-client-policy.spec.ts` and `tests/e2e/idp-spa-token.spec.ts` then run under it (a client with the frontend scope refuses a request without PKCE
+  or without a nonce, one without the scope is not touched, and the SPA client still signs in and gets the same token). The app (keycloak-js) always sends PKCE S256, state and nonce;
+  requests built by hand without them are refused, which is the point of the policy. To enable it on your realm: `./scripts/keycloak-apply.sh --dry-run` first (two creations
+  and nothing else), apply, then sign in and sign up in a private window. The policy is defence in depth: the SPA client already has `pkce_code_challenge_method = "S256"`.
 - **What stays for the owner:** (1) the CI compares against a fresh realm, not yours: open the console, `japan-trip` realm, Clients,
   `japan-trip-frontend`, Client scopes, and compare the **Default** list with `frontend_default_scopes` (a create plan cannot show a scope
   that will be detached); (2) read the `keycloak-apply.sh --dry-run` plan (the expected one is above) before every step; (3) apply the
