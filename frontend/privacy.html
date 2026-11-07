@@ -38,11 +38,12 @@
     <main id="main-content">
       <article class="page-card privacy-card">
         <h1 data-i18n="privacy.heading">Privacy</h1>
-        <p class="privacy-updated" data-i18n="privacy.updated">Last updated 29 October 2026. This is a private trip planner run by one person for friends and family, not a company.</p>
+        <p class="privacy-updated" data-i18n="privacy.updated">Last updated 7 November 2026. This is a private trip planner run by one person for friends and family, not a company.</p>
 
         <nav class="privacy-toc" aria-label="On this page" data-i18n-attr="aria-label:privacy.toc">
           <ul>
             <li><a href="#privacy-stored" data-i18n="privacy.stored">What is stored about you</a></li>
+            <li><a href="#privacy-collab" data-i18n="privacy.collab.heading">Sharing a trip with other people</a></li>
             <li><a href="#privacy-logs" data-i18n="privacy.logs.heading">Server logs</a></li>
             <li><a href="#privacy-email" data-i18n="privacy.email.heading">E-mail</a></li>
             <li><a href="#privacy-not-collected" data-i18n="privacy.notCollected">What is not collected</a></li>
@@ -61,11 +62,22 @@
           <li><strong data-i18n="privacy.browser.label">In your browser:</strong> <span data-i18n="privacy.browser.text">your sign-in session, and settings such as light or dark theme. Nothing is used for tracking.</span></li>
         </ul>
 
+        <h2 id="privacy-collab" data-i18n="privacy.collab.heading">Sharing a trip with other people</h2>
+        <p data-i18n="privacy.collab.intro">You can invite people who already have an account to a trip, as viewer or editor. This is what is stored for that.</p>
+        <ul>
+          <li><strong data-i18n="privacy.collab.members.label">Members:</strong> <span data-i18n="privacy.collab.members.text">for each person on a trip, their role (viewer or editor), whether they have accepted, who invited them and the dates. Members see each other's display names. Only the owner sees the budget and the booking reference codes.</span></li>
+          <li><strong data-i18n="privacy.collab.invites.label">Invitations:</strong> <span data-i18n="privacy.collab.invites.text">an invitation is stored against the invited account, not as e-mail text, and expires after 14 days. The person who invites never learns whether an address has an account, or whether it blocked them.</span></li>
+          <li><strong data-i18n="privacy.collab.blocks.label">Your block list and switches:</strong> <span data-i18n="privacy.collab.blocks.text">if you choose "stop inviting me", the list of owners you blocked, and the switch that blocks everyone, are stored with your account. Only you can read them; the owner is not told. A second switch turns the invitation e-mails off.</span></li>
+          <li><strong data-i18n="privacy.collab.transfer.label">Ownership offers:</strong> <span data-i18n="privacy.collab.transfer.text">an owner can offer a trip to a member who accepted an invitation. The offer records the trip, who offers and who receives, and ends when it is answered, cancelled or after 14 days. When it is accepted, the trip, its budget and its booking references move to the new owner and the previous owner becomes an editor.</span></li>
+          <li><strong data-i18n="privacy.collab.mails.label">Invitation e-mails:</strong> <span data-i18n="privacy.collab.mails.text">when someone invites you, or accepts your invitation, an e-mail may be sent to your verified address (it has one link to the app and no tracking). It goes through the same e-mail provider as the sign-in codes. For each invitation the server keeps the time its e-mail was sent, only to apply limits: 10 invitation e-mails per owner and 3 per recipient in 24 hours. Past a limit the invitation still appears in the app and only the e-mail is skipped.</span></li>
+          <li><strong data-i18n="privacy.collab.deleted.label">Trips and members when an account is deleted:</strong> <span data-i18n="privacy.collab.deleted.text">if you delete your account, the trips you own are deleted and the people they were shared with lose access. A trip that was transferred to someone else stays with its new owner, and members you had invited to it stay too. If a trip is transferred to you and you delete your account, it goes with it.</span></li>
+        </ul>
+
         <h2 id="privacy-logs" data-i18n="privacy.logs.heading">Server logs</h2>
         <p><span data-i18n="privacy.logs.before">The server keeps technical logs to find faults: the page or API route, the status code and how long it took. The logs do not contain query strings, e-mail addresses, passwords, codes or tokens. The backend log holds no IP address; the web server log keeps only a shortened one (the last part is zeroed, for example</span> <code>198.51.100.0</code><span data-i18n="privacy.logs.after">). Old lines are dropped automatically: the server keeps only the most recent ones, so how long a line lives depends on how busy the site is, not on the calendar. Deleting your account does not rewrite the logs; they hold nothing that names you.</span></p>
 
         <h2 id="privacy-email" data-i18n="privacy.email.heading">E-mail</h2>
-        <p data-i18n="privacy.email.text">Sign-in codes and security notices are sent through an e-mail provider. Messages already sent stay in that provider's own records, which this site cannot edit or delete, so deleting your account does not remove them.</p>
+        <p data-i18n="privacy.email.text">Sign-in codes, security notices and, if you leave the switch on, trip invitation notices are sent through an e-mail provider. Messages already sent stay in that provider's own records, which this site cannot edit or delete, so deleting your account does not remove them.</p>
 
         <h2 id="privacy-not-collected" data-i18n="privacy.notCollected">What is not collected</h2>
         <ul>
@@ -78,10 +90,10 @@
         <p data-i18n="privacy.services.text">Some features load content from other services, and those services see your IP address when they do: map tiles from OpenStreetMap, weather from Open-Meteo, news through public RSS proxies, and place photos from Wikimedia. They are used only for the map, weather, news and photos on the page.</p>
 
         <h2 id="privacy-download" data-i18n="privacy.download.heading">Downloading your data</h2>
-        <p><span data-i18n="privacy.download.before">On your profile page,</span> <strong data-i18n="privacy.download.button">Download my data</strong> <span data-i18n="privacy.download.after">gives you one JSON file with your profile and all your trips (destinations, hotels, days and places, the legs between stops, your budget, and for each trip the role and dates of the people it is shared with). It does not contain your password or passkeys, which cannot be exported, the names or e-mail addresses of other people, or the addresses of shared links and calendar links. It is generated when you ask and is never e-mailed.</span></p>
+        <p><span data-i18n="privacy.download.before">On your profile page,</span> <strong data-i18n="privacy.download.button">Download my data</strong> <span data-i18n="privacy.download.after">gives you one JSON file with your profile and all your trips (destinations, hotels, days and places, the legs between stops, your budget, and for each trip the role and dates of the people it is shared with, plus your invitation settings: the two switches and the display names of the owners you blocked, as the app showed them to you). It does not contain your password or passkeys, which cannot be exported, the e-mail addresses or other identifiers of other people, the names of the people a trip is shared with, the times invitation e-mails were sent, or the addresses of shared links and calendar links. It is generated when you ask and is never e-mailed.</span></p>
 
         <h2 id="privacy-delete" data-i18n="privacy.delete.heading">Deleting your account</h2>
-        <p><span data-i18n="privacy.delete.before">On your profile page,</span> <strong data-i18n="privacy.delete.button">Delete my account</strong> <span data-i18n="privacy.delete.after">erases your account right away, after you sign in again and type your e-mail address. It removes your trips, places, shared links and one-time codes from the database, the product events recorded under your account, and your sign-in (password and passkeys) from the sign-in service. It cannot be undone, and you may download your data first. There is no waiting period.</span></p>
+        <p><span data-i18n="privacy.delete.before">On your profile page,</span> <strong data-i18n="privacy.delete.button">Delete my account</strong> <span data-i18n="privacy.delete.after">erases your account right away, after you sign in again and type your e-mail address. It removes your trips, places, shared links and one-time codes from the database, along with your places on other people's trips, your invitations, block list, invitation settings and ownership offers, the product events recorded under your account, and your sign-in (password and passkeys) from the sign-in service. It cannot be undone, and you may download your data first. There is no waiting period.</span></p>
         <p data-i18n="privacy.kept">What is kept, and for how long:</p>
         <ul>
           <li><strong data-i18n="privacy.backups.label">Backups:</strong> <span data-i18n="privacy.backups.text">the server makes an encrypted backup every day and keeps the last 14, so a copy of your account can remain in backups for up to 14 days after you delete it. Backups are not read for any purpose. If one is ever restored, your deletion is applied again before the service starts.</span></li>
