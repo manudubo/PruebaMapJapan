@@ -58,6 +58,10 @@ export async function closeTestPool(): Promise<void> {
 
 /** Empty every app table and restart ids — call in beforeEach. */
 export async function resetDb(): Promise<void> {
+  // The only background work the routes start is the optional notification e-mail after an invitation (COLLAB-02): a
+  // fire-and-forget claim UPDATE. A TRUNCATE (ACCESS EXCLUSIVE) racing its queries deadlocks (40P01), so drain it first.
+  // Imported lazily so a test that does not touch invitations loads nothing extra, and mocks of the module still apply.
+  await (await import('../auth/collab-notice')).__settleCollabNoticesForTests();
   await testPool().query(
     `TRUNCATE users, trips, destinations, hotels, days, activities, email_otp_codes, pending_recovery, app_events, client_errors
      RESTART IDENTITY CASCADE`,

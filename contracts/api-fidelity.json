@@ -176,7 +176,7 @@
     "me": {
       "id": "int", "keycloak_id": "string", "email": "string", "name": "string", "avatar_url": "string|null",
       "preferences": "json", "email_verified_at": "datetime|null", "created_at": "datetime",
-      "updated_at": "datetime", "email_verified": "bool", "onboarding?": "json"
+      "updated_at": "datetime", "block_all_invitations": "bool", "collab_emails": "bool", "email_verified": "bool", "onboarding?": "json"
     }
   }
 }

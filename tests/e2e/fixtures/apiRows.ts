@@ -103,7 +103,7 @@ export function asListRow(trip: unknown): Row {
 export function meRow(over: Row = {}): Row {
   return {
     id: 1, keycloak_id: 'test-user-id', email: 'test@example.com', name: 'Test User', avatar_url: null, preferences: {},
-    email_verified_at: null, created_at: FIXED_TIMESTAMP, updated_at: FIXED_TIMESTAMP, email_verified: true, ...over,
+    email_verified_at: null, created_at: FIXED_TIMESTAMP, updated_at: FIXED_TIMESTAMP, block_all_invitations: false, collab_emails: true, email_verified: true, ...over,
   };
 }
 
