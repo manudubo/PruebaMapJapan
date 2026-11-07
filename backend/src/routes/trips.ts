@@ -17,6 +17,20 @@ import {
   listMyInvitations,
   acceptInvitation,
   declineInvitation,
+  isOwnInvitationExpired,
+  getInvitationBlocks,
+  setBlockAll,
+  blockInviterOf,
+  unblockOwner,
+  getPendingTransfer,
+  setCollabEmails,
+  proposeTransfer,
+  cancelTransfer,
+  listIncomingTransfers,
+  acceptTransfer,
+  declineTransfer,
+  isOwnTransferExpired,
+  resendInvitation,
   createTrip,
   updateTrip,
   revokeTripShare,
@@ -27,6 +41,8 @@ import {
   updateDestination,
   deleteDestination,
   upsertHotel,
+  getHotelByDestination,
+  replaceHotelIfVersion,
   deleteHotel,
   getDaysByDestination,
   createDay,
@@ -71,10 +87,14 @@ import {
   UpdateTransitSchema,
   InviteCollaboratorSchema,
   UpdateCollaboratorSchema,
+  InvitationSettingsSchema,
+  ProposeTransferSchema,
 } from '../validation/schemas';
 import { parseId } from '../validation/ids';
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
+import { checkPrecondition, setEtag, staleTripResponse } from './preconditions';
 import budgetRoute from './budget';
 import calendarLinkRoute from './calendar-link';
 import { recordEvent } from '../observability/app-events';
@@ -85,6 +105,8 @@ const tripsRoute = new Hono<{ Bindings: Env; Variables: ContextVariables }>();
 // Trip creation is the only unbounded-growth write a new account can spam.
 tripsRoute.on('POST', '/', rateLimit(POLICIES.tripCreatePerIp));
 tripsRoute.on('POST', '/:tripId/collaborators', rateLimit(POLICIES.collabInvitePerIp));
+tripsRoute.on('POST', '/:tripId/collaborators/:collaboratorId/resend', rateLimit(POLICIES.collabInvitePerIp));
+tripsRoute.on('POST', '/:tripId/transfer', rateLimit(POLICIES.collabInvitePerIp));
 tripsRoute.on('POST', '/import', rateLimit(POLICIES.tripImportPerIp));
 tripsRoute.use('*', authMiddleware, dbMiddleware, ensureUserProvisioned, requireVerifiedEmail);
 
@@ -206,7 +228,7 @@ tripsRoute.get('/invitations', async (c) => {
  * POST /api/trips/invitations/:invitationId/accept   |   .../decline
  * The invited user answers an invitation. Accepting is an authenticated action by the invited account
  * (never a token in a link), so a forwarded e-mail grants nothing. Not theirs, already answered or
- * withdrawn all answer the same 404.
+ * withdrawn all answer the same 404; the caller's own EXPIRED invitation answers 410 `invitation_expired`.
  */
 tripsRoute.post('/invitations/:invitationId/accept', async (c) => {
   const invitationId = parseId(c.req.param('invitationId'));
@@ -216,9 +238,18 @@ tripsRoute.post('/invitations/:invitationId/accept', async (c) => {
   }
   const accepted = await acceptInvitation(c.get('db'), invitationId, c.get('dbUserId'));
   if (!accepted) {
+    // The caller's OWN invitation whose time ran out is told apart from "not found" (410): they already know
+    // it exists, and it tells them to ask for it again. Anyone else's id, or none, stays a plain 404.
+    if (await isOwnInvitationExpired(c.get('db'), invitationId, c.get('dbUserId'))) {
+      return c.json(
+        { success: false, error: 'This invitation has expired. Ask the owner to send it again.', code: 'invitation_expired' },
+        410,
+      );
+    }
     const response: ApiResponse<never> = { success: false, error: 'Invitation not found' };
     return c.json(response, 404);
   }
+  notifyAccepted(c, c.get('db'), { collaboratorId: invitationId });
   const response: ApiResponse<typeof accepted> = { success: true, data: accepted };
   return c.json(response);
 });
@@ -234,6 +265,117 @@ tripsRoute.post('/invitations/:invitationId/decline', async (c) => {
     return c.json(response, 404);
   }
   const response: ApiResponse<never> = { success: true, message: 'Invitation declined' };
+  return c.json(response);
+});
+
+/**
+ * GET /api/trips/invitations/settings   |   PUT /api/trips/invitations/settings   { block_all?, email_notifications? }
+ * The invitee's "stop inviting me" switches (COLLAB-02): block everyone, the owners blocked one by one, and whether
+ * invitation e-mails reach them at all.
+ * Only about the caller; nothing here tells an owner anything.
+ */
+tripsRoute.get('/invitations/settings', async (c) => {
+  const blocks = await getInvitationBlocks(c.get('db'), c.get('dbUserId'));
+  const response: ApiResponse<typeof blocks> = { success: true, data: blocks };
+  return c.json(response);
+});
+
+tripsRoute.put('/invitations/settings', zValidator('json', InvitationSettingsSchema), async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const body = c.req.valid('json');
+  if (body.block_all !== undefined) await setBlockAll(db, userId, body.block_all);
+  if (body.email_notifications !== undefined) await setCollabEmails(db, userId, body.email_notifications);
+  const blocks = await getInvitationBlocks(db, userId);
+  const response: ApiResponse<typeof blocks> = { success: true, data: blocks };
+  return c.json(response);
+});
+
+/**
+ * POST /api/trips/invitations/:invitationId/block
+ * Decline and block: the owner of the caller's own pending invitation can no longer invite them, and every
+ * pending invitation from that owner is withdrawn. Not the caller's invitation, or not pending: the same 404.
+ */
+tripsRoute.post('/invitations/:invitationId/block', async (c) => {
+  const invitationId = parseId(c.req.param('invitationId'));
+  if (isNaN(invitationId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+  if (!(await blockInviterOf(c.get('db'), invitationId, c.get('dbUserId')))) {
+    const response: ApiResponse<never> = { success: false, error: 'Invitation not found' };
+    return c.json(response, 404);
+  }
+  const response: ApiResponse<never> = { success: true, message: 'Invitations from this owner are blocked' };
+  return c.json(response);
+});
+
+/** DELETE /api/trips/invitations/blocks/:blockId — stop blocking one owner. Nothing is recreated. */
+tripsRoute.delete('/invitations/blocks/:blockId', async (c) => {
+  const blockId = parseId(c.req.param('blockId'));
+  if (isNaN(blockId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+  if (!(await unblockOwner(c.get('db'), blockId, c.get('dbUserId')))) {
+    const response: ApiResponse<never> = { success: false, error: 'Block not found' };
+    return c.json(response, 404);
+  }
+  const response: ApiResponse<never> = { success: true, message: 'Block removed' };
+  return c.json(response);
+});
+
+/**
+ * GET /api/trips/transfers
+ * Ownership offers waiting for the caller (COLLAB-02): trips whose owner offered them to the caller, who is still
+ * an accepted member. Only the recipient ever sees one.
+ */
+tripsRoute.get('/transfers', async (c) => {
+  const offers = await listIncomingTransfers(c.get('db'), c.get('dbUserId'));
+  const response: ApiResponse<typeof offers> = { success: true, data: offers };
+  return c.json(response);
+});
+
+/**
+ * POST /api/trips/transfers/:tripId/accept   |   .../decline
+ * The recipient answers an ownership offer. Accepting is one atomic statement (db/queries/transfers.ts): the trip,
+ * with its budget and booking references, becomes the caller's; the former owner stays on as an editor; the public
+ * link goes private with a new address and the calendar link is switched off. Not theirs, already answered,
+ * withdrawn, or no longer valid (the owner changed, the caller left): the same 404; their own EXPIRED offer: 410.
+ */
+tripsRoute.post('/transfers/:tripId/accept', async (c) => {
+  const tripId = parseId(c.req.param('tripId'));
+  if (isNaN(tripId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  if (!(await acceptTransfer(db, tripId, userId))) {
+    if (await isOwnTransferExpired(db, tripId, userId)) {
+      return c.json(
+        { success: false, error: 'This offer has expired. Ask the owner to make it again.', code: 'transfer_expired' },
+        410,
+      );
+    }
+    const response: ApiResponse<never> = { success: false, error: 'Offer not found' };
+    return c.json(response, 404);
+  }
+  const response: ApiResponse<{ trip_id: number }> = { success: true, data: { trip_id: tripId } };
+  return c.json(response);
+});
+
+tripsRoute.post('/transfers/:tripId/decline', async (c) => {
+  const tripId = parseId(c.req.param('tripId'));
+  if (isNaN(tripId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+  if (!(await declineTransfer(c.get('db'), tripId, c.get('dbUserId')))) {
+    const response: ApiResponse<never> = { success: false, error: 'Offer not found' };
+    return c.json(response, 404);
+  }
+  const response: ApiResponse<never> = { success: true, message: 'Offer declined' };
   return c.json(response);
 });
 
@@ -437,12 +579,18 @@ tripsRoute.patch(
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Destination not found');
 
-    const updated = await updateDestination(db, destId, body);
+    // COLLAB-02: a save says which version of the row it saw (If-Match); a different one is somebody else's change.
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.dest.version);
+    if (pre instanceof Response) return pre;
+    const updated = await updateDestination(db, destId, body, pre.expected ?? undefined);
     if (!updated) {
+      // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
+      if (pre.expected !== null) return staleTripResponse(c);
       // Deleted (e.g. with its trip) between the ownership check and the write.
       const response: ApiResponse<never> = { success: false, error: 'Destination not found' };
       return c.json(response, 404);
     }
+    setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
   },
@@ -555,12 +703,18 @@ tripsRoute.patch(
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Day not found');
 
-    const updated = await updateDay(db, dayId, body);
+    // COLLAB-02: a save says which version of the row it saw (If-Match); a different one is somebody else's change.
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.day.version);
+    if (pre instanceof Response) return pre;
+    const updated = await updateDay(db, dayId, body, pre.expected ?? undefined);
     if (!updated) {
+      // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
+      if (pre.expected !== null) return staleTripResponse(c);
       // Deleted (e.g. with its trip) between the ownership check and the write.
       const response: ApiResponse<never> = { success: false, error: 'Day not found' };
       return c.json(response, 404);
     }
+    setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
   },
@@ -677,12 +831,18 @@ tripsRoute.patch(
     const result = await resolveActivity(db, tripId, destId, dayId, actId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Activity not found');
 
-    const updated = await updateActivity(db, actId, body);
+    // COLLAB-02: a save says which version of the row it saw (If-Match); a different one is somebody else's change.
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.act.version);
+    if (pre instanceof Response) return pre;
+    const updated = await updateActivity(db, actId, body, pre.expected ?? undefined);
     if (!updated) {
+      // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
+      if (pre.expected !== null) return staleTripResponse(c);
       // Deleted (e.g. with its trip) between the ownership check and the write.
       const response: ApiResponse<never> = { success: false, error: 'Activity not found' };
       return c.json(response, 404);
     }
+    setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
   },
@@ -877,7 +1037,18 @@ tripsRoute.put(
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Destination not found');
 
-    const hotel = await upsertHotel(db, destId, body);
+    // COLLAB-02: replacing an existing hotel says which version it saw; creating one has nothing to protect.
+    const existing = await getHotelByDestination(db, destId);
+    const pre = await checkPrecondition(c, db, tripId, result.role, existing?.version ?? null);
+    if (pre instanceof Response) return pre;
+    let hotel;
+    if (existing && pre.expected !== null) {
+      hotel = await replaceHotelIfVersion(db, destId, body, pre.expected);
+      if (!hotel) return staleTripResponse(c);
+    } else {
+      hotel = await upsertHotel(db, destId, body);
+    }
+    setEtag(c, hotel.version);
     const response: ApiResponse<typeof hotel> = { success: true, data: hotel };
     return c.json(response);
   },
@@ -1029,13 +1200,18 @@ tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransi
     return c.json(transitInvalid('arrive_at', 'arrive_at must be on or after depart_at'), 422);
   }
 
+  // COLLAB-02: a save says which version of the leg it saw (If-Match); a different one is somebody else's change.
+  const pre = await checkPrecondition(c, db, tripId, access.role, current.version);
+  if (pre instanceof Response) return pre;
   const owner = can(access.role, 'owner_data');
-  const updated = await updateTransit(db, tripId, transitId, owner ? body : withoutReference(body));
+  const updated = await updateTransit(db, tripId, transitId, owner ? body : withoutReference(body), pre.expected ?? undefined);
   if (!updated) {
+    if (pre.expected !== null) return staleTripResponse(c);
     // Deleted (e.g. with its trip or stop) between the check and the write.
     const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
     return c.json(response, 404);
   }
+  setEtag(c, updated.version);
   const out = owner ? updated : withoutReference(updated);
   const response: ApiResponse<typeof out> = { success: true, data: out };
   return c.json(response);
@@ -1095,15 +1271,20 @@ tripsRoute.get('/:tripId/collaborators', async (c) => {
     access.role === 'owner'
       ? await listCollaboratorsForOwner(db, tripId)
       : await listMembersForMember(db, tripId);
-  return c.json({ success: true, data: { role: access.role, owner_name, collaborators } });
+  // The owner also sees the open ownership offer, if any (members do not: it is between the two people).
+  const transfer = access.role === 'owner' ? ((await getPendingTransfer(db, tripId)) ?? null) : undefined;
+  return c.json({
+    success: true,
+    data: { role: access.role, owner_name, collaborators, ...(transfer === undefined ? {} : { transfer }) },
+  });
 });
 
 /**
  * POST /api/trips/:tripId/collaborators   { email, role }
  * Owner only. Invites a registered, e-mail-verified account. The answer is the same 202 whether the
  * address has an account or not, is the owner's own, or was already invited (so the form cannot be used
- * to find out who is registered); the invited user sees the invitation after signing in. Nothing is
- * e-mailed. Quotas: members + pending per trip, pending per owner (409 `collaborator_limit`, about the
+ * to find out who is registered); the invited user sees the invitation after signing in. A row that was really
+ * created gets an optional notification e-mail in the background (switch and caps: db/queries/collab-notices.ts). Quotas: members + pending per trip, pending per owner (409 `collaborator_limit`, about the
  * owner's own list, not about the address), and attempts per user per day / per IP per hour (429).
  */
 tripsRoute.post(
@@ -1131,7 +1312,10 @@ tripsRoute.post(
       );
     }
 
-    await inviteByEmail(db, { tripId, ownerId: userId, email: body.email, role: body.role });
+    const created = await inviteByEmail(db, { tripId, ownerId: userId, email: body.email, role: body.role });
+    // An optional e-mail to the invitee, only for a row that was really created or renewed, after the answer is
+    // decided (background): the owner's 202 is the same whatever happens here.
+    if (created) notifyInvited(c, db, { collaboratorId: created.id, ownerId: userId });
     const response: ApiResponse<never> = { success: true, message: INVITATION_ACCEPTED_MESSAGE };
     return c.json(response, 202);
   },
@@ -1167,6 +1351,84 @@ tripsRoute.patch(
     return c.json(response);
   },
 );
+
+/**
+ * POST /api/trips/:tripId/collaborators/:collaboratorId/resend
+ * Owner only: give a pending invitation (usually an expired one) a new expiry. Role and person are unchanged.
+ * Counts as an invitation attempt (rate limit) and, for a row that was expired, against the owner's live pending
+ * quota (409 `collaborator_limit`). Only pending rows of this trip: anything else is the same 404.
+ */
+tripsRoute.post('/:tripId/collaborators/:collaboratorId/resend', rateLimit(POLICIES.collabInvitePerUser), async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  const collaboratorId = parseId(c.req.param('collaboratorId'));
+  if (isNaN(tripId) || isNaN(collaboratorId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid id' };
+    return c.json(response, 400);
+  }
+
+  const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
+  if ('error' in access) return denied(c, access, 'Trip not found');
+
+  const limit = await invitationLimitReached(db, tripId, userId, { renewing: true });
+  if (limit) {
+    return c.json({ success: false, error: 'Invitation limit reached', code: 'collaborator_limit', limit }, 409);
+  }
+
+  const renewed = await resendInvitation(db, tripId, collaboratorId);
+  if (!renewed) {
+    const response: ApiResponse<never> = { success: false, error: 'Collaborator not found' };
+    return c.json(response, 404);
+  }
+  notifyInvited(c, db, { collaboratorId: renewed.id, ownerId: userId });
+  const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: renewed.expires_at } };
+  return c.json(response);
+});
+
+/**
+ * POST /api/trips/:tripId/transfer   { collaborator_id }   |   DELETE /api/trips/:tripId/transfer
+ * Owner only. Offer the trip to one accepted member with a verified address (the offer expires in 14 days and
+ * replaces an earlier one), or withdraw the open offer (idempotent). Nothing changes hands until the member accepts.
+ * A collaborator id that is not an accepted member of this trip is the same 404 as any unknown id.
+ */
+tripsRoute.post('/:tripId/transfer', rateLimit(POLICIES.collabInvitePerUser), zValidator('json', ProposeTransferSchema), async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  const body = c.req.valid('json');
+  if (isNaN(tripId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
+    return c.json(response, 400);
+  }
+
+  const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
+  if ('error' in access) return denied(c, access, 'Trip not found');
+
+  const offer = await proposeTransfer(db, { tripId, ownerId: userId, collaboratorId: body.collaborator_id });
+  if (!offer) {
+    const response: ApiResponse<never> = { success: false, error: 'Collaborator not found' };
+    return c.json(response, 404);
+  }
+  const response: ApiResponse<{ expires_at: Date }> = { success: true, data: { expires_at: offer.expires_at } };
+  return c.json(response, 201);
+});
+
+tripsRoute.delete('/:tripId/transfer', async (c) => {
+  const db = c.get('db');
+  const userId = c.get('dbUserId');
+  const tripId = parseId(c.req.param('tripId'));
+  if (isNaN(tripId)) {
+    const response: ApiResponse<never> = { success: false, error: 'Invalid trip id' };
+    return c.json(response, 400);
+  }
+  const access = await resolveTrip(db, tripId, userId, 'manage_collaborators');
+  if ('error' in access) return denied(c, access, 'Trip not found');
+
+  await cancelTransfer(db, tripId, userId);
+  const response: ApiResponse<never> = { success: true, message: 'Offer withdrawn' };
+  return c.json(response);
+});
 
 /**
  * DELETE /api/trips/:tripId/collaborators/:collaboratorId

@@ -55,6 +55,10 @@ export const users = pgTable(
     deletion_state: text('deletion_state').$type<'deleting' | 'erased' | 'deleted'>(),
     deletion_requested_at: timestamp('deletion_requested_at', { withTimezone: true }),
     deletion_attempts: integer('deletion_attempts').notNull().default(0),
+    // COLLAB-02 (0026): true = nobody can invite this person to a trip. Per-owner blocks are in invitation_blocks.
+    block_all_invitations: boolean('block_all_invitations').notNull().default(false),
+    // COLLAB-02 (0029): false = no invitation e-mail to this person, either direction.
+    collab_emails: boolean('collab_emails').notNull().default(true),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -140,6 +144,11 @@ export const tripCollaborators = pgTable(
     status: text('status').$type<'pending' | 'accepted'>().notNull().default('pending'),
     created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     accepted_at: timestamp('accepted_at', { withTimezone: true }),
+    // 0025: a pending invitation is live until this instant (NULL on an accepted row). Read lazily in SQL.
+    expires_at: timestamp('expires_at', { withTimezone: true }),
+    // 0029: when each notification e-mail was claimed (the caps are counted from invite_notified_at).
+    invite_notified_at: timestamp('invite_notified_at', { withTimezone: true }),
+    accepted_notified_at: timestamp('accepted_notified_at', { withTimezone: true }),
   },
   (table) => ({
     roleCheck: check('trip_collaborators_role_check', sql`${table.role} IN ('viewer', 'editor')`),
@@ -154,6 +163,57 @@ export const tripCollaboratorsRelations = relations(tripCollaborators, ({ one })
   trip: one(trips, { fields: [tripCollaborators.trip_id], references: [trips.id] }),
   user: one(users, { fields: [tripCollaborators.user_id], references: [users.id] }),
 }));
+
+// ---------------------------------------------------------------------------
+// invitation_blocks (0026) — "stop inviting me", per owner
+// ---------------------------------------------------------------------------
+// `user_id` (the invitee) refuses invitations from `blocked_user_id` (an owner). Read inside the statement that
+// creates an invitation, so a blocked invitation is never created and the owner's answer is unchanged.
+export const invitationBlocks = pgTable(
+  'invitation_blocks',
+  {
+    id: serial('id').primaryKey(),
+    user_id: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blocked_user_id: integer('blocked_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    pairUnique: unique('invitation_blocks_pair_unique').on(table.user_id, table.blocked_user_id),
+    notSelf: check('invitation_blocks_not_self', sql`${table.user_id} <> ${table.blocked_user_id}`),
+    blockedIdx: index('invitation_blocks_blocked_idx').on(table.blocked_user_id),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// trip_transfers (0027) — an open offer to hand a trip to one of its members
+// ---------------------------------------------------------------------------
+// At most one per trip (the trip id is the key). Valid only while `from_user_id` still owns the trip and the
+// recipient is still an accepted member; accepting moves trips.user_id in ONE statement (queries/transfers.ts).
+export const tripTransfers = pgTable(
+  'trip_transfers',
+  {
+    trip_id: integer('trip_id')
+      .primaryKey()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    from_user_id: integer('from_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    to_user_id: integer('to_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    distinctCheck: check('trip_transfers_distinct_check', sql`${table.from_user_id} <> ${table.to_user_id}`),
+    toIdx: index('trip_transfers_to_idx').on(table.to_user_id),
+    fromIdx: index('trip_transfers_from_idx').on(table.from_user_id),
+  }),
+);
 
 // ---------------------------------------------------------------------------
 // trip_calendar_feeds (0021) — the private calendar subscription link of a trip
@@ -195,6 +255,8 @@ export const destinations = pgTable(
   'destinations',
   {
     id: serial('id').primaryKey(),
+    // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
     trip_id: integer('trip_id')
       .notNull()
       .references(() => trips.id, { onDelete: 'cascade' }),
@@ -234,6 +296,8 @@ export const hotels = pgTable(
   'hotels',
   {
     id: serial('id').primaryKey(),
+    // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
     destination_id: integer('destination_id')
       .notNull()
       .references(() => destinations.id, { onDelete: 'cascade' }),
@@ -264,6 +328,8 @@ export const hotelsRelations = relations(hotels, ({ one }) => ({
 // ---------------------------------------------------------------------------
 export const days = pgTable('days', {
   id: serial('id').primaryKey(),
+  // 0028: bumped by every PATCH of the row; the client sends it back as If-Match (queries/versioning.ts).
+  version: integer('version').notNull().default(1),
   destination_id: integer('destination_id')
     .notNull()
     .references(() => destinations.id, { onDelete: 'cascade' }),
@@ -288,6 +354,8 @@ export const activities = pgTable(
   'activities',
   {
     id: serial('id').primaryKey(),
+    // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
     day_id: integer('day_id')
       .notNull()
       .references(() => days.id, { onDelete: 'cascade' }),
@@ -323,6 +391,8 @@ export const transits = pgTable(
   'transits',
   {
     id: serial('id').primaryKey(),
+    // 0028: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
     trip_id: integer('trip_id')
       .notNull()
       .references(() => trips.id, { onDelete: 'cascade' }),

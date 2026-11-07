@@ -4,6 +4,7 @@ import { withConcurrencyRetry } from '../retry';
 import { activities, days, destinations, transits, tripCollaborators, trips, users } from '../schema';
 import { can, type Role } from './access';
 import { PUBLIC_TRANSIT_COLUMNS } from './transits';
+import { WITHOUT_VERSION } from './versioning';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -343,13 +344,16 @@ export async function getTripBySlug(db: Db, slug: string) {
     where: and(eq(trips.public_slug, slug), eq(trips.is_public, true)),
     with: {
       destinations: {
+        columns: WITHOUT_VERSION,
         orderBy: [asc(destinations.order_index)],
         with: {
-          hotel: true,
+          hotel: { columns: WITHOUT_VERSION },
           days: {
+            columns: WITHOUT_VERSION,
             orderBy: [asc(days.order_index)],
             with: {
               activities: {
+                columns: WITHOUT_VERSION,
                 orderBy: [asc(activities.order_index)],
               },
             },

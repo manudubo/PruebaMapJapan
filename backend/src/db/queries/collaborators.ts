@@ -18,20 +18,43 @@ export const COLLABORATOR_LIMITS = {
   pendingPerOwner: 20,
 } as const;
 
+/**
+ * How long a pending invitation (and, in the transfer slice, an ownership offer) stays answerable. A constant,
+ * not a setting: the owner can always Resend, and a longer default only keeps stale invitations around
+ * (docs/design/COLLABORATION.md section 13.1). The same 14 days are in migration 0025's backfill.
+ */
+export const INVITATION_TTL_DAYS = 14;
+
+/** SQL for "the new expiry": one place for the constant. */
+const newExpiry = sql`now() + make_interval(days => ${INVITATION_TTL_DAYS}::int)`;
+
+/** A pending invitation that can still be answered. NULL counts as expired (fail closed). */
+const livePending = sql`${tripCollaborators.status} = 'pending' and ${tripCollaborators.expires_at} > now()`;
+
 export type LimitReached = 'trip_members' | 'pending_invitations';
 
-/** Which ceiling (if any) stops the owner from sending one more invitation for `tripId`. */
-export async function invitationLimitReached(db: Db, tripId: number, ownerId: number): Promise<LimitReached | null> {
+/**
+ * Which ceiling (if any) stops the owner from sending one more invitation for `tripId`. Rows on the trip
+ * (members, live and expired invitations) count toward the per-trip ceiling until removed or resent; only
+ * LIVE pending invitations count toward the owner-wide one, so a pile of expired ones never blocks inviting.
+ * `renewing` is a Resend of a row that is already on the trip: the per-trip ceiling does not apply to it.
+ */
+export async function invitationLimitReached(
+  db: Db,
+  tripId: number,
+  ownerId: number,
+  opts: { renewing?: boolean } = {},
+): Promise<LimitReached | null> {
   const [row] = await db
     .select({
       onTrip: sql<number>`count(*) filter (where ${tripCollaborators.trip_id} = ${tripId})::int`,
-      pending: sql<number>`count(*) filter (where ${tripCollaborators.invited_by} = ${ownerId} and ${tripCollaborators.status} = 'pending')::int`,
+      pending: sql<number>`count(*) filter (where ${tripCollaborators.invited_by} = ${ownerId} and ${livePending})::int`,
     })
     .from(tripCollaborators)
     .where(
       sql`${tripCollaborators.trip_id} = ${tripId} or (${tripCollaborators.invited_by} = ${ownerId} and ${tripCollaborators.status} = 'pending')`,
     );
-  if ((row?.onTrip ?? 0) >= COLLABORATOR_LIMITS.perTrip) return 'trip_members';
+  if (!opts.renewing && (row?.onTrip ?? 0) >= COLLABORATOR_LIMITS.perTrip) return 'trip_members';
   if ((row?.pending ?? 0) >= COLLABORATOR_LIMITS.pendingPerOwner) return 'pending_invitations';
   return null;
 }
@@ -42,22 +65,35 @@ export async function invitationLimitReached(db: Db, tripId: number, ownerId: nu
  * ONE statement whether or not the address matches anything: an unknown or unverified address, the
  * owner's own address, and an existing invitation or membership all insert zero rows, and the caller
  * answers the same thing in every case (the form must not be an account-existence oracle). A duplicate
- * never changes the existing row's role or status (use updateCollaboratorRole for that).
+ * never changes the existing row's role or status (use updateCollaboratorRole for that). Returns the row that was
+ * created or renewed (the only case that may be e-mailed), never anything about why there is none.
  */
 export async function inviteByEmail(
   db: Db,
   args: { tripId: number; ownerId: number; email: string; role: CollaboratorRole },
-): Promise<void> {
+): Promise<{ id: number } | undefined> {
   const email = args.email.trim().toLowerCase();
-  await db.execute(sql`
-    INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by)
-    SELECT ${args.tripId}::int, u.id, ${args.role}, ${args.ownerId}::int
+  // An EXPIRED pending invitation for the same person is renewed (same as Resend: role and person unchanged);
+  // a live one, an accepted member and everything else insert and change nothing.
+  const { rows } = await db.execute<{ id: number }>(sql`
+    INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, expires_at)
+    SELECT ${args.tripId}::int, u.id, ${args.role}, ${args.ownerId}::int, ${newExpiry}
       FROM users u
      WHERE lower(u.email) = ${email}
        AND u.email <> ''
        AND u.email_verified_at IS NOT NULL
        AND u.id <> ${args.ownerId}::int
-    ON CONFLICT (trip_id, user_id) DO NOTHING`);
+       -- "Stop inviting me" (0026): in the same statement as the account checks above, so a blocked invitation
+       -- is a row that is not inserted, indistinguishable for the owner from an address with no account.
+       AND NOT u.block_all_invitations
+       AND NOT EXISTS (SELECT 1 FROM invitation_blocks ib WHERE ib.user_id = u.id AND ib.blocked_user_id = ${args.ownerId}::int)
+    ON CONFLICT (trip_id, user_id) DO UPDATE SET expires_at = EXCLUDED.expires_at
+      WHERE trip_collaborators.status = 'pending'
+        AND (trip_collaborators.expires_at IS NULL OR trip_collaborators.expires_at <= now())
+    RETURNING id`);
+  // The row that was created or renewed, if any: the only case that may produce a notification e-mail. The caller
+  // answers the owner the same either way.
+  return rows[0];
 }
 
 export interface CollaboratorForOwner {
@@ -68,6 +104,10 @@ export interface CollaboratorForOwner {
   status: 'pending' | 'accepted';
   created_at: Date;
   accepted_at: Date | null;
+  /** When a pending invitation stops being answerable; null for a member. */
+  expires_at: Date | null;
+  /** A pending invitation whose time ran out: shown as Expired, with Resend. */
+  expired: boolean;
 }
 
 /** The owner's view: everyone invited, pending ones included, with e-mail addresses. */
@@ -81,6 +121,8 @@ export async function listCollaboratorsForOwner(db: Db, tripId: number): Promise
       status: tripCollaborators.status,
       created_at: tripCollaborators.created_at,
       accepted_at: tripCollaborators.accepted_at,
+      expires_at: tripCollaborators.expires_at,
+      expired: sql<boolean>`(${tripCollaborators.status} = 'pending' and coalesce(${tripCollaborators.expires_at} <= now(), true))`,
     })
     .from(tripCollaborators)
     .innerJoin(users, eq(users.id, tripCollaborators.user_id))
@@ -140,6 +182,29 @@ export async function removeCollaborator(db: Db, tripId: number, collaboratorId:
   return rows.length > 0;
 }
 
+/**
+ * Resend: give a pending invitation of this trip a new expiry (live or expired; role and person unchanged).
+ * Scoped to the trip, so another trip's row id changes nothing. Undefined when there is no such pending row.
+ */
+export async function resendInvitation(
+  db: Db,
+  tripId: number,
+  collaboratorId: number,
+): Promise<{ id: number; user_id: number; expires_at: Date } | undefined> {
+  const [row] = await db
+    .update(tripCollaborators)
+    .set({ expires_at: sql`${newExpiry}` })
+    .where(
+      and(
+        eq(tripCollaborators.id, collaboratorId),
+        eq(tripCollaborators.trip_id, tripId),
+        eq(tripCollaborators.status, 'pending'),
+      ),
+    )
+    .returning();
+  return row && { id: row.id, user_id: row.user_id, expires_at: row.expires_at! };
+}
+
 /** A member leaves. Only an accepted membership of the caller is removed. True when one was. */
 export async function leaveTrip(db: Db, tripId: number, userId: number): Promise<boolean> {
   const rows = await db
@@ -163,6 +228,8 @@ export interface MyInvitation {
   /** Display name of the trip's owner (the person who invited), never an e-mail. */
   invited_by_name: string;
   created_at: Date;
+  /** Until when the invitation can be answered. */
+  expires_at: Date | null;
 }
 
 /** Invitations waiting for `userId`, newest first. Visible only to the invited user. */
@@ -175,11 +242,12 @@ export async function listMyInvitations(db: Db, userId: number): Promise<MyInvit
       role: tripCollaborators.role,
       invited_by_name: users.name,
       created_at: tripCollaborators.created_at,
+      expires_at: tripCollaborators.expires_at,
     })
     .from(tripCollaborators)
     .innerJoin(trips, eq(trips.id, tripCollaborators.trip_id))
     .innerJoin(users, eq(users.id, tripCollaborators.invited_by))
-    .where(and(eq(tripCollaborators.user_id, userId), eq(tripCollaborators.status, 'pending')))
+    .where(and(eq(tripCollaborators.user_id, userId), livePending))
     .orderBy(desc(tripCollaborators.created_at), desc(tripCollaborators.id));
 }
 
@@ -191,16 +259,30 @@ export async function acceptInvitation(
 ): Promise<{ trip_id: number; role: CollaboratorRole } | undefined> {
   const [row] = await db
     .update(tripCollaborators)
-    .set({ status: 'accepted', accepted_at: new Date() })
+    .set({ status: 'accepted', accepted_at: new Date(), expires_at: null })
+    .where(and(eq(tripCollaborators.id, invitationId), eq(tripCollaborators.user_id, userId), livePending))
+    .returning();
+  return row && { trip_id: row.trip_id, role: row.role };
+}
+
+/**
+ * True when `invitationId` is the caller's OWN pending invitation and its time ran out. Lets the accept route
+ * say "expired" (410) instead of "not found" without telling anybody else anything: it is scoped to the caller.
+ */
+export async function isOwnInvitationExpired(db: Db, invitationId: number, userId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: tripCollaborators.id })
+    .from(tripCollaborators)
     .where(
       and(
         eq(tripCollaborators.id, invitationId),
         eq(tripCollaborators.user_id, userId),
         eq(tripCollaborators.status, 'pending'),
+        sql`coalesce(${tripCollaborators.expires_at} <= now(), true)`,
       ),
     )
-    .returning();
-  return row && { trip_id: row.trip_id, role: row.role };
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Decline (delete) a pending invitation addressed to `userId`. True when one was removed. */

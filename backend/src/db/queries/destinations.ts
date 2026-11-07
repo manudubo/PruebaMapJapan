@@ -1,4 +1,4 @@
-import { eq, asc } from 'drizzle-orm';
+import { and, eq, asc, sql } from 'drizzle-orm';
 import type { Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
 import { destinations, hotels, days, activities } from '../schema';
@@ -80,17 +80,23 @@ export async function createDestination(
 }
 
 /**
- * Update mutable fields on a destination.
- * Returns undefined when the row is gone (e.g. its trip was deleted after
- * the ownership check) — a normal 404, not an exception (M-09).
+ * Update mutable fields on a destination and bump its version (COLLAB-02).
+ * Returns undefined when the row is gone (e.g. its trip was deleted after the ownership check) — a normal 404, not an
+ * exception (M-09) — or, when `expectedVersion` is given, when the stored version is not that one (someone else saved
+ * first): nothing is written then and the route answers 409 `stale_trip`.
  */
 export async function updateDestination(
   db: Db,
   destId: number,
   data: UpdateDestinationData,
+  expectedVersion?: number,
 ): Promise<Destination | undefined> {
   const [updated] = await withConcurrencyRetry('updateDestination', () =>
-    db.update(destinations).set(data).where(eq(destinations.id, destId)).returning(),
+    db
+      .update(destinations)
+      .set({ ...data, version: sql`${destinations.version} + 1` })
+      .where(and(eq(destinations.id, destId), expectedVersion === undefined ? undefined : eq(destinations.version, expectedVersion)))
+      .returning(),
   );
 
   return updated;
@@ -153,11 +159,45 @@ export async function upsertHotel(
     db
       .insert(hotels)
       .values({ destination_id: destinationId, ...fields })
-      .onConflictDoUpdate({ target: hotels.destination_id, set: fields })
+      .onConflictDoUpdate({ target: hotels.destination_id, set: { ...fields, version: sql`${hotels.version} + 1` } })
       .returning(),
   );
 
   if (!row) throw new Error('upsertHotel: upsert returned no rows');
+  return row;
+}
+
+/** The hotel of a destination (with its version), or undefined. */
+export async function getHotelByDestination(db: Db, destinationId: number): Promise<Hotel | undefined> {
+  const [row] = await db.select().from(hotels).where(eq(hotels.destination_id, destinationId)).limit(1);
+  return row;
+}
+
+/**
+ * Replace the hotel only if it is still at `expectedVersion` (COLLAB-02); bumps the version. Undefined when it is not
+ * (someone saved first, or the hotel was removed): nothing is written and the route answers 409 `stale_trip`.
+ */
+export async function replaceHotelIfVersion(
+  db: Db,
+  destinationId: number,
+  data: CreateHotelData,
+  expectedVersion: number,
+): Promise<Hotel | undefined> {
+  const [row] = await withConcurrencyRetry('replaceHotelIfVersion', () =>
+    db
+      .update(hotels)
+      .set({
+        name: data.name,
+        lat: data.lat ?? null,
+        lng: data.lng ?? null,
+        check_in_date: data.check_in_date ?? null,
+        check_out_date: data.check_out_date ?? null,
+        url: data.url ?? null,
+        version: sql`${hotels.version} + 1`,
+      })
+      .where(and(eq(hotels.destination_id, destinationId), eq(hotels.version, expectedVersion)))
+      .returning(),
+  );
   return row;
 }
 

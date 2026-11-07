@@ -33,6 +33,12 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'table trip_calendar_feeds', // 0021 — the public calendar feed and the owner's switch for it
   'table pending_recovery', // 0023 — recovery before the first authenticated app request
   'column users.claims_issued_at', // 0024 — selected with every user row, written by the claims refresh
+  'column trip_collaborators.expires_at', // 0025 — invitation expiry, read by every invitation query
+  'table invitation_blocks', // 0026 — read inside the statement that creates an invitation
+  'column users.block_all_invitations', // 0026 — selected with every user row
+  'table trip_transfers', // 0027 — the owner's panel and the recipient's list read it
+  'column activities.version', // 0028 — selected with every trip tree (and the other four tables get it in the same migration)
+  'column users.collab_emails', // 0029 — selected with every user row
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -57,6 +63,12 @@ interface CatalogRow extends Record<string, unknown> {
   trip_calendar_feeds: boolean;
   pending_recovery: boolean;
   claims_issued_at: boolean;
+  invitation_expiry: boolean;
+  invitation_blocks: boolean;
+  block_all_invitations: boolean;
+  trip_transfers: boolean;
+  row_versions: boolean;
+  collab_emails: boolean;
 }
 
 /** One round-trip; returns the names of required objects that are absent. */
@@ -98,7 +110,22 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
       to_regclass('pending_recovery') IS NOT NULL AS pending_recovery,
       EXISTS (SELECT 1 FROM pg_attribute a
                WHERE a.attrelid = to_regclass('users') AND a.attname = 'claims_issued_at'
-                 AND NOT a.attisdropped) AS claims_issued_at`);
+                 AND NOT a.attisdropped) AS claims_issued_at,
+      EXISTS (SELECT 1 FROM pg_attribute a
+               WHERE a.attrelid = to_regclass('trip_collaborators') AND a.attname = 'expires_at'
+                 AND NOT a.attisdropped) AS invitation_expiry,
+      to_regclass('invitation_blocks') IS NOT NULL AS invitation_blocks,
+      EXISTS (SELECT 1 FROM pg_attribute a
+               WHERE a.attrelid = to_regclass('users') AND a.attname = 'block_all_invitations'
+                 AND NOT a.attisdropped) AS block_all_invitations,
+      to_regclass('trip_transfers') IS NOT NULL AS trip_transfers,
+      (SELECT count(*) = 5 FROM pg_attribute a
+        WHERE a.attrelid IN (to_regclass('destinations'), to_regclass('hotels'), to_regclass('days'),
+                             to_regclass('activities'), to_regclass('transits'))
+          AND a.attname = 'version' AND NOT a.attisdropped) AS row_versions,
+      EXISTS (SELECT 1 FROM pg_attribute a
+               WHERE a.attrelid = to_regclass('users') AND a.attname = 'collab_emails'
+                 AND NOT a.attisdropped) AS collab_emails`);
   const row = rows[0];
   if (!row) throw new Error('schema guard: catalog query returned no row');
   const present = [
@@ -118,6 +145,12 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.trip_calendar_feeds,
     row.pending_recovery,
     row.claims_issued_at,
+    row.invitation_expiry,
+    row.invitation_blocks,
+    row.block_all_invitations,
+    row.trip_transfers,
+    row.row_versions,
+    row.collab_emails,
   ];
   return REQUIRED_SCHEMA_OBJECTS.filter((_, i) => present[i] !== true);
 }

@@ -1,14 +1,17 @@
 /**
- * Collaborators panel (COLLAB-01), shown to the OWNER only in the "Review and share" step.
+ * Collaborators panel (COLLAB-01, COLLAB-02), shown to the OWNER only in the "Review and share" step.
  *
- * Invite a registered person by e-mail with a role, change a role, remove someone. The server answers an
- * invitation the same way for any address, so the message here never says whether the person has an
- * account. All state is written in words (role, "Pending"), never by colour alone.
+ * Invite a registered person by e-mail with a role, change a role, remove someone, send an expired invitation again,
+ * and hand the trip over to an accepted member (a two-step offer: nothing changes until they accept). The server
+ * answers an invitation the same way for any address, so the message here never says whether the person has an
+ * account. All state is written in words (role, "Pending", "Expired", "Ownership offer sent"), never by colour alone.
  */
 
-import { t as tr } from '@/i18n';
-import type { ApiCollaborator } from '@/api/client';
+import '@/i18n/areas/collab';
+import { formatDateTime, t as tr } from '@/i18n';
+import type { ApiCollaborator, ApiTransfer } from '@/api/client';
 import { ROLE_HELP, ROLE_LABEL, type CollaboratorRole } from '@/modules/collaboration';
+import { OFFER_DAYS, openTransferDialog } from '@/pages/transferDialog';
 import { announce, h } from '../ui/h';
 import type { CollaboratorsApi } from './types';
 
@@ -25,6 +28,14 @@ export function inviteErrorText(status: number | undefined): string {
   return tr('editor.collab.errSend');
 }
 
+/** What the owner is told when the ownership offer could not be made. */
+export function transferErrorText(err: unknown): string {
+  const status = statusOf(err);
+  if (status === 404) return tr('transfer.err404');
+  if (status === 429) return tr('transfer.err429');
+  return tr('transfer.errOther');
+}
+
 function statusOf(err: unknown): number | undefined {
   return (err as { status?: number } | null)?.status;
 }
@@ -34,14 +45,16 @@ export interface MountedPanel {
   destroy(): void;
 }
 
-export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): MountedPanel {
+export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, tripName: () => string = () => ''): MountedPanel {
   let destroyed = false;
+  let transfer: ApiTransfer | null = null;
 
   const list = h('ul', { class: 'te-collab-list', id: 'collab-list' });
   const empty = h('p', { class: 'form-hint', id: 'collab-empty', text: tr('editor.collab.empty'), hidden: true });
   const loadNote = h('p', { class: 'form-hint', id: 'collab-load', text: tr('editor.collab.loading'), attrs: { role: 'status' } });
   const retry = h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'collab-retry', text: tr('common.tryAgain'), hidden: true });
   const status = h('p', { class: 'form-hint', id: 'collab-status', attrs: { role: 'status' } });
+  const transferNote = h('p', { class: 'form-hint', id: 'collab-transfer-note', hidden: true });
 
   const email = h('input', { type: 'email', id: 'collab-email', name: 'email', required: true, autocomplete: 'off', maxLength: 255, placeholder: 'name@example.com' });
   const role = h('select', { id: 'collab-role', name: 'role', class: 'input' },
@@ -62,6 +75,31 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
   function say(text: string): void {
     status.textContent = text;
     announce(text);
+  }
+
+  /** The confirm dialog of an ownership offer: what changes, in words, before the one button that sends it. */
+  function offerOwnership(c: ApiCollaborator, opener: HTMLElement): void {
+    if (c.id === undefined) return;
+    const id = c.id;
+    const who = c.name || tr('editor.collab.thisPerson');
+    openTransferDialog({
+      title: tr('transfer.offerTitle', { trip: tripName() || tr('editor.collab.thisTrip'), who }),
+      lead: [tr('transfer.offerLead', { who, days: OFFER_DAYS })],
+      consequencesTitle: tr('transfer.ifAccepts', { who }),
+      consequences: [
+        tr('transfer.c.roles', { who }),
+        tr('transfer.c.private', { who }),
+        tr('transfer.c.links', { who }),
+        tr('transfer.c.invites'),
+        tr('transfer.c.delete', { who }),
+      ],
+      confirmLabel: tr('transfer.offerConfirm'),
+      busyLabel: tr('transfer.offerBusy'),
+      onConfirm: () => api.offerTransfer(tripId, id),
+      errorText: transferErrorText,
+      onDone: () => { say(tr('transfer.offered', { who })); void load(); },
+      opener,
+    });
   }
 
   function row(c: ApiCollaborator): HTMLElement {
@@ -89,15 +127,65 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
     });
 
     const pending = c.status === 'pending';
-    const state = h('span', { class: 'te-collab-state', text: pending ? tr('editor.collab.pending') : tr('editor.collab.member') });
+    const expired = pending && c.expired === true;
+    const stateText = expired ? tr('editor.collab.expired') : pending ? tr('editor.collab.pending') : tr('editor.collab.member');
+    const state = h('span', { class: 'te-collab-state', text: stateText });
     if (pending) state.classList.add('te-tag', 'te-tag--warn'); // a tag, and the word says it too
+    const expiry = pending && !expired && c.expires_at
+      ? h('span', { class: 'te-collab-email', text: tr('editor.collab.expiresOn', { date: formatDateTime(new Date(c.expires_at), { dateStyle: 'medium' }) }) })
+      : null;
+
+    // An expired invitation can be sent again (same role, same person). A live one needs nothing.
+    const resend = expired
+      ? h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: tr('editor.collab.resend'), attrs: { 'aria-label': tr('editor.collab.resendFor', { who }) } })
+      : null;
+    resend?.addEventListener('click', () => {
+      if (c.id === undefined) return;
+      resend.disabled = true;
+      api.resend(tripId, c.id)
+        .then(() => { say(tr('editor.collab.resent', { who })); void load(); })
+        .catch((err: unknown) => { resend.disabled = false; say(inviteErrorText(statusOf(err))); });
+    });
+
+    // Ownership: only to somebody who already accepted. The row of the person an offer is open for says so in words.
+    const isRecipient = transfer !== null && transfer.collaborator_id === c.id;
+    const offerTag = isRecipient
+      ? h('span', { class: 'te-collab-state', text: transfer!.expired ? tr('transfer.expiredTag') : tr('transfer.pendingTag') })
+      : null;
+    offerTag?.classList.add('te-tag', 'te-tag--warn');
+    let offer: HTMLButtonElement | null = null;
+    let withdraw: HTMLButtonElement | null = null;
+    if (c.status === 'accepted' && c.id !== undefined) {
+      if (!isRecipient || transfer!.expired) {
+        offer = h('button', {
+          type: 'button',
+          class: 'btn btn-secondary btn-small',
+          text: isRecipient ? tr('transfer.offerAgain') : tr('transfer.offer'),
+          attrs: { 'aria-label': tr('transfer.offerFor', { who }) },
+        });
+        const trigger = offer;
+        offer.addEventListener('click', () => offerOwnership(c, trigger));
+      }
+      if (isRecipient) {
+        withdraw = h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: tr('transfer.withdraw'), attrs: { 'aria-label': tr('transfer.withdrawFor', { who }) } });
+        const button = withdraw;
+        withdraw.addEventListener('click', () => {
+          button.disabled = true;
+          api.cancelTransfer(tripId)
+            .then(() => { say(tr('transfer.withdrawn', { who })); void load(); })
+            .catch(() => { button.disabled = false; say(tr('transfer.withdrawFailed', { who })); });
+        });
+      }
+    }
+
     return h('li', { class: 'te-collab-row' },
       h('div', { class: 'te-collab-who' },
         h('strong', { text: c.name }),
         c.email ? h('span', { class: 'te-collab-email', text: c.email }) : null,
-        state),
-      roleSelect,
-      remove);
+        state,
+        offerTag,
+        expiry),
+      h('div', { class: 'te-collab-actions' }, roleSelect, resend, offer, withdraw, remove));
   }
 
   async function load(): Promise<void> {
@@ -106,8 +194,11 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
     try {
       const data = await api.list(tripId);
       if (destroyed) return;
+      transfer = data.transfer ?? null;
       list.replaceChildren(...data.collaborators.map(row));
       empty.hidden = data.collaborators.length > 0;
+      transferNote.hidden = transfer === null || transfer.expired;
+      if (!transferNote.hidden) transferNote.textContent = tr('transfer.pendingNote', { who: transfer!.to_name });
       loadNote.hidden = true;
     } catch {
       if (destroyed) return;
@@ -137,7 +228,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string): 
   const el = h('section', { class: 'te-collab te-card', id: 'collaborators-panel', attrs: { 'aria-labelledby': 'collab-title' } },
     h('h3', { class: 'te-h3', id: 'collab-title', text: tr('editor.collab.title') }),
     h('p', { class: 'form-hint', text: tr('editor.collab.intro') }),
-    loadNote, retry, empty, list, form, status);
+    loadNote, retry, empty, list, transferNote, form, status);
 
   void load();
 

@@ -10,7 +10,8 @@ import {
   testPool,
 } from '../test-utils/db';
 import { installFakeKeycloak, kcId, type FakeKeycloak } from '../test-utils/fake-keycloak';
-import { deleteAccount, setDeletionLedger } from './deletion';
+import { deleteAccount, purgeFinishedTombstones, setDeletionLedger } from './deletion';
+import { acceptTransfer } from '../db/queries/transfers';
 
 // ACC-01 x the v4.2 tables: deleting an account must reach transits, the budget tables, collaborators and
 // the calendar feed, both for the owner (their trips) and for a collaborator (their memberships), and must
@@ -133,5 +134,89 @@ describe('deleting a collaborator: their memberships and invitations go, the own
     expect(await count('trips', `id = ${t.id}`)).toBe(1);
     expect(await count('trip_calendar_feeds', `trip_id = ${t.id}`)).toBe(1);
     expect(await count('trip_collaborators', `trip_id = ${t.id}`)).toBe(0);
+  });
+});
+
+describe('deleting an account removes its invitation blocks, set by it or against it (COLLAB-02)', () => {
+  it('deletes the blocks of the person and the blocks other people hold against them; unrelated blocks stay', async () => {
+    const gone = await person('gone');
+    const a = await person('a');
+    const b = await person('b');
+    await testPool().query(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2), ($3, $1), ($2, $4)`, [gone.user.id, a.user.id, b.user.id, b.user.id]);
+    await testPool().query(`UPDATE users SET block_all_invitations = true WHERE id = $1`, [gone.user.id]);
+
+    expect(await deleteAccount(kc.env, db(), gone.user.id)).toBe('deleted');
+
+    expect(await count('invitation_blocks', `user_id = ${gone.user.id} OR blocked_user_id = ${gone.user.id}`)).toBe(0);
+    expect(await count('invitation_blocks')).toBe(1);
+    expect(await count('users', `id = ${gone.user.id} AND block_all_invitations`)).toBe(0);
+  });
+});
+
+describe('deleting an account after ownership moved (COLLAB-02, ACC-01)', () => {
+  const offerTo = (tripId: number, from: number, to: number) =>
+    testPool().query(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [tripId, from, to]);
+
+  it('a transferred trip survives the former owner being deleted, with its members, even after the tombstone is purged', async () => {
+    const former = await person('former');
+    const next = await person('next');
+    const peer = await person('peer');
+    const trip = await richTrip(former.user.id, 'G'.repeat(43));
+    await member(trip.id, next.user.id, former.user.id);
+    await member(trip.id, peer.user.id, former.user.id); // invited_by the former owner: must not follow them out
+    await offerTo(trip.id, former.user.id, next.user.id);
+    expect(await acceptTransfer(db(), trip.id, next.user.id)).toBe(true);
+
+    expect(await deleteAccount(kc.env, db(), former.user.id)).toBe('deleted');
+
+    expect(await count('trips', `id = ${trip.id} AND user_id = ${next.user.id}`)).toBe(1);
+    expect(await count('trip_collaborators', `trip_id = ${trip.id} AND user_id = ${former.user.id}`)).toBe(0);
+    expect(await count('trip_collaborators', `trip_id = ${trip.id} AND user_id = ${peer.user.id}`)).toBe(1);
+    // The budget, transit and destinations went with the trip's owner, not with the former one.
+    for (const t of ['transits', 'trip_budgets', 'trip_fx_rates', 'trip_expenses']) expect(await count(t, `trip_id = ${trip.id}`), t).toBe(1);
+
+    // An hour later the placeholder row is purged; `invited_by` cascades from it, and the member must still be there.
+    expect(await purgeFinishedTombstones(db(), new Date(Date.now() + 2 * 60 * 60 * 1000))).toBe(1);
+    expect(await count('trip_collaborators', `trip_id = ${trip.id} AND user_id = ${peer.user.id}`)).toBe(1);
+    expect(await count('trips', `id = ${trip.id}`)).toBe(1);
+  });
+
+  it('the new owner deleting their account deletes the trip, as for any owner', async () => {
+    const former = await person('former');
+    const next = await person('next');
+    const trip = await richTrip(former.user.id, 'H'.repeat(43));
+    await member(trip.id, next.user.id, former.user.id);
+    await offerTo(trip.id, former.user.id, next.user.id);
+    await acceptTransfer(db(), trip.id, next.user.id);
+
+    expect(await deleteAccount(kc.env, db(), next.user.id)).toBe('deleted');
+
+    expect(await count('trips', `id = ${trip.id}`)).toBe(0);
+    expect(await count('trip_collaborators', `trip_id = ${trip.id}`)).toBe(0);
+    expect(await count('users', `id = ${former.user.id} AND deletion_state IS NULL`)).toBe(1);
+  });
+
+  it('removes the ownership offers made by or to the deleted person; an offer between two others stays', async () => {
+    const owner = await person('owner');
+    const recipient = await person('recipient');
+    const other = await person('other');
+    const outsider = await person('outsider');
+    const a = await richTrip(owner.user.id, 'I'.repeat(43));
+    const b = await richTrip(other.user.id, 'J'.repeat(43));
+    const c = await richTrip(other.user.id, 'K'.repeat(43));
+    await member(a.id, recipient.user.id, owner.user.id);
+    await member(b.id, recipient.user.id, other.user.id);
+    await member(c.id, outsider.user.id, other.user.id);
+    await offerTo(a.id, owner.user.id, recipient.user.id);
+    await offerTo(b.id, other.user.id, recipient.user.id);
+    await offerTo(c.id, other.user.id, outsider.user.id);
+
+    expect(await deleteAccount(kc.env, db(), recipient.user.id)).toBe('deleted');
+
+    expect(await count('trip_transfers', `to_user_id = ${recipient.user.id}`)).toBe(0);
+    expect(await count('trip_transfers')).toBe(1);
+    expect(await count('trips', `id IN (${a.id}, ${b.id}, ${c.id})`)).toBe(3);
+    expect(await deleteAccount(kc.env, db(), owner.user.id)).toBe('deleted');
+    expect(await count('trip_transfers', `from_user_id = ${owner.user.id}`)).toBe(0);
   });
 });

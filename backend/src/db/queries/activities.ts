@@ -74,15 +74,22 @@ export async function createActivity(
 /**
  * Update mutable fields on an activity.
  * Returns undefined when the row is gone (e.g. its trip was deleted after
- * the ownership check) — a normal 404, not an exception (M-09).
+ * the ownership check) — a normal 404, not an exception (M-09) — or, with `expectedVersion`, when the stored version
+ * differs (COLLAB-02: someone else saved first; nothing is written and the route answers 409 `stale_trip`).
+ * Every update bumps the version.
  */
 export async function updateActivity(
   db: Db,
   actId: number,
   data: UpdateActivityData,
+  expectedVersion?: number,
 ): Promise<Activity | undefined> {
   const [updated] = await withConcurrencyRetry('updateActivity', () =>
-    db.update(activities).set(data).where(eq(activities.id, actId)).returning(),
+    db
+      .update(activities)
+      .set({ ...data, version: sql`${activities.version} + 1` })
+      .where(and(eq(activities.id, actId), expectedVersion === undefined ? undefined : eq(activities.version, expectedVersion)))
+      .returning(),
   );
 
   return updated;

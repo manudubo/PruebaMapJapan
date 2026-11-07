@@ -28,6 +28,9 @@ export interface CollaboratorsApi {
   list(tripId: string): Promise<ApiCollaboratorList>;
   invite(tripId: string, email: string, role: CollaboratorRole): Promise<void>;
   setRole(tripId: string, collaboratorId: number, role: CollaboratorRole): Promise<void>;
+  resend(tripId: string, collaboratorId: number): Promise<void>;
+  offerTransfer(tripId: string, collaboratorId: number): Promise<void>;
+  cancelTransfer(tripId: string): Promise<void>;
   remove(tripId: string, collaboratorId: number): Promise<void>;
 }
 

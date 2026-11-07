@@ -19,7 +19,7 @@
 import { t as tr } from '@/i18n';
 import type * as Client from '@/api/client';
 import { SkipOp } from './saveQueue';
-import { isTempId, newKey, newTempId, nextOrderIndex, type EDest, type ETransit } from './model';
+import { isTempId, keepVersion, newKey, newTempId, nextOrderIndex, versionArg, type EDest, type ETransit } from './model';
 import {
   arriveDateOf, composeLegTime, departDateOf, isNextDayArrival, timeOfDay, transitModeLabel, validateTransitFields,
   type TransitDraft, type TransitErrors,
@@ -207,6 +207,7 @@ export class TransitEditor {
           ...this.bodyOf(leg, DRAFT_KEYS),
         } as Parameters<TransitApi['createTransit']>[1]);
         leg.id = String(created.id);
+        keepVersion(leg, created);
         this.emit();
         // Edits typed while the create was in flight were held back: send them now that there is an id.
         const waiting = this.awaiting.get(leg._key);
@@ -263,7 +264,8 @@ export class TransitEditor {
         if (!this.stopIds(live)) throw new SkipOp('stop gone');
         if (Object.keys(this.check(live).errors).length > 0) throw new SkipOp('invalid, not sent');
         if (isTempId(live.id)) throw new SkipOp('not created');
-        await this.api.updateTransit(this.store.trip.id, live.id, this.bodyOf(live, names) as Parameters<TransitApi['updateTransit']>[2]);
+        const saved = await this.api.updateTransit(this.store.trip.id, live.id, this.bodyOf(live, names) as Parameters<TransitApi['updateTransit']>[2], ...versionArg(live));
+        keepVersion(live, saved);
       },
     });
   }

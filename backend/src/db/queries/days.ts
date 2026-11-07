@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
 import { days } from '../schema';
@@ -79,15 +79,22 @@ export async function createDay(
 /**
  * Update mutable fields on a day.
  * Returns undefined when the row is gone (e.g. its trip was deleted after
- * the ownership check) — a normal 404, not an exception (M-09).
+ * the ownership check) — a normal 404, not an exception (M-09) — or, with `expectedVersion`, when the stored version
+ * differs (COLLAB-02: someone else saved first; nothing is written and the route answers 409 `stale_trip`).
+ * Every update bumps the version.
  */
 export async function updateDay(
   db: Db,
   dayId: number,
   data: UpdateDayData,
+  expectedVersion?: number,
 ): Promise<Day | undefined> {
   const [updated] = await withConcurrencyRetry('updateDay', () =>
-    db.update(days).set(data).where(eq(days.id, dayId)).returning(),
+    db
+      .update(days)
+      .set({ ...data, version: sql`${days.version} + 1` })
+      .where(and(eq(days.id, dayId), expectedVersion === undefined ? undefined : eq(days.version, expectedVersion)))
+      .returning(),
   );
 
   return updated;

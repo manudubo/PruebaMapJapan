@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { asPgDatabase, type Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
 import { destinations, transits, type TransitMode } from '../schema';
@@ -33,7 +33,7 @@ export type UpdateTransitData = Partial<CreateTransitData>;
  * (anyone holding it can manage the booking), so it is projected out; the rest of the leg is as
  * shareable as the hotels (see getTripBySlug).
  */
-export const PUBLIC_TRANSIT_COLUMNS = { reference_code: false } as const;
+export const PUBLIC_TRANSIT_COLUMNS = { reference_code: false, version: false } as const;
 
 // ---------------------------------------------------------------------------
 // Queries
@@ -100,18 +100,29 @@ export async function createTransit(db: Db, tripId: number, data: CreateTransitD
   return created;
 }
 
-/** Returns undefined when the leg is gone (deleted with its trip or stop after the check): a 404. */
+/**
+ * Returns undefined when the leg is gone (deleted with its trip or stop after the check): a 404; or, with
+ * `expectedVersion`, when the stored version differs (COLLAB-02: someone else saved first; 409 `stale_trip`).
+ * Every update bumps the version.
+ */
 export async function updateTransit(
   db: Db,
   tripId: number,
   transitId: number,
   data: UpdateTransitData,
+  expectedVersion?: number,
 ): Promise<Transit | undefined> {
   const [updated] = await withConcurrencyRetry('updateTransit', () =>
     db
       .update(transits)
-      .set(data)
-      .where(and(eq(transits.id, transitId), eq(transits.trip_id, tripId)))
+      .set({ ...data, version: sql`${transits.version} + 1` })
+      .where(
+        and(
+          eq(transits.id, transitId),
+          eq(transits.trip_id, tripId),
+          expectedVersion === undefined ? undefined : eq(transits.version, expectedVersion),
+        ),
+      )
       .returning(),
   );
   return updated;

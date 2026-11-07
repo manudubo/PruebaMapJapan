@@ -127,7 +127,7 @@ describe('CORS middleware — production (SEC-23)', () => {
     expect(res.status).toBe(204);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PAGES);
     expect(res.headers.get('Access-Control-Allow-Methods')).toContain('POST');
-    expect(res.headers.get('Access-Control-Allow-Headers')).toBe('Content-Type,Authorization');
+    expect(res.headers.get('Access-Control-Allow-Headers')).toBe('Content-Type,Authorization,If-Match');
     expect(res.headers.get('Vary')).toContain('Origin');
   });
 

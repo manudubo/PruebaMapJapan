@@ -4,6 +4,12 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { vi } from 'vitest';
 vi.mock('../middleware/auth', () => import('../test-utils/fake-auth'));
 
+// Invitations may send a notice e-mail in the background (COLLAB-02): never open a connection from these tests.
+vi.mock('../auth/otp-email', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../auth/otp-email')>()),
+  deliverEmail: async () => {},
+}));
+
 import app from '../index';
 import { closeDbPools } from '../db';
 import { call, snapshotDb } from '../test-utils/app';
@@ -76,8 +82,8 @@ async function user(sub: string) {
 
 async function addCollaborator(tripId: number, userId: number, role: string, status: string, invitedBy: number) {
   const { rows } = await testPool().query(
-    `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by, accepted_at)
-     VALUES ($1, $2, $3, $4, $5, CASE WHEN $4 = 'accepted' THEN now() END) RETURNING id`,
+    `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by, accepted_at, expires_at)
+     VALUES ($1, $2, $3, $4, $5, CASE WHEN $4 = 'accepted' THEN now() END, CASE WHEN $4 = 'pending' THEN now() + interval '14 days' END) RETURNING id`,
     [tripId, userId, role, status, invitedBy],
   );
   return rows[0].id as number;
@@ -140,6 +146,8 @@ interface Row {
   needs: Need | 'self' | 'member';
   label?: string;
   body?: (w: World) => unknown;
+  /** A write to a row that carries a version (COLLAB-02): it must say which one it saw, so the matrix sends `If-Match` (every row is at version 1). */
+  guarded?: boolean;
   /** Status when allowed. */
   ok: number;
 }
@@ -159,6 +167,13 @@ const ROWS: Row[] = [
   { method: 'POST', template: '/api/trips/import', needs: 'self', ok: 201 },
   { method: 'POST', template: '/api/trips/invitations/:invitationId/accept', needs: 'self', ok: 200 },
   { method: 'POST', template: '/api/trips/invitations/:invitationId/decline', needs: 'self', ok: 200 },
+  { method: 'POST', template: '/api/trips/invitations/:invitationId/block', needs: 'self', ok: 200 },
+  { method: 'GET', template: '/api/trips/invitations/settings', needs: 'self', ok: 200 },
+  { method: 'PUT', template: '/api/trips/invitations/settings', needs: 'self', ok: 200, body: () => ({ block_all: false }) },
+  { method: 'DELETE', template: '/api/trips/invitations/blocks/:blockId', needs: 'self', ok: 200 },
+  { method: 'GET', template: '/api/trips/transfers', needs: 'self', ok: 200 },
+  { method: 'POST', template: '/api/trips/transfers/:tripId/accept', needs: 'self', ok: 200 },
+  { method: 'POST', template: '/api/trips/transfers/:tripId/decline', needs: 'self', ok: 200 },
   // Trip
   { method: 'GET', template: T, needs: 'read', ok: 200 },
   { method: 'PATCH', template: T, needs: 'edit_trip', label: 'name', ok: 200, body: () => ({ name: 'Renamed' }) },
@@ -168,28 +183,28 @@ const ROWS: Row[] = [
   // Destinations
   { method: 'GET', template: `${T}/destinations`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/destinations`, needs: 'edit_content', ok: 201, body: () => ({ city_name: 'Nara', country: 'Japan' }) },
-  { method: 'PATCH', template: D, needs: 'edit_content', ok: 200, body: () => ({ city_name: 'Renamed' }) },
+  { method: 'PATCH', template: D, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ city_name: 'Renamed' }) },
   { method: 'DELETE', template: D, needs: 'edit_content', ok: 200 },
   // Days
   { method: 'GET', template: `${D}/days`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${D}/days`, needs: 'edit_content', ok: 201, body: () => ({ date: '2026-03-09' }) },
-  { method: 'PATCH', template: Y, needs: 'edit_content', ok: 200, body: () => ({ label: 'Renamed' }) },
+  { method: 'PATCH', template: Y, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ label: 'Renamed' }) },
   { method: 'DELETE', template: Y, needs: 'edit_content', ok: 200 },
   // Activities
   { method: 'GET', template: `${Y}/activities`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${Y}/activities`, needs: 'edit_content', ok: 201, body: () => ({ name: 'Temple' }) },
   { method: 'POST', template: `${Y}/activities/reorder`, needs: 'edit_content', ok: 200, body: (w) => ({ ordered_ids: [w.act2Id, w.actId] }) },
   { method: 'POST', template: `${A}/move`, needs: 'edit_content', ok: 200, body: (w) => ({ target_day_id: w.day2Id }) },
-  { method: 'PATCH', template: A, needs: 'edit_content', ok: 200, body: () => ({ name: 'Renamed' }) },
+  { method: 'PATCH', template: A, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ name: 'Renamed' }) },
   { method: 'DELETE', template: A, needs: 'edit_content', ok: 200 },
   // Hotel
   { method: 'GET', template: `${D}/hotel`, needs: 'read', ok: 200 },
-  { method: 'PUT', template: `${D}/hotel`, needs: 'edit_content', ok: 200, body: () => ({ name: 'Ryokan' }) },
+  { method: 'PUT', template: `${D}/hotel`, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ name: 'Ryokan' }) },
   { method: 'DELETE', template: `${D}/hotel`, needs: 'edit_content', ok: 200 },
   // Transit legs (TRANSIT-01): read for every role, writes are content
   { method: 'GET', template: `${T}/transits`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/transits`, needs: 'edit_content', ok: 201, body: (w) => ({ from_destination_id: w.destId, to_destination_id: w.dest2Id, mode: 'bus' }) },
-  { method: 'PATCH', template: `${T}/transits/:transitId`, needs: 'edit_content', ok: 200, body: () => ({ carrier: 'JR' }) },
+  { method: 'PATCH', template: `${T}/transits/:transitId`, needs: 'edit_content', ok: 200, guarded: true, body: () => ({ carrier: 'JR' }) },
   { method: 'DELETE', template: `${T}/transits/:transitId`, needs: 'edit_content', ok: 200 },
   // Budget (BUDGET-01): the owner's private data
   { method: 'GET', template: `${T}/budget`, needs: 'owner_data', ok: 200 },
@@ -209,6 +224,9 @@ const ROWS: Row[] = [
   { method: 'GET', template: `${T}/collaborators`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/collaborators`, needs: 'manage_collaborators', ok: 202, body: () => ({ email: 'nobody@example.com', role: 'viewer' }) },
   { method: 'PATCH', template: `${T}/collaborators/:collaboratorId`, needs: 'manage_collaborators', ok: 200, body: () => ({ role: 'viewer' }) },
+  { method: 'POST', template: `${T}/collaborators/:collaboratorId/resend`, needs: 'manage_collaborators', ok: 200 },
+  { method: 'POST', template: `${T}/transfer`, needs: 'manage_collaborators', ok: 201, body: (w) => ({ collaborator_id: w.viewerRowId }) },
+  { method: 'DELETE', template: `${T}/transfer`, needs: 'manage_collaborators', ok: 200 },
   { method: 'DELETE', template: `${T}/collaborators/:collaboratorId`, needs: 'manage_collaborators', ok: 200 },
   { method: 'DELETE', template: `${T}/membership`, needs: 'member', ok: 200 },
 ];
@@ -227,6 +245,7 @@ function fill(template: string, w: World, tripId = w.tripId): string {
 }
 
 const MISSING_TRIP = 999_999;
+const saw = (row: Row): { headers?: Record<string, string> } => (row.guarded ? { headers: { 'If-Match': '"1"' } } : {});
 const tripRows = ROWS.filter((r) => r.needs !== 'self');
 const name = (r: Row) => `${r.method} ${r.template}${r.label ? ` (${r.label})` : ''}`;
 
@@ -243,7 +262,7 @@ describe('role x action matrix over every /api/trips route (COLLAB-01)', () => {
     it.each(['owner', 'editor', 'viewer'] as Caller[])('%s', async (caller) => {
       const w = await world();
       const before = await snapshotDb();
-      const res = await call(row.method, fill(row.template, w), { sub: caller, body: row.body?.(w) });
+      const res = await call(row.method, fill(row.template, w), { sub: caller, body: row.body?.(w), ...saw(row) });
 
       if (row.needs === 'member') {
         // Leaving is for collaborators; the owner has nothing to leave.
@@ -271,8 +290,8 @@ describe('role x action matrix over every /api/trips route (COLLAB-01)', () => {
     it.each(['pending', 'stranger'] as Caller[])('%s: 404 identical to a missing trip, nothing written', async (caller) => {
       const w = await world();
       const before = await snapshotDb();
-      const res = await call(row.method, fill(row.template, w), { sub: caller, body: row.body?.(w) });
-      const missing = await call(row.method, fill(row.template, w, MISSING_TRIP), { sub: caller, body: row.body?.(w) });
+      const res = await call(row.method, fill(row.template, w), { sub: caller, body: row.body?.(w), ...saw(row) });
+      const missing = await call(row.method, fill(row.template, w, MISSING_TRIP), { sub: caller, body: row.body?.(w), ...saw(row) });
       expect(res.status).toBe(404);
       expect(res.body).toEqual(missing.body);
       expect(await snapshotDb()).toBe(before);
@@ -282,9 +301,37 @@ describe('role x action matrix over every /api/trips route (COLLAB-01)', () => {
       const w = await world();
       const before = await snapshotDb();
       // `editor` collaborates on tripId only; otherTripId is the owner's second trip.
-      const res = await call(row.method, fill(row.template, w, w.otherTripId), { sub: 'editor', body: row.body?.(w) });
+      const res = await call(row.method, fill(row.template, w, w.otherTripId), { sub: 'editor', body: row.body?.(w), ...saw(row) });
       expect(res.status).toBe(404);
       expect(await snapshotDb()).toBe(before);
+    });
+  });
+});
+
+describe('guarded writes without If-Match (COLLAB-02)', () => {
+  // The matrix above sends the version. Here the same routes do not: two writers exist (the world has an editor), so the
+  // editor AND the owner must say what they saw, a viewer still gets the role answer first, nothing is ever written.
+  const guarded = ROWS.filter((r) => r.guarded);
+
+  it('names the five guarded routes', () => {
+    expect(guarded.map((r) => `${r.method} ${r.template}`)).toHaveLength(5);
+  });
+
+  describe.each(guarded.map((r) => [name(r), r] as const))('%s', (_n, row) => {
+    it.each(['owner', 'editor'] as Caller[])('%s: 428 precondition_required, nothing written', async (caller) => {
+      const w = await world();
+      const before = await snapshotDb();
+      const res = await call(row.method, fill(row.template, w), { sub: caller, body: row.body?.(w) });
+      expect(res.status, JSON.stringify(res.body)).toBe(428);
+      expect(res.body).toMatchObject({ code: 'precondition_required' });
+      expect(await snapshotDb()).toBe(before);
+    });
+
+    it('viewer: 403 insufficient_role (the role answer comes before the precondition)', async () => {
+      const w = await world();
+      const res = await call(row.method, fill(row.template, w), { sub: 'viewer', body: row.body?.(w) });
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ code: 'insufficient_role' });
     });
   });
 });
@@ -337,6 +384,7 @@ describe('private data never reaches a collaborator (COLLAB-01)', () => {
     const patched = await call('PATCH', `/api/trips/${w.tripId}/transits/${w.transitId}`, {
       sub: 'editor',
       body: { carrier: 'JR', reference_code: 'EDITOR-WROTE' },
+      headers: { 'If-Match': '"1"' },
     });
     expect(patched.status).toBe(200);
     expect(JSON.stringify(patched.body)).not.toMatch(/reference_code|PNR-SECRET|EDITOR-WROTE/);

@@ -1,7 +1,8 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mockTrip, mockUserApiResponse, toTripListItem } from './mockTrip';
-import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
+import { withoutVersions, activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
+import { collabRoute } from './collabRoutes';
 import { apiContract, apiError, validationFailure } from './contracts';
 import { rejectUnmodelled, withViolations } from './unmodelled';
 import type { Violation, WithViolations } from './unmodelled';
@@ -36,6 +37,10 @@ export interface MockApiOptions {
   sharedTrips?: unknown[];
   /** Rows GET /trips/invitations serves (pending invitations for the caller); none by default. */
   invitations?: unknown[];
+  /** What GET /trips/invitations/settings serves (the owners the caller blocked, "block everyone"); nothing blocked by default. */
+  invitationBlocks?: { block_all: boolean; email_notifications?: boolean; owners: Array<{ id: number; name: string; created_at: string }> };
+  /** Rows GET /trips/transfers serves (ownership offers waiting for the caller); none by default. */
+  incomingTransfers?: unknown[];
   /** Trips with their full tree; GET /trips serves them in the list shape (summary, no `destinations`). */
   trips?: unknown[];
   /** Trip returned for GET /trips/:id and /public/trips/:slug. */
@@ -241,6 +246,9 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET and POST are modelled on /trips');
       return route.fulfill(json(S['list']!, { success: true, data: trips.map(toTripListItem) }));
     }
+    // Collaboration writes (invite, role, remove, resend, leave, answer an invitation): fixtures/collabRoutes.ts.
+    const collab = collabRoute(request.method(), path, payload, { blocks: options.invitationBlocks, transfers: options.incomingTransfers });
+    if (collab) return route.fulfill(json(collab.status, collab.body));
     // The dashboard's lazily imported "Shared with me" section (collaboration, backend/src/routes/collaboration.ts).
     if (path === '/trips/shared' || path === '/trips/invitations') {
       if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on this route');
@@ -262,7 +270,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       // What the real route leaves out: the owner's id, the caller's role and permissions, the legs' booking reference.
       const { user_id: _owner, role: _role, permissions: _permissions, ...visible } = trip as Tree;
       const publicLegs = ((visible['transits'] as Array<Record<string, unknown>> | undefined) ?? []).map(({ reference_code: _ref, ...leg }) => leg);
-      return route.fulfill(json(S['detail']!, { success: true, data: { ...visible, transits: publicLegs } }));
+      return route.fulfill(json(S['detail']!, { success: true, data: withoutVersions({ ...visible, transits: publicLegs }) }));
     }
     if (request.method() === 'GET' && /^\/trips\/\d+$/.test(path)) {
       if (options.tripStatus && options.tripStatus !== 200) {

@@ -10,6 +10,7 @@ import type { en as editor } from './en/editor';
 import type { en as site } from './en/site';
 import type { en as privacy } from './en/privacy';
 import type { en as ai } from './en/ai';
+import type { en as collab } from './en/collab';
 
 export type English = typeof core &
   typeof trips &
@@ -21,4 +22,5 @@ export type English = typeof core &
   typeof editor &
   typeof site &
   typeof privacy &
-  typeof ai;
+  typeof ai &
+  typeof collab;

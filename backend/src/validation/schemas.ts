@@ -457,3 +457,17 @@ export const InviteCollaboratorSchema = z.object({
 export const UpdateCollaboratorSchema = z.object({
   role: z.enum(COLLABORATOR_ROLES),
 });
+
+/** Offer the trip to one member, by the id of their collaborator row (the owner's list already has it). */
+export const ProposeTransferSchema = z.object({
+  collaborator_id: z.number().int().positive(),
+});
+
+/** The invitee's own switches (COLLAB-02). Strict: an unknown key is a 422, not silently ignored. */
+export const InvitationSettingsSchema = z
+  .object({
+    block_all: z.boolean().optional(),
+    email_notifications: z.boolean().optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });

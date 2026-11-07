@@ -690,3 +690,239 @@ describe('0021 trip_calendar_feeds (EXPORT-02)', () => {
     expect(await q('SELECT token FROM trip_calendar_feeds')).toEqual([{ token: TOKEN_A }]);
   });
 });
+
+describe('0025 invitation expiry (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0023_pending_recovery');
+    const owner = await seedUser('owner@example.com');
+    const guest = await seedUser('guest@example.com');
+    const member = await seedUser('member@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status, created_at)
+       VALUES ($1, $2, 'viewer', $3, 'pending', now() - interval '20 days')`,
+      [trip.id, guest, owner],
+    );
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status, accepted_at)
+       VALUES ($1, $2, 'editor', $3, 'accepted', now())`,
+      [trip.id, member, owner],
+    );
+    await db.migrateToLatest();
+    return { owner, guest, member, trip: trip.id as number };
+  }
+
+  it('gives a pending row the default lifetime counted from its creation and leaves members without one', async () => {
+    await setup();
+    const rows = await q(
+      `SELECT status, expires_at IS NULL AS no_expiry, expires_at = created_at + interval '14 days' AS from_creation, expires_at < now() AS expired
+         FROM trip_collaborators ORDER BY id`,
+    );
+    expect(rows).toEqual([
+      { status: 'pending', no_expiry: false, from_creation: true, expired: true },
+      { status: 'accepted', no_expiry: true, from_creation: null, expired: null },
+    ]);
+  });
+
+  it('is idempotent: the file can run again and does not change an expiry that was already set or renewed', async () => {
+    await setup();
+    await q(`UPDATE trip_collaborators SET expires_at = now() + interval '3 days' WHERE status = 'pending'`);
+    const before = await q(`SELECT expires_at FROM trip_collaborators WHERE status = 'pending'`);
+    const file = readFileSync(new URL('./migrations/0025_invitation_expiry.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q(`SELECT expires_at FROM trip_collaborators WHERE status = 'pending'`)).toEqual(before);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0025_invitation_expiry');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});
+
+describe('0026 invitation blocks (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0025_invitation_expiry');
+    const a = await seedUser('a@example.com');
+    const b = await seedUser('b@example.com');
+    await db.migrateToLatest();
+    return { a, b };
+  }
+
+  it('is additive: existing users get block_all_invitations = false and no block exists', async () => {
+    await setup();
+    expect(await q('SELECT block_all_invitations FROM users ORDER BY id')).toEqual([{ block_all_invitations: false }, { block_all_invitations: false }]);
+    expect(await q('SELECT count(*)::int AS n FROM invitation_blocks')).toEqual([{ n: 0 }]);
+  });
+
+  it('one block per pair, never on yourself, and it goes with either account', async () => {
+    const { a, b } = await setup();
+    await q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [a, b]);
+    await expect(q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [a, b])).rejects.toSatisfy((e) => pgErrorCode(e) === '23505');
+    await expect(q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $1)`, [a])).rejects.toSatisfy((e) => pgErrorCode(e) === '23514');
+    await q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [b, a]); // the other direction is a different block
+    await q(`DELETE FROM users WHERE id = $1`, [b]);
+    expect(await q('SELECT count(*)::int AS n FROM invitation_blocks')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again and keeps the data', async () => {
+    const { a, b } = await setup();
+    await q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [a, b]);
+    await q(`UPDATE users SET block_all_invitations = true WHERE id = $1`, [a]);
+    const file = readFileSync(new URL('./migrations/0026_invitation_blocks.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT count(*)::int AS n FROM invitation_blocks')).toEqual([{ n: 1 }]);
+    expect(await q('SELECT block_all_invitations FROM users WHERE id = $1', [a])).toEqual([{ block_all_invitations: true }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0026_invitation_blocks');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});
+
+describe('0027 trip transfers (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0026_invitation_blocks');
+    const a = await seedUser('a@example.com');
+    const b = await seedUser('b@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [a]);
+    await db.migrateToLatest();
+    return { a, b, trip: trip.id as number };
+  }
+
+  it('is additive: existing trips are untouched and no offer exists', async () => {
+    await setup();
+    expect(await q('SELECT name FROM trips')).toEqual([{ name: 'Trip' }]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_transfers')).toEqual([{ n: 0 }]);
+  });
+
+  it('one offer per trip, never to yourself, and it goes with the trip or either account', async () => {
+    const { a, b, trip } = await setup();
+    await q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [trip, a, b]);
+    await expect(
+      q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [trip, a, b]),
+    ).rejects.toSatisfy((e) => pgErrorCode(e) === '23505');
+    await q(`DELETE FROM trip_transfers`);
+    await expect(
+      q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $2, now() + interval '1 day')`, [trip, a]),
+    ).rejects.toSatisfy((e) => pgErrorCode(e) === '23514');
+    await q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [trip, a, b]);
+    await q(`DELETE FROM users WHERE id = $1`, [b]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_transfers')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again and keeps an open offer', async () => {
+    const { a, b, trip } = await setup();
+    await q(`INSERT INTO trip_transfers (trip_id, from_user_id, to_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [trip, a, b]);
+    const file = readFileSync(new URL('./migrations/0027_trip_transfers.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT count(*)::int AS n FROM trip_transfers')).toEqual([{ n: 1 }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0027_trip_transfers');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});
+
+describe('0028 row versions (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0027_trip_transfers');
+    const owner = await seedUser('owner@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    const [dest] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Kyoto', 'Japan') RETURNING id`, [trip.id]);
+    const [dest2] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Osaka', 'Japan') RETURNING id`, [trip.id]);
+    await q(`INSERT INTO hotels (destination_id, name) VALUES ($1, 'Inn')`, [dest.id]);
+    const [day] = await q(`INSERT INTO days (destination_id, date) VALUES ($1, '2026-03-01') RETURNING id`, [dest.id]);
+    await q(`INSERT INTO activities (day_id, name) VALUES ($1, 'Temple')`, [day.id]);
+    await q(`INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode) VALUES ($1, $2, $3, 'train')`, [trip.id, dest.id, dest2.id]);
+    await db.migrateToLatest();
+    return { trip: trip.id as number };
+  }
+
+  it('gives every existing row of the five tables version 1 and changes nothing else', async () => {
+    await setup();
+    for (const table of ['destinations', 'hotels', 'days', 'activities', 'transits']) {
+      const rows = await q(`SELECT version FROM ${table}`);
+      expect(rows.length, table).toBeGreaterThan(0);
+      expect(new Set(rows.map((r) => r.version)), table).toEqual(new Set([1]));
+    }
+    expect(await q('SELECT name FROM activities')).toEqual([{ name: 'Temple' }]);
+  });
+
+  it('new rows start at 1 and the column refuses NULL', async () => {
+    const { trip } = await setup();
+    const [dest] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Nara', 'Japan') RETURNING version`, [trip]);
+    expect(dest.version).toBe(1);
+    await expect(q(`UPDATE destinations SET version = NULL`)).rejects.toSatisfy((e) => pgErrorCode(e) === '23502');
+  });
+
+  it('is idempotent: the file can run again and keeps a bumped version', async () => {
+    await setup();
+    await q(`UPDATE activities SET version = 5`);
+    const file = readFileSync(new URL('./migrations/0028_row_versions.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT version FROM activities')).toEqual([{ version: 5 }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0028_row_versions');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});
+
+describe('0029 collaborator notifications (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0028_row_versions');
+    const owner = await seedUser('owner@example.com');
+    const guest = await seedUser('guest@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    await q(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, invited_by, status, expires_at) VALUES ($1, $2, 'viewer', $3, 'pending', now() + interval '1 day')`,
+      [trip.id, guest, owner],
+    );
+    await db.migrateToLatest();
+    return { owner, guest };
+  }
+
+  it('is additive: e-mails default to on, and no invitation counts as already mailed', async () => {
+    await setup();
+    expect(await q('SELECT collab_emails FROM users ORDER BY id')).toEqual([{ collab_emails: true }, { collab_emails: true }]);
+    expect(await q('SELECT invite_notified_at, accepted_notified_at FROM trip_collaborators')).toEqual([{ invite_notified_at: null, accepted_notified_at: null }]);
+  });
+
+  it('is idempotent: the file can run again and keeps a switch and a stamp', async () => {
+    const { guest } = await setup();
+    await q(`UPDATE users SET collab_emails = false WHERE id = $1`, [guest]);
+    await q(`UPDATE trip_collaborators SET invite_notified_at = now()`);
+    const file = readFileSync(new URL('./migrations/0029_collab_notifications.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT collab_emails FROM users WHERE id = $1', [guest])).toEqual([{ collab_emails: false }]);
+    expect(await q('SELECT invite_notified_at IS NOT NULL AS stamped FROM trip_collaborators')).toEqual([{ stamped: true }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0029_collab_notifications');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});
