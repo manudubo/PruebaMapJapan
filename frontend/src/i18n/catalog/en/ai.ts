@@ -173,6 +173,7 @@ export const en = {
     one: 'the provider did not start answering within {n} second',
     other: 'the provider did not start answering within {n} seconds',
   },
+  'ai.questions.busy': 'the provider is too busy right now',
   'ai.questions.noAnswer': 'the provider could not answer them',
   'ai.tastes.none': 'No preference',
   'ai.tastes.culture': 'Culture and temples',

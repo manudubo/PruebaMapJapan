@@ -80,6 +80,35 @@ test.describe('Plan with AI: the redesigned flow', () => {
     expect(posted.destinations?.map((d) => d.hotel?.name)).toEqual(['Riverside Inn Asakusa', 'Kyoto Machiya Stay']);
   });
 
+  test('Spanish page: every request asks the model for Spanish, and its Spanish questions and route are shown', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('travelmap.locale', 'es'));
+    const gem = await openPlanner(page);
+    await fillStart(page);
+    await page.locator('#ai-generate').click();
+    await expect(title(page, 'ai-questions-title')).toHaveText('¿Qué es lo que más disfrutás?'); // the app's own tastes card, first
+    await page.locator('#ai-q-skip').click();
+    await expect(title(page, 'ai-questions-title')).toHaveText('¿Quiénes viajan?'); // the model's, in Spanish
+    await page.locator('#ai-q-skip-all').click();
+    await expect(title(page, 'ai-route-title')).toBeVisible();
+    await expect(page.locator('#ai-planner-overlay')).toContainText('Tokio y Kioto en ocho días');
+    await page.locator('#ai-route-go').click();
+    await page.locator('#ai-cities-skip').click();
+    await expect.poll(() => gem.of('stop details').length, { timeout: 15_000 }).toBeGreaterThan(0);
+    expect(gem.calls.length).toBeGreaterThan(2);
+    expect(gem.calls.every((c) => c.system.includes('Argentine voseo') && c.system.includes('JSON keys'))).toBe(true);
+    expect(gem.of('route')[0]!.system).toContain('"city_name": "string"'); // the shape and its keys stay English
+  });
+
+  test('English page: no language instruction is sent', async ({ page }) => {
+    const gem = await openPlanner(page);
+    await fillStart(page);
+    await page.locator('#ai-generate').click();
+    await page.locator('#ai-q-skip-all').click();
+    await expect(title(page, 'ai-route-title')).toBeVisible();
+    expect(gem.calls.length).toBeGreaterThan(1);
+    expect(gem.calls.every((c) => !c.system.includes('voseo'))).toBe(true);
+  });
+
   test('"I have one" keeps the typed hotel; "Later" leaves the stop without one', async ({ page }) => {
     await openPlanner(page);
     await fillStart(page);

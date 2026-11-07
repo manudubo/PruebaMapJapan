@@ -480,6 +480,12 @@ function fallbackWords(info: FallbackInfo): string {
   return info.reason === 'no-first-byte' ? t('ai.fallback.slow', { model: info.to }) : t('ai.fallback.overloaded', { model: info.to });
 }
 
+/** Words for the live region while a busy provider is waited out before the next try. */
+function retryWords(info: RetryInfo): void {
+  const secs = Math.max(1, Math.round(info.delayMs / 1000));
+  sayIn('ai-working-text', plural('ai.retry.busy', secs, { retry: info.retry, of: info.of }));
+}
+
 /** One generation attempt, from the request to the assembled draft. Replaced by the next "Generate". */
 interface Run {
   provider: AiProvider;
@@ -609,7 +615,18 @@ async function generate(opts: { reuseQuestions?: boolean; express?: boolean } = 
   run.abort.signal.addEventListener('abort', onParent, { once: true });
   let notice = '';
   try {
-    const res = await requestQuestions({ provider: run.provider, apiKey: getAiKey(), model: run.models.questions, request: run.request, signal: q.signal, fetchImpl: deps.fetchImpl });
+    const res = await requestQuestions({
+      provider: run.provider,
+      apiKey: getAiKey(),
+      model: run.models.questions,
+      fallbackModels: run.models.fallbackFor(run.models.questions),
+      onFallback: (info) => sayIn('ai-working-text', fallbackWords(info)),
+      onRetry: retryWords,
+      request: run.request,
+      signal: q.signal,
+      fetchImpl: deps.fetchImpl,
+      retryDelaysMs: deps.retryDelaysMs,
+    });
     if (!runIsLive(run)) return;
     if (res.ok) {
       run.questions = withTastesQuestion(res.questions);
@@ -677,10 +694,6 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
     if (info.reason === 'no-first-byte') markSlow(info.from);
     sayIn('ai-working-text', fallbackWords(info));
   };
-  const onRetry = (info: RetryInfo): void => {
-    const secs = Math.max(1, Math.round(info.delayMs / 1000));
-    sayIn('ai-working-text', plural('ai.retry.busy', secs, { retry: info.retry, of: info.of }));
-  };
   try {
     const res = await requestOutline({
       provider: run.provider,
@@ -693,7 +706,7 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
       adjust: adjusting && run.outline ? { current: run.outline, note: adjustNote } : undefined,
       signal: run.abort.signal,
       fetchImpl: deps.fetchImpl,
-      onRetry,
+      onRetry: retryWords,
       retryDelaysMs: deps.retryDelaysMs,
     });
     if (!runIsLive(run)) return;

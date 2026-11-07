@@ -81,7 +81,7 @@
     "src/modules/ai/connectionTest.ts": 2,
     "src/modules/ai/hotelSuggest.ts": 10,
     "src/modules/ai/outline.ts": 8,
-    "src/modules/ai/prompt.ts": 15,
+    "src/modules/ai/prompt.ts": 17,
     "src/modules/ai/questions.ts": 13,
     "src/modules/ai/stopDetails.ts": 13,
     "src/modules/ai/tastes.ts": 4,

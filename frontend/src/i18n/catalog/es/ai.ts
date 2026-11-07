@@ -168,6 +168,7 @@ export const es: CatalogOf<typeof en> = {
     one: 'el proveedor no empezó a responder en {n} segundo',
     other: 'el proveedor no empezó a responder en {n} segundos',
   },
+  'ai.questions.busy': 'el proveedor está saturado en este momento',
   'ai.questions.noAnswer': 'el proveedor no pudo responderlas',
   'ai.tastes.none': 'Sin preferencia',
   'ai.tastes.culture': 'Cultura y templos',

@@ -87,8 +87,8 @@ test.describe('demo city page in Spanish', () => {
       await expect(page.locator('#map')).toHaveAttribute('aria-label', 'Mapa de Kyoto');
       await expect(page.locator('#hotel-btn')).toHaveAttribute('aria-label', 'Centrar el mapa en el hotel');
       await expect(page.locator('#day-selector')).toHaveAttribute('aria-label', 'Filtrar por día');
-      await expect(page.locator('#day-selector .day-btn').first()).toHaveText(/^(dom|lun|mar|mié|jue|vie|sáb) \d+$/);
-      await expect(page.locator('#legend-grid .day-group-label').first()).toHaveText(/^(dom|lun|mar|mié|jue|vie|sáb) \d+$/);
+      await expect(page.locator('#day-selector .day-btn').first()).toHaveText(/^(Dom|Lun|Mar|Mié|Jue|Vie|Sáb) \d+$/);
+      await expect(page.locator('#legend-grid .day-group-label').first()).toHaveText(/^(Dom|Lun|Mar|Mié|Jue|Vie|Sáb) \d+$/);
       await expect(page.locator('.widgets-title')).toHaveText('Información local: Kyoto');
       await expect(page.locator('#weather-title')).toHaveText('Clima y pronóstico');
       await page.locator('#legend-grid .legend-item').first().scrollIntoViewIfNeeded();

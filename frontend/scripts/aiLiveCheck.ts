@@ -8,6 +8,7 @@
  *   AI_LIVE_PROVIDER  gemini (default) | openai | openrouter
  *   AI_LIVE_DAYS      trip length, 1 to 31 (default 10)
  *   AI_LIVE_MODEL     model for the stop details (default: the provider's fast model)
+ *   AI_LIVE_LANG      en (default) | es: the language the model is asked to write in (as when the page is Spanish)
  *
  * It runs the same modules the app uses: questions, route, simulated per-city tastes with fixed answers,
  * a draft per stop with two requests at a time, one hotel suggestion (mini request) for the first city, and
@@ -104,12 +105,18 @@ export async function runLiveCheck(deps: LiveDeps): Promise<number> {
     return 2;
   }
 
+  const lang = (deps.env['AI_LIVE_LANG'] || 'en').toLowerCase();
+  if (lang !== 'en' && lang !== 'es') {
+    out('AI_LIVE_LANG must be en or es.');
+    return 2;
+  }
+
   const now = deps.now ?? (() => performance.now());
   const log: Timing[] = [];
   const fetchImpl = timedFetch(deps.fetchImpl ?? fetch, log, now);
   const today = deps.today ?? new Date().toISOString().slice(0, 10);
   const startDate = endDateOf(today, 31); // today + 30 days
-  const request: PlanRequest = { prompt: 'A food and culture trip with the best-known highlights.', days, style: 'balanced', startDate };
+  const request: PlanRequest = { prompt: 'A food and culture trip with the best-known highlights.', days, style: 'balanced', startDate, language: lang };
   const window = { start: startDate, end: endDateOf(startDate, days) };
   const models = stageModels(provider, deps.env['AI_LIVE_MODEL'] ?? '');
   const retryDelaysMs = deps.retryDelaysMs;
@@ -197,11 +204,18 @@ export async function runLiveCheck(deps: LiveDeps): Promise<number> {
     if (!res.ok) return verdict(1, `FAILED: the assembled trip did not pass the checks (${res.errors.length} problem${res.errors.length === 1 ? '' : 's'})`);
     const c = draftCounts(res.draft);
     out(`Trip: ${c.destinations} destinations, ${c.days} days, ${c.activities} activities, ${res.warnings.length} automatic changes`);
+    if (lang === 'es') {
+      const tips = res.draft.destinations.flatMap((d) => d.days.flatMap((day) => day.activities.map((a) => a.notes ?? ''))).filter(Boolean);
+      out(`Language es: ${tips.filter(looksSpanish).length} of ${tips.length} activity tips look Spanish (word heuristic; read a few results in the app to be sure)`);
+    }
     return failed > 0 ? verdict(1, `PARTIAL: assembled, but ${failed} stop${failed === 1 ? '' : 's'} failed`) : verdict(0, 'OK: assembled with no error');
   } catch (err) {
     return verdict(1, `FAILED: ${failWords(err)}`);
   }
 }
+
+/** Cheap heuristic for the number printed in es mode: a tip with a common Spanish word or an accented letter. */
+const looksSpanish = (s: string): boolean => /(?:^|\s)(?:el|la|los|las|de|del|para|con|y|en|por|una?)(?:\s|$)|[áéíóúñ¿¡]/i.test(s);
 
 function printTimings(out: (l: string) => void, log: readonly Timing[]): void {
   const counts: Record<string, number> = {};
