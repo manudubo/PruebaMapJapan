@@ -3,7 +3,7 @@
 # (tests/e2e/idp-flow.spec.ts). Used by .github/workflows/keycloak-flow.yml and
 # runnable locally with the same commands (see .planning/qa/E2E-DEBT-KC-CI.md).
 #
-# Usage: scripts/ci/keycloak-flow.sh start|apply|stop
+# Usage: scripts/ci/keycloak-flow.sh start|apply|policy|stop
 #
 #   start  Generate random secrets, start quay.io/keycloak/keycloak:26.8.1 (start-dev)
 #          plus Mailpit (the realm's SMTP sink, for registration/recovery mail)
@@ -146,18 +146,16 @@ import_builtin_scope_mappers() {
 
 # KC-POL-01 (terraform/keycloak/client-policies.tf): the realm above has the defaults of the SPA client (full scope on,
 # no dedicated scope), which is what the owner's realm has today. Now apply the change the owner is about to make there
-# (frontend_dedicated_scope = true, frontend_full_scope_allowed = false, client_policies_enabled = true; frontend_default_scopes
-# is left at its default) and read the PLAN first, the way the owner will: exactly seven creations (the scope, its audience mapper, the
-# default-scopes binding, the two account-client role mappings that the Account REST API needs once full scope is off, and the policy
-# profile and policy), one in-place update of the SPA client and no destroy or replacement. A different plan fails the job before
-# anything is applied. The specs then run against the
+# (frontend_dedicated_scope = true, frontend_full_scope_allowed = false; frontend_default_scopes is left at its default)
+# and read the PLAN first, the way the owner will: exactly five creations (the scope, its audience mapper, the default-scopes binding
+# and the two account-client role mappings that the Account REST API needs once full scope is off), one in-place update of the SPA
+# client and no destroy or replacement. A different plan fails the job before anything is applied. The specs then run against the
 # final realm (tests/e2e/idp-spa-token.spec.ts checks the tokens and the default scopes it produces).
 kc_pol_transition() {
   local plan="$KC_WORK/kcpol.plan" changes
   {
     printf 'frontend_dedicated_scope = true\n'
     printf 'frontend_full_scope_allowed = false\n'
-    printf 'client_policies_enabled = true\n' # KC-POL-01 policy: PKCE S256 + secure session (tests/e2e/idp-client-policy.spec.ts)
   } >> "$tfvars"
   "$TF" -chdir="$mod" plan -input=false -no-color -var-file="$tfvars" -out="$plan" > "$KC_WORK/plan.log" 2>&1 \
     || { tail -n 60 "$KC_WORK/plan.log" >&2; die "terraform plan for KC-POL-01 failed"; }
@@ -172,14 +170,40 @@ kc_pol_transition() {
       "keycloak_generic_role_mapper.frontend_scope_account_role[\"view-profile\"]",
       "keycloak_openid_audience_protocol_mapper.frontend_scope_audience[0]",
       "keycloak_openid_client_default_scopes.japan_trip_frontend[0]",
-      "keycloak_openid_client_scope.frontend[0]",
-      "keycloak_realm_client_policy_profile.frontend_hardening[0]",
-      "keycloak_realm_client_policy_profile_policy.frontend_hardening[0]"
+      "keycloak_openid_client_scope.frontend[0]"
     ] and (map(select(.x == "update") | .a) == ["keycloak_openid_client.japan_trip_frontend"])
-  ' <<< "$changes" > /dev/null || die "KC-POL-01 plan is not seven creations and one update of the SPA client: $changes"
+  ' <<< "$changes" > /dev/null || die "KC-POL-01 plan is not five creations and one update of the SPA client: $changes"
   if ! "$TF" -chdir="$mod" apply -input=false -no-color "$plan" > "$KC_WORK/apply.log" 2>&1; then
     tail -n 60 "$KC_WORK/apply.log" >&2
     die "terraform apply of the KC-POL-01 plan failed"
+  fi
+  grep -E '^Apply complete' "$KC_WORK/apply.log"
+}
+
+# KC-POL-01 client policy (PKCE S256 + secure session on the clients that have the frontend scope), applied LAST: it makes Keycloak refuse
+# authorization requests without PKCE, state or nonce, and several specs build such requests by hand. The real app (keycloak-js) always
+# sends all three. The plan must be exactly the policy profile and the policy, created, and nothing else.
+cmd_policy() {
+  umask 077
+  [ -f "$KC_WORK/ci.tfvars" ] || die "run '$0 apply' first"
+  tfvars="$KC_WORK/ci.tfvars"
+  mod="$KC_WORK/tf/terraform/keycloak" # set by 'apply', which has run in an earlier step of the job
+  [ -d "$mod" ] || die "no Terraform work directory: run '$0 apply' first"
+  local plan="$KC_WORK/policy.plan" changes
+  printf 'client_policies_enabled = true\n' >> "$tfvars"
+  "$TF" -chdir="$mod" plan -input=false -no-color -var-file="$tfvars" -out="$plan" > "$KC_WORK/plan.log" 2>&1 \
+    || { tail -n 60 "$KC_WORK/plan.log" >&2; die "terraform plan for the client policy failed"; }
+  changes="$("$TF" -chdir="$mod" show -json "$plan" | jq -c '[.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | {a: .address, x: (.change.actions | join("+"))}] | sort_by(.a)')"
+  echo "Client policy plan: $changes"
+  jq -e '
+    map(select(.x == "create") | .a) == [
+      "keycloak_realm_client_policy_profile.frontend_hardening[0]",
+      "keycloak_realm_client_policy_profile_policy.frontend_hardening[0]"
+    ] and (map(select(.x != "create")) | length) == 0
+  ' <<< "$changes" > /dev/null || die "the client policy plan is not exactly the profile and the policy, created: $changes"
+  if ! "$TF" -chdir="$mod" apply -input=false -no-color "$plan" > "$KC_WORK/apply.log" 2>&1; then
+    tail -n 60 "$KC_WORK/apply.log" >&2
+    die "terraform apply of the client policy failed"
   fi
   grep -E '^Apply complete' "$KC_WORK/apply.log"
 }
@@ -266,6 +290,7 @@ cmd_stop() {
 case "${1:-}" in
   start) cmd_start ;;
   apply) cmd_apply ;;
+  policy) cmd_policy ;;
   stop) cmd_stop ;;
-  *) die "usage: $0 start|apply|stop" ;;
+  *) die "usage: $0 start|apply|policy|stop" ;;
 esac
