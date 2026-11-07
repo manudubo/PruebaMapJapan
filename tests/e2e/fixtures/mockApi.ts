@@ -188,7 +188,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
     if (path === '/users/me/export') {
       if (request.method() !== 'GET') return unmodelled(route, request.method(), path, 'only GET is modelled on /users/me/export');
       if (options.account?.exportStatus === 429) return route.fulfill({ ...apiError('rateLimited', { retryAfter: 30 }), headers: { 'retry-after': '30' } });
-      const doc = { format: 'travelmap-export', version: 1, exported_at: '2026-10-28T12:00:00.000Z', account: { email: String(me['email'] ?? ''), name: String(me['name'] ?? ''), created_at: '2026-01-01T00:00:00.000Z', preferences: {} }, trips: [] };
+      const doc = { format: 'travelmap-export', version: 3, exported_at: '2026-10-28T12:00:00.000Z', account: { email: String(me['email'] ?? ''), name: String(me['name'] ?? ''), created_at: '2026-01-01T00:00:00.000Z', preferences: {}, collaboration: { block_all_invitations: false, collab_emails: true, blocked_owners: [] } }, trips: [] };
       return route.fulfill({
         status: 200,
         contentType: 'application/json; charset=UTF-8',

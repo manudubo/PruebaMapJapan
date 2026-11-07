@@ -2,6 +2,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db';
 import { activities, days, destinations, tripBudgets, tripCalendarFeeds, tripCollaborators, tripExpenses, tripFxRates, transits, trips } from '../db/schema';
 import type { User } from '../db/queries/users';
+import { getInvitationBlocks } from '../db/queries/invitation-blocks';
 
 /**
  * The data export of one account (ACC-01, docs/design/ACCOUNT-DELETION.md section 8; owner decision 4:
@@ -20,10 +21,15 @@ import type { User } from '../db/queries/users';
  * the account holder; the app shows them to the owner) and the state of the private calendar link (`calendar_feed`:
  * whether it is on and when it was made or renewed, never its token, a capability like the share slug).
  *
+ * Version 3 adds `account.collaboration`: the person's own invitation settings (`block_all_invitations`,
+ * `collab_emails`) and their block list as `blocked_owners` (display name and date only, the same name the app
+ * showed them on the invitation; never an e-mail address, a user id or the block's own id). The names of other
+ * people are included only because this person already saw them; nothing that identifies the owner beyond that.
+ *
  * `version` is bumped on any change to this shape that a reader of old files would notice.
  */
 export const EXPORT_FORMAT = 'travelmap-export';
-export const EXPORT_VERSION = 2;
+export const EXPORT_VERSION = 3;
 /** Above this the export is refused (413): it is a safeguard against an unbounded response, not a limit anyone meets. */
 export const MAX_EXPORT_BYTES = 20 * 1024 * 1024;
 
@@ -99,11 +105,16 @@ export interface ExportedTrip {
   collaborators: ExportedCollaborator[];
   calendar_feed: { enabled: true; created_at: string; renewed_at: string } | null;
 }
+export interface ExportedCollaboration {
+  block_all_invitations: boolean;
+  collab_emails: boolean;
+  blocked_owners: { name: string; blocked_at: string }[];
+}
 export interface AccountExport {
   format: typeof EXPORT_FORMAT;
   version: typeof EXPORT_VERSION;
   exported_at: string;
-  account: { email: string; name: string; created_at: string; preferences: Record<string, unknown> };
+  account: { email: string; name: string; created_at: string; preferences: Record<string, unknown>; collaboration: ExportedCollaboration };
   trips: ExportedTrip[];
 }
 
@@ -127,6 +138,8 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
     },
   });
 
+  const blocks = await getInvitationBlocks(db, user.id);
+
   const tripIds = rows.map((t) => t.id);
   const [budgetRows, expenseRows, rateRows, feedRows] = tripIds.length
     ? await Promise.all([
@@ -148,6 +161,11 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
       name: user.name,
       created_at: iso(user.created_at) as string,
       preferences: user.preferences ?? {},
+      collaboration: {
+        block_all_invitations: blocks.block_all,
+        collab_emails: blocks.email_notifications,
+        blocked_owners: blocks.owners.map((o) => ({ name: o.name, blocked_at: iso(o.created_at) as string })),
+      },
     },
     trips: rows.map((t) => ({
       name: t.name,
