@@ -42,11 +42,12 @@ async function signUp(email: string, name: string) {
 
 const TOKEN = 'A'.repeat(43);
 
+const q = (text: string, params: unknown[]) => testPool().query(text, params);
+
 async function richTrip(ownerId: number, collaboratorId: number) {
   const trip = await insertTrip(ownerId, { name: 'Rich' });
   const a = await insertDestination(trip.id, { city_name: 'Tokyo' });
   const b = await insertDestination(trip.id, { city_name: 'Kyoto' });
-  const q = (text: string, params: unknown[]) => testPool().query(text, params);
   await q(
     `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, carrier, number, reference_code, depart_at, arrive_at, notes, order_index)
      VALUES ($1, $2, $3, 'train', 'JR', 'N700', 'ABC123', '2026-03-02 09:00:00', '2026-03-02 11:15:00', 'window seat', 0)`,
@@ -67,7 +68,7 @@ async function richTrip(ownerId: number, collaboratorId: number) {
   return trip;
 }
 
-describe('GET /api/users/me/export, version 2', () => {
+describe('GET /api/users/me/export, versions 2 and 3', () => {
   it('has the legs, the budget, the collaborators and the calendar state of the owner\'s trip', async () => {
     const owner = await signUp('ana@example.com', 'Ana Owner');
     const guest = await signUp('guest@example.com', 'Gustavo Guest');
@@ -76,7 +77,7 @@ describe('GET /api/users/me/export, version 2', () => {
     const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
     expect(res.status).toBe(200);
     expect(res.body['version']).toBe(EXPORT_VERSION);
-    expect(EXPORT_VERSION).toBe(2);
+    expect(EXPORT_VERSION).toBe(3);
     const trip = (res.body['trips'] as Record<string, any>[])[0]!;
 
     expect(trip['transits']).toEqual([
@@ -122,5 +123,37 @@ describe('GET /api/users/me/export, version 2', () => {
     const res = await call('GET', '/api/users/me/export', { sub: guest.sub, env: kc.env, headers: guest.headers });
     expect(res.body['trips']).toEqual([]);
     expect(JSON.stringify(res.body)).not.toContain('Rich');
+  });
+});
+
+describe('GET /api/users/me/export, version 3: invitation settings and block list', () => {
+  it('has the defaults for a person who never touched the settings', async () => {
+    const me = await signUp('ana@example.com', 'Ana Owner');
+    const res = await call('GET', '/api/users/me/export', { sub: me.sub, env: kc.env, headers: me.headers });
+    expect((res.body['account'] as Record<string, unknown>)['collaboration']).toEqual({ block_all_invitations: false, collab_emails: true, blocked_owners: [] });
+  });
+
+  it('has the switches and the blocked owners by display name only, never an e-mail, user id or block id', async () => {
+    const owner = await signUp('ana@example.com', 'Ana Owner');
+    const me = await signUp('guest@example.com', 'Gustavo Guest');
+    await q(`UPDATE users SET block_all_invitations = true, collab_emails = false WHERE id = $1`, [me.id]);
+    await q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [me.id, owner.id]);
+    const res = await call('GET', '/api/users/me/export', { sub: me.sub, env: kc.env, headers: me.headers });
+    const collab = (res.body['account'] as Record<string, any>)['collaboration'];
+    expect(collab.block_all_invitations).toBe(true);
+    expect(collab.collab_emails).toBe(false);
+    expect(collab.blocked_owners).toEqual([{ name: 'Ana Owner', blocked_at: expect.any(String) }]);
+    const text = JSON.stringify(res.body);
+    for (const secret of ['ana@example.com', owner.sub]) expect(text, secret).not.toContain(secret);
+    for (const key of ['"id"', 'user_id', 'blocked_user_id']) expect(text, key).not.toContain(key);
+  });
+
+  it('the owner who was blocked does not see the block in their own export', async () => {
+    const owner = await signUp('ana@example.com', 'Ana Owner');
+    const me = await signUp('guest@example.com', 'Gustavo Guest');
+    await q(`INSERT INTO invitation_blocks (user_id, blocked_user_id) VALUES ($1, $2)`, [me.id, owner.id]);
+    const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
+    expect(JSON.stringify(res.body)).not.toContain('Gustavo');
+    expect((res.body['account'] as Record<string, any>)['collaboration'].blocked_owners).toEqual([]);
   });
 });

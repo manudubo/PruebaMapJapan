@@ -176,7 +176,15 @@ can be exported); B only if the owner wants a safety net against regret.
 > Version 2 (ACC-01-EXPORT-V42) adds per trip `transits` (stops as indexes plus city names), `budget` (base
 > currency, expenses, exchange rates, or `null`), `collaborators` (role, status and dates only: other people's names
 > and e-mail addresses are not the account holder's data) and `calendar_feed` (`enabled`, created and renewed times,
-> never the token, a capability like the share slug). The JSON sketch below is the version 1 shape.
+> never the token, a capability like the share slug).
+>
+> Version 3 (COLLAB-02 follow-up) adds `account.collaboration`: `block_all_invitations` and `collab_emails` (the two
+> invitation switches) and `blocked_owners`, the person's own block list as `{ name, blocked_at }`. Decision: the
+> name is the display name the person already saw on the invitation (the same field `GET /api/trips/invitations/settings`
+> returns), so the export shows them nothing new; never an e-mail address, a user id or the block's own id, because
+> those would hand over another person's identifiers. Not in the export on purpose: invitations the person received
+> (they belong to the owner's trip), ownership offers, and e-mail send stamps (`invite_notified_at`, operational
+> counters, not content). The JSON sketch below is the version 1 shape.
 
 - `GET /api/users/me/export`, JSON, `Content-Type: application/json`, `Content-Disposition: attachment;
   filename="travelmap-export-<date>.json"`. Downloaded by the page (a button on the profile page and as a step before
