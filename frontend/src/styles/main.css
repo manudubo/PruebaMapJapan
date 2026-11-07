@@ -2633,3 +2633,23 @@ travel-nav:not(:defined) {
 .site-footer a:hover {
   color: var(--jp-text);
 }
+
+/* Language selector (src/i18n/languageSwitch.ts): a real select, 44 px target, square like every control */
+.language-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: 8px;
+  color: var(--jp-text-secondary);
+}
+
+.language-switch-select {
+  min-height: 44px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--jp-border-strong);
+  border-radius: 0;
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  font: inherit;
+}
