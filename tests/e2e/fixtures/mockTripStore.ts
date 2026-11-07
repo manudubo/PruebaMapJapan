@@ -193,6 +193,14 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       if (options.writeDelayMs) await new Promise((r) => setTimeout(r, options.writeDelayMs));
     }
 
+    // Optimistic concurrency (COLLAB-02): a write that names a version other than the row's is a 409 stale_trip; every
+    // write bumps it. A spec plays "somebody else saved" by raising `version` on the row in `trips`.
+    const staleWrite = (row: { version?: unknown } | null | undefined): boolean => {
+      const sent = req.headers()['if-match'];
+      return sent !== undefined && row !== null && row !== undefined && sent !== `"${String(row.version ?? 1)}"`;
+    };
+    const stale = () => route.fulfill(json(409, { success: false, error: 'Someone else changed this trip. Reload to see their changes.', code: 'stale_trip' }));
+    const bump = <T extends { version?: unknown }>(row: T): T => { row.version = Number(row.version ?? 1) + 1; return row; };
     const ok = (data: unknown, status = 200) => route.fulfill(json(status, { success: true, data }));
     const notFound = (what = 'Not found') => route.fulfill(json(404, { success: false, error: what }));
     const deleted = (kind: keyof typeof apiContract.deleteMessages) => route.fulfill(json(apiContract.statuses['delete']!, { success: true, message: apiContract.deleteMessages[kind] }));
@@ -265,11 +273,11 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
       const dest = trip.destinations.find((d) => d.id === Number(parts[3]));
       if (!dest) return notFound('Destination not found');
       if (parts.length === 4) {
-        if (method === 'PATCH') { Object.assign(dest, body); return ok(destinationRow(bare(dest, 'days', 'hotel'))); }
+        if (method === 'PATCH') { if (staleWrite(dest)) return stale(); Object.assign(dest, body); bump(dest); return ok(destinationRow(bare(dest, 'days', 'hotel'))); }
         if (method === 'DELETE') { trip.destinations.splice(trip.destinations.indexOf(dest), 1); return deleted('destination'); }
       }
       if (parts[4] === 'hotel') {
-        if (method === 'PUT') { dest.hotel = hotelRow({ ...(dest.hotel ?? {}), id: dest.hotel?.id ?? nextId++, destination_id: dest.id, ...body }) as unknown as Dest['hotel']; return ok(dest.hotel); }
+        if (method === 'PUT') { if (dest.hotel ? staleWrite(dest.hotel) : req.headers()['if-match'] !== undefined) return stale(); const was = Number(dest.hotel?.version ?? 0); dest.hotel = hotelRow({ ...(dest.hotel ?? {}), id: dest.hotel?.id ?? nextId++, destination_id: dest.id, ...body, version: was + 1 }) as unknown as Dest['hotel']; return ok(dest.hotel); }
         if (method === 'DELETE') { dest.hotel = null; return deleted('hotel'); }
         if (method === 'GET') return dest.hotel ? ok(dest.hotel) : route.fulfill(apiError('hotelNotFound'));
       }
@@ -282,7 +290,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
         const day = dest.days.find((d) => d.id === Number(parts[5]));
         if (!day) return notFound('Day not found');
         if (parts.length === 6) {
-          if (method === 'PATCH') { Object.assign(day, body); return ok(dayRow(bare(day, 'activities'))); }
+          if (method === 'PATCH') { if (staleWrite(day)) return stale(); Object.assign(day, body); bump(day); return ok(dayRow(bare(day, 'activities'))); }
           if (method === 'DELETE') { dest.days.splice(dest.days.indexOf(day), 1); return deleted('day'); }
         }
         if (parts[6] === 'activities') {
@@ -298,7 +306,7 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
           }
           const act = day.activities.find((a) => a.id === Number(parts[7]));
           if (!act) return notFound('Activity not found');
-          if (method === 'PATCH') { Object.assign(act, body); return ok(activityRow({ ...act })); }
+          if (method === 'PATCH') { if (staleWrite(act)) return stale(); Object.assign(act, body); bump(act); return ok(activityRow({ ...act })); }
           if (method === 'DELETE') { day.activities.splice(day.activities.indexOf(act), 1); return deleted('activity'); }
         }
       }

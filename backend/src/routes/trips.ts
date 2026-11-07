@@ -40,6 +40,8 @@ import {
   updateDestination,
   deleteDestination,
   upsertHotel,
+  getHotelByDestination,
+  replaceHotelIfVersion,
   deleteHotel,
   getDaysByDestination,
   createDay,
@@ -90,6 +92,7 @@ import {
 import { parseId } from '../validation/ids';
 import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { checkPrecondition, setEtag, staleTripResponse } from './preconditions';
 import budgetRoute from './budget';
 import calendarLinkRoute from './calendar-link';
 import { recordEvent } from '../observability/app-events';
@@ -571,12 +574,18 @@ tripsRoute.patch(
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Destination not found');
 
-    const updated = await updateDestination(db, destId, body);
+    // COLLAB-02: a save says which version of the row it saw (If-Match); a different one is somebody else's change.
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.dest.version);
+    if (pre instanceof Response) return pre;
+    const updated = await updateDestination(db, destId, body, pre.expected ?? undefined);
     if (!updated) {
+      // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
+      if (pre.expected !== null) return staleTripResponse(c);
       // Deleted (e.g. with its trip) between the ownership check and the write.
       const response: ApiResponse<never> = { success: false, error: 'Destination not found' };
       return c.json(response, 404);
     }
+    setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
   },
@@ -689,12 +698,18 @@ tripsRoute.patch(
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Day not found');
 
-    const updated = await updateDay(db, dayId, body);
+    // COLLAB-02: a save says which version of the row it saw (If-Match); a different one is somebody else's change.
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.day.version);
+    if (pre instanceof Response) return pre;
+    const updated = await updateDay(db, dayId, body, pre.expected ?? undefined);
     if (!updated) {
+      // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
+      if (pre.expected !== null) return staleTripResponse(c);
       // Deleted (e.g. with its trip) between the ownership check and the write.
       const response: ApiResponse<never> = { success: false, error: 'Day not found' };
       return c.json(response, 404);
     }
+    setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
   },
@@ -811,12 +826,18 @@ tripsRoute.patch(
     const result = await resolveActivity(db, tripId, destId, dayId, actId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Activity not found');
 
-    const updated = await updateActivity(db, actId, body);
+    // COLLAB-02: a save says which version of the row it saw (If-Match); a different one is somebody else's change.
+    const pre = await checkPrecondition(c, db, tripId, result.role, result.act.version);
+    if (pre instanceof Response) return pre;
+    const updated = await updateActivity(db, actId, body, pre.expected ?? undefined);
     if (!updated) {
+      // Guarded: the stored version moved (or the row went) after the check, which is a stale save either way.
+      if (pre.expected !== null) return staleTripResponse(c);
       // Deleted (e.g. with its trip) between the ownership check and the write.
       const response: ApiResponse<never> = { success: false, error: 'Activity not found' };
       return c.json(response, 404);
     }
+    setEtag(c, updated.version);
     const response: ApiResponse<typeof updated> = { success: true, data: updated };
     return c.json(response);
   },
@@ -1011,7 +1032,18 @@ tripsRoute.put(
     const result = await resolveDestination(db, tripId, destId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Destination not found');
 
-    const hotel = await upsertHotel(db, destId, body);
+    // COLLAB-02: replacing an existing hotel says which version it saw; creating one has nothing to protect.
+    const existing = await getHotelByDestination(db, destId);
+    const pre = await checkPrecondition(c, db, tripId, result.role, existing?.version ?? null);
+    if (pre instanceof Response) return pre;
+    let hotel;
+    if (existing && pre.expected !== null) {
+      hotel = await replaceHotelIfVersion(db, destId, body, pre.expected);
+      if (!hotel) return staleTripResponse(c);
+    } else {
+      hotel = await upsertHotel(db, destId, body);
+    }
+    setEtag(c, hotel.version);
     const response: ApiResponse<typeof hotel> = { success: true, data: hotel };
     return c.json(response);
   },
@@ -1163,13 +1195,18 @@ tripsRoute.patch('/:tripId/transits/:transitId', zValidator('json', UpdateTransi
     return c.json(transitInvalid('arrive_at', 'arrive_at must be on or after depart_at'), 422);
   }
 
+  // COLLAB-02: a save says which version of the leg it saw (If-Match); a different one is somebody else's change.
+  const pre = await checkPrecondition(c, db, tripId, access.role, current.version);
+  if (pre instanceof Response) return pre;
   const owner = can(access.role, 'owner_data');
-  const updated = await updateTransit(db, tripId, transitId, owner ? body : withoutReference(body));
+  const updated = await updateTransit(db, tripId, transitId, owner ? body : withoutReference(body), pre.expected ?? undefined);
   if (!updated) {
+    if (pre.expected !== null) return staleTripResponse(c);
     // Deleted (e.g. with its trip or stop) between the check and the write.
     const response: ApiResponse<never> = { success: false, error: TRANSIT_NOT_FOUND };
     return c.json(response, 404);
   }
+  setEtag(c, updated.version);
   const out = owner ? updated : withoutReference(updated);
   const response: ApiResponse<typeof out> = { success: true, data: out };
   return c.json(response);

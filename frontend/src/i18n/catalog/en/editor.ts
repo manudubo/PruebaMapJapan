@@ -81,6 +81,7 @@ export const en = {
   'editor.queue.verify': 'Verify your email address to save changes.',
   'editor.queue.forbidden': 'You don\'t have permission to change this trip.',
   'editor.queue.gone': 'This was deleted elsewhere. Reload to see the latest.',
+  'editor.queue.stale': 'Someone else changed this trip. Reload to see their changes.',
   'editor.queue.conflict': 'This trip changed elsewhere. Reload to see the latest.',
   'editor.queue.rate': 'Too many requests. Waiting a moment.',
   'editor.queue.server': 'The server couldn\'t save that.',

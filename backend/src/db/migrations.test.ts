@@ -836,3 +836,53 @@ describe('0026 trip transfers (COLLAB-02)', () => {
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
+
+describe('0027 row versions (COLLAB-02)', () => {
+  async function setup() {
+    db = await scratchDbAt('0026_trip_transfers');
+    const owner = await seedUser('owner@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    const [dest] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Kyoto', 'Japan') RETURNING id`, [trip.id]);
+    const [dest2] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Osaka', 'Japan') RETURNING id`, [trip.id]);
+    await q(`INSERT INTO hotels (destination_id, name) VALUES ($1, 'Inn')`, [dest.id]);
+    const [day] = await q(`INSERT INTO days (destination_id, date) VALUES ($1, '2026-03-01') RETURNING id`, [dest.id]);
+    await q(`INSERT INTO activities (day_id, name) VALUES ($1, 'Temple')`, [day.id]);
+    await q(`INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode) VALUES ($1, $2, $3, 'train')`, [trip.id, dest.id, dest2.id]);
+    await db.migrateToLatest();
+    return { trip: trip.id as number };
+  }
+
+  it('gives every existing row of the five tables version 1 and changes nothing else', async () => {
+    await setup();
+    for (const table of ['destinations', 'hotels', 'days', 'activities', 'transits']) {
+      const rows = await q(`SELECT version FROM ${table}`);
+      expect(rows.length, table).toBeGreaterThan(0);
+      expect(new Set(rows.map((r) => r.version)), table).toEqual(new Set([1]));
+    }
+    expect(await q('SELECT name FROM activities')).toEqual([{ name: 'Temple' }]);
+  });
+
+  it('new rows start at 1 and the column refuses NULL', async () => {
+    const { trip } = await setup();
+    const [dest] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Nara', 'Japan') RETURNING version`, [trip]);
+    expect(dest.version).toBe(1);
+    await expect(q(`UPDATE destinations SET version = NULL`)).rejects.toSatisfy((e) => pgErrorCode(e) === '23502');
+  });
+
+  it('is idempotent: the file can run again and keeps a bumped version', async () => {
+    await setup();
+    await q(`UPDATE activities SET version = 5`);
+    const file = readFileSync(new URL('./migrations/0027_row_versions.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT version FROM activities')).toEqual([{ version: 5 }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0027_row_versions');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});

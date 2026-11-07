@@ -36,6 +36,7 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'table invitation_blocks', // 0025 — read inside the statement that creates an invitation
   'column users.block_all_invitations', // 0025 — selected with every user row
   'table trip_transfers', // 0026 — the owner's panel and the recipient's list read it
+  'column activities.version', // 0027 — selected with every trip tree (and the other four tables get it in the same migration)
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -63,6 +64,7 @@ interface CatalogRow extends Record<string, unknown> {
   invitation_blocks: boolean;
   block_all_invitations: boolean;
   trip_transfers: boolean;
+  row_versions: boolean;
 }
 
 /** One round-trip; returns the names of required objects that are absent. */
@@ -109,7 +111,11 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
       EXISTS (SELECT 1 FROM pg_attribute a
                WHERE a.attrelid = to_regclass('users') AND a.attname = 'block_all_invitations'
                  AND NOT a.attisdropped) AS block_all_invitations,
-      to_regclass('trip_transfers') IS NOT NULL AS trip_transfers`);
+      to_regclass('trip_transfers') IS NOT NULL AS trip_transfers,
+      (SELECT count(*) = 5 FROM pg_attribute a
+        WHERE a.attrelid IN (to_regclass('destinations'), to_regclass('hotels'), to_regclass('days'),
+                             to_regclass('activities'), to_regclass('transits'))
+          AND a.attname = 'version' AND NOT a.attisdropped) AS row_versions`);
   const row = rows[0];
   if (!row) throw new Error('schema guard: catalog query returned no row');
   const present = [
@@ -132,6 +138,7 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.invitation_blocks,
     row.block_all_invitations,
     row.trip_transfers,
+    row.row_versions,
   ];
   return REQUIRED_SCHEMA_OBJECTS.filter((_, i) => present[i] !== true);
 }

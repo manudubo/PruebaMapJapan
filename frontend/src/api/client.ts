@@ -56,12 +56,15 @@ interface RequestOptions {
   auth?: boolean;
   /** Cancels the request (navigation away, timeout). */
   signal?: AbortSignal;
+  /** The version of the row this write is based on, sent as `If-Match` (COLLAB-02); a stale one is a 409 `stale_trip`. */
+  ifMatch?: number | undefined;
 }
 
-async function buildHeaders(auth: boolean): Promise<HeadersInit> {
+async function buildHeaders(auth: boolean, ifMatch?: number): Promise<HeadersInit> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
+  if (ifMatch !== undefined) headers['If-Match'] = `"${ifMatch}"`;
 
   if (import.meta.env.DEV && auth) {
     console.debug(`[auth] buildHeaders: isAuthenticated=${isAuthenticated()}`);
@@ -150,7 +153,7 @@ function endSession(): never {
 export async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, auth = true, signal, parse = 'json' } = options;
 
-  const headers = await buildHeaders(auth);
+  const headers = await buildHeaders(auth, options.ifMatch);
 
   let response: Response;
   try {
@@ -313,12 +316,14 @@ export async function createDestination(
 export async function updateDestination(
   tripId: string,
   destId: string,
-  data: Partial<Omit<ApiDestination, 'id' | 'trip_id' | 'hotel' | 'days'>>
+  data: Partial<Omit<ApiDestination, 'id' | 'trip_id' | 'hotel' | 'days' | 'version'>>,
+  version?: number,
 ): Promise<ApiDestination> {
   return request<ApiDestination>(`/trips/${tripId}/destinations/${destId}`, {
     method: 'PATCH',
     body: data,
     auth: true,
+    ifMatch: version,
   });
 }
 
@@ -352,11 +357,12 @@ export async function updateDay(
   tripId: string,
   destId: string,
   dayId: string,
-  data: Partial<Omit<ApiDay, 'id' | 'activities'>>
+  data: Partial<Omit<ApiDay, 'id' | 'activities' | 'version'>>,
+  version?: number,
 ): Promise<ApiDay> {
   return request<ApiDay>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}`,
-    { method: 'PATCH', body: data, auth: true }
+    { method: 'PATCH', body: data, auth: true, ifMatch: version }
   );
 }
 
@@ -400,11 +406,12 @@ export async function getHotel(tripId: string, destId: string): Promise<ApiHotel
 export async function upsertHotel(
   tripId: string,
   destId: string,
-  data: Partial<Omit<ApiHotel, 'id'>>
+  data: Partial<Omit<ApiHotel, 'id' | 'version'>>,
+  version?: number,
 ): Promise<ApiHotel> {
   return request<ApiHotel>(
     `/trips/${tripId}/destinations/${destId}/hotel`,
-    { method: 'PUT', body: data, auth: true }
+    { method: 'PUT', body: data, auth: true, ifMatch: version }
   );
 }
 
@@ -431,8 +438,8 @@ export async function createTransit(tripId: string, data: TransitBody): Promise<
 }
 
 /** Update a leg. */
-export async function updateTransit(tripId: string, transitId: string, data: TransitBody): Promise<ApiTransit> {
-  return request<ApiTransit>(`/trips/${tripId}/transits/${transitId}`, { method: 'PATCH', body: data, auth: true });
+export async function updateTransit(tripId: string, transitId: string, data: TransitBody, version?: number): Promise<ApiTransit> {
+  return request<ApiTransit>(`/trips/${tripId}/transits/${transitId}`, { method: 'PATCH', body: data, auth: true, ifMatch: version });
 }
 
 /** Delete a leg. */
@@ -463,11 +470,12 @@ export async function updateActivity(
   destId: string,
   dayId: string,
   actId: string,
-  data: Partial<Omit<ApiActivity, 'id'>>
+  data: Partial<Omit<ApiActivity, 'id' | 'version'>>,
+  version?: number,
 ): Promise<ApiActivity> {
   return request<ApiActivity>(
     `/trips/${tripId}/destinations/${destId}/days/${dayId}/activities/${actId}`,
-    { method: 'PATCH', body: data, auth: true }
+    { method: 'PATCH', body: data, auth: true, ifMatch: version }
   );
 }
 

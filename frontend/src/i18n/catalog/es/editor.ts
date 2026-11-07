@@ -78,6 +78,7 @@ export const es: CatalogOf<typeof en> = {
   'editor.queue.verify': 'Verificá tu correo electrónico para guardar los cambios.',
   'editor.queue.forbidden': 'No tenés permiso para cambiar este viaje.',
   'editor.queue.gone': 'Esto se eliminó desde otro lado. Recargá para ver lo último.',
+  'editor.queue.stale': 'Alguien más cambió este viaje. Recargá para ver sus cambios.',
   'editor.queue.conflict': 'Este viaje cambió desde otro lado. Recargá para ver lo último.',
   'editor.queue.rate': 'Demasiadas solicitudes. Esperando un momento.',
   'editor.queue.server': 'El servidor no pudo guardar eso.',

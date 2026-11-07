@@ -99,6 +99,8 @@ export interface ApiActivity {
   maps_url: string | null;
   order_index: number;
   time: string | null;
+  /** Bumped by the server on every save of the row; sent back as If-Match so a stale save is refused (COLLAB-02). */
+  version?: number;
 }
 
 export interface ApiDay {
@@ -108,6 +110,8 @@ export interface ApiDay {
   color_hex: string | null;
   order_index: number;
   activities: ApiActivity[];
+  /** Bumped by the server on every save of the row; sent back as If-Match so a stale save is refused (COLLAB-02). */
+  version?: number;
 }
 
 export interface ApiHotel {
@@ -118,6 +122,8 @@ export interface ApiHotel {
   check_in_date: string | null;
   check_out_date: string | null;
   url: string | null;
+  /** Bumped by the server on every save of the row; sent back as If-Match so a stale save is refused (COLLAB-02). */
+  version?: number;
 }
 
 export interface ApiDestination {
@@ -134,6 +140,8 @@ export interface ApiDestination {
   order_index: number;
   hotel?: ApiHotel;
   days: ApiDay[];
+  /** Bumped by the server on every save of the row; sent back as If-Match so a stale save is refused (COLLAB-02). */
+  version?: number;
 }
 
 export type ApiTransitMode = 'flight' | 'train' | 'bus' | 'car' | 'ferry' | 'other';
@@ -158,6 +166,8 @@ export interface ApiTransit {
   reference_code?: string | null;
   notes: string | null;
   order_index: number;
+  /** Bumped by the server on every save of the leg; sent back as If-Match (COLLAB-02). */
+  version?: number;
 }
 
 /** One stop of the route summary that GET /trips returns instead of the nested destinations. */

@@ -248,6 +248,8 @@ export const destinations = pgTable(
   'destinations',
   {
     id: serial('id').primaryKey(),
+    // 0027: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
     trip_id: integer('trip_id')
       .notNull()
       .references(() => trips.id, { onDelete: 'cascade' }),
@@ -287,6 +289,8 @@ export const hotels = pgTable(
   'hotels',
   {
     id: serial('id').primaryKey(),
+    // 0027: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
     destination_id: integer('destination_id')
       .notNull()
       .references(() => destinations.id, { onDelete: 'cascade' }),
@@ -317,6 +321,8 @@ export const hotelsRelations = relations(hotels, ({ one }) => ({
 // ---------------------------------------------------------------------------
 export const days = pgTable('days', {
   id: serial('id').primaryKey(),
+  // 0027: bumped by every PATCH of the row; the client sends it back as If-Match (queries/versioning.ts).
+  version: integer('version').notNull().default(1),
   destination_id: integer('destination_id')
     .notNull()
     .references(() => destinations.id, { onDelete: 'cascade' }),
@@ -341,6 +347,8 @@ export const activities = pgTable(
   'activities',
   {
     id: serial('id').primaryKey(),
+    // 0027: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
     day_id: integer('day_id')
       .notNull()
       .references(() => days.id, { onDelete: 'cascade' }),
@@ -376,6 +384,8 @@ export const transits = pgTable(
   'transits',
   {
     id: serial('id').primaryKey(),
+    // 0027: bumped by every PATCH/PUT of the row; the client sends it back as If-Match (queries/versioning.ts).
+    version: integer('version').notNull().default(1),
     trip_id: integer('trip_id')
       .notNull()
       .references(() => trips.id, { onDelete: 'cascade' }),

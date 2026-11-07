@@ -127,20 +127,20 @@
     "destination": {
       "id": "int", "trip_id": "int", "city_name": "string", "country": "string",
       "start_date": "date|null", "end_date": "date|null", "lat": "numeric|null", "lng": "numeric|null",
-      "zoom_level": "int|null", "order_index": "int", "created_at": "datetime"
+      "zoom_level": "int|null", "order_index": "int", "version": "int", "created_at": "datetime"
     },
     "hotel": {
       "id": "int", "destination_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
-      "check_in_date": "date|null", "check_out_date": "date|null", "url": "string|null"
+      "check_in_date": "date|null", "check_out_date": "date|null", "url": "string|null", "version": "int"
     },
     "day": {
       "id": "int", "destination_id": "int", "date": "date", "label": "string|null",
-      "color_hex": "string|null", "order_index": "int"
+      "color_hex": "string|null", "order_index": "int", "version": "int"
     },
     "activity": {
       "id": "int", "day_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
       "notes": "string|null", "is_optional": "bool", "is_generic": "bool", "maps_url": "string|null",
-      "order_index": "int", "time": "string|null"
+      "order_index": "int", "version": "int", "time": "string|null"
     },
     "tripDetail": {
       "id": "int", "user_id": "int", "name": "string", "description": "string|null",
@@ -149,18 +149,18 @@
       "destinations": [{
         "id": "int", "trip_id": "int", "city_name": "string", "country": "string",
         "start_date": "date|null", "end_date": "date|null", "lat": "numeric|null", "lng": "numeric|null",
-        "zoom_level": "int|null", "order_index": "int", "created_at": "datetime",
+        "zoom_level": "int|null", "order_index": "int", "version": "int", "created_at": "datetime",
         "hotel": { "$nullable": {
           "id": "int", "destination_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
-          "check_in_date": "date|null", "check_out_date": "date|null", "url": "string|null"
+          "check_in_date": "date|null", "check_out_date": "date|null", "url": "string|null", "version": "int"
         } },
         "days": [{
           "id": "int", "destination_id": "int", "date": "date", "label": "string|null",
-          "color_hex": "string|null", "order_index": "int",
+          "color_hex": "string|null", "order_index": "int", "version": "int",
           "activities": [{
             "id": "int", "day_id": "int", "name": "string", "lat": "numeric|null", "lng": "numeric|null",
             "notes": "string|null", "is_optional": "bool", "is_generic": "bool", "maps_url": "string|null",
-            "order_index": "int", "time": "string|null"
+            "order_index": "int", "version": "int", "time": "string|null"
           }]
         }]
       }],
@@ -168,7 +168,7 @@
         "id": "int", "trip_id": "int", "from_destination_id": "int", "to_destination_id": "int",
         "mode": "string", "carrier": "string|null", "number": "string|null", "from_place": "string|null",
         "to_place": "string|null", "depart_at": "string|null", "arrive_at": "string|null",
-        "reference_code": "string|null", "notes": "string|null", "order_index": "int", "created_at": "datetime"
+        "reference_code": "string|null", "notes": "string|null", "order_index": "int", "version": "int", "created_at": "datetime"
       }],
       "role": "string",
       "permissions": ["string"]

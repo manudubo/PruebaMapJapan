@@ -34,6 +34,8 @@ import {
   normalizeTrip,
   suggestDestinationDates,
   isTempId,
+  keepVersion,
+  versionArg,
   type EActivity,
   type EDay,
   type EDest,
@@ -289,7 +291,8 @@ export class EditorStore {
             const live = this.dest(d._key);
             if (!live) throw new SkipOp('deleted');
             const sent = live.order_index;
-            await this.api.updateDestination(this.tripId(), this.liveId(live.id), pick(live, keys) as Parameters<EditorApi['updateDestination']>[2]);
+            const saved = await this.api.updateDestination(this.tripId(), this.liveId(live.id), pick(live, keys) as Parameters<EditorApi['updateDestination']>[2], ...versionArg(live));
+            keepVersion(live, saved);
             this.persistedOrder.set(live._key, sent);
           },
         });
@@ -344,6 +347,7 @@ export class EditorStore {
           order_index: dest.order_index,
         });
         dest.id = String(created.id);
+        keepVersion(dest, created);
         this.persistedOrder.set(dest._key, dest.order_index);
         this.emit('structure');
       },
@@ -371,7 +375,8 @@ export class EditorStore {
         label: tr('editor.op.save', { name: dest.city_name }),
         run: async () => {
           if (!this.dest(key)) throw new SkipOp('deleted');
-          await this.api.updateDestination(this.tripId(), this.liveId(dest.id), pick(dest, keys) as Parameters<EditorApi['updateDestination']>[2]);
+          const saved = await this.api.updateDestination(this.tripId(), this.liveId(dest.id), pick(dest, keys) as Parameters<EditorApi['updateDestination']>[2], ...versionArg(dest));
+          keepVersion(dest, saved);
         },
       });
     }, immediate);
@@ -443,8 +448,9 @@ export class EditorStore {
             url: hotel.url ?? null,
             check_in_date: hotel.check_in_date,
             check_out_date: hotel.check_out_date,
-          });
+          }, ...versionArg(hotel));
           if (isTempId(hotel.id)) hotel.id = String(saved.id);
+          keepVersion(hotel, saved);
         },
       });
     }, true);
@@ -497,6 +503,7 @@ export class EditorStore {
           date: day.date, label: day.label, color_hex: day.color_hex, order_index: day.order_index,
         });
         day.id = String(created.id);
+        keepVersion(day, created);
         this.emit('structure');
       },
       onDrop: () => {
@@ -518,7 +525,8 @@ export class EditorStore {
         label: tr('editor.op.save', { name: day.date }),
         run: async () => {
           if (!this.locate(dayKey)) throw new SkipOp('deleted');
-          await this.api.updateDay(this.tripId(), this.liveId(dest.id), this.liveId(day.id), pick(day, keys) as Parameters<EditorApi['updateDay']>[3]);
+          const saved = await this.api.updateDay(this.tripId(), this.liveId(dest.id), this.liveId(day.id), pick(day, keys) as Parameters<EditorApi['updateDay']>[3], ...versionArg(day));
+          keepVersion(day, saved);
         },
       });
     });
@@ -554,6 +562,7 @@ export class EditorStore {
           order_index: act.order_index,
         });
         act.id = String(created.id);
+        keepVersion(act, created);
         this.emit('structure');
       },
       onDrop: () => {
@@ -577,8 +586,9 @@ export class EditorStore {
           const at = this.home.get(actKey) ?? this.locate(actKey);
           if (!at?.day) throw new SkipOp('deleted');
           const { dest, day } = at;
-          await this.api.updateActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id),
-            pick(act, keys) as Parameters<EditorApi['updateActivity']>[4]);
+          const saved = await this.api.updateActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id),
+            pick(act, keys) as Parameters<EditorApi['updateActivity']>[4], ...versionArg(act));
+          keepVersion(act, saved);
         },
       });
     }, immediate);

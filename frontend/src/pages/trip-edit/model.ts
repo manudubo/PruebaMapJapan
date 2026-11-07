@@ -48,6 +48,19 @@ export type ETransit = Omit<ApiTransit, 'trip_id' | 'from_destination_id' | 'to_
 };
 export type ETrip = Omit<ApiTrip, 'destinations' | 'transits'> & { destinations: EDest[]; transits: ETransit[] };
 
+/**
+ * Remember the version the server answered with, so the next save of the same row says what it saw (If-Match) and a
+ * person's own consecutive saves never conflict with themselves. A fake or an older backend that sends none leaves it unset.
+ */
+/** The version argument of a save, or nothing at all when the row has none (a fake, an older backend, a row just created). */
+export function versionArg(row: { version?: number }): [] | [number] {
+  return row.version === undefined ? [] : [row.version];
+}
+
+export function keepVersion(row: { version?: number }, answer: { version?: number } | null | undefined): void {
+  if (typeof answer?.version === 'number') row.version = answer.version;
+}
+
 let keyCounter = 0;
 /** A client-only, never reused key. */
 export function newKey(prefix = 'k'): string {
@@ -113,6 +126,7 @@ export function normalizeTransits(legs: readonly ApiTransit[] | undefined, desti
       reference_code: t.reference_code ?? '',
       notes: t.notes ?? '',
       order_index: t.order_index,
+      ...(typeof t.version === 'number' ? { version: t.version } : {}),
     });
   }
   return out;

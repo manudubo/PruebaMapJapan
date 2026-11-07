@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { mockTrip, mockUserApiResponse, toTripListItem } from './mockTrip';
-import { activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
+import { withoutVersions, activityRow, asListRow, dayRow, destinationRow, hotelRow, tripRow } from './apiRows';
 import { collabRoute } from './collabRoutes';
 import { apiContract, apiError, validationFailure } from './contracts';
 import { rejectUnmodelled, withViolations } from './unmodelled';
@@ -270,7 +270,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       // What the real route leaves out: the owner's id, the caller's role and permissions, the legs' booking reference.
       const { user_id: _owner, role: _role, permissions: _permissions, ...visible } = trip as Tree;
       const publicLegs = ((visible['transits'] as Array<Record<string, unknown>> | undefined) ?? []).map(({ reference_code: _ref, ...leg }) => leg);
-      return route.fulfill(json(S['detail']!, { success: true, data: { ...visible, transits: publicLegs } }));
+      return route.fulfill(json(S['detail']!, { success: true, data: withoutVersions({ ...visible, transits: publicLegs }) }));
     }
     if (request.method() === 'GET' && /^\/trips\/\d+$/.test(path)) {
       if (options.tripStatus && options.tripStatus !== 200) {
