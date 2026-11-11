@@ -25,24 +25,28 @@ describe('htmlAssetRefs', () => {
 
 const dist = process.env.SW_BUDGET_DIST;
 
-describe.runIf(dist && existsSync(resolve(dist, 'sw.js')))('precache of a real build', () => {
+function load(): { sw: string; stamped: string[]; listed: string[] } {
   const sw = readFileSync(resolve(dist ?? '.', 'sw.js'), 'utf8');
   const stamped = JSON.parse(/const BUILD_ASSETS = (\[.*?\]);/s.exec(sw)![1]!) as string[];
   const pages = [...sw.matchAll(/'(\.\/[a-z0-9-]+\.html)'/g)].map((m) => m[1]!);
-  const listed = [...new Set([...pages, ...stamped])];
+  return { sw, stamped, listed: [...new Set([...pages, ...stamped])] };
+}
 
+describe.runIf(dist && existsSync(resolve(dist, 'sw.js')))('precache of a real build', () => {
   it('stays within the byte budget (gzip)', () => {
+    const { listed } = load();
     const bytes = listed.reduce((sum, u) => sum + gzipSync(readFileSync(resolve(dist ?? '.', u))).length, 0);
     expect(bytes).toBeLessThanOrEqual(BUDGET_BYTES);
   });
 
   it('has no latin-ext font, no lazy planner/budget/share chunk and no map tile', () => {
+    const { sw, stamped } = load();
     expect(stamped.some((u) => /latin-ext/.test(u))).toBe(false);
     expect(stamped.some((u) => /aiPlanner|budgetView|shareView/.test(u))).toBe(false);
     expect(sw).not.toMatch(/tile\.openstreetmap\.org\/\d/);
   });
 
   it('every listed file exists in the build', () => {
-    for (const u of listed) expect(existsSync(resolve(dist ?? '.', u))).toBe(true);
+    for (const u of load().listed) expect(existsSync(resolve(dist ?? '.', u))).toBe(true);
   });
 });
