@@ -4,6 +4,7 @@ import { escapeHtml } from '@/modules/utils';
 import { initKeycloak, isAuthenticated, getUserInfo, login, logout, HOME_HREF, onAuthStatusChange } from '@/auth/keycloak';
 import { registrationEnabled, wireSignUpButton } from '@/auth/registration';
 import { showSignUpNotice } from '@/auth/authStatusUI';
+import './BottomNav';
 
 export interface NavDestination {
   id: string | number;
@@ -13,6 +14,11 @@ export interface NavDestination {
 }
 
 const MY_TRIPS_ICON = '<svg class="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v13H3z"/><path d="M9 7V4h6v3"/><path d="M3 13h18"/></svg>';
+
+/** One <bottom-nav> per page, added by the first top bar so every page that has the bar gets it. */
+function mountBottomNav(): void {
+  if (!document.querySelector('bottom-nav')) document.body.append(document.createElement('bottom-nav'));
+}
 
 class TravelNav extends HTMLElement {
   private shadow: ShadowRoot;
@@ -38,6 +44,7 @@ class TravelNav extends HTMLElement {
     this.lang = locale(); // pages that are not translated as a whole keep lang="en" on <html>
     this.render();
     this.setupEventListeners();
+    mountBottomNav();
 
     // Silently check auth state and update nav auth UI; also on late answers / retries.
     this.offAuth?.();
@@ -124,8 +131,9 @@ class TravelNav extends HTMLElement {
         nav {
           background: var(--jp-surface);
           border-bottom: 1px solid var(--jp-border);
-          position: sticky;
-          top: 0;
+          /* Static in the page flow (a sticky inside this shadow root could never leave the 57px host);
+             the bottom bar keeps navigation in reach while scrolling. Relative so z-index applies. */
+          position: relative;
           /* Above Leaflet's panes (400) and controls (1000): the open search results hang below the
              bar over the map. Below dialogs (--jp-z-overlay) and toasts. */
           z-index: var(--jp-z-nav);
@@ -398,10 +406,9 @@ class TravelNav extends HTMLElement {
           .nav-auth-btn { padding: 6px 4px; }
         }
 
-        /* Landscape phone (~375px tall): a 56px sticky bar is 15% of the screen. Slim it and let it
-           scroll away; the page's own sticky parts (save-status banner) stay. 44px targets stay. */
+        /* Landscape phone (~375px tall): a 56px bar is 15% of the screen. Slim it;
+           the page's own sticky parts (save-status banner) stay. 44px targets stay. */
         @media (max-height: 500px) and (orientation: landscape) {
-          nav { position: static; }
           .nav-inner { height: auto; min-height: 48px; padding-block: 2px; }
           .nav-brand, .nav-link, .theme-toggle { padding-block: 0; }
           .top-nav { padding: 0 4px; scrollbar-width: none; }
