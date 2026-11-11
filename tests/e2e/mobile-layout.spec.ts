@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
-  audit, lines, gate, readCls, CLS_INIT, CLS_BUDGET, STRICT, STRICT_MARKERS,
+  audit, lines, gate, readCls, CLS_INIT, CLS_BUDGET, STRICT, STRICT_MARKERS, layoutQuiet,
   PHONE_WIDTHS, LANDSCAPE, TABLETS, phoneViewport, type Offender,
 } from './fixtures/mobile';
 import { SCREENS } from './fixtures/mobileScreens';
@@ -85,9 +85,9 @@ for (const screen of SCREENS) {
     await page.addInitScript(CLS_INIT);
     await screen.open(page);
     // Late shifts (fonts, widgets, tiles) land within a couple of seconds of load.
-    await page.waitForTimeout(1500);
+    await layoutQuiet(page);
     const { cls, shifts, supported } = await readCls(page);
-    test.skip(!supported, 'this engine does not report layout-shift entries');
+    test.fixme(!supported, 'this engine does not report layout-shift entries');
     testInfo.annotations.push({ type: 'cls', description: `${cls} (${shifts.length} shifts)` });
     const worst = shifts.sort((a, b) => b.v - a.v).slice(0, 3).map((s) => `${s.v.toFixed(3)} ${s.n.join(',')}`);
     gate(testInfo, 'cls', cls > CLS_BUDGET ? [`CLS ${cls} > ${CLS_BUDGET}: ${worst.join('; ')}`] : []);

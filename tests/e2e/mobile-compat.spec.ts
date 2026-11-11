@@ -6,7 +6,7 @@ import {
   collectErrors, removeApisScript, NO_OPTIONAL_APIS, PASSKEY_WEBVIEW, IN_APP_USER_AGENTS,
   MISSING_NAVIGATOR_APIS, MISSING_WINDOW_APIS,
 } from './fixtures/compat';
-import { phoneViewport, gate } from './fixtures/mobile';
+import { phoneViewport, gate, frames } from './fixtures/mobile';
 
 /**
  * Cross-browser compatibility by injection (research/03 section 6.1). The `mobile` project is Chromium
@@ -45,7 +45,7 @@ test.describe('missing browser APIs', () => {
       const errors = collectErrors(page);
       await page.addInitScript(NO_OPTIONAL_APIS);
       await screen.open(page);
-      await page.waitForTimeout(500);
+      await frames(page);
       expect(errors).toEqual([]);
     });
 
@@ -53,7 +53,7 @@ test.describe('missing browser APIs', () => {
       const errors = collectErrors(page);
       await page.addInitScript(removeApisScript(['credentials', 'clipboard'], ['PublicKeyCredential', 'OTPCredential']));
       await screen.open(page);
-      await page.waitForTimeout(500);
+      await frames(page);
       expect(errors).toEqual([]);
     });
 
@@ -61,7 +61,7 @@ test.describe('missing browser APIs', () => {
       const errors = collectErrors(page);
       await page.addInitScript(PASSKEY_WEBVIEW);
       await screen.open(page);
-      await page.waitForTimeout(500);
+      await frames(page);
       expect(errors).toEqual([]);
     });
   }
@@ -93,7 +93,7 @@ test.describe('in-app browser user agents', () => {
   }
 
   test('a regular mobile Safari user agent gets no in-app banner', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'user agent override only matters for the banner logic');
+    test.fixme(browserName !== 'chromium', 'user agent override only matters for the banner logic');
     await page.route('**/*', (r) => r.fallback());
     await mockKeycloakLoggedOut(page);
     await page.goto('index.html');

@@ -340,6 +340,39 @@ export async function settle(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
+/** Resolve after `n` animation frames: style/layout work queued by a handler has been applied (no fixed sleep). */
+export async function frames(page: Page, n = 2): Promise<void> {
+  await page.evaluate((count) => new Promise<void>((resolve) => {
+    const step = (left: number) => (left <= 0 ? resolve() : requestAnimationFrame(() => step(left - 1)));
+    step(count);
+  }), n);
+}
+
+/**
+ * Wait until the page has gone quiet: fonts loaded, `load` fired and no layout shift for `quietMs`
+ * (capped at `maxMs`). The signal is a PerformanceObserver inside the page, not a sleep in the test:
+ * late fonts, widgets and tiles each produce an entry that restarts the quiet window.
+ */
+export async function layoutQuiet(page: Page, quietMs = 1000, maxMs = 15000): Promise<void> {
+  await page.evaluate(({ quiet, max }) => new Promise<void>((resolve) => {
+    const start = performance.now();
+    let timer = 0;
+    const done = () => { po?.disconnect(); resolve(); };
+    const arm = () => {
+      window.clearTimeout(timer);
+      const left = Math.min(quiet, Math.max(0, max - (performance.now() - start)));
+      timer = window.setTimeout(done, left);
+    };
+    let po: PerformanceObserver | undefined;
+    try {
+      po = new PerformanceObserver(() => arm());
+      po.observe({ type: 'layout-shift', buffered: false });
+    } catch { /* engine without layout-shift: the quiet window alone applies */ }
+    const go = () => document.fonts.ready.then(arm);
+    if (document.readyState === 'complete') void go(); else window.addEventListener('load', () => void go(), { once: true });
+  }), { quiet: quietMs, max: maxMs });
+}
+
 /**
  * Report a measurement that only gates under MOBILE_STRICT. Always attaches the finding to the test
  * report (annotation), so a non-strict run still shows the numbers; asserts only when `strict` is on.
