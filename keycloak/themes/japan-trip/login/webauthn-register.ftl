@@ -27,8 +27,13 @@
             <#-- Keycloak >= 26.7's webauthnRegister.js writes the authenticator attachment here; without the field it throws and the page ends on "Failed to register your Passkey". Harmless on older servers. -->
             <input type="hidden" id="authenticatorAttachment" name="authenticatorAttachment"/>
             <input type="hidden" id="error" name="error"/>
+            <#-- "Sign out from other devices" only on an app-initiated enrolment (a signed-in person adding a
+                 passkey). On the sign-up / first sign-in enrolment the account is brand new: there are no
+                 other sessions to end, so the option is meaningless there. -->
+            <#if isAppInitiatedAction??>
             <@passwordCommons.logoutOtherSessions/>
             <p class="jp-field__hint jp-check-hint">${msg("jpLogoutOtherSessionsHint")}</p>
+            </#if>
         </form>
 
         <script type="module">
