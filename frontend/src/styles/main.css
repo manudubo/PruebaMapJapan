@@ -117,10 +117,8 @@
   --jp-space-2: 8px;
   --jp-space-3: 12px;
   --jp-space-4: 16px;
-  --jp-space-5: 20px;
   --jp-space-6: 24px;
   --jp-space-7: 32px;
-  --jp-space-8: 40px;
   --jp-target-min: 24px;
   --jp-target: 44px;
   /* Device cut-outs (need viewport-fit=cover to be non-zero), the on-screen keyboard and the bottom bar:
@@ -289,9 +287,7 @@
     box-shadow: none;
     transform: none;
   }
-}
 
-@media (hover: hover) {
   .city-card:hover::before {
     opacity: 1;
   }
@@ -373,6 +369,11 @@ html {
   font-size: var(--jp-text-md);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* iOS must not inflate text in landscape */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* in-page jumps (anchors, scrollIntoView) stop short of the edge */
+  scroll-padding-top: var(--jp-space-4);
 }
 
 body {
@@ -381,6 +382,8 @@ body {
   color: var(--jp-text);
   line-height: 1.5;
   min-height: 100vh;
+  /* room for the bottom bar (0px until BottomNav sets it) */
+  padding-bottom: var(--jp-bottomnav-h, 0px);
   transition: background-color 0.4s ease, color 0.4s ease;
 }
 
@@ -394,7 +397,9 @@ body {
 .container {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 24px;
+  padding: var(--jp-space-6);
+  padding-left: max(var(--jp-space-6), var(--jp-safe-left, 0px));
+  padding-right: max(var(--jp-space-6), var(--jp-safe-right, 0px));
 }
 
 /* Focus layout (src/modules/focusBar.ts): recover, privacy, account-deleted and the verify screen show the brand and
@@ -446,9 +451,7 @@ body {
   .focus-brand:hover {
     color: var(--jp-accent-text);
   }
-}
 
-@media (hover: hover) {
   .focus-back:hover {
     text-decoration: underline;
   }
@@ -688,8 +691,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: var(--jp-space-4);
+  padding-bottom: max(var(--jp-space-4), var(--jp-kb, 0px));
   background: var(--jp-overlay);
+  overscroll-behavior: contain;
 }
 
 .overlay[hidden] {
@@ -701,8 +706,9 @@ body {
   max-width: 480px;
   /* Tall forms (activity modal) must scroll on short/mobile viewports. */
   max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - var(--jp-space-7) - var(--jp-kb, 0px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 28px;
   background: var(--jp-surface);
   border: 1px solid var(--jp-border-strong);
@@ -751,18 +757,6 @@ body {
   border: 1px solid var(--jp-border);
   background: var(--jp-surface);
   color: var(--jp-text-secondary);
-}
-
-.status-msg--success {
-  background: var(--jp-success-subtle);
-  border-color: color-mix(in srgb, var(--jp-success) 35%, transparent);
-  color: var(--jp-success-text);
-}
-
-.status-msg--error {
-  background: var(--jp-danger-subtle);
-  border-color: color-mix(in srgb, var(--jp-danger) 35%, transparent);
-  color: var(--jp-danger);
 }
 
 @media (max-width: 600px) {
@@ -979,7 +973,7 @@ body {
 }
 
 .day-group-badge {
-  font-size: 10px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -1036,7 +1030,7 @@ body {
   position: absolute;
   top: 4px;
   right: 12px;
-  font-size: 9px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1260,7 +1254,7 @@ body {
 }
 
 .forecast-date {
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   text-transform: uppercase;
   color: var(--jp-text-tertiary);
   margin-bottom: 6px;
@@ -1342,7 +1336,7 @@ body {
 }
 
 .widget-meta {
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   color: var(--jp-text-tertiary);
   display: flex;
   gap: 8px;
@@ -1457,7 +1451,7 @@ body {
 
 .leaflet-popup-content .optional-badge {
   display: inline-block;
-  font-size: 10px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -1543,7 +1537,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
 .leaflet-container .leaflet-control.leaflet-control-attribution {
   background: var(--jp-surface) !important;
   color: var(--jp-text-tertiary) !important;
-  font-size: 0.65rem;
+  font-size: var(--jp-text-xs);
   line-height: 1.5;
   opacity: 0.8;
   padding: 2px 6px;
@@ -1572,6 +1566,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
   color: var(--jp-accent-text) !important;
   text-decoration: underline;
   text-underline-offset: 2px;
+  display: inline-block;
+  min-height: var(--jp-target-min);
+  line-height: var(--jp-target-min);
 }
 
 .leaflet-container .leaflet-control-attribution a:focus-visible {
@@ -1746,7 +1743,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
    ============================================ */
 @media (max-width: 768px) {
   .container {
-    padding: 16px;
+    padding: var(--jp-space-4);
+    padding-left: max(var(--jp-space-4), var(--jp-safe-left, 0px));
+    padding-right: max(var(--jp-space-4), var(--jp-safe-right, 0px));
   }
 
   .widgets-section {
@@ -1861,11 +1860,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   .day-group:nth-child(1) { animation-delay: 0.05s; }
   .day-group:nth-child(2) { animation-delay: 0.1s; }
   .day-group:nth-child(3) { animation-delay: 0.15s; }
-  .day-group:nth-child(4) { animation-delay: 0.2s; }
-  .day-group:nth-child(5) { animation-delay: 0.25s; }
-  .day-group:nth-child(6) { animation-delay: 0.3s; }
-  .day-group:nth-child(7) { animation-delay: 0.35s; }
-  .day-group:nth-child(8) { animation-delay: 0.4s; }
+  .day-group:nth-child(n+4) { animation-delay: 0.2s; }
 
   .widgets-section {
     animation: fadeIn 0.6s ease 0.4s backwards;
@@ -1933,11 +1928,15 @@ input.sr-only { font-size: var(--jp-text-md); }
 @media (prefers-contrast: high) {
   :root {
     --jp-border: #000;
+    --jp-border-strong: #000;
     --jp-text-secondary: #333;
+    --jp-text-tertiary: #333;
   }
   [data-theme="dark"] {
     --jp-border: #fff;
+    --jp-border-strong: #fff;
     --jp-text-secondary: #ccc;
+    --jp-text-tertiary: #ccc;
   }
 }
 
@@ -1952,8 +1951,8 @@ input.sr-only { font-size: var(--jp-text-md); }
 
 @media (pointer: coarse) {
   .day-btn, .legend-action-btn, .calendar-btn {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--jp-target);
+    min-width: var(--jp-target);
   }
 }
 
@@ -2091,8 +2090,8 @@ input.sr-only { font-size: var(--jp-text-md); }
 /* ---- Toast notifications (Phase 11) ---- */
 #toast-container {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: max(var(--jp-space-4), var(--jp-safe-top, 0px));
+  right: max(var(--jp-space-4), var(--jp-safe-right, 0px));
   z-index: var(--jp-z-toast);
   display: flex;
   flex-direction: column;
@@ -2114,8 +2113,8 @@ input.sr-only { font-size: var(--jp-text-md); }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding: 12px 16px;
+  gap: var(--jp-space-1);
+  padding: var(--jp-space-3) var(--jp-space-4);
   border: 1px solid var(--jp-border-strong);
   background: var(--jp-surface-raised);
   color: var(--jp-text);
@@ -2129,12 +2128,14 @@ input.sr-only { font-size: var(--jp-text-md); }
   pointer-events: all;
 }
 
+.status-msg--error,
 .toast--error {
   background: var(--jp-danger-subtle);
   border-color: color-mix(in srgb, var(--jp-danger) 35%, transparent);
   color: var(--jp-danger);
 }
 
+.status-msg--success,
 .toast--success {
   background: var(--jp-success-subtle);
   border-color: color-mix(in srgb, var(--jp-success) 35%, transparent);
@@ -2160,8 +2161,8 @@ input.sr-only { font-size: var(--jp-text-md); }
   line-height: 1;
   padding: 0;
   margin: -4px -4px -4px 4px;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--jp-target);
+  min-height: var(--jp-target);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2185,6 +2186,12 @@ input.sr-only { font-size: var(--jp-text-md); }
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--jp-dur-fast); animation-timing-function: var(--jp-ease); }
+  /* The nav bar and the map get their own snapshot: the nav stays put while the page cross-fades, and the
+     map (different size per city) fades instead of morphing. Not during the AI dialog's in-page transition
+     (ai-vt), where a named nav would paint over the dialog. */
+  html:not(.ai-vt) travel-nav { view-transition-name: site-nav; }
+  html:not(.ai-vt) #map { view-transition-name: site-map; }
+  ::view-transition-group(site-nav), ::view-transition-group(site-map) { animation-duration: var(--jp-dur-fast); }
   .overlay, .modal, .toast { transition: opacity var(--jp-dur) var(--jp-ease), translate var(--jp-dur) var(--jp-ease); }
   @starting-style {
     .overlay { opacity: 0; }
@@ -2692,7 +2699,7 @@ travel-nav:not(:defined) {
 .site-footer {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 8px 16px 24px;
+  padding: var(--jp-space-2) var(--jp-space-4) max(var(--jp-space-6), var(--jp-safe-bottom, 0px));
   text-align: center;
   font-size: var(--jp-text-sm);
 }
