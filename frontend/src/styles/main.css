@@ -255,15 +255,19 @@
   content: none;
 }
 
-.city-card:hover {
-  background: var(--jp-surface);
-  border-color: var(--jp-accent);
-  box-shadow: none;
-  transform: none;
+@media (hover: hover) {
+  .city-card:hover {
+    background: var(--jp-surface);
+    border-color: var(--jp-accent);
+    box-shadow: none;
+    transform: none;
+  }
 }
 
-.city-card:hover::before {
-  opacity: 1;
+@media (hover: hover) {
+  .city-card:hover::before {
+    opacity: 1;
+  }
 }
 
 .city-marker {
@@ -411,12 +415,16 @@ body {
   font-weight: 500;
 }
 
-.focus-brand:hover {
-  color: var(--jp-accent-text);
+@media (hover: hover) {
+  .focus-brand:hover {
+    color: var(--jp-accent-text);
+  }
 }
 
-.focus-back:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .focus-back:hover {
+    text-decoration: underline;
+  }
 }
 
 .focus-bar a:focus-visible {
@@ -491,9 +499,11 @@ body {
   color: var(--jp-white);
 }
 
-.btn-primary:hover {
-  background: var(--jp-accent-solid-hover);
-  border-color: var(--jp-accent-solid-hover);
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: var(--jp-accent-solid-hover);
+    border-color: var(--jp-accent-solid-hover);
+  }
 }
 
 .btn-secondary {
@@ -502,8 +512,10 @@ body {
   color: var(--jp-text);
 }
 
-.btn-secondary:hover {
-  border-color: var(--jp-text-secondary);
+@media (hover: hover) {
+  .btn-secondary:hover {
+    border-color: var(--jp-text-secondary);
+  }
 }
 
 .btn-danger {
@@ -512,10 +524,12 @@ body {
   color: var(--jp-danger);
 }
 
-.btn-danger:hover {
-  background: var(--jp-danger);
-  border-color: var(--jp-danger);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .btn-danger:hover {
+    background: var(--jp-danger);
+    border-color: var(--jp-danger);
+    color: var(--jp-white);
+  }
 }
 
 .btn-icon {
@@ -797,10 +811,12 @@ body {
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.day-btn:hover {
-  background: var(--jp-surface);
-  border-color: var(--jp-border-strong);
-  color: var(--jp-text);
+@media (hover: hover) {
+  .day-btn:hover {
+    background: var(--jp-surface);
+    border-color: var(--jp-border-strong);
+    color: var(--jp-text);
+  }
 }
 
 .day-btn.active {
@@ -816,8 +832,10 @@ body {
   color: var(--jp-optional);
 }
 
-.day-btn.has-options:hover {
-  background: var(--jp-optional-subtle);
+@media (hover: hover) {
+  .day-btn.has-options:hover {
+    background: var(--jp-optional-subtle);
+  }
 }
 
 .day-btn.has-options.active {
@@ -862,11 +880,13 @@ body {
   transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
-.hotel-btn:hover {
-  background: var(--jp-hotel);
-  color: var(--jp-white);
-  box-shadow: none;
-  transform: none;
+@media (hover: hover) {
+  .hotel-btn:hover {
+    background: var(--jp-hotel);
+    color: var(--jp-white);
+    box-shadow: none;
+    transform: none;
+  }
 }
 
 /* ============================================
@@ -963,8 +983,10 @@ body {
   border-bottom: none;
 }
 
-.legend-item:hover {
-  background: var(--jp-surface);
+@media (hover: hover) {
+  .legend-item:hover {
+    background: var(--jp-surface);
+  }
 }
 
 .legend-item.is-optional {
@@ -1053,21 +1075,25 @@ body {
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
-.legend-action-btn:hover {
-  background: var(--jp-accent);
-  border-color: var(--jp-accent);
-  color: var(--jp-white);
-  transform: scale(1.05);
+@media (hover: hover) {
+  .legend-action-btn:hover {
+    background: var(--jp-accent);
+    border-color: var(--jp-accent);
+    color: var(--jp-white);
+    transform: scale(1.05);
+  }
 }
 
 .legend-action-btn.directions {
   color: var(--jp-directions);
 }
 
-.legend-action-btn.directions:hover {
-  background: var(--jp-directions);
-  border-color: var(--jp-directions);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .legend-action-btn.directions:hover {
+    background: var(--jp-directions);
+    border-color: var(--jp-directions);
+    color: var(--jp-white);
+  }
 }
 
 .legend-action-btn svg {
@@ -1271,8 +1297,10 @@ body {
   transition: color 0.2s;
 }
 
-.widget-link:hover {
-  color: var(--jp-accent);
+@media (hover: hover) {
+  .widget-link:hover {
+    color: var(--jp-accent);
+  }
 }
 
 .widget-link-title {
@@ -1313,11 +1341,13 @@ body {
   text-decoration: none;
 }
 
-.calendar-btn:hover {
-  background: var(--jp-accent);
-  color: var(--jp-white);
-  border-color: var(--jp-accent);
-  transform: none;
+@media (hover: hover) {
+  .calendar-btn:hover {
+    background: var(--jp-accent);
+    color: var(--jp-white);
+    border-color: var(--jp-accent);
+    transform: none;
+  }
 }
 
 .calendar-btn svg {
@@ -1432,20 +1462,24 @@ body {
   white-space: nowrap;
 }
 
-.popup-link:hover {
-  background: var(--jp-accent);
-  border-color: var(--jp-accent);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .popup-link:hover {
+    background: var(--jp-accent);
+    border-color: var(--jp-accent);
+    color: var(--jp-white);
+  }
 }
 
 .popup-link.directions {
   color: var(--jp-directions);
 }
 
-.popup-link.directions:hover {
-  background: var(--jp-directions);
-  border-color: var(--jp-directions);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .popup-link.directions:hover {
+    background: var(--jp-directions);
+    border-color: var(--jp-directions);
+    color: var(--jp-white);
+  }
 }
 
 .leaflet-popup-tip {
@@ -1460,8 +1494,10 @@ body {
   height: auto !important;
 }
 
-.leaflet-popup-close-button:hover {
-  color: var(--jp-text) !important;
+@media (hover: hover) {
+  .leaflet-popup-close-button:hover {
+    color: var(--jp-text) !important;
+  }
 }
 
 .leaflet-container {
@@ -2106,8 +2142,10 @@ input.sr-only { font-size: var(--jp-text-md); }
   transition: color 0.15s ease;
 }
 
-.toast-close:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .toast-close:hover {
+    color: var(--jp-text);
+  }
 }
 
 .toast--exiting {
@@ -2252,8 +2290,10 @@ input.sr-only { font-size: var(--jp-text-md); }
   cursor: pointer;
 }
 
-.auth-notice-dismiss:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .auth-notice-dismiss:hover {
+    color: var(--jp-text);
+  }
 }
 
 /* Reserve the space of the not-yet-upgraded <travel-nav> (the page paints before the JS defines
@@ -2338,8 +2378,10 @@ travel-nav:not(:defined) {
   text-decoration: underline;
 }
 
-.btn-link:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .btn-link:hover {
+    color: var(--jp-text);
+  }
 }
 
 /* One-task card shared by recover and verify-email: left-aligned like the sign-in pages, the same code boxes. */
@@ -2431,9 +2473,11 @@ travel-nav:not(:defined) {
   color: var(--jp-white);
 }
 
-.btn-danger--filled:hover:not(:disabled) {
-  background: var(--jp-danger-hover);
-  border-color: var(--jp-danger-hover);
+@media (hover: hover) {
+  .btn-danger--filled:hover:not(:disabled) {
+    background: var(--jp-danger-hover);
+    border-color: var(--jp-danger-hover);
+  }
 }
 
 @media (max-width: 600px) {
@@ -2523,9 +2567,14 @@ travel-nav:not(:defined) {
   border-bottom-color: var(--jp-border-strong);
 }
 
-.leaflet-container .leaflet-bar a:hover,
 .leaflet-container .leaflet-bar a:focus-visible {
   background-color: var(--jp-bg);
+}
+
+@media (hover: hover) {
+  .leaflet-container .leaflet-bar a:hover {
+    background-color: var(--jp-bg);
+  }
 }
 
 .leaflet-container .leaflet-bar a.leaflet-disabled {
@@ -2630,8 +2679,10 @@ travel-nav:not(:defined) {
   text-decoration: underline;
 }
 
-.site-footer a:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .site-footer a:hover {
+    color: var(--jp-text);
+  }
 }
 
 /* Language selector (src/i18n/languageSwitch.ts): a real select, 44 px target, square like every control */
