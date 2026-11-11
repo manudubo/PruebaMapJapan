@@ -67,8 +67,10 @@ export const SEARCH_BAR_CSS = `
   transition: border-color 0.15s ease;
 }
 
-.search-input-wrapper:hover {
-  border-color: var(--jp-border-strong);
+@media (hover: hover) {
+  .search-input-wrapper:hover {
+    border-color: var(--jp-border-strong);
+  }
 }
 
 .search-input-wrapper:focus-within {
@@ -97,6 +99,15 @@ export const SEARCH_BAR_CSS = `
   font-size: var(--jp-text-md);
   color: var(--jp-text);
   outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* type="search" brings a native clear control; the field has its own labelled one. */
+.search-input::-webkit-search-cancel-button,
+.search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  display: none;
 }
 
 .search-input::placeholder {
@@ -123,9 +134,11 @@ export const SEARCH_BAR_CSS = `
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.clear-btn:hover {
-  background: var(--jp-border);
-  color: var(--jp-text);
+@media (hover: hover) {
+  .clear-btn:hover {
+    background: var(--jp-border);
+    color: var(--jp-text);
+  }
 }
 
 .clear-btn:focus-visible {
@@ -155,6 +168,71 @@ export const SEARCH_BAR_CSS = `
   height: 14px;
 }
 
+/*
+ * Phones: the open search is a full-screen sheet (same contract as modules/sheet.ts: covers the page, closes by
+ * Escape or its close button, lifts above the keyboard). Field row on top, results fill the rest and scroll, so
+ * the field and the first result stay visible with the keyboard up. dvh follows the visible viewport; the vh line
+ * is the fallback for browsers without it.
+ */
+@media (max-width: 599px) {
+  .search-container.expanded {
+    position: fixed;
+    inset: 0;
+    z-index: var(--jp-z-overlay);
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    overflow: hidden;
+    color: var(--jp-text);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: center;
+    padding: var(--jp-safe-top, 0px) max(8px, var(--jp-safe-right, 0px)) 0 max(8px, var(--jp-safe-left, 0px));
+    background: var(--jp-surface);
+  }
+  .search-container.expanded .search-input-wrapper {
+    margin-block: 8px;
+  }
+  .search-container.expanded .search-dropdown.open {
+    grid-column: 1 / -1;
+    position: static;
+    align-self: stretch;
+    max-height: none;
+    margin-inline: -8px;
+    border-width: 1px 0 0;
+    padding-bottom: calc(var(--jp-kb, 0px) + var(--jp-safe-bottom, 0px));
+    scroll-padding-bottom: calc(var(--jp-kb, 0px) + 56px);
+  }
+  .search-container.expanded .close-btn {
+    display: inline-flex;
+  }
+}
+
+/* The close button (added by the lazy panel) only exists as a control on phones; elsewhere Escape closes. */
+.close-btn {
+  display: none;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--jp-text);
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+.close-btn:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: -2px;
+}
+.close-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
 /* Dropdown frame; the panel fills it */
 .search-dropdown {
   position: absolute;
@@ -163,6 +241,8 @@ export const SEARCH_BAR_CSS = `
   background: var(--jp-surface);
   border: 1px solid var(--jp-border-strong);
   max-height: min(400px, 70vh);
+  max-height: min(400px, 70dvh);
+  overscroll-behavior: contain;
   overflow-y: auto;
   display: none;
   scrollbar-width: thin;
