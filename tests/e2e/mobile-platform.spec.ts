@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { mockAccountCredentials, mockAuthFlows, WEBAUTHN_SUPPORTED } from './fixtures/mockAuthFlows';
-import { audit, lines, phoneViewport, LANDSCAPE } from './fixtures/mobile';
+import { audit, lines, phoneViewport, LANDSCAPE, gate, colorSchemeReport } from './fixtures/mobile';
 import { SCREENS, openEditorAt } from './fixtures/mobileScreens';
 
 /**
@@ -55,6 +55,26 @@ test.describe('document contracts', () => {
     expect(css).toMatch(/min-height:\s*calc\([^)]*100dvh/); // landing hero (Chromium may reorder the calc terms)
     expect(css).toMatch(/min-height:\s*100dvh/); // body
   });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`index.html declares color-scheme so native UI follows the theme (${scheme})`, async ({ page }, testInfo) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await mockKeycloakLoggedOut(page);
+      await page.goto('index.html');
+      const r = await colorSchemeReport(page);
+      testInfo.annotations.push({ type: 'color-scheme', description: JSON.stringify(r) });
+      const found: string[] = [];
+      // Scrollbars, form controls and the canvas only follow the theme when the root says so.
+      if (!/\b(light|dark)\b/.test(r.computed)) found.push(`computed color-scheme is "${r.computed}"`);
+      if (scheme === 'dark' && !/\bdark\b/.test(r.computed)) found.push('dark theme but color-scheme lacks dark');
+      if (!r.meta || !/(light|dark)/.test(r.meta)) found.push(`<meta name="color-scheme"> missing or empty (${r.meta})`);
+      // One theme-color per scheme, so the browser chrome matches the page in both.
+      for (const m of ['(prefers-color-scheme: light)', '(prefers-color-scheme: dark)']) {
+        if (!r.themeColors.some((t) => t.startsWith(`${m}=`))) found.push(`no theme-color for ${m}`);
+      }
+      gate(testInfo, 'color-scheme', found);
+    });
+  }
 
   test('the editor clears the home indicator (safe-area-inset-bottom) with its undo snackbar', async ({ page }) => {
     await openEditorAt(page, '#route');

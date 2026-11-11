@@ -6,7 +6,7 @@ import { mockTripStore } from './fixtures/mockTripStore';
 import { mockTripsBackend } from './fixtures/mockSearchTrips';
 import { openEditorAt, mobileTrip } from './fixtures/mobileScreens';
 import { confirmDestDates } from './fixtures/editorHelpers';
-import { phoneViewport } from './fixtures/mobile';
+import { phoneViewport, gate, KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
 
 /**
  * MOBILE-COVERAGE.md, "touch" columns: the journeys a phone user actually performs, driven with
@@ -298,6 +298,39 @@ test.describe('virtual keyboard', () => {
       return { inView: r.top >= 0 && r.bottom <= window.innerHeight, hitsField: hit === e || e.contains(hit) };
     });
     expect(covered).toEqual({ inView: true, hitsField: true });
+  });
+});
+
+test.describe('virtual keyboard (simulated visualViewport)', () => {
+  /**
+   * The package D contract: a viewportKeyboard module publishes the keyboard height as `--jp-kb` and
+   * fixed bottom UI lifts above it. Chromium never shrinks visualViewport on its own, so KEYBOARD_INIT
+   * swaps in a controllable one. Gated by MOBILE_STRICT until that module lands.
+   */
+  test('a 300px keyboard publishes --jp-kb and leaves no fixed bottom UI underneath it', async ({ page }, testInfo) => {
+    await page.addInitScript(KEYBOARD_INIT);
+    await openEditorAt(page, '#city/11');
+    await page.locator('.te-act').nth(2).locator('[data-role="more"]').tap();
+    await page.locator('.te-act').nth(2).locator('[data-role="delete"]').tap();
+    await expect(page.locator('#te-snackbar')).toBeVisible();
+    await page.locator('#act-search').tap();
+    await setKeyboard(page, 300);
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(() => {
+      const kb = getComputedStyle(document.documentElement).getPropertyValue('--jp-kb').trim();
+      const limit = window.innerHeight - 300;
+      const covered: string[] = [];
+      for (const e of Array.from(document.querySelectorAll('body *'))) {
+        const cs = getComputedStyle(e);
+        if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const b = e.getBoundingClientRect();
+        if (b.width === 0 || b.height === 0 || b.top < window.innerHeight / 2) continue; // only bottom-anchored UI
+        if (b.bottom > limit + 1) covered.push(`${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''} bottom ${Math.round(b.bottom)} > ${limit}`);
+      }
+      return { kb, covered };
+    });
+    gate(testInfo, 'jp-kb', /^300(\.\d+)?px$/.test(r.kb) ? [] : [`--jp-kb is "${r.kb}", expected 300px`]);
+    gate(testInfo, 'keyboard-covers-fixed-ui', r.covered);
   });
 });
 
