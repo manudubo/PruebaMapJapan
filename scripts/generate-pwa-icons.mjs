@@ -31,8 +31,8 @@ function chunk(type, data) {
   return Buffer.concat([len, body, crc]);
 }
 
-function png(size) {
-  const r = size * 0.3; // disc radius: well inside the 40% maskable safe zone
+function png(size, discRatio = 0.3) {
+  const r = size * discRatio; // disc radius: inside the 40% maskable safe zone (80% diameter)
   const c = (size - 1) / 2;
   const rows = [];
   for (let y = 0; y < size; y++) {
@@ -67,11 +67,13 @@ function png(size) {
 }
 
 mkdirSync(OUT, { recursive: true });
-for (const [name, size] of [
+for (const [name, size, ratio] of [
   ['icon-192.png', 192],
   ['icon-512.png', 512],
-  ['apple-touch-icon.png', 180],
+  ["apple-touch-icon.png", 180],
+  // Maskable: full-bleed white, disc at 28% (56% diameter) so any launcher mask keeps it whole.
+  ["icon-maskable-512.png", 512, 0.28],
 ]) {
-  writeFileSync(join(OUT, name), png(size));
+  writeFileSync(join(OUT, name), png(size, ratio));
   console.log(`wrote ${join('frontend/public/icons', name)} (${size}x${size})`);
 }

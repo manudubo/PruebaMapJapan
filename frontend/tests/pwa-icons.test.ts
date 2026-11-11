@@ -75,7 +75,8 @@ describe('PWA-01: manifest icons', () => {
 
   it('is precached by the service worker so it works offline', async () => {
     const list = await precacheList();
-    for (const icon of manifest.icons) expect(list).toContain(icon.src);
+    // The maskable icon is only read by the OS when it installs the app, never by a page, so it is not precached.
+    for (const icon of manifest.icons.filter((i) => i.purpose !== 'maskable')) expect(list).toContain(icon.src);
     expect(list).toContain('./icons/apple-touch-icon.png');
   });
 });
