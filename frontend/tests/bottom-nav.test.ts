@@ -1,0 +1,130 @@
+// <bottom-nav>: destinations with visible words, aria-current + weight + bar for the active one,
+// the search shortcut, and the --jp-bottomnav-h contract (shown only on phones, not in short landscape).
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.mock('@/auth/keycloak', () => ({
+  initKeycloak: vi.fn(() => Promise.resolve(false)),
+  isAuthenticated: vi.fn(() => false),
+  getUserInfo: vi.fn(() => null),
+  login: vi.fn(),
+  logout: vi.fn(),
+  HOME_HREF: 'index.html?home',
+  onAuthStatusChange: vi.fn(() => () => {}),
+}));
+
+type Listener = () => void;
+
+function stubMedia(state: { phone: boolean; shortLandscape: boolean }): () => void {
+  const listeners: Listener[] = [];
+  window.matchMedia = ((q: string) => ({
+    get matches() {
+      return q.includes('max-height') ? state.shortLandscape : state.phone;
+    },
+    media: q,
+    addEventListener: (_: string, fn: Listener) => listeners.push(fn),
+    removeEventListener: (_: string, fn: Listener) => listeners.splice(listeners.indexOf(fn), 1),
+  })) as unknown as typeof window.matchMedia;
+  return () => listeners.slice().forEach((fn) => fn());
+}
+
+async function mount(path = '/PruebaMapJapan/dashboard.html'): Promise<HTMLElement> {
+  window.history.replaceState({}, '', path);
+  await import('@/components/BottomNav');
+  const el = document.createElement('bottom-nav');
+  document.body.append(el);
+  return el;
+}
+
+const items = (el: HTMLElement): HTMLElement[] => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.item')];
+const read = (): string => document.documentElement.style.getPropertyValue('--jp-bottomnav-h');
+
+describe('bottom-nav', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    document.documentElement.style.removeProperty('--jp-bottomnav-h');
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('has four destinations, each with visible text and a decorative icon', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    const el = await mount();
+    const all = items(el);
+    expect(all.map((i) => i.textContent?.trim())).toEqual(['Home', 'My Trips', 'Search', 'Account']);
+    for (const i of all) expect(i.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(el.shadowRoot!.querySelector('nav')?.getAttribute('aria-label')).toBe('Quick navigation');
+  });
+
+  it('marks the current page with aria-current, plus a bar and bold weight in CSS', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    const el = await mount('/PruebaMapJapan/dashboard.html');
+    const current = items(el).filter((i) => i.getAttribute('aria-current') === 'page');
+    expect(current).toHaveLength(1);
+    expect(current[0]!.textContent).toContain('My Trips');
+    expect(current[0]!.classList.contains('is-active')).toBe(true);
+    const css = el.shadowRoot!.querySelector('style')!.textContent!;
+    expect(css).toMatch(/\.item\.is-active::before[^}]*height: 3px/);
+    expect(css).toMatch(/\.item\.is-active \{[^}]*font-weight: 700/);
+  });
+
+  it('has no active destination on a page that is none of them', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    const el = await mount('/PruebaMapJapan/tokyo.html');
+    expect(el.shadowRoot!.querySelector('[aria-current]')).toBeNull();
+  });
+
+  it('is square, reserves the safe area and has 48x56 targets', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    const el = await mount();
+    const css = el.shadowRoot!.querySelector('style')!.textContent!;
+    expect(css).not.toMatch(/border-radius:\s*[1-9]/);
+    expect(css).toContain('env(safe-area-inset-bottom');
+    expect(css).toContain('min-width: 48px');
+    expect(css).toContain('min-height: 56px');
+  });
+
+  it('publishes its height only while visible (phone), 0px otherwise', async () => {
+    const state = { phone: true, shortLandscape: false };
+    const fire = stubMedia(state);
+    const el = await mount();
+    expect(el.hasAttribute('data-visible')).toBe(true);
+    expect(read()).toContain('56px');
+    expect(read()).toContain('safe-area-inset-bottom');
+
+    state.shortLandscape = true;
+    fire();
+    expect(el.hasAttribute('data-visible')).toBe(false);
+    expect(read()).toBe('0px');
+
+    state.shortLandscape = false;
+    state.phone = false;
+    fire();
+    expect(read()).toBe('0px');
+
+    state.phone = true;
+    fire();
+    expect(read()).toContain('56px');
+    el.remove();
+    expect(read()).toBe('0px');
+  });
+
+  it('the search shortcut wakes the page search bar and focuses its field', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    const bar = document.createElement('search-bar') as HTMLElement & { activate: ReturnType<typeof vi.fn> };
+    bar.activate = vi.fn(() => Promise.resolve());
+    const root = bar.attachShadow({ mode: 'open' });
+    root.innerHTML = '<input class="search-input">';
+    const focus = vi.spyOn(root.querySelector('input')!, 'focus');
+    document.body.append(bar);
+    const el = await mount();
+    el.shadowRoot!.querySelector<HTMLButtonElement>('.search-btn')!.click();
+    expect(bar.activate).toHaveBeenCalledWith('focus');
+    expect(focus).toHaveBeenCalled();
+  });
+
+  it('is mounted by the top bar, once', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    await import('@/components/Navbar');
+    document.body.append(document.createElement('travel-nav'), document.createElement('travel-nav'));
+    expect(document.querySelectorAll('bottom-nav')).toHaveLength(1);
+  });
+});
