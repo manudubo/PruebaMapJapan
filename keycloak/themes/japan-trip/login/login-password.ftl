@@ -15,7 +15,7 @@
                         <label for="password" class="${properties.kcLabelClass!}">${msg("password")}</label>
                         <div class="${properties.kcInputGroup!}" dir="ltr">
                             <input tabindex="2" id="password" class="${properties.kcInputClass!}" name="password" type="password"
-                                   autocomplete="current-password" autofocus
+                                   autocomplete="current-password" enterkeyhint="go" autofocus
                                    aria-invalid="<#if messagesPerField.existsError('password')>true<#else>false</#if>"
                                    <#if messagesPerField.existsError('password')>aria-describedby="input-error-password"</#if>/>
                             <button class="${properties.kcFormPasswordVisibilityButtonClass!}" type="button" aria-label="${msg('showPassword')}"
