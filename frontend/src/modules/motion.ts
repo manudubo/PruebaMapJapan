@@ -48,8 +48,14 @@ export function withStageTransition(update: () => void): void {
     return;
   }
   const root = document.documentElement;
+  let ran = false;
+  const once = (): void => {
+    if (ran) return;
+    ran = true;
+    update();
+  };
   try {
-    const t = doc.startViewTransition(update);
+    const t = doc.startViewTransition(once);
     active += 1;
     root.classList.add('ai-vt');
     const done = (): void => {
@@ -60,6 +66,7 @@ export function withStageTransition(update: () => void): void {
     t.ready.catch(() => undefined);
     t.updateCallbackDone.catch(() => undefined);
   } catch {
-    update();
+    // startViewTransition threw: the callback may or may not have run, never run it twice.
+    once();
   }
 }
