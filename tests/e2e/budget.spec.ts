@@ -72,7 +72,7 @@ test.describe('budget: flow', () => {
     const bytes = readFileSync((await download.path())!);
     expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const csv = bytes.toString('utf8').slice(1);
-    expect(csv.split('\r\n')[0]).toBe('Date,Category,Description,Amount,Currency,Type,Amount in JPY,Exchange rate (1 unit = JPY)');
+    expect(csv.split('\r\n')[0]).toBe('Date,Category,Description,Amount,Currency,Type,Amount in JPY,Exchange rate (1 unit = JPY),Transport');
     expect(csv).toContain(',Food,Ramen,1500,JPY,Actual,1500,1\r\n');
     expect(csv).toContain(',Lodging,Hotel,12.50,USD,Planned,1875,150\r\n');
     expect(csv).toContain('Total,1875,1500,-375\r\n');
