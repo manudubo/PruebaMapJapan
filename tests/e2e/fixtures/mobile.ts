@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
 
 /**
  * Shared pieces of the mobile specs (mobile-*.spec.ts): the viewport matrix and an in-page audit
@@ -15,8 +15,28 @@ export const TABLETS = [768, 1024] as const;
 /** A phone is tall: 2.1:1 is typical for current devices, so heights follow the width. */
 export const phoneViewport = (width: number) => ({ width, height: Math.round(width * 2.05) });
 
+/**
+ * Thresholds that fail on the app today (computed text contrast, CLS, per-element overflow, the
+ * color-scheme declaration, the --jp-kb keyboard contract) only gate when MOBILE_STRICT=1. Without it
+ * the same measurements still run and are attached to the test report as annotations, so the numbers
+ * are visible but the suite stays green until the later waves fix the app. Integration turns it on.
+ */
+export const STRICT = process.env.MOBILE_STRICT === '1';
+/**
+ * Numbered map markers 2-5 are 1.51-2.22:1 on white text (research/02). Changing their colours is the
+ * owner's decision (PLAN.md section 2), so their contrast has its own switch on top of STRICT.
+ */
+export const STRICT_MARKERS = STRICT && process.env.MOBILE_STRICT_MARKERS === '1';
+
 /** WCAG 2.5.5 (AAA) and the iOS HIG / Material guidance: a finger needs 44x44 CSS px. */
 export const MIN_TARGET = 44;
+/** WCAG 2.5.8 (AA) hard floor: nothing interactive below 24x24 CSS px, whatever the 44px design target says. */
+export const HARD_MIN_TARGET = 24;
+/** WCAG 1.4.3: 4.5:1 for body text, 3:1 for large text (>= 24px, or >= 18.66px bold). */
+export const MIN_CONTRAST = 4.5;
+export const MIN_CONTRAST_LARGE = 3;
+/** Cumulative Layout Shift budget per screen (research/05 section 5; the official threshold is 0.1). */
+export const CLS_BUDGET = 0.05;
 /** Safari zooms the page into any focused field whose font-size is below 16px. */
 export const MIN_INPUT_FONT = 16;
 
@@ -31,6 +51,8 @@ export interface AuditOptions {
   ignore?: string[];
   /** Skip the target-size rule (e.g. a map, whose tiles/markers are not tap targets). */
   targets?: boolean;
+  /** Also compute text contrast and per-element overflow (slower). Default: only under MOBILE_STRICT. */
+  deep?: boolean;
 }
 
 export interface AuditResult {
@@ -38,6 +60,15 @@ export interface AuditResult {
   smallTargets: Offender[];
   smallInputs: Offender[];
   clipped: Offender[];
+  /** Interactive elements under the hard 24x24 floor (WCAG 2.5.8). Always computed. */
+  belowFloor: Offender[];
+  /** Deep (only filled when `deep` is on): visible text under its WCAG 1.4.3 ratio; map markers apart. */
+  lowContrast: Offender[];
+  lowContrastMarkers: Offender[];
+  /** Deep: visible, non-scrolling elements whose box ends past the viewport (what a scrollWidth check can miss). */
+  wide: Offender[];
+  /** Deep: body.scrollWidth beyond the viewport (html may clip it with overflow-x). */
+  bodyScroll: { scrollWidth: number; clientWidth: number } | null;
 }
 
 /**
@@ -53,7 +84,7 @@ export interface AuditResult {
  */
 export async function audit(page: Page, options: AuditOptions = {}): Promise<AuditResult> {
   return page.evaluate(
-    ({ ignore, targets, min, minFont }) => {
+    ({ ignore, targets, min, minFont, floor, deep, minContrast, minContrastLarge }) => {
       const describe = (e: Element): string => {
         const h = e as HTMLElement;
         const id = h.id ? `#${h.id}` : '';
@@ -94,6 +125,10 @@ export async function audit(page: Page, options: AuditOptions = {}): Promise<Aud
 
       const sel = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=option], [role=menuitem], [role=link], [tabindex="0"]';
       const smallTargets: { el: string; detail: string }[] = [];
+      const belowFloor: { el: string; detail: string }[] = [];
+      const lowContrast: { el: string; detail: string }[] = [];
+      const lowContrastMarkers: { el: string; detail: string }[] = [];
+      const wide: { el: string; detail: string }[] = [];
       const smallInputs: { el: string; detail: string }[] = [];
       const clipped: { el: string; detail: string }[] = [];
       const vw = document.documentElement.clientWidth;
@@ -154,6 +189,10 @@ export async function audit(page: Page, options: AuditOptions = {}): Promise<Aud
         if (targets && !isInlineText(e) && (r.width < min - 0.5 || r.height < min - 0.5)) {
           smallTargets.push({ el: describe(e), detail: `${Math.round(r.width)}x${Math.round(r.height)}` });
         }
+        // Hard floor: same elements and exemptions, but no design-target slack.
+        if (targets && !isInlineText(e) && (r.width < floor - 0.5 || r.height < floor - 0.5)) {
+          belowFloor.push({ el: describe(e), detail: `${Math.round(r.width)}x${Math.round(r.height)}` });
+        }
         if (e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement) {
           const t = e instanceof HTMLInputElement ? e.type : '';
           if (!['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'color', 'image'].includes(t)) {
@@ -162,9 +201,134 @@ export async function audit(page: Page, options: AuditOptions = {}): Promise<Aud
           }
         }
       }
-      return { hscroll, smallTargets, smallInputs, clipped };
+      let bodyScroll: { scrollWidth: number; clientWidth: number } | null = null;
+      if (deep) {
+        bodyScroll = document.body.scrollWidth > vw + 1 ? { scrollWidth: document.body.scrollWidth, clientWidth: vw } : null;
+
+        // --- computed contrast: colours are normalised through a 1x1 canvas so any CSS syntax works ---
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = 1;
+        const c2 = cv.getContext('2d', { willReadFrequently: true })!;
+        const cache = new Map<string, [number, number, number, number]>();
+        const rgba = (c: string): [number, number, number, number] => {
+          let v = cache.get(c);
+          if (!v) {
+            c2.clearRect(0, 0, 1, 1);
+            c2.fillStyle = '#000';
+            c2.fillStyle = c;
+            c2.fillRect(0, 0, 1, 1);
+            const d = c2.getImageData(0, 0, 1, 1).data;
+            v = [d[0]!, d[1]!, d[2]!, d[3]! / 255];
+            cache.set(c, v);
+          }
+          return v;
+        };
+        const lum = (r: number, g: number, b: number): number => {
+          const f = (x: number) => { const s = x / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+          return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+        };
+        const over = (top: [number, number, number, number], bot: [number, number, number]): [number, number, number] => [
+          top[0] * top[3] + bot[0] * (1 - top[3]),
+          top[1] * top[3] + bot[1] * (1 - top[3]),
+          top[2] * top[3] + bot[2] * (1 - top[3]),
+        ];
+        const parentOf = (n: Node): Element | null => {
+          const p = (n as Element).parentElement;
+          if (p) return p;
+          const rn = n.getRootNode();
+          return rn instanceof ShadowRoot ? rn.host : null;
+        };
+        // Background behind an element: stack translucent layers down to the first opaque one.
+        // null when styles alone cannot tell (gradient, image, canvas or video behind it).
+        const backdrop = (el: Element): [number, number, number] | null => {
+          const layers: Array<[number, number, number, number]> = [];
+          let opaque: [number, number, number] | null = null;
+          for (let n: Element | null = el; n; n = parentOf(n)) {
+            const cs = getComputedStyle(n);
+            if (cs.backgroundImage !== 'none') return null;
+            const c = rgba(cs.backgroundColor);
+            if (c[3] > 0) layers.push(c);
+            if (c[3] >= 1) { opaque = [c[0], c[1], c[2]]; break; }
+          }
+          if (!opaque) {
+            // Nothing opaque in the ancestry: the page canvas, whose colour follows the used color-scheme.
+            const declared = getComputedStyle(document.documentElement).colorScheme;
+            const dark = matchMedia('(prefers-color-scheme: dark)').matches && /dark/.test(declared);
+            opaque = dark ? [18, 18, 18] : [255, 255, 255];
+            const r0 = el.getBoundingClientRect();
+            const hits = document.elementsFromPoint(r0.left + r0.width / 2, r0.top + r0.height / 2);
+            if (hits.some((h) => /^(IMG|VIDEO|CANVAS|PICTURE)$/.test(h.tagName) && !el.contains(h))) return null;
+          }
+          let acc: [number, number, number] = opaque;
+          for (let i = layers.length - 1; i >= 0; i--) {
+            const l = layers[i]!;
+            if (l[3] < 1) acc = over(l, acc);
+          }
+          return acc;
+        };
+        const opacityOf = (el: Element): number => {
+          let o = 1;
+          for (let n: Element | null = el; n; n = parentOf(n)) o *= parseFloat(getComputedStyle(n).opacity);
+          return o;
+        };
+
+        const texts: Element[] = [];
+        const gather = (root: ParentNode) => {
+          const w = document.createTreeWalker(root as Node, NodeFilter.SHOW_ELEMENT);
+          for (let n = w.nextNode() as Element | null; n; n = w.nextNode() as Element | null) {
+            if (n.shadowRoot) gather(n.shadowRoot);
+            if (/^(SCRIPT|STYLE|NOSCRIPT|OPTION)$/i.test(n.tagName)) continue;
+            if (Array.from(n.childNodes).some((c) => c.nodeType === 3 && (c.textContent ?? '').trim().length > 0)) texts.push(n);
+          }
+        };
+        gather(document);
+        const seenKeys = new Set<string>();
+        for (const el of texts) {
+          if (ignored(el) || el.closest('.leaflet-tile-pane') || !visible(el)) continue;
+          if (el.closest('[disabled], [aria-disabled="true"]')) continue; // 1.4.3 exempts inactive controls
+          const cs = getComputedStyle(el);
+          const bg = backdrop(el);
+          if (!bg) continue;
+          const fg = rgba(cs.color);
+          const alpha = fg[3] * opacityOf(el);
+          if (alpha === 0) continue;
+          const f = over([fg[0], fg[1], fg[2], alpha], bg);
+          const l1 = lum(f[0], f[1], f[2]);
+          const l2 = lum(bg[0], bg[1], bg[2]);
+          const cr = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          const px = parseFloat(cs.fontSize);
+          const need = px >= 24 || (parseInt(cs.fontWeight, 10) >= 700 && px >= 18.66) ? minContrastLarge : minContrast;
+          if (cr + 0.005 < need) {
+            // One finding per element class and ratio ("1", "2", "3" legend markers are the same defect).
+            const key = `${el.tagName}.${typeof (el as HTMLElement).className === 'string' ? (el as HTMLElement).className : ''}|${cr.toFixed(2)}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            const o = { el: describe(el), detail: `${cr.toFixed(2)}:1 < ${need}:1 (${cs.color} on rgb(${bg.map(Math.round).join(',')}), ${px}px)` };
+            // Coloured marker chips (map markers, legend chips, hotel button): owner's colour decision.
+            (el.closest('.leaflet-marker-icon, .legend-marker, .marker, .hotel-btn') ? lowContrastMarkers : lowContrast).push(o);
+          }
+        }
+
+        // --- per-element overflow: skips anything inside a scroller or a horizontally clipping box ---
+        for (const el of Array.from(document.body.querySelectorAll('*'))) {
+          if (el.closest('.leaflet-container, .sr-only, .skip-link') || ignored(el) || scrollParent(el)) continue;
+          if (getComputedStyle(el).position === 'fixed') continue;
+          let clips = false;
+          for (let n = parentOf(el); n && n !== document.documentElement; n = parentOf(n)) {
+            const o = getComputedStyle(n).overflowX;
+            if (o === 'hidden' || o === 'clip' || o === 'auto' || o === 'scroll') { clips = true; break; }
+          }
+          if (clips || !visible(el)) continue;
+          const r = el.getBoundingClientRect();
+          if (r.right > vw + 1 || r.left < -1) wide.push({ el: describe(el), detail: `x ${Math.round(r.left)}..${Math.round(r.right)} of ${vw}` });
+        }
+      }
+      return { hscroll, smallTargets, smallInputs, clipped, belowFloor, lowContrast, lowContrastMarkers, wide, bodyScroll };
     },
-    { ignore: options.ignore ?? [], targets: options.targets ?? true, min: MIN_TARGET, minFont: MIN_INPUT_FONT },
+    {
+      ignore: options.ignore ?? [], targets: options.targets ?? true, min: MIN_TARGET, minFont: MIN_INPUT_FONT, floor: HARD_MIN_TARGET,
+      deep: options.deep ?? STRICT, minContrast: MIN_CONTRAST, minContrastLarge: MIN_CONTRAST_LARGE,
+    },
   );
 }
 
@@ -174,4 +338,99 @@ export const lines = (o: Offender[]): string[] => o.map((x) => `${x.el} (${x.det
 /** Wait until the page has painted its main content and Leaflet (if any) has laid out. */
 export async function settle(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+/**
+ * Report a measurement that only gates under MOBILE_STRICT. Always attaches the finding to the test
+ * report (annotation), so a non-strict run still shows the numbers; asserts only when `strict` is on.
+ */
+export function gate(info: TestInfo, type: string, found: string[], strict: boolean = STRICT): void {
+  if (found.length) info.annotations.push({ type: `strict:${type}`, description: found.slice(0, 20).join(' | ') });
+  if (strict) expect.soft(found, type).toEqual([]);
+}
+
+/**
+ * Layout-shift observer. Install with `await page.addInitScript(CLS_INIT)` BEFORE navigation (the
+ * buffered observer then also sees the earliest shifts), read with `readCls(page)`. The value is the
+ * largest session window (gap < 1s, window <= 5s), which is how CLS is defined for Core Web Vitals.
+ */
+export const CLS_INIT = `(() => {
+  const w = window;
+  w.__cls = { shifts: [] };
+  try {
+    new PerformanceObserver((l) => l.getEntries().forEach((e) => {
+      if (e.hadRecentInput) return;
+      w.__cls.shifts.push({ t: e.startTime, v: e.value, n: (e.sources || []).map((s) => s.node && (s.node.nodeName + '.' + String(s.node.className || '').slice(0, 30))).filter(Boolean) });
+    })).observe({ type: 'layout-shift', buffered: true });
+  } catch (e) { /* no layout-shift entries in this engine */ }
+})();`;
+
+export interface ClsResult { cls: number; shifts: Array<{ t: number; v: number; n: string[] }>; supported: boolean }
+
+export async function readCls(page: Page): Promise<ClsResult> {
+  const data = await page.evaluate(() => {
+    const m = (window as unknown as { __cls?: { shifts: Array<{ t: number; v: number; n: string[] }> } }).__cls;
+    return { shifts: m?.shifts ?? [], supported: typeof PerformanceObserver !== 'undefined' && (PerformanceObserver.supportedEntryTypes ?? []).includes('layout-shift') };
+  });
+  let cls = 0;
+  let cur = 0;
+  let first = 0;
+  let last = 0;
+  for (const s of data.shifts) {
+    if (cur && (s.t - last > 1000 || s.t - first > 5000)) cur = 0;
+    if (!cur) first = s.t;
+    cur += s.v;
+    last = s.t;
+    cls = Math.max(cls, cur);
+  }
+  return { cls: +cls.toFixed(4), shifts: data.shifts, supported: data.supported };
+}
+
+/**
+ * Simulated on-screen keyboard: Chromium emulation never shrinks `visualViewport`, so this replaces it
+ * with a controllable stand-in (init script, before navigation). `window.__setKeyboard(px)` then
+ * shrinks it and fires `resize` / `scroll`, the same signals iOS Safari and Android Chrome send.
+ * Layout viewport (innerHeight) stays put, as with `interactive-widget=resizes-visual`.
+ */
+export const KEYBOARD_INIT = `(() => {
+  const real = window.visualViewport;
+  const et = new EventTarget();
+  const vv = Object.assign(et, {
+    width: window.innerWidth, height: window.innerHeight, offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1,
+  });
+  Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => vv });
+  window.__setKeyboard = (px) => {
+    vv.width = window.innerWidth;
+    vv.height = window.innerHeight - px;
+    et.dispatchEvent(new Event('resize'));
+    et.dispatchEvent(new Event('scroll'));
+  };
+  window.__realVisualViewport = real;
+})();`;
+
+export async function setKeyboard(page: Page, px: number): Promise<void> {
+  await page.evaluate((h) => (window as unknown as { __setKeyboard: (n: number) => void }).__setKeyboard(h), px);
+}
+
+export interface SchemeReport {
+  /** Computed `color-scheme` of <html>. */
+  computed: string;
+  /** <meta name="color-scheme"> content, if any. */
+  meta: string | null;
+  /** Every <meta name="theme-color"> as `media=content`. */
+  themeColors: string[];
+  /** Colour the root actually paints (canvas follows color-scheme when the page sets no background). */
+  rootBackground: string;
+  bodyBackground: string;
+}
+
+/** What the page declares about colour scheme: the root property, the meta and the theme-color metas. */
+export async function colorSchemeReport(page: Page): Promise<SchemeReport> {
+  return page.evaluate(() => ({
+    computed: getComputedStyle(document.documentElement).colorScheme,
+    meta: document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') ?? null,
+    themeColors: Array.from(document.querySelectorAll('meta[name="theme-color"]')).map((m) => `${m.getAttribute('media') ?? ''}=${m.getAttribute('content')}`),
+    rootBackground: getComputedStyle(document.documentElement).backgroundColor,
+    bodyBackground: getComputedStyle(document.body).backgroundColor,
+  }));
 }

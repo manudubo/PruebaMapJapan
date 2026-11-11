@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { audit, lines, PHONE_WIDTHS, LANDSCAPE, TABLETS, phoneViewport, type Offender } from './fixtures/mobile';
+import {
+  audit, lines, gate, readCls, CLS_INIT, CLS_BUDGET, STRICT, STRICT_MARKERS,
+  PHONE_WIDTHS, LANDSCAPE, TABLETS, phoneViewport, type Offender,
+} from './fixtures/mobile';
 import { SCREENS } from './fixtures/mobileScreens';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
@@ -27,13 +30,18 @@ const VIEWPORTS = [
 ];
 
 for (const screen of SCREENS) {
-  test(`${screen.name}: no sideways scroll, nothing clipped, 44px targets, 16px inputs at every width`, async ({ page }) => {
+  test(`${screen.name}: no sideways scroll, nothing clipped, 44px targets, 16px inputs at every width`, async ({ page }, testInfo) => {
     await screen.open(page);
 
     const scroll: string[] = [];
     const clipped: string[] = [];
     const small: string[] = [];
     const inputs: string[] = [];
+    const floor: string[] = [];
+    const contrast: string[] = [];
+    const markerContrast: string[] = [];
+    const wide: string[] = [];
+    const bodyScroll: string[] = [];
     const seen = (acc: string[], label: string, o: Offender[]) => {
       for (const l of lines(o)) if (!acc.some((a) => a.endsWith(` ${l}`))) acc.push(`[${label}] ${l}`);
     };
@@ -49,12 +57,40 @@ for (const screen of SCREENS) {
       seen(clipped, vp.label, r.clipped);
       seen(small, vp.label, r.smallTargets);
       seen(inputs, vp.label, r.smallInputs);
+      seen(floor, vp.label, r.belowFloor);
+      // Deep checks (only computed under MOBILE_STRICT): contrast does not depend on the width, so one
+      // phone and one tablet width are enough; overflow is per width.
+      seen(wide, vp.label, r.wide);
+      if (r.bodyScroll) bodyScroll.push(`[${vp.label}] body.scrollWidth ${r.bodyScroll.scrollWidth} > ${r.bodyScroll.clientWidth}`);
+      if (vp.width === 390 || vp.width === 1024) {
+        seen(contrast, vp.label, r.lowContrast);
+        seen(markerContrast, vp.label, r.lowContrastMarkers);
+      }
     }
 
     expect.soft(scroll, 'horizontal page scroll').toEqual([]);
     expect.soft(clipped, 'controls outside the viewport').toEqual([]);
     expect.soft(inputs, 'text fields under 16px (iOS zooms on focus)').toEqual([]);
     expect.soft(small, 'tap targets under 44x44').toEqual([]);
+    // WCAG 2.5.8 hard floor: always on (the app has none under 24px today; must never regress).
+    expect.soft(floor, 'interactive targets under the 24x24 hard floor (WCAG 2.5.8)').toEqual([]);
+    // New thresholds that fail today: annotated always, asserted only with MOBILE_STRICT=1.
+    gate(testInfo, 'overflow-element', wide);
+    gate(testInfo, 'overflow-body', bodyScroll);
+    gate(testInfo, 'text-contrast', contrast);
+    gate(testInfo, 'marker-contrast', markerContrast, STRICT_MARKERS);
+  });
+
+  test(`${screen.name}: layout shift stays within the CLS budget (390px)`, async ({ page }, testInfo) => {
+    await page.addInitScript(CLS_INIT);
+    await screen.open(page);
+    // Late shifts (fonts, widgets, tiles) land within a couple of seconds of load.
+    await page.waitForTimeout(1500);
+    const { cls, shifts, supported } = await readCls(page);
+    test.skip(!supported, 'this engine does not report layout-shift entries');
+    testInfo.annotations.push({ type: 'cls', description: `${cls} (${shifts.length} shifts)` });
+    const worst = shifts.sort((a, b) => b.v - a.v).slice(0, 3).map((s) => `${s.v.toFixed(3)} ${s.n.join(',')}`);
+    gate(testInfo, 'cls', cls > CLS_BUDGET ? [`CLS ${cls} > ${CLS_BUDGET}: ${worst.join('; ')}`] : []);
   });
 }
 
