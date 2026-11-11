@@ -1,0 +1,179 @@
+/*
+ * Sheet (modules/sheet.ts). Lazy: loaded with the module, not part of main.css.
+ * Phones: bottom sheet. 640px and up: centred card. Corners stay square (--jp-radius: 0).
+ * --jp-kb is the on-screen keyboard height (modules/viewportKeyboard.ts); the fallbacks keep it working without it.
+ */
+
+:root {
+  --jp-kb: 0px; /* on-screen keyboard height; viewportKeyboard.ts overrides it inline */
+}
+
+html.jp-sheet-open {
+  overflow: hidden;
+}
+
+/* The <dialog> is a transparent full-screen flex box; the panel inside is the visible sheet. */
+dialog.jp-sheet {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0 0 var(--jp-kb, 0px);
+  border: 0;
+  background: transparent;
+  color: var(--jp-text);
+  overflow: hidden;
+}
+
+dialog.jp-sheet[open] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+dialog.jp-sheet::backdrop {
+  background: var(--jp-overlay, rgba(0, 0, 0, 0.4));
+}
+
+/* Fallback (no showModal): the existing .overlay centres; the sheet rules below still apply to the panel. */
+.jp-sheet--fallback {
+  align-items: flex-end;
+  padding: 0 0 var(--jp-kb, 0px);
+}
+
+.jp-sheet__panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  max-height: calc(100vh - 16px - var(--jp-kb, 0px));
+  max-height: calc(100dvh - 16px - var(--jp-kb, 0px));
+  padding: 0;
+  overflow: hidden;
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  border: 1px solid var(--jp-border-strong);
+  border-bottom-width: 0;
+  border-radius: var(--jp-radius);
+  box-shadow: var(--jp-shadow-lg);
+}
+
+.jp-sheet__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--jp-space-3, 12px);
+  padding: var(--jp-space-3, 12px) var(--jp-space-4, 16px);
+  border-bottom: 1px solid var(--jp-border);
+}
+
+.jp-sheet__title {
+  margin: 0;
+  font-size: var(--jp-text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.jp-sheet__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px -6px 0;
+  padding: 0;
+  color: var(--jp-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--jp-radius);
+  cursor: pointer;
+}
+
+.jp-sheet__close:hover {
+  background: var(--jp-accent-subtle);
+  border-color: var(--jp-border-strong);
+}
+
+.jp-sheet__close:focus-visible,
+.jp-sheet__panel:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
+.jp-sheet__panel:focus {
+  outline: none;
+}
+
+.jp-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--jp-space-4, 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Fixed below the scrolling body: the primary action never scrolls away; clears the home indicator. */
+.jp-sheet__footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--jp-space-2, 8px);
+  padding: var(--jp-space-3, 12px) var(--jp-space-4, 16px);
+  padding-bottom: calc(var(--jp-space-3, 12px) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--jp-border);
+  background: var(--jp-surface);
+}
+
+@media (min-width: 640px) {
+  dialog.jp-sheet[open],
+  .jp-sheet--fallback {
+    align-items: center;
+    padding: var(--jp-space-4, 16px) var(--jp-space-4, 16px) calc(var(--jp-space-4, 16px) + var(--jp-kb, 0px));
+  }
+
+  .jp-sheet__panel {
+    width: 100%;
+    max-width: 520px;
+    max-height: calc(100vh - 32px - var(--jp-kb, 0px));
+    max-height: calc(100dvh - 32px - var(--jp-kb, 0px));
+    border-bottom-width: 1px;
+  }
+}
+
+/* Motion only for people who did not ask for less; reduced motion gets no transition or animation at all. */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.jp-sheet[open] .jp-sheet__panel {
+    animation: jp-sheet-in var(--jp-dur, 200ms) var(--jp-ease, ease-out);
+  }
+
+  dialog.jp-sheet[open]::backdrop {
+    animation: jp-sheet-fade var(--jp-dur, 200ms) var(--jp-ease, ease-out);
+  }
+}
+
+@keyframes jp-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes jp-sheet-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

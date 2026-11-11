@@ -11,6 +11,7 @@ import type { en as site } from './en/site';
 import type { en as privacy } from './en/privacy';
 import type { en as ai } from './en/ai';
 import type { en as collab } from './en/collab';
+import type { en as sheet } from './en/sheet';
 
 export type English = typeof core &
   typeof trips &
@@ -23,4 +24,5 @@ export type English = typeof core &
   typeof site &
   typeof privacy &
   typeof ai &
-  typeof collab;
+  typeof collab &
+  typeof sheet;
