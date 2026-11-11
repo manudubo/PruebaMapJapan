@@ -10,8 +10,8 @@ import type { Page } from '@playwright/test';
  * inside a card inside a card, content running past the right edge, indents of 40px+ per level.
  * Each of those has a check below.
  */
-export async function layoutProblems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+export async function layoutProblems(page: Page, opts: { textScale?: number } = {}): Promise<string[]> {
+  return page.evaluate((textScale) => {
     const problems: string[] = [];
     // A mobile browser widens the layout viewport (innerWidth) to fit overflowing content, and iOS
     // clips it: the device width is the real limit.
@@ -78,7 +78,8 @@ export async function layoutProblems(page: Page): Promise<string[]> {
     const h1 = document.querySelector('h1');
     if (h1) {
       const size = px(getComputedStyle(h1).fontSize);
-      if (size > 28 || size < 18) problems.push(`h1 font-size ${size}px is outside 18..28px`);
+      // With the text scaled (Android font size, iOS Larger Text) the title grows with it.
+      if (size > 28 * textScale || size < 18 * textScale) problems.push(`h1 font-size ${size}px is outside ${18 * textScale}..${28 * textScale}px`);
     }
     for (const el of Array.from(card.querySelectorAll('p, label, a, button, span, summary'))) {
       if (visible(el) && px(getComputedStyle(el).fontSize) < 13) problems.push(`${name(el)} text is ${getComputedStyle(el).fontSize} (< 13px)`);
@@ -87,7 +88,19 @@ export async function layoutProblems(page: Page): Promise<string[]> {
     // 6. The page paints with the theme's own tokens, not browser defaults.
     if (getComputedStyle(document.body).fontFamily.indexOf('Inter') < 0) problems.push(`body font is ${getComputedStyle(document.body).fontFamily}, not Inter`);
     return problems;
-  });
+  }, opts.textScale ?? 1);
+}
+
+/**
+ * Emulates the system text size (Android "Font size", iOS "Larger Text"): every px font size on
+ * the page is multiplied. Browsers on a phone scale px text this way; a plain `font-size: 150%` on
+ * <html> would not touch the theme's px sizes. Run after the page loaded and before measuring.
+ */
+export async function scaleText(page: Page, factor: number): Promise<void> {
+  await page.evaluate((f) => {
+    const sizes = Array.from(document.querySelectorAll('body, body *')).map((el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const);
+    for (const [el, px] of sizes) (el as HTMLElement).style.setProperty('font-size', `${px * f}px`, 'important');
+  }, factor);
 }
 
 /** WCAG contrast ratios of an element's text colour against its effective background. */

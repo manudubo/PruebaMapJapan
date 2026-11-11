@@ -77,7 +77,7 @@ Legend: **T** automated test, **V** visually reviewed (screenshots), **-** not a
 | Recover (`recover.html`) | T V | T | T | T | T | - | - | - | T | - |
 | Navbar (links, auth, theme) | T | T | T | T (shadow DOM) | - | T (theme, sign in, profile) | V | - | - | - |
 | Search bar (global + user scope) | T | T | T | T (clear, rows) | T | T (tap to open, tap result, clear) | - | - | - | - |
-| Keycloak login / register screens | gap (other agent) | gap | gap | gap | gap | gap | gap | gap | gap | - |
+| Keycloak login / register screens | T V (17 captured screens x 320/375/390/430 + Pixel 7, `idp-theme-mobile`) | gap | gap | T | T | T (keyboard-sized 320x480 viewport, pointer-fine focus: `idp-mobile-ergonomics`; real keyboard R) | T V | T | T (320 and 430, px text x1.5) | - |
 | Offline / PWA | - | - | - | - | - | - | - | - | - | T (SW serves tokyo.html offline), T (manifest installable, no orientation lock) |
 
 Cross-cutting rows:
