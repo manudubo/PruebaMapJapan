@@ -18,7 +18,7 @@ import { el, field } from './aiPlannerView';
 // ---------------------------------------------------------------------------
 
 export function buildRoutePane(): HTMLElement {
-  const note = el('textarea', { rows: '2', maxlength: String(MAX_ROUTE_NOTE_CHARS), name: 'ai-route-note' });
+  const note = el('textarea', { rows: '2', enterkeyhint: 'enter', autocapitalize: 'sentences', maxlength: String(MAX_ROUTE_NOTE_CHARS), name: 'ai-route-note' });
   note.setAttribute('placeholder', t('ai.route.notePlaceholder'));
   return el(
     'section',
@@ -63,11 +63,11 @@ export function stopDatesText(start: string, end: string): string {
 export function renderRoute(list: HTMLElement, outline: Outline, h: RouteHandlers): void {
   list.replaceChildren(
     ...outline.stops.map((s, i) => {
-      const start = el('input', { type: 'date' });
+      const start = el('input', { type: 'date', autocomplete: 'off' });
       start.value = s.start_date;
-      const end = el('input', { type: 'date' });
+      const end = el('input', { type: 'date', autocomplete: 'off' });
       end.value = s.end_date;
-      const note = el('input', { type: 'text', maxlength: String(MAX_STOP_NOTE_CHARS), autocomplete: 'off' });
+      const note = el('input', { type: 'text', maxlength: String(MAX_STOP_NOTE_CHARS), autocomplete: 'off', enterkeyhint: 'done' });
       note.value = s.note ?? '';
       const startField = field({ id: `ai-route-start-${i}`, label: t('ai.route.firstDay', { city: s.city_name }), control: start });
       const endField = field({ id: `ai-route-end-${i}`, label: t('ai.route.lastDay', { city: s.city_name }), control: end });

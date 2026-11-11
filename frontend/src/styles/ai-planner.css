@@ -8,7 +8,9 @@
 }
 
 .ai-modal a { color: var(--jp-accent-text); }
-.ai-modal a:hover { color: var(--jp-text); }
+@media (hover: hover) {
+  .ai-modal a:hover { color: var(--jp-text); }
+}
 
 .ai-privacy,
 .ai-disclaimer {
@@ -158,7 +160,7 @@
   padding: 1px 6px;
   border: 1px solid var(--jp-border-strong);
   border-radius: var(--jp-radius);
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
@@ -211,7 +213,21 @@
 .ai-meter { height: 2px; margin: 0 0 20px; background: var(--jp-border-strong); overflow: hidden; }
 .ai-meter span { display: block; height: 100%; background: var(--jp-accent); transform-origin: left center; transform: scaleX(var(--ai-progress, 0)); transition: transform 0.22s ease; }
 .ai-card { min-height: 64px; margin: 0 0 8px; }
-.ai-actions { margin-top: 16px; }
+/* The action bar stays at the bottom of the scrolling dialog, above the keyboard (the overlay already lifts
+   by --jp-kb) and the home indicator (--jp-safe-bottom), so the primary button is never scrolled away.
+   It bleeds over the dialog padding (--ai-pad-*), which is why `bottom` is negative. */
+.ai-modal { --ai-pad-y: 28px; --ai-pad-x: 28px; scroll-padding-bottom: 96px; }
+.ai-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--ai-pad-y));
+  z-index: 1;
+  margin: 16px calc(-1 * var(--ai-pad-x)) calc(-1 * var(--ai-pad-y));
+  padding: 12px var(--ai-pad-x) calc(12px + var(--jp-safe-bottom, 0px));
+  background: var(--jp-surface);
+  border-top: 1px solid var(--jp-border);
+}
+/* Free-text fields grow with their content (Chromium 123+, Safari 26.2); rows stays the fallback height. */
+.ai-modal textarea { field-sizing: content; min-height: 3lh; max-height: 40dvh; }
 .ai-actions .btn-primary { margin-left: auto; }
 .ai-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
 .ai-modal .btn-link { padding: 8px 4px; min-height: 44px; border: 0; font: inherit; font-size: var(--jp-text-sm); cursor: pointer; }
@@ -247,7 +263,9 @@
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
-.ai-chip:hover { border-color: var(--jp-text-secondary); }
+@media (hover: hover) {
+  .ai-chip:hover { border-color: var(--jp-text-secondary); }
+}
 .ai-chip-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .ai-check-icon { width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--jp-text-tertiary); background: var(--jp-surface); color: transparent; transition: background-color 0.15s ease, border-color 0.15s ease; }
 .ai-check-icon path { opacity: 0; transition: opacity 0.15s ease; }
@@ -266,7 +284,7 @@
 .ai-option-main .ai-chip-input { z-index: 1; }
 .ai-option-main .ai-check-icon { grid-row: 1; grid-column: 1; align-self: center; }
 .ai-option-main > :not(.ai-chip-input):not(.ai-check-icon) { grid-column: 2; }
-.ai-option-name { font-weight: 600; font-size: 15px; }
+.ai-option-name { font-weight: 600; font-size: var(--jp-text-md); }
 .ai-option-why { font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
 .ai-option-meta { font-size: var(--jp-text-xs); color: var(--jp-text-secondary); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ai-option > .ai-check { position: relative; z-index: 2; margin-left: 26px; font-size: var(--jp-text-sm); }
@@ -294,7 +312,10 @@
 .ai-row-notes summary { min-height: 0; font-weight: 400; }
 .ai-row-notes .ai-notes { margin: 2px 0 6px; }
 .ai-name-input { width: 100%; font-size: var(--jp-text-xl); font-weight: 600; padding: 8px 10px; border: 1px solid transparent; background: transparent; border-bottom-color: var(--jp-border-strong); }
-.ai-name-input:hover, .ai-name-input:focus { border-color: var(--jp-border-strong); background: var(--jp-surface); }
+.ai-name-input:focus { border-color: var(--jp-border-strong); background: var(--jp-surface); }
+@media (hover: hover) {
+  .ai-name-input:hover { border-color: var(--jp-border-strong); background: var(--jp-surface); }
+}
 .ai-summary-stops { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 6px; }
 .ai-summary-stops li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: var(--jp-text-base); }
 .ai-hotel-line { font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
@@ -328,8 +349,17 @@
   .ai-modal *, .ai-modal *::after { animation: none !important; transition: none !important; }
 }
 
+/* Touch: 16px fields so iOS does not zoom the page on focus. */
+@media (pointer: coarse) {
+  .ai-modal input:not([type='checkbox']):not([type='radio']):not(.ai-name-input),
+  .ai-modal select,
+  .ai-modal textarea { font-size: var(--jp-text-md); }
+}
+
 @media (max-width: 520px) {
   .ai-modal {
+    --ai-pad-y: 20px;
+    --ai-pad-x: 16px;
     padding: 20px 16px;
   }
 

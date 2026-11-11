@@ -110,7 +110,7 @@ export function buildQuestionsPane(): HTMLElement {
 export function renderQuestionCard(container: HTMLElement, q: Question, selected: readonly string[]): void {
   const name = `ai-q-${q.id}`;
   if (q.type === 'text') {
-    const input = el('input', { type: 'text', id: `${name}-text`, name, maxlength: String(QUESTION_LIMITS.answer), autocomplete: 'off', 'aria-labelledby': 'ai-questions-title', 'data-q': q.id });
+    const input = el('input', { type: 'text', id: `${name}-text`, name, maxlength: String(QUESTION_LIMITS.answer), autocomplete: 'off', enterkeyhint: 'next', 'aria-labelledby': 'ai-questions-title', 'data-q': q.id });
     input.value = selected[0] ?? '';
     container.replaceChildren(input);
     return;
@@ -174,7 +174,7 @@ export const HOTEL_MODE_LABEL = lazyMessages<HotelMode>({ have: 'ai.hotel.have',
 export function renderHotelChoice(card: HTMLElement, mode: HotelMode | null, typed: string, onMode: (m: HotelMode) => void): void {
   const modes: HotelMode[] = ['have', 'suggest', 'later'];
   const group = chipGroup({ name: 'ai-hotel-mode', multi: false, options: modes.map((m) => HOTEL_MODE_LABEL[m]), selected: mode ? [HOTEL_MODE_LABEL[mode]] : [], labelledBy: 'ai-cities-title' });
-  const name = el('input', { type: 'text', id: 'ai-hotel-name', name: 'ai-hotel-name', maxlength: '120', autocomplete: 'off', 'aria-label': t('ai.hotel.name') });
+  const name = el('input', { type: 'text', id: 'ai-hotel-name', name: 'ai-hotel-name', maxlength: '120', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('ai.hotel.name') });
   name.value = typed;
   const nameBox = el('div', { class: 'ai-reveal', id: 'ai-hotel-name-box', hidden: mode !== 'have' }, el('label', { for: 'ai-hotel-name' }, t('ai.hotel.name')), name);
   const sync = (): void => {

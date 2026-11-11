@@ -24,6 +24,7 @@ import { CityPlan } from '@/modules/ai/cityPlan';
 import { requestHotelOptions, type HotelOption } from '@/modules/ai/hotelSuggest';
 import { TASTES_QUESTION_ID } from '@/modules/ai/tastes';
 import { withStageTransition } from '@/modules/motion';
+import { initViewportKeyboard } from '@/modules/viewportKeyboard';
 import { StagedSession, type StagedEvent } from '@/modules/ai/staged';
 import type { DelayFn } from '@/modules/ai/scheduler';
 import { daysBetween } from '@/modules/dates';
@@ -206,13 +207,14 @@ function buildSetup(): HTMLElement {
     autocapitalize: 'off',
     autocorrect: 'off',
     spellcheck: 'false',
+    enterkeyhint: 'next',
     'data-lpignore': 'true',
     'data-1p-ignore': 'true',
     'data-form-type': 'other',
   });
   key.value = getAiKey();
 
-  const model = el('input', { type: 'text', name: 'ai-model', autocomplete: 'off', spellcheck: 'false', maxlength: '100' });
+  const model = el('input', { type: 'text', name: 'ai-model', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'next', maxlength: '100' });
   const loadBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-load-models' }, t('ai.models.load'));
   const modelList = el('select', { name: 'ai-model-list' });
   const modelListGroup = field({ id: 'ai-model-list', label: t('ai.models.listLabel'), control: modelList, hint: t('ai.models.listHint') });
@@ -221,10 +223,10 @@ function buildSetup(): HTMLElement {
   const testBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-test-connection' }, t('ai.models.test'));
   const testResult = el('div', { class: 'ai-test-result', id: 'ai-test-result', role: 'status', 'aria-live': 'polite' });
   const modelPlan = el('p', { class: 'ai-hint', id: 'ai-model-plan' });
-  const prompt = el('textarea', { name: 'ai-prompt', rows: '3', maxlength: String(MAX_PROMPT_CHARS + 500) });
+  const prompt = el('textarea', { name: 'ai-prompt', rows: '3', enterkeyhint: 'enter', autocapitalize: 'sentences', maxlength: String(MAX_PROMPT_CHARS + 500) });
   prompt.setAttribute('placeholder', t('ai.setup.promptPlaceholder'));
-  const start = el('input', { type: 'date', name: 'ai-start', min: todayIso() });
-  const days = el('input', { type: 'number', name: 'ai-days', min: '1', max: String(MAX_REQUEST_DAYS), step: '1', inputmode: 'numeric' });
+  const start = el('input', { type: 'date', name: 'ai-start', autocomplete: 'off', min: todayIso() });
+  const days = el('input', { type: 'number', name: 'ai-days', min: '1', max: String(MAX_REQUEST_DAYS), step: '1', inputmode: 'numeric', enterkeyhint: 'done', autocomplete: 'off' });
   days.value = '5';
   const dayChips = chipGroup({
     name: 'ai-days-chip',
@@ -1450,6 +1452,8 @@ export function isAiPlannerOpen(): boolean {
 /** Open the dialog (idempotent). Returns the overlay element. */
 export function openAiPlanner(): HTMLElement {
   if (state) return state.root;
+  // Publishes --jp-kb so the overlay (and the sticky action bar) lift above the on-screen keyboard.
+  initViewportKeyboard();
 
   const modal = el('div', { class: 'modal ai-modal' }, buildSetup(), buildWorking(), buildQuestionsPane(), buildRoutePane(), buildCitiesPane(), buildBuildingPane(), buildError(), buildPreview());
   const root = el('div', { class: 'overlay', id: 'ai-planner-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ai-title' }, modal);
