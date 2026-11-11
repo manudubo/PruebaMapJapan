@@ -12,6 +12,7 @@ import { es as es_site } from '@/i18n/catalog/es/site';
 import { es as es_privacy } from '@/i18n/catalog/es/privacy';
 import { es as es_ai } from '@/i18n/catalog/es/ai';
 import { es as es_collab } from '@/i18n/catalog/es/collab';
+import { es as es_sheet } from '@/i18n/catalog/es/sheet';
 import '@/i18n/areas/core';
 import '@/i18n/areas/trips';
 import '@/i18n/areas/dashboard';
@@ -24,6 +25,7 @@ import '@/i18n/areas/editor';
 import '@/i18n/areas/site';
 import '@/i18n/areas/ai';
 import '@/i18n/areas/collab';
+import '@/i18n/areas/sheet';
 import { __resetLocaleForTests } from '@/i18n/locale';
 
 // Production loads, per page, only the text areas the page shows, and Spanish only for a Spanish page. Tests switch language
@@ -40,6 +42,7 @@ registerCatalog('es', es_editor);
 registerCatalog('es', es_site);
 registerCatalog('es', es_ai);
 registerCatalog('es', es_collab);
+registerCatalog('es', es_sheet);
 
 
 // The language is deterministic in tests: English (jsdom's navigator is en-US) unless a test sets another.
