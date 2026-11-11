@@ -60,10 +60,10 @@ describe('activate (IR-01)', () => {
     expect(sw.deleted).toEqual([]);
   });
 
-  it('a newer cache that already exists is never deleted', async () => {
+  it('a cache created after the current one is not a previous version and is purged', async () => {
     const sw = load({ existing: ['japan-trip-a', 'japan-trip-new', 'japan-trip-z'] });
     await sw.run('activate');
-    expect(sw.deleted).toEqual([]);
+    expect(sw.deleted).toEqual(['japan-trip-z']);
   });
 
   it('enables navigation preload when the browser has it, and tolerates a failing enable()', async () => {

@@ -128,7 +128,7 @@ self.addEventListener('activate', (event) => {
       const older = current === -1 ? ours : ours.slice(0, current);
       const keep = older.length > 0 ? older[older.length - 1] : null;
       return Promise.all(
-        ours.filter(key => key !== CACHE_NAME && key !== keep && older.includes(key)).map(key => caches.delete(key))
+        ours.filter(key => key !== CACHE_NAME && key !== keep).map(key => caches.delete(key))
       );
     }).then(() => {
       // Start the page request in parallel with the worker boot (the navigation handler uses it).
