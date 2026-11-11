@@ -80,8 +80,10 @@
   cursor: pointer;
 }
 
-.pw-toggle:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .pw-toggle:hover {
+    color: var(--jp-text);
+  }
 }
 
 .pw-toggle svg {

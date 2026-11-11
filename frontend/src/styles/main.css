@@ -113,6 +113,24 @@
   --jp-dur-fast: 120ms;
   --jp-dur: 200ms;
   --jp-ease: cubic-bezier(.2, 0, 0, 1);
+  --jp-space-1: 4px;
+  --jp-space-2: 8px;
+  --jp-space-3: 12px;
+  --jp-space-4: 16px;
+  --jp-space-6: 24px;
+  --jp-space-7: 32px;
+  --jp-target-min: 24px;
+  --jp-target: 44px;
+  /* Device cut-outs (need viewport-fit=cover to be non-zero), the on-screen keyboard and the bottom bar:
+     0px until the shell, viewportKeyboard and BottomNav publish a value. Read them with a fallback. */
+  --jp-safe-top: env(safe-area-inset-top, 0px);
+  --jp-safe-right: env(safe-area-inset-right, 0px);
+  --jp-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --jp-safe-left: env(safe-area-inset-left, 0px);
+  --jp-kb: 0px;
+  --jp-bottomnav-h: 0px;
+  /* Native controls (date pickers, selects, scrollbars) follow the theme */
+  color-scheme: light;
 
   /* Background Colors */
   --jp-bg: #f5f5f7;
@@ -162,6 +180,10 @@
   --jp-hotel: #ff9500;
   --jp-optional: #af52de;
   --jp-directions: #34c759;
+  /* Text and icon colours that pass WCAG on white and on their own tint (success/info text 4.5:1, icon 3:1) */
+  --jp-success-text: #1e7a34;
+  --jp-info-text: var(--jp-accent-text);
+  --jp-directions-icon: #248a3d;
 
   /* Marker Colors */
   --jp-marker-1: #ff3b30;
@@ -185,6 +207,9 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
+  --jp-success-text: var(--jp-success);
+  --jp-info-text: #66b0ff;
   --jp-bg: #000000;
   --jp-surface: #1c1c1e;
   --jp-surface-raised: #2c2c2e;
@@ -255,15 +280,17 @@
   content: none;
 }
 
-.city-card:hover {
-  background: var(--jp-surface);
-  border-color: var(--jp-accent);
-  box-shadow: none;
-  transform: none;
-}
+@media (hover: hover) {
+  .city-card:hover {
+    background: var(--jp-surface);
+    border-color: var(--jp-accent);
+    box-shadow: none;
+    transform: none;
+  }
 
-.city-card:hover::before {
-  opacity: 1;
+  .city-card:hover::before {
+    opacity: 1;
+  }
 }
 
 .city-marker {
@@ -342,6 +369,11 @@ html {
   font-size: var(--jp-text-md);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* iOS must not inflate text in landscape */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* in-page jumps (anchors, scrollIntoView) stop short of the edge */
+  scroll-padding-top: var(--jp-space-4);
 }
 
 body {
@@ -350,6 +382,8 @@ body {
   color: var(--jp-text);
   line-height: 1.5;
   min-height: 100vh;
+  /* room for the bottom bar (0px until BottomNav sets it) */
+  padding-bottom: var(--jp-bottomnav-h, 0px);
   transition: background-color 0.4s ease, color 0.4s ease;
 }
 
@@ -363,7 +397,9 @@ body {
 .container {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 24px;
+  padding: var(--jp-space-6);
+  padding-left: max(var(--jp-space-6), var(--jp-safe-left, 0px));
+  padding-right: max(var(--jp-space-6), var(--jp-safe-right, 0px));
 }
 
 /* Focus layout (src/modules/focusBar.ts): recover, privacy, account-deleted and the verify screen show the brand and
@@ -411,12 +447,14 @@ body {
   font-weight: 500;
 }
 
-.focus-brand:hover {
-  color: var(--jp-accent-text);
-}
+@media (hover: hover) {
+  .focus-brand:hover {
+    color: var(--jp-accent-text);
+  }
 
-.focus-back:hover {
-  text-decoration: underline;
+  .focus-back:hover {
+    text-decoration: underline;
+  }
 }
 
 .focus-bar a:focus-visible {
@@ -491,9 +529,11 @@ body {
   color: var(--jp-white);
 }
 
-.btn-primary:hover {
-  background: var(--jp-accent-solid-hover);
-  border-color: var(--jp-accent-solid-hover);
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: var(--jp-accent-solid-hover);
+    border-color: var(--jp-accent-solid-hover);
+  }
 }
 
 .btn-secondary {
@@ -502,8 +542,10 @@ body {
   color: var(--jp-text);
 }
 
-.btn-secondary:hover {
-  border-color: var(--jp-text-secondary);
+@media (hover: hover) {
+  .btn-secondary:hover {
+    border-color: var(--jp-text-secondary);
+  }
 }
 
 .btn-danger {
@@ -512,10 +554,12 @@ body {
   color: var(--jp-danger);
 }
 
-.btn-danger:hover {
-  background: var(--jp-danger);
-  border-color: var(--jp-danger);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .btn-danger:hover {
+    background: var(--jp-danger);
+    border-color: var(--jp-danger);
+    color: var(--jp-white);
+  }
 }
 
 .btn-icon {
@@ -647,8 +691,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: var(--jp-space-4);
+  padding-bottom: max(var(--jp-space-4), var(--jp-kb, 0px));
   background: var(--jp-overlay);
+  overscroll-behavior: contain;
 }
 
 .overlay[hidden] {
@@ -660,8 +706,9 @@ body {
   max-width: 480px;
   /* Tall forms (activity modal) must scroll on short/mobile viewports. */
   max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - var(--jp-space-7) - var(--jp-kb, 0px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 28px;
   background: var(--jp-surface);
   border: 1px solid var(--jp-border-strong);
@@ -710,18 +757,6 @@ body {
   border: 1px solid var(--jp-border);
   background: var(--jp-surface);
   color: var(--jp-text-secondary);
-}
-
-.status-msg--success {
-  background: var(--jp-success-subtle);
-  border-color: color-mix(in srgb, var(--jp-success) 35%, transparent);
-  color: var(--jp-success);
-}
-
-.status-msg--error {
-  background: var(--jp-danger-subtle);
-  border-color: color-mix(in srgb, var(--jp-danger) 35%, transparent);
-  color: var(--jp-danger);
 }
 
 @media (max-width: 600px) {
@@ -797,10 +832,12 @@ body {
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.day-btn:hover {
-  background: var(--jp-surface);
-  border-color: var(--jp-border-strong);
-  color: var(--jp-text);
+@media (hover: hover) {
+  .day-btn:hover {
+    background: var(--jp-surface);
+    border-color: var(--jp-border-strong);
+    color: var(--jp-text);
+  }
 }
 
 .day-btn.active {
@@ -816,8 +853,10 @@ body {
   color: var(--jp-optional);
 }
 
-.day-btn.has-options:hover {
-  background: var(--jp-optional-subtle);
+@media (hover: hover) {
+  .day-btn.has-options:hover {
+    background: var(--jp-optional-subtle);
+  }
 }
 
 .day-btn.has-options.active {
@@ -862,11 +901,13 @@ body {
   transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
-.hotel-btn:hover {
-  background: var(--jp-hotel);
-  color: var(--jp-white);
-  box-shadow: none;
-  transform: none;
+@media (hover: hover) {
+  .hotel-btn:hover {
+    background: var(--jp-hotel);
+    color: var(--jp-white);
+    box-shadow: none;
+    transform: none;
+  }
 }
 
 /* ============================================
@@ -932,7 +973,7 @@ body {
 }
 
 .day-group-badge {
-  font-size: 10px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -963,8 +1004,10 @@ body {
   border-bottom: none;
 }
 
-.legend-item:hover {
-  background: var(--jp-surface);
+@media (hover: hover) {
+  .legend-item:hover {
+    background: var(--jp-surface);
+  }
 }
 
 .legend-item.is-optional {
@@ -987,7 +1030,7 @@ body {
   position: absolute;
   top: 4px;
   right: 12px;
-  font-size: 9px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1053,21 +1096,25 @@ body {
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
-.legend-action-btn:hover {
-  background: var(--jp-accent);
-  border-color: var(--jp-accent);
-  color: var(--jp-white);
-  transform: scale(1.05);
+@media (hover: hover) {
+  .legend-action-btn:hover {
+    background: var(--jp-accent);
+    border-color: var(--jp-accent);
+    color: var(--jp-white);
+    transform: scale(1.05);
+  }
 }
 
 .legend-action-btn.directions {
-  color: var(--jp-directions);
+  color: var(--jp-directions-icon);
 }
 
-.legend-action-btn.directions:hover {
-  background: var(--jp-directions);
-  border-color: var(--jp-directions);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .legend-action-btn.directions:hover {
+    background: var(--jp-directions-icon);
+    border-color: var(--jp-directions-icon);
+    color: var(--jp-white);
+  }
 }
 
 .legend-action-btn svg {
@@ -1207,7 +1254,7 @@ body {
 }
 
 .forecast-date {
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   text-transform: uppercase;
   color: var(--jp-text-tertiary);
   margin-bottom: 6px;
@@ -1271,8 +1318,10 @@ body {
   transition: color 0.2s;
 }
 
-.widget-link:hover {
-  color: var(--jp-accent);
+@media (hover: hover) {
+  .widget-link:hover {
+    color: var(--jp-accent);
+  }
 }
 
 .widget-link-title {
@@ -1287,7 +1336,7 @@ body {
 }
 
 .widget-meta {
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   color: var(--jp-text-tertiary);
   display: flex;
   gap: 8px;
@@ -1313,11 +1362,13 @@ body {
   text-decoration: none;
 }
 
-.calendar-btn:hover {
-  background: var(--jp-accent);
-  color: var(--jp-white);
-  border-color: var(--jp-accent);
-  transform: none;
+@media (hover: hover) {
+  .calendar-btn:hover {
+    background: var(--jp-accent);
+    color: var(--jp-white);
+    border-color: var(--jp-accent);
+    transform: none;
+  }
 }
 
 .calendar-btn svg {
@@ -1400,7 +1451,7 @@ body {
 
 .leaflet-popup-content .optional-badge {
   display: inline-block;
-  font-size: 10px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -1432,20 +1483,24 @@ body {
   white-space: nowrap;
 }
 
-.popup-link:hover {
-  background: var(--jp-accent);
-  border-color: var(--jp-accent);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .popup-link:hover {
+    background: var(--jp-accent);
+    border-color: var(--jp-accent);
+    color: var(--jp-white);
+  }
 }
 
 .popup-link.directions {
-  color: var(--jp-directions);
+  color: var(--jp-directions-icon);
 }
 
-.popup-link.directions:hover {
-  background: var(--jp-directions);
-  border-color: var(--jp-directions);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .popup-link.directions:hover {
+    background: var(--jp-directions-icon);
+    border-color: var(--jp-directions-icon);
+    color: var(--jp-white);
+  }
 }
 
 .leaflet-popup-tip {
@@ -1460,8 +1515,10 @@ body {
   height: auto !important;
 }
 
-.leaflet-popup-close-button:hover {
-  color: var(--jp-text) !important;
+@media (hover: hover) {
+  .leaflet-popup-close-button:hover {
+    color: var(--jp-text) !important;
+  }
 }
 
 .leaflet-container {
@@ -1480,7 +1537,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
 .leaflet-container .leaflet-control.leaflet-control-attribution {
   background: var(--jp-surface) !important;
   color: var(--jp-text-tertiary) !important;
-  font-size: 0.65rem;
+  font-size: var(--jp-text-xs);
   line-height: 1.5;
   opacity: 0.8;
   padding: 2px 6px;
@@ -1509,6 +1566,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
   color: var(--jp-accent-text) !important;
   text-decoration: underline;
   text-underline-offset: 2px;
+  display: inline-block;
+  min-height: var(--jp-target-min);
+  line-height: var(--jp-target-min);
 }
 
 .leaflet-container .leaflet-control-attribution a:focus-visible {
@@ -1683,7 +1743,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
    ============================================ */
 @media (max-width: 768px) {
   .container {
-    padding: 16px;
+    padding: var(--jp-space-4);
+    padding-left: max(var(--jp-space-4), var(--jp-safe-left, 0px));
+    padding-right: max(var(--jp-space-4), var(--jp-safe-right, 0px));
   }
 
   .widgets-section {
@@ -1798,11 +1860,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   .day-group:nth-child(1) { animation-delay: 0.05s; }
   .day-group:nth-child(2) { animation-delay: 0.1s; }
   .day-group:nth-child(3) { animation-delay: 0.15s; }
-  .day-group:nth-child(4) { animation-delay: 0.2s; }
-  .day-group:nth-child(5) { animation-delay: 0.25s; }
-  .day-group:nth-child(6) { animation-delay: 0.3s; }
-  .day-group:nth-child(7) { animation-delay: 0.35s; }
-  .day-group:nth-child(8) { animation-delay: 0.4s; }
+  .day-group:nth-child(n+4) { animation-delay: 0.2s; }
 
   .widgets-section {
     animation: fadeIn 0.6s ease 0.4s backwards;
@@ -1870,11 +1928,15 @@ input.sr-only { font-size: var(--jp-text-md); }
 @media (prefers-contrast: high) {
   :root {
     --jp-border: #000;
+    --jp-border-strong: #000;
     --jp-text-secondary: #333;
+    --jp-text-tertiary: #333;
   }
   [data-theme="dark"] {
     --jp-border: #fff;
+    --jp-border-strong: #fff;
     --jp-text-secondary: #ccc;
+    --jp-text-tertiary: #ccc;
   }
 }
 
@@ -1889,8 +1951,8 @@ input.sr-only { font-size: var(--jp-text-md); }
 
 @media (pointer: coarse) {
   .day-btn, .legend-action-btn, .calendar-btn {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--jp-target);
+    min-width: var(--jp-target);
   }
 }
 
@@ -2028,8 +2090,8 @@ input.sr-only { font-size: var(--jp-text-md); }
 /* ---- Toast notifications (Phase 11) ---- */
 #toast-container {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: max(var(--jp-space-4), var(--jp-safe-top, 0px));
+  right: max(var(--jp-space-4), var(--jp-safe-right, 0px));
   z-index: var(--jp-z-toast);
   display: flex;
   flex-direction: column;
@@ -2051,8 +2113,8 @@ input.sr-only { font-size: var(--jp-text-md); }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding: 12px 16px;
+  gap: var(--jp-space-1);
+  padding: var(--jp-space-3) var(--jp-space-4);
   border: 1px solid var(--jp-border-strong);
   background: var(--jp-surface-raised);
   color: var(--jp-text);
@@ -2066,22 +2128,24 @@ input.sr-only { font-size: var(--jp-text-md); }
   pointer-events: all;
 }
 
+.status-msg--error,
 .toast--error {
   background: var(--jp-danger-subtle);
   border-color: color-mix(in srgb, var(--jp-danger) 35%, transparent);
   color: var(--jp-danger);
 }
 
+.status-msg--success,
 .toast--success {
   background: var(--jp-success-subtle);
   border-color: color-mix(in srgb, var(--jp-success) 35%, transparent);
-  color: var(--jp-success);
+  color: var(--jp-success-text);
 }
 
 .toast--info {
   background: var(--jp-accent-subtle);
   border-color: color-mix(in srgb, var(--jp-accent) 35%, transparent);
-  color: var(--jp-accent);
+  color: var(--jp-info-text);
 }
 
 .toast-msg {
@@ -2097,8 +2161,8 @@ input.sr-only { font-size: var(--jp-text-md); }
   line-height: 1;
   padding: 0;
   margin: -4px -4px -4px 4px;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--jp-target);
+  min-height: var(--jp-target);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2106,8 +2170,10 @@ input.sr-only { font-size: var(--jp-text-md); }
   transition: color 0.15s ease;
 }
 
-.toast-close:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .toast-close:hover {
+    color: var(--jp-text);
+  }
 }
 
 .toast--exiting {
@@ -2120,6 +2186,12 @@ input.sr-only { font-size: var(--jp-text-md); }
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--jp-dur-fast); animation-timing-function: var(--jp-ease); }
+  /* The nav bar and the map get their own snapshot: the nav stays put while the page cross-fades, and the
+     map (different size per city) fades instead of morphing. Not during the AI dialog's in-page transition
+     (ai-vt), where a named nav would paint over the dialog. */
+  html:not(.ai-vt) travel-nav { view-transition-name: site-nav; }
+  html:not(.ai-vt) #map { view-transition-name: site-map; }
+  ::view-transition-group(site-nav), ::view-transition-group(site-map) { animation-duration: var(--jp-dur-fast); }
   .overlay, .modal, .toast { transition: opacity var(--jp-dur) var(--jp-ease), translate var(--jp-dur) var(--jp-ease); }
   @starting-style {
     .overlay { opacity: 0; }
@@ -2252,8 +2324,10 @@ input.sr-only { font-size: var(--jp-text-md); }
   cursor: pointer;
 }
 
-.auth-notice-dismiss:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .auth-notice-dismiss:hover {
+    color: var(--jp-text);
+  }
 }
 
 /* Reserve the space of the not-yet-upgraded <travel-nav> (the page paints before the JS defines
@@ -2338,8 +2412,10 @@ travel-nav:not(:defined) {
   text-decoration: underline;
 }
 
-.btn-link:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .btn-link:hover {
+    color: var(--jp-text);
+  }
 }
 
 /* One-task card shared by recover and verify-email: left-aligned like the sign-in pages, the same code boxes. */
@@ -2431,9 +2507,11 @@ travel-nav:not(:defined) {
   color: var(--jp-white);
 }
 
-.btn-danger--filled:hover:not(:disabled) {
-  background: var(--jp-danger-hover);
-  border-color: var(--jp-danger-hover);
+@media (hover: hover) {
+  .btn-danger--filled:hover:not(:disabled) {
+    background: var(--jp-danger-hover);
+    border-color: var(--jp-danger-hover);
+  }
 }
 
 @media (max-width: 600px) {
@@ -2523,9 +2601,14 @@ travel-nav:not(:defined) {
   border-bottom-color: var(--jp-border-strong);
 }
 
-.leaflet-container .leaflet-bar a:hover,
 .leaflet-container .leaflet-bar a:focus-visible {
   background-color: var(--jp-bg);
+}
+
+@media (hover: hover) {
+  .leaflet-container .leaflet-bar a:hover {
+    background-color: var(--jp-bg);
+  }
 }
 
 .leaflet-container .leaflet-bar a.leaflet-disabled {
@@ -2616,7 +2699,7 @@ travel-nav:not(:defined) {
 .site-footer {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 8px 16px 24px;
+  padding: var(--jp-space-2) var(--jp-space-4) max(var(--jp-space-6), var(--jp-safe-bottom, 0px));
   text-align: center;
   font-size: var(--jp-text-sm);
 }
@@ -2630,8 +2713,10 @@ travel-nav:not(:defined) {
   text-decoration: underline;
 }
 
-.site-footer a:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .site-footer a:hover {
+    color: var(--jp-text);
+  }
 }
 
 /* Language selector (src/i18n/languageSwitch.ts): a real select, 44 px target, square like every control */

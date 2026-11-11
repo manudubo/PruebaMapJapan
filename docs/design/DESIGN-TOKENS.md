@@ -12,6 +12,12 @@ token is not.
 | Layers | `--jp-z-popover / nav / overlay / toast / skip` | 1000 / 1500 / 2000 / 3000 / 9999 |
 | Focus | `--jp-focus-ring`, `--jp-focus-offset` | `2px solid var(--jp-accent)`, 2px |
 | Motion | `--jp-dur-fast / dur`, `--jp-ease` | 120 ms / 200 ms, `cubic-bezier(.2, 0, 0, 1)` |
+| Space | `--jp-space-1 / 2 / 3 / 4 / 6 / 7` | 4 / 8 / 12 / 16 / 24 / 32 px |
+| Targets | `--jp-target-min`, `--jp-target` | 24 px (WCAG 2.5.8 floor), 44 px (repo target) |
+| Safe area | `--jp-safe-top / right / bottom / left` | `env(safe-area-inset-*, 0px)`; non-zero only with `viewport-fit=cover` |
+| Shared runtime | `--jp-kb`, `--jp-bottomnav-h` | `0px` at `:root`; `viewportKeyboard` and `BottomNav` set them. Always read with a fallback: `var(--jp-kb, 0px)` |
+| Text colours | `--jp-success-text`, `--jp-info-text`, `--jp-directions-icon` | AA on their tint (4.5:1) and 3:1 for the icon, light and dark (`ui-contrast-tokens`) |
+| Scheme | `color-scheme` | `light` at `:root`, `dark` on `[data-theme="dark"]` (native pickers, selects, scrollbars) |
 
 Layers sit above Leaflet's own panes (400) and controls. `--jp-z-nav` is the sticky site nav: above Leaflet's controls (1000) so the open search results are not painted over by the map, below dialogs (`--jp-z-overlay`).
 `--jp-z-popover` is also used by the hotel button and the tile notice, which float over the map.
@@ -21,13 +27,23 @@ Layers sit above Leaflet's own panes (400) and controls. `--jp-z-nav` is the sti
 The shared stylesheet has a gzip budget (`frontend/build/bundle-budget.json`) and an unused custom property
 still costs bytes, so these are added in the change that first uses them, with exactly these values:
 
-- Spacing `--jp-space-1..8`: 4, 8, 12, 16, 20, 24, 32, 40 px.
+- Spacing `--jp-space-5` (20 px) and `--jp-space-8` (40 px): the rest of the scale is defined above.
+- Target `--jp-target-lg` 48 px (bottom bar actions), `--jp-marker-N-fg` (foreground per numbered marker: the marker
+  colours and their contrast are an owner decision, see mobile-enhancement/PLAN.md section 2).
 - Motion `--jp-dur-slow` 320ms (the other three motion tokens are defined, see above). The blanket
   `prefers-reduced-motion` rule in `main.css` forces `transition-duration` and `animation-duration` to 0.01ms
   with `!important`; motion rules also sit inside `@media (prefers-reduced-motion: no-preference)`, animate only
   `opacity` and `translate`/`transform`, and use `modules/motion.ts` for View Transitions.
 - `--jp-measure: 68ch` for reading width.
 - Layers `--jp-z-sticky` 10, `--jp-z-map-controls` 400.
+
+## Mobile rules (main.css, guarded by tests)
+
+- Every visual `:hover` sits in `@media (hover: hover)` so a tap leaves no stuck hover (`ui-hover-gating`; focus styles are not gated).
+- No `font-size` literal below 12 px: use `--jp-text-xs`.
+- A `dvh` height keeps a `vh` line before it as fallback; modals and overlays use `overscroll-behavior: contain`.
+- View Transitions: `site-nav` (`travel-nav`) and `site-map` (`#map`) are named only under `prefers-reduced-motion: no-preference`
+  and not while `html.ai-vt` is set (the AI dialog's in-page transition).
 
 ## Rules
 
