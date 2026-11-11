@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "Japan 2026 Itinerary",
   "short_name": "Japan 2026",
   "description": "Interactive Japan travel itinerary - 30 days, 8 cities",
@@ -6,7 +7,7 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#f5f5f7",
-  "theme_color": "#0071e3",
+  "theme_color": "#f5f5f7",
   "categories": ["travel", "navigation"],
   "lang": "en",
   "icons": [
@@ -23,15 +24,16 @@
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-512.png",
+      "src": "./icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
   ],
   "shortcuts": [
-    { "name": "Tokyo", "url": "./tokyo.html" },
-    { "name": "Kyoto", "url": "./kyoto.html" },
-    { "name": "Osaka", "url": "./osaka.html" }
+    { "name": "Mis viajes", "short_name": "Mis viajes", "url": "./dashboard.html", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Tokyo", "url": "./tokyo.html", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Kyoto", "url": "./kyoto.html", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Osaka", "url": "./osaka.html", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

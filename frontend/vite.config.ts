@@ -3,12 +3,14 @@ import { resolve } from 'path';
 import { swVersionPlugin } from './build/swVersionPlugin';
 import { cspPlugin } from './build/cspPlugin';
 import { signupGatePlugin } from './build/signupGatePlugin';
+import { mobileMetaPlugin } from './build/mobileMetaPlugin';
+import { BUILD_TARGET } from './build/buildTarget';
 import { resolveBase } from './build/basePath';
 
 export default defineConfig({
   // GitHub Pages path by default; VITE_BASE=/ for the self-hosted frontend (build/basePath.ts).
   base: resolveBase(process.env),
-  plugins: [cspPlugin(), signupGatePlugin(), swVersionPlugin()],
+  plugins: [mobileMetaPlugin(), cspPlugin(), signupGatePlugin(), swVersionPlugin()],
 
   resolve: {
     alias: {
@@ -17,7 +19,10 @@ export default defineConfig({
   },
   
   build: {
-    target: 'esnext',
+    // Explicit browser floor (build/buildTarget.ts, package.json browserslist): esbuild lowers syntax to it
+    // and the CSS target follows, instead of the implicit 'esnext' that lowered nothing.
+    target: [...BUILD_TARGET],
+    cssTarget: [...BUILD_TARGET],
     outDir: 'dist',
     sourcemap: false,
     minify: 'esbuild',

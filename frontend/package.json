@@ -28,6 +28,17 @@
     "keycloak-js": "^26.0.0",
     "leaflet": "^1.9.4"
   },
+  "browserslist": [
+    "iOS >= 16",
+    "Safari >= 16",
+    "Chrome >= 100",
+    "ChromeAndroid >= 100",
+    "Edge >= 100",
+    "Firefox >= 115",
+    "FirefoxAndroid >= 115",
+    "Samsung >= 20",
+    "not dead"
+  ],
   "engines": {
     "node": ">=20.0.0"
   }
