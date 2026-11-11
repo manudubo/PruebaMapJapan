@@ -6,7 +6,7 @@ import { mockTripStore } from './fixtures/mockTripStore';
 import { mockTripsBackend } from './fixtures/mockSearchTrips';
 import { openEditorAt, mobileTrip } from './fixtures/mobileScreens';
 import { confirmDestDates } from './fixtures/editorHelpers';
-import { phoneViewport, gate, KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
+import { phoneViewport, gate, frames, KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
 
 /**
  * MOBILE-COVERAGE.md, "touch" columns: the journeys a phone user actually performs, driven with
@@ -315,7 +315,7 @@ test.describe('virtual keyboard (simulated visualViewport)', () => {
     await expect(page.locator('#te-snackbar')).toBeVisible();
     await page.locator('#act-search').tap();
     await setKeyboard(page, 300);
-    await page.waitForTimeout(300);
+    await frames(page);
     const r = await page.evaluate(() => {
       const kb = getComputedStyle(document.documentElement).getPropertyValue('--jp-kb').trim();
       const limit = window.innerHeight - 300;

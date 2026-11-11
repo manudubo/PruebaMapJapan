@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
-import { CLS_INIT, readCls } from './fixtures/mobile';
+import { CLS_INIT, readCls, layoutQuiet } from './fixtures/mobile';
 
 /**
  * Layout-shift guardrail for the city page on a slow phone (research/05 P8). Cumulative Layout Shift
@@ -43,7 +43,7 @@ const PAGES = [
 
 for (const p of PAGES) {
   test(`${p.name}: CLS on slow 4G with a 4x slower CPU stays within budget`, async ({ page, browserName }, testInfo) => {
-    test.skip(browserName !== 'chromium', 'CDP network and CPU throttling are Chromium-only');
+    test.fixme(browserName !== 'chromium', 'CDP network and CPU throttling are Chromium-only');
     test.setTimeout(90_000);
     await mockKeycloakLoggedOut(page);
     await stubMapThirdParty(page);
@@ -54,10 +54,10 @@ for (const p of PAGES) {
     await page.goto(p.url, { waitUntil: 'load' });
     if (p.mapReady) await page.waitForSelector(p.mapReady, { timeout: 30_000 }).catch(() => undefined);
     // Fonts, widgets and tiles land in the seconds after load; the slow profile stretches them.
-    await page.waitForTimeout(5000);
+    await layoutQuiet(page, 3000, 20_000);
 
     const { cls, shifts, supported } = await readCls(page);
-    test.skip(!supported, 'layout-shift entries unavailable');
+    test.fixme(!supported, 'layout-shift entries unavailable');
     const worst = [...shifts].sort((a, b) => b.v - a.v).slice(0, 5).map((s) => `${s.v.toFixed(3)} at ${Math.round(s.t)}ms ${s.n.join(',')}`);
     testInfo.annotations.push({ type: 'cls', description: `${cls}; worst: ${worst.join(' | ')}` });
     await testInfo.attach('cls.json', { body: JSON.stringify({ page: p.url, cls, shifts }, null, 2), contentType: 'application/json' });

@@ -3,6 +3,7 @@ import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
 import { japanTrip, routeOwnerTrip } from './fixtures/mockTripView';
+import { layoutQuiet } from './fixtures/mobile';
 
 /**
  * Back/forward cache regression guard (research/05 N3, P8). Measured restored on 5 of 5 pages today:
@@ -40,7 +41,7 @@ const CASES: Case[] = [
 test.describe('Back restores the page from the bfcache', () => {
   for (const c of CASES) {
     test(`${c.name}: Back after leaving the page restores it`, async ({ page, browserName }) => {
-      test.skip(browserName !== 'chromium', 'notRestoredExplanations is a CDP feature');
+      test.fixme(browserName !== 'chromium', 'notRestoredExplanations is a CDP feature');
       await c.setup(page);
       await stubMapThirdParty(page);
       await stubWidgetApis(page);
@@ -53,7 +54,7 @@ test.describe('Back restores the page from the bfcache', () => {
       });
 
       await page.goto(c.url, { waitUntil: 'load' });
-      await page.waitForTimeout(1500);
+      await layoutQuiet(page, 500, 5000);
       // The marker lives in JS memory: it survives only if the SAME document comes back from the cache.
       await page.evaluate(() => {
         const w = window as unknown as { __bf: number; __pageshow: boolean[] };
@@ -63,14 +64,14 @@ test.describe('Back restores the page from the bfcache', () => {
       });
 
       await page.goto('privacy.html', { waitUntil: 'load' });
-      await page.waitForTimeout(800);
+      await expect(page.locator('main, body').first()).toBeVisible();
       await page.goBack({ waitUntil: 'commit' });
-      await page.waitForTimeout(1500);
+      await expect.poll(() => page.evaluate(() => document.readyState)).toBe('complete');
 
       const restored = await page.evaluate(() => (window as unknown as { __bf?: number }).__bf === 1);
       expect(restored, `not restored from the bfcache; reasons: ${notRestored.join(', ') || 'none reported'}`).toBe(true);
       expect(notRestored, 'bfcache blocking reasons').toEqual([]);
-      expect(await page.evaluate(() => (window as unknown as { __pageshow: boolean[] }).__pageshow)).toContain(true);
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __pageshow: boolean[] }).__pageshow)).toContain(true);
     });
   }
 });
