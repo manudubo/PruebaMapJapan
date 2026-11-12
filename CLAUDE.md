@@ -1,5 +1,8 @@
 # Japan Itinerary 2026 — Claude Code Guide
 
+## Repo best practices (read first)
+Standing rules live in `docs/practices/` (index: `docs/practices/README.md`). Before changing an area listed there, read its file and follow it; when a new rule is agreed with the owner, add it there in the same commit.
+
 ## What this is
 Multi-page PWA travel itinerary for a 30-day Japan trip (Feb–Mar 2026).
 One HTML file per city, all sharing a single TypeScript entry point via Vite.
@@ -71,7 +74,7 @@ Follow Google Engineering Practices (https://github.com/google/eng-practices) fo
 - No emojis: use inline SVG icons (24 viewBox, `stroke="currentColor"`) or words; never convey state by glyph or colour alone. `frontend/tests/ui-no-emoji.test.ts`
 
 ## Keycloak themes/flows
-- Non-trivial change to an existing theme or flow: clone it as `-vN`, edit the clone, repoint (rollback = repoint back). Naming, deprecation and checklist: `docs/design/KEYCLOAK-THEME-FLOW-VERSIONING.md`
+- Non-trivial change to an existing theme or flow: clone it as `-vN`, edit the clone, repoint (rollback = repoint back). Naming, deprecation and checklist: `docs/practices/keycloak-theme-flow-versioning.md`
 
 ## TypeScript rules (tsconfig.json)
 - Strict mode ON — `strict: true`

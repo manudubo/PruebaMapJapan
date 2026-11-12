@@ -382,4 +382,4 @@ Delete the throwaway service-account client afterwards.
 
 ## Theme and flow changes
 
-Non-trivial changes to a theme or authentication flow are made on a versioned clone (`-vN`), never in place, so rollback is a pointer change. See [docs/design/KEYCLOAK-THEME-FLOW-VERSIONING.md](../docs/design/KEYCLOAK-THEME-FLOW-VERSIONING.md).
+Non-trivial changes to a theme or authentication flow are made on a versioned clone (`-vN`), never in place, so rollback is a pointer change. See [docs/design/KEYCLOAK-THEME-FLOW-VERSIONING.md](../docs/practices/keycloak-theme-flow-versioning.md).
