@@ -20,8 +20,13 @@ import { PASSKEY_NUDGE_COOKIE_PREFIX, passkeyNudgeCookie } from '@/auth/clientSt
 import { authLocale, authText, type AuthLocale, type AuthMessageKey } from '@/auth/authMessages';
 import { showToast } from '@/modules/toast';
 import { openSheet } from '@/modules/sheet';
+import { isInAppBrowser } from '@/modules/inAppBrowser';
 
 export async function checkPasskeyCampaign(userId: string): Promise<void> {
+  // Inside an in-app browser (WebView) passkeys cannot be created reliably: do not invite, only skip.
+  // The passkey flow and the login itself are untouched (the global in-app banner explains the rest).
+  if (isInAppBrowser()) return;
+
   // WebAuthn capability check (D-12)
   if (typeof PublicKeyCredential === 'undefined') return;
 
@@ -299,10 +304,13 @@ export interface OnboardingContext {
   show?: (options: OnboardingDialogOptions) => Promise<OnboardingChoice>;
   startPasskey?: () => Promise<void>;
   startPassword?: () => Promise<void>;
+  /** Test seam: defaults to isInAppBrowser(). */
+  inApp?: () => boolean;
 }
 
 export type OnboardingOutcome =
   | 'not-new'
+  | 'in-app-browser'
   | 'throttled'
   | 'has-credential'
   | 'unknown-credentials'
@@ -310,6 +318,8 @@ export type OnboardingOutcome =
 
 export async function runNewUserOnboarding(ctx: OnboardingContext): Promise<OnboardingOutcome> {
   if (!ctx.isNew) return 'not-new';
+  // Only the invitation is hidden in a WebView; nothing else about passkeys or login changes.
+  if ((ctx.inApp ?? isInAppBrowser)()) return 'in-app-browser';
   const now = ctx.now ?? (() => Date.now());
   const prefs = ctx.store.load();
   if (isThrottled(prefs, now())) return 'throttled';
