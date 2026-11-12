@@ -9,7 +9,7 @@
      where the second half is raw English (a DOMException name, or "Device already exists with the
      same name"). The cases a person can act on get plain language, in the page's locale; any
      other message is printed as Keycloak wrote it. Either way the original sentence is kept in a
-     collapsed "Details for support". Every Keycloak string printed takes the default HTML escape, no ?no_esc (SEC-11).
+     collapsed "Details for support". Every Keycloak string printed takes the default HTML escape, never unescaped output (SEC-11).
 
      name       the server already has a passkey with this label (js/passkey-label.js makes the
                 label unique; if it still collides, "Try again" makes a new one)

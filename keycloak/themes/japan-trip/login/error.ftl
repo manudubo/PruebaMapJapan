@@ -8,7 +8,7 @@
 
   The sorting compares the summary with the bundle's own sentence for the same key (msg()), so
   it follows the locale and needs no key from Keycloak. Anything not recognised gets the generic
-  copy. Every Keycloak string that is printed takes the default HTML escape, no ?no_esc (SEC-11); nothing but the
+  copy. Every Keycloak string that is printed takes the default HTML escape, never unescaped output (SEC-11); nothing but the
   message and the support trace id is shown, never a stack, URL or parameter value.
 
     start    the request that began the sign-in was not valid (bad redirect_uri, unknown client...)

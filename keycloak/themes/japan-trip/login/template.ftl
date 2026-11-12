@@ -60,9 +60,9 @@
     <script type="module">
         import { startSessionPolling } from "${url.resourcesPath}/js/authChecker.js";
 
-        <#-- ?no_esc WHITELIST 1/2 (SEC-11, tests/e2e/idp-theme-escape-static.spec.ts): this is JavaScript inside a <script>,
+        <#-- ?no_esc WHITELIST 1/2 (SEC-11, tests/e2e/idp-theme-escape-static.spec.ts): this is JavaScript inside an inline script element,
              where HTML escaping would turn & into &amp; and break the URL. ?js_string makes it safe in a JS string
-             (quotes, backslash and "</script>" / "<!--" are escaped) and ?no_esc only stops the HTML pass on top. -->
+             (quotes, backslash, the closing script tag and the HTML comment opener are escaped) and ?no_esc only stops the HTML pass on top. -->
         startSessionPolling(
             "${url.ssoLoginInOtherTabsUrl?js_string?no_esc}"
         );
