@@ -94,9 +94,11 @@ dialog.jp-sheet::backdrop {
   cursor: pointer;
 }
 
-.jp-sheet__close:hover {
-  background: var(--jp-accent-subtle);
-  border-color: var(--jp-border-strong);
+@media (hover: hover) {
+  .jp-sheet__close:hover {
+    background: var(--jp-accent-subtle);
+    border-color: var(--jp-border-strong);
+  }
 }
 
 .jp-sheet__close:focus-visible,

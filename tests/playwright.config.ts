@@ -99,11 +99,13 @@ export default defineConfig({
       name: 'mobile-webkit',
       // mobile-compat is hermetic (mocks only) but has never run on WebKit (no WebKit in the dev sandbox),
       // so it is opt-in until the `e2e-webkit` job has run it once: WEBKIT_COMPAT=1. mobile-platform stays
-      // Chromium-only (CDP, service worker offline). The IdP mobile specs need the Keycloak theme served,
-      // which this job does not do, so they are not added here.
+      // Chromium-only (CDP, service worker offline). idp-theme-mobile does not need the Keycloak theme served
+      // (it renders the committed HTML snapshots from its own in-process server), so it is hermetic like
+      // mobile-compat; like it, it has never run on WebKit (contrast and layout audits tuned on Chromium),
+      // so it joins the same opt-in gate instead of risking a red job: WEBKIT_COMPAT=1.
       testMatch: [
         '**/mobile-layout.spec.ts', '**/mobile-touch.spec.ts', '**/mobile-map-gestures.spec.ts', ...PHONE_AND_DESKTOP_SPECS,
-        ...(process.env.WEBKIT_COMPAT === '1' ? ['**/mobile-compat.spec.ts'] : []),
+        ...(process.env.WEBKIT_COMPAT === '1' ? ['**/mobile-compat.spec.ts', '**/idp-theme-mobile.spec.ts'] : []),
       ],
       use: { ...devices['iPhone 13'], defaultBrowserType: 'webkit', browserName: 'webkit' },
     },

@@ -48,7 +48,7 @@ Integration sets them at the end.
 | `MOBILE_STRICT=1` | text contrast (non-marker text), per-element overflow, `body.scrollWidth`, CLS <= 0.05 per screen, `color-scheme` + `theme-color` per scheme (`mobile-platform`), `--jp-kb` and no fixed bottom UI under a 300px keyboard (`mobile-touch`), in-app banner (`mobile-compat`), uncaught errors with storage blocked | landing text 3.1-3.5:1, Leaflet attribution 3.4:1, no `color-scheme` / second `theme-color` yet (package A, B), no `viewportKeyboard` yet (D), no in-app banner yet (J), one uncaught SecurityError when `localStorage` throws |
 | `MOBILE_STRICT_MARKERS=1` (needs `MOBILE_STRICT=1`) | contrast of coloured chips: map markers, legend chips, hotel button | marker colours 1.51-2.22:1 on white text; changing them is the owner's decision (PLAN.md section 2) |
 | `PERF_STRICT=1` | `perf-cls`: CLS <= 0.1 (and soft <= 0.05) on slow 4G | tokyo.html measures 0.71 here until package L reserves heights |
-| `WEBKIT_COMPAT=1` | adds `mobile-compat` to `mobile-webkit` | never run on WebKit; enable after the first `e2e-webkit` run |
+| `WEBKIT_COMPAT=1` | adds `mobile-compat` and `idp-theme-mobile` to `mobile-webkit` | neither has run on WebKit; enable after the first `e2e-webkit` run. `idp-theme-mobile` renders committed Keycloak HTML snapshots from its own in-process server, so the job not serving the theme is not an obstacle; the risk is its Chromium-tuned contrast and layout audits, hence the gate |
 | `MOBILE_SCREENSHOTS=<dir>` | (existing) screenshot generator | - |
 
 Run: `npm run build:frontend && cd tests && SKIP_REAL_AUTH=1 npx playwright test --project=mobile --project=mobile-android`
@@ -134,5 +134,5 @@ Cross-cutting rows:
 - Real one-finger swipe over a map scrolling the page; two-finger pan; pinch on a trackpad-less device.
 - Long-press (context menu / link preview) on markers and city cards; tap highlight colour; 300ms tap delay.
 - Passkey creation prompt (WebAuthn) and SMS/e-mail OTP autofill from the keyboard suggestion bar.
-- WebKit is **not runnable in the dev sandbox** (the engine does not start there): everything above for WebKit, including the new `mobile-compat` spec behind `WEBKIT_COMPAT=1`, is validated only by the first CI run of `e2e-webkit`. Firefox (`firefox-mobile`) has not been run either.
+- WebKit is **not runnable in the dev sandbox** (the engine does not start there): everything above for WebKit, including `mobile-compat` and `idp-theme-mobile` behind `WEBKIT_COMPAT=1`, is validated only by the first CI run of `e2e-webkit`. Firefox (`firefox-mobile`) has not been run either.
 - Real WebKit run of this suite: `MOBILE_ENGINE=webkit` (CDP-based gesture tests are `test.fixme` outside Chromium). Layout and touch specs run on WebKit in CI (`mobile-webkit`); `mobile-platform` stays Chromium-only.

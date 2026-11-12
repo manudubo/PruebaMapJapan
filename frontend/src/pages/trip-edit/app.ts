@@ -8,6 +8,7 @@ import { dateLocale } from '@/i18n';
 import { plural, t as tr } from '@/i18n';
 import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit } from '@/api/client';
 import { setText } from '@/modules/dom';
+import { copyText } from '@/modules/share';
 import { accessOf, readOnlyReason } from '@/modules/collaboration';
 import { enforceReadOnly } from './ui/readOnly';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
@@ -546,28 +547,6 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   offerDraft();
 
   return { store, go };
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.setAttribute('readonly', '');
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand('copy');
-      ta.remove();
-      return ok;
-    } catch {
-      return false;
-    }
-  }
 }
 
 export type { ETrip };
