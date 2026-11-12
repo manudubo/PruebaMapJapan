@@ -5,6 +5,7 @@ export type ToastType = 'error' | 'success' | 'info';
 
 export function showToast(message: string, type: ToastType): void {
   const container = getOrCreateContainer();
+  placeContainer(container);
   const card = buildCard(message, type);
   container.prepend(card);
   scheduleAutoDismiss(card);
@@ -39,6 +40,34 @@ function getOrCreateContainer(): HTMLElement {
   container.setAttribute('aria-live', 'polite');
   document.body.appendChild(container);
   return container;
+}
+
+/**
+ * A modal <dialog> (Sheet) lives in the top layer, above any z-index, and makes the rest of the page inert: a
+ * toast left in <body> would sit under its backdrop and could not be dismissed. While one is open the
+ * container moves inside the topmost open dialog (same top layer, still clickable) and goes back to <body>
+ * when that dialog closes. Without an open dialog nothing changes; if the move fails the toast stays in <body>.
+ */
+function placeContainer(container: HTMLElement): void {
+  try {
+    const open = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+    const dialog = open.length > 0 ? open[open.length - 1]! : null;
+    if (!dialog) {
+      if (container.parentElement !== document.body) document.body.appendChild(container);
+      return;
+    }
+    if (container.parentElement === dialog) return;
+    dialog.appendChild(container);
+    dialog.addEventListener(
+      'close',
+      () => {
+        if (container.parentElement === dialog) document.body.appendChild(container);
+      },
+      { once: true },
+    );
+  } catch {
+    /* keep the container wherever it is */
+  }
 }
 
 function buildCard(message: string, type: ToastType): HTMLElement {

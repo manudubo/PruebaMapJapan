@@ -232,7 +232,7 @@ export function showOnboardingDialog(options: OnboardingDialogOptions): Promise<
     never.id = `${DIALOG_ID}-never`;
     never.textContent = t('onboardNever');
 
-    // The toast sits under a modal dialog's backdrop, so the failure is also said inside the dialog.
+    // The failure is also said inside the dialog (an alert next to the button), besides the toast.
     const failure = document.createElement('p');
     failure.className = 'field-error';
     failure.setAttribute('role', 'alert');
