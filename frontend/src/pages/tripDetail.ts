@@ -29,6 +29,7 @@ import '@/components/SearchBar';
 import type * as L from 'leaflet';
 import { initTheme } from '@/modules/theme';
 import { initOfflineBanner } from '@/modules/offlineBanner';
+import { copyLink, copyText } from '@/modules/share';
 import type { OverviewMap, OverviewStop } from '@/modules/overviewMap';
 import type { DeclutteredMarker } from '@/modules/declutter';
 import { initCountdown } from '@/modules/countdown';
@@ -1245,7 +1246,7 @@ async function wireExportControl(t: ApiTrip): Promise<void> {
     feedUrl: calendarFeedUrl,
     download: () => { void downloadIcs(t); },
     announce: announceToScreenReader,
-    copy: (text) => navigator.clipboard.writeText(text),
+    copy: async (text) => { if (!(await copyText(text))) throw new Error('copy failed'); },
   });
 }
 
@@ -1277,12 +1278,7 @@ function wireOwnerControls(tr: ApiTrip): void {
     copyLinkBtn.removeAttribute('hidden');
     const url = `${window.location.origin}${window.location.pathname}?slug=${encodeURIComponent(tr.public_slug)}`;
     copyLinkBtn.addEventListener('click', async () => {
-      let label = t('tripPage.copied');
-      try {
-        await navigator.clipboard.writeText(url);
-      } catch {
-        label = t('tripPage.copyFailed');
-      }
+      const label = (await copyLink(url)) === 'copied' ? t('tripPage.copied') : t('tripPage.copyFailed');
       setText(copyLinkBtn, label);
       announceToScreenReader(label);
       setTimeout(() => { setText(copyLinkBtn, t('tripPage.copyLink')); }, 2000);
