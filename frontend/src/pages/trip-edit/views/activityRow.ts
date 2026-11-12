@@ -260,6 +260,7 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
 
   const name = get<HTMLInputElement>('name');
   if (active !== name) name.value = act.name;
+  name.title = act.name; // the full name when the field shows an ellipsis
   const time = get<HTMLInputElement>('time');
   if (active !== time) time.value = act.time ? act.time.slice(0, 5) : '';
 
