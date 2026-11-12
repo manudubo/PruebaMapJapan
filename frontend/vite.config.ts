@@ -4,13 +4,14 @@ import { swVersionPlugin } from './build/swVersionPlugin';
 import { cspPlugin } from './build/cspPlugin';
 import { signupGatePlugin } from './build/signupGatePlugin';
 import { mobileMetaPlugin } from './build/mobileMetaPlugin';
+import { speculationRulesPlugin } from './build/speculationRules';
 import { BUILD_TARGET } from './build/buildTarget';
 import { resolveBase } from './build/basePath';
 
 export default defineConfig({
   // GitHub Pages path by default; VITE_BASE=/ for the self-hosted frontend (build/basePath.ts).
   base: resolveBase(process.env),
-  plugins: [mobileMetaPlugin(), cspPlugin(), signupGatePlugin(), swVersionPlugin()],
+  plugins: [mobileMetaPlugin(), speculationRulesPlugin(), cspPlugin(), signupGatePlugin(), swVersionPlugin()],
 
   resolve: {
     alias: {
@@ -25,8 +26,9 @@ export default defineConfig({
     cssTarget: [...BUILD_TARGET],
     outDir: 'dist',
     sourcemap: false,
-    minify: 'esbuild',
-    rollupOptions: {
+    // Oxc (Vite 8 default): about 1.3% less gzip than esbuild on this app, and no extra devDependency.
+    minify: 'oxc',
+    rolldownOptions: {
       input: {
         // Existing static city pages — kept for full backwards compatibility
         main: resolve(__dirname, 'index.html'),
@@ -48,8 +50,19 @@ export default defineConfig({
         'trip-edit': resolve(__dirname, 'trip-edit.html'),
       },
       output: {
-        manualChunks: {
-          leaflet: ['leaflet'],
+        // Rolldown gives the app's own session module (src/auth/keycloak.ts) a chunk of its own, named after
+        // the file. The keycloak-js library chunk is also named `keycloak-*`, and the e2e spec "anonymous
+        // pages load no keycloak-js" (tests/e2e/auth-lazy-anon.spec.ts) tells them apart by that name: keep
+        // the app module out of the `keycloak-*` namespace. (Vite 5 had merged it into the Navbar chunk.)
+        chunkFileNames(chunk) {
+          const appSession = /[\\/]src[\\/]auth[\\/]keycloak\.ts$/;
+          const isApp = (chunk.facadeModuleId && appSession.test(chunk.facadeModuleId)) || chunk.moduleIds.some((id) => appSession.test(id));
+          return isApp ? 'assets/authSession-[hash].js' : 'assets/[name]-[hash].js';
+        },
+        // Vite 8 (Rolldown) dropped the object form of manualChunks (the build throws): codeSplitting
+        // keeps Leaflet in its own chunk, as before.
+        codeSplitting: {
+          groups: [{ name: 'leaflet', test: /node_modules[\\/]leaflet[\\/]/ }],
         },
       },
     },

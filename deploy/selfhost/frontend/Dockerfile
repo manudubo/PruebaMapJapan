@@ -4,7 +4,7 @@
 #   docker build -f deploy/selfhost/frontend/Dockerfile --target proxy .
 #
 # Targets:
-#   dist  - the Vite build output only (what `docker build --output` or a test can copy out)
+#   dist  - the Vite build output plus its .br/.zst/.gz sidecars (what `docker build --output` or a test can copy out)
 #   proxy - the Caddy image the kit already uses, with the build at /srv/frontend. This is what
 #           docker-compose.frontend.yml runs as the `proxy` service, so a new build means a new
 #           proxy image and a recreated container: no volume to sync, nothing half-updated.
@@ -49,6 +49,12 @@ ENV VITE_BASE=${VITE_BASE} \
 # vite build only: `npm run build` also runs tsc over the tests, which CI already did.
 # The CSP plugin fails the build on a missing or malformed origin; the base path is validated too.
 RUN npm exec --workspace=frontend -- vite build
+# Pre-compress the text files (Brotli q11, Zstandard 19, gzip 9) next to the originals: Caddy serves
+# the sidecar the browser accepts (`precompressed br zstd gzip` in caddy/frontend-selfhost.caddy), so
+# no CPU is spent per request. Runs AFTER the build, which already fixed the service worker version and
+# the CSP hashes from the originals; the originals stay byte for byte. To turn it off, delete this
+# line: Caddy then falls back to its own `encode zstd gzip`.
+RUN node frontend/build/precompress.mjs frontend/dist
 
 FROM scratch AS dist
 COPY --from=build /app/frontend/dist /

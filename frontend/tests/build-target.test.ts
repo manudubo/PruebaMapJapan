@@ -6,16 +6,19 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
 import { BUILD_TARGET, FLOOR_TARGET } from '../build/buildTarget';
 
 const root = resolve(__dirname, '..');
+// The vite the workspace really resolves (hoisting may put it in frontend/node_modules or the root one).
+const viteBin = resolve(dirname(createRequire(resolve(root, 'package.json')).resolve('vite/package.json')), 'bin/vite.js');
 let out = '';
 let assets: string[] = [];
 
 beforeAll(() => {
   out = mkdtempSync(join(tmpdir(), 'jp-floor-'));
-  execFileSync(process.execPath, [resolve(root, '../node_modules/vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'silent'], {
+  execFileSync(process.execPath, [viteBin, 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'silent'], {
     cwd: root,
     env: { ...process.env, CSP_ALLOW_MISSING_ORIGINS: 'true' },
     stdio: 'pipe',

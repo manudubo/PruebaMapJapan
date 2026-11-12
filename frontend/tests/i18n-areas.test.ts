@@ -122,7 +122,9 @@ describe('text areas', () => {
       for (const area of loadedAreas(page)) if (area !== 'core' && !used.has(area)) superfluous.push(`${page.name}: ${area}`);
     }
     expect(superfluous).toEqual([]);
-  });
+    // Synchronous static analysis of every page's import graph (about 15 s on a busy machine): Vitest 5
+    // enforces the per-test timeout on synchronous work too, so give it room.
+  }, 120_000);
 
   it('the English and Spanish area files have the same keys', () => {
     for (const area of AREAS) {
