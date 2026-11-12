@@ -1,7 +1,8 @@
 import '@/modules/formNormalizationInit';
 import '@/i18n/areas/profile';
 import { initI18n, t } from '@/i18n';
-import '@/styles/main.css';
+import '@/styles/core.css';
+import '@/styles/auth-ui.css';
 import '@/styles/account.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';

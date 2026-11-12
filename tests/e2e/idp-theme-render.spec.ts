@@ -169,7 +169,7 @@ for (const scheme of ['light', 'dark'] as const) {
             expect(s.font).toContain('Inter');
             expect(s.radius).toBe('0px');
             expect(s.title).toBe('700');
-            // frontend/src/styles/main.css: --jp-bg / --jp-surface, light and [data-theme="dark"]
+            // frontend/src/styles/core.css: --jp-bg / --jp-surface, light and [data-theme="dark"]
             expect(s.bg).toBe(scheme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(245, 245, 247)');
             expect(s.card).toBe(scheme === 'dark' ? 'rgb(28, 28, 30)' : 'rgb(255, 255, 255)');
           });

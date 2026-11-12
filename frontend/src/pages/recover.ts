@@ -1,6 +1,7 @@
 import '@/modules/formNormalizationInit';
 import { initI18n } from '@/i18n';
-import '@/styles/main.css';
+import '@/styles/core.css';
+import '@/styles/auth-ui.css';
 import '@/styles/account.css';
 // Mounted in recover.html but hidden (focus layout): it starts the sign-in client that Sign in after recovery needs.
 import '@/components/Navbar';
