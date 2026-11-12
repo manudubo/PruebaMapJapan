@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openEditorAt } from './fixtures/mobileScreens';
+import { openEditorAt, mobileTrip } from './fixtures/mobileScreens';
 import { phoneViewport, LANDSCAPE, TABLETS, frames, layoutQuiet, KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
 
 /**
@@ -136,4 +136,50 @@ test.describe('keyboard and bottom edge', () => {
     await expect(name).toHaveAttribute('enterkeyhint', 'next');
     await expect(page.locator('#act-search')).toHaveAttribute('enterkeyhint', 'search');
   });
+});
+
+test.describe('long names', () => {
+  const LONG = ['Shinjuku Gyoen National Garden', 'Ramen somewhere near the station', 'Hotel Gracery Shinjuku Kabukicho Tower'];
+  const longTrip = () => {
+    const trip = mobileTrip();
+    const day = trip.destinations[0]!.days[0]!;
+    day.activities.forEach((a, i) => { a.name = LONG[i] ?? a.name; });
+    trip.destinations[0]!.hotel!.name = LONG[2]!;
+    return trip;
+  };
+
+  for (const width of [320, 360, 390, 430]) {
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`${width}px ${scheme}: a long place or hotel name is not cut without a trace`, async ({ page }, testInfo) => {
+        await page.setViewportSize(phoneViewport(width));
+        await page.emulateMedia({ colorScheme: scheme });
+        await openEditorAt(page, '#city/11', longTrip());
+        await layoutQuiet(page, 300);
+        const report: string[] = [];
+        const inputs = page.locator('.te-act-name, #hotel-name');
+        const n = await inputs.count();
+        expect(n).toBe(4);
+        for (let i = 0; i < n; i++) {
+          const m = await inputs.nth(i).evaluate((el) => {
+            const f = el as HTMLInputElement;
+            return { fits: f.scrollWidth <= f.clientWidth, w: Math.round(f.clientWidth), ellipsis: getComputedStyle(f).textOverflow === 'ellipsis', title: f.title, value: f.value };
+          });
+          report.push(`${m.value.slice(0, 14)}: ${m.w}px ${m.fits ? 'fits' : 'ellipsis'}`);
+          // whole, or ending in an ellipsis with the full name one touch away (title); never a silent cut
+          if (!m.fits) {
+            expect(m.ellipsis, m.value).toBe(true);
+            expect(m.title, m.value).toBe(m.value);
+          }
+          expect(m.w, m.value).toBeGreaterThanOrEqual(140);
+        }
+        testInfo.annotations.push({ type: 'name-widths', description: report.join(' | ') });
+        const rows = page.locator('.te-act');
+        for (let i = 0; i < 3; i++) expect((await rows.nth(i).boundingBox())!.height).toBeLessThanOrEqual(120);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        const remove = (await page.locator('#hotel-remove').boundingBox())!;
+        expect(remove.height).toBeGreaterThanOrEqual(44);
+        expect(remove.x + remove.width).toBeLessThanOrEqual(width);
+      });
+    }
+  }
 });
