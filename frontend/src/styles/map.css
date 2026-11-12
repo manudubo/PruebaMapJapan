@@ -47,6 +47,12 @@
   bottom: max(36px, calc(var(--jp-safe-bottom, 0px) + 28px));
 }
 
+/* The city page isolates its map so Leaflet's own z-indexes stay under the sticky day bar; full screen must sit
+   above the navigation instead, so the isolation is lifted while expanded. */
+.city-page .map-container.is-expanded {
+  isolation: auto;
+}
+
 html.map-expanded {
   overflow: hidden;
   overscroll-behavior: none;

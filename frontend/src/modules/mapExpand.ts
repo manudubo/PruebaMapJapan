@@ -60,7 +60,7 @@ export function attachMapExpand(map: L.Map, host: HTMLElement): MapExpand {
       host.style.height = '';
       document.documentElement.classList.remove('map-expanded');
       document.removeEventListener('keydown', onKey);
-      window.scrollTo(window.scrollX, scrollY);
+      window.scrollTo({ left: window.scrollX, top: scrollY, behavior: 'instant' });
     }
     installMapGestures(map).setFullInteraction(next);
     render(next);

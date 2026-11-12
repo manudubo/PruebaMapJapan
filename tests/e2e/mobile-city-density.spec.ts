@@ -78,10 +78,11 @@ test('legend actions are icon plus word and at least 44px', async ({ page }) => 
 test('Expand map fills the screen, closes with the button and Escape, and keeps the scroll position', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
-  await page.evaluate(() => window.scrollTo(0, 200));
+  const button = page.locator('.map-expand-btn');
+  await page.evaluate(() => window.scrollTo(0, 120));
+  await button.scrollIntoViewIfNeeded();
   await frames(page);
   const before = await page.evaluate(() => window.scrollY);
-  const button = page.locator('.map-expand-btn');
   await button.click();
   await expect(page.locator('.map-container')).toHaveClass(/is-expanded/);
   const box = (await page.locator('#map').boundingBox())!;
