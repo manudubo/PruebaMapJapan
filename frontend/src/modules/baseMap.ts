@@ -59,6 +59,9 @@ export function createBaseMap(
     zoomControl: false,
     attributionControl: true,
     keyboard: true,
+    // Touch: a pinch past the zoom limits must not bounce the whole view, and a tap that moves a few pixels is still a tap.
+    bounceAtZoomLimits: false,
+    tapTolerance: 20,
     ...options,
   }).setView(center, zoom);
   // Always-visible +/- buttons (localised titles): the single-pointer alternative to wheel/pinch.
