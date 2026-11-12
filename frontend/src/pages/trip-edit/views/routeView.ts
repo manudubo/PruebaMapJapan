@@ -15,6 +15,7 @@ import { makeSortable } from '../ui/sortable';
 import { createTransitZone, type TransitZone } from './transitZone';
 import { stageBudgetPrefill } from '@/modules/budgetPrefill';
 import type { MountedView, ViewCtx } from './types';
+import { paintMarker } from '@/modules/markerColors';
 
 function placesIn(dest: EDest): number {
   return dest.days.reduce((n, d) => n + d.activities.length, 0);
@@ -273,7 +274,7 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
       const stop = stops[i]!;
       const num = li.querySelector<HTMLElement>('.te-num')!;
       num.textContent = String(i + 1);
-      num.style.setProperty('background', dayColor(i));
+      paintMarker(num, dayColor(i));
       li.querySelector('.te-dest-name')!.textContent = d.city_name;
       const places = placesIn(d);
       const parts = [d.country, shortRange(d.start_date, d.end_date) || tr('editor.route.addDates'), plural('editor.count.places', places)];

@@ -126,9 +126,9 @@ test.describe('color scheme and forced colors', () => {
     await mockKeycloakLoggedOut(page);
     await page.goto('index.html');
     await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
-    // Today one uncaught SecurityError escapes ("denied", no stack: a localStorage read outside try/catch,
-    // in app code or in a mock). Blocked storage is real (Safari private mode, WebViews), so it is tracked
-    // here and asserted under MOBILE_STRICT; the page itself renders and the toggle is visible either way.
+    // The inline theme bootstrap in every page used to throw one uncaught SecurityError here (a localStorage read outside try/catch;
+    // now guarded). Blocked storage is real (Safari private mode, WebViews), so it is tracked
+    // here and asserted by default (MOBILE_STRICT=0 only annotates); the page itself renders and the toggle is visible either way.
     gate(testInfo, 'storage-blocked-errors', errors);
   });
 

@@ -9,18 +9,17 @@ import { CLS_INIT, readCls, layoutQuiet } from './fixtures/mobile';
  * and nothing shifts. So the run emulates a Pixel 7 on slow 4G (150 ms RTT, 1.6 Mbit/s) with a 4x CPU
  * slowdown, the profile the measurements in research/05 used, and reads the CLS session window.
  *
- * Budget: 0.1 is the Core Web Vitals "good" line, 0.05 the target of the modernization plan. Measured
- * today on tokyo.html with this profile: about 0.3 (Lighthouse) and up to 0.7 here. The spec is
- * therefore gated: without PERF_STRICT=1 it MEASURES and annotates (the number is in the report) but
- * does not fail; with PERF_STRICT=1 it fails above the budget. Integration turns it on after package L
- * (reserved heights for the day selector, legend and widgets).
+ * Budget: 0.1 is the Core Web Vitals "good" line, 0.05 the target of the modernization plan. Before
+ * package L this measured about 0.3 (Lighthouse) and up to 0.7 here on tokyo.html. The budget is now
+ * enforced by default; `PERF_STRICT=0` only measures and annotates (the number is in the report), for a
+ * machine too slow to give a stable figure.
  *
- *   cd tests && SKIP_REAL_AUTH=1 PERF_STRICT=1 npx playwright test perf-cls --project=perf
+ *   cd tests && SKIP_REAL_AUTH=1 npx playwright test perf-cls --project=perf
  *
  * Runs only in the `perf` project (Chromium: CDP throttling), never in the per-PR run (docs/CI-COST.md).
  */
 
-const PERF_STRICT = process.env.PERF_STRICT === '1';
+const PERF_STRICT = process.env.PERF_STRICT !== '0';
 /** Official "good" threshold; the plan's target (0.05) is checked by the second assertion. */
 const CLS_GOOD = 0.1;
 const CLS_TARGET = 0.05;

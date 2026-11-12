@@ -12,6 +12,7 @@ import { getMapsUrl } from '@/data/maps';
 import { t } from '@/i18n';
 import { demoDayLabel } from './demoLabels';
 import { setStyle, setText } from './dom';
+import { paintMarker } from './markerColors';
 import { announceToScreenReader, createDirectionsUrl } from './utils';
 
 const PIN_ICON =
@@ -114,7 +115,7 @@ function createLegendItem(activity: Activity, idx: number, day: Day): HTMLElemen
 
   const markerDiv = document.createElement('div');
   markerDiv.className = 'legend-marker';
-  setStyle(markerDiv, 'background', String(markerColor));
+  paintMarker(markerDiv, String(markerColor));
   setText(markerDiv, String(markerLabel));
   item.appendChild(markerDiv);
 

@@ -19,7 +19,8 @@
   </style>
   <script>
     (function() {
-      var theme = localStorage.getItem('theme');
+      var theme = null;
+      try { theme = localStorage.getItem('theme'); } catch (e) { /* blocked storage: system preference below */ }
       if (theme) {
         document.documentElement.setAttribute('data-theme', theme);
       } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {

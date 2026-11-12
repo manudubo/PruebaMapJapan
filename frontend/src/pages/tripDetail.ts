@@ -81,6 +81,7 @@ import DOMPurify from 'dompurify';
 import { accessOf } from '@/modules/collaboration';
 import { observeOverviewMap } from '@/modules/overviewLazy';
 import { setText, setStyle } from '@/modules/dom';
+import { paintMarker } from '@/modules/markerColors';
 import { installGlobalErrorHandler } from '@/modules/toast';
 
 /** After this long without an answer the page says so and offers "Try again" (the request keeps going). */
@@ -262,7 +263,7 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
     : '';
   const markerDiv = document.createElement('div');
   markerDiv.className = 'legend-marker';
-  setStyle(markerDiv, 'background', String(markerColor));
+  paintMarker(markerDiv, String(markerColor));
   setText(markerDiv, String(markerLabel));
   item.appendChild(markerDiv);
 
@@ -460,7 +461,7 @@ export function buildCityCard(stop: TripStop, href: string): HTMLAnchorElement {
   const marker = document.createElement('span');
   marker.className = 'city-marker' + (stop.coords ? '' : ' is-unlocated');
   marker.setAttribute('aria-hidden', 'true');
-  if (stop.coords) setStyle(marker, 'background', stop.color);
+  if (stop.coords) paintMarker(marker, stop.color);
   setText(marker, String(stop.number));
   card.appendChild(marker);
 
@@ -602,7 +603,7 @@ function renderOverview(): void {
 function createMarkerIcon(lf: typeof L, label: string | number, color: string, isOptional = false): L.DivIcon {
   const div = document.createElement('div');
   div.className = isOptional ? 'numbered-marker optional' : 'numbered-marker';
-  setStyle(div, 'background', color);
+  paintMarker(div, color);
   div.textContent = String(label);
   return lf.divIcon({ className: 'custom-marker', html: div, iconSize: [28, 28], iconAnchor: [14, 14] });
 }

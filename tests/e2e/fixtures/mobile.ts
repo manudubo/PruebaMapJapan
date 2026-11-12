@@ -16,17 +16,18 @@ export const TABLETS = [768, 1024] as const;
 export const phoneViewport = (width: number) => ({ width, height: Math.round(width * 2.05) });
 
 /**
- * Thresholds that fail on the app today (computed text contrast, CLS, per-element overflow, the
- * color-scheme declaration, the --jp-kb keyboard contract) only gate when MOBILE_STRICT=1. Without it
- * the same measurements still run and are attached to the test report as annotations, so the numbers
- * are visible but the suite stays green until the later waves fix the app. Integration turns it on.
+ * Strict thresholds (computed text contrast, CLS, per-element overflow, the color-scheme declaration, the
+ * --jp-kb keyboard contract, uncaught errors with storage blocked) gate by default. `MOBILE_STRICT=0` turns
+ * them back into annotations (`strict:<name>` in the report) only, to read the numbers on a machine or a
+ * branch that is known to be behind.
  */
-export const STRICT = process.env.MOBILE_STRICT === '1';
+export const STRICT = process.env.MOBILE_STRICT !== '0';
 /**
- * Numbered map markers 2-5 are 1.51-2.22:1 on white text (research/02). Changing their colours is the
- * owner's decision (PLAN.md section 2), so their contrast has its own switch on top of STRICT.
+ * Numbered markers, legend chips, the hotel button and the directions action reach 4.5:1 since their
+ * foreground tokens (`--jp-marker-N-fg`, core.css) landed; gated by default. `MOBILE_STRICT_MARKERS=0`
+ * switches only this group back to an annotation.
  */
-export const STRICT_MARKERS = STRICT && process.env.MOBILE_STRICT_MARKERS === '1';
+export const STRICT_MARKERS = STRICT && process.env.MOBILE_STRICT_MARKERS !== '0';
 
 /** WCAG 2.5.5 (AAA) and the iOS HIG / Material guidance: a finger needs 44x44 CSS px. */
 export const MIN_TARGET = 44;
@@ -83,6 +84,16 @@ export interface AuditResult {
  *  - visually hidden native inputs whose styled label is the target (the label is measured).
  */
 export async function audit(page: Page, options: AuditOptions = {}): Promise<AuditResult> {
+  // Entrance fades (landing hero, weather/news widgets) are still running right after load: computed
+  // colour is then mid-transition (the same text read 1.2:1 to 3.1:1 between runs). Measure the settled
+  // state: wait for every finite animation, infinite ones (spinners, skeletons) are left alone.
+  await page.evaluate(async () => {
+    const finite = () => document.getAnimations()
+      .filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity));
+    // A fade can start while the previous one ends (a widget inserted meanwhile): repeat until none is left.
+    for (let i = 0; i < 8 && finite().length; i++) await Promise.all(finite().map((a) => a.finished.catch(() => undefined)));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
   return page.evaluate(
     ({ ignore, targets, min, minFont, floor, deep, minContrast, minContrastLarge }) => {
       const describe = (e: Element): string => {

@@ -178,12 +178,12 @@
 
   /* Semantic Colors */
   --jp-hotel: #ff9500;
-  --jp-optional: #af52de;
+  --jp-optional: var(--jp-marker-7);
   --jp-directions: #34c759;
   /* Text and icon colours that pass WCAG on white and on their own tint (success/info text 4.5:1, icon 3:1) */
   --jp-success-text: #1e7a34;
   --jp-info-text: var(--jp-accent-text);
-  --jp-directions-icon: #248a3d;
+  --jp-directions-icon: #1e7a34;
 
   /* Marker Colors */
   --jp-marker-1: #ff3b30;
@@ -191,9 +191,23 @@
   --jp-marker-3: #ffcc00;
   --jp-marker-4: #34c759;
   --jp-marker-5: #5ac8fa;
-  --jp-marker-6: #007aff;
-  --jp-marker-7: #af52de;
+  --jp-marker-6: #0071ed; /* was #007aff: white on it was 4.02:1; same hue, a touch darker (4.58:1) */
+  --jp-marker-7: #a946dc; /* was #af52de: white on it was 4.13:1; same hue, a touch darker (4.57:1) */
   --jp-marker-8: #ff2d55;
+  /* Number colour on each marker fill, >= 4.5:1 (ink #1d1d1f or white, whichever passes). Fixed values, not
+     theme dependent: the fills are the same in light and dark. frontend/tests/ui-marker-contrast.test.ts */
+  --jp-marker-1-fg: #1d1d1f;
+  --jp-marker-2-fg: #1d1d1f;
+  --jp-marker-3-fg: #1d1d1f;
+  --jp-marker-4-fg: #1d1d1f;
+  --jp-marker-5-fg: #1d1d1f;
+  --jp-marker-6-fg: #ffffff;
+  --jp-marker-7-fg: #ffffff;
+  --jp-marker-8-fg: #1d1d1f;
+  --jp-hotel-fg: #1d1d1f;
+  --jp-hotel-text: #a85a00;
+  --jp-optional-text: #9b3fc8;
+  --jp-directions-fg: #ffffff;
 
   /* D-03 Extended Semantic Tokens */
   --jp-hotel-subtle: rgba(255, 149, 0, 0.08);
@@ -210,6 +224,10 @@
   color-scheme: dark;
   --jp-success-text: var(--jp-success);
   --jp-info-text: #66b0ff;
+  --jp-directions-icon: #30d158;
+  --jp-directions-fg: #1d1d1f;
+  --jp-hotel-text: var(--jp-hotel);
+  --jp-optional-text: #c47ae8;
   --jp-bg: #000000;
   --jp-surface: #1c1c1e;
   --jp-surface-raised: #2c2c2e;
@@ -284,6 +302,11 @@ body {
   color: var(--jp-text);
   line-height: 1.5;
   min-height: 100vh;
+  min-height: 100dvh;
+  /* Sticky footer: the footer sits at the bottom of a short page from the first paint, so content that
+     arrives later (trips, widgets, editor panels) does not push it down (CLS). */
+  display: flex;
+  flex-direction: column;
   /* room for the bottom bar (0px until BottomNav sets it) */
   padding-bottom: var(--jp-bottomnav-h, 0px);
   transition: background-color 0.4s ease, color 0.4s ease;
@@ -297,6 +320,8 @@ body {
    Layout
    ============================================ */
 .container {
+  width: 100%;
+  flex: 1 0 auto;
   max-width: 1200px;
   margin: 0 auto;
   padding: var(--jp-space-6);
@@ -752,7 +777,7 @@ body {
 .day-btn.has-options {
   border-style: dashed;
   border-color: var(--jp-optional);
-  color: var(--jp-optional);
+  color: var(--jp-optional-text);
 }
 
 @media (hover: hover) {
@@ -764,7 +789,7 @@ body {
 .day-btn.has-options.active {
   background: var(--jp-optional);
   border-style: solid;
-  color: var(--jp-white);
+  color: var(--jp-marker-7-fg);
   box-shadow: none;
 }
 
@@ -796,7 +821,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--jp-hotel);
+  color: var(--jp-hotel-text);
   font-weight: 700;
   font-size: var(--jp-text-md);
   font-family: inherit;
@@ -806,7 +831,7 @@ body {
 @media (hover: hover) {
   .hotel-btn:hover {
     background: var(--jp-hotel);
-    color: var(--jp-white);
+    color: var(--jp-hotel-fg);
     box-shadow: none;
     transform: none;
   }
@@ -936,7 +961,7 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--jp-optional);
+  color: var(--jp-optional-text);
 }
 
 .legend-marker {
@@ -947,7 +972,7 @@ body {
   justify-content: center;
   font-size: var(--jp-text-xs);
   font-weight: 600;
-  color: var(--jp-white);
+  color: var(--jp-marker-1-fg); /* JS sets the number colour that matches the fill (modules/markerColors.ts) */
   flex-shrink: 0;
 }
 
@@ -1015,7 +1040,7 @@ body {
   .legend-action-btn.directions:hover {
     background: var(--jp-directions-icon);
     border-color: var(--jp-directions-icon);
-    color: var(--jp-white);
+    color: var(--jp-directions-fg);
   }
 }
 
@@ -1050,7 +1075,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--jp-white);
+  color: var(--jp-hotel-fg);
   font-weight: 700;
   font-size: var(--jp-text-base);
   flex-shrink: 0;
@@ -1246,7 +1271,8 @@ body {
 }
 
 .widget-meta span:first-child {
-  opacity: 0.7;
+  /* The source name reads as the lead of the line by weight, not by a 70% opacity (that was 2.8:1). */
+  font-weight: 600;
 }
 
 /* Calendar Button - Minimalista con SVG */
@@ -1357,7 +1383,7 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: var(--jp-white);
+  color: var(--jp-marker-7-fg);
   background: var(--jp-optional);
   padding: 2px 6px;
 }
@@ -1401,7 +1427,7 @@ body {
   .popup-link.directions:hover {
     background: var(--jp-directions-icon);
     border-color: var(--jp-directions-icon);
-    color: var(--jp-white);
+    color: var(--jp-directions-fg);
   }
 }
 
@@ -1441,8 +1467,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   color: var(--jp-text-tertiary) !important;
   font-size: var(--jp-text-xs);
   line-height: 1.5;
-  opacity: 0.8;
-  padding: 2px 6px;
+  padding: 2px 6px; /* opaque: a translucent control dropped the text to 3.4:1 */
   border-radius: var(--jp-radius);
 }
 
@@ -1618,7 +1643,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   justify-content: center;
   font-weight: 600;
   font-size: var(--jp-text-xs);
-  color: var(--jp-white);
+  color: var(--jp-marker-1-fg); /* the number colour is set with the fill (modules/markerColors.ts) */
   font-family: 'Inter', sans-serif;
   box-shadow: var(--jp-shadow-md);
 }
@@ -1634,7 +1659,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--jp-white);
+  color: var(--jp-hotel-fg);
   font-weight: 700;
   font-size: var(--jp-text-base);
   box-shadow: var(--jp-shadow-md);
@@ -2210,11 +2235,18 @@ travel-nav:not(:defined) {
    Site footer (PRIV-01)
    ============================================ */
 .site-footer {
+  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
   padding: var(--jp-space-2) var(--jp-space-4) max(var(--jp-space-6), var(--jp-safe-bottom, 0px));
   text-align: center;
   font-size: var(--jp-text-sm);
+}
+
+/* The trip editor loads its content from the API: until the workspace is revealed the footer is not rendered,
+   otherwise the content that arrives pushes it off screen (a 0.1-0.14 layout shift on every editor screen). */
+body:has(#te-workspace[hidden]) .site-footer {
+  display: none;
 }
 
 .site-footer a {
@@ -2250,4 +2282,10 @@ travel-nav:not(:defined) {
   background: var(--jp-surface);
   color: var(--jp-text);
   font: inherit;
+}
+
+/* The editor's day-count chip on the active day: the 28% white wash left white text at 3.0:1; a dark wash keeps the
+   chip distinct and the number at >= 4.5:1. Specificity (extra type selector) beats trip-edit-activity.css. */
+.te-day.active span.te-day-count {
+  background: color-mix(in srgb, #000 25%, transparent);
 }

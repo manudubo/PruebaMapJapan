@@ -50,6 +50,9 @@ for (const screen of SCREENS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       // Each viewport has been applied once layout has settled at that width.
       await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth)).toBe(vp.width);
+      // Back to the top: the landing hero copy fades as it scrolls away (landingHero.ts), and text dimmed by
+      // that parallax is not what a visitor reads at rest (it measured 3.5:1 at 70% opacity).
+      await page.evaluate(() => window.scrollTo(0, 0));
       // Two frames: Leaflet re-measures its container on the resize event, then repositions markers.
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0)))));
       const r = await audit(page);
@@ -58,7 +61,7 @@ for (const screen of SCREENS) {
       seen(small, vp.label, r.smallTargets);
       seen(inputs, vp.label, r.smallInputs);
       seen(floor, vp.label, r.belowFloor);
-      // Deep checks (only computed under MOBILE_STRICT): contrast does not depend on the width, so one
+      // Deep checks (computed unless MOBILE_STRICT=0): contrast does not depend on the width, so one
       // phone and one tablet width are enough; overflow is per width.
       seen(wide, vp.label, r.wide);
       if (r.bodyScroll) bodyScroll.push(`[${vp.label}] body.scrollWidth ${r.bodyScroll.scrollWidth} > ${r.bodyScroll.clientWidth}`);
@@ -74,7 +77,7 @@ for (const screen of SCREENS) {
     expect.soft(small, 'tap targets under 44x44').toEqual([]);
     // WCAG 2.5.8 hard floor: always on (the app has none under 24px today; must never regress).
     expect.soft(floor, 'interactive targets under the 24x24 hard floor (WCAG 2.5.8)').toEqual([]);
-    // New thresholds that fail today: annotated always, asserted only with MOBILE_STRICT=1.
+    // Strict thresholds: asserted by default, only annotated with MOBILE_STRICT=0.
     gate(testInfo, 'overflow-element', wide);
     gate(testInfo, 'overflow-body', bodyScroll);
     gate(testInfo, 'text-contrast', contrast);

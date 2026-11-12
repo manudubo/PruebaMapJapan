@@ -58,7 +58,7 @@
   justify-content: center;
   font-size: 15px;
   font-weight: 700;
-  color: var(--jp-white);
+  color: var(--jp-marker-1-fg); /* JS sets the number colour that matches the fill (modules/markerColors.ts) */
   flex-shrink: 0;
 }
 
