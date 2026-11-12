@@ -9,9 +9,19 @@
     "zIndexes": 2,
     "transitionAll": 0
   },
+  "auth-ui.css": {
+    "fontSizes": 2,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "budget.css": {
     "fontSizes": 0,
     "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "core.css": {
+    "fontSizes": 6,
+    "zIndexes": 1,
     "transitionAll": 0
   },
   "dashboard.css": {
@@ -19,9 +29,19 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "landing.css": {
+    "fontSizes": 1,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "main.css": {
-    "fontSizes": 11,
-    "zIndexes": 1,
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "print.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
     "transitionAll": 0
   },
   "sheet.css": {

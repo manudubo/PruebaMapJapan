@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
  * text needs 4.5:1 (1.4.3), the icon and its hover fill 3:1 (1.4.11), in light and dark.
  * The numbered map markers are NOT checked here: their colours are an owner decision (see PLAN.md, section 2).
  */
-const css = readFileSync(resolve(__dirname, '../src/styles/main.css'), 'utf8');
+const css = readFileSync(resolve(__dirname, '../src/styles/core.css'), 'utf8');
 
 function block(selector: RegExp): Record<string, string> {
   const m = selector.exec(css);

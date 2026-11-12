@@ -16,7 +16,7 @@ import '@/i18n/areas/mapText';
 import '@/i18n/areas/site';
 import { initI18n } from '@/i18n';
 import { loadMapWithRetry } from '@/modules/mapLoadError';
-import './styles/main.css';
+import './styles/core.css';
 
 // Import components
 import './components/Navbar';
@@ -61,6 +61,7 @@ function init(): void {
 
   // Register PWA Service Worker
   registerServiceWorker();
+  schedulePrintStyles();
 
   // Setup event listeners
   // Leaflet is loaded on demand (see initializeMap): only retheme once it is there.
@@ -73,6 +74,20 @@ function init(): void {
   if (import.meta.env.DEV) {
     console.log('Japan Itinerary 2026 initialized');
   }
+}
+
+/**
+ * The print sheet is only needed on paper, so it stays out of the stylesheet that blocks the first paint: it is
+ * fetched once the page is idle (or the moment a print is requested) and applies through its own `@media print`.
+ */
+function loadPrintStyles(): void {
+  void import('./styles/print.css');
+}
+
+function schedulePrintStyles(): void {
+  window.addEventListener('beforeprint', loadPrintStyles, { once: true });
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(loadPrintStyles, { timeout: 4000 });
+  else window.setTimeout(loadPrintStyles, 2000);
 }
 
 /**

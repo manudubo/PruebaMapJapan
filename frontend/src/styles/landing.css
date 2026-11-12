@@ -1,0 +1,98 @@
+/* ============================================
+   Cities Grid - Homepage
+   ============================================ */
+.quick-links {
+  padding: 40px;
+  background: var(--jp-surface);
+}
+
+.quick-links h3 {
+  font-size: var(--jp-text-lg);
+  font-weight: 600;
+  margin-bottom: 24px;
+  letter-spacing: -0.01em;
+}
+
+.cities-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 16px;
+}
+
+.city-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  background: var(--jp-surface-subtle);
+  border: 1px solid var(--jp-border);
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.city-card::before {
+  content: none;
+}
+
+@media (hover: hover) {
+  .city-card:hover {
+    background: var(--jp-surface);
+    border-color: var(--jp-accent);
+    box-shadow: none;
+    transform: none;
+  }
+
+  .city-card:hover::before {
+    opacity: 1;
+  }
+}
+
+.city-marker {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--jp-white);
+  flex-shrink: 0;
+}
+
+.city-info strong {
+  display: block;
+  font-size: var(--jp-text-md);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.city-info small {
+  font-size: var(--jp-text-sm);
+  color: var(--jp-text-tertiary);
+}
+
+/* Landing overview: card <-> marker selection sync (src/modules/overviewMap.ts) */
+.city-card.is-selected {
+  border-color: var(--jp-accent);
+  background: var(--jp-accent-subtle);
+}
+
+.city-card:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
+/* ============================================
+   Map Section
+   ============================================ */
+.map-section {
+  padding: 0;
+}
+
+.map-section h2 {
+  padding: 0 40px;
+  margin: 32px 0 16px;
+}

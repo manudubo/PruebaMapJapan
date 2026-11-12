@@ -12,7 +12,7 @@ import type { ApiTrip } from '@/types';
 const root = resolve(__dirname, '..');
 const read = (p: string): string => readFileSync(resolve(root, p), 'utf8');
 const tripCss = read('src/styles/trip-view.css');
-const mainCss = read('src/styles/main.css');
+const mainCss = read('src/styles/core.css');
 
 const NOW = new Date(2027, 1, 10, 12);
 const trip = (over: Partial<ApiTrip> = {}): ApiTrip => ({

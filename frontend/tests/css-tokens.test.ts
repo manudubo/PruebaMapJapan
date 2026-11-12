@@ -16,7 +16,10 @@ function walk(dir: string): string[] {
 
 const pages = readdirSync(root).filter((f) => f.endsWith('.html'));
 const sources = [
-  'src/styles/main.css',
+  'src/styles/core.css',
+  'src/styles/landing.css',
+  'src/styles/auth-ui.css',
+  'src/styles/print.css',
   ...pages,
   ...walk('src').filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts')),
 ];
@@ -31,7 +34,7 @@ for (const { text } of all) {
 }
 
 describe('CSS custom properties', () => {
-  it('scans main.css, every page and every component', () => {
+  it('scans the shared sheets, every page and every component', () => {
     expect(pages.length).toBeGreaterThanOrEqual(13);
     expect(sources.length).toBeGreaterThan(pages.length + 5);
   });
@@ -82,7 +85,7 @@ function contrast(a: string, b: string): number {
 }
 
 describe('theme token contrast (WCAG AA 4.5:1)', () => {
-  const css = read('src/styles/main.css');
+  const css = read('src/styles/core.css');
   const light = block(css, ':root');
   const dark = { ...light, ...block(css, '[data-theme="dark"]') };
   const hexOr = (t: Record<string, string>, k: string): string => {

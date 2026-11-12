@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
  * `color-scheme` makes native controls (date and time pickers, selects, scrollbars, autofill) follow the app
  * theme. The theme is a `data-theme` attribute, so the property must be set in both blocks (WP-01, G-07).
  */
-const css = readFileSync(resolve(__dirname, '../src/styles/main.css'), 'utf8');
+const css = readFileSync(resolve(__dirname, '../src/styles/core.css'), 'utf8');
 
 function body(selector: RegExp): string {
   const m = selector.exec(css);
@@ -25,7 +25,7 @@ describe('color-scheme', () => {
   });
 });
 
-describe('mobile foundations in main.css', () => {
+describe('mobile foundations in core.css', () => {
   it('publishes the shared contract at :root with a 0px default', () => {
     const root = body(/^:root\s*\{/m);
     expect(root).toMatch(/--jp-kb:\s*0px/);

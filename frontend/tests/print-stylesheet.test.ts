@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
  * The trip view prints as a pocket itinerary (EXPORT-01): no chrome, every day kept, no day split
  * across pages. jsdom does not paginate, so this guards the stylesheet text, not the layout.
  */
-const css = readFileSync(resolve(__dirname, '../src/styles/main.css'), 'utf8');
+const css = readFileSync(resolve(__dirname, '../src/styles/print.css'), 'utf8');
 
 function printBlocks(): string[] {
   const out: string[] = [];
