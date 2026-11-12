@@ -379,7 +379,7 @@ test.describe('Keycloak config invariants (static)', () => {
     expect(bindings.body).toContain('keycloak_authentication_execution_config.passkey_done_condition');
   });
 
-  test('SEC-11: every ?no_esc in the theme goes through kcSanitize()', () => {
+  test('SEC-11: every ?no_esc in the theme goes through kcSanitize() or is the JS-string whitelist entry (full whitelist: idp-theme-escape-static)', () => {
     const themeDir = path.join(ROOT, 'keycloak/themes');
     const ftl: string[] = [];
     const walk = (dir: string) => {
@@ -393,7 +393,7 @@ test.describe('Keycloak config invariants (static)', () => {
     expect(ftl.length).toBeGreaterThan(0);
     for (const file of ftl) {
       for (const m of fs.readFileSync(file, 'utf-8').matchAll(/\$\{([^}]*)\?no_esc\}/g)) {
-        expect(m[1].trim(), `${path.relative(ROOT, file)}: ${m[0]}`).toMatch(/^kcSanitize\(/);
+        expect(m[1].trim(), `${path.relative(ROOT, file)}: ${m[0]}`).toMatch(/^(kcSanitize\(|url\.ssoLoginInOtherTabsUrl\?js_string$)/);
       }
     }
   });

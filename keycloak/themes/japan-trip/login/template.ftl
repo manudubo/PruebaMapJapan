@@ -60,8 +60,11 @@
     <script type="module">
         import { startSessionPolling } from "${url.resourcesPath}/js/authChecker.js";
 
+        <#-- ?no_esc WHITELIST 1/2 (SEC-11, tests/e2e/idp-theme-escape-static.spec.ts): this is JavaScript inside an inline script element,
+             where HTML escaping would turn & into &amp; and break the URL. ?js_string makes it safe in a JS string
+             (quotes, backslash, the closing script tag and the HTML comment opener are escaped) and ?no_esc only stops the HTML pass on top. -->
         startSessionPolling(
-            "${kcSanitize(url.ssoLoginInOtherTabsUrl)?no_esc}"
+            "${url.ssoLoginInOtherTabsUrl?js_string?no_esc}"
         );
     </script>
     <script type="module">
@@ -135,6 +138,10 @@
                 <#if displayMessage && message?has_content && (message.type != 'warning' || !isAppInitiatedAction??)>
                     <div class="alert-${message.type} ${properties.kcAlertClass!} jp-alert--${message.type}" role="<#if message.type = 'error' || message.type = 'warning'>alert<#else>status</#if>">
                         <span class="${properties['kcFeedback' + message.type?cap_first + 'Icon']!}" aria-hidden="true"></span>
+                        <#-- ?no_esc WHITELIST 2/2 (SEC-11): the one place that keeps kcSanitize + ?no_esc. message.summary is composed by
+                             Keycloak (its own bundles, realm localization overrides, params); some of those strings can carry
+                             light formatting that the sanitizer keeps, so escaping it would show tags as text. Every other
+                             Keycloak string in this theme is plain text and takes the default HTML escape. -->
                         <span class="${properties.kcAlertTitleClass!}">${kcSanitize(message.summary)?no_esc}</span>
                     </div>
                 </#if>

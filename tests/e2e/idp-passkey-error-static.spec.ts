@@ -36,10 +36,9 @@ test.describe('webauthn-error.ftl', () => {
     expect(error).toMatch(/<#if isAppInitiatedAction\?\?>[\s\S]*id="cancelWebAuthnAIA" name="cancel-aia"/);
   });
 
-  test('every Keycloak string printed raw goes through kcSanitize (SEC-11)', () => {
-    const raw = [...error.matchAll(/\$\{([^}]*)\?no_esc\}/g)];
-    expect(raw.length).toBeGreaterThan(0);
-    for (const m of raw) expect(m[1], m[0]).toMatch(/kcSanitize\(/);
+  test('every Keycloak string printed takes the default HTML escape: no ?no_esc in this page (SEC-11)', () => {
+    expect(error).not.toMatch(/\?no_esc/);
+    expect(error).toMatch(/\$\{jpSummary\}/);
   });
 
   test('the friendly sentences exist in en and es and say what to do', () => {

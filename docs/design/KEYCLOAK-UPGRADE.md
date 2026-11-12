@@ -108,3 +108,35 @@ history). The unreproduced `passkey-last` flake is a test race.
 Adopt the 26.8 `?c` escaping in `template.ftl`/`webauthn-error.ftl`; extend `keycloak-flow.yml` to run
 `idp-passkey-first`/`idp-passkey-last`; the e-mail theme test lists the 17 templates of 26.6.1 (26.8 adds the unused
 `verifiable-credential-offer`); keep `keycloak-flow.yml` edits in one block when touching it.
+
+## Escape en el tema (2026-11-12)
+
+Defensa en profundidad frente al bypass de `kcSanitize` de CVE-2026-107889 (Keycloak 26.8.2 lo corrige; la subida de
+version se maneja aparte). Independiente de la version: reducir los `?no_esc` del tema de login. Evidencia: los
+`messages_en/es.properties` del tema no contienen ni una etiqueta ni una entidad HTML (lo comprueba el test), los
+mensajes de las capturas reales de Keycloak 26.6.1 no llevan marcado, y FreeMarker 2.3.32 con salida HTML escapa
+`& < > " '` en un `${...}` normal (verificado con una ejecucion real de FreeMarker 2.3.32).
+
+| Uso (antes) | Decision | Motivo |
+|---|---|---|
+| `login.ftl:37`, `login-username.ftl:27`, `login-password.ftl:30`, `login-reset-password.ftl:20` (`messagesPerField`) | escape por defecto | errores de campo: texto plano |
+| `webauthn-error.ftl:33` (`webauthn-error-title`), `:47` (`doTryAgain`) | escape por defecto | etiquetas del tema/Keycloak, sin HTML |
+| `webauthn-error.ftl:39,62`, `error.ftl:79` (`jpSummary`) | escape por defecto | frase de error de Keycloak o del navegador, texto plano (detalle de soporte) |
+| `info.ftl:27` (`messageHeader`), `:46` (`requiredAction.*`) | escape por defecto | titulos y nombres de accion, texto plano |
+| `info.ftl:46` (`message.summary`, ya escapado por defecto) | `?esc` explicito | no depende de una suposicion |
+| `template.ftl:64` (`url.ssoLoginInOtherTabsUrl` dentro de `<script>`) | `?js_string?no_esc` (lista blanca) | el escape HTML rompe el `&` de la URL en JS; `?js_string` escapa comillas, `\` y `</script>`/`<!--` |
+| `template.ftl:138` (`message.summary`) | se conserva `kcSanitize(...)?no_esc` (lista blanca) | Keycloak compone el mensaje (bundles propios, localizacion del realm) y puede llevar formato ligero |
+
+No adoptado: `?c` en `${execution}` / `${challenge}`. Ambos se imprimen en atributos HTML; `?c` sobre un string da un
+literal entre comillas (`"abc"`, y con salida HTML `&quot;abc&quot;`), lo que rompe el `value=`/`data-challenge=`. Ya
+van escapados por defecto; `?c` solo es correcto dentro de JS (como `webauthn-register.ftl`, sin cambios).
+
+Lista blanca (maximo 2 usos, `tests/e2e/idp-theme-escape-static.spec.ts` falla ante cualquier otro `?no_esc`,
+`?noesc`, `<#noautoesc>` o formato de salida no HTML): `url.ssoLoginInOtherTabsUrl?js_string` y
+`kcSanitize(message.summary)`, ambos en `login/template.ftl` con un comentario `?no_esc WHITELIST n/2`.
+Decision pendiente del dueno: `message.summary` en `template.ftl` es el unico punto que sigue expuesto al bypass; si
+ningun mensaje real necesita formato, se puede pasar a `${message.summary}` y reducir la lista blanca a 1.
+
+Verificacion manual tras desplegar: login (error de usuario/clave), error (redirect_uri invalido), info (ya
+conectado; cuenta actualizada), passkeys (registro y error), restablecer contrasena (usuario vacio), webauthn-error
+(cancelar el aviso del navegador); mirar que no aparezcan etiquetas ni `&...;` como texto y que los apostrofes salgan bien.
