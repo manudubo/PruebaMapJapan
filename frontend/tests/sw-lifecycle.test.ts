@@ -9,7 +9,7 @@ import vm from 'vm';
 const RAW = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf8');
 const SCOPE = 'https://x.test/PruebaMapJapan/';
 
-function load(opts: { assets?: string[]; failing?: string[]; existing?: string[] } = {}) {
+function load(opts: { assets?: string[]; failing?: string[]; existing?: string[]; registration?: unknown } = {}) {
   const src = RAW.replace(/__BUILD_VERSION__/g, 'new').replace('[] /* __BUILD_ASSETS__ */', JSON.stringify(opts.assets ?? []));
   const listeners: Record<string, (e: unknown) => void> = {};
   const failing = new Set((opts.failing ?? []).map((u) => new URL(u, SCOPE).href));
@@ -26,7 +26,7 @@ function load(opts: { assets?: string[]; failing?: string[]; existing?: string[]
     put: async () => undefined,
   };
   vm.runInNewContext(src, {
-    self: { addEventListener: (t: string, fn: (e: unknown) => void) => void (listeners[t] = fn), skipWaiting, clients: { claim } },
+    self: { addEventListener: (t: string, fn: (e: unknown) => void) => void (listeners[t] = fn), skipWaiting, clients: { claim }, registration: opts.registration },
     caches: {
       open: async () => cache,
       keys: async () => opts.existing ?? [],
@@ -48,9 +48,29 @@ function load(opts: { assets?: string[]; failing?: string[]; existing?: string[]
 
 describe('activate (IR-01)', () => {
   it('removes old japan-trip-* caches but never another app\'s cache', async () => {
-    const sw = load({ existing: ['other-app-cache', 'japan-trip-old', 'japan-trip-new', 'workbox-precache-v2'] });
+    const sw = load({ existing: ['other-app-cache', 'japan-trip-older', 'japan-trip-old', 'japan-trip-new', 'workbox-precache-v2'] });
     await sw.run('activate');
-    expect(sw.deleted).toEqual(['japan-trip-old']);
+    expect(sw.deleted).toEqual(['japan-trip-older']);
+    expect(sw.claim).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the immediately previous version one more round (open tabs may still need its lazy chunks)', async () => {
+    const sw = load({ existing: ['japan-trip-old', 'japan-trip-new'] });
+    await sw.run('activate');
+    expect(sw.deleted).toEqual([]);
+  });
+
+  it('a cache created after the current one is not a previous version and is purged', async () => {
+    const sw = load({ existing: ['japan-trip-a', 'japan-trip-new', 'japan-trip-z'] });
+    await sw.run('activate');
+    expect(sw.deleted).toEqual(['japan-trip-z']);
+  });
+
+  it('enables navigation preload when the browser has it, and tolerates a failing enable()', async () => {
+    const enable = vi.fn(async () => { throw new Error('nope'); });
+    const sw = load({ existing: [], registration: { navigationPreload: { enable } } });
+    await sw.run('activate');
+    expect(enable).toHaveBeenCalledTimes(1);
     expect(sw.claim).toHaveBeenCalledTimes(1);
   });
 

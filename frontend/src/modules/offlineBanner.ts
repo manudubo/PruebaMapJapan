@@ -16,6 +16,8 @@
  */
 
 import { locale, t } from '@/i18n';
+import { scheduleServiceWorker } from '@/modules/swRegister';
+import { initStoragePersist } from '@/modules/storagePersist';
 
 export const OFFLINE_BANNER_ID = 'offline-banner';
 /** Failed own-server requests in a row before "unreachable" is shown. */
@@ -109,6 +111,11 @@ export function reportApiFailure(err: unknown): void {
 export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
   if (active) return active;
   const isOnline = opts.isOnline ?? (() => navigator.onLine !== false);
+
+  // Every page runs this, so it is the one place that guarantees the offline worker and storage persistence
+  // (both deferred, both silent on failure) without touching each page entry.
+  scheduleServiceWorker();
+  initStoragePersist();
 
   let failures = 0;
   const host = document.createElement('div');

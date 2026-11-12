@@ -49,19 +49,34 @@ async function installedUrls(sw: string): Promise<string[]> {
 }
 
 describe('service worker precache stamping', () => {
-  it('precaches every emitted hashed asset (incl. nested) next to the HTML shell', async () => {
+  it('precaches the startup assets of the public pages (and their lazy map chunks), not every emitted chunk', async () => {
     const out = fakeBuild({
-      'assets/main-abc.js': 'a', 'assets/leaflet-def.js': 'b', 'assets/Navbar-ghi.css': 'c', 'assets/img/x-1.png': 'd',
-      'index.html': '<html/>',
+      'assets/main-abc.js': 'import("./x");__vite__mapDeps=["assets/leaflet-def.js","assets/map-9.js"]',
+      'assets/map-9.js': 'm', 'assets/Navbar-ghi.css': 'c', 'assets/Navbar-xyz.js': 'n',
+      'assets/leaflet-def.js': 'b', 'assets/aiPlanner-1.js': 'lazy', 'assets/trip-edit-2.js': 'lazy',
+      'assets/inter-latin-400-a1.woff2': 'f', 'assets/inter-latin-600-a2.woff2': 'f',
+      'assets/inter-latin-500-a3.woff2': 'f', 'assets/inter-latin-ext-400-a4.woff2': 'f', 'assets/img/x-1.png': 'd',
+      'index.html': [
+        '<script type="module" crossorigin src="/PruebaMapJapan/assets/main-abc.js"></script>',
+        '<link rel="modulepreload" crossorigin href="/PruebaMapJapan/assets/Navbar-xyz.js">',
+        '<link rel="stylesheet" crossorigin href="/PruebaMapJapan/assets/Navbar-ghi.css">',
+        '<link rel="icon" href="/PruebaMapJapan/assets/img/x-1.png">',
+      ].join('\n'),
+      'trip-edit.html': '<script type="module" src="/PruebaMapJapan/assets/trip-edit-2.js"></script>',
     });
     const sw = stamp(out);
     expect(sw).not.toContain('__BUILD_ASSETS__');
     expect(sw).not.toContain('__BUILD_VERSION__');
     const urls = await installedUrls(sw);
     expect(urls).toEqual(expect.arrayContaining([
-      './index.html', './tokyo.html', './manifest.json',
-      './assets/main-abc.js', './assets/leaflet-def.js', './assets/Navbar-ghi.css', './assets/img/x-1.png',
+      './index.html', './tokyo.html', './dashboard.html', './trip.html', './trip-edit.html', './profile.html', './manifest.json',
+      './assets/main-abc.js', './assets/Navbar-xyz.js', './assets/Navbar-ghi.css',
+      './assets/leaflet-def.js', './assets/map-9.js', // lazy map chunks named by the entry script
+      './assets/inter-latin-400-a1.woff2',
     ]));
+    for (const lazy of ['aiPlanner-1.js', 'trip-edit-2.js', 'inter-latin-600-a2.woff2', 'inter-latin-500-a3.woff2', 'inter-latin-ext-400-a4.woff2', 'img/x-1.png']) {
+      expect(urls).not.toContain(`./assets/${lazy}`);
+    }
     expect(urls.every((u) => u.startsWith('./'))).toBe(true);
   });
 
