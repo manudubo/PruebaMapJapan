@@ -21,6 +21,27 @@
   color: var(--jp-text-secondary);
 }
 
+/* Create-trip dialog (inside a Sheet): the action row stays visible at the bottom of the scrolling body, and the
+   description grows with its text where the browser supports it (the `rows` height is the fallback). */
+.create-trip-actions {
+  position: sticky;
+  bottom: 0;
+  margin: var(--jp-space-3, 12px) calc(-1 * var(--jp-space-4, 16px)) calc(-1 * var(--jp-space-4, 16px));
+  padding: var(--jp-space-3, 12px) var(--jp-space-4, 16px) calc(var(--jp-space-3, 12px) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--jp-border);
+  background: var(--jp-surface);
+}
+
+.create-trip-actions .btn {
+  min-height: var(--jp-target, 44px);
+}
+
+#trip-description {
+  field-sizing: content;
+  min-height: var(--jp-target, 44px);
+  max-height: 40dvh;
+}
+
 /* COLLAB-01: "Shared with me" on the dashboard. Square corners; roles and states are written out. */
 .shared-section { margin-top: 32px; }
 .invitation-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 12px; }
