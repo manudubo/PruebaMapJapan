@@ -20,6 +20,8 @@ const sources = [
   'src/styles/landing.css',
   'src/styles/auth-ui.css',
   'src/styles/print.css',
+  'src/styles/city.css',
+  'src/styles/map.css',
   ...pages,
   ...walk('src').filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts')),
 ];

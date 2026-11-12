@@ -1,0 +1,214 @@
+/* City pages only (tokyo.html and the other seven; <body> pages whose .page-card carries .city-page).
+   Loaded by a <link> in those pages, after core.css, so these rules refine the shared ones without touching the
+   trip page, which shares the legend and widget markup. */
+
+/* overflow: clip (not hidden) so the day bar below can be sticky inside the card. */
+.city-page {
+  overflow: clip;
+}
+
+/* ---- Reserved space: nothing below the fold moves when the lists arrive ---- */
+.city-page .legend-grid:empty {
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+.city-page .legend {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1600px;
+}
+
+.city-page .widgets-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+  min-height: 340px;
+}
+
+/* ---- Day bar: one row that scrolls sideways and stays under the thumb while the list scrolls ---- */
+.city-page .day-selector {
+  position: sticky;
+  top: 0;
+  z-index: var(--jp-z-popover);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  min-height: calc(var(--jp-target) + 24px);
+  align-items: center;
+}
+
+.city-page .day-selector::-webkit-scrollbar {
+  display: none;
+}
+
+.city-page .day-btn {
+  flex: none;
+  min-height: var(--jp-target);
+  min-width: var(--jp-target);
+  padding-inline: 14px;
+  font-size: var(--jp-text-base);
+  scroll-snap-align: center;
+}
+
+/* The active day is shown by shape as well as colour: an underline bar. */
+.city-page .day-btn.active {
+  box-shadow: inset 0 -3px 0 var(--jp-white);
+}
+
+.city-page .map-container {
+  isolation: isolate;
+  scroll-margin-top: calc(var(--jp-target) + 24px);
+}
+
+.city-page .legend-item,
+.city-page .day-group {
+  scroll-margin-top: calc(var(--jp-target) + 32px);
+  scroll-margin-bottom: calc(var(--jp-bottomnav-h, 0px) + 16px);
+}
+
+/* ---- Map: a share of the screen, never more than the screen ---- */
+.city-page #map {
+  height: clamp(240px, 45vh, 480px);
+  height: clamp(240px, 45svh, 480px);
+}
+
+/* ---- Phones ---- */
+@media (max-width: 600px) {
+  .city-page .header {
+    padding: 12px 16px 8px;
+  }
+
+  .city-page .header h1 {
+    font-size: var(--jp-text-2xl);
+    margin-bottom: 2px;
+  }
+
+  .city-page .day-selector {
+    padding: 6px 12px;
+    gap: 6px;
+  }
+
+  .city-page .legend {
+    padding: 8px 12px 12px;
+  }
+
+  .city-page .legend h2 {
+    margin-bottom: 6px;
+    font-size: var(--jp-text-md);
+  }
+
+  .city-page .legend-grid {
+    gap: 6px;
+  }
+
+  .city-page .day-group-header {
+    padding: 2px 12px;
+  }
+
+  .city-page .legend-item {
+    gap: 10px;
+    padding: 2px 12px;
+    min-height: 48px;
+  }
+
+  .city-page .legend-content strong {
+    font-size: var(--jp-text-base);
+    margin-bottom: 0;
+    line-height: 1.3;
+  }
+
+  .city-page .legend-content small {
+    font-size: var(--jp-text-sm);
+  }
+
+  /* Actions: icon and short word, two buttons in one 44px row. */
+  .city-page .legend-actions {
+    gap: 4px;
+  }
+
+  .city-page .legend-action-btn {
+    width: auto;
+    min-width: var(--jp-target);
+    min-height: var(--jp-target);
+    padding: 0 6px;
+    gap: 2px;
+    flex-direction: column;
+    justify-content: center;
+    font-size: var(--jp-text-xs);
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  .city-page .legend-action-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .city-page .hotel-info {
+    margin-bottom: 12px;
+    padding: 4px 12px;
+    flex-wrap: nowrap;
+  }
+
+  .city-page .hotel-info > span {
+    width: auto;
+    margin-bottom: 0;
+  }
+
+  .city-page .hotel-info .legend-actions {
+    width: auto;
+  }
+
+  /* Widgets: one row you swipe through instead of three stacked cards. */
+  .city-page .widgets-section {
+    padding: 12px 0 12px 12px;
+    margin-top: 8px;
+    min-height: 200px;
+  }
+
+  .city-page .widgets-title {
+    margin-bottom: 12px;
+  }
+
+  .city-page .widgets-grid {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-right: 12px;
+  }
+
+  .city-page .widget-card {
+    flex: 0 0 min(300px, 85%);
+    min-height: 180px;
+    padding: 16px;
+    scroll-snap-align: start;
+  }
+}
+
+/* ---- Landscape phones: the map must fit the screen under the bars ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  .city-page #map {
+    height: max(180px, calc(100vh - var(--jp-bottomnav-h, 0px) - 120px));
+    height: max(180px, calc(100svh - var(--jp-bottomnav-h, 0px) - 120px));
+  }
+
+  .city-page .header {
+    padding: 8px 16px;
+  }
+
+  .city-page .header h1 {
+    font-size: var(--jp-text-xl);
+  }
+
+  .city-page .header p {
+    font-size: var(--jp-text-sm);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .city-page .day-selector {
+    scroll-snap-type: none;
+  }
+}

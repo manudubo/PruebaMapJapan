@@ -19,6 +19,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "city.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "core.css": {
     "fontSizes": 6,
     "zIndexes": 1,
@@ -37,6 +42,11 @@
   "main.css": {
     "fontSizes": 0,
     "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "map.css": {
+    "fontSizes": 0,
+    "zIndexes": 1,
     "transitionAll": 0
   },
   "print.css": {

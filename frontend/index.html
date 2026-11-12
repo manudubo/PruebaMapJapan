@@ -15,6 +15,8 @@
   <link rel="preload" as="image" href="/demo-hero-1920.avif" type="image/avif" media="(min-width: 1441px)" fetchpriority="high">
 
   <link rel="stylesheet" href="/src/styles/landing.css">
+  <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-600.woff2" crossorigin>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
@@ -339,7 +341,7 @@
           <section class="map-section" aria-labelledby="overview-map-title">
             <h2 class="sr-only" id="overview-map-title" data-i18n="landing.overview.title">Map of the cities to visit</h2>
             <div class="map-container">
-              <div id="map" data-city="overview" role="application" aria-label="Map of the Japan 2026 trip" data-i18n-attr="aria-label:landing.overview.map" data-i18n-vars='{"trip":"Japan 2026"}' aria-describedby="overview-map-help"></div>
+              <div id="map" data-city="overview" role="group" aria-label="Map of the Japan 2026 trip" data-i18n-attr="aria-label:landing.overview.map" data-i18n-vars='{"trip":"Japan 2026"}' aria-describedby="overview-map-help"></div>
               <p class="sr-only" id="overview-map-help" data-i18n="landing.overview.help">Numbered markers follow the visiting order. Tab to a marker and press Enter for its dates and a link. The same cities are listed below.</p>
             </div>
           </section>

@@ -28,6 +28,7 @@ import { initTheme } from '@/modules/theme';
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import { initCountdown } from '@/modules/countdown';
 import { initWidgets } from '@/modules/widgets';
+import { renderCityShell } from '@/modules/cityPage';
 import { centerNavOnActive } from '@/modules/nav';
 import { observeOverviewMap } from '@/modules/overviewLazy';
 import { installClientErrorReporter } from '@/modules/clientErrors';
@@ -130,6 +131,9 @@ function initializeMap(): void {
   }
   
   if (page && page in ITINERARY) {
+    // The activity list and day buttons first (no Leaflet needed): the widgets below it then sit off screen
+    // instead of under an empty legend, and nothing moves when the map chunk arrives.
+    renderCityShell(page);
     initWidgets(page);
     void loadMapWithRetry(mapEl, () => import('@/modules/map'), (m) => {
       mapModule = m;

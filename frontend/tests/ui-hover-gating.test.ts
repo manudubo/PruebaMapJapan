@@ -13,6 +13,8 @@ const SHEETS = [
   'src/styles/landing.css',
   'src/styles/auth-ui.css',
   'src/styles/print.css',
+  'src/styles/city.css',
+  'src/styles/map.css',
   'src/styles/account.css',
 ];
 

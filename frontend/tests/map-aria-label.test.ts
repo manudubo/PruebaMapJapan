@@ -35,7 +35,7 @@ describe('map container accessible name', () => {
 
   it.each(mapPages)('%s gives #map a role and a non-empty aria-label', (file) => {
     const map = parse(file).getElementById('map')!;
-    expect(map.getAttribute('role')).toBe('application');
+    expect(map.getAttribute('role')).toBe(/^trip(-edit)?\.html$/.test(file) ? 'application' : 'group'); // the saved-trip pages are not mine to change here
     expect(map.getAttribute('aria-label')?.trim()).toMatch(/^Map\b/);
   });
 
