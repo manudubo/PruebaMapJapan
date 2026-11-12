@@ -1,0 +1,50 @@
+/*
+ * In-app browser notice (next to modules/inAppBanner.ts, which imports it). Lazy: loaded with the module, not part of main.css.
+ * It sits in the normal flow at the top of the page (never covers content, never blocks sign-in).
+ * Square corners (--jp-radius: 0); state is carried by the icon and words, not by colour.
+ */
+
+.inapp-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px max(16px, var(--jp-safe-right, 0px)) 8px max(16px, var(--jp-safe-left, 0px));
+  background: var(--jp-surface);
+  border-block-end: 1px solid var(--jp-border-strong);
+  border-inline-start: 3px solid var(--jp-hotel);
+  color: var(--jp-text);
+  font-size: var(--jp-text-base);
+  border-radius: 0;
+}
+
+.inapp-banner svg {
+  flex-shrink: 0;
+}
+
+.inapp-banner-text {
+  margin: 0;
+  flex: 1 1 240px;
+  line-height: 1.4;
+}
+
+.inapp-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inapp-banner .btn {
+  min-height: var(--jp-target, 44px);
+  min-width: var(--jp-target, 44px);
+}
+
+.inapp-banner-result {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--jp-text-secondary);
+}
+
+.inapp-banner-result:empty {
+  display: none;
+}

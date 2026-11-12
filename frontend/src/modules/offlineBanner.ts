@@ -18,6 +18,7 @@
 import { locale, t } from '@/i18n';
 import { scheduleServiceWorker } from '@/modules/swRegister';
 import { initStoragePersist } from '@/modules/storagePersist';
+import { isInAppBrowser } from '@/modules/inAppBrowser';
 
 export const OFFLINE_BANNER_ID = 'offline-banner';
 /** Failed own-server requests in a row before "unreachable" is shown. */
@@ -116,6 +117,8 @@ export function initOfflineBanner(opts: OfflineBannerOptions = {}): () => void {
   // (both deferred, both silent on failure) without touching each page entry.
   scheduleServiceWorker();
   initStoragePersist();
+  // Inside another app's browser (Instagram, Facebook...): an informative, dismissible notice. Loaded only there.
+  if (isInAppBrowser()) void import('@/modules/inAppBanner').then((m) => { m.initInAppBanner(); }).catch(() => undefined);
 
   let failures = 0;
   const host = document.createElement('div');

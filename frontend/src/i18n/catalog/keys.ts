@@ -12,6 +12,7 @@ import type { en as privacy } from './en/privacy';
 import type { en as ai } from './en/ai';
 import type { en as collab } from './en/collab';
 import type { en as sheet } from './en/sheet';
+import type { en as inapp } from './en/inapp';
 
 export type English = typeof core &
   typeof trips &
@@ -25,4 +26,5 @@ export type English = typeof core &
   typeof privacy &
   typeof ai &
   typeof collab &
-  typeof sheet;
+  typeof sheet &
+  typeof inapp;
