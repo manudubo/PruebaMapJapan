@@ -72,7 +72,7 @@ test.describe('navbar by touch', () => {
   }
 
   for (const width of [320, 360, 390]) {
-    test(`at ${width}px the header is one row: search, account, sign out and theme side by side, home and My Trips live in the bottom bar`, async ({ page }) => {
+    test(`at ${width}px the header is one row: home, search, account, sign out and theme side by side, My Trips lives in the bottom bar`, async ({ page }) => {
       await page.setViewportSize(phoneViewport(width));
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
@@ -82,6 +82,7 @@ test.describe('navbar by touch', () => {
         const root = document.querySelector('travel-nav')!.shadowRoot!;
         const search = document.querySelector('search-bar')!.shadowRoot!.querySelector('.search-input-wrapper')!;
         const els = [
+          root.querySelector('.nav-brand')!,
           search,
           root.querySelector('.nav-auth-user')!,
           root.querySelector('.nav-auth-logout')!,
@@ -93,9 +94,9 @@ test.describe('navbar by touch', () => {
         };
       });
       expect(tops.navHeight).toBeLessThanOrEqual(58);
-      // Home and My Trips are duplicates of the bottom bar here: hidden in the header (and out of the
-      // accessibility tree), present and visible in the bar; the header's last control keeps its margin.
-      await expect(page.locator('travel-nav .nav-brand')).toBeHidden();
+      // My Trips duplicates the bottom bar here: hidden in the header (and out of the accessibility tree),
+      // visible in the bar. Home stays in both; the header's last control keeps its margin.
+      await expect(page.locator('travel-nav .nav-brand')).toBeVisible();
       await expect(page.locator('travel-nav .nav-link').first()).toBeHidden();
       await expect(page.locator('bottom-nav .item')).toHaveCount(4);
       await expect(page.locator('bottom-nav a.item', { hasText: /my trips/i })).toBeVisible();

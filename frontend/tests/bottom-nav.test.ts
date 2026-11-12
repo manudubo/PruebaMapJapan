@@ -129,13 +129,14 @@ describe('bottom-nav', () => {
     expect(document.querySelectorAll('bottom-nav')).toHaveLength(1);
   });
 
-  it('the top bar drops Home and My Trips exactly where the bottom bar shows (CSS only; the DOM keeps them)', async () => {
+  it('the top bar drops My Trips (not Home) exactly where the bottom bar shows (CSS only; the DOM keeps them)', async () => {
     stubMedia({ phone: true, shortLandscape: false });
     await import('@/components/Navbar');
     const nav = document.createElement('travel-nav');
     document.body.append(nav);
     const root = nav.shadowRoot!;
-    expect(root.querySelector('.nav-brand.nav-dup')).not.toBeNull();
+    expect(root.querySelector('.nav-brand')).not.toBeNull();
+    expect(root.querySelector('.nav-brand.nav-dup')).toBeNull();
     expect(root.querySelector('li.nav-dup a.nav-link')).not.toBeNull();
     const css = root.querySelector('style')!.textContent!;
     // Same condition as <bottom-nav>: up to 640px and not a short landscape.
