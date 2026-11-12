@@ -24,7 +24,7 @@
         <#if jpAlready>
             ${msg("jpAlreadyTitle")}
         <#elseif messageHeader??>
-            ${kcSanitize(msg("${messageHeader}"))?no_esc}
+            ${msg("${messageHeader}")}
         <#else>
             ${message.summary}
         </#if>
@@ -43,7 +43,7 @@
       <#else>
         <div id="kc-info-message">
             <#if messageHeader?? || requiredActions??>
-                <p class="instruction">${message.summary}<#if requiredActions??><#list requiredActions>: <b><#items as reqActionItem>${kcSanitize(msg("requiredAction.${reqActionItem}"))?no_esc}<#sep>, </#items></b></#list></#if></p>
+                <p class="instruction">${message.summary?esc}<#if requiredActions??><#list requiredActions>: <b><#items as reqActionItem>${msg("requiredAction.${reqActionItem}")}<#sep>, </#items></b></#list></#if></p>
             </#if>
             <#if !skipLink??>
                 <#if pageRedirectUri?has_content>

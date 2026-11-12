@@ -27,7 +27,7 @@
                         </div>
                         <#if messagesPerField.existsError('password')>
                             <span id="input-error-password" class="${properties.kcInputErrorMessageClass!}" aria-live="polite">
-                                ${kcSanitize(messagesPerField.get('password'))?no_esc}
+                                ${messagesPerField.get('password')}
                             </span>
                         </#if>
                     </div>
