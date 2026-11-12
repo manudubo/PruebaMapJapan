@@ -10,6 +10,7 @@ import { plural, t as tr } from '@/i18n';
 import { PlaceSearch, type SearchState } from '../placeSearch';
 import type { Place } from '../model';
 import { h, icon, uid, clear } from './h';
+import { withFieldAttrs } from '@/modules/formAttrs';
 
 export interface PlaceBoxOptions {
   label: string;
@@ -70,9 +71,9 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
       'aria-expanded': 'false',
       'aria-controls': listId,
       'aria-describedby': statusId,
-      enterkeyhint: 'search',
     },
   });
+  withFieldAttrs(input, 'search');
   const clearBtn = h('button', { type: 'button', class: 'place-clear', hidden: true, title: tr('editor.pb.clear'), attrs: { 'aria-label': tr('editor.pb.clearSearch') } }, icon('close', 16));
   const list = h('ul', { id: listId, class: 'place-results', hidden: true, attrs: { role: 'listbox', 'aria-label': tr('editor.pb.suggestions', { label: opts.label }) } });
   const status = h('p', { id: statusId, class: 'place-status', attrs: { role: 'status' } });

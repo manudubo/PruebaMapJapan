@@ -40,6 +40,7 @@ import { field } from '../ui/fields';
 import { genericSaveError } from '../formHelpers';
 import { buildBudgetChart, buildBudgetTable, CATEGORY_LABEL, differenceText } from '../ui/budgetChart';
 import type { MountedView, ViewCtx } from './types';
+import { withFieldAttrs } from '@/modules/formAttrs';
 
 export interface BudgetViewDeps {
   api?: BudgetApi;
@@ -152,8 +153,8 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     h('option', { value: 'planned', text: KIND_LABEL.planned }), h('option', { value: 'actual', text: KIND_LABEL.actual }));
   const catSel = h('select', { id: 'expense-category', name: 'category' },
     ...CATEGORIES.map((c) => h('option', { value: c, text: CATEGORY_LABEL[c] })));
-  const descIn = h('input', { type: 'text', id: 'expense-description', name: 'description', maxLength: 255, autocomplete: 'off', placeholder: tr('editor.budget.exampleDesc') });
-  const amountIn = h('input', { type: 'text', id: 'expense-amount', name: 'amount', inputMode: 'decimal', autocomplete: 'off', placeholder: '0' });
+  const descIn = withFieldAttrs(h('input', { type: 'text', id: 'expense-description', name: 'description', maxLength: 255, placeholder: tr('editor.budget.exampleDesc') }), 'title');
+  const amountIn = withFieldAttrs(h('input', { type: 'text', id: 'expense-amount', name: 'amount', placeholder: '0' }), 'amount');
   const curSel = h('select', { id: 'expense-currency', name: 'currency' });
   const dateIn = h('input', { type: 'date', id: 'expense-date', name: 'paid_on' });
 
@@ -167,7 +168,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   fAmount.el.insertBefore(amountWrap, amountIn);
   amountWrap.append(amountIn, suffix);
   const amountLabel = fAmount.el.querySelector('label')!;
-  const rateIn = h('input', { type: 'text', id: 'expense-rate', name: 'rate', inputMode: 'decimal', autocomplete: 'off', placeholder: formatRate(660000, locale) });
+  const rateIn = withFieldAttrs(h('input', { type: 'text', id: 'expense-rate', name: 'rate', placeholder: formatRate(660000, locale) }), 'amount');
   const fCur = field(tr('editor.budget.currency'), curSel);
   const fRate = field(tr('editor.budget.rate'), rateIn);
   const rateHint = h('p', { class: 'form-hint', id: 'expense-rate-hint' });
@@ -350,7 +351,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
 
   function rateRow(code: string): HTMLElement {
     const stored = rates.find((r) => r.currency === code);
-    const input = h('input', { type: 'text', inputMode: 'decimal', id: `rate-${code}`, autocomplete: 'off', value: stored ? formatRate(stored.rate_e8, locale) : '' });
+    const input = withFieldAttrs(h('input', { type: 'text', id: `rate-${code}`, value: stored ? formatRate(stored.rate_e8, locale) : '' }), 'amount');
     const when = h('input', { type: 'date', id: `rate-date-${code}`, value: stored?.as_of ?? today() });
     const fRate = field(tr('editor.budget.rateEquals', { code, base: base ?? '' }), input);
     const fWhen = field(tr('editor.budget.rateDate'), when);
