@@ -55,10 +55,9 @@ for (const width of [320, 360, 1024]) {
     });
 
     test('the focused control is not hidden behind other content, and Tab out closes the results (2.4.11)', async ({ page }) => {
-      // Baseline found by this probe: from 600px up the results hang under the page content (hero, map) because the
-      // <travel-nav> host is a stacking context (view-transition-name) with z-index auto. Fix lives in main.css
-      // (`travel-nav { position: relative; z-index: var(--jp-z-nav); }`); phones are fixed here (top-layer popover).
-      test.fixme(width >= 600, 'results paint under the page content until travel-nav gets a z-index in main.css');
+      // Baseline found by this probe: the results hung under the page content (hero, map) because the <travel-nav>
+      // host is a stacking context (view-transition-name) with z-index auto. main.css now gives the host the nav
+      // layer from 600px up; phones use the top-layer popover.
       await input(page).click();
       await expect(firstResult(page)).toBeVisible();
       // Walk the focus through the field, its controls and the first rows: each must be the topmost thing at its centre.

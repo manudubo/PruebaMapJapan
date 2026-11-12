@@ -2189,7 +2189,9 @@ input.sr-only { font-size: var(--jp-text-md); }
   /* The nav bar and the map get their own snapshot: the nav stays put while the page cross-fades, and the
      map (different size per city) fades instead of morphing. Not during the AI dialog's in-page transition
      (ai-vt), where a named nav would paint over the dialog. */
-  html:not(.ai-vt) travel-nav { view-transition-name: site-nav; }
+  /* A named element is a stacking context with z-index auto, so the nav's own z-index would not escape it and
+     the open search results would paint under the hero and the map. Give the host the nav layer. */
+  html:not(.ai-vt) travel-nav { view-transition-name: site-nav; position: relative; z-index: var(--jp-z-nav); }
   html:not(.ai-vt) #map { view-transition-name: site-map; }
   ::view-transition-group(site-nav), ::view-transition-group(site-map) { animation-duration: var(--jp-dur-fast); }
   .overlay, .modal, .toast { transition: opacity var(--jp-dur) var(--jp-ease), translate var(--jp-dur) var(--jp-ease); }
