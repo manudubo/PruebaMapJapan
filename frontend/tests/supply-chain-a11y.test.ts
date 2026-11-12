@@ -20,7 +20,8 @@ describe('SEC-15: no third-party Leaflet CDN', () => {
 
   it('imports leaflet.css through Vite and keeps unpkg out of the CSP', () => {
     expect(read('src/modules/map.ts')).toContain("import 'leaflet/dist/leaflet.css'");
-    expect(read('src/pages/tripDetail.ts')).toContain("import 'leaflet/dist/leaflet.css'");
+    // The trip page loads it with the map code, as a dynamic import (still bundled by Vite).
+    expect(read('src/pages/tripDetail.ts')).toContain("import('leaflet/dist/leaflet.css')");
     expect(read('vite.config.ts')).not.toContain('unpkg.com');
   });
 });

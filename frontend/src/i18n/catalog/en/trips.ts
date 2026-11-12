@@ -19,6 +19,8 @@ export const en = {
   'validation.descriptionNul': 'The description has a character that cannot be saved.',
   'cards.noDates': 'Dates not set yet',
   'cards.glance': 'Trip at a glance',
+  'cards.view': 'View',
+  'cards.viewNamed': 'View {name}',
 
   // Trip summaries shared by the dashboard cards and the trip page (modules/tripView.ts)
   'trip.phase.undated': 'No dates yet',

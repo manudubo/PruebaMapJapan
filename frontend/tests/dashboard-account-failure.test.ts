@@ -98,7 +98,8 @@ describe('dashboard campaigns after a failed account load', () => {
       return json(200, { success: true, data: [] });
     }));
     await loadDashboard();
-    expect(kc.login).toHaveBeenCalledWith(expect.objectContaining({ action: 'webauthn-register-passwordless' }));
+    // The campaign code is a lazy chunk: it runs a moment after sign-in.
+    await vi.waitFor(() => expect(kc.login).toHaveBeenCalledWith(expect.objectContaining({ action: 'webauthn-register-passwordless' })));
     expect(document.cookie).toContain('pnk_kc-user-1=1');
   });
 

@@ -27,13 +27,12 @@ import {
   showSignUpNotice,
 } from '@/auth/authStatusUI';
 import { registrationEnabled, takeSignUpOutcome, wireSignUpButton } from '@/auth/registration';
-import { checkPasskeyCampaign, createPrefsStore, runNewUserOnboarding } from '@/modules/passkeyCampaign';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
 import { t, tNodes, plural, formatDay, initI18n, applyLocaleClaim } from '@/i18n';
-import { extendSearchIndexWithApiTrip } from '@/modules/search';
 import type { ApiTrip, ApiUser } from '@/types';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
+import { setStyle } from '@/modules/dom';
 import { takeTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
@@ -213,7 +212,10 @@ export async function loadTrips(retry = false): Promise<void> {
     if (tripsShown) return; // another attempt already answered
     showTripsLoaded(trips);
     // Extend search index with the user's trips
-    trips.forEach((t) => extendSearchIndexWithApiTrip(t));
+    // Search code is not needed to show the cards: it joins the page after them.
+    void import('@/modules/search')
+      .then((m) => trips.forEach((trip) => m.extendSearchIndexWithApiTrip(trip)))
+      .catch(() => {});
   } catch (err) {
     if (tripsShown || seq !== tripsSeq) return; // answered meanwhile, or superseded by a retry
     endLoading();
@@ -609,11 +611,19 @@ function buildOtpBanner(): void {
  * OTP banner on the rest).
  */
 function startCampaigns(userKey: string, user: ApiUser): void {
-  if (user.onboarding?.is_new) {
-    const store = createPrefsStore(userKey, user.preferences, (preferences) => updateMe({ preferences }));
-    void runNewUserOnboarding({ isNew: true, userKey, store });
-  } else if (webauthnCapable) {
-    void checkPasskeyCampaign(userKey);
+  if (user.onboarding?.is_new || webauthnCapable) {
+    // The campaign code is only needed here, after sign-in: it stays out of the first load. The import also
+    // rejects when a campaign navigates to Keycloak mid-load (see loadAuthenticated); that is expected.
+    void import('@/modules/passkeyCampaign')
+      .then(async ({ checkPasskeyCampaign, createPrefsStore, runNewUserOnboarding }) => {
+        if (user.onboarding?.is_new) {
+          const store = createPrefsStore(userKey, user.preferences, (preferences) => updateMe({ preferences }));
+          await runNewUserOnboarding({ isNew: true, userKey, store });
+        } else {
+          await checkPasskeyCampaign(userKey);
+        }
+      })
+      .catch(() => {});
   } else {
     buildOtpBanner();
   }
@@ -665,7 +675,33 @@ async function loadAuthenticated(): Promise<void> {
   // Optional section: "shared with me" stays hidden when it cannot load. The import also rejects
   // when the passkey campaign above navigates to Keycloak mid-load (WebKit aborts the in-flight
   // chunk fetch), which is expected and must not surface as an uncaught client error.
-  void import('./sharedTrips').then((m) => m.loadShared()).catch(() => {});
+  whenNearViewport(document.getElementById('shared-section'), () => {
+    void import('./sharedTrips').then((m) => m.loadShared()).catch(() => {});
+  });
+}
+
+/**
+ * Runs `job` when the place where `anchor` sits is within a screen of the viewport (at once when it already is,
+ * or where IntersectionObserver is missing). "Shared with me" is below the trips, so a long list does not pay
+ * for its code and its four requests until the person scrolls toward it. The anchor itself is hidden until
+ * there is something to show, so a 1px marker placed right before it is observed instead.
+ */
+export function whenNearViewport(anchor: HTMLElement | null, job: () => void): void {
+  if (!anchor?.parentElement || typeof IntersectionObserver === 'undefined') {
+    job();
+    return;
+  }
+  const marker = document.createElement('div');
+  marker.setAttribute('aria-hidden', 'true');
+  setStyle(marker, 'height', '1px');
+  anchor.before(marker);
+  const io = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    marker.remove();
+    job();
+  }, { rootMargin: '600px 0px' });
+  io.observe(marker);
 }
 
 function init(): void {

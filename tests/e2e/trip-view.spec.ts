@@ -81,6 +81,8 @@ test.describe('overview of a saved trip', () => {
 
   test('hovering a card highlights its marker; a card is keyboard reachable', async ({ page }) => {
     await openOwner(page, japanTrip(), 'trip.html?tripId=11');
+    // The map code loads when the map is about to show: hover only counts once the markers exist.
+    await expect(markers(page)).toHaveCount(5);
     await cards(page).nth(2).hover();
     await expect(markers(page).nth(2)).toHaveClass(/is-highlighted/);
     await cards(page).nth(3).focus();
