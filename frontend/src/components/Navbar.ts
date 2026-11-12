@@ -408,7 +408,7 @@ class TravelNav extends HTMLElement {
         }
 
         /* Where the bottom bar shows (same condition as <bottom-nav>: up to 640px, not a short landscape)
-           it offers Home and My Trips, so the top row drops them: six items did not fit at 360px.
+           it offers My Trips, so the top row drops that one (Home stays as the anchor): six items did not fit at 360px.
            display:none also takes them out of the accessibility tree. */
         @media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
           .nav-inner .nav-dup { display: none; }
@@ -426,7 +426,7 @@ class TravelNav extends HTMLElement {
       </style>
       <nav aria-label="${t('nav.main')}">
         <div class="nav-inner">
-          <a href="${HOME_HREF}" class="nav-brand nav-dup" aria-label="${t('nav.goHome')}">
+          <a href="${HOME_HREF}" class="nav-brand" aria-label="${t('nav.goHome')}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
               <polyline points="9 22 9 12 15 12 15 22"/>
