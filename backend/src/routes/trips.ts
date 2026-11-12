@@ -62,6 +62,7 @@ import {
   updateTransit,
   deleteTransit,
 } from '../db';
+import { withoutOwnerFields } from '../db/queries/transits';
 import { importTrip } from '../db/queries/import';
 import { hotels } from '../db/schema';
 import { resolveActivity, resolveDay, resolveDestination, resolveTrip, resolveTripDay, type OwnershipError } from '../db/queries/ownership';
@@ -1091,13 +1092,11 @@ tripsRoute.delete(
 const TRANSIT_NOT_FOUND = 'Transit not found';
 
 /**
- * Booking references are the owner's private data. A collaborator with edit rights can change a leg but
- * neither reads nor writes its reference_code: it is dropped from their request body and from their answer.
+ * Booking references and prices are the owner's private data (the price is budget data, owner only).
+ * A collaborator with edit rights can change a leg but neither reads nor writes those fields: they are
+ * dropped from their request body and from their answer.
  */
-function withoutReference<T extends { reference_code?: unknown }>(row: T): Omit<T, 'reference_code'> {
-  const { reference_code: _ref, ...rest } = row;
-  return rest;
-}
+const withoutReference = withoutOwnerFields;
 
 /** 422 in the validation-error shape, so the editor can show it next to the field. */
 function transitInvalid(path: string, message: string) {

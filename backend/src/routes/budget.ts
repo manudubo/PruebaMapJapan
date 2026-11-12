@@ -13,6 +13,7 @@ import {
   upsertRate,
 } from '../db/queries/budget';
 import { resolveTrip } from '../db/queries/ownership';
+import { getTransit } from '../db/queries/transits';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import {
   CreateExpenseSchema,
@@ -157,7 +158,11 @@ budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema
   if ((await countExpenses(db, tripId)) >= MAX_EXPENSES_PER_TRIP) {
     return invalid(c, '', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`);
   }
-  const response: ApiResponse = { success: true, data: await createExpense(db, tripId, c.req.valid('json')) };
+  const body = c.req.valid('json');
+  if (body.transit_id != null && !(await getTransit(db, tripId, body.transit_id))) {
+    return invalid(c, 'transit_id', 'must be a transit leg of this trip');
+  }
+  const response: ApiResponse = { success: true, data: await createExpense(db, tripId, body) };
   return c.json(response, 201);
 });
 
@@ -167,7 +172,12 @@ budgetRoute.patch('/expenses/:expenseId', writeLimit, zValidator('json', UpdateE
   if (typeof tripId !== 'number') return tripId;
   const id = expenseId(c);
   if (typeof id !== 'number') return id;
-  const updated = await updateExpense(c.get('db'), tripId, id, c.req.valid('json'));
+  const db = c.get('db');
+  const body = c.req.valid('json');
+  if (body.transit_id != null && !(await getTransit(db, tripId, body.transit_id))) {
+    return invalid(c, 'transit_id', 'must be a transit leg of this trip');
+  }
+  const updated = await updateExpense(db, tripId, id, body);
   if (!updated) return notFound(c, 'Expense');
   const response: ApiResponse = { success: true, data: updated };
   return c.json(response);

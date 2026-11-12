@@ -149,7 +149,7 @@ export type ApiTransitMode = 'flight' | 'train' | 'bus' | 'car' | 'ferry' | 'oth
 /**
  * A leg between two stops of a trip (migration 0018). Times are wall-clock readings at the place
  * they refer to, no time zone: the API sends them as `YYYY-MM-DD HH:MM:SS`.
- * `reference_code` (booking reference) is the owner's: the public share payload never has it.
+ * `reference_code` (booking reference) and the price are the owner's: collaborators and the public share payload never have them.
  */
 export interface ApiTransit {
   id: string;
@@ -165,6 +165,9 @@ export interface ApiTransit {
   arrive_at: string | null;
   reference_code?: string | null;
   notes: string | null;
+  /** Optional price of the leg (migration 0030): minor units + ISO 4217 code, both or neither. Owner only, like the budget. */
+  price_minor?: number | null;
+  price_currency?: string | null;
   order_index: number;
   /** Bumped by the server on every save of the leg; sent back as If-Match (COLLAB-02). */
   version?: number;

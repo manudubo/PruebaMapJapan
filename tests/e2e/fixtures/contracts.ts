@@ -43,13 +43,13 @@ export const apiContract = readJson<ApiContract>('api-fidelity.json');
 
 /**
  * GET /public/trips/:slug: the detail shape without what is private to a signed-in caller: the owner's user_id,
- * the caller's role and permissions, and the legs' booking reference (user data, not in the public payload).
+ * the caller's role and permissions, and the legs' booking reference and price (the owner's private data, not in the public payload).
  */
 export const publicTripShape: Skeleton = (() => {
   const { user_id: _owner, role: _role, permissions: _permissions, transits, ...rest } =
     apiContract.shapes.tripDetail as { [key: string]: Skeleton };
   const [leg] = transits as [{ [key: string]: Skeleton }];
-  const { reference_code: _reference, ...publicLeg } = leg;
+  const { reference_code: _reference, price_minor: _price, price_currency: _currency, ...publicLeg } = leg;
   return withoutVersionKeys({ ...rest, transits: [publicLeg] }) as Skeleton;
 })();
 

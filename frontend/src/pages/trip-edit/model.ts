@@ -32,7 +32,7 @@ export type EDest = Omit<ApiDestination, 'days' | 'hotel'> & { _key: string; day
  * when its create call answers), text fields are '' when empty and times are `YYYY-MM-DDTHH:MM`
  * or '' (what the inputs hold).
  */
-export type ETransit = Omit<ApiTransit, 'trip_id' | 'from_destination_id' | 'to_destination_id' | 'mode' | 'depart_at' | 'arrive_at' | 'carrier' | 'number' | 'from_place' | 'to_place' | 'reference_code' | 'notes'> & {
+export type ETransit = Omit<ApiTransit, 'trip_id' | 'from_destination_id' | 'to_destination_id' | 'mode' | 'depart_at' | 'arrive_at' | 'carrier' | 'number' | 'from_place' | 'to_place' | 'reference_code' | 'notes' | 'price_minor' | 'price_currency'> & {
   _key: string;
   from_key: string;
   to_key: string;
@@ -45,6 +45,14 @@ export type ETransit = Omit<ApiTransit, 'trip_id' | 'from_destination_id' | 'to_
   arrive_at: string;
   reference_code: string;
   notes: string;
+  /**
+   * The owner's private price. `price_minor` and `price_currency` ('' when none) are what the server stored; `price_amount` is the
+   * text typed in the price box (null until something is typed, then the box shows the stored amount). Once it is set it wins:
+   * `price_minor` is not kept in step, so only TransitEditor.amountOf reads either.
+   */
+  price_minor: number | null;
+  price_currency: string;
+  price_amount: string | null;
 };
 export type ETrip = Omit<ApiTrip, 'destinations' | 'transits'> & { destinations: EDest[]; transits: ETransit[] };
 
@@ -125,6 +133,9 @@ export function normalizeTransits(legs: readonly ApiTransit[] | undefined, desti
       arrive_at: toLocalInput(t.arrive_at),
       reference_code: t.reference_code ?? '',
       notes: t.notes ?? '',
+      price_minor: typeof t.price_minor === 'number' && t.price_currency ? t.price_minor : null,
+      price_currency: typeof t.price_minor === 'number' && t.price_currency ? t.price_currency : '',
+      price_amount: null,
       order_index: t.order_index,
       ...(typeof t.version === 'number' ? { version: t.version } : {}),
     });

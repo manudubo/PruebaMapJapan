@@ -21,6 +21,8 @@ export interface BudgetExpense {
   amount_minor: number;
   currency: string;
   paid_on: string | null;
+  /** Server id of the transit leg this expense pays for (migration 0030); absent or null when none. */
+  transit_id?: number | null;
 }
 
 export interface BudgetRate {

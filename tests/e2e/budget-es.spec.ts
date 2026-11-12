@@ -115,7 +115,7 @@ test.describe('budget in Spanish', () => {
       await expect(page.locator('#budget-status')).toHaveText('Se agregó el gasto.');
       const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#budget-csv').click()]);
       const csv = readFileSync((await download.path())!, 'utf8');
-      expect(csv.split('\r\n')[0]).toBe('﻿Fecha,Categoría,Descripción,Monto,Moneda,Tipo,Monto en JPY,Tipo de cambio (1 unidad = JPY)');
+      expect(csv.split('\r\n')[0]).toBe('﻿Fecha,Categoría,Descripción,Monto,Moneda,Tipo,Monto en JPY,Tipo de cambio (1 unidad = JPY),Transporte');
       expect(csv).toContain(`,Alojamiento,'Cena =cmd`.replace("'Cena", 'Cena') + ',1500,JPY,Planificado,1500,1');
       expect(csv).toContain('Totales en JPY');
       await expect(page.locator('#budget-status')).toHaveText('Se descargó el presupuesto como archivo CSV.');

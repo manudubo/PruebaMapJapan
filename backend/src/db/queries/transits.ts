@@ -23,6 +23,9 @@ export type CreateTransitData = {
   /** User data: never log it. */
   reference_code?: string | null;
   notes?: string | null;
+  /** Owner's private data like the budget: both or neither (0030). Minor units + ISO 4217 code. */
+  price_minor?: number | null;
+  price_currency?: string | null;
   order_index?: number;
 };
 
@@ -33,7 +36,21 @@ export type UpdateTransitData = Partial<CreateTransitData>;
  * (anyone holding it can manage the booking), so it is projected out; the rest of the leg is as
  * shareable as the hotels (see getTripBySlug).
  */
-export const PUBLIC_TRANSIT_COLUMNS = { reference_code: false, version: false } as const;
+export const PUBLIC_TRANSIT_COLUMNS = {
+  reference_code: false,
+  price_minor: false,
+  price_currency: false,
+  version: false,
+} as const;
+
+/** Fields only the owner reads or writes (booking reference, price): dropped for every collaborator. */
+export const OWNER_ONLY_TRANSIT_FIELDS = ['reference_code', 'price_minor', 'price_currency'] as const;
+
+export function withoutOwnerFields<T extends object>(row: T): Omit<T, (typeof OWNER_ONLY_TRANSIT_FIELDS)[number]> {
+  const rest: Record<string, unknown> = { ...(row as Record<string, unknown>) };
+  for (const f of OWNER_ONLY_TRANSIT_FIELDS) delete rest[f];
+  return rest as Omit<T, (typeof OWNER_ONLY_TRANSIT_FIELDS)[number]>;
+}
 
 // ---------------------------------------------------------------------------
 // Queries
@@ -92,6 +109,8 @@ export async function createTransit(db: Db, tripId: number, data: CreateTransitD
         arrive_at: data.arrive_at ?? null,
         reference_code: data.reference_code ?? null,
         notes: data.notes ?? null,
+        price_minor: data.price_minor ?? null,
+        price_currency: data.price_currency ?? null,
         order_index: data.order_index ?? 0,
       })
       .returning(),

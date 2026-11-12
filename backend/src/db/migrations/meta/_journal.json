@@ -211,6 +211,13 @@
       "when": 1791997200000,
       "tag": "0029_collab_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1792083600000,
+      "tag": "0030_budget_transit_link",
+      "breakpoints": true
     }
   ]
 }

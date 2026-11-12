@@ -48,16 +48,16 @@ async function richTrip(ownerId: number, collaboratorId: number) {
   const trip = await insertTrip(ownerId, { name: 'Rich' });
   const a = await insertDestination(trip.id, { city_name: 'Tokyo' });
   const b = await insertDestination(trip.id, { city_name: 'Kyoto' });
-  await q(
-    `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, carrier, number, reference_code, depart_at, arrive_at, notes, order_index)
-     VALUES ($1, $2, $3, 'train', 'JR', 'N700', 'ABC123', '2026-03-02 09:00:00', '2026-03-02 11:15:00', 'window seat', 0)`,
+  const { rows: legs } = await q(
+    `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, carrier, number, reference_code, depart_at, arrive_at, notes, price_minor, price_currency, order_index)
+     VALUES ($1, $2, $3, 'train', 'JR', 'N700', 'ABC123', '2026-03-02 09:00:00', '2026-03-02 11:15:00', 'window seat', 1450000, 'JPY', 0) RETURNING id`,
     [trip.id, a.id, b.id],
   );
   await q(`INSERT INTO trip_budgets (trip_id, base_currency) VALUES ($1, 'EUR')`, [trip.id]);
   await q(
-    `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency, paid_on)
-     VALUES ($1, 'actual', 'transport', 'Shinkansen', 1450000, 'JPY', '2026-03-02')`,
-    [trip.id],
+    `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency, paid_on, transit_id)
+     VALUES ($1, 'actual', 'transport', 'Shinkansen', 1450000, 'JPY', '2026-03-02', $2)`,
+    [trip.id, legs[0].id],
   );
   await q(`INSERT INTO trip_fx_rates (trip_id, currency, rate_e8, as_of) VALUES ($1, 'JPY', 620000, '2026-03-01')`, [trip.id]);
   await q(
@@ -77,19 +77,19 @@ describe('GET /api/users/me/export, versions 2 and 3', () => {
     const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
     expect(res.status).toBe(200);
     expect(res.body['version']).toBe(EXPORT_VERSION);
-    expect(EXPORT_VERSION).toBe(3);
+    expect(EXPORT_VERSION).toBe(4);
     const trip = (res.body['trips'] as Record<string, any>[])[0]!;
 
     expect(trip['transits']).toEqual([
       expect.objectContaining({
         mode: 'train', carrier: 'JR', number: 'N700', from_stop: 0, to_stop: 1, from_city: 'Tokyo', to_city: 'Kyoto',
-        reference_code: 'ABC123', notes: 'window seat',
+        reference_code: 'ABC123', notes: 'window seat', price_minor: 1450000, price_currency: 'JPY',
       }),
     ]);
     expect(trip['transits'][0].depart_at).toContain('2026-03-02');
     expect(trip['budget']).toEqual({
       base_currency: 'EUR',
-      expenses: [{ kind: 'actual', category: 'transport', description: 'Shinkansen', amount_minor: 1450000, currency: 'JPY', paid_on: '2026-03-02' }],
+      expenses: [{ kind: 'actual', category: 'transport', description: 'Shinkansen', amount_minor: 1450000, currency: 'JPY', paid_on: '2026-03-02', transit: 0 }],
       exchange_rates: [{ currency: 'JPY', rate_e8: 620000, as_of: '2026-03-01' }],
     });
     expect(trip['collaborators']).toEqual([expect.objectContaining({ role: 'editor', status: 'accepted' })]);

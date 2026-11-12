@@ -60,6 +60,8 @@ const ExpenseFields = z.object({
   amount_minor: z.number().int().min(0).max(MAX_AMOUNT_MINOR),
   currency: currencyCode,
   paid_on: isoDate().nullable().optional(),
+  // The transit leg this expense pays for (0030). That it is a leg of the same trip is checked by the route.
+  transit_id: z.number().int().positive().max(2_147_483_647).nullable().optional(),
 });
 
 export const CreateExpenseSchema = ExpenseFields;

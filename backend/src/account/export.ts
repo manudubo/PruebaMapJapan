@@ -26,10 +26,14 @@ import { getInvitationBlocks } from '../db/queries/invitation-blocks';
  * showed them on the invitation; never an e-mail address, a user id or the block's own id). The names of other
  * people are included only because this person already saw them; nothing that identifies the owner beyond that.
  *
+ * Version 4 adds the budget-to-leg relationship: a leg's optional price (`price_minor` in minor units and
+ * `price_currency`) and, on each budget expense, `transit`: the index of the leg it pays for in the same trip's
+ * `transits` (null when none), the same convention as `from_stop`.
+ *
  * `version` is bumped on any change to this shape that a reader of old files would notice.
  */
 export const EXPORT_FORMAT = 'travelmap-export';
-export const EXPORT_VERSION = 3;
+export const EXPORT_VERSION = 4;
 /** Above this the export is refused (413): it is a safeguard against an unbounded response, not a limit anyone meets. */
 export const MAX_EXPORT_BYTES = 20 * 1024 * 1024;
 
@@ -77,10 +81,12 @@ export interface ExportedTransit {
   arrive_at: string | null;
   reference_code: string | null;
   notes: string | null;
+  price_minor: number | null;
+  price_currency: string | null;
 }
 export interface ExportedBudget {
   base_currency: string;
-  expenses: { kind: string; category: string; description: string; amount_minor: number; currency: string; paid_on: string | null }[];
+  expenses: { kind: string; category: string; description: string; amount_minor: number; currency: string; paid_on: string | null; transit: number | null }[];
   exchange_rates: { currency: string; rate_e8: number; as_of: string }[];
 }
 export interface ExportedCollaborator {
@@ -116,6 +122,12 @@ export interface AccountExport {
   exported_at: string;
   account: { email: string; name: string; created_at: string; preferences: Record<string, unknown>; collaboration: ExportedCollaboration };
   trips: ExportedTrip[];
+}
+
+/** Position of the leg `id` in the trip's legs, or null when it is not one of them. */
+function legIndex(legs: { id: number }[], id: number): number | null {
+  const i = legs.findIndex((l) => l.id === id);
+  return i === -1 ? null : i;
 }
 
 export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email' | 'name' | 'created_at' | 'preferences'>, now: Date = new Date()): Promise<AccountExport> {
@@ -194,6 +206,8 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
           arrive_at: leg.arrive_at,
           reference_code: leg.reference_code,
           notes: leg.notes,
+          price_minor: leg.price_minor,
+          price_currency: leg.price_currency,
         };
       }),
       budget: (() => {
@@ -203,7 +217,16 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
           base_currency: b.base_currency,
           expenses: expenseRows
             .filter((e) => e.trip_id === t.id)
-            .map((e) => ({ kind: e.kind, category: e.category, description: e.description, amount_minor: e.amount_minor, currency: e.currency, paid_on: e.paid_on })),
+            .map((e) => ({
+              kind: e.kind,
+              category: e.category,
+              description: e.description,
+              amount_minor: e.amount_minor,
+              currency: e.currency,
+              paid_on: e.paid_on,
+              // Index into this trip's `transits` (the same convention as from_stop), null when none.
+              transit: e.transit_id === null ? null : legIndex(t.transits, e.transit_id),
+            })),
           exchange_rates: rateRows.filter((r) => r.trip_id === t.id).map((r) => ({ currency: r.currency, rate_e8: r.rate_e8, as_of: r.as_of })),
         };
       })(),

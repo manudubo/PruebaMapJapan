@@ -13,6 +13,8 @@
  *  - The locale is always a parameter (never read from the page here), so tests and callers decide.
  */
 
+import { intlLocale, locale as activeLocale } from '@/i18n';
+
 export const RATE_SCALE = 100_000_000n;
 export const RATE_DECIMALS = 8;
 /** Mirrors the backend: 1e12 minor units, rate times 1e8 at most 1e15. */
@@ -20,6 +22,20 @@ export const MAX_AMOUNT_MINOR = 1_000_000_000_000;
 export const MAX_RATE_E8 = 1_000_000_000_000_000;
 
 export type Money = number | bigint;
+
+/**
+ * BCP 47 tag for the numbers the person types and reads: the interface language's when Spanish, otherwise the
+ * browser's if the runtime knows it. Callers pass it on as the `locale` argument of the functions below.
+ */
+export function moneyLocale(): string {
+  if (activeLocale() === 'es') return intlLocale();
+  const tag = typeof navigator !== 'undefined' ? navigator.language : 'en';
+  try {
+    return Intl.NumberFormat.supportedLocalesOf([tag]).length > 0 ? tag : 'en';
+  } catch {
+    return 'en';
+  }
+}
 
 const exponentCache = new Map<string, number>();
 
