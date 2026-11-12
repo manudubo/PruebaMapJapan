@@ -50,6 +50,15 @@ export default defineConfig({
         'trip-edit': resolve(__dirname, 'trip-edit.html'),
       },
       output: {
+        // Rolldown gives the app's own session module (src/auth/keycloak.ts) a chunk of its own, named after
+        // the file. The keycloak-js library chunk is also named `keycloak-*`, and the e2e spec "anonymous
+        // pages load no keycloak-js" (tests/e2e/auth-lazy-anon.spec.ts) tells them apart by that name: keep
+        // the app module out of the `keycloak-*` namespace. (Vite 5 had merged it into the Navbar chunk.)
+        chunkFileNames(chunk) {
+          const appSession = /[\\/]src[\\/]auth[\\/]keycloak\.ts$/;
+          const isApp = (chunk.facadeModuleId && appSession.test(chunk.facadeModuleId)) || chunk.moduleIds.some((id) => appSession.test(id));
+          return isApp ? 'assets/authSession-[hash].js' : 'assets/[name]-[hash].js';
+        },
         // Vite 8 (Rolldown) dropped the object form of manualChunks (the build throws): codeSplitting
         // keeps Leaflet in its own chunk, as before.
         codeSplitting: {

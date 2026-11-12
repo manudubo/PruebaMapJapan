@@ -259,6 +259,18 @@ export function checkProductionOrigins(
   );
 }
 
+const CSP_META_RE = /(<meta\s+http-equiv="Content-Security-Policy"\s+content=")([^"]*)(")/i;
+
+/**
+ * Vite 8 serialises the attributes of an injected tag with `'` as `&#39;`. A browser reads both the same
+ * way, but the policy is full of quoted sources ('self', 'sha256-...'), and everything that reads the built
+ * HTML as text (the e2e CSP spec, a grep in a deploy check) saw plain quotes before. Writing them back keeps
+ * the emitted page identical to what Vite 5 produced.
+ */
+export function restoreCspQuotes(html: string): string {
+  return html.replace(CSP_META_RE, (_m, open: string, value: string, close: string) => `${open}${value.replace(/&#39;/g, "'")}${close}`);
+}
+
 export function cspPlugin(): Plugin {
   let env: Record<string, string | undefined> = {};
   let target: CspTarget = 'build';
@@ -272,6 +284,16 @@ export function cspPlugin(): Plugin {
       if (target === 'build') checkProductionOrigins(env, config.logger.warn.bind(config.logger));
       // Fail early on a misconfigured origin, whatever the pages contain.
       buildCsp({ apiUrl: env['VITE_API_URL'], keycloakUrl: env['VITE_KEYCLOAK_URL'], target });
+    },
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        for (const item of Object.values(bundle)) {
+          if (item.type === 'asset' && item.fileName.endsWith('.html') && typeof item.source === 'string') {
+            item.source = restoreCspQuotes(item.source);
+          }
+        }
+      },
     },
     transformIndexHtml: {
       // Post: the hashes must be taken from the final HTML, after Vite has bundled/rewritten the entry.
