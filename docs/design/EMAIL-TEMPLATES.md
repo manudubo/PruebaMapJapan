@@ -4,12 +4,12 @@ Every e-mail the project sends has the web's look: Keycloak's (theme `keycloak/t
 
 ## One look, one source
 
-`config/email-theme.json` holds the design tokens (colours flattened from `frontend/src/styles/main.css`, font stacks, 600 px width, spacing, sizes). Two hand-kept mirrors, no build step:
+`config/email-theme.json` holds the design tokens (colours flattened from `frontend/src/styles/main.css`, font stacks, 600 px width, spacing, sizes). Since WP-06 it is itself **generated** from `config/design-tokens.json` (`node scripts/gen-idp-tokens.mjs --write`; the Keycloak `template.ftl` token block is generated with it and `frontend/tests/idp-tokens.test.ts` fails on hand edits). One mirror is still hand-kept, no build step:
 
 | Mirror | Used by |
 |---|---|
 | `backend/src/email/layout.ts` (`TOKENS`, `renderHtml`, `renderText`) | backend OTP e-mail |
-| `keycloak/themes/japan-trip/email/html/template.ftl` (`jp-tokens` block, macros) and `text/template.ftl` | all Keycloak e-mails |
+| `keycloak/themes/japan-trip/email/html/template.ftl` (`jp-tokens` block generated, macros by hand) and `text/template.ftl` | all Keycloak e-mails |
 
 `backend/src/email/email-theme.test.ts` fails when a copy drifts from the JSON (and when the web's own tokens move), and `email-render.test.ts` checks that the rendered `<style>` block and page skeleton are identical in both sources.
 
@@ -78,3 +78,23 @@ Keycloak mails are rendered by `scripts/email-preview/KcEmailHarness.java`: Free
 A start-dev Keycloak with this theme and Mailpit sent: execute actions (es, en), verify e-mail (es, en), password reset, test message, password-changed and credential-changed notices, failed sign-in notice (events listener `email`), organization invitation. For seven of them the HTML and text were identical to the harness output after normalising dates, links, IPs and expiry (the harness copies Keycloak's `msg` and `linkExpirationFormatter`). Not triggered for real: `email-verification-with-code`, `email-update-confirmation`, `identity-provider-link`, the TOTP/remove-credential/lockout notices and the workflow notice (harness only).
 
 Not verified: how Gmail, Apple Mail, Outlook (Word engine) and the mobile clients draw them. The dark-mode block is honoured by Apple Mail and most iOS/Android clients; Gmail and Outlook may recolour or ignore it, which is why the inline light design must stand on its own.
+
+## Mobile clients and dark mode (WP-08)
+
+What was **measured** (no real client was available; see "Not verified"): WCAG contrast of every text/background pair the layout draws, from `config/email-theme.json`, pinned by `frontend/tests/email-contrast.test.ts`.
+
+| Pair | Light | Dark |
+|---|---|---|
+| text on page / on card | 15.5 / 16.8 | 19.3 / 15.6 |
+| muted on card | 7.9 | 6.6 |
+| subtle on card / on page (notes, footer) | 5.1 / 4.7 | 5.9 / 7.3 |
+| link on card | 5.9 | 6.0 |
+| code on its block | 15.5 | 12.8 |
+| button text on button | 4.7 | 4.7 |
+| accent bar on card (non-text, 3:1 needed) | 4.7 | 4.7 |
+
+All pairs are at least 4.5:1 in both schemes. The same test checks that every `jp-*` class in the markup has a dark rule, that no subject carries a value, that there is no image/remote content/rounded corner, and that the one-time code stays out of every subject (the code is in a preheader only in `emailVerificationCodePreheader`, the mail this realm does not send because `verify_email=false`; unchanged here, since moving the code in or out of previews is the owner's decision, `OTP-ERGONOMICS.md` section 3).
+
+What was **not** changed, and why: the dark `<style>` block and the page skeleton must stay byte-identical with `backend/src/email/layout.ts` (`email-render.test.ts`), which is not part of this change. So no client-specific selector was added. Proposal for a paired change (template.ftl + layout.ts together, then verify in clients): Outlook mobile/web dark mode recolours through `[data-ogsc]` / `[data-ogsb]` attribute selectors that `prefers-color-scheme` does not reach, and Gmail's apps apply their own inversion to the inline light colours (the code block and the 4 px accent bar are the parts most at risk).
+
+Not verified: Gmail iOS/Android, Apple Mail, Outlook mobile and Samsung Mail rendering of dark mode (needs Litmus/Email on Acid or real accounts).

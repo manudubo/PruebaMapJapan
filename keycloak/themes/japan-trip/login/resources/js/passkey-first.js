@@ -220,6 +220,12 @@ function startLoginPage({ doc, win, nav, memory, last, sessionStore, data }) {
     current?.abort();
     const mine = new win.AbortController();
     current = mine;
+    // A passkey sheet (modal request) and the on-screen keyboard compete for the screen: drop the
+    // keyboard first. Autofill (conditional) needs the focused field, so it is left alone.
+    if (source !== 'conditional') {
+      const active = doc.activeElement;
+      if (active && active.tagName === 'INPUT' && typeof active.blur === 'function') active.blur();
+    }
     const mediation = source === 'conditional' ? 'conditional' : source === 'auto' && immediate ? 'immediate' : undefined;
     // The autofill list is the browser's own chooser: never narrowed.
     const allowCredential = source !== 'conditional' && useLast ? toAllowCredential(last.read()) : null;
