@@ -1,3 +1,4 @@
+import './promiseWithResolvers'; // before keycloak-js: it needs Promise.withResolvers (Safari 17.4+)
 import Keycloak from 'keycloak-js';
 import { createAuthSignals, type AuthSignal, type AuthSignals } from './crossTab';
 import { clearUserStorage } from './clientState';
