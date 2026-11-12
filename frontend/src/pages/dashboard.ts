@@ -8,7 +8,7 @@ import '@/modules/formNormalizationInit';
 
 import '@/i18n/areas/dashboard';
 import '@/i18n/areas/trips';
-import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
+import type { SheetHandle } from '@/modules/sheet';
 import '@/styles/main.css';
 import '@/styles/trip-view.css';
 import '@/styles/dashboard.css';
@@ -240,26 +240,46 @@ function renderUserGreeting(user: ApiUser | null): void {
 // Create-trip form
 // ---------------------------------------------------------------------------
 
-let createFocus: ModalFocusHandle | null = null;
+/**
+ * The form lives in dashboard.html (`#create-trip-content`, hidden). Opening moves it into a Sheet (loaded on first use,
+ * so the page's first load does not carry the dialog code) and closing moves it back: the ids, the listeners and the
+ * translations stay where they were. The Sheet's <dialog> takes the id `create-trip-overlay` while it is open.
+ */
+let createSheet: SheetHandle | null = null;
+let createOpening = false;
 
 function openCreateForm(): void {
-  const overlay = document.getElementById('create-trip-overlay');
-  if (!overlay || createFocus) return;
-  overlay.removeAttribute('hidden');
-  createFocus = engageModalFocus({
-    modal: overlay,
-    initialFocus: () => document.getElementById('trip-name'),
-    inertTargets: () => [document.querySelector('.container')],
-    canClose: () => !creatingTrip,
-    requestClose: closeCreateForm,
-  });
+  const holder = document.getElementById('create-trip-content');
+  if (!holder || createSheet || createOpening) return;
+  createOpening = true;
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  void import('@/modules/sheet').then(
+    ({ openSheet }) => {
+      createOpening = false;
+      if (createSheet) return;
+      const content = document.createElement('div');
+      content.append(...Array.from(holder.childNodes));
+      createSheet = openSheet({
+        title: t('create.title'),
+        body: content,
+        role: 'dialog',
+        initialFocus: () => document.getElementById('trip-name'),
+        opener,
+        canClose: () => !creatingTrip,
+        onClose: () => {
+          holder.append(...Array.from(content.childNodes));
+          createSheet = null;
+        },
+      });
+      createSheet.element.id = 'create-trip-overlay';
+    },
+    () => { createOpening = false; },
+  );
 }
 
 function closeCreateForm(): void {
   if (creatingTrip) return;
-  document.getElementById('create-trip-overlay')?.setAttribute('hidden', '');
-  createFocus?.release();
-  createFocus = null;
+  createSheet?.close();
 }
 
 /** True from the first submit until it fails (on success we stay locked while navigating). */
@@ -415,23 +435,26 @@ let webauthnCapable = false;
 let otpHandle: OtpInputHandle | null = null;
 let verifyingOtp = false;
 
+/**
+ * The OTP dialog's parts are built once and parked in a hidden holder; opening moves them into a Sheet (loaded on
+ * first use) and closing moves them back, so the ids and the resend countdown survive between opens.
+ */
+let otpSheet: SheetHandle | null = null;
+let otpOpening = false;
+let otpContent: HTMLElement | null = null;
+let otpButtons: HTMLButtonElement[] = [];
+
 function buildOtpModal(): void {
-  if (document.getElementById('otp-modal-overlay')) return;
+  if (document.getElementById('otp-modal-holder')) return;
 
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.id = 'otp-modal-overlay';
-  overlay.setAttribute('hidden', '');
+  const holder = document.createElement('div');
+  holder.id = 'otp-modal-holder';
+  holder.setAttribute('hidden', '');
 
-  const modal = document.createElement('div');
-  modal.className = 'modal';
-  modal.setAttribute('role', 'dialog');
-  modal.setAttribute('aria-modal', 'true');
-
-  const h2 = document.createElement('h2');
-  h2.textContent = t('otp.title');
+  const content = document.createElement('div');
 
   const desc = document.createElement('p');
+  desc.id = 'otp-description';
   desc.textContent = t('otp.description');
 
   const label = document.createElement('label');
@@ -455,16 +478,15 @@ function buildOtpModal(): void {
   errP.setAttribute('hidden', '');
   errP.className = 'status-msg status-msg--error';
 
-  const actions = document.createElement('div');
-  actions.className = 'form-actions';
-
   const resendBtn = document.createElement('button');
+  resendBtn.type = 'button';
   resendBtn.className = 'btn btn-secondary';
   resendBtn.id = 'otp-resend-btn';
   resendBtn.disabled = true;
   resendBtn.textContent = t('otp.resend');
 
   const verifyBtn = document.createElement('button');
+  verifyBtn.type = 'button';
   verifyBtn.className = 'btn btn-primary';
   verifyBtn.id = 'otp-verify-btn';
   verifyBtn.textContent = t('otp.verify');
@@ -476,25 +498,52 @@ function buildOtpModal(): void {
     if (e.key === 'Enter') { e.preventDefault(); void handleVerifyOtp(webauthnCapable); }
   });
 
-  actions.appendChild(resendBtn);
-  actions.appendChild(verifyBtn);
-  modal.appendChild(h2);
-  modal.appendChild(desc);
-  modal.appendChild(label);
-  modal.appendChild(input);
-  modal.appendChild(errP);
-  modal.appendChild(actions);
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
+  content.append(desc, label, input, errP);
+  otpContent = content;
+  otpButtons = [resendBtn, verifyBtn];
+  holder.append(content, resendBtn, verifyBtn);
+  document.body.appendChild(holder);
 }
 
 function openOtpModal(): void {
-  document.getElementById('otp-modal-overlay')?.removeAttribute('hidden');
-  document.getElementById('otp-code-input')?.focus();
+  if (otpSheet) {
+    document.getElementById('otp-code-input')?.focus();
+    return;
+  }
+  const holder = document.getElementById('otp-modal-holder');
+  const content = otpContent;
+  if (!holder || !content || otpOpening) return;
+  otpOpening = true;
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  void import('@/modules/sheet').then(
+    ({ openSheet }) => {
+      otpOpening = false;
+      if (otpSheet) return;
+      const footer = document.createDocumentFragment();
+      footer.append(...otpButtons);
+      otpSheet = openSheet({
+        title: t('otp.title'),
+        body: content,
+        footer,
+        role: 'dialog',
+        describedBy: 'otp-description',
+        initialFocus: () => document.getElementById('otp-code-input'),
+        opener,
+        canClose: () => !verifyingOtp,
+        onClose: () => {
+          holder.append(content, ...otpButtons);
+          document.getElementById('otp-error')?.setAttribute('hidden', '');
+          otpSheet = null;
+        },
+      });
+      otpSheet.element.id = 'otp-modal-overlay';
+    },
+    () => { otpOpening = false; },
+  );
 }
 
 function closeOtpModal(): void {
-  document.getElementById('otp-modal-overlay')?.setAttribute('hidden', '');
+  otpSheet?.close();
   const errEl = document.getElementById('otp-error');
   if (errEl) errEl.setAttribute('hidden', '');
 }
@@ -724,9 +773,6 @@ function init(): void {
     if (creatingTrip) return;
     closeCreateForm();
     void import('@/pages/aiPlanner').then((m) => m.openAiPlanner());
-  });
-  document.getElementById('create-trip-overlay')?.addEventListener('click', (e) => {
-    if (e.target === e.currentTarget) closeCreateForm();
   });
 
   // Silent SSO only — never redirect. Bounded: 'unavailable' after a few seconds at most.

@@ -1,18 +1,19 @@
 /**
- * The two dialogs of "Delete my account" (ACC-01), built like deleteTripDialog.ts:
+ * The two dialogs of "Delete my account" (ACC-01), built like deleteTripDialog.ts on the Sheet primitive
+ * (modules/sheet.ts, a native <dialog>):
  *
  *  1. Intro: what is erased now, what is kept and for how long, the export offered FIRST, then "Continue",
  *     which sends the person to Keycloak to sign in again (the page does that in onContinue).
  *  2. Confirm (after the round trip): type the account's e-mail, then the irreversible button.
  *
- * Accessibility: role=alertdialog + aria-modal, labelled and described; focus starts on the safe choice
+ * Accessibility: role=alertdialog, labelled and described; focus starts on the safe choice
  * (Cancel / the field), Tab stays inside, Escape closes (not while a request runs), the page behind is inert
  * and focus returns to the opener. Errors are role=alert text inside the dialog and say whether anything was
  * deleted; state is never conveyed by colour alone. One request at a time (aria-busy). Text via textContent only.
  */
 import { t } from '@/i18n';
 import { deleteMyAccount, exportMyData } from '@/api/client';
-import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
+import { openSheet, type SheetHandle } from '@/modules/sheet';
 import { confirmationOk, exportFilename, expectedConfirmation } from '@/modules/accountDelete';
 import {
   DELETE_MESSAGES,
@@ -56,47 +57,36 @@ export async function runExport(deps: AccountDialogDeps = {}): Promise<{ ok: boo
 
 let current: { close(): void } | null = null;
 
-/** Test-only: forget an open dialog (its overlay and key listener are removed by the test's own cleanup). */
+/** Test-only: forget an open dialog (the Sheet's <dialog> is removed by the test's own cleanup). */
 export function __resetAccountDialogsForTests(): void {
   current = null;
   document.getElementById(DELETE_ACCOUNT_DIALOG_ID)?.remove();
 }
 
 interface Shell {
-  overlay: HTMLElement;
-  modal: HTMLElement;
+  title: string;
+  /** Copy wrapper (account.css styles `.delete-account-modal` paragraphs and lists). */
   body: HTMLElement;
   error: HTMLElement;
-  actions: HTMLElement;
-  title: HTMLElement;
+  /** Buttons for the Sheet footer; becomes the live footer element once mounted. */
+  actions: DocumentFragment | HTMLElement;
+  /** The alertdialog panel (set by mount): receives aria-busy and focus while a request runs. */
+  modal: HTMLElement;
+  sheet: SheetHandle | null;
 }
 
 function shell(title: string): Shell {
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.id = DELETE_ACCOUNT_DIALOG_ID;
-  const modal = document.createElement('div');
-  modal.className = 'modal delete-account-modal';
-  modal.setAttribute('role', 'alertdialog');
-  modal.setAttribute('aria-modal', 'true');
-  modal.tabIndex = -1;
-  const h = document.createElement('h2');
-  h.id = `${DELETE_ACCOUNT_DIALOG_ID}-title`;
-  h.textContent = title;
-  modal.setAttribute('aria-labelledby', h.id);
-  const body = document.createElement('div');
-  body.id = `${DELETE_ACCOUNT_DIALOG_ID}-body`;
-  modal.setAttribute('aria-describedby', body.id);
+  const wrapper = document.createElement('div');
+  wrapper.className = 'delete-account-modal';
+  const text = document.createElement('div');
+  text.id = `${DELETE_ACCOUNT_DIALOG_ID}-body`;
   const error = document.createElement('p');
   error.id = 'delete-account-error';
   error.className = 'field-error delete-account-error';
   error.setAttribute('role', 'alert');
   error.setAttribute('aria-live', 'assertive');
-  const actions = document.createElement('div');
-  actions.className = 'delete-trip-actions';
-  modal.append(h, body, error, actions);
-  overlay.appendChild(modal);
-  return { overlay, modal, body, error, actions, title: h };
+  wrapper.append(text, error);
+  return { title, body: text, error, actions: document.createDocumentFragment(), modal: wrapper, sheet: null };
 }
 
 function para(text: string): HTMLParagraphElement {
@@ -129,15 +119,24 @@ function button(id: string, label: string, cls: string): HTMLButtonElement {
   return b;
 }
 
-function mount(s: Shell, initial: () => HTMLElement, canClose: () => boolean, close: () => void): ModalFocusHandle {
-  document.body.appendChild(s.overlay);
-  return engageModalFocus({
-    modal: s.modal,
+/** Both steps are destructive: alertdialog, focus on the safe control, no backdrop dismissal, no close while busy. */
+function mount(s: Shell, initial: () => HTMLElement, canClose: () => boolean, onClose: () => void): SheetHandle {
+  const wrapper = s.modal;
+  const sheet = openSheet({
+    title: s.title,
+    body: wrapper,
+    footer: s.actions as DocumentFragment,
+    role: 'alertdialog',
+    describedBy: s.body.id,
     initialFocus: initial,
-    inertTargets: () => Array.from(document.body.children).filter((el) => el !== s.overlay),
     canClose,
-    requestClose: close,
+    onClose,
   });
+  sheet.element.id = DELETE_ACCOUNT_DIALOG_ID;
+  s.sheet = sheet;
+  s.modal = sheet.element.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  s.actions = sheet.element.querySelector<HTMLElement>('.jp-sheet__footer')!;
+  return sheet;
 }
 
 export interface IntroOptions {
@@ -178,7 +177,6 @@ export function openDeleteIntroDialog(options: IntroOptions, deps: AccountDialog
   s.actions.append(cancel, next);
 
   let busy = false;
-  let handle: ModalFocusHandle | null = null;
   const setBusy = (on: boolean): void => {
     busy = on;
     for (const b of [exportBtn, cancel, next]) b.disabled = on;
@@ -187,9 +185,7 @@ export function openDeleteIntroDialog(options: IntroOptions, deps: AccountDialog
   };
   const close = (): void => {
     if (busy) return;
-    s.overlay.remove();
-    handle?.release();
-    current = null;
+    s.sheet?.close();
   };
 
   exportBtn.addEventListener('click', () => {
@@ -219,7 +215,7 @@ export function openDeleteIntroDialog(options: IntroOptions, deps: AccountDialog
     // On success the browser is leaving for Keycloak: the dialog stays busy until the page unloads.
   });
 
-  handle = mount(s, () => cancel, () => !busy, close);
+  mount(s, () => cancel, () => !busy, () => { current = null; });
   current = { close };
   return current;
 }
@@ -265,12 +261,9 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
   s.actions.append(cancel, confirm);
 
   let busy = false;
-  let handle: ModalFocusHandle | null = null;
   const close = (): void => {
     if (busy) return;
-    s.overlay.remove();
-    handle?.release();
-    current = null;
+    s.sheet?.close();
   };
   const setBusy = (on: boolean): void => {
     busy = on;
@@ -319,9 +312,7 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
     remove(input.value.trim()).then(
       (r) => {
         busy = false;
-        s.overlay.remove();
-        handle?.release();
-        current = null;
+        s.sheet?.close();
         options.onDeleted(r.state === 'deleting');
       },
       (err: unknown) => {
@@ -336,7 +327,7 @@ export function openDeleteConfirmDialog(options: ConfirmOptions, deps: AccountDi
     );
   });
 
-  handle = mount(s, () => input, () => !busy, close);
+  mount(s, () => input, () => !busy, () => { current = null; });
   current = { close };
   return current;
 }

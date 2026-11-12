@@ -211,7 +211,7 @@ for (const [name, viewport] of [
       await expect(d).toBeVisible();
       const sizes = await page.evaluate(() => {
         const root = document.scrollingElement!;
-        const modal = document.querySelector('#password-change-dialog .modal')!.getBoundingClientRect();
+        const modal = document.querySelector('#password-change-dialog .jp-sheet__panel')!.getBoundingClientRect();
         const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('#password-change-dialog input')).map((i) => parseFloat(getComputedStyle(i).fontSize));
         const buttons = Array.from(document.querySelectorAll<HTMLElement>('#password-change-dialog button')).map((b) => Math.round(b.getBoundingClientRect().height));
         return {
@@ -227,7 +227,7 @@ for (const [name, viewport] of [
       expect(sizes.left).toBeGreaterThanOrEqual(0);
       expect(sizes.right).toBeLessThanOrEqual(sizes.vw);
       for (const px of sizes.inputs) expect(px).toBeGreaterThanOrEqual(16);
-      expect(sizes.buttons.length).toBe(4);
+      expect(sizes.buttons.length).toBe(5); // close, show-password toggle, resend, cancel, submit
       for (const h of sizes.buttons) expect(h, JSON.stringify(sizes.buttons)).toBeGreaterThanOrEqual(44);
       await fill(page);
       await fields(page).submit.scrollIntoViewIfNeeded();

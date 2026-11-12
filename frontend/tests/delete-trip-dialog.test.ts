@@ -80,7 +80,7 @@ describe('delete trip dialog', () => {
     open(vi.fn());
     q('#delete-trip-confirm').focus();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(q('#delete-trip-cancel'));
+    expect(document.activeElement).toBe(q('.jp-sheet__close')); // the Sheet's close button is the first stop
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(q('#delete-trip-confirm'));
   });

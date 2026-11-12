@@ -131,6 +131,11 @@ dialog.jp-sheet::backdrop {
   background: var(--jp-surface);
 }
 
+/* Footer actions are thumb targets: .btn alone is 36px tall. */
+.jp-sheet__footer .btn {
+  min-height: var(--jp-target, 44px);
+}
+
 @media (min-width: 640px) {
   dialog.jp-sheet[open],
   .jp-sheet--fallback {

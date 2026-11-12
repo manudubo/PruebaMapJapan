@@ -128,10 +128,9 @@
     </main>
   </div>
 
-  <!-- Create-trip overlay -->
-  <div class="overlay" id="create-trip-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="create-trip-title">
-    <div class="modal">
-      <h2 id="create-trip-title" data-i18n="create.title">Create New Trip</h2>
+  <!-- Create-trip content: parked here, hidden, until the dialog opens. dashboard.ts then moves it into a Sheet
+       (modules/sheet.ts, a native <dialog> that gets the id create-trip-overlay) and back when it closes. -->
+  <div id="create-trip-content" hidden>
       <div class="ai-entry">
         <p id="plan-with-ai-text" data-i18n="create.aiText">Want a first draft? Describe the trip and let your own AI provider key draft it. You review it before anything is saved.</p>
         <button type="button" id="plan-with-ai-btn" class="btn btn-secondary" aria-describedby="plan-with-ai-text">
@@ -144,12 +143,12 @@
       <form id="create-trip-form" novalidate>
         <div class="form-group">
           <label for="trip-name" data-i18n="create.name">Trip name *</label>
-          <input type="text" id="trip-name" name="name" required maxlength="255" placeholder="e.g. Japan 2027" data-i18n-attr="placeholder:create.namePlaceholder" autocomplete="off" aria-describedby="trip-name-error">
+          <input type="text" id="trip-name" name="name" required maxlength="255" placeholder="e.g. Japan 2027" data-i18n-attr="placeholder:create.namePlaceholder" autocomplete="off" enterkeyhint="next" autocapitalize="sentences" aria-describedby="trip-name-error">
           <p class="field-error" id="trip-name-error" role="alert" hidden></p>
         </div>
         <div class="form-group">
           <label for="trip-description" data-i18n="create.description">Description</label>
-          <textarea id="trip-description" name="description" rows="2" placeholder="Optional description" data-i18n-attr="placeholder:create.descriptionPlaceholder" aria-describedby="trip-description-error"></textarea>
+          <textarea id="trip-description" name="description" rows="2" autocapitalize="sentences" placeholder="Optional description" data-i18n-attr="placeholder:create.descriptionPlaceholder" aria-describedby="trip-description-error"></textarea>
           <p class="field-error" id="trip-description-error" role="alert" hidden></p>
         </div>
         <div class="form-row">
@@ -165,12 +164,11 @@
           </div>
         </div>
         <p class="field-error" id="create-trip-error" role="alert" hidden></p>
-        <div class="form-actions">
+        <div class="form-actions create-trip-actions">
           <button type="button" id="create-trip-cancel" class="btn btn-secondary" data-i18n="common.cancel">Cancel</button>
           <button type="submit" class="btn btn-primary" data-i18n="create.submit">Create trip</button>
         </div>
       </form>
-    </div>
   </div>
 
   <script type="module" src="/src/pages/dashboard.ts"></script>

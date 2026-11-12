@@ -107,6 +107,7 @@ test.describe('dialogs and forms on a phone', () => {
       await page.goto('dashboard.html');
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
+      await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished))); // the Sheet slides in: measure where it ends
       const box = (await dialog.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(size.width);

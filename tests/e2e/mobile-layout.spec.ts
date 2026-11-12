@@ -157,7 +157,7 @@ test('profile: the delete-passkey dialog fits a 320px phone and keeps 44px butto
   await page.setViewportSize({ width: 320, height: 640 });
   await SCREEN('profile').open(page);
   await page.locator('#passkey-list button').first().tap();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('alertdialog'); // a destructive question: the Sheet opens it as an alertdialog
   await expect(dialog).toBeVisible();
   const box = (await dialog.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
