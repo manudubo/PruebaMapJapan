@@ -1,7 +1,7 @@
 # Japan Itinerary 2026 — Claude Code Guide
 
 ## Repo best practices (read first)
-Standing rules live in `docs/practices/` (index: `docs/practices/README.md`). Before changing an area listed there, read its file and follow it; when a new rule is agreed with the owner, add it there in the same commit.
+Tool-neutral entry point: `AGENTS.md`. Standing rules live in `docs/practices/` (index: `docs/practices/README.md`). Before changing an area listed there, read its file and follow it; when a new rule is agreed with the owner, add it there in the same commit.
 
 ## What this is
 Multi-page PWA travel itinerary for a 30-day Japan trip (Feb–Mar 2026).
@@ -61,17 +61,8 @@ Day       → { label, color, hasOptions?, activities }
 Activity  → { name, coords, notes, optional?, isGeneric? }
 ```
 
-## Engineering standards
-Follow Google Engineering Practices (https://github.com/google/eng-practices) for all code written or reviewed in this repo:
-- CLs must be small and focused — one logical change per commit
-- CL description: short imperative first line + WHY in body
-- Approve when code improves health, not only when perfect
-- Review comments: must-fix vs suggestion vs nit (prefix accordingly)
-- Self-review your own diff before declaring done
-
-## UI standards (owner rules, guarded by tests)
-- Square corners everywhere: `--jp-radius: 0`, never a non-zero `border-radius` (also none on Leaflet controls, Keycloak theme, e-mails). `frontend/tests/ui-square-corners.test.ts`
-- No emojis: use inline SVG icons (24 viewBox, `stroke="currentColor"`) or words; never convey state by glyph or colour alone. `frontend/tests/ui-no-emoji.test.ts`
+## Engineering and UI standards
+See `docs/practices/engineering-process.md` (Google Engineering Practices, small CLs, self-review) and `docs/practices/ui-standards.md` (square corners, no emojis; guarded by tests).
 
 ## Keycloak themes/flows
 - Non-trivial change to an existing theme or flow: clone it as `-vN`, edit the clone, repoint (rollback = repoint back). Naming, deprecation and checklist: `docs/practices/keycloak-theme-flow-versioning.md`

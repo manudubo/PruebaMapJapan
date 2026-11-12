@@ -1,16 +1,18 @@
 # Repo best practices
 
 Binding rules for this repo, one file per topic. They are **mandatory reading** before a change in the
-area they cover: `CLAUDE.md` points here, so every Claude Code session loads this index, and reviewers
-check changes against it.
+area they cover, for every contributor, human or AI (Claude, Codex, Gemini, Copilot, Cursor, any other).
+`AGENTS.md` is the tool-neutral entry point and points here; `CLAUDE.md`, `GEMINI.md` and
+`.github/copilot-instructions.md` defer to it. Reviewers check changes against this folder, and
+`frontend/tests/practices-index.test.ts` keeps the index and the entry points consistent.
 
 ## Index
 
 | Topic | Rule in one line | File |
 |---|---|---|
 | Keycloak themes and flows | Non-trivial change: clone as `-vN`, edit the clone, repoint; rollback = repoint back | [keycloak-theme-flow-versioning.md](keycloak-theme-flow-versioning.md) |
-| Engineering process | Small focused CLs, WHY in the description, self-review, must-fix / suggestion / nit | `CLAUDE.md`, "Engineering standards" |
-| UI | Square corners, no emojis, state never by glyph or colour alone; guarded by tests | `CLAUDE.md`, "UI standards" |
+| Engineering process | Small focused CLs, WHY in the description, self-review, must-fix / suggestion / nit | [engineering-process.md](engineering-process.md) |
+| UI | Square corners, no emojis, state never by glyph or colour alone; guarded by tests | [ui-standards.md](ui-standards.md) |
 
 ## Adding a practice
 
