@@ -86,7 +86,12 @@ class SearchBar extends HTMLElement {
             <path d="M21 21l-4.35-4.35"/>
           </svg>
           <input
-            type="text"
+            type="search"
+            enterkeyhint="search"
+            inputmode="search"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
             class="search-input"
             placeholder="${labels.placeholder}"
             aria-label="${labels.ariaLabel}"
@@ -110,6 +115,39 @@ class SearchBar extends HTMLElement {
     `;
   }
 
+  /**
+   * Phones: the open search is a full-screen sheet, so it goes in the top layer (a manual popover). The nav
+   * host is a stacking context (view-transition-name) and the page content after it would otherwise paint over
+   * the results, hiding the focused row (WCAG 2.2 SC 2.4.11). Synced from the `expanded` class, which both
+   * this file and the lazy panel toggle. No popover support: the plain fixed layout stays (CSS).
+   */
+  private sheetOnPhones(container: HTMLElement): void {
+    if (typeof container.showPopover !== 'function' || typeof window.matchMedia !== 'function') return;
+    const phone = window.matchMedia('(max-width: 599px)');
+    const sync = (): void => {
+      const want = phone.matches && container.classList.contains('expanded');
+      const has = container.hasAttribute('popover');
+      try {
+        if (want && !has) {
+          container.setAttribute('popover', 'manual');
+          container.showPopover();
+        } else if (!want && has) {
+          container.hidePopover();
+          container.removeAttribute('popover');
+        }
+      } catch {
+        container.removeAttribute('popover');
+      }
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(container, { attributes: true, attributeFilter: ['class'] });
+    phone.addEventListener('change', sync);
+    this.cleanups.push(() => {
+      observer.disconnect();
+      phone.removeEventListener('change', sync);
+    });
+  }
+
   private wire(): void {
     const input = this.shadow.querySelector<HTMLInputElement>('.search-input');
     const container = this.shadow.querySelector<HTMLElement>('.search-container');
@@ -122,6 +160,7 @@ class SearchBar extends HTMLElement {
     input.addEventListener('focus', () => on('focus'));
     input.addEventListener('click', () => on('click'));
     input.addEventListener('input', () => on('input'));
+    this.sheetOnPhones(container);
     // Warm the chunk on hover so it is usually there by the time the click lands.
     this.addEventListener('pointerenter', () => void this.activate());
 
