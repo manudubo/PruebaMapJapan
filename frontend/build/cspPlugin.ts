@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 import { aiProviderCspSources } from '../src/data/aiProviders';
 import { tileCspSources } from '../src/data/tiles';
+import { speculationRuleBodies } from './speculationRules';
 
 // SEC-04: Content-Security-Policy injected as a <meta> into every HTML entry.
 //
@@ -213,7 +214,9 @@ export function inlineScriptHashes(html: string, page = 'page'): string[] {
         'script-src has no unsafe-inline, so move them into a bundled module.',
     );
   }
-  return [...new Set(inlineScripts(html).map(scriptHashSource))];
+  // The text of a speculation-rules block (build/speculationRules.ts) is created into a
+  // <script type="speculationrules"> at run time; script-src matches that inline script by hash.
+  return [...new Set([...inlineScripts(html), ...speculationRuleBodies(html)].map(scriptHashSource))];
 }
 
 /** Opt-out for a deliberately backend-less (demo-only) production build. */

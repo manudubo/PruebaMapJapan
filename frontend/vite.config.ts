@@ -4,13 +4,14 @@ import { swVersionPlugin } from './build/swVersionPlugin';
 import { cspPlugin } from './build/cspPlugin';
 import { signupGatePlugin } from './build/signupGatePlugin';
 import { mobileMetaPlugin } from './build/mobileMetaPlugin';
+import { speculationRulesPlugin } from './build/speculationRules';
 import { BUILD_TARGET } from './build/buildTarget';
 import { resolveBase } from './build/basePath';
 
 export default defineConfig({
   // GitHub Pages path by default; VITE_BASE=/ for the self-hosted frontend (build/basePath.ts).
   base: resolveBase(process.env),
-  plugins: [mobileMetaPlugin(), cspPlugin(), signupGatePlugin(), swVersionPlugin()],
+  plugins: [mobileMetaPlugin(), speculationRulesPlugin(), cspPlugin(), signupGatePlugin(), swVersionPlugin()],
 
   resolve: {
     alias: {
