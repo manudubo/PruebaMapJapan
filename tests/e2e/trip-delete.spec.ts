@@ -105,7 +105,9 @@ test.describe('the confirmation dialog', () => {
     await expect(dialog(page)).toBeVisible();
     await page.keyboard.press('Tab'); // Cancel -> Delete trip
     await expect(page.locator('#delete-trip-confirm')).toBeFocused();
-    await page.keyboard.press('Tab'); // wraps to Cancel
+    await page.keyboard.press('Tab'); // wraps to the Sheet's close button, the first control in the dialog
+    await expect(page.locator('#delete-trip-dialog .jp-sheet__close')).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(page.locator('#delete-trip-cancel')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);
