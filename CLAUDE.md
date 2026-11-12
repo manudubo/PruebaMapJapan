@@ -70,6 +70,9 @@ Follow Google Engineering Practices (https://github.com/google/eng-practices) fo
 - Square corners everywhere: `--jp-radius: 0`, never a non-zero `border-radius` (also none on Leaflet controls, Keycloak theme, e-mails). `frontend/tests/ui-square-corners.test.ts`
 - No emojis: use inline SVG icons (24 viewBox, `stroke="currentColor"`) or words; never convey state by glyph or colour alone. `frontend/tests/ui-no-emoji.test.ts`
 
+## Keycloak themes/flows
+- Non-trivial change to an existing theme or flow: clone it as `-vN`, edit the clone, repoint (rollback = repoint back). Naming, deprecation and checklist: `docs/design/KEYCLOAK-THEME-FLOW-VERSIONING.md`
+
 ## TypeScript rules (tsconfig.json)
 - Strict mode ON — `strict: true`
 - `noUnusedLocals` and `noUnusedParameters` — no dead variables
