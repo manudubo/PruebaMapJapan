@@ -6,6 +6,12 @@
   <meta name="theme-color" content="#f5f5f7">
   <meta name="description" content="Naoshima itinerary - Mar 18 to Mar 19, 2026" data-i18n-attr="content:city.naoshima.meta">
 
+  <!-- Connections the page will certainly use: the weather API and the OSM tile server. Preconnect only: tiles are never preloaded or cached. -->
+  <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-600.woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/city.css">
   <link rel="manifest" href="manifest.json">
   <title>Naoshima – Japan 2026</title>
   <!-- Critical CSS to prevent FOUC -->
@@ -29,14 +35,18 @@
   <div class="container">
     <travel-nav><search-bar slot="search"></search-bar></travel-nav>
     <main id="main-content">
-      <div class="page-card">
+      <div class="page-card city-page">
         <header class="header">
           <h1>Naoshima</h1>
           <p data-i18n="city.naoshima.range">Mar 18 – 19, 2026 · 2 days</p>
         </header>
-        <div class="day-selector" id="day-selector"></div>
+        <div class="day-selector" id="day-selector" role="tablist" aria-label="Filter by day" data-i18n-attr="aria-label:city.filterDay">
+          <button class="day-btn" data-day="2026-03-18" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Wed 18"}'>Wed 18</button>
+          <button class="day-btn" data-day="2026-03-19" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Thu 19"}'>Thu 19</button>
+        </div>
         <div class="map-container">
-          <div id="map" data-city="naoshima" role="application" aria-label="Map of Naoshima" data-i18n-attr="aria-label:city.mapOf" data-i18n-vars='{"city":"Naoshima"}'></div>
+          <p class="sr-only" id="map-help" data-i18n="map.help">Numbered markers match the activities listed below the map. Use the zoom buttons or the list to move around.</p>
+          <div id="map" data-city="naoshima" role="group" aria-describedby="map-help" aria-label="Map of Naoshima" data-i18n-attr="aria-label:city.mapOf" data-i18n-vars='{"city":"Naoshima"}'></div>
           <button class="hotel-btn" id="hotel-btn" title="Go to hotel" data-i18n-attr="title:city.goHotel">H</button>
         </div>
         <div class="legend">
@@ -48,6 +58,7 @@
     </main>
   </div>
   <script type="module" src="/src/main.ts"></script>
+  <script type="module" async src="/src/modules/mapEarly.ts"></script>
   <footer class="site-footer"><a href="privacy.html" data-i18n="common.privacy">Privacy</a></footer>
 </body>
 </html>

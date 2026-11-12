@@ -8,7 +8,15 @@ import { resolve } from 'node:path';
  * not gated. Sheets listed here are fully gated; the other stylesheets in src/styles are gated by the package
  * that owns them and join this list when they do.
  */
-const SHEETS = ['src/styles/main.css', 'src/styles/account.css'];
+const SHEETS = [
+  'src/styles/core.css',
+  'src/styles/landing.css',
+  'src/styles/auth-ui.css',
+  'src/styles/print.css',
+  'src/styles/city.css',
+  'src/styles/map.css',
+  'src/styles/account.css',
+];
 
 const root = resolve(__dirname, '..');
 
@@ -44,13 +52,13 @@ describe('hover gating', () => {
   it.each(SHEETS)('%s has hover rules and every one is inside @media (hover: hover)', (file) => {
     const all = rules(readFileSync(resolve(root, file), 'utf8'));
     const hovers = all.filter((r) => /:hover\b/.test(r.selector));
-    if (file.endsWith('main.css')) expect(hovers.length).toBeGreaterThan(10);
+    if (file.endsWith('core.css')) expect(hovers.length).toBeGreaterThan(10);
     const loose = hovers.filter((r) => !r.stack.some((s) => /^@media\s*\(hover:\s*hover\)/.test(s)));
     expect(loose.map((r) => r.selector)).toEqual([]);
   });
 
   it('a focus style is never hidden behind the hover query', () => {
-    const all = rules(readFileSync(resolve(root, 'src/styles/main.css'), 'utf8'));
+    const all = rules(readFileSync(resolve(root, 'src/styles/core.css'), 'utf8'));
     const mixed = all.filter(
       (r) => r.stack.some((s) => /hover:\s*hover/.test(s)) && /:focus/.test(r.selector),
     );

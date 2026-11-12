@@ -551,7 +551,7 @@ test.describe('theme files', () => {
 });
 
 test.describe('theme CSS', () => {
-  const frontendCss = fs.readFileSync(path.join(ROOT, 'frontend/src/styles/main.css'), 'utf-8');
+  const frontendCss = fs.readFileSync(path.join(ROOT, 'frontend/src/styles/core.css'), 'utf-8');
   const block = (source: string, header: RegExp) => {
     const start = source.search(header);
     expect(start, `block ${header}`).toBeGreaterThanOrEqual(0);

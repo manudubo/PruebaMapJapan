@@ -19,20 +19,20 @@ describe('no font-load opacity gate', () => {
 
   it('web font stays non-blocking with font-display: swap', () => {
     // Self-hosted (PRIV-01): every Inter face swaps in, and none is requested by a blocking link.
-    const faces = read('src/styles/main.css').match(/@font-face\s*\{[^}]*font-family:\s*'Inter'[^}]*\}/g) ?? [];
+    const faces = read('src/styles/core.css').match(/@font-face\s*\{[^}]*font-family:\s*'Inter'[^}]*\}/g) ?? [];
     expect(faces.length).toBeGreaterThan(0);
     for (const f of faces) expect(f).toMatch(/font-display:\s*swap/);
     expect(read('index.html')).not.toMatch(/fonts\.googleapis\.com/);
   });
 
   it('declares a metric-matched Inter fallback so the swap does not shift layout', () => {
-    const css = read('src/styles/main.css');
+    const css = read('src/styles/core.css');
     expect(css).toMatch(/@font-face\s*\{[^}]*font-family:\s*'Inter Fallback'[^}]*size-adjust:\s*[\d.]+%[^}]*ascent-override/s);
     expect(css).toMatch(/--jp-font:\s*'Inter',\s*'Inter Fallback'/);
   });
 
   it('reserves the one nav row until the nav upgrades (CLS); the search field lives inside that row', () => {
-    const css = read('src/styles/main.css');
+    const css = read('src/styles/core.css');
     expect(css).toMatch(/travel-nav:not\(:defined\)\s*\{[^}]*min-height:\s*57px/);
     // No second row to reserve: <search-bar> is slotted into the nav row.
     expect(css).not.toMatch(/search-bar:not\(:defined\)/);
