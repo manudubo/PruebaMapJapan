@@ -232,16 +232,19 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
   let invitations: ApiInvitation[] = [];
   let shared: ApiSharedTrip[] = [];
   let settings: ApiInvitationSettings | null = null;
+  // The switches and the ownership offers are extras: an older backend, or a failure here, never hides the
+  // invitations. All four requests go out together (they were a chain of two waits).
+  const extras = Promise.allSettled([api.getInvitationSettings(), api.getTransfers()]);
   try {
     [invitations, shared] = await Promise.all([api.getInvitations(), api.getSharedTrips()]);
   } catch {
     section.hidden = true;
+    void extras;
     return;
   }
-  // The switches and the ownership offers are extras: an older backend, or a failure here, never hides the invitations.
-  try { settings = await api.getInvitationSettings(); } catch { settings = null; }
-  let offers: ApiIncomingTransfer[] = [];
-  try { offers = await api.getTransfers(); } catch { offers = []; }
+  const [settingsResult, offersResult] = await extras;
+  settings = settingsResult.status === 'fulfilled' ? settingsResult.value : null;
+  let offers: ApiIncomingTransfer[] = offersResult.status === 'fulfilled' ? offersResult.value : [];
 
   // The ownership offers get their own list under the invitations, built here so the page markup does not change.
   document.getElementById('transfers')?.remove();
