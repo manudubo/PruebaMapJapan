@@ -81,6 +81,8 @@ export function openSheet(options: SheetOptions): SheetHandle {
 
   const root: HTMLElement = document.createElement(native ? 'dialog' : 'div');
   root.id = id;
+  // The panel inside carries the dialog role and name; the <dialog> box around it must not be a second, unnamed dialog.
+  if (native) root.setAttribute('role', 'presentation');
   root.classList.add('jp-sheet');
   if (!native) root.classList.add('overlay', 'jp-sheet--fallback');
 
@@ -161,6 +163,26 @@ export function openSheet(options: SheetOptions): SheetHandle {
       requestClose();
     });
     dialog.addEventListener('close', finish);
+    // A modal <dialog> keeps the page inert but lets Tab walk past its last control into the browser's own UI (and
+    // back the other way), which is not the contract callers and their tests rely on: wrap inside the panel.
+    dialog.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.closest('[hidden]'));
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !panel.contains(active) || active === panel)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    });
     // Backdrop click: the dialog box is the full-screen flex container, the panel sits inside it.
     if (role === 'dialog') {
       dialog.addEventListener('click', (e) => {

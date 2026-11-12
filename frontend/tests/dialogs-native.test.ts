@@ -128,6 +128,19 @@ describe('destructive dialogs: alertdialog, focus on the safe option, no acciden
   });
 });
 
+describe('native Sheet keeps Tab inside the panel', () => {
+  const tab = (id: string, shiftKey = false) => document.getElementById(id)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
+
+  it('wraps from the last control to the close button and back', () => {
+    openDeleteTripDialog({ tripId: '7', name: 'Japan', loss: LOSS, opener: q('#opener'), onDeleted: vi.fn() }, { remove: vi.fn() });
+    q('#delete-trip-confirm').focus();
+    tab('delete-trip-dialog');
+    expect(document.activeElement).toBe(q('.jp-sheet__close'));
+    tab('delete-trip-dialog', true);
+    expect(document.activeElement).toBe(q('#delete-trip-confirm'));
+  });
+});
+
 describe('form dialogs: dialog role, close by Escape and backdrop', () => {
   const ok = (): AuthFlowResult => ({ status: 201, ok: true, error: null, retryAfter: null, attemptsRemaining: null, sentTo: 'a***@b.com' });
 
