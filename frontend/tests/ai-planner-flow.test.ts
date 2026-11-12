@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
 import { __setPlannerDeps, openAiPlanner, resetAiPlanner } from '../src/pages/aiPlanner';
 import { withStageTransition } from '../src/modules/motion';
 import type { TripDraft } from '../src/modules/ai/draft';
@@ -14,7 +15,7 @@ const qa = <T extends HTMLElement>(sel: string): T[] => [...document.querySelect
 const ROUTE = outlineOf([stop('Tokyo', '2026-04-01', '2026-04-04'), stop('Kyoto', '2026-04-04', '2026-04-08')], 'Japan');
 const HOTELS = { options: [{ name: 'Hotel Alpha', why: 'By the station', area: 'Shinjuku' }, { name: 'Hotel Beta', why: 'Quiet street', area: 'Asakusa' }, { name: 'Hotel Gamma', why: 'Good value', area: 'Ueno' }] };
 
-let importTrip: ReturnType<typeof vi.fn>;
+let importTrip: Mock<(draft: TripDraft) => Promise<{ id: number }>>;
 const click = async (id: string): Promise<void> => {
   byId(id).click();
   await flush();

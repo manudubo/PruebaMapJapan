@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
 import { __setPlannerDeps, openAiPlanner, resetAiPlanner } from '../src/pages/aiPlanner';
 import type { TripDraft } from '../src/modules/ai/draft';
 import { errorOf, flush, outlineOf, pieceFor, router, stop, stopCityOf, streamOf, untilPane, visiblePane, type Call } from './helpers/aiStaged';
@@ -20,8 +21,8 @@ const QUESTIONS = {
   ],
 };
 
-let importTrip: ReturnType<typeof vi.fn>;
-let navigate: ReturnType<typeof vi.fn>;
+let importTrip: Mock<(draft: TripDraft) => Promise<{ id: number }>>;
+let navigate: Mock<(url: string) => void>;
 
 function fill(): void {
   byId<HTMLInputElement>('ai-key').value = KEY;

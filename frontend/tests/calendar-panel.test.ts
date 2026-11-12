@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Mock } from 'vitest';
 import { mountCalendarPanel, type CalendarPanelOptions } from '@/modules/calendarPanel';
 import type { CalendarApi, CalendarLinkState } from '@/api/calendarApi';
 import { CALENDAR_TEXT as T, googleSubscribeUrl, webcalUrl } from '@/modules/calendarLink';
@@ -22,9 +23,9 @@ function fakeApi(initial: CalendarLinkState = { enabled: false }) {
 }
 
 let host: HTMLElement;
-let announce: ReturnType<typeof vi.fn>;
-let download: ReturnType<typeof vi.fn>;
-let copy: ReturnType<typeof vi.fn>;
+let announce: Mock<(message: string) => void>;
+let download: Mock<() => void>;
+let copy: Mock<(text: string) => Promise<void>>;
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="calendar-panel" hidden></div>';
