@@ -11,6 +11,7 @@ import '@/styles/trip-edit-transit.css';
 import '@/components/Navbar';
 
 import { initTheme } from '@/modules/theme';
+import { initViewportKeyboard } from '@/modules/viewportKeyboard';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
 import {
   watchAuth,
@@ -41,6 +42,8 @@ export function initTripEdit(
 ): void {
   initI18n();
   initTheme();
+  // Publishes --jp-kb (on-screen keyboard height): the snackbar and the end of the page lift above it.
+  initViewportKeyboard();
   installGlobalErrorHandler();
 
   const dashboardUrl = new URL('dashboard.html', window.location.href).href;
