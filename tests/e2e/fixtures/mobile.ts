@@ -164,13 +164,15 @@ export async function audit(page: Page, options: AuditOptions = {}): Promise<Aud
             && x >= mapBox.left && x <= mapBox.right && y >= mapBox.top && y <= mapBox.bottom;
           // Probe the four edges of a 44x44 box centred on the marker; each probe must land on
           // a marker (this one or a neighbour that legitimately overlaps), not on the bare map.
-          // Probes that fall off-screen, outside the map or onto a map control are not testable.
+          // Probes that fall off-screen, outside the map, onto a map control, or under other page chrome
+          // (the fixed bottom bar, a toast) are not testable: only bare map counts as a miss.
           const half = min / 2 - 2;
           const probes: Array<[number, number]> = [[cx - half, cy], [cx + half, cy], [cx, cy - half], [cx, cy + half]];
           const miss = probes.filter(([x, y]) => {
             if (!inView(x, y)) return false;
             const hit = document.elementFromPoint(x, y);
-            return !hit?.closest('.leaflet-marker-icon, .leaflet-control, .leaflet-popup, .leaflet-interactive');
+            if (!hit?.closest('.leaflet-container')) return false;
+            return !hit.closest('.leaflet-marker-icon, .leaflet-control, .leaflet-popup, .leaflet-interactive');
           });
           if (targets && miss.length) smallTargets.push({ el: describe(e), detail: `hit area ${Math.round(r.width)}px, ${miss.length}/4 edge probes land on the map` });
           continue;

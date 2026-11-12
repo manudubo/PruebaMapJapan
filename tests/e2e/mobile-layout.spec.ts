@@ -109,7 +109,8 @@ for (const vp of LANDSCAPES) {
     const top = await page.locator('#te-view').evaluate((e) => e.getBoundingClientRect().top + window.scrollY);
     expect(top, 'plan content starts within the top ~55% of the screen').toBeLessThan(vp.height * 0.55);
     const navPos = await page.locator('travel-nav').evaluate((e) => getComputedStyle(e.shadowRoot!.querySelector('nav')!).position);
-    expect(navPos).toBe('static');
+    // The bar is never pinned (the bottom bar carries navigation): in flow, positioned only so z-index applies.
+    expect(['static', 'relative']).toContain(navPos);
     // Save status is visible and not clipped.
     const st = page.locator('#save-status');
     await expect(st).toBeVisible();
@@ -121,7 +122,9 @@ for (const vp of LANDSCAPES) {
     expect(r.hscroll).toBeNull();
     expect(lines(r.smallTargets)).toEqual([]);
     // The map is tall enough to use.
-    await page.locator('#te-tab-preview').click();
+    // Under 640px plan and map are tabs; from 640px landscape they sit side by side and the tab is hidden.
+    const previewTab = page.locator('#te-tab-preview');
+    if (await previewTab.isVisible()) await previewTab.click();
     const mapH = await page.locator('#map').evaluate((e) => e.getBoundingClientRect().height);
     expect(mapH).toBeGreaterThanOrEqual(220);
   });

@@ -87,6 +87,9 @@ test('the Search shortcut opens the existing search and Escape closes it', async
   const field = page.locator('search-bar').locator('input.search-input');
   await expect(field).toBeFocused();
   await expect(page.locator('search-bar').locator('.search-container.expanded')).toHaveCount(1);
+  // The lazy panel adds its close button in the same step that attaches the Escape handler: that is the
+  // readiness signal. Pressing Escape before it loads is ignored (nothing is listening yet).
+  await expect(page.locator('search-bar').locator('.close-btn')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.locator('search-bar').locator('.search-container.expanded')).toHaveCount(0);
 });
