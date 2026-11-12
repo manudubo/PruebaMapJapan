@@ -70,7 +70,8 @@ class BottomNav extends HTMLElement {
           position: fixed;
           left: 0;
           right: 0;
-          bottom: 0;
+          /* Rides above the on-screen keyboard (--jp-kb, modules/viewportKeyboard.ts) instead of sitting under it. */
+          bottom: var(--jp-kb, 0px);
           z-index: var(--jp-z-nav, 1500);
         }
         :host([data-visible]) { display: block; }
