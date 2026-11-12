@@ -43,6 +43,8 @@ import { showSignUpNotice, __resetAuthUIForTests } from '@/auth/authStatusUI';
 const BASE = (import.meta.env.BASE_URL as string).replace(/\/?$/, '/');
 const ORIGIN = window.location.origin;
 const latest = () => h.instances[h.instances.length - 1]!;
+/** keycloak-js now loads on demand: let the dynamic import and the calls after it run. */
+const settle = () => new Promise<void>((r) => setTimeout(r, 0));
 
 function at(pathAndHash: string): void {
   window.history.replaceState(null, '', `${BASE}${pathAndHash}`);
@@ -83,7 +85,7 @@ describe('signUp', () => {
   it('calls keycloak-js register() with a registered redirect URI (no query string) and remembers the target', async () => {
     at('trip.html?tripId=12');
     void signUp(window.location.href);
-    await Promise.resolve();
+    await settle();
     const opts = latest().register.mock.calls[0]![0] as { redirectUri: string; scope: string };
     expect(opts.redirectUri).toBe(`${ORIGIN}${BASE}trip.html`);
     expect(new URL(opts.redirectUri).search).toBe('');
@@ -94,7 +96,7 @@ describe('signUp', () => {
 
   it('defaults to the dashboard, the page that runs the new-user onboarding', async () => {
     void signUp();
-    await Promise.resolve();
+    await settle();
     expect((latest().register.mock.calls[0]![0] as { redirectUri: string }).redirectUri)
       .toBe(`${ORIGIN}${BASE}dashboard.html`);
   });
@@ -102,7 +104,7 @@ describe('signUp', () => {
   it('ignores a double click: register() runs once', async () => {
     const first = signUp();
     const second = await signUp();
-    await Promise.resolve();
+    await settle();
     expect(second).toBe(false);
     expect(latest().register).toHaveBeenCalledTimes(1);
     void first;
@@ -110,12 +112,12 @@ describe('signUp', () => {
 
   it('allows a new attempt after the page is restored from the back/forward cache', async () => {
     void signUp();
-    await Promise.resolve();
+    await settle();
     const ev = new Event('pageshow') as Event & { persisted?: boolean };
     Object.defineProperty(ev, 'persisted', { value: true });
     window.dispatchEvent(ev);
     void signUp();
-    await Promise.resolve();
+    await settle();
     expect(latest().register).toHaveBeenCalledTimes(2);
   });
 
@@ -125,7 +127,7 @@ describe('signUp', () => {
     expect(window.sessionStorage.getItem(SIGNUP_PENDING_KEY)).toBeNull();
     h.registerImpl = null;
     void signUp();
-    await Promise.resolve();
+    await settle();
     expect(latest().register).toHaveBeenCalledTimes(2);
   });
 
@@ -134,7 +136,7 @@ describe('signUp', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('blocked'); });
     void signUp();
-    await Promise.resolve();
+    await settle();
     expect(latest().register).toHaveBeenCalledTimes(1);
     expect(takeSignUpOutcome(false)).toBe('none');
   });

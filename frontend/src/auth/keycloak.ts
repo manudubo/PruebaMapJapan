@@ -1,5 +1,5 @@
-import './promiseWithResolvers'; // before keycloak-js: it needs Promise.withResolvers (Safari 17.4+)
-import Keycloak from 'keycloak-js';
+import './promiseWithResolvers'; // before keycloak-js loads: it needs Promise.withResolvers (Safari 17.4+)
+import type Keycloak from 'keycloak-js';
 import { createAuthSignals, type AuthSignal, type AuthSignals } from './crossTab';
 import { clearUserStorage } from './clientState';
 import { clearTripCache } from '@/modules/tripCache';
@@ -7,6 +7,7 @@ import { clearAiKey } from '@/modules/ai/keyStore';
 import { resolveConfigUrl } from '@/config/configUrl';
 import { SPANISH_ENABLED, locale as appLocale } from '@/i18n/locale';
 import { __resetSessionTimingForTests, endSessionCheck, startSessionCheck } from './sessionTiming';
+import { DEMO_PAGES, pageNameFromPath } from '@/modules/searchScope';
 
 // ---------------------------------------------------------------------------
 // Configuration — injected via Vite env vars at build time
@@ -29,18 +30,59 @@ const KEYCLOAK_CLIENT_ID = import.meta.env['VITE_KEYCLOAK_CLIENT_ID'] as string 
 //
 // keycloak-js refuses a second init() on the same instance, so an explicit
 // retry runs on a fresh instance. `keycloak` is an ES live binding: importers
-// always see the instance whose answer was adopted.
+// always see the instance whose answer was adopted (see setInstance).
+//
+// keycloak-js (~8 KB gz) is NOT in the page's initial JS: it is imported
+// dynamically the first time something needs it (the session check, a sign-in
+// or sign-up click). Until then there is no instance, and every synchronous reader
+// below treats that as "no session" (docs/design/SESSION-ARCHITECTURE-DECISION.md,
+// "Anonymous public pages skip the silent check").
 // ---------------------------------------------------------------------------
 
-function createKeycloak(): Keycloak {
-  return new Keycloak({
+type KeycloakCtor = typeof Keycloak;
+let keycloakCtor: KeycloakCtor | null = null;
+let ctorLoading: Promise<KeycloakCtor> | null = null;
+
+/** Load keycloak-js once (a failed load is not remembered, so a retry can succeed). */
+function loadKeycloak(): Promise<KeycloakCtor> {
+  if (keycloakCtor) return Promise.resolve(keycloakCtor);
+  ctorLoading ??= import('keycloak-js').then(
+    (mod) => {
+      keycloakCtor = mod.default;
+      return mod.default;
+    },
+    (err: unknown) => {
+      ctorLoading = null;
+      throw err;
+    },
+  );
+  return ctorLoading;
+}
+
+function createKeycloak(Ctor: KeycloakCtor): Keycloak {
+  return new Ctor({
     url: KEYCLOAK_URL,
     realm: KEYCLOAK_REALM,
     clientId: KEYCLOAK_CLIENT_ID,
   });
 }
 
-let keycloak = createKeycloak();
+/** The live instance; null until the first session check / sign-in started one. */
+let instance: Keycloak | null = null;
+
+/**
+ * The same instance for the importers that only run on authenticated pages (dashboard, profile,
+ * passkey campaign call `keycloak.login({ action })` after the session check). Typed non-null
+ * because they only run once the check started one; before that it is undefined.
+ */
+export let keycloak!: Keycloak;
+
+function setInstance(kc: Keycloak | null): void {
+  instance = kc;
+  keycloak = kc as Keycloak;
+}
+/** Resolves with the instance of the latest attempt once its init() was CALLED (adapter wired). */
+let started: Promise<Keycloak> | null = null;
 
 // ---------------------------------------------------------------------------
 // Auth status
@@ -443,7 +485,7 @@ function startRecovery(kc: Keycloak): boolean {
     prompt: 'none',
   }).catch(() => {
     // The redirect could not start: stay anonymous (the marker keeps this from repeating).
-    if (kc === keycloak && status === 'pending') {
+    if (kc === instance && status === 'pending') {
       bounded = Promise.resolve(false);
       setStatus('anonymous');
     }
@@ -477,7 +519,7 @@ function getSignals(): AuthSignals {
 
 /** This tab's session is over: forget the tokens, leave 'authenticated' (listeners show the notice). */
 function endSession(kc: Keycloak): void {
-  if (kc !== keycloak || status !== 'authenticated' || ending) return;
+  if (kc !== instance || status !== 'authenticated' || ending) return;
   ending = true;
   try {
     setSessionHint(false);
@@ -498,8 +540,8 @@ function endSession(kc: Keycloak): void {
  * Returns true when the session is known to be alive, false when it ended or is unknown.
  */
 export async function revalidateSession(force = true): Promise<boolean> {
-  const kc = keycloak;
-  if (status !== 'authenticated' || !kc.refreshToken) return false;
+  const kc = instance;
+  if (status !== 'authenticated' || !kc?.refreshToken) return false;
   try {
     await kc.updateToken(force ? -1 : 30);
     return status === 'authenticated';
@@ -512,12 +554,12 @@ export async function revalidateSession(force = true): Promise<boolean> {
 async function recheckSession(): Promise<void> {
   if (rechecking || status !== 'anonymous') return;
   rechecking = true;
-  const kc = createKeycloak();
-  wireInstance(kc);
   try {
+    const kc = createKeycloak(await loadKeycloak());
+    wireInstance(kc);
     const authenticated = await kc.init(initOptions());
     if (authenticated && status === 'anonymous') {
-      keycloak = kc;
+      setInstance(kc);
       bounded = Promise.resolve(true);
       setStatus('authenticated');
     }
@@ -532,7 +574,7 @@ function onSignal(signal: AuthSignal): void {
   if (signal === 'logout' && status === 'authenticated') {
     // Another tab logged out. Verify with a refresh; without a refresh token there is nothing
     // to verify with, and the signal is the only evidence there is.
-    if (!keycloak.refreshToken) endSession(keycloak);
+    if (instance && !instance.refreshToken) endSession(instance);
     else void revalidateSession(true);
   } else if (signal === 'login' && status === 'anonymous') {
     void recheckSession();
@@ -569,7 +611,7 @@ function armSessionWatchers(): void {
 /** Token handlers every instance gets (inert once the instance is no longer the live one). */
 function wireInstance(kc: Keycloak): void {
   kc.onTokenExpired = () => {
-    if (kc !== keycloak) return;
+    if (kc !== instance) return;
     if (import.meta.env.DEV) console.debug('[auth] token expired, refreshing');
     if (!kc.refreshToken) {
       // Nothing to renew the lease with: the access token has run out.
@@ -585,10 +627,10 @@ function wireInstance(kc: Keycloak): void {
   // keycloak-js calls this after a refresh answered 400 (invalid_grant: the SSO session ended
   // by idle/max timeout, logout elsewhere, admin action, password change with revocation...).
   kc.onAuthLogout = () => {
-    if (kc === keycloak && !ending) endSession(kc);
+    if (kc === instance && !ending) endSession(kc);
   };
   kc.onAuthRefreshSuccess = () => {
-    if (kc === keycloak) setSessionHint(true);
+    if (kc === instance) setSessionHint(true);
   };
 }
 
@@ -625,7 +667,6 @@ function announceLogout(pending: boolean, authenticated: boolean): void {
 }
 
 function startAttempt(): Promise<boolean> {
-  const kc = keycloak;
   // Read before init(): keycloak-js consumes the callback fragment.
   const callback = typeof window !== 'undefined' && isLoginCallback(window.location.hash);
   const oauthError = callback ? callbackError(window.location.hash) : null;
@@ -636,13 +677,26 @@ function startAttempt(): Promise<boolean> {
   const recoveryAnswer = recovering && oauthError === 'login_required';
   if (callback) lastCallbackError = signUpPreflight === null && !recoveryAnswer ? oauthError : null;
 
-  wireInstance(kc);
+  // keycloak-js is fetched now (first use), then the instance is created and init() is CALLED in
+  // the same turn: that is what wires its redirect adapter (login() waits for `started`).
+  let kc!: Keycloak;
+  let initDone!: Promise<boolean>;
+  const loaded = loadKeycloak().then((Ctor) => {
+    if (!instance) setInstance(createKeycloak(Ctor));
+    kc = instance as Keycloak;
+    wireInstance(kc);
+    initDone = kc.init(initOptions());
+    return kc;
+  });
+  started = loaded;
+  /** This attempt is the live one (not superseded by a Retry). Before the instance exists: by attempt identity. */
+  const isLatest = (): boolean => (kc ? kc === instance : attempt === p);
 
-  const p = kc.init(initOptions()).then(
+  const p: Promise<boolean> = loaded.then(() => initDone).then(
     (authenticated) => {
       // Another attempt already answered: keep that one.
       if (status === 'authenticated' || status === 'anonymous') return authenticated;
-      keycloak = kc; // adopt (may be an older, slow attempt that finished after a Retry)
+      setInstance(kc); // adopt (may be an older, slow attempt that finished after a Retry)
       if (signUpPreflight !== null && !authenticated) {
         // Keycloak has no session for this browser: carry on to the registration form the
         // user asked for. The marker is gone, so this can never come back around.
@@ -691,14 +745,14 @@ function startAttempt(): Promise<boolean> {
       // Keycloak answered with an OAuth error (user cancelled, sign-up refused): keycloak-js
       // rejects init(), but the service is up and the user is simply not signed in. Showing
       // "can't reach the sign-in service" here would be wrong.
-      if (oauthError && kc === keycloak && status !== 'authenticated' && status !== 'anonymous') {
+      if (oauthError && isLatest() && status !== 'authenticated' && status !== 'anonymous') {
         bounded = Promise.resolve(false);
         storeReturnTo(null);
         setStatus('anonymous');
         return false;
       }
       // Only the latest attempt's failure matters; an older one failing after a Retry is noise.
-      if (kc === keycloak && status !== 'authenticated' && status !== 'anonymous') {
+      if (isLatest() && status !== 'authenticated' && status !== 'anonymous') {
         setStatus('unavailable', 'error');
       }
       throw err;
@@ -768,6 +822,46 @@ export function initKeycloak(): Promise<boolean> {
   return bounded ?? begin();
 }
 
+// ---------------------------------------------------------------------------
+// Anonymous public pages skip the silent check (SESSION-ARCHITECTURE-DECISION.md, "Auth out of the
+// critical path"). A city page (the static demo itinerary) shows nothing that depends on the
+// session, so a visitor who has no recent-session hint, is not coming back from Keycloak and has
+// no flow in flight costs Keycloak nothing: no keycloak-js download, no hidden iframe, no request.
+// The session is detected when they press Sign in (login() starts the instance then; Keycloak's
+// own SSO cookie signs them straight in). Everyone else keeps the exact previous behaviour.
+// ---------------------------------------------------------------------------
+
+/** One-shot markers that mean a Keycloak round trip is being finished on this page load. */
+function flowInFlight(): boolean {
+  try {
+    const ss = window.sessionStorage;
+    return [LOGOUT_PENDING_KEY, SIGNUP_PREFLIGHT_KEY, RECOVERY_INFLIGHT_KEY].some((k) => ss.getItem(k) !== null);
+  } catch {
+    return true; // cannot tell: keep the safe (previous) behaviour
+  }
+}
+
+/**
+ * True when this page load may skip the session check: a public demo page, no session hint, not
+ * the return from a login/sign-up/logout (code/state/error in the URL, or a marker), and nobody
+ * has started the check already. Never true on dashboard, trip, trip-edit, profile or recover.
+ */
+export function canSkipSessionCheck(): boolean {
+  if (typeof window === 'undefined' || bounded) return false;
+  if (!DEMO_PAGES.has(pageNameFromPath(window.location.pathname))) return false;
+  if (hasSessionHint()) return false;
+  if (isLoginCallback(window.location.hash)) return false;
+  return !flowInFlight();
+}
+
+/**
+ * The navigation bar's session check: initKeycloak(), except on an anonymous public page, where
+ * it resolves null without touching Keycloak (status stays 'pending': nothing was asked).
+ */
+export function initKeycloakForNav(): Promise<boolean | null> {
+  return canSkipSessionCheck() ? Promise.resolve(null) : initKeycloak();
+}
+
 /**
  * Re-attempt after 'unavailable' on a fresh keycloak-js instance (an instance
  * can only init once, and a hung one may never settle: keycloak-js has no
@@ -777,7 +871,7 @@ export function initKeycloak(): Promise<boolean> {
 export function retryAuth(): Promise<boolean> {
   if (status === 'pending' && bounded) return bounded;
   if (status === 'authenticated' || status === 'anonymous') return bounded ?? initKeycloak();
-  if (attempt) keycloak = createKeycloak();
+  if (attempt) setInstance(null); // a fresh instance is created by the new attempt
   attempt = null;
   return begin();
 }
@@ -788,7 +882,8 @@ export function __resetAuthForTests(): void {
   signals = null;
   ending = false;
   rechecking = false;
-  keycloak = createKeycloak();
+  setInstance(null);
+  started = null;
   status = 'pending';
   unavailableReason = null;
   listeners.clear();
@@ -813,15 +908,24 @@ export function uiLocaleOption(enabled: boolean = SPANISH_ENABLED): { locale?: s
 }
 
 /**
+ * The instance whose init() has been called, so its redirect adapter is wired. keycloak-js wires
+ * the adapter synchronously at the start of init(); make sure that happened even if the session
+ * check was skipped (offline, or an anonymous public page) so login/register/logout work. Loads
+ * keycloak-js if nothing did yet.
+ */
+async function wiredInstance(): Promise<Keycloak> {
+  if (!attempt) bounded = withTimeout(startAttempt());
+  return started as Promise<Keycloak>;
+}
+
+/**
  * Redirect to Keycloak login page with PKCE + passkey flow. After login the
  * user comes back to `target` (default: this page, query string included);
  * see loginRedirectUri.
  */
 export async function login(target?: string): Promise<void> {
-  // keycloak-js wires its redirect adapter synchronously at the start of init();
-  // make sure that happened even if init was skipped (offline) so login works.
-  if (!attempt) bounded = withTimeout(startAttempt());
-  await keycloak.login({
+  const kc = await wiredInstance();
+  await kc.login({
     redirectUri: loginRedirectUri(target),
     scope: 'openid profile email',
     ...uiLocaleOption(),
@@ -835,7 +939,7 @@ export async function login(target?: string): Promise<void> {
  * in sessionStorage. The realm decides whether sign-up is allowed.
  */
 export async function register(target?: string, options: { probe?: boolean } = {}): Promise<void> {
-  if (!attempt) bounded = withTimeout(startAttempt());
+  const kc = await wiredInstance();
   // Keycloak shows its registration form even to someone with a live SSO session, and then
   // refuses the submit ("You are already authenticated" / "You are already logged in", a page
   // with no way forward). The app can look signed out while the session is alive (hidden
@@ -844,14 +948,14 @@ export async function register(target?: string, options: { probe?: boolean } = {
   // no session comes back login_required and startAttempt continues to the form.
   if ((options.probe ?? true) && status !== 'authenticated' && hasSessionHint()) {
     putMarker(SIGNUP_PREFLIGHT_KEY, target ?? window.location.href);
-    await keycloak.login({
+    await kc.login({
       redirectUri: loginRedirectUri(target),
       scope: 'openid profile email',
       prompt: 'none',
     });
     return;
   }
-  await keycloak.register({
+  await kc.register({
     redirectUri: loginRedirectUri(target),
     scope: 'openid profile email',
     ...uiLocaleOption(),
@@ -864,9 +968,9 @@ export async function register(target?: string, options: { probe?: boolean } = {
  * irreversible action (account deletion); the backend checks the token's auth_time.
  */
 export async function reauthenticate(target?: string): Promise<void> {
-  if (!attempt) bounded = withTimeout(startAttempt());
-  const loginHint = reauthLoginHint(keycloak.tokenParsed?.['email']);
-  await keycloak.login({
+  const kc = await wiredInstance();
+  const loginHint = reauthLoginHint(kc.tokenParsed?.['email']);
+  await kc.login({
     redirectUri: loginRedirectUri(target),
     scope: 'openid profile email',
     prompt: 'login',
@@ -886,7 +990,7 @@ export function reauthLoginHint(email: unknown): string | undefined {
 
 /** The access token's `auth_time` (seconds of the last interactive sign-in), or null when it has none. */
 export function getAuthTime(): number | null {
-  const t = keycloak.tokenParsed?.['auth_time'];
+  const t = instance?.tokenParsed?.['auth_time'];
   return typeof t === 'number' && Number.isFinite(t) ? t : null;
 }
 
@@ -906,7 +1010,7 @@ export function accountDeleted(): void {
  */
 export async function forceRefreshToken(): Promise<boolean> {
   try {
-    return await keycloak.updateToken(-1);
+    return (await instance?.updateToken(-1)) ?? false;
   } catch {
     return false;
   }
@@ -932,7 +1036,8 @@ export async function logout(redirectUri?: string): Promise<void> {
   clearUserStorage(); // per-account keys (SESS-AUDIT-09): a shared browser keeps nothing about who used it
   clearTripCache(); // offline trip copy (OFFLINE-02): same rule
   putMarker(LOGOUT_PENDING_KEY, '1');
-  await keycloak.logout({
+  const kc = await wiredInstance();
+  await kc.logout({
     redirectUri: redirectUri ?? appPageUrl('index.html'),
   });
 }
@@ -942,31 +1047,32 @@ export async function logout(redirectUri?: string): Promise<void> {
  * the next 30 seconds. Throws if the user is not authenticated.
  */
 export async function getToken(): Promise<string> {
-  if (!keycloak.authenticated) {
+  const kc = instance;
+  if (!kc?.authenticated) {
     throw new Error('User is not authenticated');
   }
 
   if (import.meta.env.DEV) {
-    console.debug(`[auth] getToken: hasToken=${!!keycloak.token}, hasRefresh=${!!keycloak.refreshToken}, expiredIn30s=${keycloak.isTokenExpired(30)}`);
+    console.debug(`[auth] getToken: hasToken=${!!kc.token}, hasRefresh=${!!kc.refreshToken}, expiredIn30s=${kc.isTokenExpired(30)}`);
   }
 
   // Only attempt a refresh when the token is actually near expiry.
   // updateToken(30) throws "Not authenticated" if there is no refresh token
   // (e.g. after a silent-check-sso exchange that KC issues without one).
   // Skipping it when the access token is still valid avoids that throw.
-  if (keycloak.isTokenExpired(30)) {
+  if (kc.isTokenExpired(30)) {
     try {
-      await keycloak.updateToken(30);
+      await kc.updateToken(30);
     } catch {
       throw new Error('Failed to refresh access token — please log in again');
     }
   }
 
-  if (!keycloak.token) {
+  if (!kc.token) {
     throw new Error('No access token available');
   }
 
-  return keycloak.token;
+  return kc.token;
 }
 
 /**
@@ -974,7 +1080,7 @@ export async function getToken(): Promise<string> {
  */
 export async function refreshToken(): Promise<boolean> {
   try {
-    const refreshed = await keycloak.updateToken(30);
+    const refreshed = (await instance?.updateToken(30)) ?? false;
     return refreshed;
   } catch {
     return false;
@@ -985,14 +1091,14 @@ export async function refreshToken(): Promise<boolean> {
  * Returns true if the user is currently authenticated with a valid token.
  */
 export function isAuthenticated(): boolean {
-  return keycloak.authenticated === true && !!keycloak.token;
+  return instance?.authenticated === true && !!instance.token;
 }
 
 /**
  * Returns the decoded token payload, or null if not authenticated.
  */
 export function getTokenParsed(): Keycloak.KeycloakTokenParsed | undefined {
-  return keycloak.tokenParsed;
+  return instance?.tokenParsed;
 }
 
 /**
@@ -1017,8 +1123,8 @@ export function getUserInfo(): {
   name: string;
   preferredUsername: string;
 } | null {
-  const parsed = keycloak.tokenParsed;
-  if (!parsed || !keycloak.authenticated) return null;
+  const parsed = instance?.tokenParsed;
+  if (!parsed || !instance?.authenticated) return null;
 
   return {
     id: (parsed['sub'] as string) ?? '',
@@ -1028,5 +1134,4 @@ export function getUserInfo(): {
   };
 }
 
-// Export the raw keycloak instance for advanced use cases
-export { keycloak };
+
