@@ -302,7 +302,8 @@ fi
 
 # Sign-up: the endpoint redirects to the form when open; Keycloak answers an error page when closed.
 fetch "$OIDC/registrations" -L -c "$T/reg.jar" -b "$T/reg.jar" -G --data-urlencode "client_id=$CLIENT_ID" --data-urlencode 'response_type=code' \
-  --data-urlencode 'scope=openid' --data-urlencode "redirect_uri=$PAGES_BASE/${PAGES[0]}" --data-urlencode "code_challenge=$CHALLENGE" --data-urlencode 'code_challenge_method=S256'
+  --data-urlencode 'scope=openid' --data-urlencode "redirect_uri=$PAGES_BASE/${PAGES[0]}" --data-urlencode "code_challenge=$CHALLENGE" --data-urlencode 'code_challenge_method=S256' \
+  --data-urlencode 'state=x' --data-urlencode 'nonce=y' # like every real client: the KC-POL-01 policy refuses a request without state and nonce, which would read as "closed"
 if [ "$R_CODE" = 200 ] && body_has 'name="email"'; then reg=open; elif [ "$R_CODE" = 000 ]; then reg=unknown; else reg=closed; fi
 want="${REGISTRATION_ENABLED:-}"
 case "$reg:$want" in
