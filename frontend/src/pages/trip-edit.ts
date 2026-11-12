@@ -124,7 +124,7 @@ async function loadEditor(tripId: string, backToDashboard: () => void): Promise<
 }
 
 if (!import.meta.env.VITEST) {
-  // This entry does not run initOfflineBanner (which mounts the in-app notice everywhere else), but it can
+  // This entry has its own offline banner (the editor's), which never mounts the in-app notice, but it can
   // send the visitor to sign in: show the same informative notice inside another app's browser. Never blocks.
   if (isInAppBrowser()) void import('@/modules/inAppBanner').then((m) => { m.initInAppBanner(); }).catch(() => undefined);
   if (document.readyState === 'loading') {

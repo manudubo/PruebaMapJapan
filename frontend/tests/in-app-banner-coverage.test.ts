@@ -2,7 +2,7 @@
  * The in-app browser notice (modules/inAppBanner.ts) is the one place that warns about sign-in inside another
  * app's browser; auth/keycloak.ts login() is not touched. This guards that every entry that can start a login
  * mounts it: through initOfflineBanner() (landing via main.ts, dashboard, profile, trip view, ...) or directly
- * (trip-edit.ts, the only entry that does not run initOfflineBanner).
+ * (trip-edit.ts, the only entry with its own banner instead).
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

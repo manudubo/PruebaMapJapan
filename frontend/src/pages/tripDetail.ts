@@ -340,7 +340,7 @@ function mountMapElement(slot: HTMLElement, label: string, describedBy?: string)
   el.className = '';
   el.innerHTML = '';
   el.removeAttribute('tabindex');
-  el.setAttribute('role', 'application');
+  el.setAttribute('role', 'group'); // not 'application': the map has a list alternative (days, stops), so screen readers keep browse mode
   el.setAttribute('aria-label', label);
   if (describedBy) el.setAttribute('aria-describedby', describedBy);
   else el.removeAttribute('aria-describedby');
