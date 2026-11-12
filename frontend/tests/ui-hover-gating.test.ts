@@ -16,6 +16,16 @@ const SHEETS = [
   'src/styles/city.css',
   'src/styles/map.css',
   'src/styles/account.css',
+  'src/styles/trip-edit.css',
+  'src/styles/trip-edit-activity.css',
+  'src/styles/trip-edit-transit.css',
+  'src/styles/trip-edit-share.css',
+  'src/styles/budget.css',
+  'src/styles/trip-view.css',
+  'src/styles/dashboard.css',
+  'src/styles/ai-planner.css',
+  'src/styles/sheet.css',
+  'src/modules/inAppBanner.css',
 ];
 
 const root = resolve(__dirname, '..');
