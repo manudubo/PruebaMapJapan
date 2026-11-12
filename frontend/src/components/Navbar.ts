@@ -1,7 +1,7 @@
 import { toggleTheme, getTheme } from '@/modules/theme';
 import { locale, t } from '@/i18n';
 import { escapeHtml } from '@/modules/utils';
-import { initKeycloak, isAuthenticated, getUserInfo, login, logout, HOME_HREF, onAuthStatusChange } from '@/auth/keycloak';
+import { initKeycloakForNav, isAuthenticated, getUserInfo, login, logout, HOME_HREF, onAuthStatusChange } from '@/auth/keycloak';
 import { registrationEnabled, wireSignUpButton } from '@/auth/registration';
 import { showSignUpNotice } from '@/auth/authStatusUI';
 import './BottomNav';
@@ -49,7 +49,8 @@ class TravelNav extends HTMLElement {
     // Silently check auth state and update nav auth UI; also on late answers / retries.
     this.offAuth?.();
     this.offAuth = onAuthStatusChange(() => this.updateAuthUI());
-    initKeycloak()
+    // Anonymous public pages skip the silent check (keycloak.ts: canSkipSessionCheck); Sign in starts it.
+    initKeycloakForNav()
       .then(() => {
         this.updateAuthUI();
       })

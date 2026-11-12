@@ -156,7 +156,9 @@ describe('navbar', () => {
     document.body.innerHTML = '<main id="main-content"></main>';
     const nav = document.createElement('travel-nav');
     document.body.prepend(nav);
-    await vi.waitFor(() => expect(auth.getAuthStatus()).toBe('anonymous'));
+    // An anonymous visitor of a public page skips the session check (status stays 'pending'):
+    // the bar is ready once it rendered.
+    await vi.waitFor(() => expect(nav.shadowRoot!.querySelector('.nav-auth-login')).not.toBeNull());
     await Promise.resolve();
     return nav.shadowRoot!;
   }
