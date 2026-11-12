@@ -11,6 +11,8 @@ cd tests && MOBILE_SCREENSHOTS=<out> SKIP_REAL_AUTH=1 E2E_BASE_URL=http://localh
   npx playwright test --project=mobile mobile-screens
 ```
 
+Built with `VITE_REGISTRATION_ENABLED=true` so the header shows "Sign in" and "Sign up" for visitors (a demo-only build hides "Sign up"). Map tiles are simulated (flat placeholder colours, not real OpenStreetMap), and the trip-city map only shows the hotel because of the test data.
+
 The generator writes about 100 PNG; only the keepers below are committed. The width in the name is the CSS px width, full page height (capped at 3200).
 
 | File | Shows |
