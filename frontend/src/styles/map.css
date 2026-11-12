@@ -32,7 +32,8 @@
 }
 
 .map-container.is-expanded #map {
-  position: fixed;
+  /* !important: Leaflet writes position: relative inline on its container. */
+  position: fixed !important;
   inset: 0;
   z-index: var(--jp-z-overlay);
   width: 100%;

@@ -30,7 +30,6 @@ export const es: CatalogOf<typeof en> = {
   'map.help': 'Los marcadores numerados corresponden a las actividades de la lista debajo del mapa. Usá los botones de zoom o la lista para moverte.',
   'map.expand': 'Expandir mapa',
   'map.collapse': 'Cerrar mapa',
-  'map.expandedHint': 'Mapa a pantalla completa. Arrastrá con un dedo o pellizcá para moverte. Tocá Escape o Cerrar mapa para volver.',
   'map.action.map': 'Mapa',
   'map.action.directions': 'Cómo llegar',
   'map.action.mapFor': 'Mapa – {name}',
