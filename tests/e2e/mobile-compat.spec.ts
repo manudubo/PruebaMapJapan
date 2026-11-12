@@ -73,7 +73,7 @@ test.describe('in-app browser user agents', () => {
       test.use({ userAgent });
 
       for (const page_ of ['index.html', 'tokyo.html']) {
-        test(`${page_} renders, navigates and does not scroll sideways`, async ({ page }, testInfo) => {
+        test(`${page_} renders, navigates and does not scroll sideways`, async ({ page }) => {
           const errors = collectErrors(page);
           await mockKeycloakLoggedOut(page);
           await stubMapThirdParty(page);
@@ -83,10 +83,8 @@ test.describe('in-app browser user agents', () => {
           await expect(page.locator('main, #map').first()).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
           expect(errors).toEqual([]);
-          // Package J: an informative banner suggesting the system browser (never a block). The final
-          // selector is the J package's; the union below covers the obvious names. Gated until it lands.
-          const banner = page.locator('[data-testid="inapp-banner"], [data-inapp-banner], #inapp-banner, .inapp-banner');
-          gate(testInfo, 'inapp-banner', (await banner.count()) > 0 ? [] : [`no in-app banner for ${name}`]);
+          // Package J: an informative, non-blocking banner (modules/inAppBanner.ts) suggesting the system browser.
+          await expect(page.locator('[data-testid="inapp-banner"]')).toBeVisible();
         });
       }
     });
@@ -97,7 +95,7 @@ test.describe('in-app browser user agents', () => {
     await page.route('**/*', (r) => r.fallback());
     await mockKeycloakLoggedOut(page);
     await page.goto('index.html');
-    await expect(page.locator('[data-testid="inapp-banner"], [data-inapp-banner], #inapp-banner, .inapp-banner')).toHaveCount(0);
+    await expect(page.locator('[data-testid="inapp-banner"]')).toHaveCount(0);
   });
 });
 
