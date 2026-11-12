@@ -46,6 +46,12 @@ python3 -I -c 'print("body{color:red}" * 400)' > "$DIST/assets/index-Ef56Gh78.cs
 printf "self.addEventListener('fetch',()=>{});\n" > "$DIST/sw.js"
 printf '{"name":"Japan 2026","start_url":"./index.html","scope":"./"}\n' > "$DIST/manifest.json"
 printf '\x89PNG\r\n' > "$DIST/icons/icon-192.png"
+# pre-compressed sidecars, as frontend/build/precompress.mjs writes them (the bytes only need to be
+# recognisable: the test reads the raw body, it does not decode it)
+python3 -I -c 'print("export const y = \"" + "b" * 4000 + "\";")' > "$DIST/assets/pre-Zz99Yy88.js"
+printf 'BR-SIDECAR' > "$DIST/assets/pre-Zz99Yy88.js.br"
+printf 'ZST-SIDECAR' > "$DIST/assets/pre-Zz99Yy88.js.zst"
+printf 'GZ-SIDECAR' > "$DIST/assets/pre-Zz99Yy88.js.gz"
 printf 'RIFFxxxxWEBPVP8 ' > "$DIST/demo-hero-640.webp"
 printf 'xxxxftypavifxxxx' > "$DIST/demo-hero-640.avif"
 printf 'SECRET=1\n' > "$DIST/.env"
@@ -134,6 +140,23 @@ expect_eq "  not compressed when not asked" "" "$(hv content-encoding)"
 get /assets/index-Ef56Gh78.css -H 'Accept-Encoding: zstd, gzip'
 expect_has "hashed css: text/css" "text/css" "$(hv content-type)"
 expect_eq "  immutable" "public, max-age=31536000, immutable" "$(hv cache-control)"
+# pre-compressed sidecars (precompressed br zstd gzip): the one the browser accepts, as is
+get /assets/pre-Zz99Yy88.js -H 'Accept-Encoding: br, gzip'
+expect_eq "precompressed js: 200" 200 "$S"
+expect_eq "  br preferred when accepted" "br" "$(hv content-encoding)"
+expect_eq "  the .br sidecar is the body" "BR-SIDECAR" "$B"
+expect_has "  the MIME type is the original's (javascript), not the sidecar's" "javascript" "$(hv content-type)"
+expect_has "  Vary: Accept-Encoding" "Accept-Encoding" "$(hv vary)"
+expect_eq "  still one year, immutable" "public, max-age=31536000, immutable" "$(hv cache-control)"
+get /assets/pre-Zz99Yy88.js -H 'Accept-Encoding: zstd'
+expect_eq "  zstd sidecar for a client that only takes zstd" "zstd" "$(hv content-encoding)"
+expect_eq "  the .zst sidecar is the body" "ZST-SIDECAR" "$B"
+get /assets/pre-Zz99Yy88.js -H 'Accept-Encoding: gzip'
+expect_eq "  gzip sidecar for a client that only takes gzip" "gzip" "$(hv content-encoding)"
+expect_eq "  the .gz sidecar is the body" "GZ-SIDECAR" "$B"
+get /assets/pre-Zz99Yy88.js
+expect_eq "  no Accept-Encoding: the original, uncompressed" "" "$(hv content-encoding)"
+expect_has "  the original body" "export const y" "$B"
 get /sw.js
 expect_has "sw.js: javascript MIME" "javascript" "$(hv content-type)"
 expect_eq "  revalidated on every load (a redeploy must reach the service worker)" "no-cache" "$(hv cache-control)"
