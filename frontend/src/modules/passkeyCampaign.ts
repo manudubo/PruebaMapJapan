@@ -19,6 +19,7 @@ import { keycloak, loginRedirectUri, getToken, keycloakBaseUrl, hasSessionHint, 
 import { PASSKEY_NUDGE_COOKIE_PREFIX, passkeyNudgeCookie } from '@/auth/clientState';
 import { authLocale, authText, type AuthLocale, type AuthMessageKey } from '@/auth/authMessages';
 import { showToast } from '@/modules/toast';
+import { openSheet } from '@/modules/sheet';
 
 export async function checkPasskeyCampaign(userId: string): Promise<void> {
   // WebAuthn capability check (D-12)
@@ -184,8 +185,6 @@ export type OnboardingChoice = 'create' | 'later' | 'never';
 
 export const DIALOG_ID = 'passkey-onboarding';
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 export interface OnboardingDialogOptions {
   mode: OnboardingMode;
   /** Runs on "Create a passkey" / "Set a password"; it normally navigates away. May reject. */
@@ -194,32 +193,19 @@ export interface OnboardingDialogOptions {
 }
 
 /**
- * Show the modal and resolve with the choice. Escape and "Not now" are "later". Focus goes to
- * the primary action, is trapped inside, and returns to where it was. The rest of the page is
- * inert while it is open.
+ * Show the modal and resolve with the choice. Escape, the close button and "Not now" are "later". Focus goes to
+ * the primary action, is trapped inside, and returns to where it was. The rest of the page is inert while it is
+ * open. Built on the Sheet primitive (modules/sheet.ts): a bottom sheet on phones.
  */
 export function showOnboardingDialog(options: OnboardingDialogOptions): Promise<OnboardingChoice> {
   const locale = options.locale ?? authLocale();
   const t = (key: AuthMessageKey): string => authText(key, locale);
   const pw = options.mode === 'password';
-  const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
   return new Promise<OnboardingChoice>((resolve) => {
-    const overlay = document.createElement('div');
-    overlay.className = 'overlay onboarding-overlay';
-    overlay.id = DIALOG_ID;
+    const content = document.createElement('div');
+    content.className = 'onboarding-dialog';
 
-    const dialog = document.createElement('div');
-    dialog.className = 'modal onboarding-dialog';
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-labelledby', `${DIALOG_ID}-title`);
-    dialog.setAttribute('aria-describedby', `${DIALOG_ID}-body`);
-    dialog.lang = locale;
-
-    const title = document.createElement('h2');
-    title.id = `${DIALOG_ID}-title`;
-    title.textContent = t(pw ? 'onboardPwTitle' : 'onboardTitle');
     const body = document.createElement('p');
     body.id = `${DIALOG_ID}-body`;
     body.className = 'onboarding-body';
@@ -241,70 +227,53 @@ export function showOnboardingDialog(options: OnboardingDialogOptions): Promise<
     never.id = `${DIALOG_ID}-never`;
     never.textContent = t('onboardNever');
 
+    // The toast sits under a modal dialog's backdrop, so the failure is also said inside the dialog.
+    const failure = document.createElement('p');
+    failure.className = 'field-error';
+    failure.setAttribute('role', 'alert');
+    failure.hidden = true;
+
     const actions = document.createElement('div');
     actions.className = 'onboarding-actions';
     actions.append(create, later, never);
-    dialog.append(title, body, actions);
-    overlay.appendChild(dialog);
-
-    // Everything else is inert (and hidden from assistive tech) while the dialog is open.
-    const inerted: HTMLElement[] = [];
-    for (const child of Array.from(document.body.children)) {
-      if (child instanceof HTMLElement && child.id !== 'toast-container' && !child.hasAttribute('inert')) {
-        child.setAttribute('inert', '');
-        inerted.push(child);
-      }
-    }
-    document.body.appendChild(overlay);
+    content.append(body, failure, actions);
 
     let busy = false;
     let closed = false;
     const close = (choice: OnboardingChoice): void => {
       if (closed) return;
       closed = true;
-      document.removeEventListener('keydown', onKey, true);
-      overlay.remove();
-      inerted.forEach((el) => el.removeAttribute('inert'));
-      if (choice !== 'create' && returnTo?.isConnected) returnTo.focus();
+      sheet.close();
       resolve(choice);
     };
 
-    function onKey(e: KeyboardEvent): void {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (!busy) close('later');
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
-      if (items.length === 0) return;
-      const first = items[0]!;
-      const last = items[items.length - 1]!;
-      const active = document.activeElement;
-      if (!dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      } else if (e.shiftKey && active === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-    document.addEventListener('keydown', onKey, true);
+    const sheet = openSheet({
+      title: t(pw ? 'onboardPwTitle' : 'onboardTitle'),
+      body: content,
+      role: 'dialog',
+      describedBy: body.id,
+      initialFocus: () => create,
+      canClose: () => !busy,
+      onClose: () => close('later'), // Escape, the close button or the backdrop
+    });
+    sheet.element.id = DIALOG_ID;
+    sheet.element.classList.add('onboarding-overlay');
+    sheet.element.querySelector<HTMLElement>('[role="dialog"]')!.lang = locale;
 
     create.addEventListener('click', () => {
       if (busy) return;
       busy = true;
       create.disabled = true;
       create.setAttribute('aria-busy', 'true');
+      failure.hidden = true;
       options.start().then(
         () => close('create'),
         () => {
           busy = false;
           create.disabled = false;
           create.removeAttribute('aria-busy');
+          failure.textContent = t('onboardStartFailed');
+          failure.hidden = false;
           showToast(t('onboardStartFailed'), 'error');
           create.focus();
         },
@@ -312,8 +281,6 @@ export function showOnboardingDialog(options: OnboardingDialogOptions): Promise<
     });
     later.addEventListener('click', () => { if (!busy) close('later'); });
     never.addEventListener('click', () => { if (!busy) close('never'); });
-
-    create.focus();
   });
 }
 
