@@ -56,7 +56,7 @@ for (const width of [320, 360, 1024]) {
 
     test('the focused control is not hidden behind other content, and Tab out closes the results (2.4.11)', async ({ page }) => {
       // Baseline found by this probe: the results hung under the page content (hero, map) because the <travel-nav>
-      // host is a stacking context (view-transition-name) with z-index auto. main.css now gives the host the nav
+      // host is a stacking context (view-transition-name) with z-index auto. core.css now gives the host the nav
       // layer from 600px up; phones use the top-layer popover.
       await input(page).click();
       await expect(firstResult(page)).toBeVisible();

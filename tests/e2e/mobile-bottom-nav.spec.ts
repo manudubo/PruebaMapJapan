@@ -98,7 +98,7 @@ test('the last element of the page is not covered by the bar', async ({ page }) 
   await screens[0]!.open(page);
   await page.setViewportSize(phoneViewport(390));
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  // Needs the padding from the foundation package (main.css): body reserves --jp-bottomnav-h.
+  // Needs the padding from the foundation package (core.css): body reserves --jp-bottomnav-h.
   const pad = await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom));
   expect(pad).toBeGreaterThanOrEqual(56);
 });

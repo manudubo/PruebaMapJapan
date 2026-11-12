@@ -124,7 +124,7 @@ describe('A11Y-03: tripDetail showError renders a heading', () => {
 
 describe('A11Y-05 / PRIV-01: the web font is self-hosted and never blocks rendering', () => {
   it('main.css has no @import of a remote font and index.html has no remote stylesheet', () => {
-    expect(read('src/styles/main.css')).not.toMatch(/@import\s+url\(['"]?https:/);
+    expect(read('src/styles/core.css')).not.toMatch(/@import\s+url\(['"]?https:/);
     expect(read('index.html')).not.toMatch(/<link[^>]+rel="stylesheet"[^>]+href="https?:/);
   });
 });

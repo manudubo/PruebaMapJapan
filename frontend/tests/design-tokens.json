@@ -39,11 +39,6 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
-  "main.css": {
-    "fontSizes": 0,
-    "zIndexes": 0,
-    "transitionAll": 0
-  },
   "map.css": {
     "fontSizes": 0,
     "zIndexes": 1,
