@@ -88,9 +88,9 @@ describe.each(Object.entries(themes))('contrast tokens (%s)', (_name, theme) => 
     },
   );
 
-  it('directions icon is >= 3:1 on the surface and under its white hover glyph', () => {
+  it('directions icon is >= 3:1 on the surface and under its hover glyph (--jp-directions-fg)', () => {
     expect(ratio(c('--jp-directions-icon'), c('--jp-surface'))).toBeGreaterThanOrEqual(3);
-    expect(ratio([255, 255, 255, 1], c('--jp-directions-icon'))).toBeGreaterThanOrEqual(3);
+    expect(ratio(c('--jp-directions-fg'), c('--jp-directions-icon'))).toBeGreaterThanOrEqual(4.5);
   });
 });
 

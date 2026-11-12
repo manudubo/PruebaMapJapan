@@ -28,14 +28,42 @@ The shared stylesheet has a gzip budget (`frontend/build/bundle-budget.json`) an
 still costs bytes, so these are added in the change that first uses them, with exactly these values:
 
 - Spacing `--jp-space-5` (20 px) and `--jp-space-8` (40 px): the rest of the scale is defined above.
-- Target `--jp-target-lg` 48 px (bottom bar actions), `--jp-marker-N-fg` (foreground per numbered marker: the marker
-  colours and their contrast are an owner decision, see mobile-enhancement/PLAN.md section 2).
+- Target `--jp-target-lg` 48 px (bottom bar actions).
 - Motion `--jp-dur-slow` 320ms (the other three motion tokens are defined, see above). The blanket
   `prefers-reduced-motion` rule in `main.css` forces `transition-duration` and `animation-duration` to 0.01ms
   with `!important`; motion rules also sit inside `@media (prefers-reduced-motion: no-preference)`, animate only
   `opacity` and `translate`/`transform`, and use `modules/motion.ts` for View Transitions.
 - `--jp-measure: 68ch` for reading width.
 - Layers `--jp-z-sticky` 10, `--jp-z-map-controls` 400.
+
+## Marker colours and their foregrounds (defined, core.css)
+
+Owner decision: the markers stay aligned with the rest of the web (Apple system palette, ink `#1d1d1f` text). The hues are
+kept; each marker gets a fixed foreground (`--jp-marker-N-fg`, the same in light and dark because the fills do not
+change with the theme), picked as the one of ink or white that reaches 4.5:1. Two fills were too light for white
+(4.0-4.1:1) and too dark for ink, so they were darkened in the same hue, by the minimum that reaches 4.5:1.
+`modules/markerColors.ts` maps a stored day colour to its token pair; a custom colour keeps its fill and gets ink or white.
+Guarded by `frontend/tests/ui-marker-contrast.test.ts` (4.5:1 for every pair, 3:1 for the non-text glyphs).
+
+| Marker | Fill before | Fill after | Number before | Number after | Ratio before -> after |
+|---|---|---|---|---|---|
+| 1 | `#ff3b30` | `#ff3b30` | white | ink `#1d1d1f` | 3.55 -> 4.74 |
+| 2 | `#ff9500` | `#ff9500` | white | ink | 2.20 -> 7.65 |
+| 3 | `#ffcc00` | `#ffcc00` | white | ink | 1.51 -> 11.13 |
+| 4 | `#34c759` | `#34c759` | white | ink | 2.22 -> 7.58 |
+| 5 | `#5ac8fa` | `#5ac8fa` | white | ink | 1.90 -> 8.88 |
+| 6 | `#007aff` | **`#0071ed`** | white | white | 4.02 -> 4.58 |
+| 7 (and optional) | `#af52de` | **`#a946dc`** | white | white | 4.13 -> 4.57 |
+| 8 | `#ff2d55` | `#ff2d55` | white | ink | 3.65 -> 4.62 |
+
+Other pairs introduced with it: `--jp-hotel-fg` `#1d1d1f` on the orange hotel "H" (2.20 -> 7.65); `--jp-hotel-text` `#a85a00`
+(light, 5.09 on white; dark keeps `--jp-hotel`) for the hotel button glyph (was `#ff9500`, 2.2:1); `--jp-optional-text`
+`#9b3fc8` (light) / `#c47ae8` (dark) for the optional label and the dashed day button (was 4.13:1);
+`--jp-directions-icon` `#248a3d` -> `#1e7a34` (4.40 -> 5.40 on white; dark `#30d158`) with `--jp-directions-fg`
+(white light, ink dark) for the hover state. Numbers stay the identity of a marker (label inside, not colour alone).
+
+Not changed here, for the editor owner (`trip-edit*.css`, `trip-view.css`, `dashboard.css`): their markers already take
+the colours from the same JS helper, so they follow; their `color: var(--jp-white)` fallbacks only show before the JS runs.
 
 ## Mobile rules (main.css, guarded by tests)
 

@@ -12,6 +12,7 @@ import { h, icon, announce, uid } from '../ui/h';
 import { createPlaceBox } from '../ui/placeBox';
 import type { ViewCtx } from './types';
 import { withFieldAttrs } from '@/modules/formAttrs';
+import { paintMarker } from '@/modules/markerColors';
 
 export interface RowInfo {
   act: EActivity;
@@ -249,7 +250,7 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
 
   const num = get<HTMLButtonElement>('num');
   num.textContent = label;
-  num.style.setProperty('background', act.is_optional ? '#af52de' : color);
+  paintMarker(num, act.is_optional ? '#af52de' : color);
   num.classList.toggle('optional', act.is_optional);
   const located = !!toCoords(act.lat, act.lng);
   num.disabled = !located;

@@ -7,7 +7,7 @@ import { createBaseMap, switchBaseMapTheme } from './baseMap';
 import { DeclutteredMarker, declutterMarkers } from './declutter';
 import { createDirectionsUrl, announceToScreenReader } from './utils';
 import DOMPurify from 'dompurify';
-import { setStyle } from '@/modules/dom';
+import { paintMarker } from '@/modules/markerColors';
 import { selectDayAndFocusActivity } from './activityFocus';
 import { t } from '@/i18n';
 import { demoDayLabel } from './demoLabels';
@@ -26,7 +26,7 @@ function createMarkerIcon(label: string | number, color: string, isOptional = fa
   const markerClass = isOptional ? 'numbered-marker optional' : 'numbered-marker';
   const div = document.createElement('div');
   div.className = markerClass;
-  setStyle(div, 'background', color);
+  paintMarker(div, color);
   div.textContent = String(label);
   return L.divIcon({
     className: 'custom-marker',
