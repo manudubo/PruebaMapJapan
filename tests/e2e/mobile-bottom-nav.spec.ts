@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
+import { mockApi } from './fixtures/mockApi';
 import { LANDSCAPE, MIN_TARGET, PHONE_WIDTHS, phoneViewport } from './fixtures/mobile';
 import { SCREENS } from './fixtures/mobileScreens';
 
@@ -101,4 +103,76 @@ test('the last element of the page is not covered by the bar', async ({ page }) 
   // Needs the padding from the foundation package (core.css): body reserves --jp-bottomnav-h.
   const pad = await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom));
   expect(pad).toBeGreaterThanOrEqual(56);
+});
+
+// The header drops Home and My Trips only where the bar offers them; nothing is cut or overlapped.
+const HEADER_CASES = [
+  { label: '320', width: 320, height: 656, bar: true },
+  { label: '360', width: 360, height: 740, bar: true },
+  { label: '375', width: 375, height: 768, bar: true },
+  { label: '390', width: 390, height: 800, bar: true },
+  { label: '430', width: 430, height: 880, bar: true },
+  { label: 'landscape 667x375', width: 667, height: 375, bar: false },
+];
+
+for (const c of HEADER_CASES) {
+  for (const signedIn of [true, false]) {
+    test(`header at ${c.label} (${signedIn ? 'signed in' : 'anonymous'}): ${c.bar ? 'Home and My Trips hidden' : 'complete'}, fits, 44px`, async ({ page }) => {
+      await page.setViewportSize({ width: c.width, height: c.height });
+      if (signedIn) await mockKeycloakLoggedIn(page);
+      await mockApi(page, { trips: [] });
+      await page.goto('dashboard.html');
+      await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
+      const home = page.locator('travel-nav .nav-brand');
+      const trips = page.locator('travel-nav a.nav-link').first();
+      if (c.bar) {
+        await expect(home).toBeHidden();
+        await expect(trips).toBeHidden();
+        await expect(bar(page)).toBeVisible();
+      } else {
+        await expect(home).toBeVisible();
+        await expect(trips).toBeVisible();
+        await expect(bar(page)).toBeHidden();
+      }
+      const boxes = await page.evaluate(() => {
+        const root = document.querySelector('travel-nav')!.shadowRoot!;
+        const search = document.querySelector('search-bar')!.shadowRoot!.querySelector('.search-input-wrapper')!;
+        const els = [...root.querySelectorAll('.nav-brand, a.nav-link, .nav-auth-user, .nav-auth-btn, .theme-toggle'), search];
+        return els
+          .map((e) => ({ r: e.getBoundingClientRect(), cls: (e as HTMLElement).className }))
+          .filter((b) => b.r.width > 0)
+          .map((b) => ({ l: b.r.left, rt: b.r.right, h: b.r.height, cls: String(b.cls) }));
+      });
+      boxes.sort((a, b) => a.l - b.l);
+      for (const b of boxes) {
+        expect(b.l, b.cls).toBeGreaterThanOrEqual(0);
+        expect(b.rt, b.cls).toBeLessThanOrEqual(c.width);
+        expect(b.h, b.cls).toBeGreaterThanOrEqual(44);
+      }
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.l, boxes[i]!.cls).toBeGreaterThanOrEqual(boxes[i - 1]!.rt - 1);
+    });
+  }
+}
+
+test('header in rtl at 360 (signed in): nothing cut or overlapped', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await mockKeycloakLoggedIn(page);
+  await mockApi(page, { trips: [] });
+  await page.goto('dashboard.html');
+  await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
+  await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
+  const boxes = await page.evaluate(() => {
+    const root = document.querySelector('travel-nav')!.shadowRoot!;
+    const search = document.querySelector('search-bar')!.shadowRoot!.querySelector('.search-input-wrapper')!;
+    return [...root.querySelectorAll('.nav-auth-user, .nav-auth-btn, .theme-toggle'), search]
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 0)
+      .map((r) => ({ l: r.left, rt: r.right }))
+      .sort((a, b) => a.l - b.l);
+  });
+  for (const b of boxes) {
+    expect(b.l).toBeGreaterThanOrEqual(0);
+    expect(b.rt).toBeLessThanOrEqual(360);
+  }
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.l).toBeGreaterThanOrEqual(boxes[i - 1]!.rt - 1);
 });
