@@ -21,11 +21,11 @@ test.use({
 const FRONTEND_URL = process.env.FRONTEND_URL ?? 'http://localhost:5173';
 const E2E_USERNAME = process.env.E2E_TEST_USERNAME ?? 'e2e-test@local';
 
-// profile.ts wires its buttons only after auth + loadPasskeys() finish, and builds the
-// delete overlay immediately before wiring them — so the overlay existing means the
-// Add-passkey handler is attached. Replaces fixed sleeps that guessed at that moment.
+// profile.ts wires its buttons only after auth + loadPasskeys() finish, and adds `ready` to
+// <body> as its last step — so `body.ready` means the Add-passkey handler is attached.
+// Replaces fixed sleeps that guessed at that moment.
 async function waitForProfileReady(page: Page): Promise<void> {
-  await expect(page.locator('#passkey-delete-overlay')).toBeAttached({ timeout: 15000 });
+  await expect(page.locator('body.ready')).toBeAttached({ timeout: 15000 });
 }
 
 const E2E_PASSWORD = process.env.E2E_TEST_PASSWORD ?? '';
