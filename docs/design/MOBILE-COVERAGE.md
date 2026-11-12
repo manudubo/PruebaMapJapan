@@ -37,19 +37,38 @@ canvas sits behind the text), per-element overflow past the viewport and `body.s
 the document's), plus helpers for CLS (`CLS_INIT` / `readCls`), a simulated on-screen keyboard
 (`KEYBOARD_INIT` / `setKeyboard`: a controllable `visualViewport`) and the colour-scheme declaration.
 
-### Strict switches (thresholds that fail today)
+### Strict thresholds (on by default since package S)
 
-The measurements below always run and are attached to the test report as annotations (`strict:<name>`);
-they only **fail** when the variable is set, so the suite stays green until the later waves fix the app.
-Integration sets them at the end.
+The measurements run in every layout test and are attached to the report as annotations (`strict:<name>`).
+They **fail** by default now; a variable only switches one back to "annotate" for a machine or branch that is
+known to be behind.
 
-| Variable | Gates | Fails today because |
+| Threshold | Gates | Opt-out | State |
+|---|---|---|---|
+| Strict set | text contrast (all text, markers included), per-element overflow, `body.scrollWidth`, CLS <= 0.05 per screen, `color-scheme` + `theme-color` per scheme, `--jp-kb` and no fixed bottom UI under a 300px keyboard, in-app banner, uncaught errors with storage blocked | `MOBILE_STRICT=0` | green on `mobile` (Chromium) |
+| Marker chips | contrast of map markers, legend chips, hotel button (4.5:1) | `MOBILE_STRICT_MARKERS=0` | green: owner decision applied (foreground tokens, see DESIGN-TOKENS.md) |
+| `perf-cls` | CLS <= 0.1 (soft 0.05) on slow 4G + 4x CPU | `PERF_STRICT=0` | green on `perf` |
+| `WEBKIT_COMPAT=1` | adds `mobile-compat` to `mobile-webkit` | still opt-in | never run on WebKit; enable after the first `e2e-webkit` run |
+| `MOBILE_SCREENSHOTS=<dir>` | (existing) screenshot generator | - | - |
+
+What the strict audit found and how each was resolved (package S):
+
+| Finding | Class | Resolution |
 |---|---|---|
-| `MOBILE_STRICT=1` | text contrast (non-marker text), per-element overflow, `body.scrollWidth`, CLS <= 0.05 per screen, `color-scheme` + `theme-color` per scheme (`mobile-platform`), `--jp-kb` and no fixed bottom UI under a 300px keyboard (`mobile-touch`), in-app banner (`mobile-compat`), uncaught errors with storage blocked | landing text 3.1-3.5:1, Leaflet attribution 3.4:1, no `color-scheme` / second `theme-color` yet (package A, B), no `viewportKeyboard` yet (D), no in-app banner yet (J), one uncaught SecurityError when `localStorage` throws |
-| `MOBILE_STRICT_MARKERS=1` (needs `MOBILE_STRICT=1`) | contrast of coloured chips: map markers, legend chips, hotel button | marker colours 1.51-2.22:1 on white text; changing them is the owner's decision (PLAN.md section 2) |
-| `PERF_STRICT=1` | `perf-cls`: CLS <= 0.1 (and soft <= 0.05) on slow 4G | tokyo.html measures 0.71 here until package L reserves heights |
-| `WEBKIT_COMPAT=1` | adds `mobile-compat` to `mobile-webkit` | never run on WebKit; enable after the first `e2e-webkit` run |
-| `MOBILE_SCREENSHOTS=<dir>` | (existing) screenshot generator | - |
+| Landing eyebrow / tagline / "Sign in" 3.1-3.5:1 | test false positive | measured while the hero copy was dimmed by its scroll parallax (`landingHero.ts`, opacity 0.7 at scrollY 662) and mid-transition; the spec scrolls to the top and `audit()` waits for finite animations. The tokens already passed at rest (7:1, 4.7:1) |
+| Weather / news / widget text 1.2-3.1:1 (varying between runs) | test false positive | text measured mid fade-in; same fix |
+| Leaflet attribution 3.4:1 | app defect | the control had `opacity: 0.8` on top of the tertiary text colour: now opaque |
+| News source name 2.8:1 | app defect | `opacity: 0.7` on `.widget-meta span:first-child`: weight instead |
+| "Directions" label 4.40:1, optional day button 4.13:1 | app defect | `--jp-directions-icon` `#1e7a34`; `--jp-optional-text` |
+| Active day count chip 3.0:1 (editor) | app defect | dark wash behind the number (override in core.css, `trip-edit-activity.css` is not ours) |
+| Marker 1-8 numbers, hotel "H" and button, legend chips, editor row numbers | owner decision, applied | `--jp-marker-N-fg` tokens, `modules/markerColors.ts`, 2 fills darkened (DESIGN-TOKENS.md) |
+| Uncaught `SecurityError` with `localStorage` blocked | app defect | the inline theme bootstrap in all 16 HTML pages read `localStorage` outside try/catch |
+| Bottom bar under a 300px keyboard | app defect | `BottomNav` rides on `--jp-kb` |
+| CLS 0.11-0.36 on dashboard and editor (footer and grid pushed down) | app defect | sticky footer (flex body); the editor footer is not rendered until the workspace is revealed |
+| `color-scheme` / `theme-color` per scheme, overflow per element, `--jp-kb` publication, tokyo CLS | already fixed | green with no change (packages A, B, D, L) |
+
+Not ours, unchanged: 6 `editor-no-overflow` failures and `mobile-touch` "city search" (base failures); the
+`mobile-touch` "search by touch" row-height check is occasionally flaky when 2 workers compete for the CPU (passes alone).
 
 Run: `npm run build:frontend && cd tests && SKIP_REAL_AUTH=1 npx playwright test --project=mobile --project=mobile-android`
 (CI builds and previews the same way; local `vite dev` breaks the `**/api/**` mocks).
@@ -93,8 +112,8 @@ Cross-cutting rows:
 | Hover-only affordances | T on the editor rows (`hover: none` asserted); no hover-only reveal found elsewhere |
 | `:focus-visible` after a tap | T (no ring on a tapped button) |
 | Slow 3G / CPU throttle loading states | CLS on slow 4G + 4x CPU: T (`perf-cls`, gated by `PERF_STRICT`); loading skeletons: gap (covered by `dashboard-trips` / `trip-view` specs on desktop) |
-| Layout shift (CLS) per screen | T measured on every screen, asserted under `MOBILE_STRICT` (hermetic mocks load fast, so the slow-network number in `perf-cls` is the realistic one) |
-| Text contrast (computed) | T under `MOBILE_STRICT`; coloured marker chips apart under `MOBILE_STRICT_MARKERS` |
+| Layout shift (CLS) per screen | T measured and asserted on every screen (hermetic mocks load fast, so the slow-network number in `perf-cls` is the realistic one) |
+| Text contrast (computed) | T by default (`MOBILE_STRICT=0` annotates only), marker chips included |
 | Touch targets under 24px | T always on (WCAG 2.5.8) |
 | `color-scheme` and `theme-color` per scheme | T under `MOBILE_STRICT` (landing); R for Samsung forced dark |
 | Missing share / vibrate / wakeLock / OTPCredential, WebView passkeys | T by injection (`mobile-compat`), every phone project |

@@ -305,7 +305,7 @@ test.describe('virtual keyboard (simulated visualViewport)', () => {
   /**
    * The package D contract: a viewportKeyboard module publishes the keyboard height as `--jp-kb` and
    * fixed bottom UI lifts above it. Chromium never shrinks visualViewport on its own, so KEYBOARD_INIT
-   * swaps in a controllable one. Gated by MOBILE_STRICT until that module lands.
+   * swaps in a controllable one. Gated by default (MOBILE_STRICT=0 annotates only).
    */
   test('a 300px keyboard publishes --jp-kb and leaves no fixed bottom UI underneath it', async ({ page }, testInfo) => {
     await page.addInitScript(KEYBOARD_INIT);
