@@ -4,13 +4,14 @@
  * flags, the Google Maps link and the pin live under "Details".
  */
 
-import { t as tr } from '@/i18n';
+import { t as tr, type MessageKey } from '@/i18n';
 import { toCoords } from '@/modules/tripAdapter';
 import { cleanText, googleMapsPointUrl, roundCoord, validateActivityFields, isValid, LIMITS, type EActivity } from '../model';
 import { field, checkbox, type Field } from '../ui/fields';
 import { h, icon, announce, uid } from '../ui/h';
 import { createPlaceBox } from '../ui/placeBox';
 import type { ViewCtx } from './types';
+import { withFieldAttrs } from '@/modules/formAttrs';
 
 export interface RowInfo {
   act: EActivity;
@@ -43,24 +44,29 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
 
   const num = h('button', { type: 'button', class: 'te-num te-num-btn', attrs: { [ROLE]: 'num' } });
   const grip = h('button', { type: 'button', class: 'te-grip', attrs: { [ROLE]: 'grip' } }, icon('grip', 18));
-  const name = h('input', { type: 'text', class: 'te-act-name', maxLength: LIMITS.activityName, autocomplete: 'off', attrs: { [ROLE]: 'name', 'aria-label': tr('editor.act.placeName') } });
+  const name = withFieldAttrs(h('input', { type: 'text', class: 'te-act-name', maxLength: LIMITS.activityName, attrs: { [ROLE]: 'name', 'aria-label': tr('editor.act.placeName') } }), 'title');
   const time = h('input', { type: 'time', class: 'te-act-time', attrs: { [ROLE]: 'time', 'aria-label': tr('editor.act.timeOptional') } });
   const nameError = h('p', { class: 'field-error', hidden: true, attrs: { role: 'alert', [ROLE]: 'name-error' } });
   const tags = h('span', { class: 'te-tags', attrs: { [ROLE]: 'tags' } });
   const toggle = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-details-btn', attrs: { [ROLE]: 'toggle', 'aria-expanded': 'false' } }, tr('editor.act.details'));
-  const up = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveUp'), attrs: { [ROLE]: 'up' } }, icon('up', 16));
-  const down = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveDown'), attrs: { [ROLE]: 'down' } }, icon('down', 16));
+  // Beside the icon each menu button carries its words (shown in the compact row's menu, hidden where the icons sit inline):
+  // the state of a control is never conveyed by a glyph alone.
+  const btnText = (key: MessageKey): HTMLElement => h('span', { class: 'te-btn-text', text: tr(key) });
+  const up = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveUp'), attrs: { [ROLE]: 'up' } }, icon('up', 16), btnText('editor.act.moveUp'));
+  const down = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveDown'), attrs: { [ROLE]: 'down' } }, icon('down', 16), btnText('editor.act.moveDown'));
   const moveDay = h('select', { class: 'te-move-day', attrs: { [ROLE]: 'move-day' } });
-  const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: tr('editor.act.delete'), attrs: { [ROLE]: 'delete' } }, icon('trash', 16));
+  const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: tr('editor.act.delete'), attrs: { [ROLE]: 'delete' } }, icon('trash', 16), btnText('editor.act.delete'));
   const detailsHost = h('div', { class: 'te-act-details', hidden: true });
-  // Under 480px the move-to-day select, up, down and delete sit behind "More" (CSS); wider, they stay inline.
-  const extra = h('div', { class: 'te-act-extra', id: uid('extra') }, moveDay, up, down, del);
+  // In a narrow list (under 480px of its own width, see trip-edit-activity.css) the move-to-day select, up, down and
+  // delete open as a menu from "More"; wider, they stay inline. Up and down are the button alternative to dragging
+  // (WCAG 2.5.7): they exist in both layouts.
+  const extra = h('div', { class: 'te-act-extra', id: uid('extra'), attrs: { role: 'group', 'aria-label': tr('editor.act.moreActions') } }, moveDay, up, down, del);
   const more = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-more-btn', attrs: { [ROLE]: 'more', 'aria-expanded': 'false', 'aria-controls': extra.id } }, icon('more', 16), tr('editor.act.more'));
 
   const li = h('li', { class: 'te-act' },
-    h('div', { class: 'te-act-main' }, grip, num, name, time),
+    h('div', { class: 'te-act-main' }, grip, num, name, time, more),
     nameError,
-    h('div', { class: 'te-act-sub' }, tags, h('div', { class: 'te-row-actions' }, toggle, more), extra),
+    h('div', { class: 'te-act-sub' }, tags, h('div', { class: 'te-row-actions' }, toggle), extra),
     detailsHost,
   );
 
@@ -115,12 +121,29 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     announce(tr('editor.act.movedToDay', { name: act.name, day: label }));
     (next?.querySelector<HTMLElement>(`[${ROLE}="move-day"]`) ?? next?.querySelector<HTMLElement>(`[${ROLE}="name"]`))?.focus();
   });
+  // The menu closes on a press outside the row, on Escape and when focus leaves the row.
+  let stopOutside: (() => void) | null = null;
   const setMenu = (open: boolean): void => {
     li.classList.toggle('is-menu-open', open);
     more.setAttribute('aria-expanded', String(open));
+    if (open && !stopOutside) {
+      const onDown = (e: Event): void => {
+        if (!li.isConnected) { setMenu(false); return; }
+        if (!li.contains(e.target as Node)) setMenu(false);
+      };
+      document.addEventListener('pointerdown', onDown, true);
+      stopOutside = () => document.removeEventListener('pointerdown', onDown, true);
+    } else if (!open && stopOutside) {
+      stopOutside();
+      stopOutside = null;
+    }
   };
   more.addEventListener('click', () => setMenu(!li.classList.contains('is-menu-open')));
-  extra.addEventListener('keydown', (e) => {
+  li.addEventListener('focusout', (e) => {
+    const to = (e as FocusEvent).relatedTarget as Node | null;
+    if (to && !li.contains(to) && li.classList.contains('is-menu-open')) setMenu(false);
+  });
+  li.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && li.classList.contains('is-menu-open')) { setMenu(false); more.focus(); }
   });
   up.addEventListener('click', () => move(-1));
@@ -128,6 +151,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   del.addEventListener('click', () => {
     const act = q();
     const next = (li.nextElementSibling ?? li.previousElementSibling) as HTMLElement | null;
+    setMenu(false);
     store.removeActivity(actKey);
     if (act) announce(tr('editor.act.deleted', { name: act.name }));
     (next?.querySelector<HTMLElement>(`[${ROLE}="name"]`))?.focus();
@@ -149,11 +173,11 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
 
   // ---- details -----------------------------------------------------------------
   function buildDetails(): Details {
-    const notes = h('textarea', { rows: 3, id: uid('notes'), placeholder: tr('editor.act.notesPlaceholder'), attrs: { [ROLE]: 'notes' } });
+    const notes = withFieldAttrs(h('textarea', { rows: 3, id: uid('notes'), placeholder: tr('editor.act.notesPlaceholder'), attrs: { [ROLE]: 'notes' } }), 'note');
     const notesField = field(tr('editor.act.notes'), notes);
     const optional = checkbox(uid('opt'), tr('editor.act.option'), tr('editor.act.optionHint'));
     const generic = checkbox(uid('gen'), tr('editor.act.generic'), tr('editor.act.genericHint'));
-    const mapsUrl = h('input', { type: 'url', id: uid('maps'), placeholder: 'https://maps.app.goo.gl/…', attrs: { [ROLE]: 'maps-url' } });
+    const mapsUrl = withFieldAttrs(h('input', { type: 'url', id: uid('maps'), placeholder: 'https://maps.app.goo.gl/…', attrs: { [ROLE]: 'maps-url' } }), 'url');
     const mapsField = field(tr('editor.act.mapsLink'), mapsUrl, { hint: tr('editor.act.mapsLinkHint') });
     const useLink = h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: tr('editor.act.usePin'), attrs: { [ROLE]: 'use-link' } });
     const pinLine = h('p', { class: 'te-pin-line', attrs: { [ROLE]: 'pin-line' } });
