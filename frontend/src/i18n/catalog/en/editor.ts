@@ -397,6 +397,7 @@ export const en = {
   'editor.transit.moreDetails': 'More details',
   'editor.act.more': 'More',
   'editor.act.moreLabel': 'More actions for {name}',
+  'editor.act.moreActions': 'Place actions',
   'editor.transit.edit': 'Edit',
   'editor.transit.done': 'Done',
   'editor.transit.range': '{from} to {to}',

@@ -59,7 +59,8 @@ const BLANK_TRIP: ApiTrip = {
   cover_image_url: null, countries: [], is_public: false, public_slug: null, destinations: [], transits: [],
 };
 
-const NARROW = '(max-width: 959px)';
+/** Tabs mode (Plan | Map): under 640px. From 640px the map is on screen with the plan (see trip-edit.css, Layout). */
+const NARROW = '(max-width: 639px)';
 
 function $(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -466,6 +467,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     }
   });
   window.matchMedia?.(NARROW).addEventListener?.('change', () => { map.invalidate(); });
+  // A phone turned on its side moves the map between layouts (tabs, stacked, side by side): let Leaflet measure again.
+  window.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => { map.invalidate(); });
   window.addEventListener('resize', () => map.invalidate());
 
   // ---- unsaved work across a login (F2) ----------------------------------------------------------------

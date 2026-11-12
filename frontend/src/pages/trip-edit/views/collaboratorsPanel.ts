@@ -14,6 +14,7 @@ import { ROLE_HELP, ROLE_LABEL, type CollaboratorRole } from '@/modules/collabor
 import { OFFER_DAYS, openTransferDialog } from '@/pages/transferDialog';
 import { announce, h } from '../ui/h';
 import type { CollaboratorsApi } from './types';
+import { withFieldAttrs } from '@/modules/formAttrs';
 
 const ROLES: CollaboratorRole[] = ['viewer', 'editor'];
 
@@ -56,7 +57,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
   const status = h('p', { class: 'form-hint', id: 'collab-status', attrs: { role: 'status' } });
   const transferNote = h('p', { class: 'form-hint', id: 'collab-transfer-note', hidden: true });
 
-  const email = h('input', { type: 'email', id: 'collab-email', name: 'email', required: true, autocomplete: 'off', maxLength: 255, placeholder: 'name@example.com' });
+  const email = withFieldAttrs(h('input', { type: 'email', id: 'collab-email', name: 'email', required: true, maxLength: 255, placeholder: 'name@example.com' }), 'email');
   const role = h('select', { id: 'collab-role', name: 'role', class: 'input' },
     ...ROLES.map((r) => h('option', { value: r, text: ROLE_LABEL[r] })));
   const roleHelp = h('p', { class: 'form-hint', id: 'collab-role-help' });

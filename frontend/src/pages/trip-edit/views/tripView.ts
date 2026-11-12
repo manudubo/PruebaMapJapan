@@ -13,15 +13,16 @@ import { h } from '../ui/h';
 import { createCountryPicker } from '../ui/countryPicker';
 import { field } from '../ui/fields';
 import type { MountedView, ViewCtx } from './types';
+import { withFieldAttrs } from '@/modules/formAttrs';
 
 export function mountTripView(ctx: ViewCtx): MountedView {
   const { store } = ctx;
   const t = store.trip;
 
-  const name = h('input', { type: 'text', id: 'trip-name', name: 'name', required: true, maxLength: LIMITS.tripName, autocomplete: 'off', placeholder: tr('editor.trip.namePlaceholder'), value: t.name });
+  const name = withFieldAttrs(h('input', { type: 'text', id: 'trip-name', name: 'name', required: true, maxLength: LIMITS.tripName, placeholder: tr('editor.trip.namePlaceholder'), value: t.name }), 'title');
   const start = h('input', { type: 'date', id: 'trip-start-date', name: 'start_date', value: t.start_date ?? '' });
   const end = h('input', { type: 'date', id: 'trip-end-date', name: 'end_date', value: t.end_date ?? '' });
-  const desc = h('textarea', { id: 'trip-description', name: 'description', rows: 3, placeholder: tr('editor.trip.descPlaceholder'), value: t.description ?? '' });
+  const desc = withFieldAttrs(h('textarea', { id: 'trip-description', name: 'description', rows: 3, placeholder: tr('editor.trip.descPlaceholder'), value: t.description ?? '' }), 'note');
   const cover = h('input', { type: 'url', id: 'trip-cover', name: 'cover_image_url', placeholder: 'https://…', value: t.cover_image_url ?? '' });
 
   const fName = field(tr('editor.trip.name'), name);

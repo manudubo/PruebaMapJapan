@@ -394,6 +394,7 @@ export const es: CatalogOf<typeof en> = {
   'editor.transit.moreDetails': 'Más detalles',
   'editor.act.more': 'Más',
   'editor.act.moreLabel': 'Más acciones para {name}',
+  'editor.act.moreActions': 'Acciones del lugar',
   'editor.transit.edit': 'Editar',
   'editor.transit.done': 'Listo',
   'editor.transit.range': '{from} a {to}',

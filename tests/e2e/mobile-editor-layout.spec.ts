@@ -1,0 +1,139 @@
+import { test, expect } from '@playwright/test';
+import { openEditorAt } from './fixtures/mobileScreens';
+import { phoneViewport, LANDSCAPE, TABLETS, frames, layoutQuiet, KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
+
+/**
+ * WP-05, the trip editor on a phone and a tablet:
+ *   - under 640px the Plan | Map tabs stay; a place row is compact (<= 96px at 390px, was ~165px)
+ *   - 640px+ in landscape (667x375) and 960px+ in portrait: plan and map side by side
+ *   - 640-959px portrait: the map sticks on top and the plan scrolls under it
+ *   - the undo snackbar rides above the on-screen keyboard (--jp-kb)
+ *
+ *   cd tests && SKIP_REAL_AUTH=1 npx playwright test mobile-editor-layout --project=mobile
+ */
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+const MAX_ROW = 96;
+
+test.describe('compact place row', () => {
+  test('a place row is at most 96px high at 390px, with tags and a long name', async ({ page }, testInfo) => {
+    await page.setViewportSize(phoneViewport(390));
+    await openEditorAt(page, '#city/11');
+    const rows = page.locator('.te-act');
+    await expect(rows).toHaveCount(3);
+    await layoutQuiet(page, 300);
+    const heights: number[] = [];
+    for (let i = 0; i < 3; i++) heights.push(Math.round((await rows.nth(i).boundingBox())!.height));
+    testInfo.annotations.push({ type: 'row-heights', description: heights.join(', ') });
+    for (const h of heights) expect(h).toBeLessThanOrEqual(MAX_ROW);
+  });
+
+  test('every action of a row is a button reachable with a finger: More opens up, down, move to day and delete', async ({ page }) => {
+    await page.setViewportSize(phoneViewport(390));
+    await openEditorAt(page, '#city/11');
+    const row = page.locator('.te-act').nth(1);
+    await expect(row.locator('[data-role="up"]')).toBeHidden();
+    await row.locator('[data-role="more"]').tap();
+    await expect(row.locator('[data-role="more"]')).toHaveAttribute('aria-expanded', 'true');
+    for (const role of ['up', 'down', 'delete', 'move-day']) {
+      const box = (await row.locator(`[data-role="${role}"]`).boundingBox())!;
+      expect(box.height, role).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width, role).toBeLessThanOrEqual(390);
+    }
+    // up and down carry words, not only a glyph
+    await expect(row.locator('[data-role="up"] .te-btn-text')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(row.locator('[data-role="up"]')).toBeHidden();
+  });
+
+  test('the menu is not clipped and closes with a press elsewhere', async ({ page }) => {
+    await page.setViewportSize(phoneViewport(390));
+    await openEditorAt(page, '#city/11');
+    const row = page.locator('.te-act').nth(2);
+    await row.locator('[data-role="more"]').tap();
+    const menu = (await row.locator('.te-act-extra').boundingBox())!;
+    expect(menu.x).toBeGreaterThanOrEqual(0);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(390);
+    await page.locator('#te-view .te-h2').first().tap();
+    await expect(row.locator('.te-act-extra')).toBeHidden();
+  });
+});
+
+test.describe('panes', () => {
+  test('667x375 landscape: the map and the plan are on screen together', async ({ page }, testInfo) => {
+    await page.setViewportSize(LANDSCAPE);
+    await openEditorAt(page, '#city/11');
+    await expect(page.locator('.te-tabs')).toBeHidden();
+    const plan = (await page.locator('#te-plan').boundingBox())!;
+    const map = (await page.locator('#map').boundingBox())!;
+    testInfo.annotations.push({ type: 'panes-667x375', description: `plan ${Math.round(plan.width)}x${Math.round(plan.height)}, map ${Math.round(map.width)}x${Math.round(map.height)}` });
+    expect(plan.width).toBeGreaterThanOrEqual(280);
+    expect(map.width).toBeGreaterThanOrEqual(240);
+    expect(map.height).toBeGreaterThanOrEqual(220);
+    expect(plan.x + plan.width).toBeLessThanOrEqual(map.x + 1); // side by side, not stacked
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.locator('#map .leaflet-marker-icon').first()).toBeVisible();
+  });
+
+  test('portrait phone: tabs stay under 640px', async ({ page }) => {
+    await page.setViewportSize(phoneViewport(390));
+    await openEditorAt(page, '#city/11');
+    await expect(page.locator('.te-tabs')).toBeVisible();
+    await expect(page.locator('#te-preview')).toBeHidden();
+  });
+
+  test(`${TABLETS[0]}px portrait: the map is pinned above the plan while the plan scrolls`, async ({ page }) => {
+    await page.setViewportSize({ width: TABLETS[0], height: 1024 });
+    await openEditorAt(page, '#city/11');
+    await expect(page.locator('.te-tabs')).toBeHidden();
+    const map = (await page.locator('#map').boundingBox())!;
+    const plan = (await page.locator('#te-plan').boundingBox())!;
+    expect(map.y + map.height).toBeLessThanOrEqual(plan.y + 1);
+    // make the page long enough to scroll, then check the map stays at the top
+    await page.evaluate(() => { document.body.style.minHeight = '3000px'; });
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await frames(page);
+    const pinned = (await page.locator('#te-preview').boundingBox())!;
+    expect(pinned.y).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test('1024px landscape keeps the two panes', async ({ page }) => {
+    await page.setViewportSize({ width: TABLETS[1], height: 768 });
+    await openEditorAt(page, '#city/11');
+    await expect(page.locator('.te-tabs')).toBeHidden();
+    await expect(page.locator('#te-plan')).toBeVisible();
+    await expect(page.locator('#te-preview')).toBeVisible();
+  });
+});
+
+test.describe('keyboard and bottom edge', () => {
+  test('a 300px keyboard lifts the undo snackbar above it', async ({ page }) => {
+    await page.addInitScript(KEYBOARD_INIT);
+    await page.setViewportSize(phoneViewport(390));
+    await openEditorAt(page, '#city/11');
+    const row = page.locator('.te-act').nth(2);
+    await row.locator('[data-role="more"]').tap();
+    await row.locator('[data-role="delete"]').tap();
+    const bar = page.locator('#te-snackbar');
+    await expect(bar).toBeVisible();
+    await setKeyboard(page, 300);
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--jp-kb').trim())).toBe('300px');
+    await frames(page);
+    const vp = page.viewportSize()!;
+    const box = (await bar.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(vp.height - 300 + 1);
+    await setKeyboard(page, 0);
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--jp-kb').trim())).toBe('0px');
+  });
+
+  test('text fields ask the keyboard for the right layout', async ({ page }) => {
+    await page.setViewportSize(phoneViewport(390));
+    await openEditorAt(page, '#city/11');
+    const name = page.locator('.te-act-name').first();
+    await expect(name).toHaveAttribute('autocapitalize', 'words');
+    await expect(name).toHaveAttribute('enterkeyhint', 'next');
+    await expect(page.locator('#act-search')).toHaveAttribute('enterkeyhint', 'search');
+  });
+});
