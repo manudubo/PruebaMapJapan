@@ -284,6 +284,12 @@ export function showOnboardingDialog(options: OnboardingDialogOptions): Promise<
         },
       );
     });
+    window.addEventListener('pageshow', (e) => {
+      if (!e.persisted || !busy || closed) return;
+      busy = false;
+      create.disabled = false;
+      create.removeAttribute('aria-busy');
+    }, { once: true });
     later.addEventListener('click', () => { if (!busy) close('later'); });
     never.addEventListener('click', () => { if (!busy) close('never'); });
   });

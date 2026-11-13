@@ -162,7 +162,21 @@ export function openSheet(options: SheetOptions): SheetHandle {
       e.preventDefault();
       requestClose();
     });
-    dialog.addEventListener('close', finish);
+    // Chrome makes a second Escape without a user gesture in between non-cancelable, so `cancel` alone cannot keep a
+    // busy dialog open: cancel the keydown itself (that stops the browser's close request) and ask ourselves.
+    dialog.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      requestClose();
+    });
+    dialog.addEventListener('close', () => {
+      // Safety net: closed by the browser while the caller refuses (request in flight): put it back.
+      if (!closed && options.canClose && !options.canClose()) {
+        if (!dialog.open) dialog.showModal();
+        return;
+      }
+      finish();
+    });
     // A modal <dialog> keeps the page inert but lets Tab walk past its last control into the browser's own UI (and
     // back the other way), which is not the contract callers and their tests rely on: wrap inside the panel.
     dialog.addEventListener('keydown', (e) => {
@@ -184,9 +198,15 @@ export function openSheet(options: SheetOptions): SheetHandle {
       }
     });
     // Backdrop click: the dialog box is the full-screen flex container, the panel sits inside it.
+    // Only when the press AND the release were on the backdrop: a text selection dragged out of a field and let go
+    // outside the panel must not close the dialog (it would lose what was typed).
     if (role === 'dialog') {
+      let downOnBackdrop = false;
+      dialog.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === dialog; });
       dialog.addEventListener('click', (e) => {
-        if (e.target === dialog) requestClose();
+        const intended = e.target === dialog && downOnBackdrop;
+        downOnBackdrop = false;
+        if (intended) requestClose();
       });
     }
     dialog.showModal();

@@ -287,10 +287,12 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
 
   const tags = get<HTMLElement>('tags');
   tags.replaceChildren();
-  if (act.is_optional) tags.append(h('span', { class: 'te-tag te-tag--option', text: tr('editor.act.tagOption', { label }) }));
-  if (act.is_generic) tags.append(h('span', { class: 'te-tag', text: tr('editor.act.tagGeneral') }));
-  else if (!located) tags.append(h('span', { class: 'te-tag te-tag--warn', text: tr('editor.act.noMapLocation') }));
-  if (act.notes) tags.append(h('span', { class: 'te-tag', text: tr('editor.act.tagNote') }));
+  // A chip that does not fit ends in an ellipsis (trip-edit-activity.css); its full text is in its title.
+  const chip = (cls: string, text: string): HTMLElement => h('span', { class: cls, text, title: text });
+  if (act.is_optional) tags.append(chip('te-tag te-tag--option', tr('editor.act.tagOption', { label })));
+  if (act.is_generic) tags.append(chip('te-tag', tr('editor.act.tagGeneral')));
+  else if (!located) tags.append(chip('te-tag te-tag--warn', tr('editor.act.noMapLocation')));
+  if (act.notes) tags.append(chip('te-tag', tr('editor.act.tagNote')));
 
   (li as HTMLElement & { __sync?: (a: EActivity) => void }).__sync?.(act);
 }

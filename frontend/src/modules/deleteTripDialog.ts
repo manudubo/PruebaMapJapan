@@ -138,7 +138,7 @@ export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: Del
     panel.focus(); // a disabled button cannot keep focus; keep it inside the dialog
     remove(options.tripId).then(
       () => {
-        if (!openHandle) return;
+        // The trip is gone whether or not the dialog is still open: the callback never depends on the UI.
         busy = false;
         sheet.close();
         options.onDeleted();

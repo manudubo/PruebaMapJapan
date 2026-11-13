@@ -14,6 +14,7 @@ import { demoDayLabel } from './demoLabels';
 import { setStyle, setText } from './dom';
 import { paintMarker } from './markerColors';
 import { announceToScreenReader, createDirectionsUrl } from './utils';
+import { selectDayAndFocusActivity } from './activityFocus';
 
 const PIN_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>';
@@ -268,4 +269,17 @@ export function renderCityShell(city: string): CityShell | null {
   const shell = createShell(city, data, daySelector);
   if (key) shells.set(key, shell);
   return shell;
+}
+
+/**
+ * Deep link (?day=...&activity=...[&activityId=...]) without the map: select the day and highlight the row in the
+ * list. This is what keeps a search result useful while the Leaflet chunk is slow or has failed (the retry panel is
+ * then the only thing missing); the map code later opens the marker for the same activity. The URL is left alone.
+ */
+export function applyCityDeepLink(shell: CityShell, search: string = window.location.search): boolean {
+  const params = new URLSearchParams(search);
+  const day = params.get('day');
+  const activity = params.get('activity');
+  if (!day || !activity) return false;
+  return selectDayAndFocusActivity(day, activity, shell.daySelector, null, shell.data, {}, { activityId: params.get('activityId') }) !== null;
 }

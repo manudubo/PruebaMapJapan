@@ -88,7 +88,7 @@ test('Expand map fills the screen, closes with the button and Escape, and keeps 
   const box = (await page.locator('#map').boundingBox())!;
   expect(box.width).toBeGreaterThanOrEqual(389);
   expect(box.height).toBeGreaterThanOrEqual(840);
-  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect(button).toContainText(/close map/i);
   await button.click();
   await expect(page.locator('.map-container')).not.toHaveClass(/is-expanded/);
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
@@ -96,4 +96,13 @@ test('Expand map fills the screen, closes with the button and Escape, and keeps 
   await page.keyboard.press('Escape');
   await expect(page.locator('.map-container')).not.toHaveClass(/is-expanded/);
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
+});
+
+test('a search deep link still selects the day and highlights the row when the map chunk fails', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(/\/assets\/(map|leaflet)-[\w-]+\.js$/, (route) => route.abort());
+  await page.goto('tokyo.html?day=2026-02-23&activity=' + encodeURIComponent('Akasaka Hikawa Shrine'));
+  await expect(page.locator('#map .map-load-error')).toBeVisible();
+  await expect(page.locator('#day-selector .day-btn.active')).toHaveAttribute('data-day', '2026-02-23');
+  await expect(page.locator('#legend-grid .legend-item.is-focused')).toContainText('Akasaka Hikawa Shrine');
 });

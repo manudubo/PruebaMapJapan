@@ -63,6 +63,11 @@ export interface MapGestures {
 
 const installed = new WeakMap<L.Map, MapGestures>();
 
+/** The handle of a map that already has the gestures, without installing them. */
+export function getMapGestures(map: L.Map): MapGestures | undefined {
+  return installed.get(map);
+}
+
 /**
  * Install the behaviour on one map. Idempotent: a second call for the same map returns the first
  * handle. `destroy()` removes the listeners, the hint and restores Leaflet's own defaults.

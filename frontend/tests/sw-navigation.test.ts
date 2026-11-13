@@ -125,6 +125,34 @@ describe('navigation with a network timeout', () => {
   });
 });
 
+describe('the silent check-sso document never falls back to the app shell', () => {
+  it('offline and never cached: the navigation fails instead of answering with index.html', async () => {
+    const sw = loadSw();
+    sw.store.set('./index.html', { tag: 'landing' });
+    sw.fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    const { answer } = sw.dispatch({ url: `${SCOPE}silent-check-sso.html#state=a&code=b`, mode: 'navigate' });
+    await expect(answer).rejects.toThrow(/offline/);
+  });
+
+  it('any iframe navigation gets the same treatment', async () => {
+    const sw = loadSw();
+    sw.store.set('./index.html', { tag: 'landing' });
+    sw.fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    const { answer } = sw.dispatch({ url: `${SCOPE}other.html`, mode: 'navigate', destination: 'iframe' });
+    await expect(answer).rejects.toThrow(/offline/);
+  });
+
+  it('a cached copy of it is still served offline, and ordinary pages keep the landing fallback', async () => {
+    const sw = loadSw();
+    sw.store.set('./index.html', { tag: 'landing' });
+    sw.store.set('./index.html', { tag: 'landing' }); // the worker looks the shell up by its relative key
+    sw.store.set(`${SCOPE}silent-check-sso.html`, { tag: 'silent' });
+    sw.fetchMock.mockRejectedValue(new TypeError('offline'));
+    expect(await sw.dispatch({ url: `${SCOPE}silent-check-sso.html#x`, mode: 'navigate' }).answer).toEqual({ tag: 'silent' });
+    expect(await sw.dispatch({ url: `${SCOPE}recover.html`, mode: 'navigate' }).answer).toEqual({ tag: 'landing' });
+  });
+});
+
 describe('map tiles and geocoder stay out of the cache', () => {
   it.each([
     'https://tile.openstreetmap.org/12/3637/1612.png',

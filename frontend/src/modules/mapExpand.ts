@@ -1,13 +1,15 @@
 import type * as L from 'leaflet';
 import '@/styles/map.css';
 import { t } from '@/i18n';
-import { installMapGestures } from './mapGestures';
+import { getMapGestures, installMapGestures } from './mapGestures';
 
 /**
  * "Expand map": the map fills the screen (dvh) with every gesture on (one finger pans, pinch zooms), so a phone
- * visitor can explore it without fighting the page scroll. Closes with the button or Escape; the page keeps its
- * scroll position and the keyboard focus stays on the button. The host keeps its height while the map is out of the
- * flow, so nothing jumps.
+ * visitor can explore it without fighting the page scroll. It behaves as a modal while open: the rest of the page is
+ * `inert` (not reachable by Tab or a screen reader behind the map), Escape closes an open popup first and then the
+ * full-screen view, and focus ends on the button. The page keeps its scroll position, and the host keeps its height
+ * while the map is out of the flow, so nothing jumps. The state is carried by the button's own words ("Expand map" /
+ * "Close map"), not also by aria-expanded, so a screen reader does not say both.
  */
 
 const EXPAND_ICON =
@@ -21,6 +23,20 @@ export interface MapExpand {
   destroy(): void;
 }
 
+/** Make every element outside `host` inert; returns what to undo. Elements that were already inert are left alone. */
+function inertOutside(host: HTMLElement): () => void {
+  const changed: HTMLElement[] = [];
+  for (let node: HTMLElement = host; node.parentElement; node = node.parentElement) {
+    for (const sibling of Array.from(node.parentElement.children)) {
+      if (sibling === node || !(sibling instanceof HTMLElement) || sibling.inert) continue;
+      if (/^(script|style|link)$/i.test(sibling.tagName)) continue;
+      sibling.inert = true;
+      changed.push(sibling);
+    }
+  }
+  return () => changed.forEach((el) => { el.inert = false; });
+}
+
 export function attachMapExpand(map: L.Map, host: HTMLElement): MapExpand {
   const button = document.createElement('button');
   button.type = 'button';
@@ -30,20 +46,36 @@ export function attachMapExpand(map: L.Map, host: HTMLElement): MapExpand {
     button.innerHTML = expanded ? CLOSE_ICON : EXPAND_ICON;
     label.textContent = t(expanded ? 'map.collapse' : 'map.expand');
     button.appendChild(label);
-    button.setAttribute('aria-expanded', String(expanded));
   };
   render(false);
   host.appendChild(button);
 
   let expanded = false;
   let scrollY = 0;
+  let releaseInert: (() => void) | null = null;
 
   const onKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
-    // Escape closes an open popup first (Leaflet); the next one leaves full screen.
-    if (host.querySelector('.leaflet-popup')) return;
+    // The first Escape closes a popup (from the keyboard the focus is on a marker or the button, where Leaflet itself
+    // does not listen); the next one leaves full screen.
+    if (host.querySelector('.leaflet-popup')) {
+      map.closePopup();
+      return;
+    }
     toggle(false);
   };
+  // Leaving the page (or the bfcache taking it) must never leave the next view locked.
+  const onPageHide = (): void => unlock();
+
+  function unlock(): void {
+    host.classList.remove('is-expanded');
+    host.style.height = '';
+    document.documentElement.classList.remove('map-expanded');
+    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('pagehide', onPageHide);
+    releaseInert?.();
+    releaseInert = null;
+  }
 
   function toggle(force?: boolean): void {
     const next = force ?? !expanded;
@@ -54,15 +86,14 @@ export function attachMapExpand(map: L.Map, host: HTMLElement): MapExpand {
       host.style.height = `${host.offsetHeight}px`;
       host.classList.add('is-expanded');
       document.documentElement.classList.add('map-expanded');
+      releaseInert = inertOutside(host);
       document.addEventListener('keydown', onKey);
+      window.addEventListener('pagehide', onPageHide);
     } else {
-      host.classList.remove('is-expanded');
-      host.style.height = '';
-      document.documentElement.classList.remove('map-expanded');
-      document.removeEventListener('keydown', onKey);
+      unlock();
       window.scrollTo({ left: window.scrollX, top: scrollY, behavior: 'instant' });
     }
-    installMapGestures(map).setFullInteraction(next);
+    (getMapGestures(map) ?? installMapGestures(map)).setFullInteraction(next);
     render(next);
     map.invalidateSize();
     button.focus({ preventScroll: true });
@@ -70,13 +101,18 @@ export function attachMapExpand(map: L.Map, host: HTMLElement): MapExpand {
 
   button.addEventListener('click', () => toggle());
 
-  return {
+  const api: MapExpand = {
     isExpanded: () => expanded,
     toggle,
     destroy() {
-      if (expanded) toggle(false);
-      document.removeEventListener('keydown', onKey);
+      if (expanded) {
+        expanded = false;
+        unlock();
+      }
       button.remove();
     },
   };
+  // map.remove() (a rebuilt view) must not leave the page inert or scroll-locked.
+  map.once('unload', api.destroy);
+  return api;
 }

@@ -94,12 +94,21 @@ describe('initKeycloakForNav: anonymous public page', () => {
     );
   });
 
-  it('Sign up on a skipped page needs no preflight (no hint) and registers directly', async () => {
+  it('Sign up on a skipped page asks Keycloak first (prompt=none): a live SSO session must not reach the registration form', async () => {
     const auth = await freshAuth();
     await auth.initKeycloakForNav();
     await auth.register('https://app.test/PruebaMapJapan/dashboard.html');
+    expect(h.instances[0]!.login).toHaveBeenCalledTimes(1);
+    expect(h.instances[0]!.login.mock.calls[0]![0]).toMatchObject({ prompt: 'none' });
+    expect(h.instances[0]!.register).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem('travelmap.auth.signupPreflight')).not.toBeNull();
+  });
+
+  it('Sign up goes straight to the form when the session check did run and found nobody', async () => {
+    const auth = await freshAuth();
+    await auth.initKeycloak();
+    await auth.register('https://app.test/PruebaMapJapan/dashboard.html');
     expect(h.instances[0]!.register).toHaveBeenCalledTimes(1);
-    expect(h.instances[0]!.login).not.toHaveBeenCalled();
   });
 });
 
