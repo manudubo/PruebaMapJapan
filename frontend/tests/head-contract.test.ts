@@ -10,6 +10,7 @@ const root = resolve(__dirname, '..');
 const manifest = JSON.parse(readFileSync(resolve(root, 'public/manifest.json'), 'utf8')) as {
   id: string;
   lang: string;
+  start_url: string;
   theme_color: string;
   background_color: string;
   icons: Array<{ src: string; purpose?: string; sizes: string }>;
@@ -41,6 +42,9 @@ function decode(file: string): { size: number; px: (x: number, y: number) => [nu
 describe('manifest shell', () => {
   it('has a stable id and a language', () => {
     expect(manifest.id).toBeTruthy();
+    // Before the manifest had an id, the browser used the start_url as the app identity. Keeping the id
+    // equal to it means an already installed PWA is not treated as a different app.
+    expect(manifest.id).toBe(manifest.start_url);
     expect(manifest.lang).toBe('en');
   });
 
