@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
  */
 const ROOT = resolve(__dirname, '../..');
 const mail = JSON.parse(readFileSync(join(ROOT, 'config/email-theme.json'), 'utf8')) as Record<'light' | 'dark', Record<string, string>>;
-const ftl = readFileSync(join(ROOT, 'keycloak/themes/japan-trip/email/html/template.ftl'), 'utf8');
+const THEMES = ['japan-trip', 'japan-trip-v2'] as const; // clone-and-version policy: the UI rules cover every theme version
 
 function luminance(hex: string): number {
   const n = parseInt(hex.slice(1), 16);
@@ -32,7 +32,7 @@ const TEXT_PAIRS: [string, string][] = [
   ['buttonText', 'button'],
 ];
 
-describe('e-mail colour contrast', () => {
+describe('e-mail colour contrast (shared tokens)', () => {
   for (const scheme of ['light', 'dark'] as const) {
     for (const [fg, bg] of TEXT_PAIRS) {
       it(`${fg} on ${bg} (${scheme}) is at least 4.5:1`, () => {
@@ -45,7 +45,8 @@ describe('e-mail colour contrast', () => {
   }
 });
 
-describe('e-mail dark mode coverage', () => {
+describe.each(THEMES)('e-mail dark mode coverage: %s', (name) => {
+  const ftl = readFileSync(join(ROOT, `keycloak/themes/${name}/email/html/template.ftl`), 'utf8');
   const darkBlock = /@media \(prefers-color-scheme:dark\)\{([\s\S]*?)\n\}\n<\/style>/.exec(ftl)?.[1] ?? '';
 
   it('declares both colour schemes to the client (Apple Mail, iOS Mail honour them)', () => {
@@ -68,7 +69,7 @@ describe('e-mail dark mode coverage', () => {
 
   it('no subject carries the one-time code (a lock screen shows subjects); a preheader carries it only where it already did', () => {
     for (const lang of ['en', 'es']) {
-      const props = readFileSync(join(ROOT, `keycloak/themes/japan-trip/email/messages/messages_${lang}.properties`), 'utf8');
+      const props = readFileSync(join(ROOT, `keycloak/themes/${name}/email/messages/messages_${lang}.properties`), 'utf8');
       expect(props, `${lang} verification-code subject`).toMatch(/^emailVerificationCodeSubject=[^{]*$/m);
       // Existing state, not widened: the verify-with-code mail (not sent by this realm, verify_email=false) puts the code in its preheader.
       const withCode = [...props.matchAll(/^(\w+Preheader)=.*\{0\}/gm)].map((m) => m[1]);

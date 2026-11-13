@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // UX-KC-07: the Keycloak theme fields are as tall as the app's touch fields (44px).
 const REPO = join(__dirname, '..', '..');
-const THEME = join(REPO, 'keycloak/themes/japan-trip');
+const THEMES = ['japan-trip', 'japan-trip-v2'] as const; // clone-and-version policy: the UI rules cover every theme version
 
 function rule(css: string, selector: string): string {
   const start = css.indexOf(selector);
@@ -12,7 +12,8 @@ function rule(css: string, selector: string): string {
   return css.slice(css.indexOf('{', start), css.indexOf('}', start));
 }
 
-describe('Keycloak theme input size (UX-KC-07)', () => {
+describe.each(THEMES)('Keycloak theme input size (UX-KC-07): %s', (name) => {
+  const THEME = join(REPO, 'keycloak/themes', name);
   it('login .jp-input keeps min-height 44px, 10px 12px padding and 16px type', () => {
     const body = rule(readFileSync(join(THEME, 'login/resources/css/login.css'), 'utf8'), '\n.jp-input {');
     expect(body).toMatch(/min-height:\s*44px/);
