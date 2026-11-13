@@ -20,7 +20,7 @@ This file says what is covered, by which spec, and what can only be checked on a
 | CLS of the city and landing pages on emulated slow 4G + 4x CPU | `tests/e2e/perf-cls.spec.ts` (`perf` project) |
 | bfcache: Back restores landing, city, dashboard, trip, profile; no `unload`, no `no-store` | `tests/e2e/bfcache.spec.ts` (`perf` project) |
 | Measurement scripts (Core Web Vitals sweep, a11y/bfcache probe, production-like server, bundle sizes) | `scripts/perf/` (usage line at the top of each file) |
-| Review screenshots (opt-in: `MOBILE_SCREENSHOTS=<dir>`) | `tests/e2e/mobile-screens.spec.ts`, keepers in `docs/design/mobile-screens/` |
+| Review screenshots (opt-in: `MOBILE_SCREENSHOTS=<dir>`) | `tests/e2e/mobile-screens.spec.ts`, keepers in `docs/design/mobile-screens/` (21 PNG regenerated on 2026-11-13 from 04b1fe5: header, bottom bar, markers; list and command in its README) |
 | Unit: map touch guard | `frontend/tests/map-touch-gestures.test.ts` |
 
 The layout audit (`audit()` in `fixtures/mobile.ts`) runs inside the page and walks open shadow roots
