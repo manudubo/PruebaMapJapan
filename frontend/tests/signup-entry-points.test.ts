@@ -201,7 +201,11 @@ describe('navbar', () => {
     expect(signin.classList.contains('nav-auth-outline')).toBe(true);
     expect(root.querySelector('style')!.textContent).toMatch(/\.nav-auth-btn\s*\{\s*min-height:\s*44px/);
     signup.click();
-    await vi.waitFor(() => expect(latest().register).toHaveBeenCalledTimes(1));
+    // The nav skipped the session check (anonymous public page), so Sign up first asks Keycloak with
+    // prompt=none; the form follows when it answers login_required.
+    await vi.waitFor(() => expect(latest().login).toHaveBeenCalledTimes(1));
+    expect(latest().login.mock.calls[0]![0]).toMatchObject({ prompt: 'none' });
+    expect(latest().register).not.toHaveBeenCalled();
   });
 
   it('registration off: no Sign up, Sign in stays the filled primary', async () => {

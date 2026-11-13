@@ -682,8 +682,10 @@ function startAttempt(): Promise<boolean> {
   let kc!: Keycloak;
   let initDone!: Promise<boolean>;
   const loaded = loadKeycloak().then((Ctor) => {
-    if (!instance) setInstance(createKeycloak(Ctor));
-    kc = instance as Keycloak;
+    // Always this attempt's own instance (a Retry that shared the first one would init() it twice);
+    // it becomes the live one when nothing else is, or when its answer is adopted below.
+    kc = createKeycloak(Ctor);
+    if (!instance) setInstance(kc);
     wireInstance(kc);
     initDone = kc.init(initOptions());
     return kc;
@@ -795,6 +797,7 @@ function armOnlineRetry(): void {
 }
 
 function begin(): Promise<boolean> {
+  sessionCheckSkipped = false;
   startSessionCheck();
   armSessionWatchers();
   setStatus('pending');
@@ -831,6 +834,12 @@ export function initKeycloak(): Promise<boolean> {
 // own SSO cookie signs them straight in). Everyone else keeps the exact previous behaviour.
 // ---------------------------------------------------------------------------
 
+/**
+ * This page load skipped the session check: nothing is known about a live SSO session, so Sign up
+ * must ask Keycloak first (register()) exactly like a visitor with a session hint.
+ */
+let sessionCheckSkipped = false;
+
 /** One-shot markers that mean a Keycloak round trip is being finished on this page load. */
 function flowInFlight(): boolean {
   try {
@@ -859,7 +868,9 @@ export function canSkipSessionCheck(): boolean {
  * it resolves null without touching Keycloak (status stays 'pending': nothing was asked).
  */
 export function initKeycloakForNav(): Promise<boolean | null> {
-  return canSkipSessionCheck() ? Promise.resolve(null) : initKeycloak();
+  if (!canSkipSessionCheck()) return initKeycloak();
+  sessionCheckSkipped = true;
+  return Promise.resolve(null);
 }
 
 /**
@@ -884,6 +895,7 @@ export function __resetAuthForTests(): void {
   rechecking = false;
   setInstance(null);
   started = null;
+  sessionCheckSkipped = false;
   status = 'pending';
   unavailableReason = null;
   listeners.clear();
@@ -915,7 +927,21 @@ export function uiLocaleOption(enabled: boolean = SPANISH_ENABLED): { locale?: s
  */
 async function wiredInstance(): Promise<Keycloak> {
   if (!attempt) bounded = withTimeout(startAttempt());
-  return started as Promise<Keycloak>;
+  const mine = started as Promise<Keycloak>;
+  try {
+    const first = await mine;
+    // The LIVE instance wins: another tab's login makes recheckSession() adopt a newer one, the only
+    // one holding the tokens (logout needs its idToken for id_token_hint; reauth its e-mail).
+    return instance ?? first;
+  } catch (err) {
+    // keycloak-js could not be loaded (chunk 404 after a deploy, flaky network): forget the dead
+    // attempt so the next click tries again instead of failing until the page is reloaded.
+    if (started === mine) {
+      attempt = null;
+      started = null;
+    }
+    throw err;
+  }
 }
 
 /**
@@ -943,10 +969,11 @@ export async function register(target?: string, options: { probe?: boolean } = {
   // Keycloak shows its registration form even to someone with a live SSO session, and then
   // refuses the submit ("You are already authenticated" / "You are already logged in", a page
   // with no way forward). The app can look signed out while the session is alive (hidden
-  // iframe blocked), so when this browser recently had a session ask Keycloak first with a
+  // iframe blocked, or the check skipped on a public page), so when this browser recently had a
+  // session, or no check ran on this page, ask Keycloak first with a
   // top-level prompt=none request (OIDC Core 3.1.2.1): a live session comes back signed in,
   // no session comes back login_required and startAttempt continues to the form.
-  if ((options.probe ?? true) && status !== 'authenticated' && hasSessionHint()) {
+  if ((options.probe ?? true) && status !== 'authenticated' && (hasSessionHint() || sessionCheckSkipped)) {
     putMarker(SIGNUP_PREFLIGHT_KEY, target ?? window.location.href);
     await kc.login({
       redirectUri: loginRedirectUri(target),
