@@ -209,7 +209,7 @@
 .btn-danger--filled {
   background: var(--jp-danger);
   border-color: var(--jp-danger);
-  color: var(--jp-white);
+  color: var(--jp-danger-fg);
 }
 
 @media (hover: hover) {

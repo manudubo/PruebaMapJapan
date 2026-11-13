@@ -161,6 +161,7 @@
   --jp-danger: #c70013;
   --jp-danger-hover: #b3000f;
   --jp-danger-subtle: rgba(255, 59, 48, 0.08);
+  --jp-danger-fg: #ffffff; /* text on a filled danger button (>= 4.5:1 on --jp-danger and its hover) */
 
   /* Shadows */
   --jp-shadow-sm: none;
@@ -250,6 +251,7 @@
   --jp-danger: #ff6961;
   --jp-danger-hover: #ff8a80;
   --jp-danger-subtle: rgba(255, 105, 97, 0.14);
+  --jp-danger-fg: #1d1d1f; /* white on the light red is 2.8:1: dark ink gives about 6:1 */
   --jp-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
   --jp-shadow-md: none;
   --jp-shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
@@ -485,7 +487,7 @@ body {
   .btn-danger:hover {
     background: var(--jp-danger);
     border-color: var(--jp-danger);
-    color: var(--jp-white);
+    color: var(--jp-danger-fg);
   }
 }
 

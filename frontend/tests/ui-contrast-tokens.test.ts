@@ -88,6 +88,10 @@ describe.each(Object.entries(themes))('contrast tokens (%s)', (_name, theme) => 
     },
   );
 
+  it.each([['--jp-danger'], ['--jp-danger-hover']])('text on a filled danger button (--jp-danger-fg) is >= 4.5:1 on %s', (fill) => {
+    expect(ratio(c('--jp-danger-fg'), c(fill))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('directions icon is >= 3:1 on the surface and under its hover glyph (--jp-directions-fg)', () => {
     expect(ratio(c('--jp-directions-icon'), c('--jp-surface'))).toBeGreaterThanOrEqual(3);
     expect(ratio(c('--jp-directions-fg'), c('--jp-directions-icon'))).toBeGreaterThanOrEqual(4.5);
