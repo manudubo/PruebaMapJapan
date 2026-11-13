@@ -269,7 +269,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}): Promise
       if (options.tripStatus && options.tripStatus !== 200) return route.fulfill(apiError('tripNotFound'));
       // What the real route leaves out: the owner's id, the caller's role and permissions, the legs' booking reference.
       const { user_id: _owner, role: _role, permissions: _permissions, ...visible } = trip as Tree;
-      const publicLegs = ((visible['transits'] as Array<Record<string, unknown>> | undefined) ?? []).map(({ reference_code: _ref, ...leg }) => leg);
+      const publicLegs = ((visible['transits'] as Array<Record<string, unknown>> | undefined) ?? []).map(({ reference_code: _ref, price_minor: _price, price_currency: _currency, ...leg }) => leg);
       return route.fulfill(json(S['detail']!, { success: true, data: withoutVersions({ ...visible, transits: publicLegs }) }));
     }
     if (request.method() === 'GET' && /^\/trips\/\d+$/.test(path)) {

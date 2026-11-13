@@ -26,6 +26,8 @@ export type ExpenseData = {
   amount_minor: number;
   currency: string;
   paid_on?: string | null;
+  /** Leg of the same trip this expense pays for; the caller has checked it belongs to the trip. */
+  transit_id?: number | null;
 };
 
 export async function getBudget(db: Db, tripId: number): Promise<Budget> {
@@ -107,7 +109,7 @@ export async function createExpense(db: Db, tripId: number, data: ExpenseData): 
   const [created] = await withConcurrencyRetry('createExpense', () =>
     asPgDatabase(db)
       .insert(tripExpenses)
-      .values({ trip_id: tripId, ...data, paid_on: data.paid_on ?? null })
+      .values({ trip_id: tripId, ...data, paid_on: data.paid_on ?? null, transit_id: data.transit_id ?? null })
       .returning(),
   );
   if (!created) throw new Error('createExpense: insert returned no rows');

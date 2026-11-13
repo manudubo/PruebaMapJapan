@@ -249,6 +249,78 @@ describe('main currency and manual rates', () => {
   });
 });
 
+describe('link to a transit leg (BUDGET-01)', () => {
+  async function leg(trip: number) {
+    const a = (await testPool().query(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Tokyo', 'Japan') RETURNING id`, [trip])).rows[0].id;
+    const b = (await testPool().query(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Kyoto', 'Japan') RETURNING id`, [trip])).rows[0].id;
+    const { rows } = await testPool().query(
+      `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode) VALUES ($1, $2, $3, 'train') RETURNING id`,
+      [trip, a, b],
+    );
+    return rows[0].id as number;
+  }
+
+  it('creates an expense for a leg, reads the link back, changes it and clears it', async () => {
+    const { trip } = await world();
+    const legId = await leg(trip);
+    const created = await call('POST', E(trip), { sub: 'owner', body: { ...EXPENSE, transit_id: legId } });
+    expect(created.status).toBe(201);
+    const id = (created.body['data'] as { id: number }).id;
+    expect(created.body['data']).toMatchObject({ transit_id: legId });
+    const second = await leg(trip);
+    const moved = await call('PATCH', `${E(trip)}/${id}`, { sub: 'owner', body: { transit_id: second } });
+    expect(moved.body['data']).toMatchObject({ transit_id: second });
+    const cleared = await call('PATCH', `${E(trip)}/${id}`, { sub: 'owner', body: { transit_id: null } });
+    expect(cleared.body['data']).toMatchObject({ transit_id: null });
+    expect(((await call('GET', E(trip), { sub: 'owner' })).body['data'] as { transit_id: number | null }[])[0]!.transit_id).toBeNull();
+  });
+
+  it('the link is optional: an expense without it has transit_id null', async () => {
+    const { trip } = await world();
+    const r = await call('POST', E(trip), { sub: 'owner', body: EXPENSE });
+    expect(r.body['data']).toMatchObject({ transit_id: null });
+  });
+
+  it('rejects a leg of another trip, a missing leg and a malformed id with 422, writing nothing', async () => {
+    const { owner, trip, foreign } = await world();
+    const mine = await leg(trip);
+    const otherOwn = (await insertTrip(owner.id)).id;
+    const sameOwnerLeg = await leg(otherOwn);
+    const foreignLeg = await leg(foreign);
+    await call('POST', E(trip), { sub: 'owner', body: { ...EXPENSE, transit_id: mine } });
+    for (const bad of [sameOwnerLeg, foreignLeg, 999999]) {
+      const post = await call('POST', E(trip), { sub: 'owner', body: { ...EXPENSE, transit_id: bad } });
+      expect(post.status, String(bad)).toBe(422);
+      expect(JSON.stringify(post.body['issues'])).toContain('transit_id');
+      const id = ((await rows('trip_expenses', `trip_id = ${trip}`))[0] as { id: number }).id;
+      const patch = await call('PATCH', `${E(trip)}/${id}`, { sub: 'owner', body: { transit_id: bad } });
+      expect(patch.status, String(bad)).toBe(422);
+    }
+    for (const bad of [0, -1, 1.5, '3']) {
+      expect((await call('POST', E(trip), { sub: 'owner', body: { ...EXPENSE, transit_id: bad } })).status).toBe(422);
+    }
+    expect(await rows('trip_expenses', `trip_id = ${trip}`)).toHaveLength(1);
+    expect(((await rows('trip_expenses', `trip_id = ${trip}`))[0] as { transit_id: number }).transit_id).toBe(mine);
+  });
+
+  it('deleting the leg keeps the expense and clears the link', async () => {
+    const { trip } = await world();
+    const legId = await leg(trip);
+    await call('POST', E(trip), { sub: 'owner', body: { ...EXPENSE, transit_id: legId } });
+    expect((await call('DELETE', `/api/trips/${trip}/transits/${legId}`, { sub: 'owner' })).status).toBe(200);
+    const list = (await call('GET', E(trip), { sub: 'owner' })).body['data'] as { description: string; transit_id: number | null }[];
+    expect(list).toMatchObject([{ description: 'Ramen', transit_id: null }]);
+  });
+
+  it('deleting the trip removes the legs and the expenses together', async () => {
+    const { trip } = await world();
+    await call('POST', E(trip), { sub: 'owner', body: { ...EXPENSE, transit_id: await leg(trip) } });
+    expect((await call('DELETE', `/api/trips/${trip}`, { sub: 'owner' })).status).toBe(200);
+    expect(await rows('trip_expenses', `trip_id = ${trip}`)).toHaveLength(0);
+    expect(await rows('transits', `trip_id = ${trip}`)).toHaveLength(0);
+  });
+});
+
 describe('privacy', () => {
   it('the public share payload never carries any budget data', async () => {
     const { user, trip } = await insertTripTree({ keycloak_id: 'owner', email: 'o@example.com' });

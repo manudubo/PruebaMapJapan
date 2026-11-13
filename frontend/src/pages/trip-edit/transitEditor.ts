@@ -13,10 +13,12 @@
  * `syncDates` re-derives the stored days whenever the stops' dates have moved.
  *
  * PII: a leg's booking reference is user data. It is only ever put in the request body; it never
- * reaches a queue label, an announcement or a log line.
+ * reaches a queue label, an announcement or a log line. The same goes for the leg's price (budget data, owner
+ * only): it travels as `price_minor` + `price_currency` in the body and nowhere else.
  */
 
 import { t as tr } from '@/i18n';
+import { formatAmountInput, moneyLocale, parseAmount, type ParseFailure } from '@/modules/money';
 import type * as Client from '@/api/client';
 import { SkipOp } from './saveQueue';
 import { isTempId, keepVersion, newKey, newTempId, nextOrderIndex, versionArg, type EDest, type ETransit } from './model';
@@ -29,14 +31,27 @@ import type { EditorStore } from './store';
 export type TransitApi = Pick<typeof Client, 'createTransit' | 'updateTransit' | 'deleteTransit'>;
 
 /** The fields a user edits; stops are fixed by where the leg sits in the route. */
-export type TransitFields = Partial<Pick<ETransit, keyof TransitDraft>>;
+export type TransitFields = Partial<Pick<ETransit, SavedField>>;
+
+/** What the price inputs hold, besides the draft fields of the leg. */
+export type PriceField = 'price_amount' | 'price_currency';
+type SavedField = keyof TransitDraft | PriceField;
+export type LegErrors = TransitErrors & Partial<Record<PriceField, string>>;
 
 export interface TransitCheck {
-  errors: TransitErrors;
+  errors: LegErrors;
 }
 
+const PRICE_PARSE_MESSAGE: Readonly<Record<ParseFailure, string>> = {
+  get empty() { return tr('editor.transit.priceNeedsAmount'); },
+  get invalid() { return tr('editor.budget.parse.invalid'); },
+  get too_many_decimals() { return tr('editor.budget.parse.decimals'); },
+  get too_large() { return tr('editor.budget.parse.large'); },
+  get not_positive() { return tr('editor.budget.parse.positive'); },
+};
+
 const DEBOUNCE_MS = 600;
-const DRAFT_KEYS: ReadonlyArray<keyof TransitDraft> = [
+const DRAFT_KEYS: ReadonlyArray<SavedField> = [
   'mode', 'carrier', 'number', 'from_place', 'to_place', 'depart_at', 'arrive_at', 'reference_code', 'notes',
 ];
 
@@ -87,8 +102,24 @@ export class TransitEditor {
     return this.legs.find((t) => t._key === key);
   }
 
+  /** What the price box holds: the typed text, or the stored amount written the way the person types it ('' for no price). */
+  amountOf(leg: ETransit): string {
+    if (leg.price_amount !== null) return leg.price_amount;
+    return leg.price_minor === null || leg.price_currency === '' ? '' : formatAmountInput(leg.price_minor, leg.price_currency, moneyLocale());
+  }
+
   check(leg: ETransit): TransitCheck {
-    return validateTransitFields(leg);
+    const errors: LegErrors = { ...validateTransitFields(leg).errors };
+    // The price is an amount and a currency together; both empty means no price.
+    const amount = this.amountOf(leg).trim();
+    if (amount !== '' || leg.price_currency !== '') {
+      if (leg.price_currency === '') errors.price_currency = tr('editor.transit.priceNeedsCurrency');
+      else {
+        const parsed = parseAmount(amount, leg.price_currency, moneyLocale());
+        if (!parsed.ok) errors.price_amount = PRICE_PARSE_MESSAGE[parsed.reason];
+      }
+    }
+    return { errors };
   }
 
   // ---- dates derived from the stops ------------------------------------------------------
@@ -192,6 +223,9 @@ export class TransitEditor {
       arrive_at: '',
       reference_code: '',
       notes: '',
+      price_minor: null,
+      price_currency: '',
+      price_amount: null,
       order_index: nextOrderIndex(this.legs),
     };
     this.legs.push(leg);
@@ -204,7 +238,7 @@ export class TransitEditor {
         const created = await this.api.createTransit(this.store.trip.id, {
           ...body,
           order_index: leg.order_index,
-          ...this.bodyOf(leg, DRAFT_KEYS),
+          ...this.bodyOf(leg, DRAFT_KEYS.filter((k) => !(k === 'price_amount' || k === 'price_currency') || leg.price_currency !== '')),
         } as Parameters<TransitApi['createTransit']>[1]);
         leg.id = String(created.id);
         keepVersion(leg, created);
@@ -212,7 +246,7 @@ export class TransitEditor {
         // Edits typed while the create was in flight were held back: send them now that there is an id.
         const waiting = this.awaiting.get(leg._key);
         this.awaiting.delete(leg._key);
-        if (waiting) this.enqueuePatch(leg._key, [...waiting] as Array<keyof TransitDraft>);
+        if (waiting) this.enqueuePatch(leg._key, [...waiting] as SavedField[]);
       },
       onDrop: () => this.drop(leg._key),
     });
@@ -250,10 +284,10 @@ export class TransitEditor {
       this.awaiting.set(key, waiting);
       return;
     }
-    this.enqueuePatch(key, [...entry.fields] as Array<keyof TransitDraft>);
+    this.enqueuePatch(key, [...entry.fields] as SavedField[]);
   }
 
-  private enqueuePatch(key: string, names: Array<keyof TransitDraft>): void {
+  private enqueuePatch(key: string, names: SavedField[]): void {
     const leg = this.find(key);
     if (!leg) return;
     this.store.queue.enqueue({
@@ -314,10 +348,17 @@ export class TransitEditor {
     return { from_destination_id: Number(from.id), to_destination_id: Number(to.id) };
   }
 
-  private bodyOf(leg: ETransit, names: ReadonlyArray<keyof TransitDraft>): Record<string, string | null> {
-    const body: Record<string, string | null> = {};
+  private bodyOf(leg: ETransit, names: ReadonlyArray<SavedField>): Record<string, string | number | null> {
+    const body: Record<string, string | number | null> = {};
     for (const name of names) {
+      if (name === 'price_amount' || name === 'price_currency') continue;
       body[name] = name === 'mode' ? leg.mode : orNull(leg[name]);
+    }
+    // The API takes the price whole: an amount in minor units and a currency, both null to clear it.
+    if (names.includes('price_amount') || names.includes('price_currency')) {
+      const parsed = leg.price_currency === '' ? null : parseAmount(this.amountOf(leg), leg.price_currency, moneyLocale());
+      body['price_minor'] = parsed?.ok ? parsed.value : null;
+      body['price_currency'] = parsed?.ok ? leg.price_currency : null;
     }
     return body;
   }

@@ -504,6 +504,14 @@ test.describe('theme files', () => {
     expect(src).toMatch(/id="registerWebAuthn"/);
   });
 
+  test('passkey enrolment never offers "sign out from other devices" (new accounts have no other sessions)', () => {
+    const src = read('webauthn-register.ftl');
+    expect(src).not.toMatch(/logoutOtherSessions|logout-sessions/);
+    for (const f of ['webauthn-register.html', 'webauthn-register-aia.html']) {
+      expect(fs.readFileSync(path.join(ROOT, 'tests/e2e/fixtures/idp-theme', f), 'utf-8'), f).not.toMatch(/logout-sessions/);
+    }
+  });
+
   test('the page shell is one card with one h1 and a real submit button for "Try another way"', () => {
     const t = read('template.ftl');
     expect(t.match(/<main class="\$\{properties\.kcFormCardClass!\}">/g)).toHaveLength(1);

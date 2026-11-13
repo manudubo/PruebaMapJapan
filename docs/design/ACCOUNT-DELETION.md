@@ -184,7 +184,9 @@ can be exported); B only if the owner wants a safety net against regret.
 > returns), so the export shows them nothing new; never an e-mail address, a user id or the block's own id, because
 > those would hand over another person's identifiers. Not in the export on purpose: invitations the person received
 > (they belong to the owner's trip), ownership offers, and e-mail send stamps (`invite_notified_at`, operational
-> counters, not content). The JSON sketch below is the version 1 shape.
+> counters, not content).
+>
+> Version 4 (BUDGET-01 transit link) adds the leg's optional price (`price_minor`, `price_currency`) to each `transits` entry and `transit` to each budget expense: the index of the leg it pays for in the same trip's `transits`, or `null`. The JSON sketch below is the version 1 shape.
 
 - `GET /api/users/me/export`, JSON, `Content-Type: application/json`, `Content-Disposition: attachment;
   filename="travelmap-export-<date>.json"`. Downloaded by the page (a button on the profile page and as a step before

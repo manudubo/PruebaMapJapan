@@ -13,7 +13,8 @@
  *    to read them as numbers; the values themselves never change with the person's language.
  *  - Dates are ISO (YYYY-MM-DD). Column titles and the category and type names follow the interface language.
  *  - Block 1: one row per expense, with the converted amount and the exchange rate used. A line in a currency
- *    with no rate has both empty (it is not part of any total, exactly as on screen).
+ *    with no rate has both empty (it is not part of any total, exactly as on screen). The last column names the
+ *    transit leg the expense is linked to (empty when it has none); it is the last so the others keep their place.
  *  - Block 2, after a blank row: the totals by category, the same rounded-per-line figures as the page.
  *  - CSV injection: a text cell that starts with = + - @ tab, CR or LF would be run as a formula by a
  *    spreadsheet, so it is prefixed with an apostrophe (the text stays readable, and Excel hides the
@@ -79,7 +80,13 @@ function ordered(expenses: readonly BudgetExpense[]): BudgetExpense[] {
   });
 }
 
-export function buildBudgetCsv(base: string, expenses: readonly BudgetExpense[], rates: readonly BudgetRate[]): string {
+export function buildBudgetCsv(
+  base: string,
+  expenses: readonly BudgetExpense[],
+  rates: readonly BudgetRate[],
+  /** The name of the leg an expense is linked to, '' for none. */
+  legName: (expense: BudgetExpense) => string = () => '',
+): string {
   const summary = summarize(base, expenses, rates);
   const rateOf = new Map(rates.map((r) => [r.currency, r.rate_e8]));
   const baseExp = currencyExponent(base);
@@ -94,6 +101,7 @@ export function buildBudgetCsv(base: string, expenses: readonly BudgetExpense[],
     tr('editor.budget.type'),
     tr('editor.budget.csv.inBase', { base }),
     tr('editor.budget.csv.rate', { base }),
+    tr('editor.budget.csv.leg'),
   ].map(textCell)));
 
   for (const x of ordered(expenses)) {
@@ -108,6 +116,7 @@ export function buildBudgetCsv(base: string, expenses: readonly BudgetExpense[],
       textCell(tr(KIND_KEY[x.kind])),
       converted === null ? '' : numberCell(minorToDecimalString(converted, baseExp)),
       rate === '' ? '' : numberCell(rate),
+      textCell(legName(x)),
     ]));
   }
 

@@ -106,16 +106,16 @@ async function world(): Promise<World> {
   const other = await insertTrip(owner.id);
   const dest2 = await insertDestination(trip.id);
   const { rows: transitRows } = await testPool().query(
-    `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, reference_code)
-     VALUES ($1, $2, $3, 'train', 'PNR-SECRET') RETURNING id`,
+    `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, reference_code, price_minor, price_currency)
+     VALUES ($1, $2, $3, 'train', 'PNR-SECRET', 7654321, 'JPY') RETURNING id`,
     [trip.id, dest.id, dest2.id],
   );
   await testPool().query(`INSERT INTO trip_budgets (trip_id, base_currency) VALUES ($1, 'EUR')`, [trip.id]);
   await testPool().query(`INSERT INTO trip_fx_rates (trip_id, currency, rate_e8, as_of) VALUES ($1, 'USD', 92000000, '2026-01-01')`, [trip.id]);
   const { rows: expenseRows } = await testPool().query(
-    `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency)
-     VALUES ($1, 'planned', 'food', 'Ramen', 1500, 'EUR') RETURNING id`,
-    [trip.id],
+    `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency, transit_id)
+     VALUES ($1, 'planned', 'food', 'Ramen', 1500, 'EUR', $2) RETURNING id`,
+    [trip.id, transitRows[0].id],
   );
 
   await addCollaborator(trip.id, editor.id, 'editor', 'accepted', owner.id);
@@ -364,6 +364,7 @@ describe('private data never reaches a collaborator (COLLAB-01)', () => {
     const owner = (await call('GET', `/api/trips/${w.tripId}`, { sub: 'owner' })).body['data'] as Record<string, unknown>;
     expect(typeof owner['public_slug']).toBe('string');
     expect(JSON.stringify(owner['transits'])).toContain('PNR-SECRET');
+    expect(JSON.stringify(owner['transits'])).toContain('7654321');
     for (const sub of ['editor', 'viewer']) {
       const res = await call('GET', `/api/trips/${w.tripId}`, { sub });
       const text = JSON.stringify(res.body);
@@ -372,15 +373,34 @@ describe('private data never reaches a collaborator (COLLAB-01)', () => {
       expect(text).not.toContain(String(owner['public_slug']));
       expect(text).not.toContain('PNR-SECRET');
       expect(text).not.toContain('reference_code');
+      expect(text).not.toMatch(/price_minor|price_currency|7654321/);
       expect(text).not.toMatch(/budget|expense|Ramen|base_currency/i);
       expect((res.body['data'] as { transits: unknown[] }).transits).toHaveLength(1);
     }
   });
 
-  it('GET transits strips the booking reference for collaborators; an editor cannot write one', async () => {
+  it('GET transits strips the booking reference and the price for collaborators; an editor cannot write either', async () => {
     const w = await world();
     const list = await call('GET', `/api/trips/${w.tripId}/transits`, { sub: 'viewer' });
     expect(JSON.stringify(list.body)).not.toContain('PNR-SECRET');
+    expect(JSON.stringify(list.body)).not.toMatch(/price_minor|price_currency|7654321/);
+    const priced = await call('PATCH', `/api/trips/${w.tripId}/transits/${w.transitId}`, {
+      sub: 'editor',
+      body: { carrier: 'JR', price_minor: 1, price_currency: 'EUR' },
+      headers: { 'If-Match': '"1"' },
+    });
+    expect(priced.status).toBe(200);
+    expect(JSON.stringify(priced.body)).not.toMatch(/price_minor|price_currency|7654321/);
+    const { rows: stored } = await testPool().query('SELECT price_minor::int AS p, price_currency AS c FROM transits WHERE id = $1', [w.transitId]);
+    expect(stored[0]).toEqual({ p: 7654321, c: 'JPY' });
+    await testPool().query('UPDATE transits SET version = 1 WHERE id = $1', [w.transitId]);
+    const createdPriced = await call('POST', `/api/trips/${w.tripId}/transits`, {
+      sub: 'editor',
+      body: { from_destination_id: w.destId, to_destination_id: w.dest2Id, mode: 'bus', price_minor: 99, price_currency: 'EUR' },
+    });
+    expect(createdPriced.status).toBe(201);
+    const { rows: priceless } = await testPool().query('SELECT count(*)::int AS n FROM transits WHERE price_minor = 99');
+    expect(priceless[0].n).toBe(0);
     const patched = await call('PATCH', `/api/trips/${w.tripId}/transits/${w.transitId}`, {
       sub: 'editor',
       body: { carrier: 'JR', reference_code: 'EDITOR-WROTE' },
@@ -404,6 +424,6 @@ describe('private data never reaches a collaborator (COLLAB-01)', () => {
     const shared = await call('PATCH', `/api/trips/${w.tripId}`, { sub: 'owner', body: { is_public: true } });
     const slug = (shared.body['data'] as { public_slug: string }).public_slug;
     const pub = JSON.stringify((await call('GET', `/api/public/trips/${slug}`)).body);
-    expect(pub).not.toMatch(/PNR-SECRET|reference_code|Ramen|base_currency|user_id/);
+    expect(pub).not.toMatch(/PNR-SECRET|reference_code|Ramen|base_currency|user_id|price_minor|7654321|transit_id/);
   });
 });

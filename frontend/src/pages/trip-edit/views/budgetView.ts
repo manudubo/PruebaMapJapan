@@ -11,7 +11,7 @@
  * the rate of the day right there; the "Exchange rates" section only lists the rates already entered.
  */
 
-import { formatDay, intlLocale, lazyMessages, locale as activeLocale, plural, t as tr } from '@/i18n';
+import { formatDay, lazyMessages, locale as activeLocale, plural, t as tr } from '@/i18n';
 import '@/styles/budget.css';
 import { ApiError } from '@/api/client';
 import { realBudgetApi, type BudgetApi, type BudgetState } from '@/api/budgetApi';
@@ -20,6 +20,7 @@ import {
   formatMoney,
   formatRate,
   listCurrencies,
+  moneyLocale,
   parseAmount,
   parseRate,
   type ParseFailure,
@@ -35,6 +36,8 @@ import {
 } from '@/modules/budgetSummary';
 import { takeBudgetPrefill, type BudgetPrefill } from '@/modules/budgetPrefill';
 import { buildBudgetCsv, csvFileName, saveCsv } from '@/modules/budgetCsv';
+import { describeTransitName } from '@/modules/transits';
+import { isTempId, type ETransit } from '../model';
 import { h, icon, announce } from '../ui/h';
 import { field } from '../ui/fields';
 import { genericSaveError } from '../formHelpers';
@@ -53,16 +56,6 @@ export interface BudgetViewDeps {
 }
 
 const KIND_LABEL: Readonly<Record<Kind, string>> = lazyMessages<Kind>({ planned: 'editor.budget.kind.planned', actual: 'editor.budget.kind.actual' });
-
-function defaultLocale(): string {
-  if (activeLocale() === 'es') return intlLocale();
-  const tag = typeof navigator !== 'undefined' ? navigator.language : 'en';
-  try {
-    return Intl.NumberFormat.supportedLocalesOf([tag]).length > 0 ? tag : 'en';
-  } catch {
-    return 'en';
-  }
-}
 
 /** A stored YYYY-MM-DD as a calendar day in the interface language ("2 Mar 2026" / "2 mar 2026"); the raw text if it is not a date. */
 const dayText = (iso: string): string => formatDay(iso, { day: 'numeric', month: 'short', year: 'numeric' }) || iso;
@@ -92,7 +85,7 @@ function serverMessage(err: unknown): string {
 
 export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): MountedView {
   const api = deps.api ?? realBudgetApi;
-  const locale = deps.locale ?? defaultLocale();
+  const locale = deps.locale ?? moneyLocale();
   const today = deps.today ?? localToday;
   const download = deps.download ?? saveCsv;
   const tripId = ctx.store.trip.id;
@@ -157,6 +150,8 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const amountIn = withFieldAttrs(h('input', { type: 'text', id: 'expense-amount', name: 'amount', placeholder: '0' }), 'amount');
   const curSel = h('select', { id: 'expense-currency', name: 'currency' });
   const dateIn = h('input', { type: 'date', id: 'expense-date', name: 'paid_on' });
+  // The transit leg this expense pays for: only saved legs can be linked, and the field is absent while the trip has none.
+  const legSel = h('select', { id: 'expense-leg', name: 'transit_id' });
 
   const fKind = field(tr('editor.budget.type'), kindSel);
   const fCat = field(tr('editor.budget.category'), catSel);
@@ -177,7 +172,8 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
   const foreignBtn = h('button', { type: 'button', class: 'btn-link bd-foreign-toggle', id: 'expense-foreign-toggle', text: tr('editor.budget.differentCurrency'), attrs: { 'aria-expanded': 'false', 'aria-controls': 'expense-foreign' } });
   const foreignEl = h('div', { class: 'bd-foreign', id: 'expense-foreign', hidden: true }, h('div', { class: 'form-row' }, fCur.el, fRate.el));
   const fDate = field(tr('editor.budget.dateOptional'), dateIn);
-  const allFields = () => [fDesc, fAmount, fCur, fRate, fKind, fCat, fDate];
+  const fLeg = field(tr('editor.budget.leg'), legSel);
+  const allFields = () => [fDesc, fAmount, fCur, fRate, fKind, fCat, fDate, fLeg];
   const formError = h('p', { class: 'field-error', id: 'expense-form-error', hidden: true, attrs: { role: 'alert' } });
   const submitBtn = h('button', { type: 'submit', class: 'btn btn-primary', id: 'expense-save', text: tr('editor.budget.addExpense') });
   const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary', id: 'expense-cancel', text: tr('common.cancel'), hidden: true });
@@ -190,6 +186,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     foreignBtn,
     foreignEl,
     fDate.el,
+    fLeg.el,
     formError,
     h('div', { class: 'te-actions' }, submitBtn, cancelBtn),
   );
@@ -237,6 +234,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     descIn.value = '';
     amountIn.value = '';
     dateIn.value = '';
+    legSel.value = '';
     setForeign(false);
     for (const f of allFields()) f.setError(null);
     formError.hidden = true;
@@ -276,6 +274,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       amount_minor: parsed.value,
       currency,
       paid_on: dateIn.value || null,
+      transit_id: legSel.value ? Number(legSel.value) : null,
     };
     submitBtn.disabled = true;
     try {
@@ -406,7 +405,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
         icon('download', 16), h('span', { text: tr('editor.budget.csv.download') }));
       csvBtn.addEventListener('click', () => {
         if (!base) return;
-        download(csvFileName(ctx.store.trip.name, today()), buildBudgetCsv(base, expenses, rates));
+        download(csvFileName(ctx.store.trip.name, today()), buildBudgetCsv(base, expenses, rates, legName));
         say(tr('editor.budget.csv.downloaded'));
       });
       listEl.append(
@@ -441,7 +440,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
       list.append(h('li', { class: 'bd-item', attrs: { 'data-id': x.id } },
         h('div', { class: 'bd-item-main' },
           h('strong', { class: 'bd-item-name', text: x.description }),
-          h('span', { class: 'bd-item-meta', text: `${KIND_LABEL[x.kind]} · ${CATEGORY_LABEL[x.category]}${x.paid_on ? ` · ${dayText(x.paid_on)}` : ''}` }),
+          h('span', { class: 'bd-item-meta', text: `${KIND_LABEL[x.kind]} · ${CATEGORY_LABEL[x.category]}${x.paid_on ? ` · ${dayText(x.paid_on)}` : ''}${legName(x) ? ` · ${tr('editor.budget.legMeta', { leg: legName(x) })}` : ''}` }),
         ),
         h('div', { class: 'bd-item-amount' },
           h('span', { text: own }),
@@ -461,6 +460,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     setForeign(base !== null && x.currency !== base, x.currency);
     amountIn.value = formatAmountInput(x.amount_minor, x.currency, locale);
     dateIn.value = x.paid_on ?? '';
+    legSel.value = x.transit_id != null && legSel.querySelector(`option[value="${x.transit_id}"]`) ? String(x.transit_id) : '';
     submitBtn.textContent = tr('editor.budget.saveChanges');
     cancelBtn.hidden = false;
     formTitle.textContent = tr('editor.budget.editTitle');
@@ -480,8 +480,37 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     chartEl.append(buildBudgetChart(s, { locale }), h('div', { class: 'bd-table-wrap' }, buildBudgetTable(s, { locale })));
   }
 
+  // ---- transit legs the expense can be linked to ------------------------------------------------------------------
+  const savedLegs = (): ETransit[] => ctx.store.trip.transits.filter((leg) => !isTempId(leg.id));
+
+  /** "Train Hikari 503: Tokyo to Kyoto", the same title the route step gives the leg. */
+  function legLabel(leg: ETransit): string {
+    const name = (key: string) => ctx.store.dest(key)?.city_name ?? '';
+    return tr('editor.transit.legTitle', { name: describeTransitName(leg), from: name(leg.from_key), to: name(leg.to_key) });
+  }
+
+  /** Name of the leg an expense is linked to, '' when it has none (or the leg is gone from the editor). */
+  function legName(x: BudgetExpense): string {
+    const leg = x.transit_id == null ? undefined : savedLegs().find((l) => l.id === String(x.transit_id));
+    return leg ? legLabel(leg) : '';
+  }
+
+  /** Rebuild the leg choices from the editor's legs, keeping the current choice when that leg still exists. */
+  function refreshLegs(): void {
+    const keep = legSel.value;
+    const legs = savedLegs();
+    legSel.replaceChildren(h('option', { value: '', text: tr('editor.budget.noLeg') }), ...legs.map((leg) => h('option', { value: leg.id, text: legLabel(leg) })));
+    legSel.value = legs.some((leg) => leg.id === keep) ? keep : '';
+    fLeg.el.hidden = legs.length === 0;
+    legsSeen = legSignature();
+  }
+
+  let legsSeen = '';
+  const legSignature = (): string => savedLegs().map((leg) => `${leg.id}:${legLabel(leg)}`).join('|');
+
   function renderAll(): void {
     const hasBase = base !== null;
+    refreshLegs();
     // Main currency block.
     currencyOptions(baseSelect, base ?? suggestedBase(), !hasBase);
     baseNote.textContent = hasBase && rates.length > 0
@@ -509,8 +538,14 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     catSel.value = draft.category;
     descIn.value = draft.description;
     dateIn.value = draft.paid_on ?? '';
+    if (draft.transit_id !== null && legSel.querySelector(`option[value="${draft.transit_id}"]`)) legSel.value = String(draft.transit_id);
+    if (draft.price) {
+      // The leg's own price, in its own currency (asked for a rate like any other foreign amount).
+      setForeign(base !== null && draft.price.currency !== base, draft.price.currency);
+      amountIn.value = formatAmountInput(draft.price.minor, draft.price.currency, locale);
+    }
     addEl.open = true;
-    say(tr('editor.budget.prefilled', { name: draft.description }));
+    say(tr(draft.price ? 'editor.budget.prefilledPrice' : 'editor.budget.prefilled', { name: draft.description }));
     amountIn.focus();
     addEl.scrollIntoView?.({ block: 'center' });
   }
@@ -568,7 +603,8 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
 
   return {
     el,
-    update() { /* the budget does not depend on the trip store */ },
+    // The legs may change in the route step while this one is open: follow them, and only then redraw (typing is never disturbed).
+    update() { if (base !== null && legSignature() !== legsSeen) { refreshLegs(); renderList(); } },
     destroy() { destroyed = true; },
   };
 }

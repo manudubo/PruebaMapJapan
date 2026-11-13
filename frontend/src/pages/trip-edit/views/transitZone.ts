@@ -6,13 +6,14 @@
  * reconciled, so typing, focus and the open "More details" survive an autosave or a re-render.
  */
 
-import { t as tr } from '@/i18n';
+import { locale as activeLocale, t as tr } from '@/i18n';
 import type { EDest, ETransit } from '../model';
-import type { TransitEditor } from '../transitEditor';
-import { describeTransitName, legDateLabel, timeOfDay, TRANSIT_LIMITS, TRANSIT_MODES, type TransitErrors, type TransitField } from '@/modules/transits';
-import { cleanText } from '../model';
+import type { LegErrors, TransitEditor } from '../transitEditor';
+import { formatMoney, listCurrencies, moneyLocale, parseAmount } from '@/modules/money';
+import { describeTransitName, legDateLabel, timeOfDay, TRANSIT_LIMITS, TRANSIT_MODES, type TransitField } from '@/modules/transits';
+import { cleanText, isTempId } from '../model';
 import type { BudgetPrefill } from '@/modules/budgetPrefill';
-import { h, icon, announce, uid } from '../ui/h';
+import { h, append, icon, announce, uid } from '../ui/h';
 import { checkbox, field, type Field } from '../ui/fields';
 import { byKey, reconcile } from '../ui/reconcile';
 import { withFieldAttrs } from '@/modules/formAttrs';
@@ -33,6 +34,8 @@ interface Row {
   /** Shown while a stop has no date, so there is no day to attach a time to. */
   note: HTMLElement;
   remove: HTMLButtonElement;
+  /** Owner only: the price of the leg (amount and currency), and the line that shows it next to the summary. */
+  price: { amount: Field<HTMLInputElement>; currency: Field<HTMLSelectElement>; shown: HTMLElement; more: HTMLDetailsElement } | null;
 }
 
 export interface TransitZone {
@@ -44,8 +47,8 @@ export interface TransitZone {
 const FIELD_ORDER: TransitField[] = ['mode', 'number', 'depart_at', 'arrive_at', 'carrier', 'from_place', 'to_place', 'reference_code', 'notes'];
 
 /**
- * `showReference` is false for collaborators: the booking reference is the owner's private data
- * (COLLAB-01). `canEdit` false (viewer role) never re-derives and saves the legs' days.
+ * `showReference` is false for collaborators: the booking reference and the price are the owner's private data
+ * (COLLAB-01; the price is budget data). `canEdit` false (viewer role) never re-derives and saves the legs' days.
  */
 export function createTransitZone(
   editor: TransitEditor,
@@ -60,8 +63,23 @@ export function createTransitZone(
   const rows = new WeakMap<HTMLElement, Row>();
   let current: { self: EDest; next: EDest | null } | null = null;
 
-  function show(row: Row, errors: TransitErrors): void {
+  function show(row: Row, errors: LegErrors): void {
     for (const name of FIELD_ORDER) row.fields[name].setError(errors[name] ?? null);
+    row.price?.amount.setError(errors.price_amount ?? null);
+    row.price?.currency.setError(errors.price_currency ?? null);
+  }
+
+  /** The leg's price when it is complete and valid, null otherwise. */
+  function legPrice(leg: ETransit): { minor: number; currency: string } | null {
+    if (leg.price_currency === '') return null;
+    const parsed = parseAmount(editor.amountOf(leg), leg.price_currency, moneyLocale());
+    return parsed.ok ? { minor: parsed.value, currency: leg.price_currency } : null;
+  }
+
+  /** "¥14,500" for a leg whose price is complete and valid, '' otherwise. */
+  function priceText(leg: ETransit): string {
+    const price = legPrice(leg);
+    return price ? formatMoney(price.minor, price.currency, moneyLocale()) : '';
   }
 
   /** "Fri 30 Jan, 10:30" / "Fri 30 Jan, no time" / "No date yet" for one end of a leg. */
@@ -133,6 +151,18 @@ export function createTransitZone(
       notes: field(tr('editor.act.notes'), notes),
     } satisfies Record<TransitField, Field<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>;
 
+    const extra = h('div', { class: 'te-transit-extra' });
+    const more = h('details', { class: 'te-transit-more' }, h('summary', { text: tr('editor.transit.moreDetails') }), extra);
+    // The owner's price (budget data): an amount and its currency, optional, saved together.
+    let price: Row['price'] = null;
+    if (showReference) {
+      const amount = h('input', { type: 'text', class: 'input', inputMode: 'decimal', autocomplete: 'off', name: 'transit-price', placeholder: '0' });
+      amount.addEventListener('input', () => priceInput(key));
+      const currency = h('select', { class: 'input', name: 'transit-price-currency' }, h('option', { value: '', text: tr('editor.budget.chooseCurrency') }),
+        ...currencies().map((c) => h('option', { value: c.code, text: `${c.code} - ${c.name}` })));
+      currency.addEventListener('change', () => priceInput(key));
+      price = { amount: field(tr('editor.transit.price'), amount), currency: field(tr('editor.transit.priceCurrency'), currency), shown: h('span', { class: 'te-transit-price' }), more };
+    }
     const title = h('strong', { class: 'te-transit-title', id: uid('ttl') });
     const summary = h('span', { class: 'te-transit-summary' });
     const body = h('div', { class: 'te-transit-body', id: uid('tbody'), hidden: true });
@@ -160,25 +190,41 @@ export function createTransitZone(
         category: 'transport',
         description: tr('editor.budget.fromLeg', { name: describeTransitName(leg), from: current?.self.city_name ?? '', to: editor.destName(leg.to_key) }),
         paid_on: editor.derivedDates(leg).depart,
+        transit_id: isTempId(leg.id) ? null : Number(leg.id),
+        price: legPrice(leg),
       });
     });
     fields.depart_at.el.append(departDate);
     fields.arrive_at.el.append(arriveDate);
+    append(extra, [fields.carrier.el, fields.from_place.el, fields.to_place.el, showReference ? fields.reference_code.el : null,
+      price ? h('div', { class: 'form-row te-transit-price-row' }, price.amount.el, price.currency.el) : null, fields.notes.el]);
     body.append(
       h('div', { class: 'te-transit-main' }, fields.mode.el, fields.number.el, fields.depart_at.el, fields.arrive_at.el, next.el),
       note,
       ...(budget ? [budget] : []),
-      h('details', { class: 'te-transit-more' },
-        h('summary', { text: tr('editor.transit.moreDetails') }),
-        h('div', { class: 'te-transit-extra' }, fields.carrier.el, fields.from_place.el, fields.to_place.el, showReference ? fields.reference_code.el : null, fields.notes.el),
-      ),
+      more,
     );
     const li = h('li', { class: 'te-transit' },
-      h('div', { class: 'te-transit-head' }, h('div', { class: 'te-transit-line' }, title, summary), toggle, remove),
+      h('div', { class: 'te-transit-head' }, h('div', { class: 'te-transit-line' }, title, summary, price?.shown ?? null), toggle, remove),
       body,
     );
-    rows.set(li, { fields, title, summary, body, toggle, departDate, arriveDate, nextDay: next.input, note, remove });
+    rows.set(li, { fields, title, summary, body, toggle, departDate, arriveDate, nextDay: next.input, note, remove, price });
     return li;
+  }
+
+  /** The currencies of the price select, listed once per zone (about 160 names). */
+  let currencyList: { code: string; name: string }[] | null = null;
+  const currencies = () => (currencyList ??= listCurrencies(activeLocale()));
+
+  /** The price inputs changed: hand both to the editor (saved together) and show what is wrong. */
+  function priceInput(key: string): void {
+    const li = byKey(list, key);
+    const row = li && rows.get(li);
+    const leg = editor.find(key);
+    if (!row?.price || !leg) return;
+    const result = editor.patch(key, { price_amount: row.price.amount.control.value.trim(), price_currency: row.price.currency.control.value });
+    if (result) show(row, result.errors);
+    row.price.shown.textContent = priceText(leg);
   }
 
   function setOpen(row: Row, open: boolean): void {
@@ -221,8 +267,16 @@ export function createTransitZone(
     }
     syncTitle(row, leg._key);
     syncDates(row, leg);
+    if (row.price) {
+      const { amount, currency, shown } = row.price;
+      const stored = editor.amountOf(leg);
+      if (amount.control !== active && amount.control.value !== stored) amount.control.value = stored;
+      if (currency.control !== active && currency.control.value !== leg.price_currency) currency.control.value = leg.price_currency;
+      shown.textContent = priceText(leg);
+    }
     const errors = editor.check(leg).errors;
     show(row, errors);
+    if (row.price && (errors.price_amount || errors.price_currency)) row.price.more.open = true;
     // A leg with a problem must not hide it behind the collapsed line.
     if (Object.keys(errors).length > 0 && row.body.hidden) setOpen(row, true);
   }

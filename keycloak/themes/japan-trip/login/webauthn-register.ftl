@@ -1,5 +1,4 @@
 <#import "template.ftl" as layout>
-<#import "password-commons.ftl" as passwordCommons>
 <#--
   Passkey enrolment. Same contract as the base theme's page (hidden fields, #registerWebAuthn,
   registerByWebAuthn), with one difference: the passkey label is NOT asked from the user. It is
@@ -27,8 +26,6 @@
             <#-- Keycloak >= 26.7's webauthnRegister.js writes the authenticator attachment here; without the field it throws and the page ends on "Failed to register your Passkey". Harmless on older servers. -->
             <input type="hidden" id="authenticatorAttachment" name="authenticatorAttachment"/>
             <input type="hidden" id="error" name="error"/>
-            <@passwordCommons.logoutOtherSessions/>
-            <p class="jp-field__hint jp-check-hint">${msg("jpLogoutOtherSessionsHint")}</p>
         </form>
 
         <script type="module">

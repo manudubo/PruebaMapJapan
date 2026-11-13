@@ -377,3 +377,9 @@ SKIP_REAL_AUTH=1 npx playwright test e2e/idp-hardening.spec.ts --project=chromiu
 ```
 
 Delete the throwaway service-account client afterwards.
+
+---
+
+## Theme and flow changes
+
+Non-trivial changes to a theme or authentication flow are made on a versioned clone (`-vN`), never in place, so rollback is a pointer change. See [docs/design/KEYCLOAK-THEME-FLOW-VERSIONING.md](../docs/practices/keycloak-theme-flow-versioning.md).

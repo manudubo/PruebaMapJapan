@@ -54,15 +54,16 @@ async function richTrip(ownerId: number, feedToken: string) {
   const trip = await insertTrip(ownerId);
   const a = await insertDestination(trip.id);
   const b = await insertDestination(trip.id);
-  await testPool().query(
-    `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode) VALUES ($1, $2, $3, 'train')`,
+  const { rows: legs } = await testPool().query(
+    `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode, price_minor, price_currency)
+     VALUES ($1, $2, $3, 'train', 1450000, 'JPY') RETURNING id`,
     [trip.id, a.id, b.id],
   );
   await testPool().query(`INSERT INTO trip_budgets (trip_id, base_currency) VALUES ($1, 'EUR')`, [trip.id]);
   await testPool().query(`INSERT INTO trip_fx_rates (trip_id, currency, rate_e8, as_of) VALUES ($1, 'JPY', 610000, '2026-01-01')`, [trip.id]);
   await testPool().query(
-    `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency) VALUES ($1, 'actual', 'food', 'x', 1500, 'JPY')`,
-    [trip.id],
+    `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency, transit_id) VALUES ($1, 'actual', 'food', 'x', 1500, 'JPY', $2)`,
+    [trip.id, legs[0].id],
   );
   await testPool().query(`INSERT INTO trip_calendar_feeds (trip_id, token) VALUES ($1, $2)`, [trip.id, feedToken]);
   return trip;

@@ -7,7 +7,7 @@ import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeyc
 import { apiContract, idpContract, publicTripShape, shapeDiffs } from './fixtures/contracts';
 import { claimsOf } from './fixtures/realStack';
 import type { Skeleton } from './fixtures/contracts';
-import { withoutVersions, activityRow, asListRow, dayRow, destinationRow, hotelRow, meRow, tripDetail, tripRow } from './fixtures/apiRows';
+import { withoutVersions, activityRow, asListRow, dayRow, destinationRow, hotelRow, meRow, transitRow, tripDetail, tripRow } from './fixtures/apiRows';
 import {
   activeTrip, allUnlocatedTrip, japanTrip, longNamesTrip, noActivitiesTrip, pastTrip, singleCityTrip,
   undatedTrip, upcomingTrip, xssTrip,
@@ -149,6 +149,12 @@ test.describe('API fakes follow contracts/api-fidelity.json', () => {
     expect(shapeDiffs(activityRow({ lat: 1.5, lng: 2.5 }), C.shapes.activity)).toEqual([]);
     expect(shapeDiffs(meRow(), C.shapes.me)).toEqual([]);
     expect(shapeDiffs(tripDetail({ id: 3 }), C.shapes.tripDetail)).toEqual([]);
+    // A leg, unpriced and priced (0030): the owner's payload carries both columns; the public one neither them nor the reference.
+    for (const leg of [transitRow(), transitRow({ price_minor: 1450000, price_currency: 'JPY' })]) {
+      expect(shapeDiffs(tripDetail({ id: 3, transits: [leg] }), C.shapes.tripDetail)).toEqual([]);
+      // The order of the differences is not part of the check: compare them sorted.
+      expect(shapeDiffs(withoutVersions(tripDetail({ id: 3, transits: [leg] })), publicTripShape).sort()).toEqual(['$.role: not in the contract', '$.permissions: not in the contract', '$.user_id: not in the contract', '$.transits[0].reference_code: not in the contract', '$.transits[0].price_minor: not in the contract', '$.transits[0].price_currency: not in the contract'].sort());
+    }
     // GET /trips/:id carries the legs and the caller's role/permissions; the public payload and the list rows do not.
     expect(tripDetail({ id: 3 })).toMatchObject({ transits: [], role: 'owner' });
     expect(shapeDiffs(withoutVersions(tripDetail({ id: 3 })), publicTripShape)).toEqual(['$.role: not in the contract', '$.permissions: not in the contract', '$.user_id: not in the contract']);

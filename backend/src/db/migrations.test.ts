@@ -926,3 +926,69 @@ describe('0029 collaborator notifications (COLLAB-02)', () => {
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
+
+describe('0030 budget and transit link (BUDGET-01)', () => {
+  async function setup() {
+    db = await scratchDbAt('0029_collab_notifications');
+    const owner = await seedUser('owner@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    const [dest] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Kyoto', 'Japan') RETURNING id`, [trip.id]);
+    const [dest2] = await q(`INSERT INTO destinations (trip_id, city_name, country) VALUES ($1, 'Osaka', 'Japan') RETURNING id`, [trip.id]);
+    const [leg] = await q(
+      `INSERT INTO transits (trip_id, from_destination_id, to_destination_id, mode) VALUES ($1, $2, $3, 'train') RETURNING id`,
+      [trip.id, dest.id, dest2.id],
+    );
+    await q(
+      `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency) VALUES ($1, 'planned', 'transport', 'Ticket', 1500, 'JPY')`,
+      [trip.id],
+    );
+    await db.migrateToLatest();
+    return { trip: trip.id as number, leg: leg.id as number };
+  }
+
+  it('is additive: existing legs have no price and existing expenses no leg', async () => {
+    await setup();
+    expect(await q('SELECT price_minor, price_currency FROM transits')).toEqual([{ price_minor: null, price_currency: null }]);
+    expect(await q('SELECT transit_id, description FROM trip_expenses')).toEqual([{ transit_id: null, description: 'Ticket' }]);
+  });
+
+  it('the price is both amount and currency, within the expense limits', async () => {
+    const { leg } = await setup();
+    await q(`UPDATE transits SET price_minor = 1450000, price_currency = 'JPY' WHERE id = $1`, [leg]);
+    for (const set of [
+      `price_minor = 5, price_currency = NULL`,
+      `price_minor = NULL, price_currency = 'JPY'`,
+      `price_minor = -1, price_currency = 'JPY'`,
+      `price_minor = 1000000000001, price_currency = 'JPY'`,
+      `price_minor = 5, price_currency = 'jp'`,
+    ]) {
+      await expect(q(`UPDATE transits SET ${set} WHERE id = $1`, [leg]), set).rejects.toSatisfy((e) => pgErrorCode(e) === '23514');
+    }
+  });
+
+  it('deleting the leg keeps the expense and clears the link', async () => {
+    const { leg } = await setup();
+    await q(`UPDATE trip_expenses SET transit_id = $1`, [leg]);
+    await q(`DELETE FROM transits WHERE id = $1`, [leg]);
+    expect(await q('SELECT transit_id, description FROM trip_expenses')).toEqual([{ transit_id: null, description: 'Ticket' }]);
+  });
+
+  it('is idempotent: the file can run again and keeps a price and a link', async () => {
+    const { leg } = await setup();
+    await q(`UPDATE transits SET price_minor = 900, price_currency = 'EUR' WHERE id = $1`, [leg]);
+    await q(`UPDATE trip_expenses SET transit_id = $1`, [leg]);
+    const file = readFileSync(new URL('./migrations/0030_budget_transit_link.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT price_minor::int AS p, price_currency FROM transits')).toEqual([{ p: 900, price_currency: 'EUR' }]);
+    expect(await q('SELECT transit_id FROM trip_expenses')).toEqual([{ transit_id: leg }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0030_budget_transit_link');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});

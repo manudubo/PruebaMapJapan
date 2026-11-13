@@ -511,7 +511,6 @@ label.jp-choice { cursor: pointer; }
 /* Enrolment page only: the tile is centred (the passkey-first panel has its own layout). */
 #kc-content-wrapper > .jp-passkey-hero { margin: 0 auto 24px; }
 #register { margin: 0; }
-.jp-check-hint { margin: -4px 0 16px 30px; } /* under the checkbox label: 20px box + 10px gap */
 #kc-webauthn-settings-form { margin-top: 12px; }
 
 /* ---- Passkey-first sign-in (username page, js/passkey-first.js) ----

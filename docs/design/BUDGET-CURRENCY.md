@@ -170,12 +170,43 @@ Slice 1 to 3 of section 10 shipped earlier (migration 0019, owner-only CRUD, man
   * Rounding is the app's: per line, half up, totals are sums of the rounded lines, so the file adds up to what the page shows.
   * **CSV injection**: a text cell that starts with `=`, `+`, `-`, `@`, tab, CR or LF gets a leading apostrophe, before quoting. Numbers are produced only from integers by this module (a signed difference stays a number). Not covered: a formula hidden behind leading spaces (spreadsheets do not run those) and full-width look-alikes (not formulas).
   * Tests: `frontend/tests/budget-csv.test.ts` (quoting, injection, rounding half up, exponents 0, 2 and 3, maximum amount, ordering, Spanish labels with dot decimals), the view tests in `trip-edit-budget.test.ts`, and `tests/e2e/budget.spec.ts` (a real download, BOM, rows, keyboard).
-* **Link with transit legs** (the optional link of section 8). A leg has no price field (the legs table holds mode, carrier, number, places, times, booking reference and notes), and a price column would need a migration that the budget does not justify. So the link is a hand-off, not a stored relation: the owner's "Add to budget" on a leg opens the Budget step with the add-expense form filled in (planned, transport, description from mode, carrier, number and the two stops, the day the leg departs) and the cursor on the amount. The draft is in memory only (`modules/budgetPrefill.ts`), the booking reference never travels, collaborators do not see the button. No `transit_id` on expenses: if the owner later wants the expense tied to the leg, that is an additive migration.
+* **Link with transit legs** (the optional link of section 8). First as a hand-off: the owner's "Add to budget" on a leg opens the Budget step with the add-expense form filled in (planned, transport, description from mode, carrier, number and the two stops, the day the leg departs) and the cursor on the amount. The draft is in memory only (`modules/budgetPrefill.ts`), the booking reference never travels, collaborators do not see the button. The stored relationship came afterwards, see section 14.
 * **Spanish and real-browser checks** (the pending item of slice 1). The Budget step was verified in Spanish: labels, categories, chart legend and bar labels, table headers and caption, errors, empty states, the load error. Two gaps were fixed: the dates in the expense list and the saved-rate line were raw ISO text (now localized: "2 mar 2026"), and the rate placeholder was `0.0066` in every language (now `0,0066` in Spanish). Tests: a Spanish sweep in `trip-edit-budget.test.ts` (no English word, no message key, Spanish dates and placeholder) and `tests/e2e/budget-es.spec.ts`. Real browser (chromium) specs: `budget.spec.ts` (flow, folds, stacked table on a phone, pattern-filled chart with its table, keyboard, square corners, no emoji; 390 and 1280, light and dark) and `budget-a11y.spec.ts` (axe, wcag2a to 22aa, light and dark, 375 and 1280, three states; added to the axe step of `security.yml`). The budget routes now exist in the e2e fakes (`tests/e2e/fixtures/mockBudget.ts`, answering the envelopes of `backend/src/routes/budget.ts`; anything else under the budget paths is rejected loudly).
 
 ### Stays out
 
 * **ECB rate suggestion (option B of section 4): not built, needs an owner decision.** It adds a server-side outbound call to a third party and a new external dependency (uptime, terms, a daily job and a cache) that v1 explicitly excluded; the ECB itself says its rates are for information only, and several currencies are not covered. The manual rate stays the only source. Decision needed: "Allow a daily server-side fetch of the ECB reference rates, shown only as a suggestion the owner must accept? Yes / No."
-* A stored link from an expense to a leg (`transit_id`) and a price on a leg: needs a migration, see above.
+* ~~A stored link from an expense to a leg (`transit_id`) and a price on a leg~~: built, see section 14.
 * Sharing the budget with companions or on a public link: still an owner decision; today it is never included.
 * Excel-locale delimiter handling (see CSV above).
+
+## 14. Leg price and expense-to-leg link (migration 0030, 2026-11-07)
+
+The backlog item of section 8: the budget can now say which expense belongs to which leg, and the leg shows its price. One migration, `0030_budget_transit_link.sql`, forward-only and idempotent (`ADD COLUMN IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, the check constraint added only when absent), journal `when` after 0029's.
+
+### Data
+
+* `transits.price_minor` (bigint, null) and `transits.price_currency` (char(3), null): the same units and limits as an expense (integer minor units 0 to 1e12, upper-case ISO 4217 code). A `CHECK` (`transits_price_check`) makes them both set or both null. Zero is allowed (a free leg). The request schema (`validation/schemas.ts`) uses the budget's own `currencyCode` and `MAX_AMOUNT_MINOR`, so a leg and an expense cannot disagree about what a valid price is, and a request that sends only one of the two is a 422 (both `null` clears the price).
+* `trip_expenses.transit_id` (integer, null) `REFERENCES transits(id) ON DELETE SET NULL`, with a partial index on the non-null values. Deleting a leg (directly, with its stop or with its trip) keeps the expense and clears the link; deleting the trip removes both.
+* **Same trip is checked by the route, not by a composite foreign key.** A composite `(trip_id, transit_id)` key could not use `SET NULL` on one column before PostgreSQL 15 (it would try to null `trip_id`, which is `NOT NULL`), and the production version is not pinned here. `POST` and `PATCH /expenses` look the leg up scoped by the trip (`getTransit`) and answer 422 `transit_id` for a leg of another trip, of another owner or a missing one. The same lookup is the IDOR guard: an id from someone else's trip behaves like a missing one.
+
+### Privacy (the part to keep an eye on)
+
+The leg routes are readable by every role and writable by editors, while the budget is owner only. So the price lives on a row that collaborators can reach, and is therefore handled exactly like the booking reference already was:
+
+* `GET /trips/:id` and `GET /trips/:id/transits` drop `price_minor` and `price_currency` for a role without `owner_data`; an editor's `POST` or `PATCH` of them is dropped from the body (the stored price stays) and from the answer (`withoutOwnerFields`, one list of owner-only leg fields in `db/queries/transits.ts`).
+* The public share payload and the calendar feed project both columns out (`PUBLIC_TRANSIT_COLUMNS`). `transit_id` is a column of `trip_expenses`, which no trip query selects.
+* Tests: `collaboration-matrix.test.ts` (editor and viewer never see the price in the trip payload or the legs list, an editor cannot write one, the public page has neither), `transits.test.ts` (public payload), `calendar.test.ts` (feed).
+* The price is part of the leg row, so `If-Match` applies to it like any other field (a stale save is a 409 `stale_trip`).
+
+### Interface (no new modal)
+
+* Route step, leg editor, "More details": a "Price (optional)" amount and a currency select, owner only (collaborators get no field). Both or neither; an amount without a currency (or the reverse, or a bad amount) is said in words next to the field and not sent. The collapsed leg line shows the price when it is valid.
+* Budget step, expense form: a "Transport (optional)" select listing the trip's saved legs (hidden while there are none); the expense list shows "For Train Hikari 503: Tokyo to Kyoto". "Add to budget" on a leg now also sets that leg and, when it has a price, its amount and currency (a foreign currency asks for its rate like any other).
+* CSV: a last column "Transport" with the leg's name (neutralised like any text). Last, so the existing columns keep their place. There is no CSV import in the app, so there is nothing to import into.
+* The account export is **version 4**: each leg carries `price_minor` and `price_currency`, each expense `transit`, the index of its leg in the same trip's `transits` (the convention of `from_stop`), or `null`.
+
+### Not done
+
+* The leg price is not added to the budget automatically: the totals only count expenses. "Add to budget" creates the expense (and links it), so a priced leg that was never added is not a cost in the summary. Counting leg prices directly would double count the leg once its expense exists, so it needs a rule the owner has not chosen.
+* Changing a leg's price does not update the linked expense (and the reverse). They are two figures the owner keeps; the link only says which belongs to which.

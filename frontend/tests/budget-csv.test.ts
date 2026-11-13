@@ -53,8 +53,8 @@ describe('CSV injection protection', () => {
   it('defuses a malicious description in the whole file', () => {
     const csv = buildBudgetCsv('JPY', [E(1, { description: '=cmd|\' /C calc\'!A0' }), E(2, { description: '@SUM(1)' })], []);
     const rows = lines(csv);
-    expect(rows[1]).toBe(`,Food,'=cmd|' /C calc'!A0,1500,JPY,Actual,1500,1`);
-    expect(rows[2]).toBe(`,Food,'@SUM(1),1500,JPY,Actual,1500,1`);
+    expect(rows[1]).toBe(`,Food,'=cmd|' /C calc'!A0,1500,JPY,Actual,1500,1,`);
+    expect(rows[2]).toBe(`,Food,'@SUM(1),1500,JPY,Actual,1500,1,`);
   });
 });
 
@@ -82,7 +82,7 @@ describe('buildBudgetCsv', () => {
     const csv = buildBudgetCsv('JPY', [E(1)], []);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv.endsWith('\r\n')).toBe(true);
-    expect(lines(csv)[0]).toBe('Date,Category,Description,Amount,Currency,Type,Amount in JPY,Exchange rate (1 unit = JPY)');
+    expect(lines(csv)[0]).toBe('Date,Category,Description,Amount,Currency,Type,Amount in JPY,Exchange rate (1 unit = JPY),Transport');
   });
 
   it('writes one row per expense with the exact decimals of the currency (JPY 0, USD 2, KWD 3)', () => {
@@ -92,10 +92,10 @@ describe('buildBudgetCsv', () => {
       E(3, { category: 'transport', description: 'Taxi', amount_minor: 1234, currency: 'KWD' }),
     ], rates);
     const rows = lines(csv);
-    expect(rows[1]).toBe('2026-03-01,Lodging,"Hotel, 2 nights",12.50,USD,Planned,1875,150');
-    expect(rows[2]).toBe('2026-03-02,Food,Ramen,1500,JPY,Actual,1500,1');
+    expect(rows[1]).toBe('2026-03-01,Lodging,"Hotel, 2 nights",12.50,USD,Planned,1875,150,');
+    expect(rows[2]).toBe('2026-03-02,Food,Ramen,1500,JPY,Actual,1500,1,');
     // No rate for KWD: listed with its own amount, nothing converted, no rate.
-    expect(rows[3]).toBe(',Transport,Taxi,1.234,KWD,Actual,,');
+    expect(rows[3]).toBe(',Transport,Taxi,1.234,KWD,Actual,,,');
   });
 
   it('rounds each line half up and totals the rounded lines (the figures on screen)', () => {
@@ -103,8 +103,8 @@ describe('buildBudgetCsv', () => {
     const half: BudgetRate[] = [{ currency: 'USD', rate_e8: 5_000_000_000, as_of: '2026-03-01' }];
     const csv = buildBudgetCsv('JPY', [E(1, { currency: 'USD', amount_minor: 1 }), E(2, { currency: 'USD', amount_minor: 1 })], half);
     const rows = lines(csv);
-    expect(rows[1]).toBe(',Food,Ramen,0.01,USD,Actual,1,50');
-    expect(rows[2]).toBe(',Food,Ramen,0.01,USD,Actual,1,50');
+    expect(rows[1]).toBe(',Food,Ramen,0.01,USD,Actual,1,50,');
+    expect(rows[2]).toBe(',Food,Ramen,0.01,USD,Actual,1,50,');
     // Two rounded lines add to 2; rounding the unrounded sum (1.0) would have said 1.
     expect(rows.find((r) => r.startsWith('Total,'))).toBe('Total,0,2,2');
   });
@@ -112,7 +112,7 @@ describe('buildBudgetCsv', () => {
   it('converts into a two-decimal base with exact text', () => {
     const toUsd: BudgetRate[] = [{ currency: 'JPY', rate_e8: 660_000, as_of: '2026-03-01' }];
     const csv = buildBudgetCsv('USD', [E(1, { amount_minor: 1500 })], toUsd);
-    expect(lines(csv)[1]).toBe(',Food,Ramen,1500,JPY,Actual,9.90,0.0066');
+    expect(lines(csv)[1]).toBe(',Food,Ramen,1500,JPY,Actual,9.90,0.0066,');
   });
 
   it('has a totals block by category after a blank row, with the difference signed and uncounted lines named', () => {
@@ -161,12 +161,21 @@ describe('buildBudgetCsv', () => {
     setLocale('es');
     const rows = lines(buildBudgetCsv('USD', [E(1, { currency: 'USD', amount_minor: 123456, paid_on: '2026-03-01' })], []));
     expect(rows[0]).toContain('Categoría');
-    expect(rows[1]).toBe('2026-03-01,Comida,Ramen,1234.56,USD,Real,1234.56,1');
+    expect(rows[1]).toBe('2026-03-01,Comida,Ramen,1234.56,USD,Real,1234.56,1,');
+  });
+
+  it('names the linked transit leg in the last column, neutralised like any text, and leaves it empty for the rest', () => {
+    const csv = buildBudgetCsv('JPY', [E(1, { transit_id: 70, paid_on: '2026-03-01' }), E(2, { transit_id: 71, paid_on: '2026-03-02' }), E(3, { paid_on: '2026-03-03' })], [],
+      (x) => (x.transit_id === 70 ? 'Train Hikari 503: Tokyo, to Kyoto' : x.transit_id === 71 ? '=1+1' : ''));
+    const rows = lines(csv);
+    expect(rows[1]).toBe('2026-03-01,Food,Ramen,1500,JPY,Actual,1500,1,"Train Hikari 503: Tokyo, to Kyoto"');
+    expect(rows[2]).toBe(`2026-03-02,Food,Ramen,1500,JPY,Actual,1500,1,'=1+1`);
+    expect(rows[3]).toBe('2026-03-03,Food,Ramen,1500,JPY,Actual,1500,1,');
   });
 
   it('handles the maximum amount (1e12 minor units) without losing a digit', () => {
     const rows = lines(buildBudgetCsv('JPY', [E(1, { amount_minor: 1_000_000_000_000 })], []));
-    expect(rows[1]).toBe(',Food,Ramen,1000000000000,JPY,Actual,1000000000000,1');
+    expect(rows[1]).toBe(',Food,Ramen,1000000000000,JPY,Actual,1000000000000,1,');
   });
 });
 

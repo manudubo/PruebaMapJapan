@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { COLLABORATOR_ROLES } from '../db/queries/access';
+import { currencyCode, MAX_AMOUNT_MINOR } from './budget';
 
 // ---------------------------------------------------------------------------
 // Shared field helpers
@@ -350,8 +351,29 @@ const TransitFields = z.object({
   // User data (booking reference / PNR): bounded, never logged.
   reference_code: optionalText(64),
   notes: text().max(2000).nullable().optional(),
+  // Owner's private price of the leg (0030), validated like a budget expense: integer minor units + ISO 4217.
+  price_minor: z.number().int().min(0).max(MAX_AMOUNT_MINOR).nullable().optional(),
+  price_currency: currencyCode.nullable().optional(),
   order_index: orderIndex().optional(),
 });
+
+/** A price is an amount and a currency together; both null clears it. */
+function priceTogether(
+  data: { price_minor?: number | null | undefined; price_currency?: string | null | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  const { price_minor: amount, price_currency: currency } = data;
+  if (amount === undefined && currency === undefined) return;
+  const hasAmount = amount !== undefined && amount !== null;
+  const hasCurrency = currency !== undefined && currency !== null;
+  if (hasAmount !== hasCurrency) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [hasAmount ? 'price_currency' : 'price_minor'],
+      message: 'price_minor and price_currency must be sent together (both null clears the price)',
+    });
+  }
+}
 
 function distinctStops(
   data: { from_destination_id?: number | undefined; to_destination_id?: number | undefined },
@@ -366,10 +388,13 @@ function distinctStops(
   }
 }
 
-export const CreateTransitSchema = TransitFields.superRefine(distinctStops).superRefine(transitTimesOrder);
+export const CreateTransitSchema = TransitFields.superRefine(distinctStops)
+  .superRefine(transitTimesOrder)
+  .superRefine(priceTogether);
 
 export const UpdateTransitSchema = TransitFields.partial()
   .superRefine(atLeastOneField)
+  .superRefine(priceTogether)
   .superRefine(distinctStops)
   .superRefine(transitTimesOrder);
 
