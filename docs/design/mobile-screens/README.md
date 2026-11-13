@@ -1,6 +1,6 @@
 # Mobile review screenshots
 
-Regenerated on 2026-11-13 from commit 78e18cc (Vite 8.3.8) (build of the current state, hermetic mocks for Keycloak, API and map tiles; the map shows a flat placeholder instead of real OpenStreetMap tiles).
+Regenerated on 2026-11-13 from commit 04b1fe5 (Vite 8.3.8) (build of the current state, hermetic mocks for Keycloak, API and map tiles; the map shows a flat placeholder instead of real OpenStreetMap tiles).
 
 Command (opt-in generator, `tests/e2e/mobile-screens.spec.ts`):
 
