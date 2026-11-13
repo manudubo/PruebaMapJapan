@@ -19,6 +19,8 @@ let scheduled = false;
 export const PRELOAD_RELOAD_KEY = 'travelmap.preloadReload';
 /** A second chunk failure within this window after a reload is not answered with another reload. */
 const PRELOAD_RELOAD_WINDOW_MS = 60_000;
+/** After the page starts to unload, chunk errors are the navigation's own cancellations for this long. */
+const LEAVING_MUTE_MS = 5_000;
 let preloadHandlerInstalled = false;
 
 /**
@@ -30,7 +32,18 @@ let preloadHandlerInstalled = false;
 export function installPreloadErrorReload(reload: () => void = () => window.location.reload()): void {
   if (preloadHandlerInstalled || typeof window === 'undefined') return;
   preloadHandlerInstalled = true;
+  // Leaving the page (a link, or the redirect to the sign-in page) makes the browser cancel the chunk loads still in
+  // flight, and WebKit reports those as preload errors. They say nothing about the build being stale, and a reload
+  // answered to them would cancel the navigation that caused them (the passkey invitation redirect to Keycloak was
+  // lost this way, about 1 in 10 loads in WebKit). beforeunload fires when the navigation starts, pagehide when
+  // it commits; either one mutes the handler for a few seconds, and a page that is shown again clears it.
+  let leavingUntil = 0;
+  const leaving = (): void => { leavingUntil = Date.now() + LEAVING_MUTE_MS; };
+  window.addEventListener('beforeunload', leaving);
+  window.addEventListener('pagehide', leaving);
+  window.addEventListener('pageshow', () => { leavingUntil = 0; });
   window.addEventListener('vite:preloadError', (event) => {
+    if (Date.now() < leavingUntil) return; // the import error is reported as usual; no reload
     try {
       const last = Number(window.sessionStorage.getItem(PRELOAD_RELOAD_KEY));
       if (Number.isFinite(last) && last > 0 && Date.now() - last < PRELOAD_RELOAD_WINDOW_MS) return;

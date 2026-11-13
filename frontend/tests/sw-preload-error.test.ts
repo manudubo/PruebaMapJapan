@@ -41,6 +41,24 @@ describe('vite:preloadError', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('does not reload while the page is being left (cancelled loads are not a stale build), and does again once it is shown', () => {
+    window.dispatchEvent(new Event('beforeunload'));
+    const e = fire();
+    expect(reload).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(false); // the import error still reaches its caller
+    expect(window.sessionStorage.getItem(PRELOAD_RELOAD_KEY)).toBeNull();
+    window.dispatchEvent(new Event('pageshow'));
+    fire();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('pagehide mutes it as well', () => {
+    window.dispatchEvent(new Event('pagehide'));
+    fire();
+    expect(reload).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('pageshow'));
+  });
+
   it('never reloads when the attempt cannot be remembered (blocked storage)', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('blocked');
