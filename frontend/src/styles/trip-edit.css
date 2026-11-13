@@ -228,7 +228,8 @@
     top: 12px;
     max-height: calc(100svh - 24px - var(--jp-bottomnav-h, 0px));
     overflow-y: auto;
-    overscroll-behavior: contain;
+    /* No overscroll-behavior here: WebKit then stops a wheel over the map from scrolling the page
+       (the preview rarely overflows, so chaining to the page is the behaviour users expect). */
   }
   .te-preview #map { height: min(52svh, 520px); }
 }
