@@ -29,6 +29,9 @@ for (const scheme of ['light', 'dark'] as const) {
       for (const w of [360, 390, 430]) {
         await page.setViewportSize(phoneViewport(w));
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        // The bottom bar renders its buttons after layout; a tall capture must not catch it empty.
+        const bar = page.locator('bottom-nav');
+        if (await bar.count()) await expect(bar.locator('.item').first()).toBeVisible();
         // fullPage would make Chromium re-apply device metrics and drop `pointer: coarse`, so the
         // shot would show the desktop UI. A tall viewport keeps the real touch emulation.
         const height = await page.evaluate(() => document.documentElement.scrollHeight);
