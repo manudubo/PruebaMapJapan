@@ -1,6 +1,7 @@
 // Delete-trip confirmation (TRIP-DEL-01): accessibility contract, single request, every error
 // the API can answer, focus handling. Real dialog; the API call is injected.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
 import {
   openDeleteTripDialog,
   deleteTripErrorMessage,
@@ -22,7 +23,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe('delete trip dialog', () => {
   let opener: HTMLButtonElement;
-  let onDeleted: ReturnType<typeof vi.fn>;
+  let onDeleted: Mock<() => void>;
   let handle: DeleteTripHandle;
 
   const open = (remove: (id: string) => Promise<void>, name = 'Japan 2026') => {

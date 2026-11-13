@@ -353,6 +353,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     hotelHost.replaceChildren(h('h3', { class: 'te-h3', id: 'hotel-title', text: tr('editor.city.hotel') }));
     if (hotel) {
       const nameInput = withFieldAttrs(h('input', { type: 'text', id: 'hotel-name', maxLength: LIMITS.hotelName, value: hotel.name, attrs: { 'aria-label': tr('editor.city.hotelName') } }), 'title');
+      nameInput.title = hotel.name;
       nameInput.addEventListener('change', () => {
         const v = cleanText(nameInput.value).trim();
         if (!v) { nameInput.value = hotel.name; return; }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
 import { __setPlannerDeps, closeAiPlanner, describeError, describeSaveError, isAiPlannerOpen, openAiPlanner, resetAiPlanner } from '../src/pages/aiPlanner';
 import { AI_PROVIDERS, providerById } from '../src/data/aiProviders';
 import { AiProviderError } from '../src/modules/ai/providers';
@@ -74,8 +75,8 @@ async function generate(): Promise<void> {
   }
 }
 
-let navigate: ReturnType<typeof vi.fn>;
-let importTrip: ReturnType<typeof vi.fn>;
+let navigate: Mock<(url: string) => void>;
+let importTrip: Mock<(draft: TripDraft) => Promise<{ id: number }>>;
 
 beforeEach(() => {
   document.body.innerHTML = '<div class="container"><button id="opener">New</button></div>';

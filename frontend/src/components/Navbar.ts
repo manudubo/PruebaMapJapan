@@ -407,6 +407,14 @@ class TravelNav extends HTMLElement {
           .nav-auth-btn { padding: 6px 4px; }
         }
 
+        /* Where the bottom bar shows (same condition as <bottom-nav>: up to 640px, not a short landscape)
+           it offers My Trips, so the top row drops that one (Home stays as the anchor): six items did not fit at 360px.
+           display:none also takes them out of the accessibility tree. */
+        @media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
+          .nav-inner .nav-dup { display: none; }
+          .nav-inner { padding-inline: 8px; }
+        }
+
         /* Landscape phone (~375px tall): a 56px bar is 15% of the screen. Slim it;
            the page's own sticky parts (save-status banner) stay. 44px targets stay. */
         @media (max-height: 500px) and (orientation: landscape) {
@@ -442,7 +450,7 @@ class TravelNav extends HTMLElement {
     const dashboardActive = currentPage === 'dashboard';
 
     let links = '';
-    links += `<li><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''} title="${t('dashboard.title')}">${MY_TRIPS_ICON}<span class="nav-link-text">${t('dashboard.title')}</span></a></li>`;
+    links += `<li class="nav-dup"><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''} title="${t('dashboard.title')}">${MY_TRIPS_ICON}<span class="nav-link-text">${t('dashboard.title')}</span></a></li>`;
 
     // Dynamic destination links. Not on the trip page itself: its own city tabs list the same
     // cities, and a second scrolling row of them above the content only pushed it down.
