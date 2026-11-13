@@ -301,8 +301,8 @@ button.te-num-btn:disabled { cursor: default; }
 @container te-acts (max-width: 479px) {
   .te-act.is-menu-open { z-index: var(--jp-z-popover, 1000); }
 }
-/* A 320px phone: the column left of Details and More is too narrow for three chips, so they take a line of their own under the row. */
-@container te-acts (max-width: 299px) {
+/* A phone up to 375px wide: the column left of Details and More is too narrow for the chips (they ended as "Opti..." and lost the letter that tells the options apart), so they take a line of their own under the row. */
+@container te-acts (max-width: 359px) {
   .te-tags { grid-area: 3 / 1 / 4 / -1; flex-wrap: wrap; gap: 2px 4px; padding: 0 4px 2px; }
   .te-tag { padding: 1px 6px; }
 }
