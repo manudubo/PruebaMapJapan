@@ -1,4 +1,5 @@
-// Build toolchain floor: Vite 8 and Vitest 5 need Node 20.19+/22.12+, so `engines`, every workflow that
+// Build toolchain floor: Vite 8 needs Node 20.19+/22.12+ but Vitest 5 needs 22.12+/24+/26+ (its own engines), so
+// `engines` follows the stricter one, and every workflow that
 // builds or tests, and the Docker build image must not drop below that, and the toolchain majors
 // must not silently slide back. Reads the real files, like workflows.test.ts.
 import { describe, it, expect } from 'vitest';
@@ -22,7 +23,7 @@ const atLeast22_12 = ([maj, min]: [number, number]) => maj > 22 || (maj === 22 &
 
 describe('build toolchain', () => {
   it('frontend engines match what Vite 8 and Vitest 5 require', () => {
-    expect(pkg.engines.node).toBe('^20.19 || >=22.12');
+    expect(pkg.engines.node).toBe('^22.12.0 || ^24.0.0 || >=26.0.0');
   });
 
   it('vite is on the 8 line and vitest on the 5 line, with a matching coverage provider', () => {
