@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { mockApi } from './fixtures/mockApi';
-import { LANDSCAPE, MIN_TARGET, PHONE_WIDTHS, phoneViewport } from './fixtures/mobile';
-import { SCREENS } from './fixtures/mobileScreens';
+import { LANDSCAPE, MIN_TARGET, PHONE_WIDTHS, phoneViewport, KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
+import { SCREENS, openEditorAt } from './fixtures/mobileScreens';
 
 /**
  * WP-02: the bottom navigation bar. On phones it shows on the screens, every destination has a
@@ -181,3 +181,33 @@ for (const width of [320, 360, 430]) {
     for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.l).toBeGreaterThanOrEqual(boxes[i - 1]!.rt - 1);
   });
 }
+
+test('in the trip editor the Search shortcut works too (the page loads the search field on demand)', async ({ page }) => {
+  await page.setViewportSize(phoneViewport(390));
+  await openEditorAt(page, '#city/11');
+  await expect(bar(page)).toBeVisible();
+  await bar(page).locator('.search-btn').click();
+  await expect(page.locator('search-bar').locator('input.search-input')).toBeFocused();
+});
+
+test('the bar steps aside while the on-screen keyboard is open, so it never covers the focused field', async ({ page }) => {
+  await page.addInitScript(KEYBOARD_INIT);
+  await page.setViewportSize(phoneViewport(390));
+  await openEditorAt(page, '#city/11');
+  await expect(bar(page)).toBeVisible();
+  await page.locator('#act-search').tap();
+  await setKeyboard(page, 300);
+  await expect(bar(page)).toBeHidden();
+  expect(await cssVar(page)).toBe('0px');
+  await setKeyboard(page, 0);
+  await expect(bar(page)).toBeVisible();
+});
+
+test('the bar and the room it reserves are not printed', async ({ page }) => {
+  await screens[0]!.open(page);
+  await page.setViewportSize(phoneViewport(390));
+  await expect(bar(page)).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(bar(page)).toBeHidden();
+  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom)).toBe('0px');
+});
