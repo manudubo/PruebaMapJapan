@@ -21,7 +21,7 @@ Este documento es para quien revise antes de subir a `main` (el despliegue a pro
 | Service worker | Registro en todas las paginas, precache en dos niveles, navegacion con tope de espera, `storage.persist()`, Nominatim y tiles fuera de cache |
 | Auth | `keycloak-js` bajo demanda; el chequeo SSO silencioso se salta en paginas publicas anonimas sin pista de sesion; polyfill de `Promise.withResolvers` |
 | Navegadores in-app | Banner informativo no bloqueante; invitacion a passkey oculta dentro de WebViews; `share.ts` unifica compartir / copiar |
-| Login (tema Keycloak) | Sin autofocus tactil, `enterkeyhint`, enlace de recuperacion bajo el boton de passkey; tokens desde una fuente (`config/design-tokens.json`); 14 usos de HTML sin escapar bajan a 2 en lista blanca |
+| Login (tema Keycloak) | **Vive en `keycloak/themes/japan-trip-v2`, un clon sin puntero** (politica de `docs/practices`: un cambio no trivial a un tema vivo no se edita en su sitio; `japan-trip` queda identico a `main`). Sin autofocus tactil, `enterkeyhint`, enlace de recuperacion bajo el boton de passkey; tokens desde una fuente (`config/design-tokens.json`); 14 usos de HTML sin escapar bajan a 2 en lista blanca |
 | Build | Vite 8, Vitest 5, Node `^22.12`, `build.target` explicito (iOS 16 / Chrome 100 / Firefox 115), Brotli / zstd / gzip precomprimidos en Caddy, Speculation Rules (prefetch) |
 | Pruebas | Auditoria mobile con umbrales strict por defecto, proyecto `firefox-mobile`, `perf` (CLS, bfcache), 24 px minimo (WCAG 2.5.8) |
 
@@ -65,6 +65,8 @@ Verificacion final sobre una compilacion limpia con Vite 8.3.8 (17 paginas): typ
 6. **Deteccion in-app**: Instagram, Facebook, TikTok y Android `wv` validados contra detectores de la comunidad; el resto son suposiciones marcadas en `inAppBrowser.ts`. WhatsApp y Gmail en iOS usan `SFSafariViewController` y no son detectables.
 7. **Test de presupuesto**: mide `frontend/dist`; sin build se salta. Ejecutarlo siempre con `BUNDLE_BUDGET_REQUIRE=1` (como el CI).
 
+8. **Tema de login v2 sin activar**: ningun puntero apunta a `japan-trip-v2` (`terraform/keycloak/main.tf` sigue con `japan-trip`), asi que el login de produccion no cambia con este PR. Para activarlo: comprobar el checklist de `docs/practices/keycloak-theme-flow-versioning.md`, cambiar `login_theme` y `email_theme` (y el tema de cuenta si aplica) en un commit propio y `terraform apply`; el rollback es volver el puntero. Las pruebas del tema se ejecutan contra ambos con `IDP_THEME` (ver `keycloak/README.md`).
+
 ## 5. Fallos conocidos que NO son de esta fase
 
 Fallan igual con la app base (sin red / sin Keycloak real en el sandbox): los 6 de `editor-no-overflow` y "city search" de `mobile-touch` (necesitan Nominatim real). 3 de "Sign up" en `session-lifecycle` fallan en un build demo (boton oculto por `signupGatePlugin` sin `VITE_REGISTRATION_ENABLED=true`) y pasan con el flag. No se pudieron ejecutar los specs que exigen Keycloak real (`idp-*` live, `real-stack-*`, `passkeys`, `otp`).
@@ -104,6 +106,11 @@ Tres revisiones independientes y de solo lectura del diff completo contra la bas
 | Auth y service worker | 1 ALTO, 4 MEDIO, 5 BAJO | el ALTO (tras un login en otra pestana, logout y reauth usaban una instancia de Keycloak sin token: la sesion SSO seguia viva), los MEDIO (reintento tras fallo de descarga, preflight de Sign up, `vite:preloadError`, `silent-check-sso.html` sin fallback a `index.html`) |
 | Dialogos, interfaz y a11y | 1 ALTO, 9 MEDIO, 7 BAJO | el ALTO (un segundo Escape cerraba un dialogo destructivo en vuelo y `onDeleted` no se llamaba), borrar passkey cerrable mientras corre, cierre por arrastre de seleccion, dialogos atascados tras Atras, barra inferior ("Buscar" muerto en el editor, impresion, teclado), Expandir mapa modal, fuga de listener |
 | Build, CSP y despliegue | 2 MEDIO, 8 BAJO | el `id` del manifest (cambiaba la identidad de la PWA instalada), el color de la barra del navegador con tema manual, `engines` (Vitest 5 exige Node 22.12+/24+/26+) |
+
+**Validacion visual de las pantallas** (revisor independiente, 200 capturas generadas, 60 vistas una a una: todas las pantallas distintas a 360 y 390 px en claro y oscuro y una muestra de 430 y landscape). No hay esquinas redondeadas, emojis ni scroll horizontal de pagina. Hallazgos: 1 ALTO, 7 MEDIO, 8 BAJO.
+- Corregidos: (ALTO) la etiqueta "OPTIONAL" se pisaba con el boton Directions en las filas de opciones de las ciudades; (MEDIO) el boton destructivo "Delete trip" en oscuro era blanco sobre salmon a 2.8:1: ahora tinta oscura a ~6:1 (token `--jp-danger-fg`, con test de contraste).
+- No son defectos de la app: el "H" suelto en la esquina del mapa es el boton flotante del hotel (ya existia); el "Day 2 · Day 2" viene del dato de prueba; el mapa de `trip-city` con solo el hotel y los tiles planos son datos y tiles simulados.
+- Pulido que queda como seguimiento (ya existia antes de la fase): el dia seleccionado de la pagina de viaje se distingue por borde punteado y color, sin relleno (revisar contra la regla de no comunicar estado solo por color); las asas de arrastre del editor son pequenas (la alternativa por boton cumple WCAG 2.5.7); el zoom "-" deshabilitado de Leaflet queda claro en oscuro; el estado de carga del clima en claro no dice "Loading"; carruseles cortados en el borde sin indicador; hueco entre las casillas del codigo y el boton en `verify-email`.
 
 BAJOS que se dejaron: el script `npm run ai:live` usa `vite-node`, que Vitest 5 ya no incluye (script de desarrollo; falla con `npm ci --workspace=frontend`); `precompress.mjs` no borra sidecars viejos si se reejecuta sobre un `dist` sucio (el Docker construye desde cero); el popup de un marcador desplazado ancla a la coordenada real (hasta 34 px); la impresion del CSS se carga de forma asincrona en `beforeprint`; el boton X de un dialogo no avisa mientras no se puede cerrar.
 
