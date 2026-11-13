@@ -173,14 +173,17 @@ Despues de actualizar, en un telefono: abrir la web, recargar una vez (el servic
 
 ### Volver atras en el servidor
 
+El commit al que volver es el que tenia el servidor ANTES de actualizar: lo dice la linea `Updated <antes> -> <despues>` que imprime `update.sh` (la actualizacion de esta fase fue `b39b9c5 -> aa41f66`). Si no se anoto: `git -C ~/travelmap reflog -5`. Cada `update.sh` ademas deja una copia en `deploy/selfhost/backups/<fecha-hora>/` (bases de datos, estado de Terraform y `.env`).
+
 ```bash
-cd ~/travelmap && git log --oneline -3          # anotar el commit al que volver (9e7257f = antes de la fase)
-git checkout 9e7257f
-cd deploy/selfhost && ./scripts/deploy.sh       # reconstruye y recrea lo que cambie; no toca la base de datos
+cd ~/travelmap && git checkout b39b9c5        # el commit anterior de ESTE servidor (ver arriba)
+cd deploy/selfhost && ./scripts/deploy.sh     # reconstruye y recrea lo que cambie; no toca la base de datos
 # para volver a seguir main despues: git checkout main && git pull --ff-only
 ```
 
-La base de datos no se revierte sola (las migraciones solo avanzan). Esta fase no agrego ninguna; si algun dia hiciera falta restaurar datos, `./scripts/restore.sh` con la copia que `update.sh` tomo antes de actualizar.
+La base de datos no se revierte sola (las migraciones solo avanzan). Esta fase no agrego ninguna (el servidor siguio en 29 migraciones); si algun dia hiciera falta restaurar datos, `./scripts/restore.sh` con la copia que `update.sh` tomo antes de actualizar.
+
+Nota sobre `update.sh --dry-run`: en la actualizacion de esta fase su plan de Keycloak informo "Realm 'japan-trip' exists in Keycloak but not in Terraform state", y la ejecucion real, minutos despues, dio "No changes". No hubo que restaurar nada; si el aviso aparece en la ejecucion real y no solo en `--dry-run`, ahi si aplica 'Keycloak state lost' de `docs/SELF-HOSTING.md`.
 
 ### Imagen de Postgres de CI y del servidor
 
