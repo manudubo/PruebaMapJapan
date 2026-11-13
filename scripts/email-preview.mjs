@@ -4,7 +4,7 @@
  *
  *   node scripts/email-preview.mjs [--out DIR] [--shots] [--keycloak-only | --backend-only]
  *
- *   DIR/keycloak/NAME.LANG.html|txt   every Keycloak e-mail (keycloak/themes/japan-trip/email)
+ *   DIR/keycloak/NAME.LANG.html|txt   every Keycloak e-mail (keycloak/themes/$IDP_THEME/email, default japan-trip)
  *   DIR/keycloak-hostile/...          same, every user-controlled value replaced by an XSS payload
  *   DIR/backend/otp-PURPOSE.LANG.html|txt|json   the backend OTP e-mail (backend/src/email)
  *   DIR/backend/security-notice-KIND.LANG.html|txt  the "your password was changed" notice (change, recovery)
@@ -24,9 +24,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import themeDir from '../tests/e2e/fixtures/idp-theme/theme-dir.cjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const THEME_EMAIL = path.join(ROOT, 'keycloak/themes/japan-trip/email');
+// IDP_THEME picks the theme directory (default japan-trip): tests/e2e/fixtures/idp-theme/theme-dir.cjs
+const THEME_EMAIL = themeDir.EMAIL_DIR;
 const HARNESS = path.join(ROOT, 'scripts/email-preview/KcEmailHarness.java');
 const FREEMARKER_VERSION = '2.3.32';
 const FREEMARKER_SHA256 = '04d65ec1bde6cea20e3495d5e78ef96ab774d9936434861d3254bd88e7e94f92';

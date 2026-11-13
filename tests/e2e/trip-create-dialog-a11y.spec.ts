@@ -31,8 +31,11 @@ test.describe('create-trip dialog: keyboard and focus', () => {
   test('opening moves focus to the first field; the page behind is inert', async ({ page }) => {
     await openFromKeyboard(page);
     await expect(page.locator('#trip-name')).toBeFocused();
-    await expect(page.locator('.container')).toHaveAttribute('inert', '');
-    await expect(page.locator('#create-trip-overlay')).toHaveAttribute('aria-modal', 'true');
+    // showModal() makes the rest of the page inert (no attribute is set): the dialog matches :modal.
+    expect(await page.evaluate(() => document.querySelector('#create-trip-overlay')!.matches(':modal'))).toBe(true);
+    // The Sheet is a native <dialog> opened with showModal(): modal by construction; its panel says so for assistive tech.
+    await expect(page.locator('#create-trip-overlay [role="dialog"]')).toHaveAttribute('aria-modal', 'true');
+    await expect(page.getByRole('dialog', { name: /create new trip|crear nuevo viaje/i })).toBeVisible();
   });
 
   test('Tab and Shift+Tab cycle inside the dialog and never reach the page behind', async ({ page }) => {
@@ -48,8 +51,8 @@ test.describe('create-trip dialog: keyboard and focus', () => {
     }
     expect([...seen]).toEqual(expect.arrayContaining(['trip-description', 'trip-start', 'trip-end', 'create-trip-cancel']));
     await expect(submit).toBeFocused();
-    // The first control in the dialog is the "Plan with AI" entry (above the form), not the name field.
-    const first = page.locator('#plan-with-ai-btn');
+    // The first control in the dialog is the Sheet's close button (above the "Plan with AI" entry and the form).
+    const first = page.locator('#create-trip-overlay .jp-sheet__close');
     await page.keyboard.press('Tab'); // wraps forwards
     await expect(first).toBeFocused();
     await page.keyboard.press('Shift+Tab'); // wraps backwards
@@ -63,7 +66,7 @@ test.describe('create-trip dialog: keyboard and focus', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('#create-trip-overlay')).toBeHidden();
     await expect(opener).toBeFocused();
-    await expect(page.locator('.container')).not.toHaveAttribute('inert', '');
+    expect(await page.evaluate(() => document.querySelector(':modal'))).toBeNull();
     // And it can be reopened with the keyboard.
     await page.keyboard.press('Enter');
     await expect(page.locator('#create-trip-overlay')).toBeVisible();

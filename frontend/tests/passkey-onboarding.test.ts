@@ -334,16 +334,16 @@ describe('onboarding dialog', () => {
 
   it('traps Tab and Shift+Tab inside the dialog', () => {
     void open();
-    const create = q(`#${DIALOG_ID}-create`);
+    const first = q('.jp-sheet__close'); // the Sheet's close button is the first stop
     const never = q(`#${DIALOG_ID}-never`);
     never.focus();
     key('Tab');
-    expect(document.activeElement).toBe(create);
+    expect(document.activeElement).toBe(first);
     key('Tab', true);
     expect(document.activeElement).toBe(never);
     q('#opener').focus(); // focus escaped somehow
     key('Tab');
-    expect(document.activeElement).toBe(create);
+    expect(document.activeElement).toBe(first);
   });
 
   it('Create runs start once (double click) and resolves "create" without stealing focus back', async () => {

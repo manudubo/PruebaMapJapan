@@ -1,9 +1,10 @@
 import { toggleTheme, getTheme } from '@/modules/theme';
 import { locale, t } from '@/i18n';
 import { escapeHtml } from '@/modules/utils';
-import { initKeycloak, isAuthenticated, getUserInfo, login, logout, HOME_HREF, onAuthStatusChange } from '@/auth/keycloak';
+import { initKeycloakForNav, isAuthenticated, getUserInfo, login, logout, HOME_HREF, onAuthStatusChange } from '@/auth/keycloak';
 import { registrationEnabled, wireSignUpButton } from '@/auth/registration';
 import { showSignUpNotice } from '@/auth/authStatusUI';
+import './BottomNav';
 
 export interface NavDestination {
   id: string | number;
@@ -13,6 +14,11 @@ export interface NavDestination {
 }
 
 const MY_TRIPS_ICON = '<svg class="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v13H3z"/><path d="M9 7V4h6v3"/><path d="M3 13h18"/></svg>';
+
+/** One <bottom-nav> per page, added by the first top bar so every page that has the bar gets it. */
+function mountBottomNav(): void {
+  if (!document.querySelector('bottom-nav')) document.body.append(document.createElement('bottom-nav'));
+}
 
 class TravelNav extends HTMLElement {
   private shadow: ShadowRoot;
@@ -38,11 +44,13 @@ class TravelNav extends HTMLElement {
     this.lang = locale(); // pages that are not translated as a whole keep lang="en" on <html>
     this.render();
     this.setupEventListeners();
+    mountBottomNav();
 
     // Silently check auth state and update nav auth UI; also on late answers / retries.
     this.offAuth?.();
     this.offAuth = onAuthStatusChange(() => this.updateAuthUI());
-    initKeycloak()
+    // Anonymous public pages skip the silent check (keycloak.ts: canSkipSessionCheck); Sign in starts it.
+    initKeycloakForNav()
       .then(() => {
         this.updateAuthUI();
       })
@@ -124,8 +132,9 @@ class TravelNav extends HTMLElement {
         nav {
           background: var(--jp-surface);
           border-bottom: 1px solid var(--jp-border);
-          position: sticky;
-          top: 0;
+          /* Static in the page flow (a sticky inside this shadow root could never leave the 57px host);
+             the bottom bar keeps navigation in reach while scrolling. Relative so z-index applies. */
+          position: relative;
           /* Above Leaflet's panes (400) and controls (1000): the open search results hang below the
              bar over the map. Below dialogs (--jp-z-overlay) and toasts. */
           z-index: var(--jp-z-nav);
@@ -398,10 +407,17 @@ class TravelNav extends HTMLElement {
           .nav-auth-btn { padding: 6px 4px; }
         }
 
-        /* Landscape phone (~375px tall): a 56px sticky bar is 15% of the screen. Slim it and let it
-           scroll away; the page's own sticky parts (save-status banner) stay. 44px targets stay. */
+        /* Where the bottom bar shows (same condition as <bottom-nav>: up to 640px, not a short landscape)
+           it offers My Trips, so the top row drops that one (Home stays as the anchor): six items did not fit at 360px.
+           display:none also takes them out of the accessibility tree. */
+        @media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
+          .nav-inner .nav-dup { display: none; }
+          .nav-inner { padding-inline: 8px; }
+        }
+
+        /* Landscape phone (~375px tall): a 56px bar is 15% of the screen. Slim it;
+           the page's own sticky parts (save-status banner) stay. 44px targets stay. */
         @media (max-height: 500px) and (orientation: landscape) {
-          nav { position: static; }
           .nav-inner { height: auto; min-height: 48px; padding-block: 2px; }
           .nav-brand, .nav-link, .theme-toggle { padding-block: 0; }
           .top-nav { padding: 0 4px; scrollbar-width: none; }
@@ -434,7 +450,7 @@ class TravelNav extends HTMLElement {
     const dashboardActive = currentPage === 'dashboard';
 
     let links = '';
-    links += `<li><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''} title="${t('dashboard.title')}">${MY_TRIPS_ICON}<span class="nav-link-text">${t('dashboard.title')}</span></a></li>`;
+    links += `<li class="nav-dup"><a href="dashboard.html" class="nav-link${dashboardActive ? ' is-active' : ''}" ${dashboardActive ? 'aria-current="page"' : ''} title="${t('dashboard.title')}">${MY_TRIPS_ICON}<span class="nav-link-text">${t('dashboard.title')}</span></a></li>`;
 
     // Dynamic destination links. Not on the trip page itself: its own city tabs list the same
     // cities, and a second scrolling row of them above the content only pushed it down.

@@ -10,6 +10,7 @@
 import { plural, t as tr } from '@/i18n';
 import { MAX_TRIP_COUNTRIES, displayCountryName, searchCountries } from '@/modules/countries';
 import { announce, clear, h, icon, uid } from './h';
+import { withFieldAttrs } from '@/modules/formAttrs';
 
 export interface CountryPickerOptions {
   label: string;
@@ -52,9 +53,9 @@ export function createCountryPicker(opts: CountryPickerOptions): CountryPicker {
       'aria-expanded': 'false',
       'aria-controls': listId,
       'aria-describedby': `${hintId} ${chosenId} ${statusId}`,
-      enterkeyhint: 'done',
     },
   });
+  withFieldAttrs(input, 'search');
   const list = h('ul', { id: listId, class: 'place-results te-country-results', hidden: true, attrs: { role: 'listbox', 'aria-label': tr('editor.cp.matches', { label: opts.label }) } });
   const chips = h('ul', { id: chosenId, class: 'te-chips', attrs: { 'aria-label': tr('editor.cp.chosen') } });
   const status = h('p', { id: statusId, class: 'place-status', attrs: { role: 'status' } });

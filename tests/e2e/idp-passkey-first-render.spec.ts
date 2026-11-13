@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * Passkey-first sign-in, rendered: the real Keycloak 26.6.1 username page (the snapshot
@@ -19,7 +20,7 @@ import path from 'node:path';
  */
 
 const ROOT = path.resolve(__dirname, '../..');
-const THEME = path.join(ROOT, 'keycloak/themes/japan-trip/login/resources');
+const THEME = path.join(LOGIN_DIR, 'resources');
 const SNAPSHOTS = path.join(__dirname, 'fixtures/idp-theme');
 const ORIGIN = 'http://idp.test';
 const SHOTS = process.env['QA_SCREENSHOTS_DIR'];

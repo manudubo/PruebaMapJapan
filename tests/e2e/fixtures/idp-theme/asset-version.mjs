@@ -15,8 +15,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import themeDir from './theme-dir.cjs';
 
-const LOGIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../keycloak/themes/japan-trip/login');
+// The theme under test: IDP_THEME (default japan-trip), see theme-dir.cjs.
+const LOGIN = themeDir.LOGIN_DIR;
 const PROPS = path.join(LOGIN, 'theme.properties');
 
 function files(dir) {

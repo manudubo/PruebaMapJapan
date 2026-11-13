@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { markerPaint } from '@/modules/markerColors';
 import * as L from 'leaflet';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
@@ -194,7 +195,10 @@ describe('landing markup (index.html)', () => {
       expect(card.dataset.city).toBe(stop.key);
       const marker = card.querySelector<HTMLElement>('.city-marker')!;
       expect(marker.textContent).toBe(String(stop.number));
-      expect(marker.getAttribute('style')).toContain(stop.color);
+      // The fill and the digit colour come from the palette tokens (one pair per colour, WCAG-checked), like the JS-built cards.
+      const paint = markerPaint(stop.color);
+      expect(marker.getAttribute('style')).toContain(`background:${paint.bg}`);
+      expect(marker.getAttribute('style')).toContain(`color:${paint.fg}`);
       expect(marker.getAttribute('aria-hidden')).toBe('true');
       expect(card.querySelector('strong')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(stop.label);
       expect(card.querySelector('small')!.textContent).toBe(stop.dates);

@@ -7,6 +7,7 @@
  */
 
 import { t } from '@/i18n';
+import { copyText } from '@/modules/share';
 import type { ConnectionTestResult, ProbeResult } from '@/modules/ai/connectionTest';
 import { el } from './aiPlannerView';
 
@@ -41,11 +42,9 @@ async function copyDetails(prefix: string): Promise<void> {
   const status = document.getElementById(`${prefix}-copy-status`);
   if (!pre || !status) return;
   const text = pre.textContent ?? '';
-  try {
-    if (!navigator.clipboard?.writeText) throw new Error('no clipboard');
-    await navigator.clipboard.writeText(text);
+  if (await copyText(text)) {
     status.textContent = t('ai.tech.copied');
-  } catch {
+  } else {
     // Select the text so Ctrl+C works, and say so.
     const range = document.createRange();
     range.selectNodeContents(pre);

@@ -3,8 +3,8 @@
  * editor's people panel, and the member ACCEPTS it in the dashboard's Shared with me. Both need the same thing: say what
  * changes, in words, before one button does it.
  *
- * Accessible modal like the delete-trip dialog: role=alertdialog + aria-modal, labelled by its title and described by
- * its text; focus starts on Cancel (the safe choice), Tab stays inside, Escape and Cancel close it (not while the
+ * Accessible modal like the delete-trip dialog, built on the Sheet primitive (native <dialog>): role=alertdialog,
+ * labelled by its title and described by its text; focus starts on Cancel (the safe choice), Tab stays inside, Escape and Cancel close it (not while the
  * request runs); the confirm button is disabled and aria-busy while it runs; an error stays in the dialog and the
  * buttons come back. Built with textContent only (trip and person names are user text). It lives in the lazy
  * collaborators and Shared with me chunks, never in a page's up-front code.
@@ -12,7 +12,7 @@
 
 import '@/i18n/areas/collab';
 import { t } from '@/i18n';
-import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
+import { openSheet } from '@/modules/sheet';
 
 export const TRANSFER_DIALOG_ID = 'transfer-dialog';
 
@@ -53,44 +53,46 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 
 export function openTransferDialog(options: TransferDialogOptions): TransferDialogHandle {
   if (current) return current;
+  let busy = false;
 
-  const overlay = el('div', 'overlay');
-  overlay.id = TRANSFER_DIALOG_ID;
-  const modal = el('div', 'modal delete-trip-modal transfer-modal');
-  modal.setAttribute('role', 'alertdialog');
-  modal.setAttribute('aria-modal', 'true');
-  modal.tabIndex = -1;
-
-  const title = el('h2', undefined, options.title);
-  title.id = `${TRANSFER_DIALOG_ID}-title`;
-  modal.setAttribute('aria-labelledby', title.id);
-
-  const body = el('div');
-  body.id = `${TRANSFER_DIALOG_ID}-body`;
-  modal.setAttribute('aria-describedby', body.id);
-  for (const text of options.lead) body.append(el('p', undefined, text));
+  const body = el('div', 'delete-trip-modal transfer-modal');
+  const text = el('div');
+  text.id = `${TRANSFER_DIALOG_ID}-body`;
+  for (const line of options.lead) text.append(el('p', undefined, line));
   const heading = el('p');
   heading.append(el('strong', undefined, options.consequencesTitle));
   const list = el('ul', 'transfer-consequences');
-  for (const text of options.consequences) list.append(el('li', undefined, text));
-  body.append(heading, list);
-
+  for (const line of options.consequences) list.append(el('li', undefined, line));
+  text.append(heading, list);
   const error = el('p', 'field-error delete-trip-error');
   error.setAttribute('role', 'alert');
   error.setAttribute('aria-live', 'assertive');
+  body.append(text, error);
 
   const cancel = el('button', 'btn btn-secondary', t('common.cancel'));
   cancel.type = 'button';
   const confirm = el('button', 'btn btn-primary', options.confirmLabel);
   confirm.type = 'button';
-  const actions = el('div', 'delete-trip-actions');
-  actions.append(cancel, confirm);
+  const footer = document.createDocumentFragment();
+  footer.append(cancel, confirm);
 
-  modal.append(title, body, error, actions);
-  overlay.append(modal);
+  // Safari does not focus a button on click, so name the opener: the fallback path returns focus to it.
+  options.opener?.focus();
+  // Ownership change is hard to undo: alertdialog, focus on Cancel, no backdrop dismissal, no close while it runs.
+  const sheet = openSheet({
+    title: options.title,
+    body,
+    footer,
+    role: 'alertdialog',
+    describedBy: text.id,
+    initialFocus: () => cancel,
+    opener: options.opener,
+    canClose: () => !busy,
+    onClose: () => { current = null; },
+  });
+  sheet.element.id = TRANSFER_DIALOG_ID;
+  const panel = sheet.element.querySelector<HTMLElement>('[role="alertdialog"]')!;
 
-  let busy = false;
-  let handle: ModalFocusHandle | null = null;
   const setBusy = (on: boolean): void => {
     busy = on;
     confirm.disabled = on;
@@ -101,22 +103,18 @@ export function openTransferDialog(options: TransferDialogOptions): TransferDial
   };
   const close = (): void => {
     if (busy) return;
-    overlay.remove();
-    handle?.release();
-    current = null;
+    sheet.close();
   };
 
   confirm.addEventListener('click', () => {
     if (busy) return;
     error.textContent = '';
     setBusy(true);
-    modal.focus(); // a disabled button cannot keep focus; keep it inside the dialog
+    panel.focus(); // a disabled button cannot keep focus; keep it inside the dialog
     options.onConfirm().then(
       () => {
         busy = false;
-        overlay.remove();
-        handle?.release();
-        current = null;
+        sheet.close();
         options.onDone?.();
       },
       (err: unknown) => {
@@ -128,16 +126,6 @@ export function openTransferDialog(options: TransferDialogOptions): TransferDial
   });
   cancel.addEventListener('click', close);
 
-  document.body.append(overlay);
-  // Safari does not focus a button on click, so name the opener: focus returns to the control that opened the dialog.
-  options.opener?.focus();
-  handle = engageModalFocus({
-    modal,
-    initialFocus: () => cancel,
-    inertTargets: () => Array.from(document.body.children).filter((node) => node !== overlay),
-    canClose: () => !busy,
-    requestClose: close,
-  });
   current = { close };
   return current;
 }

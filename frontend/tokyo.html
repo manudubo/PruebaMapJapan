@@ -6,6 +6,12 @@
   <meta name="theme-color" content="#f5f5f7">
   <meta name="description" content="Tokyo itinerary - Feb 22 to Mar 1, 2026" data-i18n-attr="content:city.tokyo.meta">
 
+  <!-- Connections the page will certainly use: the weather API and the OSM tile server. Preconnect only: tiles are never preloaded or cached. -->
+  <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-600.woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/city.css">
   <link rel="manifest" href="manifest.json">
   <title>Tokyo – Japan 2026</title>
   <!-- Critical CSS to prevent FOUC -->
@@ -15,7 +21,8 @@
   </style>
   <script>
     (function() {
-      var theme = localStorage.getItem('theme');
+      var theme = null;
+      try { theme = localStorage.getItem('theme'); } catch (e) { /* blocked storage: system preference below */ }
       if (theme) {
         document.documentElement.setAttribute('data-theme', theme);
       } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
@@ -29,14 +36,24 @@
   <div class="container">
     <travel-nav><search-bar slot="search"></search-bar></travel-nav>
     <main id="main-content">
-      <div class="page-card">
+      <div class="page-card city-page">
         <header class="header">
           <h1>Tokyo</h1>
           <p data-i18n="city.tokyo.range">Feb 22 – Mar 1, 2026 · 8 days</p>
         </header>
-        <div class="day-selector" id="day-selector" role="tablist" aria-label="Filter by day" data-i18n-attr="aria-label:city.filterDay"></div>
+        <div class="day-selector" id="day-selector" role="tablist" aria-label="Filter by day" data-i18n-attr="aria-label:city.filterDay">
+          <button class="day-btn" data-day="2026-02-22" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Sun 22"}'>Sun 22</button>
+          <button class="day-btn" data-day="2026-02-23" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Mon 23"}'>Mon 23</button>
+          <button class="day-btn" data-day="2026-02-24" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Tue 24"}'>Tue 24</button>
+          <button class="day-btn" data-day="2026-02-25" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Wed 25"}'>Wed 25</button>
+          <button class="day-btn" data-day="2026-02-26" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Thu 26"}'>Thu 26</button>
+          <button class="day-btn" data-day="2026-02-27" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Fri 27"}'>Fri 27</button>
+          <button class="day-btn" data-day="2026-02-28" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Sat 28"}'>Sat 28</button>
+          <button class="day-btn" data-day="2026-03-01" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Sun 1"}'>Sun 1</button>
+        </div>
         <div class="map-container">
-          <div id="map" data-city="tokyo" role="application" aria-label="Map of Tokyo" data-i18n-attr="aria-label:city.mapOf" data-i18n-vars='{"city":"Tokyo"}'></div>
+          <p class="sr-only" id="map-help" data-i18n="map.help">Numbered markers match the activities listed below the map. Use the zoom buttons or the list to move around.</p>
+          <div id="map" data-city="tokyo" role="group" aria-describedby="map-help" aria-label="Map of Tokyo" data-i18n-attr="aria-label:city.mapOf" data-i18n-vars='{"city":"Tokyo"}'></div>
           <button class="hotel-btn" id="hotel-btn" title="Go to hotel" aria-label="Center map on hotel" data-i18n-attr="title:city.goHotel;aria-label:city.centerHotel">H</button>
         </div>
         <div class="legend" aria-label="Activity legend" data-i18n-attr="aria-label:city.legend">
@@ -48,6 +65,7 @@
     </main>
   </div>
   <script type="module" src="/src/main.ts"></script>
+  <script type="module" async src="/src/modules/mapEarly.ts"></script>
   <footer class="site-footer"><a href="privacy.html" data-i18n="common.privacy">Privacy</a></footer>
 </body>
 </html>

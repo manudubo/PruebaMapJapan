@@ -2,7 +2,7 @@ import { t } from '@/i18n';
 import * as L from 'leaflet';
 import { TILE_PROVIDER } from '@/data/tiles';
 import { getThemeConfig } from './theme';
-import { installMapGestures, zoomTitles } from './mapGestures';
+import { getMapGestures, installMapGestures, zoomTitles } from './mapGestures';
 
 /**
  * Shared Leaflet base map for the city pages, the trip page and the landing
@@ -59,6 +59,9 @@ export function createBaseMap(
     zoomControl: false,
     attributionControl: true,
     keyboard: true,
+    // Touch: a pinch past the zoom limits must not bounce the whole view, and a tap that moves a few pixels is still a tap.
+    bounceAtZoomLimits: false,
+    tapTolerance: 20,
     ...options,
   }).setView(center, zoom);
   // Always-visible +/- buttons (localised titles): the single-pointer alternative to wheel/pinch.
@@ -93,6 +96,8 @@ export function switchBaseMapTheme(layer: L.TileLayer): L.TileLayer {
  * into the no-op its own guard already makes it (BUG-LEAFLET-01). Leaflet has no public API for this.
  */
 export function destroyMap(map: L.Map): void {
+  // The pointer-type listener on matchMedia closes over the map: remove it or every rebuilt map stays reachable.
+  getMapGestures(map)?.destroy();
   map.stop();
   (map as unknown as { _animatingZoom?: boolean })._animatingZoom = false;
   map.remove();

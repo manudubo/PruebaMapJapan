@@ -9,8 +9,9 @@
  * password is only set when the code is right.
  *
  * Behaviour that matters:
- * - Accessible modal: role=dialog + aria-modal, labelled by its title, focus moves into it and
- *   is trapped, Escape and Cancel close it (not while saving), focus returns to the opener.
+ * - Accessible modal on the Sheet primitive (modules/sheet.ts, native <dialog>): role=dialog, labelled by
+ *   its title, focus moves into it and is trapped, Escape and Cancel close it (not while saving), focus
+ *   returns to the opener. On phones it is a bottom sheet that rises above the on-screen keyboard.
  *   Errors and the password rules are in aria-live regions; status is words, not color alone.
  * - Resend has a persisted cooldown (src/modules/cooldown.ts) so a reload cannot beat the server.
  * - Wrong, expired and locked codes each say so; a locked/expired code re-enables "Resend".
@@ -32,6 +33,7 @@ import { createCooldown } from '@/modules/cooldown';
 import { showToast } from '@/modules/toast';
 import { ruleIcon } from '@/modules/ruleIcon';
 import { withPasswordToggle } from '@/modules/passwordToggle';
+import { openSheet } from '@/modules/sheet';
 
 export const PASSWORD_CHANGE_DIALOG_ID = 'password-change-dialog';
 export const PASSWORD_CHANGE_COOLDOWN = 'pwchange.request';
@@ -75,8 +77,6 @@ function node<K extends keyof HTMLElementTagNameMap>(
   return n;
 }
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], select, textarea, [tabindex]:not([tabindex="-1"])';
-
 export function openPasswordChangeDialog(
   options: PasswordChangeDialogOptions = {},
   deps: Partial<PasswordChangeDeps> = {},
@@ -98,25 +98,16 @@ export function openPasswordChangeDialog(
   let closed = false;
   let timer: number | null = null;
 
-  // --- shell ------------------------------------------------------------------
-  const overlay = node('div', { className: 'overlay', id: PASSWORD_CHANGE_DIALOG_ID });
-  const modal = node('div', { className: 'modal pwchange-modal' });
-  modal.setAttribute('role', 'dialog');
-  modal.setAttribute('aria-modal', 'true');
-  modal.lang = locale;
-  const title = node('h2', {
-    id: `${PASSWORD_CHANGE_DIALOG_ID}-title`,
-    text: t(options.mode === 'set' ? 'pwSetTitle' : 'pwChangeTitle'),
-  });
-  title.tabIndex = -1;
-  modal.setAttribute('aria-labelledby', title.id);
+  // --- content (the Sheet supplies the shell: title, close button, scrolling body, fixed footer) ----
+  const wrapper = node('div', { className: 'pwchange-modal' });
+  const titleText = t(options.mode === 'set' ? 'pwSetTitle' : 'pwChangeTitle');
 
   const sent = node('p', { className: 'recover-intro', id: `${PASSWORD_CHANGE_DIALOG_ID}-sent`, text: t('pwChangeSending') });
   sent.setAttribute('role', 'status');
   const error = node('p', { className: 'code-error', id: `${PASSWORD_CHANGE_DIALOG_ID}-error` });
   error.setAttribute('role', 'alert');
 
-  const form = node('form', { className: 'recover-form' });
+  const form = node('form', { className: 'recover-form', id: `${PASSWORD_CHANGE_DIALOG_ID}-form` });
   form.noValidate = true;
 
   // --- code (one field; attributes + paste sanitising from the shared helper) ----
@@ -200,20 +191,35 @@ export function openPasswordChangeDialog(
   // --- actions ----------------------------------------------------------------
   const submit = node('button', { className: 'btn btn-primary', id: 'pwchange-submit', text: t('pwChangeSubmit') });
   submit.type = 'submit';
+  submit.setAttribute('form', `${PASSWORD_CHANGE_DIALOG_ID}-form`); // lives in the Sheet footer, outside the <form>
   const resend = node('button', { className: 'btn btn-secondary', id: 'pwchange-resend' });
   resend.type = 'button';
   const cancel = node('button', { className: 'btn btn-secondary', id: 'pwchange-cancel', text: t('pwChangeCancel') });
   cancel.type = 'button';
-  const actions = node('div', { className: 'recover-actions' });
-  actions.append(resend, cancel);
   const status = node('p', { className: 'auth-unavailable-status', id: 'pwchange-status' });
   status.setAttribute('role', 'status');
 
   const hint = createUsernameHint(email);
   const usernameHint = hint ? [hint] : [];
-  form.append(...usernameHint, codeGroup, pwGroup, confirmGroup, rulesBox, error, submit);
-  modal.append(title, sent, form, actions, status);
-  overlay.appendChild(modal);
+  form.append(...usernameHint, codeGroup, pwGroup, confirmGroup, rulesBox, error);
+  wrapper.append(sent, form, status);
+  const footer = document.createDocumentFragment();
+  footer.append(resend, cancel, submit); // primary action last
+
+  // A form dialog: role=dialog, backdrop and Escape close it unless a request is running.
+  const sheet = openSheet({
+    title: titleText,
+    body: wrapper,
+    footer,
+    role: 'dialog',
+    initialFocus: () => document.querySelector<HTMLElement>('.jp-sheet__panel.pwchange-panel'), // announce the dialog first
+    opener,
+    canClose: () => !busy,
+    onClose: () => finish(false),
+    className: 'pwchange-panel',
+  });
+  sheet.element.id = PASSWORD_CHANGE_DIALOG_ID;
+  sheet.element.querySelector<HTMLElement>('[role="dialog"]')!.lang = locale;
 
   const otp = enhanceOtpInput(codeInput, {
     enterKeyHint: 'next', // the password fields follow, so Enter does not submit from here
@@ -312,6 +318,13 @@ export function openPasswordChangeDialog(
     setBusy(true);
     confirm(code, passwordInput.value).then(
       (result) => {
+        if (closed && result.ok) {
+          // The dialog was closed by the browser mid-request: the password did change, so say so all the same.
+          cooldown.clear();
+          toast(t('pwChangeDone'), 'success');
+          options.onDone?.();
+          return;
+        }
         if (closed) return;
         if (result.ok) {
           passwordInput.value = '';
@@ -358,46 +371,17 @@ export function openPasswordChangeDialog(
   });
 
   resend.addEventListener('click', () => void sendCode(true));
-  cancel.addEventListener('click', () => finish(false));
-
-  // --- keyboard: Escape closes, Tab stays inside ------------------------------------
-  const onKeydown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') {
-      if (!busy) {
-        e.preventDefault();
-        finish(false);
-      }
-      return;
-    }
-    if (e.key !== 'Tab') return;
-    const items = Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.hidden);
-    if (items.length === 0) {
-      e.preventDefault();
-      return;
-    }
-    const first = items[0]!;
-    const last = items[items.length - 1]!;
-    const active = document.activeElement;
-    if (e.shiftKey && (active === first || !modal.contains(active))) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (active === last || !modal.contains(active))) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
-  document.addEventListener('keydown', onKeydown);
+  cancel.addEventListener('click', () => { if (!busy) finish(false); });
 
   // --- teardown -----------------------------------------------------------------------
   function finish(done: boolean): void {
     if (closed) return;
     closed = true;
     if (timer !== null) window.clearInterval(timer);
-    document.removeEventListener('keydown', onKeydown);
     otp.destroy();
     passwordInput.value = '';
     confirmInput.value = '';
-    overlay.remove();
+    sheet.close();
     openHandle = null;
     if (opener?.isConnected) opener.focus();
     if (done) {
@@ -408,13 +392,12 @@ export function openPasswordChangeDialog(
   }
 
   // --- go ---------------------------------------------------------------------------------
-  document.body.appendChild(overlay);
   showSent(false);
   sent.textContent = t('pwChangeSending');
   renderRules();
   renderButtons();
   timer = window.setInterval(renderButtons, 1000);
-  title.focus(); // announce the dialog first; the code field takes focus once the code is sent
+  // Focus is on the dialog itself (announced first); the code field takes it once the code is sent.
   void sendCode(true, true).catch(() => {
     if (!closed) {
       setBusy(false);

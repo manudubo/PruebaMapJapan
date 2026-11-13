@@ -78,9 +78,21 @@ export function updateThemeButton(theme: Theme): void {
   btn.setAttribute('aria-label', t(theme === 'light' ? 'nav.switchToDark' : 'nav.switchToLight'));
 }
 
+/** Same values as the two media-qualified theme-color metas the build injects (--jp-bg in each scheme). */
+const THEME_COLOR: Record<Theme, string> = { light: '#f5f5f7', dark: '#000000' };
+
+/**
+ * The build injects TWO theme-color metas, one per prefers-color-scheme. With a manual choice both must
+ * show that choice (otherwise a light page on a dark OS keeps a black browser bar); with no saved choice
+ * each goes back to the colour of its own scheme so the bar follows the OS again.
+ */
 function updateMetaThemeColor(theme: Theme): void {
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#1c1c1e' : '#f5f5f7');
+  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  const manual = readSavedTheme() !== null;
+  metas.forEach((meta) => {
+    const own: Theme = (meta.getAttribute('media') ?? '').includes('dark') ? 'dark' : 'light';
+    meta.setAttribute('content', THEME_COLOR[manual ? theme : own]);
+  });
 }
 
 function setupSystemThemeListener(): void {

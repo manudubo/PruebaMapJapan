@@ -15,15 +15,26 @@ const PRECACHE_ASSETS = [
   './naoshima.html',
   './hakone.html',
   './tokyo2.html',
+  // App shell pages: HTML only (a few KB each). Their JS/CSS is cached at runtime on first
+  // use, which keeps the install small (P3); the HTML alone already opens offline.
+  './dashboard.html',
+  './trip.html',
+  './trip-edit.html',
+  './profile.html',
   './manifest.json',
+  // The hidden iframe of the silent session check: tiny, and it must never be answered by the app
+  // shell (see handleNavigation), so it is cached from the install rather than after a first visit.
+  './silent-check-sso.html',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png'
 ];
 
-// Hashed JS/CSS chunks emitted by the build (stamped by the swVersion Vite plugin).
-// Without them the precached HTML renders unstyled and script-less when opened offline
-// before its assets were ever fetched.
+// Startup JS/CSS and the latin 400 font of the public city pages (stamped by the
+// swVersion Vite plugin, which derives the list from the emitted HTML). Without them the
+// precached HTML renders unstyled and script-less when opened offline before its assets
+// were ever fetched. Everything else (lazy chunks, trip editor, other font weights) is
+// cached at runtime, cache-first, the first time it is requested (two-level precache, P3).
 const BUILD_ASSETS = [] /* __BUILD_ASSETS__ */;
 
 // Never intercepted or cached by the SW. Map tiles are included on purpose: the
@@ -33,8 +44,14 @@ const NETWORK_ONLY_DOMAINS = [
   'api.allorigins.win',
   'corsproxy.io',
   'api.open-meteo.com',
-  'tile.openstreetmap.org'
+  'tile.openstreetmap.org',
+  // Geocoder of the trip editor: live, per-query answers, never stored.
+  'nominatim.openstreetmap.org'
 ];
+
+// Longest a navigation waits for the network before the cached copy of the page is served
+// (lie-fi: tunnel, train, roaming). The request keeps running and refreshes the cache.
+const NAV_TIMEOUT_MS = 3000;
 
 function isNetworkOnly(url) {
   return NETWORK_ONLY_DOMAINS.some(domain => url.includes(domain)) || isSameOriginBackend(url);
@@ -91,14 +108,89 @@ function pageCacheKey(url) {
   return u.href;
 }
 
+// Look in this version's cache first. CacheStorage.match walks the caches in creation
+// order, so without cacheName an older version kept for one more round (see activate)
+// would win over the current page.
+function lookup(key, options) {
+  const opts = options || {};
+  return caches
+    .match(key, { ...opts, cacheName: CACHE_NAME })
+    .then(hit => hit || caches.match(key, opts));
+}
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     // CacheStorage is shared by every app on this origin: only retire our own old versions.
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key)))
-    ).then(() => self.clients.claim())
+    // The most recent previous version stays for one more round: a tab still running the old
+    // JS may lazily request a chunk that only that cache holds, and the server no longer has
+    // it (S5). caches.keys() lists in creation order, so the previous one is the last before
+    // the current one.
+    caches.keys().then(keys => {
+      const ours = keys.filter(key => key.startsWith(CACHE_PREFIX));
+      const current = ours.indexOf(CACHE_NAME);
+      const older = current === -1 ? ours : ours.slice(0, current);
+      const keep = older.length > 0 ? older[older.length - 1] : null;
+      return Promise.all(
+        ours.filter(key => key !== CACHE_NAME && key !== keep).map(key => caches.delete(key))
+      );
+    }).then(() => {
+      // Start the page request in parallel with the worker boot (the navigation handler uses it).
+      const reg = self.registration;
+      if (reg && reg.navigationPreload) return reg.navigationPreload.enable().catch(() => undefined);
+    }).then(() => self.clients.claim())
   );
 });
+
+function storeIfOk(key, response) {
+  if (response.ok && response.type === 'basic') {
+    const clone = response.clone();
+    caches.open(CACHE_NAME)
+      .then(cache => cache.put(key, clone))
+      .catch(() => undefined); // quota or a partial (206) response: serving matters more than storing
+  }
+}
+
+// Network first so a redeploy is picked up on the next load, but never longer than
+// NAV_TIMEOUT_MS when a cached copy exists. Offline (or any network failure): the cached
+// page, then the landing page.
+function handleNavigation(event) {
+  const { request } = event;
+  const key = pageCacheKey(request.url);
+  const network = Promise.resolve(event.preloadResponse)
+    .then(preloaded => preloaded || fetch(request))
+    .then(response => {
+      storeIfOk(key, response);
+      return response;
+    });
+  // The offline fallback is the landing page, except for the silent check-sso document (or any
+  // iframe): index.html in the hidden iframe would run the whole app there with the login
+  // callback (#state, #code) in its URL. Those get their own cached copy or a network error.
+  const shellFallback = request.destination !== 'iframe' && !/\/silent-check-sso\.html$/.test(new URL(request.url).pathname);
+  const fallback = () => lookup(key).then(cached => cached || (shellFallback ? lookup('./index.html') : undefined)).then(hit => {
+    if (hit) return hit;
+    if (shellFallback) return hit;
+    throw new TypeError('offline: no copy of ' + key);
+  });
+
+  const answer = new Promise((resolve, reject) => {
+    let timer;
+    if (typeof setTimeout === 'function') {
+      timer = setTimeout(() => {
+        lookup(key).then(cached => {
+          // Nothing cached for this page: keep waiting for the network instead.
+          if (cached) resolve(cached);
+        }).catch(() => undefined);
+      }, NAV_TIMEOUT_MS);
+    }
+    network.then(
+      response => { if (timer !== undefined) clearTimeout(timer); resolve(response); },
+      () => { if (timer !== undefined) clearTimeout(timer); fallback().then(resolve, reject); }
+    );
+  });
+  // Keep the worker alive so the cache refresh after a timeout can finish.
+  if (typeof event.waitUntil === 'function') event.waitUntil(network.catch(() => undefined));
+  event.respondWith(answer);
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -109,23 +201,8 @@ self.addEventListener('fetch', (event) => {
   // keeps it true if the API is ever served from the app's own origin.
   if (request.headers && request.headers.has('authorization')) return;
 
-  // HTML / navigations: network-first so a redeploy is picked up on the next
-  // load; fall back to cache (then the index page) when offline.
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then(response => {
-          if (response.ok && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(pageCacheKey(request.url), clone));
-          }
-          return response;
-        })
-        .catch(() =>
-          caches.match(pageCacheKey(request.url))
-            .then(cached => cached || caches.match('./index.html'))
-        )
-    );
+    handleNavigation(event);
     return;
   }
 
@@ -137,10 +214,9 @@ self.addEventListener('fetch', (event) => {
     caches.match(request, { ignoreVary: true }).then(cached => {
       if (cached) return cached;
       return fetch(request).then(response => {
-        if (response.ok && response.type === 'basic') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(request, clone));
-        }
+        // Runtime level of the two-level precache: lazy chunks, fonts and images are stored
+        // the first time they are requested.
+        storeIfOk(request, response);
         return response;
       });
     })

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { THEME_DIR } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * KC-I18N-01, static half (no Keycloak, no browser): the realm follows the browser language
@@ -14,7 +15,7 @@ import path from 'node:path';
  */
 
 const ROOT = path.resolve(__dirname, '../..');
-const THEME = path.join(ROOT, 'keycloak/themes/japan-trip');
+const THEME = THEME_DIR;
 const LOGIN = path.join(THEME, 'login');
 const EMAIL = path.join(THEME, 'email');
 

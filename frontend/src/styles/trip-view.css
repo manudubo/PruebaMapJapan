@@ -55,8 +55,10 @@
   flex-shrink: 0;
 }
 
-.trip-back:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .trip-back:hover {
+    text-decoration: underline;
+  }
 }
 
 .trip-back:focus-visible,
@@ -250,7 +252,7 @@
   margin-bottom: 12px;
   text-align: center;
   color: var(--jp-text-secondary);
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -282,7 +284,7 @@
 .trip-countdown .countdown-label {
   margin-top: 6px;
   color: var(--jp-text-secondary);
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   font-variant-caps: all-small-caps;
   letter-spacing: 0.08em;
 }
@@ -447,9 +449,11 @@
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
-.dest-tab:hover {
-  color: var(--jp-text);
-  border-color: var(--jp-text-secondary);
+@media (hover: hover) {
+  .dest-tab:hover {
+    color: var(--jp-text);
+    border-color: var(--jp-text-secondary);
+  }
 }
 
 .dest-tab.is-active {
@@ -465,6 +469,47 @@
 /* ---- Loading ------------------------------------------------------------ */
 .skeleton {
   background: var(--jp-border-strong);
+}
+
+/*
+ * Reserve the space of what the loaded trip will show (CLS): the card is at least one screen tall, so the
+ * footer starts below the fold and does not jump when the content arrives; the back link, chip, subtitle
+ * and description keep their rows (invisible, not hidden) so the title does not slide down.
+ */
+.trip-page[aria-busy='true'] {
+  min-height: 100svh;
+}
+
+.trip-page[aria-busy='true'] .trip-back[hidden] {
+  display: inline-flex;
+  visibility: hidden;
+}
+
+.trip-page[aria-busy='true'] .trip-chip[hidden] {
+  display: inline-block;
+  visibility: hidden;
+  min-height: 26px;
+}
+
+.trip-page[aria-busy='true'] #trip-subtitle {
+  min-height: 1.5em;
+}
+
+.trip-page[aria-busy='true'] .trip-description[hidden] {
+  display: block;
+  visibility: hidden;
+  min-height: 3.1em;
+}
+
+/* The map slot is a fixed-height box (main.css): while Leaflet is still loading it shows a calm block, not a gap. */
+.trip-view #map:not(.leaflet-container) {
+  background: var(--jp-border-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trip-view #map:not(.leaflet-container) {
+    animation: trip-skeleton-pulse 1.4s ease-in-out infinite;
+  }
 }
 
 .trip-skeleton {
@@ -572,9 +617,14 @@
   transition: border-color 0.15s ease;
 }
 
-.trip-card:hover,
 .trip-card:focus-within {
   border-color: var(--jp-accent);
+}
+
+@media (hover: hover) {
+  .trip-card:hover {
+    border-color: var(--jp-accent);
+  }
 }
 
 .trip-card-link {
@@ -640,7 +690,7 @@
   height: 22px;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   font-weight: 700;
 }
 
@@ -651,15 +701,15 @@
 
 .trip-card-badge {
   padding: 3px 8px;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.72);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--jp-text-sm);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 
 .trip-card-badge--public {
-  background: rgba(20, 110, 45, 0.9);
+  background: rgba(14, 90, 36, 0.94);
 }
 
 .trip-card-badge--phase {
@@ -673,6 +723,17 @@
   gap: 6px;
   min-width: 0;
   padding: 16px;
+}
+
+/* Phones: a shorter cover and tighter body keep the first card and its View/Edit row in the first screen. */
+@media (max-width: 480px) {
+  .trip-card-cover {
+    height: 88px;
+  }
+
+  .trip-card-body {
+    padding: 12px 16px;
+  }
 }
 
 .trip-card-title {
@@ -715,7 +776,7 @@
   padding: 8px 0 0;
   list-style: none;
   color: var(--jp-text-secondary);
-  font-size: var(--jp-text-xs);
+  font-size: var(--jp-text-sm);
 }
 
 .trip-card-progress {
@@ -725,7 +786,7 @@
 .trip-card-when {
   margin: 0;
   color: var(--jp-text-secondary);
-  font-size: var(--jp-text-xs);
+  font-size: var(--jp-text-sm);
   font-weight: 600;
 }
 
@@ -736,11 +797,16 @@
 .trip-card-actions {
   position: relative;
   z-index: 1;
+  display: flex;
+  gap: 8px;
   padding: 8px 16px 12px;
   border-top: 1px solid var(--jp-border);
 }
 
+/* View and Edit share the row at thumb height: equal halves, the primary one first. */
 .trip-card-actions .btn {
+  flex: 1 1 0;
+  justify-content: center;
   min-height: 44px;
   align-items: center;
   text-decoration: none;
@@ -753,6 +819,12 @@
 
 .trip-card--skeleton .skeleton-cover {
   height: 120px;
+}
+
+@media (max-width: 480px) {
+  .trip-card--skeleton .skeleton-cover {
+    height: 88px;
+  }
 }
 
 .trip-card--skeleton .skeleton-line {
@@ -1018,3 +1090,16 @@
 .trip-view .weather-caption, .trip-feed-note { color: var(--jp-text-secondary); }
 
 /* Switching stop or day: a short cross-fade where the browser supports it (script: pages/tripDetail.ts; duration in main.css) */
+
+/* ---- A city of a saved trip: the map is a share of the screen, never more than the screen (same rule as the demo
+   city pages, city.css; the parity spec compares the two) ---- */
+#view-city #map {
+  height: clamp(240px, 45vh, 480px);
+  height: clamp(240px, 45svh, 480px);
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #view-city #map {
+    height: max(180px, calc(100vh - var(--jp-bottomnav-h, 0px) - 120px));
+    height: max(180px, calc(100svh - var(--jp-bottomnav-h, 0px) - 120px));
+  }
+}

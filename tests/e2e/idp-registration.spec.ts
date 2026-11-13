@@ -498,7 +498,10 @@ test.describe('Self-registration (REG-01..07)', () => {
         expect(await db`SELECT id FROM users WHERE lower(email) = ${email}`).toHaveLength(0);
         await registration.close();
 
-        recovery = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+        // The recovery page is on the app's origin, so its service worker installs and then answers the navigation that
+        // Keycloak's 302 sends back to REDIRECT_URI: that hop never reaches Playwright's `request` event, trackCodes sees
+        // no code and the app loads signed in (seen in idp-flow: the failure screenshot is the dashboard). Block it here.
+        recovery = await browser.newContext({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
         const recover = await recovery.newPage();
         await recover.goto(RECOVER_PAGE);
         await recover.locator('#recover-email').fill(` ${email} `);

@@ -109,7 +109,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=frontend
       - run: npm run typecheck --workspace=frontend
@@ -121,7 +121,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=backend
       - run: npx tsc --noEmit
@@ -134,7 +134,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=frontend
       - run: npm run test:run --workspace=frontend
@@ -147,7 +147,10 @@ jobs:
     # and drops it afterwards.
     services:
       postgres:
-        image: postgres:16-alpine
+        # Pinned to the minor that matches the runner's pg_dump (16.15). From 16.16 the server stores a per-column
+        # `pg_attver` option that pg_dump 16.15 prints, with a different number in every database, so the
+        # upgrade-path schema comparison fails. Raise both together (the runner's postgresql-client-16 and this tag).
+        image: postgres:16.15-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -168,7 +171,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=backend
       - run: npm run test --workspace=backend
@@ -180,7 +183,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci --workspace=backend
       - run: npm run build --workspace=backend
@@ -193,7 +196,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm ci
@@ -219,6 +222,17 @@ jobs:
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
+      # Clone-and-version policy (docs/practices/keycloak-theme-flow-versioning.md): the step above runs the
+      # idp-* static specs against the default theme (japan-trip); this one runs the same offline specs against
+      # the candidate clone, before anything points at it. No app, no Keycloak: fixtures only (cheap).
+      - name: Run the IdP theme static specs against japan-trip-v2
+        run: npx playwright test --project=chromium e2e/idp-autofill-static e2e/idp-theme-static e2e/idp-theme-cache e2e/idp-theme-render e2e/idp-theme-mobile e2e/idp-theme-escape-static e2e/idp-mobile-ergonomics e2e/idp-passkey-first-static e2e/idp-passkey-first-unit e2e/idp-passkey-first-render e2e/idp-passkey-recovery-static e2e/idp-passkey-signal-unit e2e/idp-passkey-error-static e2e/idp-passkey-labels-static e2e/idp-i18n-static
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          PW_NO_WEBSERVER: '1'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+          IDP_THEME: japan-trip-v2
       - name: Release the shared local ports
         if: always()
         run: scripts/ci/port-lock.sh release
@@ -246,7 +260,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm ci
@@ -304,7 +318,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm ci
@@ -352,7 +366,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '^22.12.0'
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
       - run: npm ci

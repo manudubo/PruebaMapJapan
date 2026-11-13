@@ -56,10 +56,17 @@ export function isZoomWheel(e: Pick<WheelEvent, 'ctrlKey' | 'metaKey'>): boolean
 }
 
 export interface MapGestures {
+  /** Full-screen mode: one finger pans, a plain wheel zooms, no "use two fingers" hint. Off restores the page-first rules. */
+  setFullInteraction(on: boolean): void;
   destroy(): void;
 }
 
 const installed = new WeakMap<L.Map, MapGestures>();
+
+/** The handle of a map that already has the gestures, without installing them. */
+export function getMapGestures(map: L.Map): MapGestures | undefined {
+  return installed.get(map);
+}
 
 /**
  * Install the behaviour on one map. Idempotent: a second call for the same map returns the first
@@ -73,6 +80,7 @@ export function installMapGestures(map: L.Map, options: { manageDragging?: boole
   const el = map.getContainer();
   const locale = gestureLocale();
   let hint: HTMLElement | null = null;
+  let full = false;
   let timer: number | undefined;
 
   const hideHint = (): void => {
@@ -95,7 +103,7 @@ export function installMapGestures(map: L.Map, options: { manageDragging?: boole
   // Capture phase on the container: runs before Leaflet's own wheel handler (same node), so a
   // plain wheel never reaches it and the browser keeps scrolling the page.
   const onWheel = (e: WheelEvent): void => {
-    if (isZoomWheel(e)) {
+    if (full || isZoomWheel(e)) {
       hideHint();
       return;
     }
@@ -106,13 +114,14 @@ export function installMapGestures(map: L.Map, options: { manageDragging?: boole
   el.addEventListener('wheel', onWheel, { capture: true, passive: true });
 
   const onTouchMove = (e: TouchEvent): void => {
-    if (e.touches.length === 1 && !map.dragging.enabled()) showHint('touch');
+    if (!full && e.touches.length === 1 && !map.dragging.enabled()) showHint('touch');
   };
   el.addEventListener('touchmove', onTouchMove, { passive: true });
 
   // One-finger dragging belongs to the page on touch screens; the mouse keeps it.
   const applyPointer = (): void => {
-    if (isTouchPrimary()) map.dragging.disable();
+    if (full) map.dragging.enable();
+    else if (isTouchPrimary()) map.dragging.disable();
     else map.dragging.enable();
   };
   const mq = manageDragging && typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null;
@@ -120,6 +129,11 @@ export function installMapGestures(map: L.Map, options: { manageDragging?: boole
   mq?.addEventListener?.('change', applyPointer);
 
   const handle: MapGestures = {
+    setFullInteraction(on) {
+      full = on;
+      hideHint();
+      if (manageDragging) applyPointer();
+    },
     destroy() {
       el.removeEventListener('wheel', onWheel, { capture: true });
       el.removeEventListener('touchmove', onTouchMove);

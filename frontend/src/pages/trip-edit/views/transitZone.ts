@@ -16,6 +16,8 @@ import type { BudgetPrefill } from '@/modules/budgetPrefill';
 import { h, append, icon, announce, uid } from '../ui/h';
 import { checkbox, field, type Field } from '../ui/fields';
 import { byKey, reconcile } from '../ui/reconcile';
+import { withFieldAttrs } from '@/modules/formAttrs';
+import type { FieldKind } from '@/modules/formAttrs';
 
 interface Row {
   fields: Record<TransitField, Field<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>;
@@ -110,8 +112,8 @@ export function createTransitZone(
         syncDates(r, leg);
       }
     };
-    const text = (name: TransitField, label: string, max: number, extra: Record<string, unknown> = {}) => {
-      const input = h('input', { type: 'text', class: 'input', maxLength: max, name: `transit-${name}`, ...extra });
+    const text = (name: TransitField, label: string, max: number, extra: Record<string, unknown> = {}, kind: FieldKind = 'title') => {
+      const input = withFieldAttrs(h('input', { type: 'text', class: 'input', maxLength: max, name: `transit-${name}`, ...extra }), kind);
       input.addEventListener('input', onInput(name));
       return field(label, input);
     };
@@ -133,19 +135,19 @@ export function createTransitZone(
       const leg = editor.find(key);
       if (result && r && leg) { show(r, result.errors); syncDates(r, leg); }
     });
-    const notes = h('textarea', { class: 'input', rows: 2, maxLength: TRANSIT_LIMITS.notes, name: 'transit-notes' });
+    const notes = withFieldAttrs(h('textarea', { class: 'input', rows: 2, maxLength: TRANSIT_LIMITS.notes, name: 'transit-notes' }), 'note');
     notes.addEventListener('input', onInput('notes'));
 
     const fields = {
       mode: field(tr('editor.transit.mode'), mode),
-      number: text('number', tr('editor.transit.number'), TRANSIT_LIMITS.number, { placeholder: tr('editor.transit.numberPlaceholder'), autocomplete: 'off' }),
+      number: text('number', tr('editor.transit.number'), TRANSIT_LIMITS.number, { placeholder: tr('editor.transit.numberPlaceholder') }, 'code'),
       depart_at: field(tr('editor.transit.departs'), depart),
       arrive_at: field(tr('editor.transit.arrives'), arrive),
       carrier: text('carrier', tr('editor.transit.carrier'), TRANSIT_LIMITS.carrier, { placeholder: tr('editor.transit.carrierPlaceholder'), autocomplete: 'off' }),
       from_place: text('from_place', tr('editor.transit.from'), TRANSIT_LIMITS.place, { autocomplete: 'off' }),
       to_place: text('to_place', tr('editor.transit.to'), TRANSIT_LIMITS.place, { autocomplete: 'off' }),
       // A booking reference is personal: no autofill, no spellcheck, never echoed into labels.
-      reference_code: text('reference_code', tr('editor.transit.reference'), TRANSIT_LIMITS.reference, { autocomplete: 'off', spellcheck: false }),
+      reference_code: text('reference_code', tr('editor.transit.reference'), TRANSIT_LIMITS.reference, { spellcheck: false }, 'code'),
       notes: field(tr('editor.act.notes'), notes),
     } satisfies Record<TransitField, Field<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>;
 

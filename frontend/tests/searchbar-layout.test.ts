@@ -37,8 +37,8 @@ describe('SearchBar layout contract', () => {
     expect(css).toContain(':host');
   });
 
-  it('is never a fixed overlay: collapsed it is a box in the nav row, expanded it is absolute inside it', () => {
-    expect(css).not.toMatch(/position:\s*fixed/);
+  it('is never a fixed overlay outside phones: collapsed it is a box in the nav row, expanded it is absolute inside it', () => {
+    expect(withoutMedia(css)).not.toMatch(/position:\s*fixed/);
     expect(withoutMedia(css)).toMatch(/\.search-container\.expanded\s*\{[^}]*position:\s*absolute/);
   });
 
@@ -48,10 +48,21 @@ describe('SearchBar layout contract', () => {
     expect(host).toMatch(/height:\s*46px/);
   });
 
-  it('only changes layout with min-width queries (phone first), and the wide layout starts at 1000px', () => {
+  it('the wide layout starts at 1000px; the only max-width query is the phone sheet (below 600px)', () => {
     const media = [...css.matchAll(/@media\s*\(min-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
     expect(media).toEqual([1000]);
-    expect(css).not.toMatch(/@media\s*\(max-width/);
+    const max = [...css.matchAll(/@media\s*\(max-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
+    expect(max).toEqual([599]);
+  });
+
+  it('phones: the open search is a full-screen sheet (dvh with a vh fallback, above the keyboard and the home bar)', () => {
+    const phone = /@media\s*\(max-width:\s*599px\)\s*\{([\s\S]*?)\n\}\n/.exec(css)?.[1] ?? '';
+    expect(phone).toMatch(/position:\s*fixed/);
+    expect(phone).toMatch(/height:\s*100vh;\s*height:\s*100dvh/);
+    expect(phone).toMatch(/var\(--jp-kb,\s*0px\)/);
+    expect(phone).toMatch(/var\(--jp-safe-bottom,\s*0px\)/);
+    // Every vh declaration is a fallback that a dvh one follows.
+    expect((css.match(/\d\s?vh\b/g) ?? []).length).toBe((css.match(/\d\s?dvh\b/g) ?? []).length);
   });
 
   it('uses logical properties so RTL mirrors correctly', () => {

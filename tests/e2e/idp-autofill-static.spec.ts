@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
+import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * Autofill contract of the Keycloak login theme, as static checks (no browser, no Keycloak):
@@ -11,7 +12,7 @@ import * as path from 'path';
  */
 
 const ROOT = path.resolve(__dirname, '../..');
-const LOGIN = path.join(ROOT, 'keycloak/themes/japan-trip/login');
+const LOGIN = LOGIN_DIR;
 const SNAPSHOTS = path.join(__dirname, 'fixtures/idp-theme');
 const read = (file: string) => fs.readFileSync(path.join(LOGIN, file), 'utf-8');
 const snapshot = (file: string) => fs.readFileSync(path.join(SNAPSHOTS, file), 'utf-8');

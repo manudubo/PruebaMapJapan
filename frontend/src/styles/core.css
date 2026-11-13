@@ -113,6 +113,24 @@
   --jp-dur-fast: 120ms;
   --jp-dur: 200ms;
   --jp-ease: cubic-bezier(.2, 0, 0, 1);
+  --jp-space-1: 4px;
+  --jp-space-2: 8px;
+  --jp-space-3: 12px;
+  --jp-space-4: 16px;
+  --jp-space-6: 24px;
+  --jp-space-7: 32px;
+  --jp-target-min: 24px;
+  --jp-target: 44px;
+  /* Device cut-outs (need viewport-fit=cover to be non-zero), the on-screen keyboard and the bottom bar:
+     0px until the shell, viewportKeyboard and BottomNav publish a value. Read them with a fallback. */
+  --jp-safe-top: env(safe-area-inset-top, 0px);
+  --jp-safe-right: env(safe-area-inset-right, 0px);
+  --jp-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --jp-safe-left: env(safe-area-inset-left, 0px);
+  --jp-kb: 0px;
+  --jp-bottomnav-h: 0px;
+  /* Native controls (date pickers, selects, scrollbars) follow the theme */
+  color-scheme: light;
 
   /* Background Colors */
   --jp-bg: #f5f5f7;
@@ -143,6 +161,7 @@
   --jp-danger: #c70013;
   --jp-danger-hover: #b3000f;
   --jp-danger-subtle: rgba(255, 59, 48, 0.08);
+  --jp-danger-fg: #ffffff; /* text on a filled danger button (>= 4.5:1 on --jp-danger and its hover) */
 
   /* Shadows */
   --jp-shadow-sm: none;
@@ -160,8 +179,12 @@
 
   /* Semantic Colors */
   --jp-hotel: #ff9500;
-  --jp-optional: #af52de;
+  --jp-optional: var(--jp-marker-7);
   --jp-directions: #34c759;
+  /* Text and icon colours that pass WCAG on white and on their own tint (success/info text 4.5:1, icon 3:1) */
+  --jp-success-text: #1e7a34;
+  --jp-info-text: var(--jp-accent-text);
+  --jp-directions-icon: #1e7a34;
 
   /* Marker Colors */
   --jp-marker-1: #ff3b30;
@@ -169,9 +192,23 @@
   --jp-marker-3: #ffcc00;
   --jp-marker-4: #34c759;
   --jp-marker-5: #5ac8fa;
-  --jp-marker-6: #007aff;
-  --jp-marker-7: #af52de;
+  --jp-marker-6: #0071ed; /* was #007aff: white on it was 4.02:1; same hue, a touch darker (4.58:1) */
+  --jp-marker-7: #a946dc; /* was #af52de: white on it was 4.13:1; same hue, a touch darker (4.57:1) */
   --jp-marker-8: #ff2d55;
+  /* Number colour on each marker fill, >= 4.5:1 (ink #1d1d1f or white, whichever passes). Fixed values, not
+     theme dependent: the fills are the same in light and dark. frontend/tests/ui-marker-contrast.test.ts */
+  --jp-marker-1-fg: #1d1d1f;
+  --jp-marker-2-fg: #1d1d1f;
+  --jp-marker-3-fg: #1d1d1f;
+  --jp-marker-4-fg: #1d1d1f;
+  --jp-marker-5-fg: #1d1d1f;
+  --jp-marker-6-fg: #ffffff;
+  --jp-marker-7-fg: #ffffff;
+  --jp-marker-8-fg: #1d1d1f;
+  --jp-hotel-fg: #1d1d1f;
+  --jp-hotel-text: #a85a00;
+  --jp-optional-text: #9b3fc8;
+  --jp-directions-fg: #ffffff;
 
   /* D-03 Extended Semantic Tokens */
   --jp-hotel-subtle: rgba(255, 149, 0, 0.08);
@@ -185,6 +222,13 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
+  --jp-success-text: var(--jp-success);
+  --jp-info-text: #66b0ff;
+  --jp-directions-icon: #30d158;
+  --jp-directions-fg: #1d1d1f;
+  --jp-hotel-text: var(--jp-hotel);
+  --jp-optional-text: #c47ae8;
   --jp-bg: #000000;
   --jp-surface: #1c1c1e;
   --jp-surface-raised: #2c2c2e;
@@ -207,6 +251,7 @@
   --jp-danger: #ff6961;
   --jp-danger-hover: #ff8a80;
   --jp-danger-subtle: rgba(255, 105, 97, 0.14);
+  --jp-danger-fg: #1d1d1f; /* white on the light red is 2.8:1: dark ink gives about 6:1 */
   --jp-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
   --jp-shadow-md: none;
   --jp-shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
@@ -216,90 +261,6 @@
   --jp-gradient-shine: transparent;
 }
 
-/* ============================================
-   Cities Grid - Homepage
-   ============================================ */
-.quick-links {
-  padding: 40px;
-  background: var(--jp-surface);
-}
-
-.quick-links h3 {
-  font-size: var(--jp-text-lg);
-  font-weight: 600;
-  margin-bottom: 24px;
-  letter-spacing: -0.01em;
-}
-
-.cities-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 16px;
-}
-
-.city-card {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 20px;
-  background: var(--jp-surface-subtle);
-  border: 1px solid var(--jp-border);
-  text-decoration: none;
-  color: inherit;
-  transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
-  position: relative;
-  overflow: hidden;
-}
-
-.city-card::before {
-  content: none;
-}
-
-.city-card:hover {
-  background: var(--jp-surface);
-  border-color: var(--jp-accent);
-  box-shadow: none;
-  transform: none;
-}
-
-.city-card:hover::before {
-  opacity: 1;
-}
-
-.city-marker {
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--jp-white);
-  flex-shrink: 0;
-}
-
-.city-info strong {
-  display: block;
-  font-size: var(--jp-text-md);
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-
-.city-info small {
-  font-size: var(--jp-text-sm);
-  color: var(--jp-text-tertiary);
-}
-
-/* Landing overview: card <-> marker selection sync (src/modules/overviewMap.ts) */
-.city-card.is-selected {
-  border-color: var(--jp-accent);
-  background: var(--jp-accent-subtle);
-}
-
-.city-card:focus-visible {
-  outline: var(--jp-focus-ring);
-  outline-offset: var(--jp-focus-offset);
-}
 
 .leaflet-marker-icon.is-highlighted .numbered-marker,
 .leaflet-marker-icon:focus-visible .numbered-marker {
@@ -313,18 +274,6 @@
 
 .overview-popup-link {
   color: var(--jp-accent-text);
-}
-
-/* ============================================
-   Map Section
-   ============================================ */
-.map-section {
-  padding: 0;
-}
-
-.map-section h2 {
-  padding: 0 40px;
-  margin: 32px 0 16px;
 }
 
 /* ============================================
@@ -342,6 +291,11 @@ html {
   font-size: var(--jp-text-md);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* iOS must not inflate text in landscape */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* in-page jumps (anchors, scrollIntoView) stop short of the edge */
+  scroll-padding-top: var(--jp-space-4);
 }
 
 body {
@@ -350,6 +304,13 @@ body {
   color: var(--jp-text);
   line-height: 1.5;
   min-height: 100vh;
+  min-height: 100dvh;
+  /* Sticky footer: the footer sits at the bottom of a short page from the first paint, so content that
+     arrives later (trips, widgets, editor panels) does not push it down (CLS). */
+  display: flex;
+  flex-direction: column;
+  /* room for the bottom bar (0px until BottomNav sets it) */
+  padding-bottom: var(--jp-bottomnav-h, 0px);
   transition: background-color 0.4s ease, color 0.4s ease;
 }
 
@@ -361,9 +322,13 @@ body {
    Layout
    ============================================ */
 .container {
+  width: 100%;
+  flex: 1 0 auto;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 24px;
+  padding: var(--jp-space-6);
+  padding-left: max(var(--jp-space-6), var(--jp-safe-left, 0px));
+  padding-right: max(var(--jp-space-6), var(--jp-safe-right, 0px));
 }
 
 /* Focus layout (src/modules/focusBar.ts): recover, privacy, account-deleted and the verify screen show the brand and
@@ -411,12 +376,14 @@ body {
   font-weight: 500;
 }
 
-.focus-brand:hover {
-  color: var(--jp-accent-text);
-}
+@media (hover: hover) {
+  .focus-brand:hover {
+    color: var(--jp-accent-text);
+  }
 
-.focus-back:hover {
-  text-decoration: underline;
+  .focus-back:hover {
+    text-decoration: underline;
+  }
 }
 
 .focus-bar a:focus-visible {
@@ -491,9 +458,11 @@ body {
   color: var(--jp-white);
 }
 
-.btn-primary:hover {
-  background: var(--jp-accent-solid-hover);
-  border-color: var(--jp-accent-solid-hover);
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: var(--jp-accent-solid-hover);
+    border-color: var(--jp-accent-solid-hover);
+  }
 }
 
 .btn-secondary {
@@ -502,8 +471,10 @@ body {
   color: var(--jp-text);
 }
 
-.btn-secondary:hover {
-  border-color: var(--jp-text-secondary);
+@media (hover: hover) {
+  .btn-secondary:hover {
+    border-color: var(--jp-text-secondary);
+  }
 }
 
 .btn-danger {
@@ -512,10 +483,12 @@ body {
   color: var(--jp-danger);
 }
 
-.btn-danger:hover {
-  background: var(--jp-danger);
-  border-color: var(--jp-danger);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .btn-danger:hover {
+    background: var(--jp-danger);
+    border-color: var(--jp-danger);
+    color: var(--jp-danger-fg);
+  }
 }
 
 .btn-icon {
@@ -647,8 +620,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: var(--jp-space-4);
+  padding-bottom: max(var(--jp-space-4), var(--jp-kb, 0px));
   background: var(--jp-overlay);
+  overscroll-behavior: contain;
 }
 
 .overlay[hidden] {
@@ -660,8 +635,9 @@ body {
   max-width: 480px;
   /* Tall forms (activity modal) must scroll on short/mobile viewports. */
   max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - var(--jp-space-7) - var(--jp-kb, 0px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 28px;
   background: var(--jp-surface);
   border: 1px solid var(--jp-border-strong);
@@ -710,18 +686,6 @@ body {
   border: 1px solid var(--jp-border);
   background: var(--jp-surface);
   color: var(--jp-text-secondary);
-}
-
-.status-msg--success {
-  background: var(--jp-success-subtle);
-  border-color: color-mix(in srgb, var(--jp-success) 35%, transparent);
-  color: var(--jp-success);
-}
-
-.status-msg--error {
-  background: var(--jp-danger-subtle);
-  border-color: color-mix(in srgb, var(--jp-danger) 35%, transparent);
-  color: var(--jp-danger);
 }
 
 @media (max-width: 600px) {
@@ -797,10 +761,12 @@ body {
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.day-btn:hover {
-  background: var(--jp-surface);
-  border-color: var(--jp-border-strong);
-  color: var(--jp-text);
+@media (hover: hover) {
+  .day-btn:hover {
+    background: var(--jp-surface);
+    border-color: var(--jp-border-strong);
+    color: var(--jp-text);
+  }
 }
 
 .day-btn.active {
@@ -813,17 +779,19 @@ body {
 .day-btn.has-options {
   border-style: dashed;
   border-color: var(--jp-optional);
-  color: var(--jp-optional);
+  color: var(--jp-optional-text);
 }
 
-.day-btn.has-options:hover {
-  background: var(--jp-optional-subtle);
+@media (hover: hover) {
+  .day-btn.has-options:hover {
+    background: var(--jp-optional-subtle);
+  }
 }
 
 .day-btn.has-options.active {
   background: var(--jp-optional);
   border-style: solid;
-  color: var(--jp-white);
+  color: var(--jp-marker-7-fg);
   box-shadow: none;
 }
 
@@ -855,18 +823,20 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--jp-hotel);
+  color: var(--jp-hotel-text);
   font-weight: 700;
   font-size: var(--jp-text-md);
   font-family: inherit;
   transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
-.hotel-btn:hover {
-  background: var(--jp-hotel);
-  color: var(--jp-white);
-  box-shadow: none;
-  transform: none;
+@media (hover: hover) {
+  .hotel-btn:hover {
+    background: var(--jp-hotel);
+    color: var(--jp-hotel-fg);
+    box-shadow: none;
+    transform: none;
+  }
 }
 
 /* ============================================
@@ -932,7 +902,7 @@ body {
 }
 
 .day-group-badge {
-  font-size: 10px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -963,8 +933,10 @@ body {
   border-bottom: none;
 }
 
-.legend-item:hover {
-  background: var(--jp-surface);
+@media (hover: hover) {
+  .legend-item:hover {
+    background: var(--jp-surface);
+  }
 }
 
 .legend-item.is-optional {
@@ -987,11 +959,11 @@ body {
   position: absolute;
   top: 4px;
   right: 12px;
-  font-size: 9px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--jp-optional);
+  color: var(--jp-optional-text);
 }
 
 .legend-marker {
@@ -1002,7 +974,7 @@ body {
   justify-content: center;
   font-size: var(--jp-text-xs);
   font-weight: 600;
-  color: var(--jp-white);
+  color: var(--jp-marker-1-fg); /* JS sets the number colour that matches the fill (modules/markerColors.ts) */
   flex-shrink: 0;
 }
 
@@ -1053,26 +1025,44 @@ body {
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
-.legend-action-btn:hover {
-  background: var(--jp-accent);
-  border-color: var(--jp-accent);
-  color: var(--jp-white);
-  transform: scale(1.05);
+@media (hover: hover) {
+  .legend-action-btn:hover {
+    background: var(--jp-accent);
+    border-color: var(--jp-accent);
+    color: var(--jp-white);
+    transform: scale(1.05);
+  }
 }
 
 .legend-action-btn.directions {
-  color: var(--jp-directions);
+  color: var(--jp-directions-icon);
 }
 
-.legend-action-btn.directions:hover {
-  background: var(--jp-directions);
-  border-color: var(--jp-directions);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .legend-action-btn.directions:hover {
+    background: var(--jp-directions-icon);
+    border-color: var(--jp-directions-icon);
+    color: var(--jp-directions-fg);
+  }
 }
 
 .legend-action-btn svg {
   width: 18px;
   height: 18px;
+}
+
+/* The word beside the icon (the visible label that the accessible name starts with, WCAG 2.5.3) is only drawn where the
+   buttons have room for it: phones, see city.css. Elsewhere the button is the icon alone and the word stays for the
+   accessible name (the aria-label carries it too). */
+.legend-action-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Hotel Info */
@@ -1101,7 +1091,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--jp-white);
+  color: var(--jp-hotel-fg);
   font-weight: 700;
   font-size: var(--jp-text-base);
   flex-shrink: 0;
@@ -1207,7 +1197,7 @@ body {
 }
 
 .forecast-date {
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   text-transform: uppercase;
   color: var(--jp-text-tertiary);
   margin-bottom: 6px;
@@ -1271,8 +1261,10 @@ body {
   transition: color 0.2s;
 }
 
-.widget-link:hover {
-  color: var(--jp-accent);
+@media (hover: hover) {
+  .widget-link:hover {
+    color: var(--jp-accent);
+  }
 }
 
 .widget-link-title {
@@ -1287,7 +1279,7 @@ body {
 }
 
 .widget-meta {
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   color: var(--jp-text-tertiary);
   display: flex;
   gap: 8px;
@@ -1295,7 +1287,8 @@ body {
 }
 
 .widget-meta span:first-child {
-  opacity: 0.7;
+  /* The source name reads as the lead of the line by weight, not by a 70% opacity (that was 2.8:1). */
+  font-weight: 600;
 }
 
 /* Calendar Button - Minimalista con SVG */
@@ -1313,11 +1306,13 @@ body {
   text-decoration: none;
 }
 
-.calendar-btn:hover {
-  background: var(--jp-accent);
-  color: var(--jp-white);
-  border-color: var(--jp-accent);
-  transform: none;
+@media (hover: hover) {
+  .calendar-btn:hover {
+    background: var(--jp-accent);
+    color: var(--jp-white);
+    border-color: var(--jp-accent);
+    transform: none;
+  }
 }
 
 .calendar-btn svg {
@@ -1400,11 +1395,11 @@ body {
 
 .leaflet-popup-content .optional-badge {
   display: inline-block;
-  font-size: 10px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: var(--jp-white);
+  color: var(--jp-marker-7-fg);
   background: var(--jp-optional);
   padding: 2px 6px;
 }
@@ -1432,20 +1427,24 @@ body {
   white-space: nowrap;
 }
 
-.popup-link:hover {
-  background: var(--jp-accent);
-  border-color: var(--jp-accent);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .popup-link:hover {
+    background: var(--jp-accent);
+    border-color: var(--jp-accent);
+    color: var(--jp-white);
+  }
 }
 
 .popup-link.directions {
-  color: var(--jp-directions);
+  color: var(--jp-directions-icon);
 }
 
-.popup-link.directions:hover {
-  background: var(--jp-directions);
-  border-color: var(--jp-directions);
-  color: var(--jp-white);
+@media (hover: hover) {
+  .popup-link.directions:hover {
+    background: var(--jp-directions-icon);
+    border-color: var(--jp-directions-icon);
+    color: var(--jp-directions-fg);
+  }
 }
 
 .leaflet-popup-tip {
@@ -1460,8 +1459,10 @@ body {
   height: auto !important;
 }
 
-.leaflet-popup-close-button:hover {
-  color: var(--jp-text) !important;
+@media (hover: hover) {
+  .leaflet-popup-close-button:hover {
+    color: var(--jp-text) !important;
+  }
 }
 
 .leaflet-container {
@@ -1480,10 +1481,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
 .leaflet-container .leaflet-control.leaflet-control-attribution {
   background: var(--jp-surface) !important;
   color: var(--jp-text-tertiary) !important;
-  font-size: 0.65rem;
+  font-size: var(--jp-text-xs);
   line-height: 1.5;
-  opacity: 0.8;
-  padding: 2px 6px;
+  padding: 2px 6px; /* opaque: a translucent control dropped the text to 3.4:1 */
   border-radius: var(--jp-radius);
 }
 
@@ -1509,6 +1509,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
   color: var(--jp-accent-text) !important;
   text-decoration: underline;
   text-underline-offset: 2px;
+  display: inline-block;
+  min-height: var(--jp-target-min);
+  line-height: var(--jp-target-min);
 }
 
 .leaflet-container .leaflet-control-attribution a:focus-visible {
@@ -1656,7 +1659,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   justify-content: center;
   font-weight: 600;
   font-size: var(--jp-text-xs);
-  color: var(--jp-white);
+  color: var(--jp-marker-1-fg); /* the number colour is set with the fill (modules/markerColors.ts) */
   font-family: 'Inter', sans-serif;
   box-shadow: var(--jp-shadow-md);
 }
@@ -1672,7 +1675,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--jp-white);
+  color: var(--jp-hotel-fg);
   font-weight: 700;
   font-size: var(--jp-text-base);
   box-shadow: var(--jp-shadow-md);
@@ -1683,7 +1686,9 @@ html[data-theme="dark"] .leaflet-tile-pane {
    ============================================ */
 @media (max-width: 768px) {
   .container {
-    padding: 16px;
+    padding: var(--jp-space-4);
+    padding-left: max(var(--jp-space-4), var(--jp-safe-left, 0px));
+    padding-right: max(var(--jp-space-4), var(--jp-safe-right, 0px));
   }
 
   .widgets-section {
@@ -1798,11 +1803,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   .day-group:nth-child(1) { animation-delay: 0.05s; }
   .day-group:nth-child(2) { animation-delay: 0.1s; }
   .day-group:nth-child(3) { animation-delay: 0.15s; }
-  .day-group:nth-child(4) { animation-delay: 0.2s; }
-  .day-group:nth-child(5) { animation-delay: 0.25s; }
-  .day-group:nth-child(6) { animation-delay: 0.3s; }
-  .day-group:nth-child(7) { animation-delay: 0.35s; }
-  .day-group:nth-child(8) { animation-delay: 0.4s; }
+  .day-group:nth-child(n+4) { animation-delay: 0.2s; }
 
   .widgets-section {
     animation: fadeIn 0.6s ease 0.4s backwards;
@@ -1870,11 +1871,15 @@ input.sr-only { font-size: var(--jp-text-md); }
 @media (prefers-contrast: high) {
   :root {
     --jp-border: #000;
+    --jp-border-strong: #000;
     --jp-text-secondary: #333;
+    --jp-text-tertiary: #333;
   }
   [data-theme="dark"] {
     --jp-border: #fff;
+    --jp-border-strong: #fff;
     --jp-text-secondary: #ccc;
+    --jp-text-tertiary: #ccc;
   }
 }
 
@@ -1889,8 +1894,8 @@ input.sr-only { font-size: var(--jp-text-md); }
 
 @media (pointer: coarse) {
   .day-btn, .legend-action-btn, .calendar-btn {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: var(--jp-target);
+    min-width: var(--jp-target);
   }
 }
 
@@ -1906,130 +1911,12 @@ input.sr-only { font-size: var(--jp-text-md); }
   color: var(--jp-danger);
 }
 
-/* ============================================
-   Print: a clean pocket itinerary
-   Black on white whatever the theme, no chrome (navigation, search, buttons, maps, widgets, toasts),
-   days and activities kept, and a day is never split across two pages.
-   ============================================ */
-@media print {
-  @page { margin: 12mm; }
-
-  html, body {
-    background: #fff !important;
-    color: #000 !important;
-    min-height: 0;
-  }
-
-  .container { max-width: none; padding: 0; }
-
-  /* Chrome that is useless on paper */
-  travel-nav,
-  search-bar,
-  nav,
-  .skip-link,
-  .theme-toggle,
-  .hotel-btn,
-  .trip-back,
-  .trip-actions,
-  .trip-skeleton,
-  .trip-slow,
-  .trip-progress,
-  .trip-countdown-wrap,
-  .trip-map-note,
-  .trip-feed,
-  .trip-weather,
-  .widgets-section,
-  .dest-tabs,
-  .day-selector,
-  .map-container,
-  .leaflet-control-container,
-  .legend-actions,
-  .legend-action-btn,
-  #today-section,
-  #toast-container,
-  .auth-notice {
-    display: none !important;
-  }
-
-  .page-card {
-    background: #fff !important;
-    box-shadow: none;
-    border: 0;
-    overflow: visible;
-  }
-
-  .header, .trip-header { padding: 0 0 12px; }
-
-  /* Every day prints, even if the on-screen day filter hid some */
-  .day-group[hidden] { display: block !important; }
-
-  .legend { padding: 0; }
-  .legend-grid { display: block; }
-
-  .day-group {
-    background: #fff !important;
-    border: 1px solid #000;
-    margin: 0 0 12px;
-    overflow: visible;
-    animation: none !important;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  .day-group-header {
-    background: #fff !important;
-    border-bottom: 1px solid #000;
-    break-after: avoid;
-    page-break-after: avoid;
-  }
-
-  .legend-item {
-    background: #fff !important;
-    border-bottom: 1px solid #999;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  .legend-item:last-child { border-bottom: 0; }
-
-  /* Browsers drop backgrounds when printing: numbered markers become outlined, not invisible */
-  .legend-marker {
-    background: #fff !important;
-    color: #000 !important;
-    border: 1px solid #000;
-  }
-
-  .day-group-color { border: 1px solid #000; }
-
-  .day-group-label,
-  .legend-content strong,
-  .legend-content small,
-  .legend-time,
-  .hotel-info,
-  .trip-header p,
-  .trip-header h1 {
-    color: #000 !important;
-  }
-
-  .day-group-badge {
-    background: #fff !important;
-    color: #000 !important;
-    border: 1px solid #000;
-  }
-
-  /* Overview: the city cards keep their text and stay in one piece */
-  .city-card {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    box-shadow: none;
-  }
-}
 
 /* ---- Toast notifications (Phase 11) ---- */
 #toast-container {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: max(var(--jp-space-4), var(--jp-safe-top, 0px));
+  right: max(var(--jp-space-4), var(--jp-safe-right, 0px));
   z-index: var(--jp-z-toast);
   display: flex;
   flex-direction: column;
@@ -2051,8 +1938,8 @@ input.sr-only { font-size: var(--jp-text-md); }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding: 12px 16px;
+  gap: var(--jp-space-1);
+  padding: var(--jp-space-3) var(--jp-space-4);
   border: 1px solid var(--jp-border-strong);
   background: var(--jp-surface-raised);
   color: var(--jp-text);
@@ -2066,22 +1953,24 @@ input.sr-only { font-size: var(--jp-text-md); }
   pointer-events: all;
 }
 
+.status-msg--error,
 .toast--error {
   background: var(--jp-danger-subtle);
   border-color: color-mix(in srgb, var(--jp-danger) 35%, transparent);
   color: var(--jp-danger);
 }
 
+.status-msg--success,
 .toast--success {
   background: var(--jp-success-subtle);
   border-color: color-mix(in srgb, var(--jp-success) 35%, transparent);
-  color: var(--jp-success);
+  color: var(--jp-success-text);
 }
 
 .toast--info {
   background: var(--jp-accent-subtle);
   border-color: color-mix(in srgb, var(--jp-accent) 35%, transparent);
-  color: var(--jp-accent);
+  color: var(--jp-info-text);
 }
 
 .toast-msg {
@@ -2097,8 +1986,8 @@ input.sr-only { font-size: var(--jp-text-md); }
   line-height: 1;
   padding: 0;
   margin: -4px -4px -4px 4px;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--jp-target);
+  min-height: var(--jp-target);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2106,8 +1995,10 @@ input.sr-only { font-size: var(--jp-text-md); }
   transition: color 0.15s ease;
 }
 
-.toast-close:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .toast-close:hover {
+    color: var(--jp-text);
+  }
 }
 
 .toast--exiting {
@@ -2120,6 +2011,14 @@ input.sr-only { font-size: var(--jp-text-md); }
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--jp-dur-fast); animation-timing-function: var(--jp-ease); }
+  /* The nav bar and the map get their own snapshot: the nav stays put while the page cross-fades, and the
+     map (different size per city) fades instead of morphing. Not during the AI dialog's in-page transition
+     (ai-vt), where a named nav would paint over the dialog. */
+  /* A named element is a stacking context with z-index auto, so the nav's own z-index would not escape it and
+     the open search results would paint under the hero and the map. Give the host the nav layer. */
+  html:not(.ai-vt) travel-nav { view-transition-name: site-nav; position: relative; z-index: var(--jp-z-nav); }
+  html:not(.ai-vt) #map { view-transition-name: site-map; }
+  ::view-transition-group(site-nav), ::view-transition-group(site-map) { animation-duration: var(--jp-dur-fast); }
   .overlay, .modal, .toast { transition: opacity var(--jp-dur) var(--jp-ease), translate var(--jp-dur) var(--jp-ease); }
   @starting-style {
     .overlay { opacity: 0; }
@@ -2129,53 +2028,9 @@ input.sr-only { font-size: var(--jp-text-md); }
 }
 
 /* ============================================
-   Auth status (src/auth/authStatusUI.ts)
+   Auth status that every page can show (src/auth/authStatusUI.ts): pending, notices, offline banner.
+   The unavailable state, code input, auth card and dialogs live in auth-ui.css.
    ============================================ */
-.auth-unavailable {
-  padding: 32px;
-  text-align: center;
-}
-
-.auth-unavailable h1 {
-  margin: 0 0 12px;
-  font-size: clamp(20px, 4vw, 26px);
-  font-weight: 700;
-  color: var(--jp-text);
-}
-
-.auth-unavailable h1:focus {
-  outline: none;
-}
-
-.auth-unavailable-body {
-  max-width: 520px;
-  margin: 0 auto 20px;
-  color: var(--jp-text-secondary);
-  line-height: 1.5;
-  /* "We sent a code to <address>": an address with no spaces must wrap, not widen the page
-     (it is the one thing the person needs to read in full). */
-  overflow-wrap: anywhere;
-}
-
-.auth-unavailable-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  justify-content: center;
-}
-
-.auth-unavailable-actions .btn {
-  min-height: 44px;
-  min-width: 44px;
-}
-
-.auth-unavailable-status {
-  min-height: 1.5em;
-  margin: 12px 0 0;
-  color: var(--jp-text-secondary);
-  font-size: var(--jp-text-base);
-}
-
 .auth-pending {
   padding: 16px;
   color: var(--jp-text-secondary);
@@ -2252,8 +2107,10 @@ input.sr-only { font-size: var(--jp-text-md); }
   cursor: pointer;
 }
 
-.auth-notice-dismiss:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .auth-notice-dismiss:hover {
+    color: var(--jp-text);
+  }
 }
 
 /* Reserve the space of the not-yet-upgraded <travel-nav> (the page paints before the JS defines
@@ -2269,222 +2126,6 @@ travel-nav:not(:defined) {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-/* ============================================
-   One-time code input + email verification (src/modules/codeInput.ts, src/auth/verifyEmail.ts)
-   ============================================ */
-.code-input {
-  margin: 0 auto 16px;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.code-input-legend {
-  margin: 0 auto 10px;
-  padding: 0;
-  font-size: var(--jp-text-base);
-  font-weight: 500;
-  color: var(--jp-text-secondary);
-}
-
-.code-input-row {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-
-.code-input-digit {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 52px;
-  height: 56px;
-  padding: 0;
-  border: 1px solid var(--jp-text-tertiary);
-  border-radius: var(--jp-radius);
-  background: var(--jp-surface);
-  color: var(--jp-text);
-  font: inherit;
-  font-size: var(--jp-text-2xl);
-  font-weight: 600;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.code-input-digit[aria-invalid="true"] {
-  border-color: var(--jp-danger);
-}
-
-.code-input-digit:disabled {
-  opacity: 0.6;
-}
-
-.code-error {
-  min-height: 1.5em;
-  margin: 0 0 12px;
-  color: var(--jp-danger);
-  font-size: var(--jp-text-base);
-}
-
-.verify-email .verify-email-hint {
-  margin: 20px 0 12px;
-  color: var(--jp-text-secondary);
-  font-size: var(--jp-text-base);
-}
-
-.btn-link {
-  background: transparent;
-  border-color: transparent;
-  color: var(--jp-accent-text);
-  text-decoration: underline;
-}
-
-.btn-link:hover {
-  color: var(--jp-text);
-}
-
-/* One-task card shared by recover and verify-email: left-aligned like the sign-in pages, the same code boxes. */
-.auth-card {
-  max-width: 520px;
-  margin: 24px auto 0;
-  padding: 32px;
-  text-align: left;
-}
-
-.auth-card h1 {
-  margin: 0 0 12px;
-  font-size: clamp(20px, 4vw, 26px);
-  font-weight: 700;
-  color: var(--jp-text);
-}
-
-.auth-card h1:focus {
-  outline: none;
-}
-
-.auth-card .auth-unavailable-body {
-  max-width: none;
-  margin: 0 0 16px;
-}
-
-.auth-card .code-input {
-  margin-inline: 0;
-}
-
-.auth-card .code-input-row {
-  justify-content: flex-start;
-}
-
-.auth-card .code-input-legend {
-  margin-inline: 0;
-}
-
-.auth-card .auth-unavailable-actions {
-  justify-content: flex-start;
-}
-
-.auth-card .btn-primary {
-  width: 100%;
-  min-height: 44px;
-}
-
-@media (max-width: 600px) {
-  .auth-card {
-    padding: 24px 20px;
-  }
-}
-
-/* Delete-trip dialog (src/modules/deleteTripDialog.ts) */
-.delete-trip-modal p {
-  margin: 0 0 12px;
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-
-.delete-trip-modal:focus {
-  outline: none;
-}
-
-.delete-trip-name {
-  font-weight: 600;
-}
-
-.delete-trip-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.delete-trip-actions .btn {
-  min-height: 44px;
-}
-
-.delete-trip-error:empty {
-  display: none;
-}
-
-/* The confirm button is the one filled red control, so it is not mistaken for the outline trigger. */
-.btn-danger--filled {
-  background: var(--jp-danger);
-  border-color: var(--jp-danger);
-  color: var(--jp-white);
-}
-
-.btn-danger--filled:hover:not(:disabled) {
-  background: var(--jp-danger-hover);
-  border-color: var(--jp-danger-hover);
-}
-
-@media (max-width: 600px) {
-  .delete-trip-modal {
-    padding: 20px 16px max(20px, env(safe-area-inset-bottom));
-  }
-
-  .delete-trip-actions {
-    flex-direction: column-reverse;
-  }
-
-  .delete-trip-actions .btn {
-    width: 100%;
-  }
-}
-
-/* ============================================
-   New-user passkey onboarding dialog (src/modules/passkeyCampaign.ts)
-   ============================================ */
-.onboarding-dialog h2 {
-  margin-bottom: 12px;
-}
-
-.onboarding-body {
-  margin: 0 0 24px;
-  color: var(--jp-text-secondary);
-  line-height: 1.5;
-}
-
-.onboarding-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.onboarding-actions .btn {
-  width: 100%;
-  min-height: 44px;
-  white-space: normal;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .onboarding-overlay {
-    animation: onboarding-fade 0.18s ease-out;
-  }
-
-  @keyframes onboarding-fade {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-}
 
 /* Cooperative gestures (mapGestures.ts): the page scrolls first, so a plain wheel or a one-finger
    drag over a map shows why the map did not react. Absolute overlay: no layout shift. */
@@ -2523,9 +2164,14 @@ travel-nav:not(:defined) {
   border-bottom-color: var(--jp-border-strong);
 }
 
-.leaflet-container .leaflet-bar a:hover,
 .leaflet-container .leaflet-bar a:focus-visible {
   background-color: var(--jp-bg);
+}
+
+@media (hover: hover) {
+  .leaflet-container .leaflet-bar a:hover {
+    background-color: var(--jp-bg);
+  }
 }
 
 .leaflet-container .leaflet-bar a.leaflet-disabled {
@@ -2576,15 +2222,6 @@ travel-nav:not(:defined) {
     min-height: 44px;
   }
 
-  /* Six one-digit boxes: 44px each, so tighten the gap to keep them inside a 320px card. */
-  .code-input-row {
-    gap: 4px;
-  }
-
-  .code-input-digit {
-    min-width: 44px;
-  }
-
   .checkbox-label input[type="checkbox"] {
     width: 22px;
     height: 22px;
@@ -2614,11 +2251,18 @@ travel-nav:not(:defined) {
    Site footer (PRIV-01)
    ============================================ */
 .site-footer {
+  width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 8px 16px 24px;
+  padding: var(--jp-space-2) var(--jp-space-4) max(var(--jp-space-6), var(--jp-safe-bottom, 0px));
   text-align: center;
   font-size: var(--jp-text-sm);
+}
+
+/* The trip editor loads its content from the API: until the workspace is revealed the footer is not rendered,
+   otherwise the content that arrives pushes it off screen (a 0.1-0.14 layout shift on every editor screen). */
+body:has(#te-workspace[hidden]) .site-footer {
+  display: none;
 }
 
 .site-footer a {
@@ -2630,8 +2274,10 @@ travel-nav:not(:defined) {
   text-decoration: underline;
 }
 
-.site-footer a:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .site-footer a:hover {
+    color: var(--jp-text);
+  }
 }
 
 /* Language selector (src/i18n/languageSwitch.ts): a real select, 44 px target, square like every control */
@@ -2652,4 +2298,10 @@ travel-nav:not(:defined) {
   background: var(--jp-surface);
   color: var(--jp-text);
   font: inherit;
+}
+
+/* The editor's day-count chip on the active day: the 28% white wash left white text at 3.0:1; a dark wash keeps the
+   chip distinct and the number at >= 4.5:1. Specificity (extra type selector) beats trip-edit-activity.css. */
+.te-day.active span.te-day-count {
+  background: color-mix(in srgb, #000 25%, transparent);
 }

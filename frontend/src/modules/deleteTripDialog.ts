@@ -1,9 +1,9 @@
 /**
  * Confirmation dialog for deleting a trip (opened from the trip editor's "Danger zone").
  *
- * - Accessible modal: role=alertdialog + aria-modal, labelled by its title and described by the
- *   consequences text; focus starts on Cancel (the safe choice), Tab stays inside, Escape and
- *   Cancel close it (not while the request runs), focus returns to the opener.
+ * - Built on the Sheet primitive (modules/sheet.ts): a native <dialog>, role=alertdialog, labelled by its title and
+ *   described by the consequences text; focus starts on Cancel (the safe choice), Tab stays inside, Escape and
+ *   Cancel close it (not while the request runs), focus returns to the opener. Phones get a bottom sheet.
  * - One request at a time: the confirm button is disabled and aria-busy while DELETE runs, so a
  *   double click or Enter sends once.
  * - Errors stay in the dialog (role=alert) and never leave it stuck: the buttons come back so the
@@ -14,6 +14,7 @@
 
 import { plural, t, tNodes } from '@/i18n';
 import { ApiError, deleteTrip } from '@/api/client';
+import { openSheet } from '@/modules/sheet';
 
 export const DELETE_TRIP_DIALOG_ID = 'delete-trip-dialog';
 
@@ -64,33 +65,17 @@ export function deleteTripErrorMessage(err: unknown): string {
 
 let openHandle: DeleteTripHandle | null = null;
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), [href], select, textarea, [tabindex]:not([tabindex="-1"])';
-
 export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: DeleteTripDeps = {}): DeleteTripHandle {
   if (openHandle) return openHandle;
   const remove = deps.remove ?? deleteTrip;
-  const opener = options.opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const name = options.name.trim() || t('editor.del.untitled');
   let busy = false;
-  let closed = false;
 
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.id = DELETE_TRIP_DIALOG_ID;
-
-  const modal = document.createElement('div');
-  modal.className = 'modal delete-trip-modal';
-  modal.setAttribute('role', 'alertdialog');
-  modal.setAttribute('aria-modal', 'true');
-  modal.tabIndex = -1;
-
-  const title = document.createElement('h2');
-  title.id = `${DELETE_TRIP_DIALOG_ID}-title`;
-  title.textContent = t('editor.del.title');
-  modal.setAttribute('aria-labelledby', title.id);
-
+  // Copy wrapper: `delete-trip-modal` keeps the paragraph rhythm of the old card (main.css).
   const body = document.createElement('div');
-  body.id = `${DELETE_TRIP_DIALOG_ID}-body`;
+  body.className = 'delete-trip-modal';
+  const text = document.createElement('div');
+  text.id = `${DELETE_TRIP_DIALOG_ID}-body`;
   const lead = document.createElement('p');
   const strong = document.createElement('strong');
   strong.className = 'delete-trip-name';
@@ -98,14 +83,14 @@ export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: Del
   lead.append(...tNodes('editor.del.about', { name: strong, loss: describeLoss(options.loss) }));
   const warn = document.createElement('p');
   warn.textContent = t('editor.del.warn');
-  body.append(lead, warn);
-  modal.setAttribute('aria-describedby', body.id);
+  text.append(lead, warn);
 
   const error = document.createElement('p');
   error.className = 'field-error delete-trip-error';
   error.id = `${DELETE_TRIP_DIALOG_ID}-error`;
   error.setAttribute('role', 'alert');
   error.setAttribute('aria-live', 'assertive');
+  body.append(text, error);
 
   const cancel = document.createElement('button');
   cancel.type = 'button';
@@ -119,12 +104,23 @@ export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: Del
   confirm.className = 'btn btn-danger btn-danger--filled';
   confirm.textContent = t('editor.del.confirm');
 
-  const actions = document.createElement('div');
-  actions.className = 'delete-trip-actions';
-  actions.append(cancel, confirm);
+  const footer = document.createDocumentFragment();
+  footer.append(cancel, confirm);
 
-  modal.append(title, body, error, actions);
-  overlay.appendChild(modal);
+  // Destructive: alertdialog, focus on Cancel (the safe choice), no backdrop dismissal (Sheet), no close while DELETE runs.
+  const sheet = openSheet({
+    title: t('editor.del.title'),
+    body,
+    footer,
+    role: 'alertdialog',
+    describedBy: text.id,
+    initialFocus: () => cancel,
+    opener: options.opener,
+    canClose: () => !busy,
+    onClose: () => { openHandle = null; },
+  });
+  sheet.element.id = DELETE_TRIP_DIALOG_ID;
+  const panel = sheet.element.querySelector<HTMLElement>('[role="alertdialog"]')!;
 
   function setBusy(on: boolean): void {
     busy = on;
@@ -135,62 +131,28 @@ export function openDeleteTripDialog(options: DeleteTripDialogOptions, deps: Del
     else confirm.removeAttribute('aria-busy');
   }
 
-  function finish(deleted: boolean): void {
-    if (closed) return;
-    closed = true;
-    document.removeEventListener('keydown', onKeydown);
-    overlay.remove();
-    openHandle = null;
-    if (deleted) options.onDeleted();
-    else if (opener?.isConnected) opener.focus();
-  }
-
   confirm.addEventListener('click', () => {
-    if (busy || closed) return;
+    if (busy || !openHandle) return;
     error.textContent = '';
     setBusy(true);
-    modal.focus(); // a disabled button cannot keep focus; keep it inside the dialog
+    panel.focus(); // a disabled button cannot keep focus; keep it inside the dialog
     remove(options.tripId).then(
-      () => finish(true),
+      () => {
+        // The trip is gone whether or not the dialog is still open: the callback never depends on the UI.
+        busy = false;
+        sheet.close();
+        options.onDeleted();
+      },
       (err: unknown) => {
-        if (closed) return;
+        if (!openHandle) return;
         setBusy(false);
         error.textContent = deleteTripErrorMessage(err);
         confirm.focus();
       },
     );
   });
-  cancel.addEventListener('click', () => { if (!busy) finish(false); });
+  cancel.addEventListener('click', () => { if (!busy) sheet.close(); });
 
-  function onKeydown(e: KeyboardEvent): void {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      if (!busy) finish(false);
-      return;
-    }
-    if (e.key !== 'Tab') return;
-    const items = Array.from(modal.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (items.length === 0) {
-      e.preventDefault();
-      modal.focus();
-      return;
-    }
-    const first = items[0]!;
-    const last = items[items.length - 1]!;
-    const active = document.activeElement;
-    if (e.shiftKey && (active === first || !modal.contains(active) || active === modal)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (active === last || !modal.contains(active) || active === modal)) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
-  document.addEventListener('keydown', onKeydown);
-
-  document.body.appendChild(overlay);
-  cancel.focus();
-
-  openHandle = { close: () => { if (!busy) finish(false); } };
+  openHandle = { close: () => { if (!busy) sheet.close(); } };
   return openHandle;
 }

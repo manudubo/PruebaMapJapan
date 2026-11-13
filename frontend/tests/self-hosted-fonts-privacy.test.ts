@@ -22,10 +22,12 @@ describe('self-hosted Inter', () => {
   it('no page, stylesheet or Keycloak template asks Google for fonts', () => {
     const files = [
       ...pages.map((p) => resolve(root, p)),
-      resolve(root, 'src/styles/main.css'),
-      resolve(repo, 'keycloak/themes/japan-trip/login/template.ftl'),
-      resolve(repo, 'keycloak/themes/japan-trip/login/resources/css/login.css'),
-      resolve(repo, 'keycloak/themes/japan-trip/account/resources/css/account.css'),
+      resolve(root, 'src/styles/core.css'),
+      ...['japan-trip', 'japan-trip-v2'].flatMap((t) => [
+        resolve(repo, `keycloak/themes/${t}/login/template.ftl`),
+        resolve(repo, `keycloak/themes/${t}/login/resources/css/login.css`),
+        resolve(repo, `keycloak/themes/${t}/account/resources/css/account.css`),
+      ]),
     ];
     for (const f of files) {
       const text = readFileSync(f, 'utf8');
@@ -34,9 +36,11 @@ describe('self-hosted Inter', () => {
   });
 
   it.each([
-    ['the app', resolve(root, 'src/styles/main.css')],
+    ['the app', resolve(root, 'src/styles/core.css')],
     ['the login theme', resolve(repo, 'keycloak/themes/japan-trip/login/resources/css/login.css')],
     ['the account theme', resolve(repo, 'keycloak/themes/japan-trip/account/resources/css/account.css')],
+    ['the login theme (v2)', resolve(repo, 'keycloak/themes/japan-trip-v2/login/resources/css/login.css')],
+    ['the account theme (v2)', resolve(repo, 'keycloak/themes/japan-trip-v2/account/resources/css/account.css')],
   ])('%s declares four weights in latin and latin-ext, and the woff2 files exist with the OFL next to them', (_n, css) => {
     const urls = fontFiles(css);
     expect(urls).toHaveLength(8);

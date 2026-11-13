@@ -127,7 +127,17 @@ describe('navigation caching', () => {
     const sw = loadSw();
     await sw.install();
     sw.fetchMock.mockRejectedValueOnce(new TypeError('offline'));
-    expect(await sw.navigate(`${SCOPE}profile.html?x=1`)).toEqual({ ok: true, tag: `${SCOPE}index.html` });
+    // recover.html is not part of the precache; the app shell pages (dashboard, trip, profile) now are.
+    expect(await sw.navigate(`${SCOPE}recover.html?x=1`)).toEqual({ ok: true, tag: `${SCOPE}index.html` });
+  });
+
+  it('offline, an app shell page opens its own precached HTML and not the landing page', async () => {
+    const sw = loadSw();
+    await sw.install();
+    for (const name of ['dashboard', 'trip', 'trip-edit', 'profile']) {
+      sw.fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+      expect(await sw.navigate(`${SCOPE}${name}.html?tripId=1`)).toEqual({ ok: true, tag: `${SCOPE}${name}.html` });
+    }
   });
 
   it('error and opaque responses are not cached', async () => {

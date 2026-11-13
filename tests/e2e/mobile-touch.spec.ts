@@ -6,7 +6,7 @@ import { mockTripStore } from './fixtures/mockTripStore';
 import { mockTripsBackend } from './fixtures/mockSearchTrips';
 import { openEditorAt, mobileTrip } from './fixtures/mobileScreens';
 import { confirmDestDates } from './fixtures/editorHelpers';
-import { phoneViewport } from './fixtures/mobile';
+import { phoneViewport, gate, frames, KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
 
 /**
  * MOBILE-COVERAGE.md, "touch" columns: the journeys a phone user actually performs, driven with
@@ -58,7 +58,7 @@ test.describe('navbar by touch', () => {
   });
 
   for (const width of [320, 360, 390]) {
-    test(`signed in at ${width}px the My Trips link is fully visible, not cut off beside the account buttons`, async ({ page }) => {
+    test(`signed in at ${width}px the account buttons are not cut off and the city row does not scroll`, async ({ page }) => {
       await page.setViewportSize(phoneViewport(width));
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
@@ -66,11 +66,13 @@ test.describe('navbar by touch', () => {
       await expect(page.locator('travel-nav .nav-auth-user')).toBeVisible();
       const clipped = await page.locator('travel-nav .top-nav').evaluate((e) => e.scrollWidth > e.clientWidth + 1);
       expect(clipped).toBe(false);
+      const right = await page.locator('travel-nav .theme-toggle').evaluate((e) => e.getBoundingClientRect().right);
+      expect(right).toBeLessThanOrEqual(width);
     });
   }
 
   for (const width of [320, 360, 390]) {
-    test(`at ${width}px the header is one row: home, My Trips, search, account and theme side by side`, async ({ page }) => {
+    test(`at ${width}px the header is one row: home, search, account, sign out and theme side by side, My Trips lives in the bottom bar`, async ({ page }) => {
       await page.setViewportSize(phoneViewport(width));
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
@@ -81,7 +83,6 @@ test.describe('navbar by touch', () => {
         const search = document.querySelector('search-bar')!.shadowRoot!.querySelector('.search-input-wrapper')!;
         const els = [
           root.querySelector('.nav-brand')!,
-          root.querySelector('.nav-link')!,
           search,
           root.querySelector('.nav-auth-user')!,
           root.querySelector('.nav-auth-logout')!,
@@ -93,6 +94,15 @@ test.describe('navbar by touch', () => {
         };
       });
       expect(tops.navHeight).toBeLessThanOrEqual(58);
+      // My Trips duplicates the bottom bar here: hidden in the header (and out of the accessibility tree),
+      // visible in the bar. Home stays in both; the header's last control keeps its margin.
+      await expect(page.locator('travel-nav .nav-brand')).toBeVisible();
+      await expect(page.locator('travel-nav .nav-link').first()).toBeHidden();
+      await expect(page.locator('bottom-nav .item')).toHaveCount(4);
+      await expect(page.locator('bottom-nav a.item', { hasText: /my trips/i })).toBeVisible();
+      await expect(page.locator('bottom-nav a.item').first()).toBeVisible();
+      const gap = await page.locator('travel-nav .theme-toggle').evaluate((e) => window.innerWidth - e.getBoundingClientRect().right);
+      expect(gap).toBeGreaterThanOrEqual(1);
       expect(Math.max(...tops.rows) - Math.min(...tops.rows)).toBeLessThanOrEqual(1);
     });
   }
@@ -298,6 +308,39 @@ test.describe('virtual keyboard', () => {
       return { inView: r.top >= 0 && r.bottom <= window.innerHeight, hitsField: hit === e || e.contains(hit) };
     });
     expect(covered).toEqual({ inView: true, hitsField: true });
+  });
+});
+
+test.describe('virtual keyboard (simulated visualViewport)', () => {
+  /**
+   * The package D contract: a viewportKeyboard module publishes the keyboard height as `--jp-kb` and
+   * fixed bottom UI lifts above it. Chromium never shrinks visualViewport on its own, so KEYBOARD_INIT
+   * swaps in a controllable one. Gated by default (MOBILE_STRICT=0 annotates only).
+   */
+  test('a 300px keyboard publishes --jp-kb and leaves no fixed bottom UI underneath it', async ({ page }, testInfo) => {
+    await page.addInitScript(KEYBOARD_INIT);
+    await openEditorAt(page, '#city/11');
+    await page.locator('.te-act').nth(2).locator('[data-role="more"]').tap();
+    await page.locator('.te-act').nth(2).locator('[data-role="delete"]').tap();
+    await expect(page.locator('#te-snackbar')).toBeVisible();
+    await page.locator('#act-search').tap();
+    await setKeyboard(page, 300);
+    await frames(page);
+    const r = await page.evaluate(() => {
+      const kb = getComputedStyle(document.documentElement).getPropertyValue('--jp-kb').trim();
+      const limit = window.innerHeight - 300;
+      const covered: string[] = [];
+      for (const e of Array.from(document.querySelectorAll('body *'))) {
+        const cs = getComputedStyle(e);
+        if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const b = e.getBoundingClientRect();
+        if (b.width === 0 || b.height === 0 || b.top < window.innerHeight / 2) continue; // only bottom-anchored UI
+        if (b.bottom > limit + 1) covered.push(`${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''} bottom ${Math.round(b.bottom)} > ${limit}`);
+      }
+      return { kb, covered };
+    });
+    gate(testInfo, 'jp-kb', /^300(\.\d+)?px$/.test(r.kb) ? [] : [`--jp-kb is "${r.kb}", expected 300px`]);
+    gate(testInfo, 'keyboard-covers-fixed-ui', r.covered);
   });
 });
 

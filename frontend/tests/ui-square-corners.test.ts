@@ -9,7 +9,7 @@ import { join, relative, resolve } from 'node:path';
  *
  * Allowed values: 0, 0px, inherit, var(--jp-radius) (the token is 0), and the email template's
  * `${jp.radius?c}px` (asserted to be 0 below). Vendor CSS (node_modules/leaflet/dist/leaflet.css) is not
- * ours to edit: it is overridden in main.css and that override is asserted at the end.
+ * ours to edit: it is overridden in core.css and that override is asserted at the end.
  */
 
 const REPO = resolve(__dirname, '../..');
@@ -68,10 +68,12 @@ export function findRoundedCorners(text: string): string[] {
 
 describe('square corners everywhere (--jp-radius: 0)', () => {
   it('the token itself is 0 in the app and the Keycloak theme', () => {
-    for (const f of ['frontend/src/styles/main.css', 'keycloak/themes/japan-trip/login/resources/css/login.css']) {
+    for (const f of ['frontend/src/styles/core.css', 'keycloak/themes/japan-trip/login/resources/css/login.css', 'keycloak/themes/japan-trip-v2/login/resources/css/login.css']) {
       expect(readFileSync(join(REPO, f), 'utf8'), f).toMatch(/--jp-radius:\s*0;/);
     }
-    expect(readFileSync(join(REPO, 'keycloak/themes/japan-trip/email/html/template.ftl'), 'utf8')).toContain('"radius":0');
+    for (const t of ['japan-trip', 'japan-trip-v2']) {
+      expect(readFileSync(join(REPO, `keycloak/themes/${t}/email/html/template.ftl`), 'utf8'), t).toContain('"radius":0');
+    }
   });
 
   it('scans a meaningful number of sources', () => {
@@ -103,10 +105,10 @@ describe('square corners everywhere (--jp-radius: 0)', () => {
     expect(findRoundedCorners('/* border-radius: 8px */ // rounded to 1 km')).toEqual([]);
   });
 
-  it('Leaflet vendor corners (zoom bar, layers, popup, tooltip) are overridden to square in main.css', () => {
+  it('Leaflet vendor corners (zoom bar, layers, popup, tooltip) are overridden to square in core.css', () => {
     const vendor = join(REPO, 'node_modules/leaflet/dist/leaflet.css');
     expect(existsSync(vendor), 'leaflet.css not installed').toBe(true);
-    const main = readFileSync(join(REPO, 'frontend/src/styles/main.css'), 'utf8');
+    const main = readFileSync(join(REPO, 'frontend/src/styles/core.css'), 'utf8');
     const overrides = [...main.matchAll(/([^{}]+)\{[^{}]*border-radius:\s*0\s*!important[^{}]*\}/g)]
       .flatMap((m) => m[1]!.split(','))
       .map((s) => s.trim().replace(/\s+/g, ' '));
@@ -120,6 +122,6 @@ describe('square corners everywhere (--jp-radius: 0)', () => {
         if (!overrides.some((o) => tail(o).endsWith(t) || o.endsWith(t))) missing.push(sel.trim());
       }
     }
-    expect(missing, `Leaflet rounded selectors without a square override in main.css:\n${missing.join('\n')}`).toEqual([]);
+    expect(missing, `Leaflet rounded selectors without a square override in core.css:\n${missing.join('\n')}`).toEqual([]);
   });
 });

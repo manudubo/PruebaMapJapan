@@ -6,6 +6,7 @@
  */
 
 import { t as tr } from '@/i18n';
+import { paintMarker } from '@/modules/markerColors';
 import { h, icon, append } from './h';
 import { reconcile, byKey } from './reconcile';
 import type { RouteStop } from '../model';
@@ -100,7 +101,7 @@ function updateLegendItem(el: HTMLElement, item: PreviewItem, color: string, onF
   else delete el.dataset['optionalLabel'];
   const marker = el.querySelector<HTMLElement>('.legend-marker')!;
   marker.textContent = item.label;
-  marker.style.setProperty('background', item.optional ? '#af52de' : color);
+  paintMarker(marker, item.optional ? '#af52de' : color);
   el.querySelector('strong')!.textContent = item.name;
   const time = el.querySelector<HTMLElement>('.legend-time')!;
   time.textContent = item.time ?? '';

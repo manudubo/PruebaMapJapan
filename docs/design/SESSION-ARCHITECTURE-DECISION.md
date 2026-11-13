@@ -151,3 +151,67 @@ Revisit this decision (and ask the owner) when any of these happens:
 
 No code, hosting, Keycloak client or terraform change follows from this document. Approval, a different
 choice, or a request for measurements on real devices is the owner's decision.
+
+## 8. Change under review: auth out of the critical path on anonymous public pages
+
+**REQUIERE REVISION DEL DUENO antes de desplegar.** Implemented on the branch of the mobile
+modernization plan (package N, `docs/design/mobile-enhancement/PLAN.md`, research 05 P2); nothing here
+changes the options above, the tokens, their storage, the cookies, step-up or any redirect.
+
+### What changed
+
+1. `keycloak-js` is no longer in the initial JS of any page. `frontend/src/auth/keycloak.ts` imports it
+   dynamically the first time something needs it: the session check, Sign in, Sign up, re-authentication
+   or Sign out. City pages ship about 7 KB gz less (53.2 -> 45.8 KB gz of initial JS, `scripts/perf/sizes.mjs`).
+2. A **public demo page** (`index`, the city pages: `DEMO_PAGES` in `searchScope.ts`) reached by a visitor who
+   has **no session hint**, whose URL is **not a login callback** (`state` with `code` or `error` in the
+   fragment) and with **no flow marker** in sessionStorage (logout pending, sign-up preflight, recovery in
+   flight) **skips the silent check-sso** in the navigation bar: no keycloak-js download, no hidden
+   iframe, no request to Keycloak (2 requests before, 0 now on a cold anonymous city load). The status
+   stays `pending` (nothing was asked). Pressing Sign in (or Sign up) loads keycloak-js, starts the
+   instance (that wires its redirect adapter) and redirects; Keycloak's own SSO cookie then signs the
+   visitor straight in, so the session is detected at that moment.
+3. `Promise.withResolvers` is polyfilled (`frontend/src/auth/promiseWithResolvers.ts`, loaded before
+   keycloak-js): keycloak-js 26 needs it and it only exists from Safari 17.4, Chrome 119 and Firefox 121,
+   above the supported floor (iOS 16, Chrome 100, Firefox 115).
+
+### What did not change (guarded by `frontend/tests/keycloak-lazy.test.ts` and the e2e specs)
+
+* With a session hint, on `dashboard`, `trip`, `trip-edit`, `profile`, `recover` (hint or not) and on the
+  return from a login the check runs at once, exactly as before, including the load-time recovery
+  (G7 in SESSION-MANAGEMENT.md). The hint is still written only after Keycloak answered signed in.
+* `index.html` (the landing) keeps its own check (`landing.ts` calls `initKeycloak()` itself), so a
+  signed-in visitor of the landing is still sent to the dashboard.
+* No token, cookie, DPoP, step-up, redirect URI or Keycloak theme is touched.
+
+### Residual risk (owner decision)
+
+A visitor who **has a live Keycloak SSO cookie but no session hint** in this browser (the hint lives in
+`localStorage` for 10 h, the SSO lifetime: it is missing after clearing site data, in another browser or
+profile of the same machine, in a private window that shares the cookie, or after the 10 h window while
+the SSO session is still alive) and who opens a **public city page** will see **Sign in / Sign up** instead
+of their name until they press Sign in; the click signs them in without a password prompt. They are never
+shown stale account data and nothing is lost; account pages (dashboard, profile, trips) still check the
+session on load and are not affected. Other consequences of the same skip:
+
+* A sign-in completed in **another tab** is not noticed by an already open anonymous city page until it
+  is reloaded or Sign in is pressed (the cross-tab watchers are armed with the session check).
+* Pressing Sign in on a skipped page starts a silent check in parallel with the redirect (keycloak-js
+  needs `init()` to wire its adapter); it is harmless because the page is leaving.
+* **Sign up** on a skipped page: with no hint and no check, a live SSO session cannot be ruled out, and
+  Keycloak's registration form refuses it ("already logged in"). So `register()` makes the same top-level
+  `prompt=none` preflight as for a visitor with a hint (`sessionCheckSkipped`): a live session comes back
+  signed in, none comes back `login_required` and the form opens. Cost: one extra round trip for a
+  genuinely anonymous visitor who presses Sign up on a city page.
+* The `keycloak-js` chunk is in the service worker's install precache (it is lazy, so no HTML names it),
+  and `silent-check-sso.html` too; the worker never answers that document (or any iframe navigation) with
+  `index.html`. A failed download of the chunk is forgotten, so the next Sign in click retries.
+* Sign out and re-authentication use the live instance (the one holding the tokens), also after another
+  tab's login was adopted; before this fix they could run on the first, token-less instance and skip
+  `id_token_hint`.
+* A tab left open across a deploy gets a one-time reload on `vite:preloadError` (guard: 60 s marker in
+  sessionStorage, never reloads when storage is blocked), because lazy chunks other than the above are
+  cached only after first use.
+
+To undo it: make `initKeycloakForNav()` call `initKeycloak()` unconditionally (one line); the dynamic
+import can stay.

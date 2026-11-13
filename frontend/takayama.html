@@ -6,6 +6,12 @@
   <meta name="theme-color" content="#f5f5f7">
   <meta name="description" content="Takayama itinerary - Mar 4 to Mar 7, 2026" data-i18n-attr="content:city.takayama.meta">
 
+  <!-- Connections the page will certainly use: the weather API and the OSM tile server. Preconnect only: tiles are never preloaded or cached. -->
+  <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-400.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-600.woff2" crossorigin>
+  <link rel="stylesheet" href="/src/styles/city.css">
   <link rel="manifest" href="manifest.json">
   <title>Takayama – Japan 2026</title>
   <!-- Critical CSS to prevent FOUC -->
@@ -15,7 +21,8 @@
   </style>
   <script>
     (function() {
-      var theme = localStorage.getItem('theme');
+      var theme = null;
+      try { theme = localStorage.getItem('theme'); } catch (e) { /* blocked storage: system preference below */ }
       if (theme) {
         document.documentElement.setAttribute('data-theme', theme);
       } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
@@ -29,14 +36,20 @@
   <div class="container">
     <travel-nav><search-bar slot="search"></search-bar></travel-nav>
     <main id="main-content">
-      <div class="page-card">
+      <div class="page-card city-page">
         <header class="header">
           <h1>Takayama</h1>
           <p data-i18n="city.takayama.range">Mar 4 – 7, 2026 · 4 days</p>
         </header>
-        <div class="day-selector" id="day-selector"></div>
+        <div class="day-selector" id="day-selector" role="tablist" aria-label="Filter by day" data-i18n-attr="aria-label:city.filterDay">
+          <button class="day-btn" data-day="2026-03-04" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Wed 4"}'>Wed 4</button>
+          <button class="day-btn" data-day="2026-03-05" role="tab" aria-selected="false" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Thu 5"}'>Thu 5</button>
+          <button class="day-btn has-options" data-day="2026-03-06" role="tab" aria-selected="false" title="This day has alternative options" data-i18n-attr="title:demo.altOptions" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Fri 6"}'>Fri 6</button>
+          <button class="day-btn has-options" data-day="2026-03-07" role="tab" aria-selected="false" title="This day has alternative options" data-i18n-attr="title:demo.altOptions" data-i18n="map.dayLabel" data-i18n-vars='{"label":"Sat 7"}'>Sat 7</button>
+        </div>
         <div class="map-container">
-          <div id="map" data-city="takayama" role="application" aria-label="Map of Takayama" data-i18n-attr="aria-label:city.mapOf" data-i18n-vars='{"city":"Takayama"}'></div>
+          <p class="sr-only" id="map-help" data-i18n="map.help">Numbered markers match the activities listed below the map. Use the zoom buttons or the list to move around.</p>
+          <div id="map" data-city="takayama" role="group" aria-describedby="map-help" aria-label="Map of Takayama" data-i18n-attr="aria-label:city.mapOf" data-i18n-vars='{"city":"Takayama"}'></div>
           <button class="hotel-btn" id="hotel-btn" title="Go to hotel" data-i18n-attr="title:city.goHotel">H</button>
         </div>
         <div class="legend">
@@ -48,6 +61,7 @@
     </main>
   </div>
   <script type="module" src="/src/main.ts"></script>
+  <script type="module" async src="/src/modules/mapEarly.ts"></script>
   <footer class="site-footer"><a href="privacy.html" data-i18n="common.privacy">Privacy</a></footer>
 </body>
 </html>

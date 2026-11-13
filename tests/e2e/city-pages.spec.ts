@@ -41,7 +41,7 @@ test.describe('City pages – static itinerary pages', () => {
       test('map has an aria-label naming the city', async ({ page }) => {
         const heading = (await page.locator('h1').first().textContent())?.trim() ?? '';
         await expect(page.locator('#map')).toHaveAttribute('aria-label', `Map of ${heading}`);
-        await expect(page.getByRole('application', { name: `Map of ${heading}` })).toBeVisible();
+        await expect(page.getByRole('group', { name: `Map of ${heading}` })).toBeVisible();
       });
 
       test('renders one day button per legend group and markers on the map', async ({ page }) => {

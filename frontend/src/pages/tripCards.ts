@@ -146,9 +146,16 @@ export function renderTripCard(trip: ApiTrip, now: Date = new Date()): HTMLEleme
   }
   card.appendChild(body);
 
-  // Edit (TRIP-01): a sibling of the title link, not nested in it, and above its stretched hit area.
+  // Primary actions at the bottom of the card, where the thumb rests: View (the main one) and Edit
+  // (TRIP-01). Both are siblings of the title link, not nested in it, and above its stretched hit area.
   const actions = document.createElement('div');
   actions.className = 'trip-card-actions';
+  const view = document.createElement('a');
+  view.href = tripHref({ tripId: trip.id });
+  view.className = 'btn btn-primary btn-small trip-card-view';
+  view.textContent = t('cards.view');
+  view.setAttribute('aria-label', t('cards.viewNamed', { name: trip.name }));
+  actions.appendChild(view);
   const edit = document.createElement('a');
   edit.href = `trip-edit.html?tripId=${encodeURIComponent(trip.id)}`;
   edit.className = 'btn btn-secondary btn-small trip-card-edit';

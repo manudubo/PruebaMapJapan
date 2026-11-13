@@ -92,7 +92,11 @@ test.describe('@qa-noauth search button layout', () => {
     }
   }
 
-  test('RTL at 375px: button mirrors to the inline end (left) and covers nothing', async ({ page }) => {
+  // The search field now sits IN the navigation row (brand, My Trips, search, account, theme), not
+  // floating at a screen corner, so "mirrors" means the row order mirrors: in RTL My Trips is to the
+  // right of the search and the theme toggle to its left. (The old "centre in the left half" check held
+  // only while the sign-in buttons were still hidden; with them shown the field is mid-row, correctly.)
+  test('RTL at 375px: the rows mirror (bottom bar: Home right of Search; header: Home right of search, theme left of it) and cover nothing', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 740 });
     await offlineIdp(page);
     await blockExternal(page);
@@ -101,7 +105,27 @@ test.describe('@qa-noauth search button layout', () => {
     // (an init script is too early: the parser replaces <html> attributes)
     await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
     const box = await searchBox(page);
-    expect(box.x + box.width / 2).toBeLessThan(375 / 2);
+    const row = await page.evaluate(() => {
+      const mid = (el: Element | null | undefined): number => {
+        const r = el?.getBoundingClientRect();
+        return r ? r.left + r.width / 2 : NaN;
+      };
+      const nav = document.querySelector('travel-nav')?.shadowRoot;
+      const bottom = document.querySelector('bottom-nav')?.shadowRoot;
+      return {
+        // My Trips moved to the bottom bar at this width; Home stays in the header too.
+        headerHome: mid(nav?.querySelector('.nav-brand')),
+        headerMyTrips: nav?.querySelector('.nav-link')?.getBoundingClientRect().width,
+        home: mid(bottom?.querySelector('a.item')),
+        barSearch: mid(bottom?.querySelector('.search-btn')),
+        theme: mid(nav?.querySelector('.theme-toggle')),
+      };
+    });
+    const searchMid = box.x + box.width / 2;
+    expect(row.headerMyTrips).toBe(0);
+    expect(row.headerHome).toBeGreaterThan(searchMid);
+    expect(row.home).toBeGreaterThan(row.barSearch);
+    expect(row.theme).toBeLessThan(searchMid);
     expect(await contentUnderSearch(page)).toEqual([]);
     const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
     expect(sw).toBeLessThanOrEqual(iw);

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const kc = vi.hoisted(() => ({ status: 'anonymous' as string }));
 vi.mock('@/auth/keycloak', () => ({
   initKeycloak: vi.fn(() => Promise.resolve(false)),
+  initKeycloakForNav: vi.fn(() => Promise.resolve(false)),
   isAuthenticated: vi.fn(() => false),
   getUserInfo: vi.fn(() => null),
   login: vi.fn(),

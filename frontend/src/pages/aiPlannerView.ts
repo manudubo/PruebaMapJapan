@@ -131,9 +131,9 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
   const frag = document.createDocumentFragment();
   const c = draftCounts(draft);
 
-  const nameInput = el('input', { type: 'text', maxlength: '255', 'data-trip': 'name', class: 'ai-name-input' });
+  const nameInput = el('input', { type: 'text', maxlength: '255', enterkeyhint: 'done', autocomplete: 'off', 'data-trip': 'name', class: 'ai-name-input' });
   nameInput.value = draft.name;
-  const descInput = el('textarea', { rows: '2', 'data-trip': 'description' });
+  const descInput = el('textarea', { rows: '2', enterkeyhint: 'enter', autocapitalize: 'sentences', 'data-trip': 'description' });
   descInput.value = draft.description ?? '';
 
   const stops = el('ul', { class: 'ai-summary-stops' });

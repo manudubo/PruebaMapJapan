@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { LOGIN_DIR, THEME_NAME } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * Owner report 2026-10-09 (real phone): the passkey error page printed Keycloak's raw English
@@ -11,7 +12,7 @@ import path from 'node:path';
  */
 
 const ROOT = path.resolve(__dirname, '../..');
-const LOGIN = path.join(ROOT, 'keycloak/themes/japan-trip/login');
+const LOGIN = LOGIN_DIR;
 const read = (file: string) => fs.readFileSync(path.join(LOGIN, file), 'utf-8');
 
 test.describe('webauthn-error.ftl', () => {
@@ -36,10 +37,10 @@ test.describe('webauthn-error.ftl', () => {
     expect(error).toMatch(/<#if isAppInitiatedAction\?\?>[\s\S]*id="cancelWebAuthnAIA" name="cancel-aia"/);
   });
 
-  test('every Keycloak string printed raw goes through kcSanitize (SEC-11)', () => {
-    const raw = [...error.matchAll(/\$\{([^}]*)\?no_esc\}/g)];
-    expect(raw.length).toBeGreaterThan(0);
-    for (const m of raw) expect(m[1], m[0]).toMatch(/kcSanitize\(/);
+  test('every Keycloak string printed takes the default HTML escape: no ?no_esc in this page (SEC-11)', () => {
+    test.fixme(THEME_NAME !== 'japan-trip-v2', 'covers the v2 clone');
+    expect(error).not.toMatch(/\?no_esc/);
+    expect(error).toMatch(/\$\{jpSummary\}/);
   });
 
   test('the friendly sentences exist in en and es and say what to do', () => {

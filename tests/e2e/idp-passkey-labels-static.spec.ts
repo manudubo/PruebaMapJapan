@@ -1,14 +1,8 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  MAX_LABEL_LENGTH,
-  buildPasskeyLabel,
-  formatLabelStamp,
-  installDeviceLabel,
-  nextLabelSuffix,
-  randomSuffix,
-} from '../../keycloak/themes/japan-trip/login/resources/js/passkey-label.js';
+import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
+const { MAX_LABEL_LENGTH, buildPasskeyLabel, formatLabelStamp, installDeviceLabel, nextLabelSuffix, randomSuffix } = require(`${LOGIN_DIR}/resources/js/passkey-label.js`); // eslint-disable-line @typescript-eslint/no-require-imports
 
 /**
  * Owner report 2026-10-09 (real phone): a second passkey from the same device collided
@@ -22,7 +16,7 @@ import {
  */
 
 const ROOT = path.resolve(__dirname, '../..');
-const LOGIN = path.join(ROOT, 'keycloak/themes/japan-trip/login');
+const LOGIN = LOGIN_DIR;
 const read = (file: string) => fs.readFileSync(path.join(LOGIN, file), 'utf-8');
 
 const CHROME_ANDROID =

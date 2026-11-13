@@ -22,6 +22,11 @@ import { TRIPS_CHANGED_EVENT } from '@/modules/tripsChanged';
 import { getAuthStatus, initKeycloak, login, onAuthStatusChange, retryAuth } from '@/auth/keycloak';
 import { SEARCH_PANEL_CSS } from './searchPanelStyles';
 import { plural, t, type MessageKey } from '@/i18n';
+import '@/i18n/areas/sheet';
+import { initViewportKeyboard } from '@/modules/viewportKeyboard';
+
+const CLOSE_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 const TYPE_LABEL: Record<SearchResult['type'], MessageKey> = {
   activity: 'search.type.place',
@@ -92,6 +97,7 @@ export class SearchPanel {
     const style = document.createElement('style');
     style.textContent = SEARCH_PANEL_CSS;
     this.shadow.appendChild(style);
+    initViewportKeyboard(); // --jp-kb: the phone sheet keeps its results above the on-screen keyboard
     this.setupEventListeners();
     this.updateScope();
     if (first === 'focus' || first === 'click') this.onFocusOrClick();
@@ -194,6 +200,20 @@ export class SearchPanel {
       this.scheduleRun('');
     });
 
+    // Phones: the open search is a full-screen sheet, so it needs a visible way out (Escape has no key there).
+    if (!this.shadow.querySelector('.close-btn')) {
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'close-btn';
+      closeBtn.setAttribute('aria-label', t('sheet.close'));
+      closeBtn.innerHTML = CLOSE_ICON;
+      closeBtn.addEventListener('click', () => {
+        this.collapse();
+        input.blur();
+      });
+      this.shadow.querySelector('.search-input-wrapper')?.after(closeBtn);
+    }
+
     // Tabbing out of the field (to a control outside this component) folds it back.
     this.shadow.addEventListener('focusout', (e) => {
       const next = (e as FocusEvent).relatedTarget as Node | null;
@@ -208,6 +228,7 @@ export class SearchPanel {
     // Escape anywhere closes the results (Cmd/Ctrl + K is handled by SearchBar.ts).
     this.listen(document, 'keydown', (e) => {
       if ((e as KeyboardEvent).key === 'Escape' && this.isOpen) {
+        e.preventDefault(); // keep the typed text: the field's own Escape would clear it and reopen the list
         this.collapse();
         input.blur();
       }
@@ -631,6 +652,8 @@ export class SearchPanel {
         break;
 
       case 'Escape':
+        // type="search" clears itself on Escape and fires `input`, which would reopen the list we just closed.
+        e.preventDefault();
         this.collapse();
         break;
     }

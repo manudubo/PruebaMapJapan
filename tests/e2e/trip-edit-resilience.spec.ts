@@ -1,6 +1,13 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { emptyTrip } from './fixtures/mockTripStore';
 import { openEditor, openNew, addPlace, saved, confirmDestDates } from './fixtures/editorHelpers';
+
+/** Press a row action. In a narrow plan column (under 480px, the desktop split view included) move/delete sit behind "More"; open it first when it is shown. */
+async function rowAction(row: Locator, role: 'up' | 'down' | 'delete'): Promise<void> {
+  const more = row.locator('[data-role="more"]');
+  if ((await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+  await row.locator(`[data-role="${role}"]`).click();
+}
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -98,7 +105,7 @@ test.describe('Hostile and extreme input', () => {
     const store = await openEditor(page, tripWith(kyoto([day(many)])), {}, cityHash);
     await expect(page.locator('#activity-list > li')).toHaveCount(200);
     await expect(page.locator('#map .numbered-marker')).toHaveCount(200);
-    await page.locator('#activity-list > li').first().locator('[data-role="down"]').click();
+    await rowAction(page.locator('#activity-list > li').first(), 'down');
     expect((await names(page)).slice(0, 2)).toEqual(['Place 2', 'Place 1']);
     await expect.poll(() => store.writes('POST').filter((c) => c.path.endsWith('/reorder')).length).toBe(1);
   });
@@ -269,7 +276,7 @@ test.describe('Saving: failures and recovery', () => {
 test.describe('Delete, undo and order', () => {
   test('deleting a place is undoable and sends nothing until the window closes', async ({ page }) => {
     const store = await openEditor(page, tripWith(kyoto([day([act(31, 'A', 0), act(32, 'B', 1)])])), {}, cityHash);
-    await page.locator('#activity-list > li').first().locator('[data-role="delete"]').click();
+    await rowAction(page.locator('#activity-list > li').first(), 'delete');
     await expect(page.locator('#te-snackbar')).toContainText('Deleted “A”');
     await expect(page.locator('#activity-list > li')).toHaveCount(1);
     await page.locator('#undo-btn').click();
@@ -279,7 +286,7 @@ test.describe('Delete, undo and order', () => {
 
   test('without Undo the DELETE is sent after the window, once', async ({ page }) => {
     const store = await openEditor(page, tripWith(kyoto([day([act(31, 'A', 0)])])), {}, cityHash);
-    await page.locator('#activity-list [data-role="delete"]').click();
+    await rowAction(page.locator('#activity-list > li').first(), 'delete');
     await expect.poll(() => store.writes('DELETE').length, { timeout: 12000 }).toBe(1);
     await expect(page.locator('#te-snackbar')).toBeHidden();
     await page.reload();
@@ -288,7 +295,7 @@ test.describe('Delete, undo and order', () => {
 
   test('Ctrl+Z undoes the last delete', async ({ page }) => {
     await openEditor(page, tripWith(kyoto([day([act(31, 'A', 0)])])), {}, cityHash);
-    await page.locator('#activity-list [data-role="delete"]').click();
+    await rowAction(page.locator('#activity-list > li').first(), 'delete');
     await page.locator('body').click({ position: { x: 5, y: 300 } });
     await page.keyboard.press('Control+z');
     await expect(page.locator('#activity-list > li')).toHaveCount(1);
@@ -305,7 +312,7 @@ test.describe('Delete, undo and order', () => {
 
   test('rapid reorder: five quick moves persist the final order', async ({ page }) => {
     const store = await openEditor(page, tripWith(kyoto([day(['A', 'B', 'C', 'D', 'E', 'F'].map((n, i) => act(40 + i, n, i)))])), {}, cityHash);
-    for (let i = 0; i < 5; i++) await page.locator('#activity-list > li').nth(i).locator('[data-role="down"]').click();
+    for (let i = 0; i < 5; i++) await rowAction(page.locator('#activity-list > li').nth(i), 'down');
     expect(await names(page)).toEqual(['B', 'C', 'D', 'E', 'F', 'A']);
     await saved(page);
     const last = store.writes('POST').filter((c) => c.path.endsWith('/reorder')).at(-1)!;

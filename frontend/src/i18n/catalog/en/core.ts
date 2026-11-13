@@ -44,6 +44,11 @@ export const en = {
   'nav.signIn': 'Sign in',
   'nav.signUp': 'Sign up',
   'nav.signOut': 'Sign out',
+  'nav.bottom.label': 'Quick navigation',
+  'nav.bottom.home': 'Home',
+  'nav.bottom.trips': 'My Trips',
+  'nav.bottom.search': 'Search',
+  'nav.bottom.account': 'Account',
 
   // Search bar (components/SearchBar.ts, modules/searchScope.ts, modules/tripEntries.ts)
   'search.user.placeholder': 'Search your trips',

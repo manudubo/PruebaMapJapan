@@ -1,6 +1,7 @@
 import '@/i18n/areas/privacy';
 import { initI18n } from '@/i18n';
-import '@/styles/main.css';
+import '@/styles/core.css';
+import '@/styles/print.css';
 import '@/styles/account.css';
 // Not rendered here (focus layout) but still imported: it keeps the shared chunk graph, and so every other page's
 // up-front JS, as it was (docs: build/bundle-budget.json note).

@@ -19,18 +19,22 @@ import '@/i18n/areas/trip';
 import '@/i18n/areas/trips';
 import '@/i18n/areas/mapText';
 import { initI18n, plural, t } from '@/i18n';
-import '@/styles/main.css';
+import '@/styles/core.css';
+import '@/styles/landing.css';
+import '@/styles/auth-ui.css';
+import '@/styles/print.css';
 import '@/styles/trip-view.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
 
-import * as L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+// Leaflet and the map modules are fetched only when a map is about to show (see loadMapKit): the trip's text,
+// cards and activity list do not wait for ~60 KB of map code.
+import type * as L from 'leaflet';
 import { initTheme } from '@/modules/theme';
 import { initOfflineBanner } from '@/modules/offlineBanner';
-import { createBaseMap, destroyMap, switchBaseMapTheme } from '@/modules/baseMap';
-import { createOverviewMap, type OverviewMap, type OverviewStop } from '@/modules/overviewMap';
-import { DeclutteredMarker, declutterMarkers } from '@/modules/declutter';
+import { copyLink, copyText } from '@/modules/share';
+import type { OverviewMap, OverviewStop } from '@/modules/overviewMap';
+import type { DeclutteredMarker } from '@/modules/declutter';
 import { initCountdown } from '@/modules/countdown';
 import { login } from '@/auth/keycloak';
 import { registrationEnabled, wireSignUpButton, takeSignUpOutcome } from '@/auth/registration';
@@ -66,8 +70,6 @@ import {
 import { selectDayAndFocusActivity, type FocusResult } from '@/modules/activityFocus';
 import { findDestinationOfActivity, isEmptyRequest, type FocusRequest } from '@/modules/focusTarget';
 import { renderTodayCard } from '@/modules/todayCard';
-import { mountTripWeather } from '@/modules/tripWeather';
-import { mountCityFeed } from '@/modules/cityFeed';
 import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
@@ -77,13 +79,101 @@ import { renderTransitList } from '@/modules/transitView';
 import type { ApiDestination, ApiHotel, ApiTrip, CityData, Activity, Day, Hotel } from '@/types';
 import DOMPurify from 'dompurify';
 import { accessOf } from '@/modules/collaboration';
+import { observeOverviewMap } from '@/modules/overviewLazy';
 import { setText, setStyle } from '@/modules/dom';
+import { paintMarker } from '@/modules/markerColors';
 import { installGlobalErrorHandler } from '@/modules/toast';
 
 /** After this long without an answer the page says so and offers "Try again" (the request keeps going). */
 export const SLOW_LOAD_MS = 3000;
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
+
+// ---------------------------------------------------------------------------
+// Lazy map code (Leaflet, base map, marker declutter) and below-the-fold widgets
+// ---------------------------------------------------------------------------
+
+interface MapKit {
+  L: typeof L;
+  baseMap: typeof import('@/modules/baseMap');
+  declutter: typeof import('@/modules/declutter');
+}
+
+let mapKitPromise: Promise<MapKit> | null = null;
+/** Loaded once; a failed load (offline, stale chunk) is forgotten so the next attempt tries again. */
+function loadMapKit(): Promise<MapKit> {
+  if (!mapKitPromise) {
+    mapKitPromise = Promise.all([
+      import('leaflet'),
+      import('leaflet/dist/leaflet.css'),
+      import('@/modules/baseMap'),
+      import('@/modules/declutter'),
+    ]).then(([leaflet, , baseMap, declutter]) => ({ L: leaflet, baseMap, declutter }));
+    mapKitPromise.catch(() => { mapKitPromise = null; });
+  }
+  return mapKitPromise;
+}
+/** The kit once loaded, for code that runs later (theme switch, teardown); null before the first map. */
+let mapKit: MapKit | null = null;
+
+/** Runs `job` on the next idle moment (a short timer where requestIdleCallback is missing, e.g. Safari). */
+function whenIdle(job: () => void, timeout = 2000): void {
+  const ric = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (ric) ric.call(window, job, { timeout });
+  else setTimeout(job, 200);
+}
+
+/** Bumped on every teardown: a map or widget that finishes loading after its view was left is discarded. */
+let viewSeq = 0;
+/** How long a map that is not on screen waits before loading anyway, on an idle moment. */
+const MAP_IDLE_DELAY_MS = 1500;
+
+/**
+ * Builds a map when its slot is about to scroll into view or, failing that, once the browser is idle
+ * (whichever comes first). The returned `start()` loads it now, so a tap on the day filter or the hotel
+ * button does not wait. `eager` skips the wait (a search deep link needs the map and its markers at once).
+ */
+function whenMapWanted(slot: HTMLElement, build: (kit: MapKit) => void, eager: boolean): () => Promise<void> {
+  const seq = viewSeq;
+  let started: Promise<void> | null = null;
+  const start = (): Promise<void> => {
+    started ??= loadMapKit()
+      .then((kit) => {
+        mapKit = kit;
+        if (seq === viewSeq) build(kit);
+      })
+      .catch(() => {
+        started = null; // the slot stays a placeholder; a later tap tries again
+      });
+    return started;
+  };
+  if (eager) void start();
+  else {
+    observeOverviewMap(slot, () => { void start(); }, '300px');
+    setTimeout(() => { if (seq === viewSeq) whenIdle(() => { void start(); }, 4000); }, MAP_IDLE_DELAY_MS);
+  }
+  return start;
+}
+
+/**
+ * Mounts a below-the-fold widget (weather, news) on an idle moment, so its code is a separate chunk that
+ * does not compete with the trip itself. Returns the stop function right away; stopping before the widget
+ * has loaded cancels it.
+ */
+function mountWidget(load: () => Promise<() => void>): () => void {
+  let stop: (() => void) | null = null;
+  let cancelled = false;
+  whenIdle(() => {
+    if (cancelled) return;
+    void load()
+      .then((dispose) => { if (cancelled) dispose(); else stop = dispose; })
+      .catch(() => { /* optional widget: the section stays hidden */ });
+  });
+  return () => {
+    cancelled = true;
+    stop?.();
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Popups and legend items (exported for tests)
@@ -173,7 +263,7 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
     : '';
   const markerDiv = document.createElement('div');
   markerDiv.className = 'legend-marker';
-  setStyle(markerDiv, 'background', String(markerColor));
+  paintMarker(markerDiv, String(markerColor));
   setText(markerDiv, String(markerLabel));
   item.appendChild(markerDiv);
 
@@ -227,9 +317,10 @@ let showingOffline = false;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 
 function teardownMaps(): void {
+  viewSeq++; // a map still loading for the view being left is dropped when it arrives
   overviewMap?.destroy();
   overviewMap = null;
-  if (cityMap) destroyMap(cityMap);
+  if (cityMap && mapKit) mapKit.baseMap.destroyMap(cityMap);
   cityMap = null;
   cityTileLayer = null;
   window.currentMap = null;
@@ -250,7 +341,7 @@ function mountMapElement(slot: HTMLElement, label: string, describedBy?: string)
   el.className = '';
   el.innerHTML = '';
   el.removeAttribute('tabindex');
-  el.setAttribute('role', 'application');
+  el.setAttribute('role', 'group'); // not 'application': the map has a list alternative (days, stops), so screen readers keep browse mode
   el.setAttribute('aria-label', label);
   if (describedBy) el.setAttribute('aria-describedby', describedBy);
   else el.removeAttribute('aria-describedby');
@@ -370,7 +461,7 @@ export function buildCityCard(stop: TripStop, href: string): HTMLAnchorElement {
   const marker = document.createElement('span');
   marker.className = 'city-marker' + (stop.coords ? '' : ' is-unlocated');
   marker.setAttribute('aria-hidden', 'true');
-  if (stop.coords) setStyle(marker, 'background', stop.color);
+  if (stop.coords) paintMarker(marker, stop.color);
   setText(marker, String(stop.number));
   card.appendChild(marker);
 
@@ -495,23 +586,30 @@ function renderOverview(): void {
   );
 
   const mapEl = mountMapElement(slot, t('tripPage.mapOf', { name: trip.name }), 'overview-map-help');
-  overviewMap = createOverviewMap(located.map(overviewStop), mapEl, list, { view: 'fit', declutter: true });
+  const overviewStops = located.map(overviewStop);
+  const seq = viewSeq;
+  whenMapWanted(slot, () => {
+    // overviewMap.ts brings Leaflet, its stylesheet and the marker code with it.
+    void import('@/modules/overviewMap').then(({ createOverviewMap }) => {
+      if (seq === viewSeq && !overviewMap) overviewMap = createOverviewMap(overviewStops, mapEl, list, { view: 'fit', declutter: true });
+    });
+  }, false);
 }
 
 // ---------------------------------------------------------------------------
 // City view
 // ---------------------------------------------------------------------------
 
-function createMarkerIcon(label: string | number, color: string, isOptional = false): L.DivIcon {
+function createMarkerIcon(lf: typeof L, label: string | number, color: string, isOptional = false): L.DivIcon {
   const div = document.createElement('div');
   div.className = isOptional ? 'numbered-marker optional' : 'numbered-marker';
-  setStyle(div, 'background', color);
+  paintMarker(div, color);
   div.textContent = String(label);
-  return L.divIcon({ className: 'custom-marker', html: div, iconSize: [28, 28], iconAnchor: [14, 14] });
+  return lf.divIcon({ className: 'custom-marker', html: div, iconSize: [28, 28], iconAnchor: [14, 14] });
 }
 
-function createHotelIcon(): L.DivIcon {
-  return L.divIcon({
+function createHotelIcon(lf: typeof L): L.DivIcon {
+  return lf.divIcon({
     className: 'custom-marker',
     html: '<div class="hotel-marker">H</div>',
     iconSize: [32, 32],
@@ -567,14 +665,16 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   const weather = byId('trip-weather');
   if (weather) {
     setText(byId('trip-weather-title')!, t('tripPage.weatherIn', { city: stop.name }));
-    stopWeather = mountTripWeather(weather, { lat: dest.lat, lng: dest.lng, start: dest.start_date, end: dest.end_date });
+    const input = { lat: dest.lat, lng: dest.lng, start: dest.start_date, end: dest.end_date };
+    stopWeather = mountWidget(() => import('@/modules/tripWeather').then((m) => m.mountTripWeather(weather, input)));
   }
 
   // News and events for the city (needs only its name; hidden for a signed-out viewer of a shared link).
   const feed = byId('trip-feed');
   if (feed) {
     setText(byId('trip-feed-title')!, t('tripPage.feedIn', { city: stop.name }));
-    stopFeed = mountCityFeed(feed, { city: dest.city_name, country: dest.country });
+    const input = { city: dest.city_name, country: dest.country };
+    stopFeed = mountWidget(() => import('@/modules/cityFeed').then((m) => m.mountCityFeed(feed, input)));
   }
 
   if (!hasLocation) {
@@ -590,16 +690,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   setNote('city-map-note', null);
 
   const mapEl = mountMapElement(slot, `Map of ${stop.name}`);
-  const { map, tileLayer } = createBaseMap(mapEl, data.center, data.zoom);
-  cityMap = map;
-  cityTileLayer = tileLayer;
-  window.currentMap = map;
-  window.currentTileLayer = tileLayer;
-
-  const markersByDay: Record<string, DeclutteredMarker[]> = {};
-  const allMarkers: DeclutteredMarker[] = [];
   daySelector.innerHTML = '';
-
   Object.entries(data.days).forEach(([dateKey, day]) => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -609,13 +700,60 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
     btn.setAttribute('aria-pressed', 'false');
     if (day.hasOptions) btn.title = t('tripPage.dayOptions');
     daySelector.appendChild(btn);
+  });
 
+  const hotelCoords = hotelInfo?.hotel.coords;
+  hotelBtn.hidden = !hotelCoords;
+  hotelBtn.onclick = null;
+
+  // The day filter and the hotel button are on screen before the map is: a tap on either loads it at once
+  // and then repeats the tap on the real handler (installed by buildCityMap).
+  const replayAfterLoad = (el: HTMLElement) => (): void => {
+    void startMap().then(() => { if (cityMap) el.click(); });
+  };
+  daySelector.onclick = (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('.day-btn');
+    if (btn) replayAfterLoad(btn)();
+  };
+  if (hotelCoords) hotelBtn.onclick = replayAfterLoad(hotelBtn);
+
+  // A search deep link needs the markers right away; otherwise the map waits for the viewport (or idle).
+  const eager = !!focus && !isEmptyRequest(focus);
+  const startMap = whenMapWanted(slot, (kit) => {
+    buildCityMap(kit, { index, focus, stop, data, hotelInfo, mapEl, daySelector, hotelBtn });
+  }, eager);
+}
+
+interface CityMapInput {
+  index: number;
+  focus: FocusRequest | null;
+  stop: TripStop;
+  data: CityData;
+  hotelInfo: { hotel: Hotel; mapsUrl: string | null } | null;
+  mapEl: HTMLElement;
+  daySelector: HTMLElement;
+  hotelBtn: HTMLButtonElement;
+}
+
+/** The city map, its markers and the day filter, once Leaflet is here. */
+function buildCityMap(kit: MapKit, c: CityMapInput): void {
+  const { index, focus, stop, data, hotelInfo, mapEl, daySelector, hotelBtn } = c;
+  const { DeclutteredMarker, declutterMarkers } = kit.declutter;
+  const { map, tileLayer } = kit.baseMap.createBaseMap(mapEl, data.center, data.zoom);
+  cityMap = map;
+  cityTileLayer = tileLayer;
+  window.currentMap = map;
+  window.currentTileLayer = tileLayer;
+
+  const markersByDay: Record<string, DeclutteredMarker[]> = {};
+  const allMarkers: DeclutteredMarker[] = [];
+  Object.entries(data.days).forEach(([dateKey, day]) => {
     markersByDay[dateKey] = [];
     day.activities.forEach((activity, idx) => {
       if (!activity.coords) return;
       const isOptional = !!activity.optional;
       const marker = new DeclutteredMarker(activity.coords, {
-        icon: createMarkerIcon(isOptional ? activity.optional! : idx + 1, isOptional ? '#af52de' : day.color, isOptional),
+        icon: createMarkerIcon(kit.L, isOptional ? activity.optional! : idx + 1, isOptional ? '#af52de' : day.color, isOptional),
         alt: activity.name,
       });
       marker.bindPopup(buildPopup(activity, day, resolveActivityMapsUrl(activity, data.name)));
@@ -626,7 +764,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
 
   let hotelMarker: DeclutteredMarker | null = null;
   if (hotelInfo?.hotel.coords) {
-    hotelMarker = new DeclutteredMarker(hotelInfo.hotel.coords, { icon: createHotelIcon(), alt: hotelInfo.hotel.name });
+    hotelMarker = new DeclutteredMarker(hotelInfo.hotel.coords, { icon: createHotelIcon(kit.L), alt: hotelInfo.hotel.name });
     hotelMarker.bindPopup(buildHotelPopup(hotelInfo.hotel, hotelInfo.mapsUrl)).addTo(map);
   }
   allMarkers.forEach((m) => m.addTo(map));
@@ -636,10 +774,9 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   };
   declutter();
   map.on('zoomend', declutter);
-  setupDayFilter(daySelector, map, data, markersByDay, allMarkers, declutter);
+  setupDayFilter(kit.L, daySelector, map, data, markersByDay, allMarkers, declutter);
 
   const hotelCoords = hotelInfo?.hotel.coords;
-  hotelBtn.hidden = !hotelCoords;
   hotelBtn.onclick = hotelCoords ? () => map.setView(hotelCoords, 15) : null;
 
   announceToScreenReader(t('tripPage.mapLoaded', { name: stop.name, n: allMarkers.length }));
@@ -711,6 +848,7 @@ function buildCityTabs(activeIndex: number): void {
 }
 
 function setupDayFilter(
+  lf: typeof L,
   daySelector: HTMLElement,
   map: L.Map,
   data: CityData,
@@ -753,7 +891,7 @@ function setupDayFilter(
     const dayMarkers = markersByDay[selectedDay] ?? [];
     dayMarkers.forEach((m) => m.addTo(map));
     onMarkersChanged();
-    if (dayMarkers.length > 0) map.fitBounds(L.featureGroup(dayMarkers).getBounds().pad(0.3));
+    if (dayMarkers.length > 0) map.fitBounds(lf.featureGroup(dayMarkers).getBounds().pad(0.3));
     groups().forEach((g) => { g.hidden = g.dataset['day'] !== selectedDay; });
     announceToScreenReader(t('tripPage.showingDay', { day: data.days[selectedDay]?.label ?? t('tripPage.dayFallback'), n: dayMarkers.length }));
   };
@@ -1112,7 +1250,7 @@ async function wireExportControl(t: ApiTrip): Promise<void> {
     feedUrl: calendarFeedUrl,
     download: () => { void downloadIcs(t); },
     announce: announceToScreenReader,
-    copy: (text) => navigator.clipboard.writeText(text),
+    copy: async (text) => { if (!(await copyText(text))) throw new Error('copy failed'); },
   });
 }
 
@@ -1144,12 +1282,7 @@ function wireOwnerControls(tr: ApiTrip): void {
     copyLinkBtn.removeAttribute('hidden');
     const url = `${window.location.origin}${window.location.pathname}?slug=${encodeURIComponent(tr.public_slug)}`;
     copyLinkBtn.addEventListener('click', async () => {
-      let label = t('tripPage.copied');
-      try {
-        await navigator.clipboard.writeText(url);
-      } catch {
-        label = t('tripPage.copyFailed');
-      }
+      const label = (await copyLink(url)) === 'copied' ? t('tripPage.copied') : t('tripPage.copyFailed');
       setText(copyLinkBtn, label);
       announceToScreenReader(label);
       setTimeout(() => { setText(copyLinkBtn, t('tripPage.copyLink')); }, 2000);
@@ -1176,8 +1309,8 @@ function init(): void {
   installGlobalErrorHandler();
 
   window.addEventListener('theme-changed', () => {
-    if (cityTileLayer) {
-      cityTileLayer = switchBaseMapTheme(cityTileLayer);
+    if (cityTileLayer && mapKit) {
+      cityTileLayer = mapKit.baseMap.switchBaseMapTheme(cityTileLayer);
       window.currentTileLayer = cityTileLayer;
     }
   });

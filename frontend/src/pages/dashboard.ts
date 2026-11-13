@@ -8,8 +8,10 @@ import '@/modules/formNormalizationInit';
 
 import '@/i18n/areas/dashboard';
 import '@/i18n/areas/trips';
-import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
-import '@/styles/main.css';
+import type { SheetHandle } from '@/modules/sheet';
+import '@/styles/core.css';
+import '@/styles/auth-ui.css';
+import '@/styles/print.css';
 import '@/styles/trip-view.css';
 import '@/styles/dashboard.css';
 import '@/components/Navbar';
@@ -27,13 +29,12 @@ import {
   showSignUpNotice,
 } from '@/auth/authStatusUI';
 import { registrationEnabled, takeSignUpOutcome, wireSignUpButton } from '@/auth/registration';
-import { checkPasskeyCampaign, createPrefsStore, runNewUserOnboarding } from '@/modules/passkeyCampaign';
 import { showEmailVerification } from '@/auth/verifyEmail';
 import { getMyTrips, getMe, updateMe, apiUrl, ApiError } from '@/api/client';
 import { t, tNodes, plural, formatDay, initI18n, applyLocaleClaim } from '@/i18n';
-import { extendSearchIndexWithApiTrip } from '@/modules/search';
 import type { ApiTrip, ApiUser } from '@/types';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
+import { setStyle } from '@/modules/dom';
 import { takeTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
@@ -213,7 +214,10 @@ export async function loadTrips(retry = false): Promise<void> {
     if (tripsShown) return; // another attempt already answered
     showTripsLoaded(trips);
     // Extend search index with the user's trips
-    trips.forEach((t) => extendSearchIndexWithApiTrip(t));
+    // Search code is not needed to show the cards: it joins the page after them.
+    void import('@/modules/search')
+      .then((m) => trips.forEach((trip) => m.extendSearchIndexWithApiTrip(trip)))
+      .catch(() => {});
   } catch (err) {
     if (tripsShown || seq !== tripsSeq) return; // answered meanwhile, or superseded by a retry
     endLoading();
@@ -238,26 +242,46 @@ function renderUserGreeting(user: ApiUser | null): void {
 // Create-trip form
 // ---------------------------------------------------------------------------
 
-let createFocus: ModalFocusHandle | null = null;
+/**
+ * The form lives in dashboard.html (`#create-trip-content`, hidden). Opening moves it into a Sheet (loaded on first use,
+ * so the page's first load does not carry the dialog code) and closing moves it back: the ids, the listeners and the
+ * translations stay where they were. The Sheet's <dialog> takes the id `create-trip-overlay` while it is open.
+ */
+let createSheet: SheetHandle | null = null;
+let createOpening = false;
 
 function openCreateForm(): void {
-  const overlay = document.getElementById('create-trip-overlay');
-  if (!overlay || createFocus) return;
-  overlay.removeAttribute('hidden');
-  createFocus = engageModalFocus({
-    modal: overlay,
-    initialFocus: () => document.getElementById('trip-name'),
-    inertTargets: () => [document.querySelector('.container')],
-    canClose: () => !creatingTrip,
-    requestClose: closeCreateForm,
-  });
+  const holder = document.getElementById('create-trip-content');
+  if (!holder || createSheet || createOpening) return;
+  createOpening = true;
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  void import('@/modules/sheet').then(
+    ({ openSheet }) => {
+      createOpening = false;
+      if (createSheet) return;
+      const content = document.createElement('div');
+      content.append(...Array.from(holder.childNodes));
+      createSheet = openSheet({
+        title: t('create.title'),
+        body: content,
+        role: 'dialog',
+        initialFocus: () => document.getElementById('trip-name'),
+        opener,
+        canClose: () => !creatingTrip,
+        onClose: () => {
+          holder.append(...Array.from(content.childNodes));
+          createSheet = null;
+        },
+      });
+      createSheet.element.id = 'create-trip-overlay';
+    },
+    () => { createOpening = false; },
+  );
 }
 
 function closeCreateForm(): void {
   if (creatingTrip) return;
-  document.getElementById('create-trip-overlay')?.setAttribute('hidden', '');
-  createFocus?.release();
-  createFocus = null;
+  createSheet?.close();
 }
 
 /** True from the first submit until it fails (on success we stay locked while navigating). */
@@ -413,23 +437,26 @@ let webauthnCapable = false;
 let otpHandle: OtpInputHandle | null = null;
 let verifyingOtp = false;
 
+/**
+ * The OTP dialog's parts are built once and parked in a hidden holder; opening moves them into a Sheet (loaded on
+ * first use) and closing moves them back, so the ids and the resend countdown survive between opens.
+ */
+let otpSheet: SheetHandle | null = null;
+let otpOpening = false;
+let otpContent: HTMLElement | null = null;
+let otpButtons: HTMLButtonElement[] = [];
+
 function buildOtpModal(): void {
-  if (document.getElementById('otp-modal-overlay')) return;
+  if (document.getElementById('otp-modal-holder')) return;
 
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.id = 'otp-modal-overlay';
-  overlay.setAttribute('hidden', '');
+  const holder = document.createElement('div');
+  holder.id = 'otp-modal-holder';
+  holder.setAttribute('hidden', '');
 
-  const modal = document.createElement('div');
-  modal.className = 'modal';
-  modal.setAttribute('role', 'dialog');
-  modal.setAttribute('aria-modal', 'true');
-
-  const h2 = document.createElement('h2');
-  h2.textContent = t('otp.title');
+  const content = document.createElement('div');
 
   const desc = document.createElement('p');
+  desc.id = 'otp-description';
   desc.textContent = t('otp.description');
 
   const label = document.createElement('label');
@@ -453,16 +480,15 @@ function buildOtpModal(): void {
   errP.setAttribute('hidden', '');
   errP.className = 'status-msg status-msg--error';
 
-  const actions = document.createElement('div');
-  actions.className = 'form-actions';
-
   const resendBtn = document.createElement('button');
+  resendBtn.type = 'button';
   resendBtn.className = 'btn btn-secondary';
   resendBtn.id = 'otp-resend-btn';
   resendBtn.disabled = true;
   resendBtn.textContent = t('otp.resend');
 
   const verifyBtn = document.createElement('button');
+  verifyBtn.type = 'button';
   verifyBtn.className = 'btn btn-primary';
   verifyBtn.id = 'otp-verify-btn';
   verifyBtn.textContent = t('otp.verify');
@@ -474,25 +500,52 @@ function buildOtpModal(): void {
     if (e.key === 'Enter') { e.preventDefault(); void handleVerifyOtp(webauthnCapable); }
   });
 
-  actions.appendChild(resendBtn);
-  actions.appendChild(verifyBtn);
-  modal.appendChild(h2);
-  modal.appendChild(desc);
-  modal.appendChild(label);
-  modal.appendChild(input);
-  modal.appendChild(errP);
-  modal.appendChild(actions);
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
+  content.append(desc, label, input, errP);
+  otpContent = content;
+  otpButtons = [resendBtn, verifyBtn];
+  holder.append(content, resendBtn, verifyBtn);
+  document.body.appendChild(holder);
 }
 
 function openOtpModal(): void {
-  document.getElementById('otp-modal-overlay')?.removeAttribute('hidden');
-  document.getElementById('otp-code-input')?.focus();
+  if (otpSheet) {
+    document.getElementById('otp-code-input')?.focus();
+    return;
+  }
+  const holder = document.getElementById('otp-modal-holder');
+  const content = otpContent;
+  if (!holder || !content || otpOpening) return;
+  otpOpening = true;
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  void import('@/modules/sheet').then(
+    ({ openSheet }) => {
+      otpOpening = false;
+      if (otpSheet) return;
+      const footer = document.createDocumentFragment();
+      footer.append(...otpButtons);
+      otpSheet = openSheet({
+        title: t('otp.title'),
+        body: content,
+        footer,
+        role: 'dialog',
+        describedBy: 'otp-description',
+        initialFocus: () => document.getElementById('otp-code-input'),
+        opener,
+        canClose: () => !verifyingOtp,
+        onClose: () => {
+          holder.append(content, ...otpButtons);
+          document.getElementById('otp-error')?.setAttribute('hidden', '');
+          otpSheet = null;
+        },
+      });
+      otpSheet.element.id = 'otp-modal-overlay';
+    },
+    () => { otpOpening = false; },
+  );
 }
 
 function closeOtpModal(): void {
-  document.getElementById('otp-modal-overlay')?.setAttribute('hidden', '');
+  otpSheet?.close();
   const errEl = document.getElementById('otp-error');
   if (errEl) errEl.setAttribute('hidden', '');
 }
@@ -609,11 +662,19 @@ function buildOtpBanner(): void {
  * OTP banner on the rest).
  */
 function startCampaigns(userKey: string, user: ApiUser): void {
-  if (user.onboarding?.is_new) {
-    const store = createPrefsStore(userKey, user.preferences, (preferences) => updateMe({ preferences }));
-    void runNewUserOnboarding({ isNew: true, userKey, store });
-  } else if (webauthnCapable) {
-    void checkPasskeyCampaign(userKey);
+  if (user.onboarding?.is_new || webauthnCapable) {
+    // The campaign code is only needed here, after sign-in: it stays out of the first load. The import also
+    // rejects when a campaign navigates to Keycloak mid-load (see loadAuthenticated); that is expected.
+    void import('@/modules/passkeyCampaign')
+      .then(async ({ checkPasskeyCampaign, createPrefsStore, runNewUserOnboarding }) => {
+        if (user.onboarding?.is_new) {
+          const store = createPrefsStore(userKey, user.preferences, (preferences) => updateMe({ preferences }));
+          await runNewUserOnboarding({ isNew: true, userKey, store });
+        } else {
+          await checkPasskeyCampaign(userKey);
+        }
+      })
+      .catch(() => {});
   } else {
     buildOtpBanner();
   }
@@ -665,7 +726,33 @@ async function loadAuthenticated(): Promise<void> {
   // Optional section: "shared with me" stays hidden when it cannot load. The import also rejects
   // when the passkey campaign above navigates to Keycloak mid-load (WebKit aborts the in-flight
   // chunk fetch), which is expected and must not surface as an uncaught client error.
-  void import('./sharedTrips').then((m) => m.loadShared()).catch(() => {});
+  whenNearViewport(document.getElementById('shared-section'), () => {
+    void import('./sharedTrips').then((m) => m.loadShared()).catch(() => {});
+  });
+}
+
+/**
+ * Runs `job` when the place where `anchor` sits is within a screen of the viewport (at once when it already is,
+ * or where IntersectionObserver is missing). "Shared with me" is below the trips, so a long list does not pay
+ * for its code and its four requests until the person scrolls toward it. The anchor itself is hidden until
+ * there is something to show, so a 1px marker placed right before it is observed instead.
+ */
+export function whenNearViewport(anchor: HTMLElement | null, job: () => void): void {
+  if (!anchor?.parentElement || typeof IntersectionObserver === 'undefined') {
+    job();
+    return;
+  }
+  const marker = document.createElement('div');
+  marker.setAttribute('aria-hidden', 'true');
+  setStyle(marker, 'height', '1px');
+  anchor.before(marker);
+  const io = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    marker.remove();
+    job();
+  }, { rootMargin: '600px 0px' });
+  io.observe(marker);
 }
 
 function init(): void {
@@ -688,9 +775,6 @@ function init(): void {
     if (creatingTrip) return;
     closeCreateForm();
     void import('@/pages/aiPlanner').then((m) => m.openAiPlanner());
-  });
-  document.getElementById('create-trip-overlay')?.addEventListener('click', (e) => {
-    if (e.target === e.currentTarget) closeCreateForm();
   });
 
   // Silent SSO only — never redirect. Bounded: 'unavailable' after a few seconds at most.
@@ -740,3 +824,13 @@ if (document.readyState === 'loading') {
 } else {
   init();
 }
+
+// Back/forward cache: coming back to a page that was frozen while "creating" would leave the dialog locked
+// (button disabled, Escape refused) for a trip that was already made. Unlock it; the trip list reloads on its own.
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted || !creatingTrip) return;
+  creatingTrip = false;
+  const form = document.getElementById('create-trip-form');
+  form?.removeAttribute('aria-busy');
+  form?.querySelector<HTMLButtonElement>('[type="submit"]')?.removeAttribute('disabled');
+});

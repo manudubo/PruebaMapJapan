@@ -11,6 +11,7 @@ export const SEARCH_PANEL_CSS = `
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: var(--jp-target, 44px);
   padding: 12px 16px;
   cursor: pointer;
   transition: background 0.1s ease;
@@ -23,9 +24,14 @@ export const SEARCH_PANEL_CSS = `
   border-bottom: none;
 }
 
-.search-result:hover,
 .search-result.selected {
   background: var(--jp-surface-subtle);
+}
+
+@media (hover: hover) {
+  .search-result:hover {
+    background: var(--jp-surface-subtle);
+  }
 }
 
 .search-result:focus {
@@ -77,7 +83,7 @@ export const SEARCH_PANEL_CSS = `
 }
 
 .result-badge {
-  font-size: 10px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -105,7 +111,7 @@ export const SEARCH_PANEL_CSS = `
 /* Section headers */
 .section-header {
   padding: 8px 16px;
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -117,7 +123,7 @@ export const SEARCH_PANEL_CSS = `
 /* Keyboard hint */
 .keyboard-hint {
   padding: 8px 16px;
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   color: var(--jp-text-tertiary);
   background: var(--jp-surface-subtle);
   border-top: 1px solid var(--jp-border);
@@ -141,7 +147,7 @@ export const SEARCH_PANEL_CSS = `
   height: 18px;
   padding: 0 4px;
   font-family: inherit;
-  font-size: 10px;
+  font-size: var(--jp-text-xs);
   background: var(--jp-surface);
   border: 1px solid var(--jp-border);
   margin-right: 4px;
@@ -164,7 +170,7 @@ export const SEARCH_PANEL_CSS = `
   align-items: center;
   gap: 6px;
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   font-weight: 600;
   letter-spacing: 0.3px;
   color: var(--jp-accent-text);
@@ -191,8 +197,16 @@ export const SEARCH_PANEL_CSS = `
   align-items: center;
 }
 
-.link-btn:hover {
-  background: var(--jp-surface-subtle);
+@media (hover: hover) {
+  .link-btn:hover {
+    background: var(--jp-surface-subtle);
+  }
+}
+
+@media (pointer: coarse) {
+  .link-btn {
+    min-height: var(--jp-target, 44px);
+  }
 }
 
 .link-btn:focus-visible {
@@ -239,7 +253,7 @@ export const SEARCH_PANEL_CSS = `
 }
 
 .result-context {
-  font-size: 11px;
+  font-size: var(--jp-text-xs);
   color: var(--jp-text-tertiary);
   white-space: nowrap;
   overflow: hidden;

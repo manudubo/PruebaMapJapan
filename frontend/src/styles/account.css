@@ -80,8 +80,10 @@
   cursor: pointer;
 }
 
-.pw-toggle:hover {
-  color: var(--jp-text);
+@media (hover: hover) {
+  .pw-toggle:hover {
+    color: var(--jp-text);
+  }
 }
 
 .pw-toggle svg {
@@ -146,24 +148,11 @@
   color: var(--jp-text);
 }
 
-/* Password-change dialog (src/modules/passwordChangeDialog.ts): the code box is one wide field. */
-.pwchange-modal {
-  /* Taller than most modals: scroll inside it, never the page, and clear the home indicator. */
-  padding-bottom: max(28px, env(safe-area-inset-bottom));
-}
-
+/* Password-change dialog (src/modules/passwordChangeDialog.ts, in a Sheet): the code box is one wide field. */
 /* 16px keeps iOS Safari from zooming into a focused field; 44px is a finger. */
 .pwchange-modal .form-group input {
   font-size: var(--jp-text-md);
   min-height: 44px;
-}
-
-.pwchange-modal .btn {
-  min-height: 44px;
-}
-
-.pwchange-modal .btn-primary {
-  width: 100%;
 }
 
 .recover-form .code-error:empty {
@@ -251,12 +240,6 @@
 .delete-account-error:empty,
 .delete-account-export-status:empty {
   display: none;
-}
-
-@media (max-width: 600px) {
-  .pwchange-modal {
-    padding: 20px 16px max(20px, env(safe-area-inset-bottom));
-  }
 }
 
 /* Profile: "Add a password as a backup" (src/modules/passwordBackup.ts) */

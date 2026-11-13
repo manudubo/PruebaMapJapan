@@ -41,6 +41,11 @@ export const es: CatalogOf<typeof en> = {
   'nav.signIn': 'Iniciar sesión',
   'nav.signUp': 'Crear cuenta',
   'nav.signOut': 'Cerrar sesión',
+  'nav.bottom.label': 'Navegación rápida',
+  'nav.bottom.home': 'Inicio',
+  'nav.bottom.trips': 'Mis viajes',
+  'nav.bottom.search': 'Buscar',
+  'nav.bottom.account': 'Cuenta',
 
   // Search bar
   'search.user.placeholder': 'Buscá en tus viajes',

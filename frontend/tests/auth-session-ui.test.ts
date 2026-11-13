@@ -93,7 +93,7 @@ describe('session-ended notice', () => {
     expect(signIn.tagName).toBe('BUTTON');
     expect(signIn.type).toBe('button');
     expect(signIn.textContent).toBe('Sign in');
-    expect(signIn.classList.contains('auth-notice-retry')).toBe(true); // 44px target in main.css
+    expect(signIn.classList.contains('auth-notice-retry')).toBe(true); // 44px target in core.css
     expect(document.getElementById('content')!.hidden).toBe(false); // unsaved work stays visible
     expect(anonymous).toHaveBeenCalledTimes(1);
   });

@@ -9,6 +9,7 @@ import { createBaseMap, destroyMap } from './baseMap';
 import { DeclutteredMarker, declutterMarkers } from './declutter';
 import { announceToScreenReader, escapeHtml } from './utils';
 import { setStyle } from './dom';
+import { paintMarker } from './markerColors';
 
 /**
  * Trip overview map on the landing demo (#demo): every city of the demo
@@ -75,7 +76,7 @@ export function getOverviewStops(): OverviewStop[] {
 function stopIcon(stop: OverviewStop): L.DivIcon {
   const div = document.createElement('div');
   div.className = 'numbered-marker';
-  setStyle(div, 'background', stop.color);
+  paintMarker(div, stop.color);
   setStyle(div, 'width', '32px');
   setStyle(div, 'height', '32px');
   setStyle(div, 'font-size', '13px');

@@ -23,6 +23,7 @@ import { tripCountryCodes } from '@/modules/countries';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import type { SearchScope } from '@/modules/placeScope';
 import { fetchSuggestionCandidates, pickSuggestions, type SuggestionCandidate } from '@/modules/suggestions';
+import { withFieldAttrs } from '@/modules/formAttrs';
 
 export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string | null): MountedView {
   const { store } = ctx;
@@ -44,8 +45,8 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const title = h('h2', { class: 'te-h2 te-city-title', id: 'city-title' });
   const subtitle = h('p', { class: 'te-city-sub', id: 'city-subtitle' });
 
-  const cityInput = h('input', { type: 'text', id: 'dest-city', maxLength: LIMITS.city, autocomplete: 'off' });
-  const countryInput = h('input', { type: 'text', id: 'dest-country', maxLength: LIMITS.country, autocomplete: 'off' });
+  const cityInput = withFieldAttrs(h('input', { type: 'text', id: 'dest-city', maxLength: LIMITS.city }), 'place');
+  const countryInput = withFieldAttrs(h('input', { type: 'text', id: 'dest-country', maxLength: LIMITS.country }), 'place');
   const zoomInput = h('input', { type: 'range', id: 'dest-zoom', min: '1', max: '19', step: '1' });
   const zoomOut = h('output', { class: 'te-zoom-out', htmlFor: 'dest-zoom' });
   const fCity = field(tr('editor.city.city'), cityInput);
@@ -73,7 +74,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const chipsHost = h('div', { class: 'day-selector te-days', id: 'day-chips', attrs: { role: 'tablist', 'aria-label': tr('editor.city.daysLabel') } });
   const noDates = h('p', { class: 'te-empty te-empty--inline', id: 'no-dates', hidden: true, text: tr('editor.city.noDates') });
   const dayTitle = h('h3', { class: 'te-day-title', id: 'day-title' });
-  const dayLabelInput = h('input', { type: 'text', id: 'day-label', maxLength: 255, placeholder: tr('editor.city.dayTitlePlaceholder') });
+  const dayLabelInput = withFieldAttrs(h('input', { type: 'text', id: 'day-label', maxLength: 255, placeholder: tr('editor.city.dayTitlePlaceholder') }), 'title');
   const fDayLabel = field(tr('editor.city.dayTitle'), dayLabelInput);
   // The day's colour: its numbered markers on the map, the dot of its chip and its group in the list.
   // The demo hand-picks a colour per day; the default is the palette position, this lets the user match it.
@@ -351,7 +352,8 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     hotelKey = key;
     hotelHost.replaceChildren(h('h3', { class: 'te-h3', id: 'hotel-title', text: tr('editor.city.hotel') }));
     if (hotel) {
-      const nameInput = h('input', { type: 'text', id: 'hotel-name', maxLength: LIMITS.hotelName, value: hotel.name, attrs: { 'aria-label': tr('editor.city.hotelName') } });
+      const nameInput = withFieldAttrs(h('input', { type: 'text', id: 'hotel-name', maxLength: LIMITS.hotelName, value: hotel.name, attrs: { 'aria-label': tr('editor.city.hotelName') } }), 'title');
+      nameInput.title = hotel.name;
       nameInput.addEventListener('change', () => {
         const v = cleanText(nameInput.value).trim();
         if (!v) { nameInput.value = hotel.name; return; }

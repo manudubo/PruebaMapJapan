@@ -91,7 +91,8 @@ describe('dashboard after sign-in', () => {
     await loadDashboard();
     expect(h.show).not.toHaveBeenCalled();
     expect(h.onboarding).not.toHaveBeenCalled();
-    expect(h.nudge).toHaveBeenCalledWith('kc-user-1');
+    // The campaign code is a lazy chunk now: it starts right after sign-in, not on the same tick.
+    await vi.waitFor(() => expect(h.nudge).toHaveBeenCalledWith('kc-user-1'));
     expect(h.gate).toHaveBeenCalledTimes(1); // installed by watchAuth
   });
 
@@ -100,8 +101,8 @@ describe('dashboard after sign-in', () => {
     await loadDashboard();
     expect(h.show).toHaveBeenCalledWith({ email: 'ana@example.com', userKey: 'kc-user-1' });
     await vi.waitFor(() => expect(h.onboarding).toHaveBeenCalled());
-    expect(h.order.slice(0, 2)).toEqual(['verify', 'onboarding']);
-    expect(h.order).toContain('trips');
+    await vi.waitFor(() => expect(h.order).toContain('trips'));
+    expect(h.order[0]).toBe('verify'); // the onboarding chunk and the trips request then race, in either order
     expect(h.order.indexOf('verify')).toBeLessThan(h.order.indexOf('trips'));
   });
 

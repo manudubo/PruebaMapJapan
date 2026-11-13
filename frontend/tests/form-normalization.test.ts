@@ -3,9 +3,10 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { installFormNormalization } from '@/modules/formNormalization';
 
-const themeScript = readFileSync(resolve(__dirname, '../../keycloak/themes/japan-trip/login/resources/js/jp-login.js'), 'utf8');
+const THEMES = ['japan-trip', 'japan-trip-v2'] as const; // clone-and-version policy: the UI rules cover every theme version
 
-describe('Keycloak form whitespace normalization', () => {
+describe.each(THEMES)('Keycloak form whitespace normalization: %s', (name) => {
+  const themeScript = readFileSync(resolve(__dirname, `../../keycloak/themes/${name}/login/resources/js/jp-login.js`), 'utf8');
   afterEach(() => { document.body.innerHTML = ''; });
 
   it('trims registration identifiers and names before the form handler reads them', () => {

@@ -27,6 +27,7 @@ const KEYS = Object.keys(EN);
 
 /** Spanish may equal English only for a brand, a symbol or a loanword, and only if listed here with the reason. */
 const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
+  'map.dayLabel', // a day label that is already localised data (demoDayLabel), passed through as {label}
   'search.type.hotel', // "hotel" is the same word in both languages
   'profile.passkeys.title', // "passkeys" is the product word in both languages
   'profile.passkeys.default',

@@ -6,6 +6,8 @@
 #
 #   - no SPA fallback: each page is its own .html file, so an unknown path is a 404 (the site's
 #     /404.html when the build has one, else a plain "Not found")
+#   - text files are pre-compressed at image build (Brotli, Zstandard, gzip sidecars) and served with
+#     `precompressed br zstd gzip`; `encode` stays as the fallback for anything without a sidecar
 #   - hashed bundles under /assets/ are immutable for a year; html, sw.js and manifest.json are
 #     revalidated on every load (ETag), so a redeploy is picked up on the next visit and the
 #     service worker updates; other static files (icons, hero images) are cached for a day
@@ -16,6 +18,9 @@
 	handle {
 		root * /srv/frontend
 
+		# Fallback for what has no pre-compressed sidecar (the 404 page, a file added by hand): the
+		# file_server below serves .br / .zst / .gz sidecars first and `encode` skips a response that
+		# already carries a Content-Encoding.
 		encode zstd gzip
 
 		@frame_self path /silent-check-sso.html
@@ -49,6 +54,10 @@
 			disable_canonical_uris
 			# A build never emits dotfiles; if one ever lands in the image it is not public.
 			hide .*
+			# The image build pre-compresses the text files (frontend/build/precompress.mjs): a request
+			# that accepts br, zstd or gzip gets the sidecar as is (Content-Encoding and Vary set by
+			# Caddy, the original's MIME type and ETag logic kept). No sidecar = the file itself.
+			precompressed br zstd gzip
 		}
 	}
 

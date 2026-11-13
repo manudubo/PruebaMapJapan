@@ -69,10 +69,18 @@ const visible = (id: string): boolean => {
 const pending = (): boolean => document.getElementById('auth-pending') !== null;
 const placeholders = (): number => document.querySelectorAll('#trips-grid .trip-card--skeleton').length;
 
-/** A check that stays open until the test answers it. */
-function slowCheck(): { answer: (v: boolean) => void } {
-  const control = { answer: (_v: boolean): void => {} };
-  h.nextInit.push(() => new Promise<boolean>((r) => { control.answer = r; }));
+/**
+ * A check that stays open until the test answers it. keycloak-js is fetched on first use, so the check
+ * opens (init() is called) a little after the page loads: `ready()` waits for that, and an answer is
+ * only meaningful once the check is open.
+ */
+function slowCheck(): { answer: (v: boolean) => void; ready: () => Promise<void> } {
+  const control = {
+    open: false,
+    answer: (_v: boolean): void => {},
+    ready: (): Promise<void> => vi.waitFor(() => expect(control.open).toBe(true)),
+  };
+  h.nextInit.push(() => new Promise<boolean>((r) => { control.open = true; control.answer = r; }));
   return control;
 }
 
@@ -177,9 +185,10 @@ describe('the session hint is a rendering hint only', () => {
     const check = slowCheck();
     await loadDashboard();
     expect(placeholders()).toBeGreaterThan(0);
+    await check.ready();
     check.answer(false);
     await vi.advanceTimersByTimeAsync(0);
-    expect(placeholders()).toBe(0);
+    await vi.waitFor(() => expect(placeholders()).toBe(0));
     expect(visible('trips-grid')).toBe(false);
     expect(visible('dashboard-login-prompt')).toBe(true);
     expect(api.getMyTrips).not.toHaveBeenCalled();
@@ -189,6 +198,7 @@ describe('the session hint is a rendering hint only', () => {
     window.localStorage.setItem(SESSION_HINT_KEY, String(Date.now()));
     const check = slowCheck();
     await loadDashboard();
+    await check.ready();
     check.answer(false);
     await vi.advanceTimersByTimeAsync(0);
     expect(placeholders()).toBeGreaterThan(0);
@@ -200,9 +210,10 @@ describe('the session hint is a rendering hint only', () => {
     const check = slowCheck();
     await loadDashboard();
     expect(api.getMyTrips).not.toHaveBeenCalled();
+    await check.ready();
     check.answer(true);
     await vi.advanceTimersByTimeAsync(0);
-    expect(api.getMyTrips).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(api.getMyTrips).toHaveBeenCalledTimes(1));
     expect(visible('new-trip-btn')).toBe(true);
   });
 });

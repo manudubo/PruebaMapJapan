@@ -122,7 +122,7 @@ describe('(a) when the recovery runs', () => {
     withHint();
     Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
     await load('dashboard.html');
-    expect(kc()['login']).not.toHaveBeenCalled();
+    expect(kc()).toBeFalsy(); // offline: keycloak-js is not even loaded, so nothing could have redirected
     expect(window.sessionStorage.getItem(auth.RECOVERY_ATTEMPT_KEY)).toBeNull();
   });
 

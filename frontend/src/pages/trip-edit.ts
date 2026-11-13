@@ -4,13 +4,17 @@ import '@/i18n/areas/trips';
 import '@/i18n/areas/mapText';
 import '@/i18n/areas/editor';
 import { initI18n } from '@/i18n';
-import '@/styles/main.css';
+import '@/styles/core.css';
+import '@/styles/landing.css';
+import '@/styles/auth-ui.css';
 import '@/styles/trip-edit.css';
 import '@/styles/trip-edit-activity.css';
 import '@/styles/trip-edit-transit.css';
 import '@/components/Navbar';
 
 import { initTheme } from '@/modules/theme';
+import { initViewportKeyboard } from '@/modules/viewportKeyboard';
+import { isInAppBrowser } from '@/modules/inAppBrowser';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
 import {
   watchAuth,
@@ -41,6 +45,8 @@ export function initTripEdit(
 ): void {
   initI18n();
   initTheme();
+  // Publishes --jp-kb (on-screen keyboard height): the snackbar and the end of the page lift above it.
+  initViewportKeyboard();
   installGlobalErrorHandler();
 
   const dashboardUrl = new URL('dashboard.html', window.location.href).href;
@@ -118,6 +124,9 @@ async function loadEditor(tripId: string, backToDashboard: () => void): Promise<
 }
 
 if (!import.meta.env.VITEST) {
+  // This entry has its own offline banner (the editor's), which never mounts the in-app notice, but it can
+  // send the visitor to sign in: show the same informative notice inside another app's browser. Never blocks.
+  if (isInAppBrowser()) void import('@/modules/inAppBanner').then((m) => { m.initInAppBanner(); }).catch(() => undefined);
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => initTripEdit());
   } else {

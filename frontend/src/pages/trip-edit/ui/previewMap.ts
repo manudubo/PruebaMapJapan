@@ -14,6 +14,7 @@ import { setStyle } from '@/modules/dom';
 import { h, icon } from './h';
 import type { RouteStop } from '../model';
 import { framePoints, type CityPreview, type LatLng, type PreviewGroup } from '../previewModel';
+import { paintMarker } from '@/modules/markerColors';
 
 export interface MapHandlers {
   onSelectStop: (destKey: string) => void;
@@ -35,7 +36,7 @@ function reducedMotion(): boolean {
 function squareIcon(label: string, color: string, size: number, optional = false, className = ''): L.DivIcon {
   const div = document.createElement('div');
   div.className = `numbered-marker${optional ? ' optional' : ''}${className ? ` ${className}` : ''}`;
-  setStyle(div, 'background', color);
+  paintMarker(div, color);
   if (size !== 28) {
     setStyle(div, 'width', `${size}px`);
     setStyle(div, 'height', `${size}px`);

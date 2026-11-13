@@ -1,7 +1,8 @@
 import '@/modules/formNormalizationInit';
 import '@/i18n/areas/profile';
 import { initI18n, t } from '@/i18n';
-import '@/styles/main.css';
+import '@/styles/core.css';
+import '@/styles/auth-ui.css';
 import '@/styles/account.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
@@ -125,7 +126,7 @@ async function loadPasskeys(): Promise<void> {
     listedPasskeyIds = credentials.map((c) => c.id);
 
     // SEC-09: labels are user-controlled — rendered via textContent only.
-    renderPasskeyList(list, credentials, openDeleteConfirm);
+    renderPasskeyList(list, credentials, (id) => { void openDeleteConfirm(id); });
   } catch {
     renderPasskeyListError(list);
   }
@@ -226,103 +227,77 @@ function resumeDeleteAfterReauth(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Delete passkey modal
+// Delete passkey dialog (a Sheet, loaded on first use: most visits to the profile never open it)
 // ---------------------------------------------------------------------------
 
-function buildDeleteModal(): void {
-  if (document.getElementById('passkey-delete-overlay')) return;
-  const overlay = document.createElement('div');
-  overlay.className = 'overlay';
-  overlay.id = 'passkey-delete-overlay';
-  overlay.setAttribute('hidden', '');
+/** True while DELETE runs (or the sign-in round trip it needs): the dialog must stay open to say what happened. */
+let passkeyDeleteBusy = false;
 
-  const modal = document.createElement('div');
-  modal.className = 'modal';
-  modal.setAttribute('role', 'dialog');
-  modal.setAttribute('aria-modal', 'true');
-  modal.setAttribute('aria-labelledby', 'passkey-delete-title');
-  const heading = document.createElement('h2');
-  heading.id = 'passkey-delete-title';
-  heading.textContent = t('profile.passkeys.deleteTitle');
+async function openDeleteConfirm(credentialId: string, afterReauth = false): Promise<void> {
+  if (document.getElementById('passkey-delete-overlay')) return;
+  const { openSheet } = await import('@/modules/sheet');
+  if (document.getElementById('passkey-delete-overlay')) return;
+
+  // Say which passkey: its name and date as the list shows them (textContent only).
+  const row = Array.from(document.querySelectorAll<HTMLElement>('#passkey-list [data-credential-id]')).find((el) => el.dataset['credentialId'] === credentialId && el.tagName === 'LI');
   const target = document.createElement('p');
   target.className = 'passkey-delete-target';
   target.id = 'passkey-delete-target';
+  target.textContent = [row?.querySelector('.passkey-name')?.textContent, row?.querySelector('.passkey-meta')?.textContent].filter(Boolean).join(' · ');
+  target.hidden = target.textContent === '';
   const note = document.createElement('p');
+  note.id = 'passkey-delete-note';
   note.textContent = t('profile.passkeys.deleteNote');
-  const actions = document.createElement('div');
-  actions.className = 'form-actions';
+  const body = document.createElement('div');
+  body.append(target, note);
+
   const cancel = document.createElement('button');
+  cancel.type = 'button';
   cancel.className = 'btn btn-secondary';
   cancel.id = 'passkey-delete-cancel';
   cancel.textContent = t('common.cancel');
   const confirm = document.createElement('button');
+  confirm.type = 'button';
   confirm.className = 'btn btn-danger';
   confirm.id = 'passkey-delete-confirm';
   confirm.textContent = t('common.delete');
-  actions.append(cancel, confirm);
-  modal.append(heading, target, note, actions);
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
-}
+  const footer = document.createDocumentFragment();
+  footer.append(cancel, confirm);
 
-function openDeleteConfirm(credentialId: string, afterReauth = false): void {
-  const overlay = document.getElementById('passkey-delete-overlay');
-  const cancelBtn = document.getElementById('passkey-delete-cancel');
-  const confirmBtn = document.getElementById('passkey-delete-confirm');
+  // Destructive: alertdialog, focus on Cancel (the safe choice), no backdrop dismissal (Sheet).
+  const sheet = openSheet({
+    title: t('profile.passkeys.deleteTitle'),
+    body,
+    footer,
+    role: 'alertdialog',
+    describedBy: note.id,
+    initialFocus: () => cancel,
+    canClose: () => !passkeyDeleteBusy,
+  });
+  sheet.element.id = 'passkey-delete-overlay';
 
-  if (!overlay || !cancelBtn || !confirmBtn) return;
-
-  overlay.removeAttribute('hidden');
-
-  // Say which passkey: its name and date as the list shows them (textContent only).
-  const row = Array.from(document.querySelectorAll<HTMLElement>('#passkey-list [data-credential-id]')).find((el) => el.dataset['credentialId'] === credentialId && el.tagName === 'LI');
-  const target = document.getElementById('passkey-delete-target');
-  if (target) {
-    target.textContent = [row?.querySelector('.passkey-name')?.textContent, row?.querySelector('.passkey-meta')?.textContent].filter(Boolean).join(' · ');
-    target.hidden = target.textContent === '';
-  }
-
-  // Clone buttons to strip prior event listeners (destinations.ts pattern, line 348-352)
-  const freshCancel = cancelBtn.cloneNode(true) as HTMLButtonElement;
-  cancelBtn.parentNode?.replaceChild(freshCancel, cancelBtn);
-  const freshConfirm = confirmBtn.cloneNode(true) as HTMLButtonElement;
-  // The clone keeps the state of the last use ("Deleting…", disabled): a second delete in the same page load starts clean.
-  freshConfirm.disabled = false;
-  freshConfirm.textContent = t('common.delete');
-  confirmBtn.parentNode?.replaceChild(freshConfirm, confirmBtn);
-
-  const close = (): void => {
-    overlay.setAttribute('hidden', '');
-    document.removeEventListener('keydown', onEscape);
-    // Reset guard state so the modal is clean for the next open
-    overlay.querySelector('[data-passkey-guard]')?.remove();
-    const modalP = overlay.querySelector('p:not(.passkey-delete-target)');
-    if (modalP) modalP.textContent = t('profile.passkeys.deleteNote');
-    freshConfirm.removeAttribute('hidden');
-  };
-  const onEscape = (e: KeyboardEvent): void => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', onEscape);
-
-  freshCancel.addEventListener('click', close, { once: true });
+  cancel.addEventListener('click', () => { if (!passkeyDeleteBusy) sheet.close(); });
 
   // ID-D05: the server applies the rules (a recent sign-in, never the last passkey of an account without a password).
   // The page only sends the request and says what happened.
-  freshConfirm.addEventListener('click', () => {
-    void performDelete(credentialId, { overlay, confirm: freshConfirm, close }, afterReauth);
+  confirm.addEventListener('click', () => {
+    void performDelete(credentialId, { note, confirm, close: () => sheet.close() }, afterReauth);
   });
 }
 
 interface DeleteUi {
-  overlay: HTMLElement;
+  note: HTMLElement;
   confirm: HTMLButtonElement;
   close: () => void;
 }
 
 async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = false): Promise<void> {
   const idle = (): void => {
+    passkeyDeleteBusy = false;
     ui.confirm.disabled = false;
     ui.confirm.textContent = t('common.delete');
   };
+  passkeyDeleteBusy = true;
   ui.confirm.disabled = true;
   ui.confirm.textContent = t('common.deleting');
   try {
@@ -333,6 +308,7 @@ async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = f
       // A sign-in older than 5 minutes: sign in again, then finish this delete when the page comes back.
       ui.confirm.textContent = t('profile.passkeys.confirming');
       rememberDelete(credentialId);
+      passkeyDeleteBusy = false; // the page is leaving; if it comes back from the bfcache the dialog can still be closed
       reauthenticate(appPageUrl('profile.html')).catch(() => {
         idle();
         showLastingStatus('passkey-status', deleteFailedMessage());
@@ -342,7 +318,7 @@ async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = f
     }
     idle();
     if (failure === 'last') {
-      showLastGuard(ui.overlay, ui.confirm);
+      showLastGuard(ui);
       return;
     }
     ui.close();
@@ -365,7 +341,7 @@ async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = f
 }
 
 /** Back from the Keycloak round trip of a passkey delete: finish it only with a sign-in that really is fresh. */
-function resumePasskeyDeleteAfterReauth(): void {
+async function resumePasskeyDeleteAfterReauth(): Promise<void> {
   const credentialId = takeDeleteMarker();
   if (credentialId === null) return;
   if (!isFreshSignIn(getAuthTime())) {
@@ -376,22 +352,23 @@ function resumePasskeyDeleteAfterReauth(): void {
     showLastingStatus('passkey-status', deleteGoneMessage());
     return;
   }
-  openDeleteConfirm(credentialId, true);
+  await openDeleteConfirm(credentialId, true);
   document.getElementById('passkey-delete-confirm')?.click(); // the person already confirmed before leaving
 }
 
 /** D-17/D-18: last credential guard: hide Delete, offer to register another passkey first. */
-function showLastGuard(overlay: HTMLElement, confirmBtn: HTMLElement): void {
-  const modalP = overlay.querySelector('p:not(.passkey-delete-target)');
-  if (modalP) modalP.textContent = deleteLastMessage();
-  confirmBtn.setAttribute('hidden', '');
-  if (overlay.querySelector('[data-passkey-guard]')) return;
+function showLastGuard(ui: DeleteUi): void {
+  ui.note.textContent = deleteLastMessage();
+  ui.confirm.setAttribute('hidden', '');
+  if (ui.confirm.parentNode?.querySelector('[data-passkey-guard]')) return;
 
   const guardBtn = document.createElement('button');
+  guardBtn.type = 'button';
   guardBtn.className = 'btn btn-primary';
   guardBtn.setAttribute('data-passkey-guard', '');
   guardBtn.textContent = t('profile.passkeys.registerFirst');
-  confirmBtn.parentNode?.insertBefore(guardBtn, confirmBtn);
+  ui.confirm.parentNode?.insertBefore(guardBtn, ui.confirm);
+  guardBtn.focus(); // the Delete button that had focus is hidden now
 
   // D-19: same AIA call as registerPasskey()
   guardBtn.addEventListener('click', () => {
@@ -491,10 +468,9 @@ async function loadProfile(): Promise<void> {
 
   // Load passkeys
   await loadPasskeys();
-  buildDeleteModal();
   void offerPasswordBackup(info?.id ?? null, accountPrefs);
   resumeDeleteAfterReauth();
-  resumePasskeyDeleteAfterReauth();
+  void resumePasskeyDeleteAfterReauth();
 
   document.body.classList.add('ready');
 }
