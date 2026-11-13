@@ -112,6 +112,12 @@
     min-height: 48px;
   }
 
+  /* The OPTIONAL label is drawn at the top right of the row (core.css); with the buttons now in the row it needs
+     a strip of its own, or it lands on the Directions button. */
+  .city-page .legend-item.is-optional {
+    padding-top: 22px;
+  }
+
   .city-page .legend-content strong {
     font-size: var(--jp-text-base);
     margin-bottom: 0;
