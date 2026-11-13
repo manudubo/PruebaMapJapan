@@ -4,7 +4,7 @@
  * legend. Kept apart from map.ts so the trip page does not pull in the demo itinerary data.
  */
 import { t } from '@/i18n';
-import * as L from 'leaflet';
+import type * as L from 'leaflet';
 import type { CityData } from '@/types';
 import { announceToScreenReader } from './utils';
 import { resolveFocusTarget, markerIndexFor, type FocusTarget } from './focusTarget';

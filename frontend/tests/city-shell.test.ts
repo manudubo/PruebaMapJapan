@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import '@/i18n/areas/mapText';
 import '@/i18n/areas/site';
 import { ITINERARY } from '@/data/itinerary';
-import { renderCityShell } from '@/modules/cityPage';
+import { applyCityDeepLink, renderCityShell } from '@/modules/cityPage';
 
 /**
  * City pages (CLS 0.3 -> 0.05): the day buttons are in the HTML, the activity list is drawn without Leaflet, and the
@@ -83,5 +83,23 @@ describe('renderCityShell', () => {
     second!.click();
     expect(shell.activeDay()).toBeNull();
     expect(seen).toEqual([first!.dataset['day'], second!.dataset['day'], null]);
+  });
+
+  it('applies a ?day=&activity= deep link without any map: day selected, row highlighted', () => {
+    const shell = renderCityShell('kyoto')!;
+    const [dayKey, day] = Object.entries(ITINERARY['kyoto']!.days)[1]!;
+    const name = day.activities[0]!.name;
+    document.querySelector('.legend-item')!.scrollIntoView = () => undefined;
+    HTMLElement.prototype.scrollIntoView = () => undefined;
+    expect(applyCityDeepLink(shell, `?day=${dayKey}&activity=${encodeURIComponent(name)}`)).toBe(true);
+    expect(shell.activeDay()).toBe(dayKey);
+    const row = document.querySelector(`#day-${dayKey} .legend-item.is-focused`);
+    expect(row?.textContent).toContain(name);
+  });
+
+  it('ignores a link without a day and an activity', () => {
+    const shell = renderCityShell('kyoto')!;
+    expect(applyCityDeepLink(shell, '?day=2026-03-09')).toBe(false);
+    expect(shell.activeDay()).toBeNull();
   });
 });
