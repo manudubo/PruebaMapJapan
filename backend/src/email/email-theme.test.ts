@@ -16,8 +16,8 @@ import { TOKENS } from './layout';
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const EMAIL = path.join(ROOT, 'keycloak/themes/japan-trip/email');
-const read = (...p: string[]) => fs.readFileSync(path.join(EMAIL, ...p), 'utf8');
+// Clone-and-version policy: the shared layout must stay identical in EVERY theme version (v1 as in main, v2 the clone).
+const THEMES = ['japan-trip', 'japan-trip-v2'] as const;
 const shared = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/email-theme.json'), 'utf8')) as Record<string, unknown>;
 
 /** Every template Keycloak 26.6.1 ships in theme/base/email/{html,text} (minus the layout). */
@@ -41,6 +41,9 @@ const KEYCLOAK_EMAILS = [
   'workflow-notification',
 ];
 
+describe.each(THEMES)('theme %s', (THEME) => {
+const EMAIL = path.join(ROOT, 'keycloak/themes', THEME, 'email');
+const read = (...p: string[]) => fs.readFileSync(path.join(EMAIL, ...p), 'utf8');
 function props(file: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const line of read('messages', file).split('\n')) {
@@ -80,8 +83,8 @@ describe('shared tokens (config/email-theme.json)', () => {
     }
   });
 
-  it('the web tokens it copies have not moved (frontend/src/styles/main.css)', () => {
-    const css = fs.readFileSync(path.join(ROOT, 'frontend/src/styles/main.css'), 'utf8');
+  it('the web tokens it copies have not moved (frontend/src/styles/core.css)', () => {
+    const css = fs.readFileSync(path.join(ROOT, 'frontend/src/styles/core.css'), 'utf8');
     const light = shared.light as Record<string, string>;
     const dark = shared.dark as Record<string, string>;
     const pairs: [string, string, string][] = [
@@ -223,4 +226,5 @@ describe('Keycloak e-mail messages', () => {
       expect(en.has(`linkExpirationFormatter.timePeriodUnit.${u}`) && es.has(`linkExpirationFormatter.timePeriodUnit.${u}`), u).toBe(true);
     }
   });
+});
 });
