@@ -15,6 +15,8 @@ export const PRECACHE_PAGES = ['index', 'tokyo', 'nagoya', 'takayama', 'kyoto', 
  * the first time a page asks for them. Including 600 as well puts the install over the 200 KB budget.
  */
 const PRECACHE_FONT = /(^|\/)inter-latin-400-[^/]*\.woff2$/;
+/** Lazy chunks small and critical enough to precache: keycloak-js (sign in / sign out / session check). */
+const PRECACHE_LAZY = /(^|\/)keycloak-[^/]*\.js$/;
 
 /** `./assets/x.js` paths referenced by <script src>, modulepreload and stylesheet links of one HTML file. */
 export function htmlAssetRefs(html: string): string[] {
@@ -70,7 +72,9 @@ export function precacheAssets(outDir: string): string[] {
       }
     }
   }
-  for (const ref of emitted) if (PRECACHE_FONT.test(ref)) wanted.add(ref);
+  // The keycloak-js chunk is imported lazily by the session code, so no HTML or entry names it, yet Sign
+  // in must work on a tab that stays open across a deploy (the old chunk is gone from the server).
+  for (const ref of emitted) if (PRECACHE_FONT.test(ref) || PRECACHE_LAZY.test(ref)) wanted.add(ref);
   return [...wanted].sort();
 }
 

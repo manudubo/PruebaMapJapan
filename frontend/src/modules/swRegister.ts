@@ -15,6 +15,40 @@ const IDLE_TIMEOUT_MS = 4000;
 
 let scheduled = false;
 
+/** sessionStorage: when this tab last reloaded because a lazy chunk was gone (loop guard). */
+export const PRELOAD_RELOAD_KEY = 'travelmap.preloadReload';
+/** A second chunk failure within this window after a reload is not answered with another reload. */
+const PRELOAD_RELOAD_WINDOW_MS = 60_000;
+let preloadHandlerInstalled = false;
+
+/**
+ * A tab that stays open across a deploy asks for lazy chunks (dialogs, planner, passkeys, the editor)
+ * the new server no longer has: Vite fires `vite:preloadError`. One reload fetches the new build.
+ * The marker is written BEFORE reloading and read back, so blocked storage or a chunk that is
+ * really missing can never turn this into a reload loop.
+ */
+export function installPreloadErrorReload(reload: () => void = () => window.location.reload()): void {
+  if (preloadHandlerInstalled || typeof window === 'undefined') return;
+  preloadHandlerInstalled = true;
+  window.addEventListener('vite:preloadError', (event) => {
+    try {
+      const last = Number(window.sessionStorage.getItem(PRELOAD_RELOAD_KEY));
+      if (Number.isFinite(last) && last > 0 && Date.now() - last < PRELOAD_RELOAD_WINDOW_MS) return;
+      window.sessionStorage.setItem(PRELOAD_RELOAD_KEY, String(Date.now()));
+      if (window.sessionStorage.getItem(PRELOAD_RELOAD_KEY) === null) return;
+    } catch {
+      return; // cannot remember the attempt: never reload
+    }
+    event.preventDefault(); // the import error is handled by the reload, not reported
+    reload();
+  });
+}
+
+/** Test hook. */
+export function resetPreloadErrorReload(): void {
+  preloadHandlerInstalled = false;
+}
+
 /** Run `fn` when the browser is idle; Safari has no requestIdleCallback, so it falls back to a timer. */
 export function whenIdle(fn: () => void): void {
   const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number })
@@ -39,6 +73,7 @@ export async function registerNow(): Promise<ServiceWorkerRegistration | null> {
 export function scheduleServiceWorker(options: { prod?: boolean } = {}): void {
   const prod = options.prod ?? import.meta.env.PROD;
   if (!prod || scheduled) return;
+  installPreloadErrorReload();
   try {
     if (!('serviceWorker' in navigator)) return;
     scheduled = true;
