@@ -5,6 +5,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { layoutProblems } from './fixtures/idp-theme/mobile-checks';
 import { openSnapshot, ROOT, SCREENS, SNAPSHOTS } from './fixtures/idp-theme/snapshot-server';
+import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * REGRESSION: a real iPhone showed the login page as a card inside a card inside a card, running
@@ -19,7 +20,7 @@ import { openSnapshot, ROOT, SCREENS, SNAPSHOTS } from './fixtures/idp-theme/sna
  * jpAssetVersion; `node tests/e2e/fixtures/idp-theme/asset-version.mjs --write` after editing a
  * resource file), so a changed file is a new URL and bypasses the cache.
  */
-const LOGIN = path.join(ROOT, 'keycloak/themes/japan-trip/login');
+const LOGIN = LOGIN_DIR;
 const read = (f: string) => fs.readFileSync(path.join(LOGIN, f), 'utf8');
 // asset-version.mjs is a plain node script (also the --write tool): run it rather than import it.
 const computeAssetVersion = () => execFileSync('node', [path.join(SNAPSHOTS, 'asset-version.mjs')], { encoding: 'utf8' }).trim();

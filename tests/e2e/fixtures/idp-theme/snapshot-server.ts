@@ -1,10 +1,11 @@
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
+import { LOGIN_DIR, RESOURCE_THEME_NAMES } from './theme-dir.cjs';
 import path from 'node:path';
 
 /**
  * Serves a captured real-Keycloak page (fixtures/idp-theme/<screen>.html, see capture.mjs) at
- * http://idp.test/<screen>.html with the theme's real resources from keycloak/themes/japan-trip.
+ * http://idp.test/<screen>.html with the real resources of the theme under test (keycloak/themes/$IDP_THEME, default japan-trip).
  *
  * `staleCss`: models a browser that already holds the OLD theme's login.css in its HTTP cache.
  * Keycloak serves theme files with "Cache-Control: max-age=2592000" (30 days) from a URL that
@@ -15,7 +16,10 @@ import path from 'node:path';
  */
 export const ORIGIN = 'http://idp.test';
 export const ROOT = path.resolve(__dirname, '../../../..');
-export const THEME_RESOURCES = path.join(ROOT, 'keycloak/themes/japan-trip/login/resources');
+// The theme under test (IDP_THEME, default japan-trip). The captured snapshots name the theme they were captured
+// from in their resource URLs (Keycloak serves /resources/<ver>/login/<theme>/...): serve it under every known name.
+export const THEME_RESOURCES = path.join(LOGIN_DIR, 'resources');
+const RESOURCE_PREFIX = new RegExp(`^/resources/login/(?:${RESOURCE_THEME_NAMES.join('|')})/`);
 export const SNAPSHOTS = __dirname;
 export const SCREENS = [
   'username',
@@ -43,8 +47,8 @@ export async function openSnapshot(page: Page, screen: string, opts: { staleCss?
   await page.route(`${ORIGIN}/**`, async (route) => {
     const url = new URL(route.request().url());
     let file: string;
-    if (url.pathname.startsWith('/resources/login/japan-trip/')) {
-      const rel = url.pathname.replace('/resources/login/japan-trip/', '');
+    if (RESOURCE_PREFIX.test(url.pathname)) {
+      const rel = url.pathname.replace(RESOURCE_PREFIX, '');
       file = opts.staleCss && rel === 'css/login.css' && (opts.ignoreVersion || !url.searchParams.has('v')) ? path.join(SNAPSHOTS, 'stale-login.css') : path.join(THEME_RESOURCES, rel);
     } else {
       file = path.join(SNAPSHOTS, url.pathname.slice(1));

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * Passkey-first sign-in, static checks of the theme files (no Keycloak, no browser):
@@ -15,7 +16,7 @@ import path from 'node:path';
  */
 
 const ROOT = path.resolve(__dirname, '../..');
-const LOGIN = path.join(ROOT, 'keycloak/themes/japan-trip/login');
+const LOGIN = LOGIN_DIR;
 const read = (file: string) => fs.readFileSync(path.join(LOGIN, file), 'utf-8');
 const JS_FILES = ['passkey-device.js', 'passkey-last.js', 'passkey-webauthn.js', 'passkey-first.js'].map((f) => `resources/js/${f}`);
 

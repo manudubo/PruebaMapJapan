@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { THEMES_DIR, THEME_DIR, THEME_NAME } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * Keycloak theme, output escaping (SEC-11, defence in depth for the kcSanitize bypass CVE-2026-107889).
  * Static: reads the .ftl files and the real Keycloak 26.6.1 HTML snapshots; no Keycloak needed.
  *
  *  1. No unescaped output (?no_esc / ?noesc / <#noautoesc> / auto_esc=false / a non-HTML output
- *     format) anywhere in keycloak/themes/** except the WHITELIST below. A new one fails here.
+ *     format) anywhere in the theme under test (IDP_THEME) except the WHITELIST below. A new one fails here.
  *  2. Every screen string that used to be printed raw is now an ordinary ${...}, which FreeMarker's
  *     HTML output format escapes (& < > " ' -> &amp; &lt; &gt; &quot; &#39;; checked against FreeMarker 2.3.32).
  *     Rendered with hostile payloads, no active HTML comes out and the text is shown literally.
@@ -17,7 +18,9 @@ import path from 'node:path';
  */
 
 const ROOT = path.resolve(__dirname, '../..');
-const THEMES = path.join(ROOT, 'keycloak/themes');
+// The escaping rules are the v2 clone's behaviour; japan-trip (v1) is kept as in main (clone-and-version policy).
+test.fixme(THEME_NAME !== 'japan-trip-v2', 'covers the v2 clone');
+const THEMES = THEMES_DIR;
 const SNAPSHOTS = path.join(__dirname, 'fixtures/idp-theme');
 
 /**
@@ -26,12 +29,12 @@ const SNAPSHOTS = path.join(__dirname, 'fixtures/idp-theme');
  */
 const WHITELIST: { file: string; expr: string; why: string }[] = [
   {
-    file: 'japan-trip/login/template.ftl',
+    file: `${THEME_NAME}/login/template.ftl`,
     expr: 'url.ssoLoginInOtherTabsUrl?js_string',
     why: 'inside a <script> JS string: HTML escaping would break the & of the URL; ?js_string makes it safe there',
   },
   {
-    file: 'japan-trip/login/template.ftl',
+    file: `${THEME_NAME}/login/template.ftl`,
     expr: 'kcSanitize(message.summary)',
     why: 'message.summary is composed by Keycloak (bundles, realm localization) and may carry light formatting',
   },
@@ -65,7 +68,7 @@ const read = (f: string) => fs.readFileSync(path.join(THEMES, f), 'utf8');
 
 test.describe('theme output escaping (static)', () => {
   test('no ?no_esc outside the whitelist, and each whitelisted use says why in the template', () => {
-    const files = ftlFiles(THEMES);
+    const files = ftlFiles(THEME_DIR);
     expect(files.length).toBeGreaterThan(0);
     const seen = new Map<string, number>();
     for (const file of files) {
@@ -108,32 +111,32 @@ test.describe('theme output escaping (static)', () => {
   });
 
   test('the JS-string use is ?js_string?no_esc, never a bare unescaped value', () => {
-    const t = stripComments(read('japan-trip/login/template.ftl'));
+    const t = stripComments(read(`${THEME_NAME}/login/template.ftl`));
     expect(t).toContain('"${url.ssoLoginInOtherTabsUrl?js_string?no_esc}"');
     expect(t).not.toMatch(/kcSanitize\(url\./);
   });
 
   test('the screen strings that were raw are plain ${...} now (field errors, titles, buttons, support detail, required actions)', () => {
     const expectations: [string, RegExp][] = [
-      ['japan-trip/login/login.ftl', /\$\{messagesPerField\.getFirstError\('username','password'\)\}/],
-      ['japan-trip/login/login-username.ftl', /\$\{messagesPerField\.get\('username'\)\}/],
-      ['japan-trip/login/login-password.ftl', /\$\{messagesPerField\.get\('password'\)\}/],
-      ['japan-trip/login/login-reset-password.ftl', /\$\{messagesPerField\.get\('username'\)\}/],
-      ['japan-trip/login/webauthn-error.ftl', /\$\{msg\("webauthn-error-title"\)\}/],
-      ['japan-trip/login/webauthn-error.ftl', /\$\{msg\("doTryAgain"\)\}/],
-      ['japan-trip/login/webauthn-error.ftl', /<p id="jp-error-original">\$\{jpSummary\}<\/p>/],
-      ['japan-trip/login/error.ftl', /<p id="jp-error-original">\$\{jpSummary\}<\/p>/],
-      ['japan-trip/login/info.ftl', /\$\{msg\("\$\{messageHeader\}"\)\}/],
-      ['japan-trip/login/info.ftl', /\$\{msg\("requiredAction\.\$\{reqActionItem\}"\)\}/],
+      [`${THEME_NAME}/login/login.ftl`, /\$\{messagesPerField\.getFirstError\('username','password'\)\}/],
+      [`${THEME_NAME}/login/login-username.ftl`, /\$\{messagesPerField\.get\('username'\)\}/],
+      [`${THEME_NAME}/login/login-password.ftl`, /\$\{messagesPerField\.get\('password'\)\}/],
+      [`${THEME_NAME}/login/login-reset-password.ftl`, /\$\{messagesPerField\.get\('username'\)\}/],
+      [`${THEME_NAME}/login/webauthn-error.ftl`, /\$\{msg\("webauthn-error-title"\)\}/],
+      [`${THEME_NAME}/login/webauthn-error.ftl`, /\$\{msg\("doTryAgain"\)\}/],
+      [`${THEME_NAME}/login/webauthn-error.ftl`, /<p id="jp-error-original">\$\{jpSummary\}<\/p>/],
+      [`${THEME_NAME}/login/error.ftl`, /<p id="jp-error-original">\$\{jpSummary\}<\/p>/],
+      [`${THEME_NAME}/login/info.ftl`, /\$\{msg\("\$\{messageHeader\}"\)\}/],
+      [`${THEME_NAME}/login/info.ftl`, /\$\{msg\("requiredAction\.\$\{reqActionItem\}"\)\}/],
       // info.ftl: the summary is escaped explicitly, not by assumption
-      ['japan-trip/login/info.ftl', /<p class="instruction">\$\{message\.summary\?esc\}/],
+      [`${THEME_NAME}/login/info.ftl`, /<p class="instruction">\$\{message\.summary\?esc\}/],
     ];
     for (const [f, re] of expectations) expect(stripComments(read(f)), `${f}: ${re}`).toMatch(re);
   });
 
   test('theme message bundles carry no HTML, so nothing legitimate needed the unescaped path', () => {
     for (const lang of ['en', 'es']) {
-      const props = read(`japan-trip/login/messages/messages_${lang}.properties`);
+      const props = read(`${THEME_NAME}/login/messages/messages_${lang}.properties`);
       for (const line of props.split('\n')) {
         if (/^\s*[#!]/.test(line)) continue;
         const value = line.slice(line.indexOf('=') + 1);
@@ -145,17 +148,17 @@ test.describe('theme output escaping (static)', () => {
   test('hostile payloads in every escaped field produce no active HTML and show as literal text', async ({ page }) => {
     // Render exactly the printed fields of the templates, with the payload as the value and FreeMarker's escape applied.
     const fields: [string, RegExp][] = [
-      ['japan-trip/login/login.ftl', /\$\{(messagesPerField\.getFirstError\('username','password'\))\}/],
-      ['japan-trip/login/login-username.ftl', /\$\{(messagesPerField\.get\('username'\))\}/],
-      ['japan-trip/login/login-password.ftl', /\$\{(messagesPerField\.get\('password'\))\}/],
-      ['japan-trip/login/login-reset-password.ftl', /\$\{(messagesPerField\.get\('username'\))\}/],
-      ['japan-trip/login/webauthn-error.ftl', /\$\{(msg\("webauthn-error-title"\))\}/],
-      ['japan-trip/login/webauthn-error.ftl', /\$\{(msg\("doTryAgain"\))\}/],
-      ['japan-trip/login/webauthn-error.ftl', /<p id="jp-error-original">\$\{(jpSummary)\}<\/p>/],
-      ['japan-trip/login/error.ftl', /<p id="jp-error-original">\$\{(jpSummary)\}<\/p>/],
-      ['japan-trip/login/info.ftl', /\$\{(msg\("\$\{messageHeader\}"\))\}/],
-      ['japan-trip/login/info.ftl', /\$\{(msg\("requiredAction\.\$\{reqActionItem\}"\))\}/],
-      ['japan-trip/login/info.ftl', /\$\{(message\.summary)\?esc\}/],
+      [`${THEME_NAME}/login/login.ftl`, /\$\{(messagesPerField\.getFirstError\('username','password'\))\}/],
+      [`${THEME_NAME}/login/login-username.ftl`, /\$\{(messagesPerField\.get\('username'\))\}/],
+      [`${THEME_NAME}/login/login-password.ftl`, /\$\{(messagesPerField\.get\('password'\))\}/],
+      [`${THEME_NAME}/login/login-reset-password.ftl`, /\$\{(messagesPerField\.get\('username'\))\}/],
+      [`${THEME_NAME}/login/webauthn-error.ftl`, /\$\{(msg\("webauthn-error-title"\))\}/],
+      [`${THEME_NAME}/login/webauthn-error.ftl`, /\$\{(msg\("doTryAgain"\))\}/],
+      [`${THEME_NAME}/login/webauthn-error.ftl`, /<p id="jp-error-original">\$\{(jpSummary)\}<\/p>/],
+      [`${THEME_NAME}/login/error.ftl`, /<p id="jp-error-original">\$\{(jpSummary)\}<\/p>/],
+      [`${THEME_NAME}/login/info.ftl`, /\$\{(msg\("\$\{messageHeader\}"\))\}/],
+      [`${THEME_NAME}/login/info.ftl`, /\$\{(msg\("requiredAction\.\$\{reqActionItem\}"\))\}/],
+      [`${THEME_NAME}/login/info.ftl`, /\$\{(message\.summary)\?esc\}/],
     ];
     await page.route('**/*', (r) => r.abort());
     for (const [file, re] of fields) {

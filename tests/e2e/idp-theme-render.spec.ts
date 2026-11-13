@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * Keycloak login theme, rendered: real Keycloak 26.6.1 HTML of the main screens
  * (tests/e2e/fixtures/idp-theme/*.html, regenerated with capture.mjs next to them) styled by
- * the real theme CSS served from keycloak/themes/japan-trip. No Keycloak needed.
+ * the real theme CSS served from keycloak/themes/$IDP_THEME (default japan-trip). No Keycloak needed.
  *
  * Checks, light and dark, at 375px and 1280px: one card and no boxes inside boxes, no
  * horizontal scroll, 16px gutters on a phone, controls >= 44px, text contrast, the app's
@@ -17,7 +18,7 @@ import path from 'node:path';
  */
 
 const ROOT = path.resolve(__dirname, '../..');
-const THEME = path.join(ROOT, 'keycloak/themes/japan-trip/login/resources');
+const THEME = path.join(LOGIN_DIR, 'resources');
 const SNAPSHOTS = path.join(__dirname, 'fixtures/idp-theme');
 const ORIGIN = 'http://idp.test';
 const SCREENS = ['username', 'register', 'password-error', 'webauthn-register', 'webauthn-register-aia', 'webauthn-error-enrol', 'webauthn-error-aia', 'webauthn-authenticate', 'webauthn-error-login', 'update-password-error', 'error', 'error-client', 'error-expired', 'error-expired-no-client', 'info', 'info-already-logged-in'] as const;
@@ -49,8 +50,8 @@ const TYPES: Record<string, string> = { '.css': 'text/css', '.svg': 'image/svg+x
 async function open(page: Page, screen: string) {
   await page.route(`${ORIGIN}/**`, async (route) => {
     const url = new URL(route.request().url());
-    const file = url.pathname.startsWith('/resources/login/japan-trip/')
-      ? path.join(THEME, url.pathname.replace('/resources/login/japan-trip/', ''))
+    const file = /^\/resources\/login\/japan-trip(-v\d+)?\//.test(url.pathname)
+      ? path.join(THEME, url.pathname.replace(/^\/resources\/login\/japan-trip(-v\d+)?\//, ''))
       : path.join(SNAPSHOTS, `${url.pathname.slice(1)}`);
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return route.fulfill({ status: 404, body: 'not found' });
     return route.fulfill({ body: fs.readFileSync(file), contentType: TYPES[path.extname(file)] ?? 'text/plain' });
