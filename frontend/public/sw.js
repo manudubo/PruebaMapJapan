@@ -22,6 +22,9 @@ const PRECACHE_ASSETS = [
   './trip-edit.html',
   './profile.html',
   './manifest.json',
+  // The hidden iframe of the silent session check: tiny, and it must never be answered by the app
+  // shell (see handleNavigation), so it is cached from the install rather than after a first visit.
+  './silent-check-sso.html',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png'
@@ -159,7 +162,15 @@ function handleNavigation(event) {
       storeIfOk(key, response);
       return response;
     });
-  const fallback = () => lookup(key).then(cached => cached || lookup('./index.html'));
+  // The offline fallback is the landing page, except for the silent check-sso document (or any
+  // iframe): index.html in the hidden iframe would run the whole app there with the login
+  // callback (#state, #code) in its URL. Those get their own cached copy or a network error.
+  const shellFallback = request.destination !== 'iframe' && !/\/silent-check-sso\.html$/.test(new URL(request.url).pathname);
+  const fallback = () => lookup(key).then(cached => cached || (shellFallback ? lookup('./index.html') : undefined)).then(hit => {
+    if (hit) return hit;
+    if (shellFallback) return hit;
+    throw new TypeError('offline: no copy of ' + key);
+  });
 
   const answer = new Promise((resolve, reject) => {
     let timer;
