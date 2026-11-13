@@ -95,9 +95,11 @@ describe('openSheet (native dialog)', () => {
 
   it('closes on backdrop click, but not for an alertdialog', () => {
     sheet = openSheet({ title: 'T', body: content().body });
+    sheet.element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     sheet.element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(document.querySelector('dialog')).toBeNull();
     sheet = openSheet({ title: 'T', body: content().body, role: 'alertdialog' });
+    sheet.element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     sheet.element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(document.querySelector('dialog')).not.toBeNull();
   });
