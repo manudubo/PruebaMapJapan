@@ -230,6 +230,9 @@ function resumeDeleteAfterReauth(): void {
 // Delete passkey dialog (a Sheet, loaded on first use: most visits to the profile never open it)
 // ---------------------------------------------------------------------------
 
+/** True while DELETE runs (or the sign-in round trip it needs): the dialog must stay open to say what happened. */
+let passkeyDeleteBusy = false;
+
 async function openDeleteConfirm(credentialId: string, afterReauth = false): Promise<void> {
   if (document.getElementById('passkey-delete-overlay')) return;
   const { openSheet } = await import('@/modules/sheet');
@@ -244,6 +247,7 @@ async function openDeleteConfirm(credentialId: string, afterReauth = false): Pro
   target.hidden = target.textContent === '';
   const note = document.createElement('p');
   note.id = 'passkey-delete-note';
+  note.setAttribute('role', 'status'); // the last-passkey explanation replaces this text and must be announced
   note.textContent = t('profile.passkeys.deleteNote');
   const body = document.createElement('div');
   body.append(target, note);
@@ -269,10 +273,18 @@ async function openDeleteConfirm(credentialId: string, afterReauth = false): Pro
     role: 'alertdialog',
     describedBy: note.id,
     initialFocus: () => cancel,
+    canClose: () => !passkeyDeleteBusy,
   });
   sheet.element.id = 'passkey-delete-overlay';
 
-  cancel.addEventListener('click', () => sheet.close());
+  cancel.addEventListener('click', () => { if (!passkeyDeleteBusy) sheet.close(); });
+  // Back from the sign-in round trip through the bfcache: the dialog must not stay locked on "Confirming".
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted || !passkeyDeleteBusy) return;
+    passkeyDeleteBusy = false;
+    confirm.disabled = false;
+    confirm.textContent = t('common.delete');
+  }, { once: true });
 
   // ID-D05: the server applies the rules (a recent sign-in, never the last passkey of an account without a password).
   // The page only sends the request and says what happened.
@@ -289,9 +301,11 @@ interface DeleteUi {
 
 async function performDelete(credentialId: string, ui: DeleteUi, afterReauth = false): Promise<void> {
   const idle = (): void => {
+    passkeyDeleteBusy = false;
     ui.confirm.disabled = false;
     ui.confirm.textContent = t('common.delete');
   };
+  passkeyDeleteBusy = true;
   ui.confirm.disabled = true;
   ui.confirm.textContent = t('common.deleting');
   try {

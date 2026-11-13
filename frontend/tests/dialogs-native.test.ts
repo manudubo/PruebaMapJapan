@@ -43,6 +43,7 @@ function escape(id: string): void {
   document.getElementById(id)!.dispatchEvent(new Event('cancel', { cancelable: true }));
 }
 function backdrop(id: string): void {
+  document.getElementById(id)!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
   document.getElementById(id)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 }
 
@@ -125,6 +126,51 @@ describe('destructive dialogs: alertdialog, focus on the safe option, no acciden
     expect(panel.getAttribute('role')).toBe('alertdialog');
     expect(document.activeElement).toBe(q('#delete-account-confirm-input')); // the field, not the irreversible button
     expect(q<HTMLButtonElement>('#delete-account-confirm').disabled).toBe(true);
+  });
+});
+
+describe('a request in flight outlives any attempt to close the dialog', () => {
+  const escapeKey = (id: string) => {
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.getElementById(id)!.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+
+  it('Escape twice while deleting keeps the dialog, and onDeleted runs when DELETE resolves', async () => {
+    let finish!: () => void;
+    const onDeleted = vi.fn();
+    openDeleteTripDialog({ tripId: '7', name: 'Japan', loss: LOSS, opener: q('#opener'), onDeleted }, { remove: () => new Promise<void>((res) => { finish = res; }) });
+    q('#delete-trip-confirm').click();
+    expect(escapeKey('delete-trip-dialog')).toBe(true); // the keydown is cancelled: the browser gets no close request
+    expect(escapeKey('delete-trip-dialog')).toBe(true);
+    expect(document.getElementById('delete-trip-dialog')).not.toBeNull();
+    finish();
+    await flush();
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('delete-trip-dialog')).toBeNull();
+  });
+
+  it('a close the browser forces anyway (non-cancelable cancel) is undone, and the callback still runs', async () => {
+    let finish!: () => void;
+    const onDeleted = vi.fn();
+    openDeleteTripDialog({ tripId: '7', name: 'Japan', loss: LOSS, opener: q('#opener'), onDeleted }, { remove: () => new Promise<void>((res) => { finish = res; }) });
+    q('#delete-trip-confirm').click();
+    (document.getElementById('delete-trip-dialog') as HTMLDialogElement).close(); // what Chrome does on the second Escape
+    expect(document.getElementById('delete-trip-dialog')!.hasAttribute('open')).toBe(true);
+    finish();
+    await flush();
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
+
+  it('a press inside the panel that ends on the backdrop does not close a form dialog', () => {
+    const first = showOnboardingDialog({ mode: 'passkey', start: async () => {}, locale: 'en' });
+    const dialog = document.getElementById('passkey-onboarding')!;
+    q('#passkey-onboarding-body').dispatchEvent(new Event('pointerdown', { bubbles: true })); // selection starts in the text
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true })); // and is released over the backdrop
+    expect(document.getElementById('passkey-onboarding')).not.toBeNull();
+    dialog.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return expect(first).resolves.toBe('later');
   });
 });
 

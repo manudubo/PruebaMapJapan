@@ -214,6 +214,8 @@ export function openDeleteIntroDialog(options: IntroOptions, deps: AccountDialog
     });
     // On success the browser is leaving for Keycloak: the dialog stays busy until the page unloads.
   });
+  // Back through the bfcache from that round trip: unlock the dialog instead of leaving it busy for ever.
+  window.addEventListener('pageshow', (e) => { if (e.persisted && busy) setBusy(false); }, { once: true });
 
   mount(s, () => cancel, () => !busy, () => { current = null; });
   current = { close };

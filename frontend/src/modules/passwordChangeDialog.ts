@@ -318,6 +318,13 @@ export function openPasswordChangeDialog(
     setBusy(true);
     confirm(code, passwordInput.value).then(
       (result) => {
+        if (closed && result.ok) {
+          // The dialog was closed by the browser mid-request: the password did change, so say so all the same.
+          cooldown.clear();
+          toast(t('pwChangeDone'), 'success');
+          options.onDone?.();
+          return;
+        }
         if (closed) return;
         if (result.ok) {
           passwordInput.value = '';

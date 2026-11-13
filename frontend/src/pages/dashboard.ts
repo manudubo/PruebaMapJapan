@@ -824,3 +824,13 @@ if (document.readyState === 'loading') {
 } else {
   init();
 }
+
+// Back/forward cache: coming back to a page that was frozen while "creating" would leave the dialog locked
+// (button disabled, Escape refused) for a trip that was already made. Unlock it; the trip list reloads on its own.
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted || !creatingTrip) return;
+  creatingTrip = false;
+  const form = document.getElementById('create-trip-form');
+  form?.removeAttribute('aria-busy');
+  form?.querySelector<HTMLButtonElement>('[type="submit"]')?.removeAttribute('disabled');
+});
