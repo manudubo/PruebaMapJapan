@@ -1,6 +1,6 @@
 # Traspaso: fase de modernizacion y optimizacion mobile
 
-Fecha: 2026-11-13. Rama: `claude/lucid-newton-m2eley`. Base de comparacion: `b8e4f4e`. Cambio total: 260 archivos, +14 996 / -2 589 lineas.
+Fecha: 2026-11-13. Rama: `claude/lucid-newton-m2eley`. Base de comparacion: `b8e4f4e`. Cambio total: 293 archivos, +16 013 / -2 604 lineas, 140 commits.
 Plan: `PLAN.md`. Evidencia: `research/01..05`. Soporte de navegadores: `../BROWSER-SUPPORT.md`. Build y entrega: `BUILD-AND-DELIVERY.md`.
 
 Este documento es para quien revise antes de subir a `main` (el despliegue a produccion no se revierte limpiamente).
@@ -43,7 +43,7 @@ Este documento es para quien revise antes de subir a `main` (el despliegue a pro
 
 Por que el JS de ciudad sube: pintar la lista antes de Leaflet (+4.7 KB, es lo que baja el CLS), Vite 8 (+6 % en gzip porque parte en mas chunks; el JS crudo es igual o menor) y el helper de colores de marcador. Con Brotli sidecars (tu Caddy) la transferencia queda ~12 % bajo el gzip de antes; en GitHub Pages no hay sidecars.
 Los techos de `bundle-budget.json` se subieron con la razon escrita en su `note`.
-Tests: 5 996 (base) a 6 461 en vitest; e2e mobile completo 372 pasan, 56 omitidos, 7 fallan (ver 5).
+Verificacion final sobre una compilacion limpia con Vite 8.3.8 (17 paginas): typecheck 0, build 0, vitest con presupuesto exigido 0 (233 archivos, 6 491 tests; la base tenia 5 996). e2e mobile completo: 384 pasan, 56 omitidos, 7 fallan (los conocidos, ver 5). e2e hermeticos de chromium (auth, sesion, CSP, ciudades, mapa, viajes, dialogos): 296 pasan, 0 fallan. `perf` (CLS y bfcache): 16 de 16. Los 27 tests de CLS por pantalla pasan.
 
 ## 3. Decisiones que tome (con su motivo)
 
@@ -95,7 +95,26 @@ Android (Chrome, Samsung Internet, Firefox):
 
 Login (tras desplegar el tema): clave mala, error (`redirect_uri` invalido), info (ya conectado, cuenta actualizada, accion requerida), passkeys y su error, reset de contrasena, `webauthn-error`. Confirmar que no salen etiquetas ni `&...;` como texto ni apostrofes rotos, y que el polling de sesion en otra pestana sigue (consola sin errores).
 
-## 8. Como revertir un paquete
+## 8. Revision de codigo previa a produccion
+
+Tres revisiones independientes y de solo lectura del diff completo contra la base (auth y service worker; dialogos, interfaz y accesibilidad; build, CSP y despliegue). Ningun hallazgo CRITICO. Informes: `scratchpad` de la sesion; lo corregido esta en los commits `Merge ... follow-up`.
+
+| Revision | Hallazgos | Corregidos |
+|---|---|---|
+| Auth y service worker | 1 ALTO, 4 MEDIO, 5 BAJO | el ALTO (tras un login en otra pestana, logout y reauth usaban una instancia de Keycloak sin token: la sesion SSO seguia viva), los MEDIO (reintento tras fallo de descarga, preflight de Sign up, `vite:preloadError`, `silent-check-sso.html` sin fallback a `index.html`) |
+| Dialogos, interfaz y a11y | 1 ALTO, 9 MEDIO, 7 BAJO | el ALTO (un segundo Escape cerraba un dialogo destructivo en vuelo y `onDeleted` no se llamaba), borrar passkey cerrable mientras corre, cierre por arrastre de seleccion, dialogos atascados tras Atras, barra inferior ("Buscar" muerto en el editor, impresion, teclado), Expandir mapa modal, fuga de listener |
+| Build, CSP y despliegue | 2 MEDIO, 8 BAJO | el `id` del manifest (cambiaba la identidad de la PWA instalada), el color de la barra del navegador con tema manual, `engines` (Vitest 5 exige Node 22.12+/24+/26+) |
+
+BAJOS que se dejaron: el script `npm run ai:live` usa `vite-node`, que Vitest 5 ya no incluye (script de desarrollo; falla con `npm ci --workspace=frontend`); `precompress.mjs` no borra sidecars viejos si se reejecuta sobre un `dist` sucio (el Docker construye desde cero); el popup de un marcador desplazado ancla a la coordenada real (hasta 34 px); la impresion del CSS se carga de forma asincrona en `beforeprint`; el boton X de un dialogo no avisa mientras no se puede cerrar.
+
+## 9. Incidentes durante la fase (para que nadie los repita)
+
+- **Symlink de `node_modules` versionado.** Los agentes compartian dependencias con symlinks y la regla `node_modules/` de `.gitignore` solo reconoce directorios, asi que un commit (`b0acd11`) anadio `frontend/node_modules` al repositorio. Quedo en la rama subida unas horas. Se saco del indice (`3c4eb64`) y la regla pasa a `node_modules` para ignorar symlinks. Si revisas la historia veras ese par de commits; el arbol final no lo tiene (el unico symlink versionado es el `AUDITORIA-GEMINI.md` que ya estaba).
+- **Verificacion falsa por dependencias pisadas.** Al extraer commits antiguos que tenian ese symlink se pisaron las dependencias de una copia de trabajo y los builds siguientes corrieron con Vite 5, que con esta configuracion genera 2 de 16 paginas. Se detecto por el log (`vite v5.4.21`) y por `ls dist/*.html`. Regla practica: comprobar siempre `vite v8` y 17 HTML antes de fiarse de un e2e.
+- **Ruido de carga.** Con la maquina de 4 CPU compartida, los tests de CLS y de marcadores fallaban de forma intermitente; con un solo worker y sin otras tareas pasan todos. Los techos de CLS (<= 0.05 por pantalla) se verifican en serie.
+- **Vitest saliendo con 1 con todos los tests en verde.** Tres mocks de Keycloak no definian `initKeycloakForNav`; los errores no capturados fallan el proceso aunque ningun test falle. Comprobar siempre el codigo de salida, no solo el resumen.
+
+## 10. Como revertir un paquete
 
 Cada paquete entro con un commit de merge propio: `git revert -m 1 <merge>`. Hash por paquete (A=fundacion CSS, B=shell PWA, C=navegacion, D=Sheet y teclado, K=pruebas, E=editor, F=busqueda e IA, G=dashboard y trip, H=service worker, I=tema IdP, L=mapa y CSS, N=auth, O=dialogos, J=in-app, S=strict y marcadores, R=pendientes de codigo, W=escape del tema, Q=build y entrega):
 
@@ -110,5 +129,7 @@ Cada paquete entro con un commit de merge propio: `git revert -m 1 <merge>`. Has
 | F | `d9fbf65` | R | `63213cd` |
 | G | `edabdd9` | W | `a9c23ed` |
 | H | `d87e198` | Q | `b672321` |
+
+Las correcciones de las revisiones de codigo (seccion 8) y de las capturas entraron como merges adicionales (`Merge ... follow-up`, ver `git log --merges b8e4f4e..HEAD`): para quitar un paquete por completo hay que revertir tambien su seguimiento.
 
 Los paquetes dependen unos de otros (p. ej. C y D usan los tokens de A, O usa `Sheet` de D), asi que revertir uno suele exigir revertir los que lo usan; no hay conflicto de archivos entre ellos.
