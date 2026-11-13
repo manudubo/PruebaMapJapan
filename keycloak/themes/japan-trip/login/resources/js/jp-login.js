@@ -48,15 +48,6 @@
   }
   document.querySelectorAll('form[data-jp-once]').forEach(guardForm);
 
-  // WP-07: a phone must not open its keyboard on load (it covers the passkey button and competes
-  // with the passkey sheet), so the HTML has no `autofocus`; a precise pointer (mouse, trackpad)
-  // still gets the field focused, as before. Elements opt in with data-focus-when-fine.
-  var fine = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
-  if (fine) {
-    var target = document.querySelector('[data-focus-when-fine]');
-    if (target && !document.activeElement.matches('input, textarea, select') && target.offsetParent !== null) target.focus();
-  }
-
   // REG-07: without WebAuthn at all, the e-mail recovery link is the way in, not a footnote
   // (footer.ftl renders it on the passkey steps).
   if (typeof window.PublicKeyCredential === 'undefined') {

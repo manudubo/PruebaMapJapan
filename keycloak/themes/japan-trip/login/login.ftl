@@ -13,7 +13,7 @@
                     <div class="${properties.kcFormGroupClass!}">
                         <label for="username" class="${properties.kcLabelClass!}"><#if !realm.loginWithEmailAllowed>${msg("username")}<#elseif !realm.registrationEmailAsUsername>${msg("usernameOrEmail")}<#else>${msg("email")}</#if></label>
                         <input tabindex="1" id="username" class="${properties.kcInputClass!}" name="username" value="${(login.username!'')}"
-                               type="text" data-focus-when-fine enterkeyhint="next" dir="ltr" autocapitalize="none" spellcheck="false"
+                               type="text" autofocus dir="ltr" autocapitalize="none" spellcheck="false"
                                autocomplete="${(enableWebAuthnConditionalUI?has_content)?then('username webauthn', 'username')}"
                                aria-invalid="<#if messagesPerField.existsError('username','password')>true<#else>false</#if>"/>
                     </div>
@@ -22,7 +22,7 @@
                         <label for="password" class="${properties.kcLabelClass!}">${msg("password")}</label>
                         <div class="${properties.kcInputGroup!}" dir="ltr">
                             <input tabindex="2" id="password" class="${properties.kcInputClass!}" name="password" type="password"
-                                   autocomplete="current-password" enterkeyhint="go"
+                                   autocomplete="current-password"
                                    aria-invalid="<#if messagesPerField.existsError('username','password')>true<#else>false</#if>"
                                    <#if messagesPerField.existsError('username','password')>aria-describedby="input-error"</#if>/>
                             <button class="${properties.kcFormPasswordVisibilityButtonClass!}" type="button" aria-label="${msg('showPassword')}"
@@ -34,7 +34,7 @@
                         </div>
                         <#if messagesPerField.existsError('username','password')>
                             <span id="input-error" class="${properties.kcInputErrorMessageClass!}" aria-live="polite">
-                                ${messagesPerField.getFirstError('username','password')}
+                                ${kcSanitize(messagesPerField.getFirstError('username','password'))?no_esc}
                             </span>
                         </#if>
                     </div>

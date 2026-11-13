@@ -17,14 +17,14 @@
                             <div class="${properties.kcFormGroupClass!}">
                                 <label for="username" class="${properties.kcLabelClass!}"><#if !realm.loginWithEmailAllowed>${msg("username")}<#elseif !realm.registrationEmailAsUsername>${msg("usernameOrEmail")}<#else>${msg("email")}</#if></label>
                                 <input id="username" class="${properties.kcInputClass!}" name="username"
-                                       value="${(login.username!'')}" type="text" data-focus-when-fine enterkeyhint="go" dir="ltr"
+                                       value="${(login.username!'')}" type="text" autofocus dir="ltr"
                                        autocomplete="${(enableWebAuthnConditionalUI?has_content)?then('username webauthn', 'username')}"
                                        autocapitalize="none" spellcheck="false"<#if realm.loginWithEmailAllowed> inputmode="email"</#if>
                                        aria-invalid="<#if messagesPerField.existsError('username')>true<#else>false</#if>"
                                        <#if messagesPerField.existsError('username')>aria-describedby="input-error-username"</#if>/>
                                 <#if messagesPerField.existsError('username')>
                                     <span id="input-error-username" class="${properties.kcInputErrorMessageClass!}" aria-live="polite">
-                                        ${messagesPerField.get('username')}
+                                        ${kcSanitize(messagesPerField.get('username'))?no_esc}
                                     </span>
                                 </#if>
                             </div>
@@ -46,14 +46,13 @@
                 </#if>
             </div>
         </div>
-        <@passkeys.conditionalUIData />
-        <#-- WP-07: recovery sits UNDER the alternative passkey button, so the primary alternative is not buried below a rescue link. -->
         <#assign recoveryApp = jpApp.appUrl()>
         <#if recoveryApp?has_content>
             <p class="jp-passkey-recovery">
                 <a id="account-recovery-link" href="${recoveryApp?ensure_ends_with('/')}recover.html">${msg("jpAccountRecovery")}</a>
             </p>
         </#if>
+        <@passkeys.conditionalUIData />
     <#elseif section = "info">
         <#if realm.password && realm.registrationAllowed && !registrationDisabled??>
             <p id="kc-registration">${msg("noAccount")} <a href="${url.registrationUrl}">${msg("doRegister")}</a></p>

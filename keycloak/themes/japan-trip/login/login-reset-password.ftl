@@ -17,7 +17,7 @@
                        <#if messagesPerField.existsError('username')>aria-describedby="input-error-username"</#if>/>
                 <#if messagesPerField.existsError('username')>
                     <span id="input-error-username" class="${properties.kcInputErrorMessageClass!}" aria-live="polite">
-                        ${messagesPerField.get('username')}
+                        ${kcSanitize(messagesPerField.get('username'))?no_esc}
                     </span>
                 </#if>
             </div>
