@@ -141,3 +141,50 @@ Cada paquete entro con un commit de merge propio: `git revert -m 1 <merge>`. Has
 Las correcciones de las revisiones de codigo (seccion 8) y de las capturas entraron como merges adicionales (`Merge ... follow-up`, ver `git log --merges b8e4f4e..HEAD`): para quitar un paquete por completo hay que revertir tambien su seguimiento.
 
 Los paquetes dependen unos de otros (p. ej. C y D usan los tokens de A, O usa `Sheet` de D), asi que revertir uno suele exigir revertir los que lo usan; no hay conflicto de archivos entre ellos.
+
+## 11. Rollback de todo el PR y actualizacion del servidor
+
+El PR #168 entro a `main` como un merge commit (`aa41f66`, padres `9e7257f` = main antes y `4b0bf17` = rama probada). Punto de restauracion de `main` antes del merge: la rama `backup/2026-11-13-before-mobile-phase` (`9e7257f`). La fase no trae migraciones de base de datos ni cambios de configuracion de Keycloak (el tema nuevo vive en `japan-trip-v2` y nada apunta a el), asi que revertirla no deja datos ni realm a medias.
+
+### Revertir todo (sin reescribir la historia de `main`)
+
+```bash
+git switch main && git pull --ff-only
+git switch -c revert/mobile-phase
+git revert -m 1 aa41f66           # un commit que deshace todo el PR; despues, PR normal
+```
+
+Si hay que volver ya, sin pasar por el PR, el estado anterior esta intacto en `backup/2026-11-13-before-mobile-phase`; se compara con `git diff backup/2026-11-13-before-mobile-phase main --stat`. No se hace `push --force` a `main`.
+
+Revertir solo un paquete: seccion 10 (`git revert -m 1 <merge del paquete>`).
+
+### Actualizar el servidor (FRONTEND_MODE=selfhost)
+
+```bash
+cd ~/travelmap/deploy/selfhost
+./scripts/update.sh --dry-run     # que haria: backup, pull, build, deploy, plan de Keycloak, smoke
+./scripts/update.sh               # lo hace: backup -> git pull --ff-only -> deploy.sh -> smoke test (fatal si falla)
+./scripts/status.sh               # estado de los servicios
+```
+
+No ejecutar `./scripts/keycloak-apply.sh` por esta fase (no hay cambios de Keycloak): `update.sh` ya imprime el plan en modo `--dry-run` y debe decir que no hay cambios.
+
+Despues de actualizar, en un telefono: abrir la web, recargar una vez (el service worker nuevo se instala solo y la siguiente carga ya usa el precache nuevo) y pasar la lista de la seccion 7.
+
+### Volver atras en el servidor
+
+El commit al que volver es el que tenia el servidor ANTES de actualizar: lo dice la linea `Updated <antes> -> <despues>` que imprime `update.sh` (la actualizacion de esta fase fue `b39b9c5 -> aa41f66`). Si no se anoto: `git -C ~/travelmap reflog -5`. Cada `update.sh` ademas deja una copia en `deploy/selfhost/backups/<fecha-hora>/` (bases de datos, estado de Terraform y `.env`).
+
+```bash
+cd ~/travelmap && git checkout b39b9c5        # el commit anterior de ESTE servidor (ver arriba)
+cd deploy/selfhost && ./scripts/deploy.sh     # reconstruye y recrea lo que cambie; no toca la base de datos
+# para volver a seguir main despues: git checkout main && git pull --ff-only
+```
+
+La base de datos no se revierte sola (las migraciones solo avanzan). Esta fase no agrego ninguna (el servidor siguio en 29 migraciones); si algun dia hiciera falta restaurar datos, `./scripts/restore.sh` con la copia que `update.sh` tomo antes de actualizar.
+
+Nota sobre `update.sh --dry-run`: en la actualizacion de esta fase su plan de Keycloak informo "Realm 'japan-trip' exists in Keycloak but not in Terraform state", y la ejecucion real, minutos despues, dio "No changes". No hubo que restaurar nada; si el aviso aparece en la ejecucion real y no solo en `--dry-run`, ahi si aplica 'Keycloak state lost' de `docs/SELF-HOSTING.md`.
+
+### Imagen de Postgres de CI y del servidor
+
+El CI usa `postgres:16.15-alpine` porque el `pg_dump` del runner es 16.15 y la 16.16 agrega una opcion `pg_attver` por columna que ese cliente imprime con un numero distinto en cada base (rompia la comparacion de esquemas de `upgrade-path.test.ts`). Para subir a 16.16: instalar `postgresql-client-16` 16.16 en el runner y cambiar la etiqueta en `.github/workflows/ci.yml`, las dos cosas juntas. `deploy/selfhost/docker-compose.prod.yml` usa la etiqueta flotante `16-alpine` (variable `POSTGRES_IMAGE`): fijarla en `.env` (`POSTGRES_IMAGE=public.ecr.aws/docker/library/postgres:16.15-alpine`) evita que una recreacion del contenedor cambie de version menor sin avisar.
