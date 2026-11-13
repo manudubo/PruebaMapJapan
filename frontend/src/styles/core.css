@@ -1051,6 +1051,20 @@ body {
   height: 18px;
 }
 
+/* The word beside the icon (the visible label that the accessible name starts with, WCAG 2.5.3) is only drawn where the
+   buttons have room for it: phones, see city.css. Elsewhere the button is the icon alone and the word stays for the
+   accessible name (the aria-label carries it too). */
+.legend-action-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* Hotel Info */
 .hotel-info {
   margin-bottom: 30px;

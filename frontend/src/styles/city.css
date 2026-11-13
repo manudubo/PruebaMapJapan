@@ -151,6 +151,15 @@
     height: 16px;
   }
 
+  .city-page .legend-action-label {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+  }
+
   .city-page .hotel-info {
     margin-bottom: 12px;
     padding: 4px 12px;

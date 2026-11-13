@@ -1090,3 +1090,16 @@
 .trip-view .weather-caption, .trip-feed-note { color: var(--jp-text-secondary); }
 
 /* Switching stop or day: a short cross-fade where the browser supports it (script: pages/tripDetail.ts; duration in main.css) */
+
+/* ---- A city of a saved trip: the map is a share of the screen, never more than the screen (same rule as the demo
+   city pages, city.css; the parity spec compares the two) ---- */
+#view-city #map {
+  height: clamp(240px, 45vh, 480px);
+  height: clamp(240px, 45svh, 480px);
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #view-city #map {
+    height: max(180px, calc(100vh - var(--jp-bottomnav-h, 0px) - 120px));
+    height: max(180px, calc(100svh - var(--jp-bottomnav-h, 0px) - 120px));
+  }
+}

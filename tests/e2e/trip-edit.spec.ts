@@ -128,8 +128,10 @@ test.describe('Day colour', () => {
     await page.getByRole('radio', { name: 'Purple' }).check();
     const purple = 'rgb(175, 82, 222)';
     await expect(page.locator('#day-chips .day-btn.active .te-day-dot')).toHaveCSS('background-color', purple);
-    await expect(page.locator('#activity-list .te-num')).toHaveCSS('background-color', purple);
-    await expect(page.locator('#map .numbered-marker')).toHaveCSS('background-color', purple);
+    // The number badge and the map marker use the palette token (#a946dc, a touch darker than #af52de so the white digit reaches 4.5:1).
+    const markerPurple = 'rgb(169, 70, 220)';
+    await expect(page.locator('#activity-list .te-num')).toHaveCSS('background-color', markerPurple);
+    await expect(page.locator('#map .numbered-marker')).toHaveCSS('background-color', markerPurple);
     await saved(page);
     expect(store.writes('PATCH').filter((c) => c.path === '/trips/1/destinations/12/days/21').map((c) => c.body)).toEqual([{ color_hex: '#af52de' }]);
 

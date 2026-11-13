@@ -228,6 +228,7 @@ export class SearchPanel {
     // Escape anywhere closes the results (Cmd/Ctrl + K is handled by SearchBar.ts).
     this.listen(document, 'keydown', (e) => {
       if ((e as KeyboardEvent).key === 'Escape' && this.isOpen) {
+        e.preventDefault(); // keep the typed text: the field's own Escape would clear it and reopen the list
         this.collapse();
         input.blur();
       }
@@ -651,6 +652,8 @@ export class SearchPanel {
         break;
 
       case 'Escape':
+        // type="search" clears itself on Escape and fires `input`, which would reopen the list we just closed.
+        e.preventDefault();
         this.collapse();
         break;
     }

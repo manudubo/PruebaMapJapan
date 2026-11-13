@@ -79,6 +79,7 @@ Fallan igual con la app base (sin red / sin Keycloak real en el sandbox): los 6 
 - Bajar el precache a <= 200 KB (excluir mas chunks lazy) y el JS de ciudad (partir `cityPage`).
 - Dividir `auth-ui.css` en partes (~400 B menos en profile y recover) y revisar los 22 KB de CSS de `trip-edit`.
 - Migrar `aiPlanner` (overlay propio) a `Sheet`.
+- Dar a la leyenda de la pagina de un viaje guardado (`trip.html`) la misma densidad en telefono que tienen las ciudades de la demo (`city.css`: una fila de 48 px por lugar, botones con palabra). Hoy `demo-parity` compara la leyenda pixel a pixel solo en escritorio (en 375 px la densidad es distinta a proposito). Igual con el boton "Expand map", que hoy existe solo en las ciudades de la demo: la paridad lo deja fuera de la imagen.
 - Ajustes de zona de Cloudflare (Brotli, Early Hints, HTTP/3, sin Rocket Loader): son del dueno.
 
 ## 7. Comprobacion manual en dispositivo real (no automatizable)
