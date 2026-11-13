@@ -34,4 +34,18 @@ describe('destroyMap', () => {
     mapMidZoomAnimation().remove();
     expect(() => vi.advanceTimersByTime(300)).toThrow();
   });
+
+  it('removes the pointer-type listener the gestures put on matchMedia (no map kept alive)', async () => {
+    const add = vi.fn();
+    const remove = vi.fn();
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: add, removeEventListener: remove })));
+    const { createBaseMap } = await import('@/modules/baseMap');
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const { map } = createBaseMap(el, [35, 135], 5);
+    expect(add).toHaveBeenCalledWith('change', expect.any(Function));
+    destroyMap(map);
+    expect(remove).toHaveBeenCalledWith('change', add.mock.calls[0]![1]);
+    vi.unstubAllGlobals();
+  });
 });
