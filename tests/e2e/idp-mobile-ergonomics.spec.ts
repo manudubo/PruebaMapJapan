@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { LOGIN_DIR, THEME_NAME } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * WP-07: ergonomics of the username / password step on a phone. No Keycloak needed.
@@ -14,7 +15,9 @@ import path from 'node:path';
  *
  *   cd tests && SKIP_REAL_AUTH=1 PW_NO_WEBSERVER=1 npx playwright test e2e/idp-mobile-ergonomics.spec.ts --project=chromium
  */
-const LOGIN = path.resolve(__dirname, '../../keycloak/themes/japan-trip/login');
+const LOGIN = LOGIN_DIR;
+// New behaviour of the v2 clone; japan-trip (v1) is kept as in main (clone-and-version policy).
+test.fixme(THEME_NAME !== 'japan-trip-v2', 'covers the v2 clone');
 const read = (file: string) => fs.readFileSync(path.join(LOGIN, file), 'utf-8');
 const tag = (src: string, id: string) => new RegExp(`<input\\b(?:(?!/>)[\\s\\S])*?\\bid="${id}"[\\s\\S]*?/>`).exec(src)![0];
 

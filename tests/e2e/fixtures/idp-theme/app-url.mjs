@@ -15,9 +15,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import themeDir from './theme-dir.cjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
-const PROPS = path.join(ROOT, 'keycloak/themes/japan-trip/login/theme.properties');
+const ROOT = themeDir.ROOT;
+// The theme under test: IDP_THEME (default japan-trip), see theme-dir.cjs.
+const PROPS = path.join(themeDir.LOGIN_DIR, 'theme.properties');
 const DEFAULTS = path.join(ROOT, 'config/deploy-defaults.json');
 
 /** <pagesOrigin><appBasePath>, e.g. https://manudubo.github.io/PruebaMapJapan/ (exactly one slash between). */

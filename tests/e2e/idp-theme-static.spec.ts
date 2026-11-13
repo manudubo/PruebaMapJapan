@@ -3,16 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
 // The label generator is a plain ES module shipped as a theme resource (also loaded by the
 // browser on the passkey page); Playwright's loader transpiles it for these tests.
-import {
-  MAX_LABEL_LENGTH,
-  buildPasskeyLabel,
-  detectDevice,
-  formatLabelDate,
-  formatLabelStamp,
-  installDeviceLabel,
-} from '../../keycloak/themes/japan-trip/login/resources/js/passkey-label.js';
+const { MAX_LABEL_LENGTH, buildPasskeyLabel, detectDevice, formatLabelDate, formatLabelStamp, installDeviceLabel } = require(`${LOGIN_DIR}/resources/js/passkey-label.js`); // eslint-disable-line @typescript-eslint/no-require-imports
 
 /**
  * Keycloak login theme, no Keycloak and no browser needed:
@@ -27,7 +21,7 @@ import {
  */
 
 const ROOT = path.resolve(__dirname, '../..');
-const LOGIN = path.join(ROOT, 'keycloak/themes/japan-trip/login');
+const LOGIN = LOGIN_DIR;
 const APP_URL_TOOL = path.join(ROOT, 'tests/e2e/fixtures/idp-theme/app-url.mjs');
 const read = (file: string) => fs.readFileSync(path.join(LOGIN, file), 'utf-8');
 

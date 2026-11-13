@@ -1,13 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  POSTED_TTL_MS,
-  canSignal,
-  createPostedAssertion,
-  signalIfRejected,
-  signalUnknownCredential,
-} from '../../keycloak/themes/japan-trip/login/resources/js/passkey-signal.js';
+import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
+const { POSTED_TTL_MS, canSignal, createPostedAssertion, signalIfRejected, signalUnknownCredential } = require(`${LOGIN_DIR}/resources/js/passkey-signal.js`); // eslint-disable-line @typescript-eslint/no-require-imports
 
 /**
  * WebAuthn Signal API, the narrow use the theme makes of it (docs/design/PASSKEY-SIGNAL.md):
@@ -187,7 +182,7 @@ test.describe('signalIfRejected', () => {
 // ---- the real script on the captured pages ---------------------------------------------------
 
 const ROOT = path.resolve(__dirname, '../..');
-const THEME = path.join(ROOT, 'keycloak/themes/japan-trip/login/resources');
+const THEME = path.join(LOGIN_DIR, 'resources');
 const SNAPSHOTS = path.join(__dirname, 'fixtures/idp-theme');
 const ORIGIN = 'http://idp.test';
 const TYPES: Record<string, string> = { '.css': 'text/css', '.svg': 'image/svg+xml', '.html': 'text/html', '.js': 'text/javascript' };

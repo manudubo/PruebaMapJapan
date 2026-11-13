@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * MAIL-02 preview harness: renders every template of keycloak/themes/japan-trip/email with
+ * MAIL-02 preview harness: renders every template of keycloak/themes/<theme>/email (the directory passed as the first argument) with
  * FreeMarker, the engine Keycloak 26.6 uses, and a model that copies what
  * FreeMarkerEmailTemplateProvider hands to the templates (realmName, locale, msg,
  * linkExpirationFormatter, per-mail attributes, event, ...).

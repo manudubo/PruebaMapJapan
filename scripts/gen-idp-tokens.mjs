@@ -19,7 +19,9 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SOURCE = path.join(ROOT, 'config/design-tokens.json');
 export const EMAIL_JSON = path.join(ROOT, 'config/email-theme.json');
-export const EMAIL_FTL = path.join(ROOT, 'keycloak/themes/japan-trip/email/html/template.ftl');
+// Generator of the CLONE only (clone-and-version policy): japan-trip (v1) keeps its tokens by hand, as in main.
+export const THEME = 'japan-trip-v2';
+export const EMAIL_FTL = path.join(ROOT, 'keycloak/themes', THEME, 'email/html/template.ftl');
 const ASSET_VERSION = path.join(ROOT, 'tests/e2e/fixtures/idp-theme/asset-version.mjs');
 
 export function loadSource(file = SOURCE) {
@@ -132,7 +134,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const drifted = outputs().filter((o) => o.current !== o.wanted);
   if (write) {
     for (const o of drifted) fs.writeFileSync(o.file, o.wanted);
-    if (drifted.some((o) => o.file.endsWith('login.css'))) execFileSync(process.execPath, [ASSET_VERSION, '--write'], { stdio: 'inherit' });
+    if (drifted.some((o) => o.file.endsWith('login.css'))) execFileSync(process.execPath, [ASSET_VERSION, '--write'], { stdio: 'inherit', env: { ...process.env, IDP_THEME: THEME } });
     console.log(drifted.length ? `regenerated: ${drifted.map((o) => path.relative(ROOT, o.file)).join(', ')}` : 'already up to date');
   } else if (drifted.length) {
     console.log(`DRIFT: ${drifted.map((o) => path.relative(ROOT, o.file)).join(', ')} differ from config/design-tokens.json (run: node scripts/gen-idp-tokens.mjs --write)`);

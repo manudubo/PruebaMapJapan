@@ -1,38 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
 // Plain ES modules shipped as theme resources (and loaded by the browser on the login page);
 // Playwright's loader transpiles them for these tests. No Keycloak, no browser.
-import {
-  MARKER_TTL_DAYS,
-  MARKER_VERSION,
-  MAX_MISSES,
-  classifyCredentialError,
-  createDeviceMemory,
-  createTabGate,
-  decideAutoPrompt,
-  isFreshNavigation,
-  markerKey,
-  safeStorage,
-  supportsImmediateMediation,
-  tabIdOf,
-} from '../../keycloak/themes/japan-trip/login/resources/js/passkey-device.js';
-import {
-  LAST_TTL_DAYS,
-  LAST_VERSION,
-  MAX_ID_LENGTH,
-  cleanTransports,
-  createLastCredential,
-  isCredentialId,
-  lacksUserHandle,
-  lastKey,
-  toAllowCredential,
-} from '../../keycloak/themes/japan-trip/login/resources/js/passkey-last.js';
-import {
-  assertionToFields,
-  base64UrlToBytes,
-  buildRequestOptions,
-  bytesToBase64Url,
-  readServerParams,
-} from '../../keycloak/themes/japan-trip/login/resources/js/passkey-webauthn.js';
+const { MARKER_TTL_DAYS, MARKER_VERSION, MAX_MISSES, classifyCredentialError, createDeviceMemory, createTabGate, decideAutoPrompt, isFreshNavigation, markerKey, safeStorage, supportsImmediateMediation, tabIdOf } = require(`${LOGIN_DIR}/resources/js/passkey-device.js`); // eslint-disable-line @typescript-eslint/no-require-imports
+const { LAST_TTL_DAYS, LAST_VERSION, MAX_ID_LENGTH, cleanTransports, createLastCredential, isCredentialId, lacksUserHandle, lastKey, toAllowCredential } = require(`${LOGIN_DIR}/resources/js/passkey-last.js`); // eslint-disable-line @typescript-eslint/no-require-imports
+const { assertionToFields, base64UrlToBytes, buildRequestOptions, bytesToBase64Url, readServerParams } = require(`${LOGIN_DIR}/resources/js/passkey-webauthn.js`); // eslint-disable-line @typescript-eslint/no-require-imports
 
 /**
  * Pure logic of passkey-first sign-in (docs/design/PASSKEY-FIRST-LOGIN.md): the device

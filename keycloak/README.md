@@ -383,3 +383,37 @@ Delete the throwaway service-account client afterwards.
 ## Theme and flow changes
 
 Non-trivial changes to a theme or authentication flow are made on a versioned clone (`-vN`), never in place, so rollback is a pointer change. See [docs/design/KEYCLOAK-THEME-FLOW-VERSIONING.md](../docs/practices/keycloak-theme-flow-versioning.md).
+
+### `japan-trip-v2` (candidate, no pointer)
+
+`themes/japan-trip-v2` is a clone of `japan-trip` (login, account, e-mail). **Nothing points at it**:
+`terraform/keycloak/main.tf` (`login_theme`, `email_theme`) still says `japan-trip`, and `themes/japan-trip`
+is byte for byte what main had. Both directories ship in the image; only the pointer decides which one is used.
+
+What differs from v1 (short list):
+
+- Username/password step on phones: no `autofocus` in the HTML (a script focuses the e-mail field only for a
+  precise pointer), `enterkeyhint` on the e-mail and password fields, the recovery link sits under the alternative
+  passkey button, and a modal passkey request drops the on-screen keyboard first.
+- Output escaping: no `?no_esc` outside a short, commented whitelist (SEC-11, `idp-theme-escape-static`).
+- The login/account CSS token blocks and the e-mail token block are generated from `config/design-tokens.json`
+  by `node scripts/gen-idp-tokens.mjs --write` (the generator only ever writes v2; `frontend/tests/idp-tokens.test.ts`
+  fails on hand edits). The values equal v1's, so the look is the same.
+- `jpAssetVersion` is the hash of v2's own `login/resources` (a new URL, so phones do not reuse v1's cached files).
+
+Run the offline checks against v2 (default is `japan-trip`; `IDP_THEME` is read by
+`tests/e2e/fixtures/idp-theme/theme-dir.cjs`, `scripts/email-preview.mjs` and `asset-version.mjs`):
+
+```bash
+cd tests && IDP_THEME=japan-trip-v2 SKIP_REAL_AUTH=1 PW_NO_WEBSERVER=1 npx playwright test --project=chromium \
+  e2e/idp-theme-static e2e/idp-theme-render e2e/idp-theme-mobile e2e/idp-theme-escape-static e2e/idp-mobile-ergonomics
+```
+
+CI runs the same offline specs against v2 in the `ui` job. Specs for behaviour only v2 has are `test.fixme` when
+`IDP_THEME=japan-trip`. The live specs (`idp-flow`, `idp-passkey-first.spec`, `idp-theme-mobile-live`, ...) need a real
+Keycloak serving the theme and are not covered by that step: run them with the theme switched on a test realm first.
+
+Moving the pointer (its own commit, after the checklist in `docs/practices/keycloak-theme-flow-versioning.md`):
+change `login_theme` and `email_theme` in `terraform/keycloak/main.tf` to `japan-trip-v2` (and the account theme if
+the realm sets one), then `terraform apply`. Rollback: put the previous value back and apply; do not edit or delete
+the clone while investigating.
