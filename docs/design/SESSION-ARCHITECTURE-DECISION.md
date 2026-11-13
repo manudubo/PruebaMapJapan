@@ -198,8 +198,20 @@ session on load and are not affected. Other consequences of the same skip:
   is reloaded or Sign in is pressed (the cross-tab watchers are armed with the session check).
 * Pressing Sign in on a skipped page starts a silent check in parallel with the redirect (keycloak-js
   needs `init()` to wire its adapter); it is harmless because the page is leaving.
-* The `keycloak-js` chunk is cached by the service worker at runtime (first request); a visitor who goes
-  offline before ever pressing Sign in has not fetched it, but cannot sign in offline anyway.
+* **Sign up** on a skipped page: with no hint and no check, a live SSO session cannot be ruled out, and
+  Keycloak's registration form refuses it ("already logged in"). So `register()` makes the same top-level
+  `prompt=none` preflight as for a visitor with a hint (`sessionCheckSkipped`): a live session comes back
+  signed in, none comes back `login_required` and the form opens. Cost: one extra round trip for a
+  genuinely anonymous visitor who presses Sign up on a city page.
+* The `keycloak-js` chunk is in the service worker's install precache (it is lazy, so no HTML names it),
+  and `silent-check-sso.html` too; the worker never answers that document (or any iframe navigation) with
+  `index.html`. A failed download of the chunk is forgotten, so the next Sign in click retries.
+* Sign out and re-authentication use the live instance (the one holding the tokens), also after another
+  tab's login was adopted; before this fix they could run on the first, token-less instance and skip
+  `id_token_hint`.
+* A tab left open across a deploy gets a one-time reload on `vite:preloadError` (guard: 60 s marker in
+  sessionStorage, never reloads when storage is blocked), because lazy chunks other than the above are
+  cached only after first use.
 
 To undo it: make `initKeycloakForNav()` call `initKeycloak()` unconditionally (one line); the dynamic
 import can stay.
