@@ -183,3 +183,44 @@ test.describe('long names', () => {
     }
   }
 });
+
+test.describe('place-row chips', () => {
+  for (const width of [320, 360, 390, 430]) {
+    for (const theme of ['light', 'dark'] as const) {
+      test(`at ${width}px (${theme}) a chip that does not fit ends in an ellipsis, never cut mid-letter or over a button`, async ({ page }) => {
+        await page.setViewportSize(phoneViewport(width));
+        await openEditorAt(page, '#city/11');
+        await page.evaluate((th) => document.documentElement.setAttribute('data-theme', th), theme);
+        const rows = page.locator('.te-act');
+        await expect(rows).toHaveCount(3);
+        await layoutQuiet(page, 300);
+        for (let i = 0; i < 3; i++) {
+          const row = rows.nth(i);
+          expect((await row.boundingBox())!.height, `row ${i}`).toBeLessThanOrEqual(120);
+          const chips = await row.locator('.te-tag').evaluateAll((els) =>
+            els.map((e) => {
+              const cs = getComputedStyle(e);
+              const r = e.getBoundingClientRect();
+              return {
+                text: e.textContent ?? '',
+                title: (e as HTMLElement).title,
+                clipped: e.scrollWidth > e.clientWidth + 1,
+                ellipsis: cs.textOverflow === 'ellipsis' && cs.overflow === 'hidden',
+                right: r.right,
+              };
+            }),
+          );
+          const detailsLeft = (await row.locator('[data-role="toggle"]').boundingBox())!.x;
+          for (const c of chips) {
+            expect(c.title, 'full text in the title').toBe(c.text);
+            if (c.clipped) expect(c.ellipsis, `"${c.text}" is cut without an ellipsis`).toBe(true);
+            expect(c.right, `"${c.text}" runs under the Details button`).toBeLessThanOrEqual(detailsLeft + 1);
+          }
+          for (const role of ['more', 'toggle']) {
+            expect((await row.locator(`[data-role="${role}"]`).boundingBox())!.height, role).toBeGreaterThanOrEqual(44);
+          }
+        }
+      });
+    }
+  }
+});

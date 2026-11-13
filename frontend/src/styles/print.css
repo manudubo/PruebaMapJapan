@@ -10,12 +10,15 @@
     background: #fff !important;
     color: #000 !important;
     min-height: 0;
+    /* The bottom bar is not printed, so the room it reserves (core.css) goes too. */
+    padding-bottom: 0 !important;
   }
 
   .container { max-width: none; padding: 0; }
 
   /* Chrome that is useless on paper */
   travel-nav,
+  bottom-nav,
   search-bar,
   nav,
   .skip-link,

@@ -10,6 +10,7 @@ vi.mock('@/auth/keycloak', () => ({
   login: vi.fn(),
   logout: vi.fn(),
   HOME_HREF: 'index.html?home',
+  getAuthStatus: vi.fn(() => 'anonymous'),
   onAuthStatusChange: vi.fn(() => () => {}),
 }));
 
@@ -120,6 +121,30 @@ describe('bottom-nav', () => {
     el.shadowRoot!.querySelector<HTMLButtonElement>('.search-btn')!.click();
     expect(bar.activate).toHaveBeenCalledWith('focus');
     expect(focus).toHaveBeenCalled();
+  });
+
+  it('steps aside while the on-screen keyboard is open (--jp-kb > 0) and comes back', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    const el = await mount();
+    expect(el.hasAttribute('data-visible')).toBe(true);
+    document.documentElement.style.setProperty('--jp-kb', '300px');
+    await vi.waitFor(() => expect(el.hasAttribute('data-visible')).toBe(false));
+    expect(read()).toBe('0px');
+    document.documentElement.style.setProperty('--jp-kb', '0px');
+    await vi.waitFor(() => expect(el.hasAttribute('data-visible')).toBe(true));
+    expect(read()).toContain('56px');
+    document.documentElement.style.removeProperty('--jp-kb');
+  });
+
+  it('Search works on a page that does not load the search field up front (the editor): it loads it on demand', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    const bar = document.createElement('search-bar'); // declared in the HTML; no code behind it yet
+    document.body.append(bar);
+    expect((bar as unknown as { activate?: unknown }).activate).toBeUndefined();
+    const el = await mount();
+    el.shadowRoot!.querySelector<HTMLButtonElement>('.search-btn')!.click();
+    await vi.waitFor(() => expect(typeof (bar as unknown as { activate?: unknown }).activate).toBe('function'));
+    await vi.waitFor(() => expect(bar.shadowRoot?.querySelector('.search-input')).not.toBeNull());
   });
 
   it('is mounted by the top bar, once', async () => {

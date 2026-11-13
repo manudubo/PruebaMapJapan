@@ -70,8 +70,7 @@ class BottomNav extends HTMLElement {
           position: fixed;
           left: 0;
           right: 0;
-          /* Rides above the on-screen keyboard (--jp-kb, modules/viewportKeyboard.ts) instead of sitting under it. */
-          bottom: var(--jp-kb, 0px);
+          bottom: 0;
           z-index: var(--jp-z-nav, 1500);
         }
         :host([data-visible]) { display: block; }
@@ -142,13 +141,17 @@ class BottomNav extends HTMLElement {
         </ul>
       </nav>`;
 
-    this.shadow.querySelector('.search-btn')?.addEventListener('click', () => this.openSearch());
+    this.shadow.querySelector('.search-btn')?.addEventListener('click', () => void this.openSearch());
   }
 
-  /** Wake the page's <search-bar> and put the caret in its field (it brings its own results and Escape). */
-  private openSearch(): void {
+  /**
+   * Wake the page's <search-bar> and put the caret in its field (it brings its own results and Escape).
+   * A page that does not load the search field up front (the trip editor) gets it here, on demand.
+   */
+  private async openSearch(): Promise<void> {
     const bar = document.querySelector('search-bar') as (HTMLElement & { activate?: (first?: 'focus') => Promise<void> }) | null;
     if (!bar) return;
+    if (typeof bar.activate !== 'function') await import('./SearchBar'); // defining it upgrades the element in place
     void bar.activate?.('focus');
     bar.shadowRoot?.querySelector<HTMLInputElement>('.search-input')?.focus();
   }
@@ -158,12 +161,19 @@ class BottomNav extends HTMLElement {
     const root = document.documentElement;
     const show = window.matchMedia(SHOW);
     const short = window.matchMedia(SHORT_LANDSCAPE);
+    // With the on-screen keyboard open (--jp-kb > 0, modules/viewportKeyboard.ts) the bar would sit right on
+    // top of the focused field: it steps aside until the keyboard closes.
+    const keyboardOpen = (): boolean => (parseFloat(root.style.getPropertyValue('--jp-kb')) || 0) > 0;
     const apply = (): void => {
-      const visible = show.matches && !short.matches;
+      const visible = show.matches && !short.matches && !keyboardOpen();
       this.toggleAttribute('data-visible', visible);
-      root.style.setProperty('--jp-bottomnav-h', visible ? HEIGHT : '0px');
+      const next = visible ? HEIGHT : '0px';
+      if (root.style.getPropertyValue('--jp-bottomnav-h') !== next) root.style.setProperty('--jp-bottomnav-h', next);
     };
     apply();
+    const watch = new MutationObserver(apply);
+    watch.observe(root, { attributes: true, attributeFilter: ['style'] });
+    this.cleanups.push(() => watch.disconnect());
     for (const m of [show, short]) {
       m.addEventListener('change', apply);
       this.cleanups.push(() => m.removeEventListener('change', apply));
