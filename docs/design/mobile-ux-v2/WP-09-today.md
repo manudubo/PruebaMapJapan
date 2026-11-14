@@ -1,0 +1,32 @@
+# WP-09: vista "Hoy" (en el viaje)
+
+Paquete WP-09 de `PLAN.md`. Cuando la fecha de hoy cae dentro de un viaje, la app lleva a lo que hace falta ahora con el minimo de toques. Hecho el 2026-11-14 sobre `main` en `122dc40`. Filas de `COVERAGE.md` que resuelve: U07 (en la tarjeta Hoy), U92, U95 (lugares de hoy), U110, U111, U121 y el caso nuevo N01.
+
+## Que hace
+
+1. **El dashboard abre hoy.** La tarjeta Hoy de `dashboard.html` enlaza a `trip.html?tripId=<id>&destIndex=<n>&day=<YYYY-MM-DD>`: la ciudad de hoy y su dia, con el chip del dia activo. No hace falta forma nueva de URL: `destIndex` y `day` ya eran los parametros del enlace profundo de la busqueda. `destIndex` es la posicion de la parada en orden de fecha (el mismo orden que usa la pagina del viaje, `sortDestinationsChronologically`), no el orden en que llega la lista. Si hoy cae en el viaje pero en ninguna parada (un hueco, o un viaje sin paradas) el enlace es el de antes, a la vista general.
+2. **Tarjeta Ahora / Siguiente** (`src/modules/todayNowCard.ts`, lo que antes era la lista de texto "Hoy en <ciudad>"). Muestra el primer lugar de hoy que no esta hecho, en el orden del dia (los datos no tienen "ahora", asi que no se inventa uno): su nombre, su hora si la tiene (si no, "Parada 2 de 5"), sus notas y tres botones de 44 px: **Como llegar** (el enlace de Google ya existente), **Abrir en Maps** (Google) y **Hecho**. En iPhone, iPad y Safari de macOS aparece ademas **Abrir en Apple Maps** (deteccion por user agent y plataforma en `prefersAppleMaps`, `src/modules/mapsLink.ts`; en Chrome, Firefox, Edge y Android no aparece). Debajo, la lista del dia: cada lugar con ubicacion es un enlace a Maps, con el estado en palabras ("Siguiente", "Hecho") y **Deshacer** en los hechos. Se ve en la vista general y en la ciudad de hoy; se oculta en otra ciudad o con otro dia seleccionado.
+3. **Hecho es solo de este dispositivo.** Se guarda en `localStorage` (`travelmap.today.done.<tripId>`, lista de claves de lugar: el id, o la posicion en el dia). No hay escritura al servidor, ni geolocalizacion, ni evento de producto. El prefijo esta en `USER_STORAGE_PREFIXES` (`src/auth/clientState.ts`): cerrar sesion borra las marcas. Con el almacenamiento bloqueado las marcas duran lo que la pagina.
+4. **Hora de Japon** (`src/modules/tripClock.ts`): "Japan 21:40, 8 h ahead of you" / "Japon 21:40, 8 h mas que tu hora". Se calcula con `Intl.DateTimeFormat` y la zona IANA `Asia/Tokyo` contra la zona del navegador (`Intl.DateTimeFormat().resolvedOptions().timeZone`), nunca con desfases fijos: el horario de verano del origen (Madrid, Nueva York, Sidney) mueve la diferencia solo. **Suposicion documentada:** el modelo del viaje no tiene zona horaria por parada, solo el pais en texto; una parada cuyo pais se resuelve a Japon (`codeForCountryName` = `JP`) usa `Asia/Tokyo` (Japon tiene una sola zona y no cambia de hora); para cualquier otro pais no se muestra reloj, antes que mostrar uno falso. Se actualiza al inicio de cada minuto solo mientras la pagina esta visible (`startMinuteTicker`: sin temporizador con la pestana oculta, al volver actualiza al instante). No es una region `aria-live`: nada se anuncia cada minuto. Si el dia cambia con la pagina abierta, la tarjeta se rehace.
+5. **Atajo "Hoy"** en `manifest.json`: `./dashboard.html?today=1`, sin pagina HTML nueva (no suma al presupuesto de bundle ni al precache del service worker). Con las paradas ya cargadas, el dashboard desplaza la tarjeta Hoy a la vista y le da el foco al enlace "Open itinerary"; sin viaje activo no hace nada. Los otros cuatro atajos se conservan; Chrome en Android muestra como mucho cuatro, y "Hoy" va primero.
+
+## Interruptor de build
+
+`VITE_FEATURE_TODAY` (por defecto activo; `false`, `0`, `off` o `no` lo apagan). Lo leen `src/modules/todayFlag.ts` (la app) y `build/todayManifestPlugin.ts` (quita el atajo "Hoy" del manifest construido; va antes de `swVersionPlugin` porque este incluye el manifest en el hash del cache). Apagado: el enlace del dashboard es el de antes (vista general), la pagina del viaje conserva la tarjeta "Hoy en <ciudad>" con la lista de texto, no hay reloj, marcas ni Apple Maps, no hay atajo y `?today=1` no hace nada. En el servidor propio: `FEATURE_TODAY=false` en `deploy/selfhost/.env` y reconstruir el frontend (`docker-compose.frontend.yml` lo pasa como argumento de build). Revertir el paquete entero: `git revert -m 1` del merge.
+
+## Medicion (390x844, `mobile-today-view.spec.ts`)
+
+| tarea | antes | despues |
+|---|---|---|
+| Como llegar de la primera parada de hoy, desde la tarjeta Hoy del dashboard | 3 toques + 3 deslizamientos + 2 pantallas (T14b, 6.6 s; con una ficha de 2 ciudades re-medida con el interruptor apagado: 3 toques + 2 deslizamientos) | **2 toques + 0 deslizamientos** (Open itinerary, Como llegar; el boton cae sobre la barra inferior de 56 px, no debajo) |
+
+El "despues" lo comprueba la prueba e2e: tras el primer toque la URL trae `destIndex` y `day`, el chip del dia esta activo, `scrollY` es 0, los tres botones miden al menos 44x44 y quedan por encima de la barra inferior, y el segundo toque abre el enlace de Como llegar. Desde el atajo "Hoy" el recorrido es el mismo (el foco ya esta en el primer boton).
+
+## Pruebas
+
+- Unitarias: `tests/today-clock.test.ts` (instantes fijos; Madrid con el cambio de hora del 29 de marzo de 2026 minuto a minuto, Nueva York, Kolkata a media hora, Sidney, el mismo huso; el ticker con temporizadores falsos y visibilidad), `tests/today-now.test.ts` (dia de hoy, siguiente, marcas con almacenamiento corrupto o bloqueado, la tarjeta completa, Apple Maps y deteccion, el interruptor en ambos estados, el atajo del manifest), `tests/today-dashboard.test.ts` (el enlace con el orden por fecha, el ultimo dia, el hueco, viaje sin fechas, interruptor apagado, atajo).
+- e2e con fecha simulada (`tests/e2e/mobile-today-view.spec.ts`, proyecto `mobile`): hoy dentro del viaje, hoy fuera, el ultimo dia, el dia siguiente al ultimo, un dia sin lugares, un dia sin fila en la ciudad, un viaje sin fechas, la hora con origen Madrid en invierno y en horario de verano, el reloj que avanza, 320, 360 y 195 px en claro y oscuro. Con `TODAY_FEATURE_OFF=1` contra un build con el interruptor apagado, comprueba el otro estado.
+
+## No verificado
+
+Dispositivo real (iOS: que Apple Maps abra la app; Android: que el atajo aparezca en el icono), WebKit para esta pagina, y la distancia a la parada (no hay geolocalizacion por diseno).

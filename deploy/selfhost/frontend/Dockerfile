@@ -40,12 +40,14 @@ ARG VITE_KEYCLOAK_URL=/auth
 ARG VITE_KEYCLOAK_REALM=japan-trip
 ARG VITE_KEYCLOAK_CLIENT_ID=japan-trip-frontend
 ARG VITE_REGISTRATION_ENABLED=
+ARG VITE_FEATURE_TODAY=
 ENV VITE_BASE=${VITE_BASE} \
     VITE_API_URL=${VITE_API_URL} \
     VITE_KEYCLOAK_URL=${VITE_KEYCLOAK_URL} \
     VITE_KEYCLOAK_REALM=${VITE_KEYCLOAK_REALM} \
     VITE_KEYCLOAK_CLIENT_ID=${VITE_KEYCLOAK_CLIENT_ID} \
-    VITE_REGISTRATION_ENABLED=${VITE_REGISTRATION_ENABLED}
+    VITE_REGISTRATION_ENABLED=${VITE_REGISTRATION_ENABLED} \
+    VITE_FEATURE_TODAY=${VITE_FEATURE_TODAY}
 # vite build only: `npm run build` also runs tsc over the tests, which CI already did.
 # The CSP plugin fails the build on a missing or malformed origin; the base path is validated too.
 RUN npm exec --workspace=frontend -- vite build
