@@ -1,0 +1,114 @@
+# Cobertura: cada caso de uso, pasado por la lupa mobile
+
+Para el plan de `PLAN.md`. Parte del inventario de `research/01-use-cases-and-tap-cost.md` (89 casos de uso, identificadores U**). Cada fila dice que se vio con la lupa mobile y que se hace con ello. "Sin cambio" significa que se examino y no hay hallazgo, no que se omitio. "Prueba en dispositivo" y "fixture" son casos que no se pudieron medir en el sandbox (ver la seccion de cobertura del informe 01) y que WP-00 deja medibles.
+
+Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo cambio que la introduce, con su veredicto de la lupa (practica propuesta en `PLAN.md`, seccion 8).
+
+| id | tarea | hallazgo con la lupa mobile | disposicion |
+|---|---|---|---|
+| U01 | Portada y cuenta atras | Sin hallazgos | Sin cambio |
+| U02 | Ir a la demo | Sin hallazgos | Sin cambio |
+| U03 | Abrir una ciudad de la demo | Sin hallazgos | Sin cambio |
+| U04 | Tocar marcador del mapa general | Area de toque (28-32 px) no verificada con dedo real | Prueba en dispositivo (WP-00) |
+| U05 | Cambiar de dia en una ciudad | T03: chips no fijos en la medicion | Verificar en WP-00; la barra de dias de la demo es pegajosa desde la fase 1 |
+| U06 | Resaltar lugar desde mapa o lista | Sin hallazgos | Sin cambio |
+| U07 | Como llegar / Mapa (Google) | Sin Apple Maps en iOS | WP-09 |
+| U08 | Centrar en el hotel | Sin hallazgos | Sin cambio |
+| U09 | Expandir y cerrar el mapa | F15: Close map arriba, fuera del pulgar | WP-05 |
+| U10 | Clima, noticias y eventos de la ciudad | D-09: un fallo de red se lee como sin resultados | WP-03 |
+| U11 | Buscar en todo el itinerario | Sin hallazgos (hoja a pantalla completa, teclado correcto) | Sin cambio |
+| U12 | Volver al inicio | Sin hallazgos | Sin cambio |
+| U20 | Iniciar sesion | IdP real no medido | Prueba en dispositivo (WP-00) |
+| U21 | Registrarse | IdP real no medido | Prueba en dispositivo (WP-00) |
+| U22 | Entrar con passkey | No medido | Prueba en dispositivo (WP-00) |
+| U23 | Recuperar contrasena | Sin hallazgos (OTP con auto-envio) | Sin cambio |
+| U24 | Verificar correo con codigo | Sin hallazgos | Sin cambio |
+| U25 | Invitacion de passkey tras primer login | Sin hallazgos; arreglo de redireccion ya entregado | Sin cambio |
+| U26 | Reautenticar al caducar la sesion y restaurar borrador | D-06: mensajes que se contradicen; el borrador si se conserva | WP-03 |
+| U27 | Cerrar sesion | Sin hallazgos | Sin cambio |
+| U28 | Errores del IdP | No medido | Prueba en dispositivo (WP-00) |
+| U40 | Crear viaje desde el dashboard | F5: 7 toques y 14.6 s; New Trip arriba del documento; D-03: error 5xx ilegible | WP-07, WP-03 |
+| U41 | Crear viaje en el editor | F5 | WP-07 |
+| U42 | Descripcion, portada y paises | Sin hallazgos | Sin cambio |
+| U43 | Planificar con IA | F4: clave propia por sesion, 15 campos | WP-17 (decision del dueno) |
+| U44 | Anadir una ciudad a la ruta | Sin hallazgos | Sin cambio |
+| U45 | Cambiar fechas de una ciudad | F5: pickers nativos | WP-07 |
+| U46 | Quitar una ciudad | F10: 1 toque sin dialogo (con Undo) | WP-04 |
+| U47 | Abrir el plan de una ciudad | Sin hallazgos | Sin cambio |
+| U48 | Anadir lugar por busqueda | F3: primera fila de lugar bajo la barra inferior; P3 valor por defecto | WP-06, WP-13 |
+| U49 | Anadir lugar soltando un pin | F1: el mapa queda fuera de pantalla | WP-06, WP-13 |
+| U50 | Aceptar una sugerencia | Sin hallazgos | Sin cambio |
+| U51 | Renombrar lugar y poner hora | F3; picker de hora nativo (F5) | WP-06, WP-07 |
+| U52 | Detalles de un lugar | F3 | WP-06 |
+| U53 | Reordenar un lugar | F8: 2 toques por posicion; asa no medida | WP-14 |
+| U54 | Mover un lugar a otro dia | F8: 3 toques | WP-14 |
+| U55 | Borrar un lugar y deshacer | D-05: menu bajo la barra inferior; D-08: deshacer 7 s sin pausa | WP-04 |
+| U56 | Titulo y color del dia | Sin hallazgos | Sin cambio |
+| U57 | Poner o quitar hotel | F9: resultados bajo el teclado | WP-06 |
+| U58 | Ver el mapa mientras se edita | F7: mapa y lista nunca juntos en vertical | WP-15 |
+| U59 | Moverse entre pasos Trip, Route, Share, Budget | F7: barra de pasos no fija | WP-06 |
+| U60 | Deshacer y rehacer | D-08 | WP-04 |
+| U61 | Guardado automatico y su estado | F6: estado no fijo, fuera de pantalla en 9 de 13 tareas | WP-06 |
+| U62 | Reintentar guardado | D-06: aviso y boton en sitios distintos | WP-03 |
+| U63 | Ver el viaje publicado desde el editor | Sin hallazgos | Sin cambio |
+| U70 | Anadir un tramo de transporte | F5: horas con picker nativo; modelo del fake incompleto | WP-07; WP-00 (fixture) |
+| U71 | Editar o quitar un tramo | No medido | WP-00 (fixture) |
+| U72 | Pasar el tramo al presupuesto | Sin hallazgos | Sin cambio |
+| U73 | Fijar moneda principal | Sin hallazgos | Sin cambio |
+| U74 | Anadir un gasto | F9: el boton queda bajo el teclado; en viaje hace falta un gasto rapido | WP-06, WP-11 |
+| U75 | Editar o borrar un gasto | Enlaces de texto: area de toque no medida | WP-05 |
+| U76 | Tasas de cambio | Sin hallazgos | Sin cambio |
+| U77 | Resumen, grafico y CSV del presupuesto | Sin hallazgos | Sin cambio |
+| U80 | Hacer publico y copiar enlace | F14: casilla de 22 px | WP-05 |
+| U81 | Revocar enlace | Sin hallazgos | Sin cambio |
+| U82 | Copiar enlace publico | Sin hallazgos | Sin cambio |
+| U83 | Anadir al calendario | Sin hallazgos | Sin cambio |
+| U84 | Invitar colaborador | Teclado y 17 teclas; autoria y presencia ausentes (P12) | WP-16 |
+| U85 | Cambiar rol, reenviar o quitar colaborador | Autoria y presencia ausentes (P12) | WP-16 |
+| U86 | Ofrecer o retirar transferencia | No medido | WP-00 (fixture) |
+| U87 | Responder invitaciones, salir, bloquear | No medido | WP-00 (fixture), WP-16 |
+| U88 | Aceptar una transferencia | No medido | WP-00 (fixture) |
+| U89 | Ver un viaje publico por enlace | D-02: CLS 0.185 en 3G | WP-01 |
+| U90 | Ver mis viajes (lista, vacio, esqueleto) | D-01: hoja en blanco y CLS 0.319 en 3G; D-11 sin aviso de demora; P14 estado vacio | WP-01, WP-16 |
+| U91 | Abrir un viaje o su editor | F16: la tarjeta solo ofrece View y Edit | WP-16 |
+| U92 | Tarjeta Hoy o Proximo viaje | F2: solo dice Currently in X | WP-09 |
+| U93 | Barra inferior de 4 destinos | Positivo: 56 px en el pulgar | Guarda de regresion (WP-00) |
+| U94 | Borrar un viaje | F16: no existe en el dashboard ni duplicar | WP-16 |
+| U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01, WP-09 |
+| U100 | Ver nombre, correo y usuario | Sin hallazgos | Sin cambio |
+| U101 | Cambiar contrasena | Flujo completo no medido; D-10 desborda a 195 px | WP-05; WP-00 (fixture) |
+| U102 | Anadir y borrar passkeys | D-10 a 195 px | WP-05 |
+| U103 | Descargar mis datos | Sin hallazgos | Sin cambio |
+| U104 | Borrar la cuenta | Ultimo paso no medido; D-10 | WP-05; WP-00 (fixture) |
+| U105 | Ver privacidad | Sin hallazgos | Sin cambio |
+| U106 | Ajustes de invitaciones | No medido | WP-00 (fixture) |
+| U110 | Abrir la app en destino y ver Hoy | F2 | WP-09 |
+| U111 | Llegar al Como llegar de la primera parada | F2: 3 toques, 3 swipes, 6.6 s | WP-09 |
+| U112 | Ver el clima del dia | Sin copia guardada del ultimo pronostico | WP-09, WP-10 |
+| U113 | Leer el plan sin red | D-04: vacio y mudo si la pagina nunca se abrio con red; mapa en blanco sin red | WP-02, WP-10, WP-12 |
+| U114 | Editar sin red | F12: los cambios viven en memoria (la pestana puede descartarse) | WP-11 |
+| U115 | Aviso de desconexion | Positivo (texto explicito); falta estado de sincronizacion | WP-10, WP-11 |
+| U120 | Instalar la PWA | F11: sin aviso ni boton; sin guia para iOS | WP-10 |
+| U121 | Atajos del icono | F11: sin atajo Hoy | WP-09 |
+| U122 | Aviso en navegadores in-app | Sin hallazgos | Sin cambio |
+| U123 | Persistencia de almacenamiento | Ya activa; falta el boton Guardar para el viaje | WP-10 |
+| U130 | Modo claro u oscuro | D-13: contraste del skip link y de la demo en oscuro | WP-05 |
+| U131 | Cambiar idioma | F13: solo en el pie; D-10 a 195 px | WP-05 |
+| U132 | Privacidad y volver | Sin hallazgos | Sin cambio |
+
+Resumen: 89 casos; 29 sin cambio tras examinarlos; 60 con paquete de trabajo, prueba en dispositivo o fixture pendiente.
+
+## Casos de uso nuevos que el plan introduce (a medir cuando existan)
+
+| id | tarea | paquete |
+|---|---|---|
+| N01 | Ver Hoy: ahora, siguiente, como llegar, hora de Japon | WP-09 |
+| N02 | Guardar el viaje para usarlo sin red y ver cuando se guardo | WP-10 |
+| N03 | Instalar la app despues de mostrar valor (Android: boton; iOS: guia) | WP-10 |
+| N04 | Anadir un lugar o un gasto en destino sin red y verlo pendiente | WP-11 |
+| N05 | Resolver un conflicto de edicion con un companero | WP-11 |
+| N06 | Compartir un pin desde el telefono | WP-11 |
+| N07 | Descargar el mapa de una zona para usarlo sin red | WP-12 (decision) |
+| N08 | Reordenar con asa o en modo Reordenar | WP-14 |
+| N09 | Cambiar el dia de un lugar recien anadido desde el aviso | WP-13 |
+| N10 | Ver quien anadio cada lugar y compartir con un solo modelo mental | WP-16 |

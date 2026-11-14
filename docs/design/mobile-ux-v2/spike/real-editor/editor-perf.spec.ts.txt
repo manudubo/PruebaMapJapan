@@ -7,14 +7,17 @@ import { activityRow, dayRow, destinationRow } from './fixtures/apiRows';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true });
 test.setTimeout(900000);
+test.use({ actionTimeout: 15000 });
 
+const N = Number(process.env.N || 200); // rows in the day; the row indices below scale with it
+const A = Math.floor(N / 2), B = Math.floor(N * 0.6), C = Math.floor(N / 4);
 const trip200 = () => ({
   ...emptyTrip(), name: 'Perf',
   destinations: [{
     ...destinationRow({ id: 11, trip_id: 1, city_name: 'Tokyo', country: 'Japan', start_date: '2026-02-22', end_date: '2026-02-26', lat: 35.6768, lng: 139.7638, zoom_level: 12, order_index: 0 }),
     hotel: null,
     days: [{ ...dayRow({ id: 31, destination_id: 11, date: '2026-02-23', label: 'Day 2', color_hex: '#ff3b30', order_index: 0 }),
-      activities: Array.from({ length: 200 }, (_, i) => activityRow({ id: 1000 + i, day_id: 31, name: `Place ${i + 1}`, lat: 35.7 + i * 0.0001, lng: 139.79, notes: 'n', time: i % 2 ? '09:30' : '10:00', order_index: i })) }],
+      activities: Array.from({ length: N }, (_, i) => activityRow({ id: 1000 + i, day_id: 31, name: `Place ${i + 1}`, lat: 35.7 + i * 0.0001, lng: 139.79, notes: 'n', time: i % 2 ? '09:30' : '10:00', order_index: i })) }],
   }],
 });
 
@@ -26,7 +29,7 @@ for (const type of ['click', 'input']) document.addEventListener(type, (e) => {
   const lb = type + ':' + (el ? (el.getAttribute('data-role') || el.id) : '?');
   requestAnimationFrame(() => setTimeout(() => window.__lat.push({ l: lb, d: performance.now() - ts }), 0));
 }, true);
-const mo = new MutationObserver(() => { if (!window.__ready && document.querySelectorAll('.te-act').length >= 200) { window.__ready = -1; requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = performance.now(); })); } });
+const mo = new MutationObserver(() => { if (!window.__ready && document.querySelectorAll('.te-act').length >= ${N}) { window.__ready = -1; requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = performance.now(); })); } });
 document.addEventListener('DOMContentLoaded', () => mo.observe(document.body, { childList: true, subtree: true }));
 `;
 const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n % 2 ? s[(n - 1) / 2]! : (s[n / 2 - 1]! + s[n / 2]!) / 2; };
@@ -53,18 +56,20 @@ test('real editor, 200 rows in one day', async ({ page, context }) => {
       await p.evaluate(() => { (window as any).__lat.length = 0; (window as any).__long.length = 0; });
       const row = (i: number, role: string) => p.locator('.te-act').nth(i).locator(`[data-role="${role}"]`);
       const settle = () => p.waitForTimeout(150);
-      await row(100, 'more').click(); await settle();
-      await row(100, 'down').click(); await settle();
-      await row(120, 'more').click(); await settle();
-      await row(120, 'delete').click(); await settle();
+      await row(A, 'more').click(); await settle();
+      await row(A, 'down').click(); await settle();
+      await p.keyboard.press('Escape'); await settle(); // close the open menu so it cannot cover the next row (matters for small N)
+      await row(B, 'more').click(); await settle();
+      await row(B, 'delete').click(); await settle();
       await p.locator('#undo-btn').click(); await settle();
       const act = await p.evaluate(() => ({ lat: (window as any).__lat.slice(), long: (window as any).__long.slice() }));
       await p.evaluate(() => { (window as any).__lat.length = 0; (window as any).__long.length = 0; });
-      await row(50, 'name').click();
+      await row(C, 'name').click();
       await p.keyboard.type('abcdefghijklmnopqrst', { delay: 60 });
       await p.waitForTimeout(300);
       const typing = await p.evaluate(() => ({ lat: (window as any).__lat.filter((x: any) => x.l === 'input:name').map((x: any) => x.d) as number[], long: (window as any).__long.slice() }));
-      for (let i = 0; i < 10; i++) { await row(100, 'down').click(); await row(100, 'up').click(); }
+      await row(A, 'more').click(); // the menu stays open on the same row while it moves
+      for (let i = 0; i < 10; i++) { await row(A, 'down').click(); await row(A + 1, 'up').click(); }
       await settle();
       const heap1 = await heap();
       const nodes = await p.evaluate(() => document.getElementsByTagName('*').length);

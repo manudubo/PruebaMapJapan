@@ -32,3 +32,7 @@ y heap JS tras GC antes y despues de 20 interacciones.
 `real-editor/editor-perf.spec.ts.txt` es el spec de Playwright que mide el editor real con 200 filas en un dia
 (renombrar a `tests/e2e/zz-a3-editor-perf.spec.ts` y correr con `cd tests && SKIP_REAL_AUTH=1 npx playwright test -c pw.local.config.ts zz-a3`;
 borrarlo despues). Usa los fixtures `mockKeycloakLoggedIn`, `mockTripStore`, `apiRows`.
+
+Resumen de tablas: `node summarize.mjs` (lee `results/results.json` copiado a la raiz, y `REAL=real20.json` para el editor real con 20 filas;
+los datos crudos usados en el informe estan en `results/`). Prueba de jsdom: `CAND=svelte npx vitest run` (cambie `CAND` por cada candidato).
+Variables del spec del editor real: `N` (filas, 200 por defecto), `RUNS` (5), `OUT` (JSON de salida); correr con `--project=chromium`.
