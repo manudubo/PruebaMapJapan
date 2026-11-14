@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { EditorStore, type EditorApi } from '@/pages/trip-edit/store';
 import { SaveQueue } from '@/pages/trip-edit/saveQueue';
 import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
+import { menuScrollDelta } from '@/pages/trip-edit/views/activityRow';
 import { mountCityView } from '@/pages/trip-edit/views/cityView';
 import type { ViewCtx } from '@/pages/trip-edit/views/types';
 import type { ApiTrip } from '@/types';
@@ -162,5 +163,43 @@ describe('editor stylesheets', () => {
     const shell = css('trip-edit.css');
     expect(shell).toContain('@media (min-width: 960px), (min-width: 640px) and (orientation: landscape)');
     expect(shell).toContain('@media (min-width: 640px) and (max-width: 959px) and (orientation: portrait)');
+  });
+});
+
+describe('menu above the bottom bar (D-05)', () => {
+  // 390x844, bottom bar 56px: the menu may end at 844 - 56 - 8 = 780.
+  it('scrolls by what the menu overflows plus the 8px gap, and by nothing when it fits', () => {
+    expect(menuScrollDelta(866, 640, 844, 56)).toBe(866 - 780);
+    expect(menuScrollDelta(780, 600, 844, 56)).toBe(0);
+    expect(menuScrollDelta(500, 300, 844, 56)).toBe(0);
+  });
+
+  it('never pushes the More button off the top, and accounts for the keyboard and the home indicator', () => {
+    expect(menuScrollDelta(900, 50, 400, 56)).toBe(42); // More keeps 8px from the top
+    expect(menuScrollDelta(900, 4, 400, 56)).toBe(0);
+    expect(menuScrollDelta(600, 300, 800, 300)).toBe(600 - 492); // a 300px keyboard
+  });
+
+  it('opening the menu scrolls the page when the menu overflows the visible area', () => {
+    setup();
+    const row = rows()[2]!;
+    const extra = row.querySelector<HTMLElement>('.te-act-extra')!;
+    const more = role(row, 'more');
+    // jsdom has no layout: the probe that resolves the bottom bar height (a fixed element) is 56px, as measured.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === extra) return { bottom: 866, top: 734 } as DOMRect;
+      if (this === more) return { top: 640 } as DOMRect;
+      return { height: (this as HTMLElement).style.position === 'fixed' ? 56 : 0 } as DOMRect;
+    });
+    vi.stubGlobal('innerHeight', 844);
+    const scrollBy = vi.fn();
+    window.scrollBy = scrollBy as unknown as typeof window.scrollBy;
+    role(row, 'more').click();
+    expect(scrollBy).toHaveBeenCalledWith({ top: 86, behavior: 'auto' });
+    vi.unstubAllGlobals();
+  });
+
+  it('separates the destructive Delete from Move down by 8px in the menu', () => {
+    expect(css('trip-edit-activity.css')).toMatch(/\.te-act-extra \[data-role="delete"\] \{ margin-top: 8px; \}/);
   });
 });
