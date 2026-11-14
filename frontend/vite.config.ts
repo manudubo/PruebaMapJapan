@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { resolve } from 'path';
 import { swVersionPlugin } from './build/swVersionPlugin';
 import { cspPlugin } from './build/cspPlugin';
+import { bootGuardPlugin } from './build/bootGuardPlugin';
 import { signupGatePlugin } from './build/signupGatePlugin';
 import { mobileMetaPlugin } from './build/mobileMetaPlugin';
 import { speculationRulesPlugin } from './build/speculationRules';
@@ -11,7 +12,7 @@ import { resolveBase } from './build/basePath';
 export default defineConfig({
   // GitHub Pages path by default; VITE_BASE=/ for the self-hosted frontend (build/basePath.ts).
   base: resolveBase(process.env),
-  plugins: [mobileMetaPlugin(), speculationRulesPlugin(), cspPlugin(), signupGatePlugin(), swVersionPlugin()],
+  plugins: [mobileMetaPlugin(), speculationRulesPlugin(), bootGuardPlugin(), cspPlugin(), signupGatePlugin(), swVersionPlugin()],
 
   resolve: {
     alias: {
