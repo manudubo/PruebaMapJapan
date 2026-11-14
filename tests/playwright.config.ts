@@ -15,7 +15,7 @@ const CHROMIUM_ENGINE_SPECS = [...PHONE_AND_DESKTOP_SPECS, '**/csp.spec.ts'];
 // ONLY in the `perf` project, never in the per-PR `chromium` run (docs/CI-COST.md). Run on demand or in
 // the weekly / workflow_dispatch run:  cd tests && SKIP_REAL_AUTH=1 npx playwright test --project=perf
 // PERF_STRICT=1 turns the budgets that fail today into assertions (see perf-cls.spec.ts).
-const PERF_SPECS = ['**/perf-cls.spec.ts', '**/bfcache.spec.ts'];
+const PERF_SPECS = ['**/perf-cls.spec.ts', '**/perf-cls-signed-in.spec.ts', '**/bfcache.spec.ts'];
 
 // WHAT THE `mobile` PROJECT DOES NOT CATCH. `mobile` is Chromium wearing an iPhone user agent, viewport
 // and touch: it proves the LAYOUT works at phone size, but every Chromium API is still present. It cannot

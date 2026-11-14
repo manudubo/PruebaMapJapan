@@ -35,7 +35,7 @@ Principios de diseno que se desprenden de los datos (cada paquete debe cumplirlo
 6. **Funciona sin red y lo dice.** Itinerario, notas y cambios disponibles sin red; el mapa base sin red es una decision aparte (WP-12).
 7. **Privacidad primero.** La ubicacion se calcula en el telefono, se pide solo ante un gesto con una frase de motivo y nunca se envia.
 8. **Reglas del producto intactas:** esquinas cuadradas, sin emojis, estado nunca solo por color. Toda superficie del referente con radio (hojas, avatares, chips) se adopta con esquina cuadrada y el asa de una hoja es una barra rectangular con etiqueta de texto. Los tests `ui-square-corners` y `ui-no-emoji` se amplian a lo nuevo.
-9. **Cada accion aparece una sola vez en la pantalla (requisito del dueno).** En movil, la barra de arriba no muestra nada que ya este en la barra fija de abajo, ni ninguna accion se repite entre la barra, la cabecera y el contenido de la pagina. Hoy donde se ve la barra inferior (hasta 640 px, salvo horizontal corto) la cabecera sigue repitiendo **Home** (logo con enlace), **Search** (campo de busqueda) y **Account** (enlace con el nombre); la fase 1 solo quito **My Trips**. WP-18 lo corrige y WP-00 deja una prueba permanente que lo vigila.
+9. **Cada accion aparece una sola vez en la pantalla (requisito del dueno).** En movil, la barra de arriba no muestra nada que ya este en la barra fija de abajo, ni ninguna accion se repite entre la barra, la cabecera y el contenido de la pagina. Hoy donde se ve la barra inferior (hasta 640 px, salvo horizontal corto) la cabecera sigue repitiendo **Home** (logo con enlace), **Search** (campo de busqueda) y **Account** (enlace con el nombre); la fase 1 solo quito **My Trips**. WP-18 lo corrige y deja una prueba permanente que lo vigila (el hueco de la guarda lo cubre la practica de la lupa, punto 6, hasta entonces).
 
 ## 3. Lo que muestran los datos
 
@@ -88,7 +88,7 @@ Cada paquete es **un PR pequeno**, con sus tests, CI verde, entrada en `HANDOFF`
 
 ### Ola A: confianza y "Hoy" (se ve en el primer uso)
 
-**WP-00 La lupa y la red de pruebas** (S-M, B). Practica de la seccion 8; pruebas nuevas que fijan lo que hoy no se vigila: CLS del dashboard y del trip en 3G + CPU 4x (presupuesto 0.05); "pagina nunca abierta + sin conexion" que exige contenido y no solo `#main-content`; reflujo a 195 px en las pantallas principales; guardas de los positivos de la seccion 3; **prueba permanente de no duplicados** (ningun control de la cabecera repite el destino o la funcion de un item de la barra fija, a 320-430 px, con y sin sesion); modelar en `tests/e2e/fixtures` las rutas que faltan (cambio de contrasena, tramos, transferencias e invitaciones) para medir los casos U71, U86-U88, U101, U104, U106; checklist de dispositivo real. Criterio: las pruebas nuevas fallan sobre el estado actual donde hay defecto (D-01, D-02, D-04, D-10) y pasan al cerrar cada paquete.
+**WP-00 La lupa y la red de pruebas** (S-M, B). Practica de la seccion 8 (`docs/practices/mobile-lens.md`, ya vinculante por la decision 10); pruebas nuevas que fijan lo que hoy no se vigila: CLS del dashboard y del trip en 3G + CPU 4x y en 4G lenta (presupuesto 0.05, proyecto `perf`); "pagina nunca abierta + sin conexion" que exige contenido y no solo `#main-content`; reflujo a 195 px en las pantallas principales; guardas de los positivos de la seccion 3 que aun no tenian prueba; modelar en `tests/e2e/fixtures` las rutas que faltan (al revisar, cambio de contrasena, transferencias, invitaciones y borrado de cuenta ya estaban modelados y con prueba; faltaba solo `transits`, ahora modelado en `mockTripStore`); `docs/design/mobile-ux-v2/DEVICE-CHECKLIST.md` (checklist de dispositivo real por ola). **La prueba permanente de no duplicados ya no es de WP-00: la escribe WP-18**, que es quien cambia la cabecera y la puede dejar en verde en el mismo PR. Criterio: las pruebas nuevas fallan sobre el estado actual donde hay defecto (D-01, D-02, D-04, D-10) y lo hacen con `test.fail(true, 'known defect D-xx; WP-yy removes this line')`: la suite sigue en verde y la prueba se pone en rojo el dia que el paquete dueno arregla el defecto, lo que le obliga a quitar esa linea.
 
 **WP-01 Carga util y estable** (M, B). Esqueleto estatico en `dashboard.html` con la altura de la primera tarjeta y reserva del bloque "Upcoming"; el trip reserva el alto de la cabecera y del resumen; aviso "tarda mas de lo normal" tambien en el dashboard. Esqueleto estatico y cuadrado, sin brillo animado (NN/g). Criterio: CLS <= 0.05 en dashboard y trip con 3G + CPU 4x y con 4G lenta (hoy 0.319 y 0.185); el esqueleto aparece en el FCP. Evidencia: D-01, D-02, D-11, P17.
 
@@ -115,7 +115,7 @@ Cada paquete es **un PR pequeno**, con sus tests, CI verde, entrada en `HANDOFF`
 | Sign in / Sign up | (no esta) | el cuarto item de la barra pasa a decir "Sign in" para quien no tiene sesion (mismo lugar, otra etiqueta); "Sign up" se ofrece en la pagina de acceso y en los CTA de la portada |
 | Tema claro/oscuro | (no esta) | se queda (es lo unico que no esta en la barra) |
 
-En pantallas de 641 px o mas, y en horizontal corto (donde no hay barra), la cabecera sigue completa. Con menos controles, la cabecera puede ser mas baja (48 px) y no pegajosa en telefono, lo que devuelve espacio a la primera fila de lugar (ayuda a WP-06; se mide). Criterio: a 320, 360, 375, 390 y 430 px, con y sin sesion, en claro y oscuro, ningun control de la cabecera tiene el mismo destino ni la misma funcion que un item de la barra (prueba permanente de WP-00); `mobile-bottom-nav.spec.ts` y `bottom-nav.test.ts` se actualizan en el mismo PR; objetivos tactiles >= 44 px y sin desbordes a 195 px. Riesgo: sacar Sign out y Sign in de la cabecera cambia habitos; se deja una pasada en dispositivo y un interruptor de build. Evidencia: requisito del dueno, F15, `Navbar.ts` (`.nav-dup`), `BottomNav.ts`.
+En pantallas de 641 px o mas, y en horizontal corto (donde no hay barra), la cabecera sigue completa. Con menos controles, la cabecera puede ser mas baja (48 px) y no pegajosa en telefono, lo que devuelve espacio a la primera fila de lugar (ayuda a WP-06; se mide). Criterio: a 320, 360, 375, 390 y 430 px, con y sin sesion, en claro y oscuro, ningun control de la cabecera tiene el mismo destino ni la misma funcion que un item de la barra (prueba permanente que escribe este mismo paquete); `mobile-bottom-nav.spec.ts` y `bottom-nav.test.ts` se actualizan en el mismo PR; objetivos tactiles >= 44 px y sin desbordes a 195 px. Riesgo: sacar Sign out y Sign in de la cabecera cambia habitos; se deja una pasada en dispositivo y un interruptor de build. Evidencia: requisito del dueno, F15, `Navbar.ts` (`.nav-dup`), `BottomNav.ts`.
 
 ### Ola B: el editor (donde se pasa mas tiempo planificando)
 
@@ -149,7 +149,7 @@ En pantallas de 641 px o mas, y en horizontal corto (donde no hay barra), la cab
 
 ```
 Ola A:  WP-00 -> WP-01, WP-02, WP-03, WP-04, WP-05   (en paralelo despues de WP-00)
-        WP-09, WP-18 (independientes, con interruptor; WP-18 pasa la prueba de no duplicados de WP-00)
+        WP-09, WP-18 (independientes, con interruptor; WP-18 escribe y pasa la prueba de no duplicados)
 Ola B:  WP-06 -> WP-07;  WP-08 (antes de abrir la puerta del framework)
 Ola C:  WP-10 -> WP-11;  WP-12 segun decision
 Ola D:  WP-13, WP-14 (despues de WP-06 y WP-08);  WP-15 (despues de WP-06);  WP-16;  WP-17 segun decision
@@ -177,7 +177,7 @@ Respuesta del dueno (2026-11-14): confia en todas las recomendaciones de esta ta
 
 ## 8. Practica propuesta: la lupa mobile (para `docs/practices/`)
 
-Se anade como archivo propio (`docs/practices/mobile-lens.md`, con su linea en el indice) **solo cuando el dueno la apruebe**, porque las reglas de `docs/practices/` son vinculantes. Contenido propuesto: antes de dar por terminada cualquier funcion o cambio de UI, responder y dejar por escrito en el PR:
+Se anade como archivo propio (`docs/practices/mobile-lens.md`, con su linea en el indice) porque las reglas de `docs/practices/` son vinculantes. **El dueno la aprobo (decision 10, 2026-11-14) y WP-00 la entrega.** Contenido propuesto: antes de dar por terminada cualquier funcion o cambio de UI, responder y dejar por escrito en el PR:
 
 1. En que recorrido de `COVERAGE.md` entra y cuantos toques, deslizamientos y pantallas cuesta en 390x844 (medido o estimado, etiquetado).
 2. Donde queda el control principal (zona del pulgar) y que pasa con el teclado abierto.
