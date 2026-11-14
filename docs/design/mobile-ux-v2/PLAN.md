@@ -1,6 +1,6 @@
 # Plan: experiencia mobile v2
 
-Estado: **propuesta para aprobar. No hay codigo de producto cambiado.** Fecha de los datos: 2026-11-13/14, sobre `main` en `aa41f66` (primera fase mobile ya en produccion).
+Estado: **aprobado por el dueno el 2026-11-14** ("confio en todas tus recomendaciones"), con una condicion adicional: **en movil no hay controles duplicados entre la barra de arriba y la barra fija de abajo** (principio 9 y WP-18). No hay codigo de producto cambiado todavia. Fecha de los datos: 2026-11-13/14, sobre `main` en `aa41f66` (primera fase mobile ya en produccion).
 
 Insumos (todos en este directorio):
 
@@ -18,7 +18,7 @@ Insumos (todos en este directorio):
 1. **La fase 1 dejo el layout y el rendimiento en buen estado; lo que falta es la experiencia en condiciones reales.** El barrido estatico fue limpio (0 desbordes horizontales, 0 objetivos bajo 44 px, 0 campos bajo 16 px, 0 errores de JS en 216 corridas). Los problemas estan en lo que pasa cuando la red es mala, hay un error, se pierde la conexion o el usuario esta en el destino con una mano.
 2. **El mayor hueco frente al referente es usar el viaje estando de viaje** (nota 2 de 5 en el scorecard, la mas baja). Hoy llegar a "Como llegar" de la primera parada de hoy cuesta 3 toques, 3 deslizamientos y 2 pantallas (6.6 s estimados), y sin red una pagina que nunca se abrio con conexion queda en "Loading trip..." sin mensaje.
 3. **Framework: se queda vanilla TypeScript + Web Components + Leaflet, endurecido.** Lo decide la medicion, no la opinion: ningun candidato mejoro una metrica de interaccion fuera del ruido, el montaje de 200 filas empeora un 42 a 74 % a 6x de CPU con los frameworks, suman +6 a +14.6 KB gzip contra 1.5 KB de holgura en `trip-edit`, y el cuello de botella real del editor es trabajo proporcional al numero de filas en cada tecla, que ningun framework arregla por si solo. Se deja una puerta con numeros para abrir una isla Preact solo si el editor endurecido no llega (seccion 4).
-4. **Se propone entregar en 18 paquetes pequenos (WP-00 a WP-17) y revertibles, uno por PR**, en cuatro olas. La fase 1 se entrego en un solo PR de 399 archivos y el costo de revision y de diagnostico de CI fue alto; esta vez cada paquete se prueba, se mergea y se puede revertir por separado.
+4. **Se propone entregar en 19 paquetes pequenos (WP-00 a WP-18) y revertibles, uno por PR**, en cuatro olas. La fase 1 se entrego en un solo PR de 399 archivos y el costo de revision y de diagnostico de CI fue alto; esta vez cada paquete se prueba, se mergea y se puede revertir por separado.
 5. **Cada accion pasa por la lupa mobile de forma permanente**: se propone una practica (seccion 8) y una tabla de cobertura (`COVERAGE.md`) que se actualiza con cada funcion nueva.
 
 ## 2. Referente y principios
@@ -35,6 +35,7 @@ Principios de diseno que se desprenden de los datos (cada paquete debe cumplirlo
 6. **Funciona sin red y lo dice.** Itinerario, notas y cambios disponibles sin red; el mapa base sin red es una decision aparte (WP-12).
 7. **Privacidad primero.** La ubicacion se calcula en el telefono, se pide solo ante un gesto con una frase de motivo y nunca se envia.
 8. **Reglas del producto intactas:** esquinas cuadradas, sin emojis, estado nunca solo por color. Toda superficie del referente con radio (hojas, avatares, chips) se adopta con esquina cuadrada y el asa de una hoja es una barra rectangular con etiqueta de texto. Los tests `ui-square-corners` y `ui-no-emoji` se amplian a lo nuevo.
+9. **Cada accion aparece una sola vez en la pantalla (requisito del dueno).** En movil, la barra de arriba no muestra nada que ya este en la barra fija de abajo, ni ninguna accion se repite entre la barra, la cabecera y el contenido de la pagina. Hoy donde se ve la barra inferior (hasta 640 px, salvo horizontal corto) la cabecera sigue repitiendo **Home** (logo con enlace), **Search** (campo de busqueda) y **Account** (enlace con el nombre); la fase 1 solo quito **My Trips**. WP-18 lo corrige y WP-00 deja una prueba permanente que lo vigila.
 
 ## 3. Lo que muestran los datos
 
@@ -87,7 +88,7 @@ Cada paquete es **un PR pequeno**, con sus tests, CI verde, entrada en `HANDOFF`
 
 ### Ola A: confianza y "Hoy" (se ve en el primer uso)
 
-**WP-00 La lupa y la red de pruebas** (S-M, B). Practica de la seccion 8; pruebas nuevas que fijan lo que hoy no se vigila: CLS del dashboard y del trip en 3G + CPU 4x (presupuesto 0.05); "pagina nunca abierta + sin conexion" que exige contenido y no solo `#main-content`; reflujo a 195 px en las pantallas principales; guardas de los positivos de la seccion 3; modelar en `tests/e2e/fixtures` las rutas que faltan (cambio de contrasena, tramos, transferencias e invitaciones) para medir los casos U71, U86-U88, U101, U104, U106; checklist de dispositivo real. Criterio: las pruebas nuevas fallan sobre el estado actual donde hay defecto (D-01, D-02, D-04, D-10) y pasan al cerrar cada paquete.
+**WP-00 La lupa y la red de pruebas** (S-M, B). Practica de la seccion 8; pruebas nuevas que fijan lo que hoy no se vigila: CLS del dashboard y del trip en 3G + CPU 4x (presupuesto 0.05); "pagina nunca abierta + sin conexion" que exige contenido y no solo `#main-content`; reflujo a 195 px en las pantallas principales; guardas de los positivos de la seccion 3; **prueba permanente de no duplicados** (ningun control de la cabecera repite el destino o la funcion de un item de la barra fija, a 320-430 px, con y sin sesion); modelar en `tests/e2e/fixtures` las rutas que faltan (cambio de contrasena, tramos, transferencias e invitaciones) para medir los casos U71, U86-U88, U101, U104, U106; checklist de dispositivo real. Criterio: las pruebas nuevas fallan sobre el estado actual donde hay defecto (D-01, D-02, D-04, D-10) y pasan al cerrar cada paquete.
 
 **WP-01 Carga util y estable** (M, B). Esqueleto estatico en `dashboard.html` con la altura de la primera tarjeta y reserva del bloque "Upcoming"; el trip reserva el alto de la cabecera y del resumen; aviso "tarda mas de lo normal" tambien en el dashboard. Esqueleto estatico y cuadrado, sin brillo animado (NN/g). Criterio: CLS <= 0.05 en dashboard y trip con 3G + CPU 4x y con 4G lenta (hoy 0.319 y 0.185); el esqueleto aparece en el FCP. Evidencia: D-01, D-02, D-11, P17.
 
@@ -97,9 +98,24 @@ Cada paquete es **un PR pequeno**, con sus tests, CI verde, entrada en `HANDOFF`
 
 **WP-04 Superficies pegadas a la barra inferior** (S-M, B). El menu "More" de la fila no queda bajo la barra (scroll al abrir o se abre hacia arriba) y separa 8 px la accion Delete; la barra de deshacer se pausa con foco o toque y separa o quita "Dismiss"; borrar una ciudad de la ruta (1 toque) conserva el deshacer visible y de mayor duracion por ser reversible. Criterio: con el boton en y=640 el menu completo queda en pantalla; prueba de posicion en 360 y 390. Evidencia: D-05, D-08, F10.
 
-**WP-05 Accesibilidad movil y pulido** (M, B). Reflujo sin desbordes a 195 px en las 11 pantallas probadas (`min-width: 0`, `flex-wrap` en cabecera, barra inferior, perfil, tramos); `aria-live` solo en una region de estado aparte en el dashboard; contraste del skip link y de la demo en oscuro >= 4.5:1; casillas de 22 px con etiqueta tocable de 44; "Close map" al alcance del pulgar; acceso al idioma desde el perfil ademas del pie. Evidencia: D-10, D-12, D-13, F13, F14, F15.
+**WP-05 Accesibilidad movil y pulido** (M, B). Reflujo sin desbordes a 195 px en las 11 pantallas probadas (`min-width: 0`, `flex-wrap` en cabecera, barra inferior, perfil, tramos); `aria-live` solo en una region de estado aparte en el dashboard; contraste del skip link y de la demo en oscuro >= 4.5:1; casillas de 22 px con etiqueta tocable de 44; "Close map" al alcance del pulgar; acceso al idioma desde el perfil ademas del pie (la cabecera en si va en WP-18). Evidencia: D-10, D-12, D-13, F13, F14.
 
 **WP-09 Vista "Hoy"** (M, M). Cuando la fecha cae dentro del viaje, "Hoy" abre en el dia y la ciudad de hoy: tarjeta Ahora / Siguiente con "Abrir en Maps" (Google y Apple en iOS), "Como llegar" y hora local de Japon con la diferencia respecto a casa; los lugares de hoy son enlaces; atajo "Hoy" en el manifest. Sin dependencias de offline (eso es WP-10), con un interruptor de build. Criterio: desde abrir la app, "Como llegar" de la primera parada de hoy en <= 2 toques y 0 deslizamientos (hoy 3 toques y 3 deslizamientos); prueba e2e con fecha simulada. Evidencia: F2, P10, `research/05` seccion 3.
+
+
+**WP-18 Cabecera movil sin duplicados** (M, M). Requisito del dueno. Donde se ve la barra inferior (hasta 640 px, salvo horizontal corto, la misma condicion que `<bottom-nav>`), la cabecera de arriba **deja de repetir lo que la barra ya ofrece**:
+
+| hoy en la cabecera | barra inferior | cabecera en movil |
+|---|---|---|
+| Logo con enlace a Home | Home | texto de marca sin enlace (identidad, no control) |
+| Campo de busqueda | Search | se quita |
+| Enlace con el nombre (perfil) | Account | se quita |
+| My Trips | My Trips | ya quitado en la fase 1 |
+| Sign out | (no esta) | pasa al principio de la pagina de la cuenta, bajo Account |
+| Sign in / Sign up | (no esta) | el cuarto item de la barra pasa a decir "Sign in" para quien no tiene sesion (mismo lugar, otra etiqueta); "Sign up" se ofrece en la pagina de acceso y en los CTA de la portada |
+| Tema claro/oscuro | (no esta) | se queda (es lo unico que no esta en la barra) |
+
+En pantallas de 641 px o mas, y en horizontal corto (donde no hay barra), la cabecera sigue completa. Con menos controles, la cabecera puede ser mas baja (48 px) y no pegajosa en telefono, lo que devuelve espacio a la primera fila de lugar (ayuda a WP-06; se mide). Criterio: a 320, 360, 375, 390 y 430 px, con y sin sesion, en claro y oscuro, ningun control de la cabecera tiene el mismo destino ni la misma funcion que un item de la barra (prueba permanente de WP-00); `mobile-bottom-nav.spec.ts` y `bottom-nav.test.ts` se actualizan en el mismo PR; objetivos tactiles >= 44 px y sin desbordes a 195 px. Riesgo: sacar Sign out y Sign in de la cabecera cambia habitos; se deja una pasada en dispositivo y un interruptor de build. Evidencia: requisito del dueno, F15, `Navbar.ts` (`.nav-dup`), `BottomNav.ts`.
 
 ### Ola B: el editor (donde se pasa mas tiempo planificando)
 
@@ -133,7 +149,7 @@ Cada paquete es **un PR pequeno**, con sus tests, CI verde, entrada en `HANDOFF`
 
 ```
 Ola A:  WP-00 -> WP-01, WP-02, WP-03, WP-04, WP-05   (en paralelo despues de WP-00)
-        WP-09 (independiente, con interruptor)
+        WP-09, WP-18 (independientes, con interruptor; WP-18 pasa la prueba de no duplicados de WP-00)
 Ola B:  WP-06 -> WP-07;  WP-08 (antes de abrir la puerta del framework)
 Ola C:  WP-10 -> WP-11;  WP-12 segun decision
 Ola D:  WP-13, WP-14 (despues de WP-06 y WP-08);  WP-15 (despues de WP-06);  WP-16;  WP-17 segun decision
@@ -155,6 +171,9 @@ Reglas de entrega: un PR por paquete; `npm run typecheck && npm run test:run`, l
 | 8 | Notificaciones push | Fuera de esta fase | En iOS exigen instalacion y un gesto; no son necesarias para lo esencial |
 | 9 | Dispositivos reales | Que haya acceso a un iPhone, un Android y un Samsung para la pasada de cada ola; ideal un Android de gama baja | Es lo unico que ningun agente ni CI puede medir (teclado real, pickers, barras del navegador, arrastre) |
 | 10 | Practica "lupa mobile" como regla vinculante | Aprobar (seccion 8) | Garantiza que ninguna funcion futura se salte el analisis |
+| 11 | Sin controles duplicados entre la barra de arriba y la de abajo en movil | Hecho: principio 9 y WP-18 | Requisito explicito del dueno |
+
+Respuesta del dueno (2026-11-14): confia en todas las recomendaciones de esta tabla; agrega la decision 11. Quedan aprobadas las decisiones 1 a 10 tal como se recomiendan. Las decisiones 3 (mapa sin red, opcion A), 5 (clave de IA en el dispositivo con opt-in) y 6 (prototipo con puerta) se ejecutan en sus paquetes; la 9 (dispositivos reales) sigue necesitando que el dueno tenga acceso a los telefonos en cada pasada.
 
 ## 8. Practica propuesta: la lupa mobile (para `docs/practices/`)
 
@@ -165,7 +184,8 @@ Se anade como archivo propio (`docs/practices/mobile-lens.md`, con su linea en e
 3. Como se ve en carga lenta, vacio, error, sin red y con la sesion caducada.
 4. Alternativa por boton para cada gesto; objetivos de 44 px; reflujo a 320 px y a zoom 200 %.
 5. Que dato del usuario toca (ubicacion, almacenamiento local) y como se protege.
-6. Fila nueva o actualizada en `COVERAGE.md`.
+6. Que ninguna accion queda repetida en pantalla (barra de arriba, barra fija de abajo y contenido).
+7. Fila nueva o actualizada en `COVERAGE.md`.
 
 ## 9. Metricas objetivo
 
@@ -183,6 +203,7 @@ Se anade como archivo propio (`docs/practices/mobile-lens.md`, con su linea en e
 | Mover 5 posiciones | 10 toques | 1 gesto o <= 5 toques | WP-14 |
 | Desborde a 195 px | 11 de 11 pantallas | 0 | WP-05 |
 | Cambios hechos sin red que sobreviven | no | si | WP-11 |
+| Controles de la cabecera que repiten la barra inferior (movil) | 3 (Home, Search, Account) | 0 | WP-18 |
 
 Todas las cifras de "hoy" salen de los informes 01, 03 y 04; son mediciones con backends simulados en Chromium, con tiempos de modelo en los toques y CPU compartida, y por eso se tratan como cotas, no como cifras de usuarios reales.
 
@@ -194,7 +215,7 @@ Todas las cifras de "hoy" salen de los informes 01, 03 y 04; son mediciones con 
 | El benchmark se apoya en fuentes secundarias para Wanderlog y en ninguna fuente primaria para varias hojas del referente | Medio | Los patrones son hipotesis; se validan con el prototipo (WP-15) y con la pasada en dispositivo |
 | WP-11 (sincronizacion) es el paquete mas riesgoso: conflictos, 401 sin red, expulsion de IndexedDB | Alto | Interruptor remoto, pruebas de cola y de conflicto, regla de que la cola no se borra en 401 |
 | Los tiempos del inventario son un modelo, no cronometro con usuarios | Bajo | Prueba con 5 personas despues de la Ola A |
-| 18 paquetes pueden ser demasiado para una sola persona | Medio | Las olas son independientes; se puede parar al final de cualquiera |
+| 19 paquetes pueden ser demasiado para una sola persona | Medio | Las olas son independientes; se puede parar al final de cualquiera |
 | Un cambio de backend (clave de idempotencia) | Bajo | Pequeno y compatible hacia atras |
 
 ## 11. Fuera de alcance

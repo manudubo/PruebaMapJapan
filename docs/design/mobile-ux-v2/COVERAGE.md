@@ -16,16 +16,16 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U08 | Centrar en el hotel | Sin hallazgos | Sin cambio |
 | U09 | Expandir y cerrar el mapa | F15: Close map arriba, fuera del pulgar | WP-05 |
 | U10 | Clima, noticias y eventos de la ciudad | D-09: un fallo de red se lee como sin resultados | WP-03 |
-| U11 | Buscar en todo el itinerario | Sin hallazgos (hoja a pantalla completa, teclado correcto) | Sin cambio |
-| U12 | Volver al inicio | Sin hallazgos | Sin cambio |
-| U20 | Iniciar sesion | IdP real no medido | Prueba en dispositivo (WP-00) |
-| U21 | Registrarse | IdP real no medido | Prueba en dispositivo (WP-00) |
+| U11 | Buscar en todo el itinerario | El campo de busqueda de la cabecera repite el item Search de la barra inferior (requisito de no duplicados) | WP-18 |
+| U12 | Volver al inicio | El logo con enlace de la cabecera repite el item Home de la barra inferior | WP-18 |
+| U20 | Iniciar sesion | IdP real no medido; Sign in de la cabecera y 4o item de la barra | WP-18; prueba en dispositivo (WP-00) |
+| U21 | Registrarse | IdP real no medido; Sign up fuera de la cabecera en movil | WP-18; prueba en dispositivo (WP-00) |
 | U22 | Entrar con passkey | No medido | Prueba en dispositivo (WP-00) |
 | U23 | Recuperar contrasena | Sin hallazgos (OTP con auto-envio) | Sin cambio |
 | U24 | Verificar correo con codigo | Sin hallazgos | Sin cambio |
 | U25 | Invitacion de passkey tras primer login | Sin hallazgos; arreglo de redireccion ya entregado | Sin cambio |
 | U26 | Reautenticar al caducar la sesion y restaurar borrador | D-06: mensajes que se contradicen; el borrador si se conserva | WP-03 |
-| U27 | Cerrar sesion | Sin hallazgos | Sin cambio |
+| U27 | Cerrar sesion | Sign out sale de la cabecera movil y pasa a la pagina de la cuenta | WP-18 |
 | U28 | Errores del IdP | No medido | Prueba en dispositivo (WP-00) |
 | U40 | Crear viaje desde el dashboard | F5: 7 toques y 14.6 s; New Trip arriba del documento; D-03: error 5xx ilegible | WP-07, WP-03 |
 | U41 | Crear viaje en el editor | F5 | WP-07 |
@@ -72,10 +72,10 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U90 | Ver mis viajes (lista, vacio, esqueleto) | D-01: hoja en blanco y CLS 0.319 en 3G; D-11 sin aviso de demora; P14 estado vacio | WP-01, WP-16 |
 | U91 | Abrir un viaje o su editor | F16: la tarjeta solo ofrece View y Edit | WP-16 |
 | U92 | Tarjeta Hoy o Proximo viaje | F2: solo dice Currently in X | WP-09 |
-| U93 | Barra inferior de 4 destinos | Positivo: 56 px en el pulgar | Guarda de regresion (WP-00) |
+| U93 | Barra inferior de 4 destinos | Positivo: 56 px en el pulgar; la cabecera movil no repite sus items | Guarda de regresion y de no duplicados (WP-00, WP-18) |
 | U94 | Borrar un viaje | F16: no existe en el dashboard ni duplicar | WP-16 |
 | U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01, WP-09 |
-| U100 | Ver nombre, correo y usuario | Sin hallazgos | Sin cambio |
+| U100 | Ver nombre, correo y usuario | El enlace con el nombre de la cabecera repite el item Account; el nombre se ve en la pagina de la cuenta | WP-18 |
 | U101 | Cambiar contrasena | Flujo completo no medido; D-10 desborda a 195 px | WP-05; WP-00 (fixture) |
 | U102 | Anadir y borrar passkeys | D-10 a 195 px | WP-05 |
 | U103 | Descargar mis datos | Sin hallazgos | Sin cambio |
@@ -96,7 +96,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U131 | Cambiar idioma | F13: solo en el pie; D-10 a 195 px | WP-05 |
 | U132 | Privacidad y volver | Sin hallazgos | Sin cambio |
 
-Resumen: 89 casos; 29 sin cambio tras examinarlos; 60 con paquete de trabajo, prueba en dispositivo o fixture pendiente.
+Resumen: 89 casos; 25 sin cambio tras examinarlos; 64 con paquete de trabajo, prueba en dispositivo o fixture pendiente.
 
 ## Casos de uso nuevos que el plan introduce (a medir cuando existan)
 
@@ -112,3 +112,5 @@ Resumen: 89 casos; 29 sin cambio tras examinarlos; 60 con paquete de trabajo, pr
 | N08 | Reordenar con asa o en modo Reordenar | WP-14 |
 | N09 | Cambiar el dia de un lugar recien anadido desde el aviso | WP-13 |
 | N10 | Ver quien anadio cada lugar y compartir con un solo modelo mental | WP-16 |
+| N11 | Cerrar sesion desde la pagina de la cuenta (movil) | WP-18 |
+| N12 | Cabecera movil con marca (sin enlace) y tema, sin repetir la barra inferior | WP-18 |
