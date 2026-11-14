@@ -1,0 +1,83 @@
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
+import { stubMapThirdParty } from './fixtures/mockThirdParty';
+import { mockTripStore, emptyTrip } from './fixtures/mockTripStore';
+import { activityRow, dayRow, destinationRow } from './fixtures/apiRows';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true });
+test.setTimeout(900000);
+test.use({ actionTimeout: 15000 });
+
+const N = Number(process.env.N || 200); // rows in the day; the row indices below scale with it
+const A = Math.floor(N / 2), B = Math.floor(N * 0.6), C = Math.floor(N / 4);
+const trip200 = () => ({
+  ...emptyTrip(), name: 'Perf',
+  destinations: [{
+    ...destinationRow({ id: 11, trip_id: 1, city_name: 'Tokyo', country: 'Japan', start_date: '2026-02-22', end_date: '2026-02-26', lat: 35.6768, lng: 139.7638, zoom_level: 12, order_index: 0 }),
+    hotel: null,
+    days: [{ ...dayRow({ id: 31, destination_id: 11, date: '2026-02-23', label: 'Day 2', color_hex: '#ff3b30', order_index: 0 }),
+      activities: Array.from({ length: N }, (_, i) => activityRow({ id: 1000 + i, day_id: 31, name: `Place ${i + 1}`, lat: 35.7 + i * 0.0001, lng: 139.79, notes: 'n', time: i % 2 ? '09:30' : '10:00', order_index: i })) }],
+  }],
+});
+
+const INIT = `
+window.__lat = []; window.__long = [];
+try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration); }).observe({ type: 'longtask', buffered: true }); } catch {}
+for (const type of ['click', 'input']) document.addEventListener(type, (e) => {
+  const ts = e.timeStamp; const el = e.target && e.target.closest ? e.target.closest('[data-role],#undo-btn') : null;
+  const lb = type + ':' + (el ? (el.getAttribute('data-role') || el.id) : '?');
+  requestAnimationFrame(() => setTimeout(() => window.__lat.push({ l: lb, d: performance.now() - ts }), 0));
+}, true);
+const mo = new MutationObserver(() => { if (!window.__ready && document.querySelectorAll('.te-act').length >= ${N}) { window.__ready = -1; requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = performance.now(); })); } });
+document.addEventListener('DOMContentLoaded', () => mo.observe(document.body, { childList: true, subtree: true }));
+`;
+const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n % 2 ? s[(n - 1) / 2]! : (s[n / 2 - 1]! + s[n / 2]!) / 2; };
+
+test('real editor, 200 rows in one day', async ({ page, context }) => {
+  const RUNS = Number(process.env.RUNS || 5);
+  const out: Record<string, any[]> = {};
+  for (const rate of [1, 4, 6]) {
+    out[`real@${rate}x`] = [];
+    for (let r = 0; r < RUNS; r++) {
+      const p = await context.newPage();
+      await p.addInitScript(INIT);
+      await mockKeycloakLoggedIn(p); await stubMapThirdParty(p);
+      await mockTripStore(p, { trips: [trip200()] });
+      const cdp = await context.newCDPSession(p);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+      await cdp.send('Performance.enable');
+      await p.goto('trip-edit.html?tripId=1#city/11');
+      await p.waitForFunction(() => (window as any).__ready > 0, null, { timeout: 180000 });
+      const ready = await p.evaluate(() => (window as any).__ready as number);
+      const rows = await p.locator('.te-act').count();
+      const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); const m = await cdp.send('Performance.getMetrics'); return m.metrics.find((x) => x.name === 'JSHeapUsedSize')!.value; };
+      const heap0 = await heap();
+      await p.evaluate(() => { (window as any).__lat.length = 0; (window as any).__long.length = 0; });
+      const row = (i: number, role: string) => p.locator('.te-act').nth(i).locator(`[data-role="${role}"]`);
+      const settle = () => p.waitForTimeout(150);
+      await row(A, 'more').click(); await settle();
+      await row(A, 'down').click(); await settle();
+      await p.keyboard.press('Escape'); await settle(); // close the open menu so it cannot cover the next row (matters for small N)
+      await row(B, 'more').click(); await settle();
+      await row(B, 'delete').click(); await settle();
+      await p.locator('#undo-btn').click(); await settle();
+      const act = await p.evaluate(() => ({ lat: (window as any).__lat.slice(), long: (window as any).__long.slice() }));
+      await p.evaluate(() => { (window as any).__lat.length = 0; (window as any).__long.length = 0; });
+      await row(C, 'name').click();
+      await p.keyboard.type('abcdefghijklmnopqrst', { delay: 60 });
+      await p.waitForTimeout(300);
+      const typing = await p.evaluate(() => ({ lat: (window as any).__lat.filter((x: any) => x.l === 'input:name').map((x: any) => x.d) as number[], long: (window as any).__long.slice() }));
+      await row(A, 'more').click(); // the menu stays open on the same row while it moves
+      for (let i = 0; i < 10; i++) { await row(A, 'down').click(); await row(A + 1, 'up').click(); }
+      await settle();
+      const heap1 = await heap();
+      const nodes = await p.evaluate(() => document.getElementsByTagName('*').length);
+      const lat = (l: string) => act.lat.filter((x: any) => x.l === l).map((x: any) => x.d as number)[0];
+      out[`real@${rate}x`].push({ ready, rows, nodes, more: lat('click:more'), reorder: lat('click:down'), del: lat('click:delete'), undo: lat('click:undo'), actLong: act.long.length, actLongMs: act.long.reduce((a: number, b: number) => a + b, 0), typeMed: med(typing.lat), typeMax: Math.max(...typing.lat), typeN: typing.lat.length, heap0, heap1 });
+      await p.close();
+    }
+    expect(out[`real@${rate}x`].length).toBe(RUNS);
+  }
+  fs.writeFileSync(process.env.OUT || '/tmp/real-editor.json', JSON.stringify(out, null, 1));
+});
