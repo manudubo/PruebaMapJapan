@@ -49,6 +49,5 @@ description. A point that does not apply is answered "n/a" with the reason in a 
 ## Enforcement
 Review, against this list. Tests that already pin parts of it: `mobile-bottom-nav.spec.ts` (56 px bar), `mobile-lens-guards.spec.ts`
 (sheet above a 336 px keyboard, Undo bar above the bottom bar, honest autosave), `mobile-touch.spec.ts` and
-`mobile-editor-layout.spec.ts` (targets, keyboard), `mobile-reflow-195.spec.ts` (reflow at 195 px), `mobile-offline-cold.spec.ts`
-(a page never opened, offline), `perf-cls-signed-in.spec.ts` (layout shift on slow networks, `perf` project). The no-duplicate-controls
-guard (point 6) arrives with WP-18; until then point 6 is checked by review.
+`mobile-editor-layout.spec.ts` (targets, keyboard), `mobile-reflow-195.spec.ts` (reflow at 195 px), `perf-cls-signed-in.spec.ts` (layout shift on slow networks, `perf` project). The guard for a page never opened and offline arrives with WP-02, and the no-duplicate-controls
+guard (point 6) with WP-18; until then those points are checked by review.
