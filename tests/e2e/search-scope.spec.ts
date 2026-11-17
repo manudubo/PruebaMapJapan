@@ -353,21 +353,18 @@ test.describe('Search scope: failure and edge states', () => {
 test.describe('Search at 375px', () => {
   test.use({ viewport: { width: 375, height: 740 } });
 
-  test('the button sits in the nav row, and the expanded box and its results fit the screen', async ({ page }) => {
+  test('the field is hidden in the header and opens from the bar, and the expanded box and its results fit the screen', async ({ page }) => {
     await mockKeycloakLoggedIn(page);
     await stubMapThirdParty(page);
     await mockTripsBackend(page);
     await page.goto('dashboard.html');
     await expect(page.locator('#trips-grid')).toBeVisible();
 
-    const wrapper = page.locator('search-bar .search-input-wrapper');
-    const closed = (await wrapper.boundingBox())!;
-    expect(closed.width).toBeGreaterThanOrEqual(44);
-    expect(closed.height).toBeGreaterThanOrEqual(44);
-    const nav = (await page.locator('travel-nav').boundingBox())!;
-    // Inside the navbar's single row (no second row under it), and not clipped by it.
-    expect(closed.y).toBeGreaterThanOrEqual(nav.y);
-    expect(closed.y + closed.height).toBeLessThanOrEqual(nav.y + nav.height);
+    // Phones (bottom bar showing): the header does not repeat the search, so the field is hidden until the
+    // bar's Search item opens it (WP-18).
+    await expect(page.locator('search-bar .search-input-wrapper')).toBeHidden();
+    await page.locator('bottom-nav .search-btn').click();
+    await expect(input(page)).toBeFocused();
 
     await input(page).fill('ramen');
     await expect(hint(page)).toBeVisible();
@@ -389,6 +386,7 @@ test.describe('Search at 375px', () => {
     await stubMapThirdParty(page);
     await mockTripsBackend(page, { listStatus: 500 });
     await page.goto('dashboard.html');
+    await page.locator('bottom-nav .search-btn').click();
     await input(page).fill('ramen');
     await expect(page.locator('search-bar .search-status.error')).toBeVisible();
     const box = (await dropdown(page).boundingBox())!;

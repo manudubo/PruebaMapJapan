@@ -81,7 +81,7 @@ const EXTRAS: Extra[] = [
       await mockKeycloakLoggedOut(page);
       await stubMapThirdParty(page);
       await page.goto('index.html');
-      await page.locator('search-bar input.search-input').tap();
+      await page.locator('bottom-nav .search-btn').tap(); // the field is hidden in the phone header
       await expect(page.locator('search-bar .search-container')).toHaveClass(/expanded/);
       await expect(page.locator('search-bar .search-result').first()).toBeVisible();
       await frames(page);

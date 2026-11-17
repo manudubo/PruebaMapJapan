@@ -45,7 +45,6 @@ export const es: CatalogOf<typeof en> = {
   'profile.data.deleteButton': 'Eliminar mi cuenta…',
   'profile.data.notFresh':
     'No se completó el inicio de sesión, así que tu cuenta no se eliminó. Elegí «Eliminar mi cuenta» para intentarlo de nuevo.',
-  'profile.session.title': 'Sesión',
   'profile.session.signOutNote': 'Cierra tu sesión en este dispositivo.',
 
   // Delete-account dialogs

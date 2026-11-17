@@ -22,7 +22,8 @@ async function open(page: Page): Promise<void> {
   await mockKeycloakLoggedOut(page);
   await stubMapThirdParty(page);
   await page.goto('index.html');
-  await input(page).tap();
+  // The field is hidden in the phone header: the bottom bar's Search item is the way in.
+  await page.locator('bottom-nav .search-btn').tap();
   await expect(container(page)).toHaveClass(/expanded/);
   await expect(page.locator('search-bar .search-result').first()).toBeVisible();
 }

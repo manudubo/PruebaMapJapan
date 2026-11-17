@@ -6,10 +6,11 @@ import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { MIN_TARGET } from './fixtures/mobile';
 
 /**
- * A long identity (e-mail, name or username) must never push the navbar's "Sign out" off the
- * screen or make the page scroll sideways. The identity comes from the fake IdP's token claims and
- * from GET /users/me, so every place that prints it is exercised at once: the navbar label, the
- * dashboard greeting and the "Verify your email" screen.
+ * A long identity (e-mail, name or username) must never push "Sign out" off the screen or make the
+ * page scroll sideways. The identity comes from the fake IdP's token claims and from GET /users/me, so
+ * every place that prints it is exercised at once: the dashboard greeting, the account page (where Sign
+ * out lives on phones: the header no longer carries the name or Sign out, WP-18) and the "Verify your
+ * email" screen.
  */
 
 const IDENTITIES = {
@@ -35,7 +36,7 @@ async function signedInAs(page: Page, identity: string, verified: boolean): Prom
   await mockAuthFlows(page);
 }
 
-async function expectFits(page: Page, signOutSelector = 'travel-nav .nav-auth-logout'): Promise<void> {
+async function expectFits(page: Page, signOutSelector: string): Promise<void> {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, 'document.scrollWidth - innerWidth').toBeLessThanOrEqual(0);
   const signOut = page.locator(signOutSelector);
@@ -54,19 +55,25 @@ for (const locale of LOCALES) {
     for (const [label, identity] of Object.entries(IDENTITIES)) {
       for (const width of WIDTHS) {
         for (const scheme of SCHEMES) {
-          test(`${label} @ ${width}px ${scheme}: dashboard keeps Sign out and verify-email its way out on screen`, async ({ page }) => {
+          test(`${label} @ ${width}px ${scheme}: Sign out stays on screen on the account page and verify-email keeps its way out`, async ({ page }) => {
             await page.setViewportSize({ width, height: Math.round(width * 2.05) });
             await page.emulateMedia({ colorScheme: scheme });
 
             await signedInAs(page, identity, true);
             await page.goto('dashboard.html');
             await expect(page.locator('#dashboard-greeting')).toContainText(/Hello|Hola|My Trips|Mis viajes/);
-            await expect(page.locator('travel-nav .nav-auth-logout')).toBeVisible();
-            await expectFits(page);
+            // The header is the theme button and the brand: no identity label, no Sign out (they live in the bar and on the account page).
+            await expect(page.locator('travel-nav .nav-auth-user')).toBeHidden();
+            await expect(page.locator('travel-nav .nav-auth-logout')).toBeHidden();
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+            expect(overflow, 'dashboard: document.scrollWidth - innerWidth').toBeLessThanOrEqual(0);
             // The full text stays available to assistive tech and on hover.
             await expect(page.locator('#dashboard-greeting')).toHaveAttribute('title', /\S/);
-            const navUser = page.locator('travel-nav .nav-auth-user');
-            await expect(navUser).toHaveAttribute('title', /\S/);
+
+            // The account page: the long identity is printed in its header, right above Sign out.
+            await page.goto('profile.html');
+            await expect(page.locator('#btn-logout')).toBeVisible();
+            await expectFits(page, '#btn-logout');
 
             await page.unrouteAll();
             await signedInAs(page, identity, false);

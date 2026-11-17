@@ -1,11 +1,15 @@
 // <bottom-nav>: destinations with visible words, aria-current + weight + bar for the active one,
 // the search shortcut, and the --jp-bottomnav-h contract (shown only on phones, not in short landscape).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { login } from '@/auth/keycloak';
+
+// The session the mocked auth module reports; the fourth slot follows it (Account with one, Sign in without).
+const session = vi.hoisted(() => ({ signedIn: true }));
 
 vi.mock('@/auth/keycloak', () => ({
   initKeycloak: vi.fn(() => Promise.resolve(false)),
   initKeycloakForNav: vi.fn(() => Promise.resolve(false)),
-  isAuthenticated: vi.fn(() => false),
+  isAuthenticated: vi.fn(() => session.signedIn),
   getUserInfo: vi.fn(() => null),
   login: vi.fn(),
   logout: vi.fn(),
@@ -42,6 +46,7 @@ const read = (): string => document.documentElement.style.getPropertyValue('--jp
 
 describe('bottom-nav', () => {
   beforeEach(() => {
+    session.signedIn = true;
     document.body.innerHTML = '';
     document.documentElement.style.removeProperty('--jp-bottomnav-h');
   });
@@ -109,18 +114,14 @@ describe('bottom-nav', () => {
     expect(read()).toBe('0px');
   });
 
-  it('the search shortcut wakes the page search bar and focuses its field', async () => {
+  it('the search shortcut opens the page search bar (which reveals the field hidden in the header, wakes it and focuses it)', async () => {
     stubMedia({ phone: true, shortLandscape: false });
-    const bar = document.createElement('search-bar') as HTMLElement & { activate: ReturnType<typeof vi.fn> };
-    bar.activate = vi.fn(() => Promise.resolve());
-    const root = bar.attachShadow({ mode: 'open' });
-    root.innerHTML = '<input class="search-input">';
-    const focus = vi.spyOn(root.querySelector('input')!, 'focus');
+    const bar = document.createElement('search-bar') as HTMLElement & { open: ReturnType<typeof vi.fn> };
+    bar.open = vi.fn(() => Promise.resolve());
     document.body.append(bar);
     const el = await mount();
     el.shadowRoot!.querySelector<HTMLButtonElement>('.search-btn')!.click();
-    expect(bar.activate).toHaveBeenCalledWith('focus');
-    expect(focus).toHaveBeenCalled();
+    expect(bar.open).toHaveBeenCalledTimes(1);
   });
 
   it('steps aside while the on-screen keyboard is open (--jp-kb > 0) and comes back', async () => {
@@ -140,11 +141,13 @@ describe('bottom-nav', () => {
     stubMedia({ phone: true, shortLandscape: false });
     const bar = document.createElement('search-bar'); // declared in the HTML; no code behind it yet
     document.body.append(bar);
-    expect((bar as unknown as { activate?: unknown }).activate).toBeUndefined();
+    expect((bar as unknown as { open?: unknown }).open).toBeUndefined();
     const el = await mount();
     el.shadowRoot!.querySelector<HTMLButtonElement>('.search-btn')!.click();
-    await vi.waitFor(() => expect(typeof (bar as unknown as { activate?: unknown }).activate).toBe('function'));
+    await vi.waitFor(() => expect(typeof (bar as unknown as { open?: unknown }).open).toBe('function'));
     await vi.waitFor(() => expect(bar.shadowRoot?.querySelector('.search-input')).not.toBeNull());
+    // Hidden on phones until opened: opening must have revealed it and given it the focus.
+    await vi.waitFor(() => expect(bar.shadowRoot?.querySelector('.search-container')?.classList.contains('expanded')).toBe(true));
   });
 
   it('is mounted by the top bar, once', async () => {
@@ -154,17 +157,49 @@ describe('bottom-nav', () => {
     expect(document.querySelectorAll('bottom-nav')).toHaveLength(1);
   });
 
-  it('the top bar drops My Trips (not Home) exactly where the bottom bar shows (CSS only; the DOM keeps them)', async () => {
+  it('the fourth slot is Account with a session and Sign in (a button, same slot) without one', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    session.signedIn = false;
+    const el = await mount();
+    await vi.waitFor(() => expect(items(el).map((i) => i.textContent?.trim())).toEqual(['Home', 'My Trips', 'Search', 'Sign in']));
+    const fourth = items(el)[3]!;
+    expect(fourth.tagName).toBe('BUTTON');
+    expect(fourth.hasAttribute('aria-current')).toBe(false);
+    expect(fourth.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    fourth.click();
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(login).mock.calls[0]![0])).toMatch(/dashboard\.html$/);
+  });
+
+  it('the top bar repeats nothing the bottom bar offers, exactly where it shows (CSS only; the DOM keeps the controls)', async () => {
     stubMedia({ phone: true, shortLandscape: false });
     await import('@/components/Navbar');
     const nav = document.createElement('travel-nav');
     document.body.append(nav);
     const root = nav.shadowRoot!;
-    expect(root.querySelector('.nav-brand')).not.toBeNull();
-    expect(root.querySelector('.nav-brand.nav-dup')).toBeNull();
+    // The Home link and its plain-text twin are both in the DOM; CSS shows one of them.
+    expect(root.querySelector('a.nav-brand')).not.toBeNull();
+    expect(root.querySelector('.nav-brand-text')?.textContent).toBe('Travel Planner');
+    expect(root.querySelector('.nav-brand-text')?.closest('a')).toBeNull();
     expect(root.querySelector('li.nav-dup a.nav-link')).not.toBeNull();
     const css = root.querySelector('style')!.textContent!;
     // Same condition as <bottom-nav>: up to 640px and not a short landscape.
-    expect(css).toMatch(/@media \(max-width: 640px\) and \(min-height: 501px\), \(max-width: 640px\) and \(orientation: portrait\) \{[^@]*\.nav-inner \.nav-dup \{ display: none; \}/);
+    const phone = css.match(/@media \(max-width: 640px\) and \(min-height: 501px\), \(max-width: 640px\) and \(orientation: portrait\) \{([^@]*)\n        \}/);
+    expect(phone, 'the phone block uses the bottom bar condition').not.toBeNull();
+    const block = phone![1]!;
+    expect(block).toMatch(/\.nav-inner \.nav-dup \{ display: none; \}/);
+    expect(block).toMatch(/\.nav-inner \.nav-brand,\s*\.nav-inner \.nav-auth \{ display: none; \}/);
+    expect(block).toMatch(/\.nav-inner \.nav-brand-text \{\s*display: block;/);
+    expect(block).toMatch(/height: 48px/);
+    // Outside that block the plain-text brand stays hidden (wide screens and a short landscape keep the Home link).
+    expect(css).toMatch(/\.nav-brand-text \{\s*display: none;/);
+  });
+
+  it('the search field hides in the header exactly where the bottom bar shows (same condition)', async () => {
+    const { SEARCH_BAR_CSS } = await import('@/components/searchBarStyles');
+    const m = SEARCH_BAR_CSS.match(/@media \(max-width: 640px\) and \(min-height: 501px\), \(max-width: 640px\) and \(orientation: portrait\) \{([^@]*?)\n\}/);
+    expect(m, 'search-bar uses the bottom bar condition').not.toBeNull();
+    expect(m![1]).toMatch(/:host \{\s*display: contents;/);
+    expect(m![1]).toMatch(/\.search-container:not\(\.expanded\) \{\s*display: none;/);
   });
 });

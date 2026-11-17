@@ -187,6 +187,11 @@ class TravelNav extends HTMLElement {
           display: none;
         }
 
+        /* Phones only (media block below): the product name as plain text, not a control. */
+        .nav-brand-text {
+          display: none;
+        }
+
         @media (min-width: 640px) {
           .nav-brand span {
             display: inline;
@@ -408,11 +413,28 @@ class TravelNav extends HTMLElement {
         }
 
         /* Where the bottom bar shows (same condition as <bottom-nav>: up to 640px, not a short landscape)
-           it offers My Trips, so the top row drops that one (Home stays as the anchor): six items did not fit at 360px.
-           display:none also takes them out of the accessibility tree. */
+           the top row never repeats what the bar offers (WP-18): My Trips, the Home link (the brand becomes plain
+           text), the search field (search-bar's own styles hide it) and the account area (the name link, Sign in,
+           Sign up, Sign out). Sign in is the bar's fourth item for a visitor and Sign out sits at the top of the
+           account page. Only the theme button is left, so the row is 48px. display:none also takes them out of
+           the accessibility tree. Keep this condition identical to <bottom-nav> and search-bar. */
         @media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
           .nav-inner .nav-dup { display: none; }
-          .nav-inner { padding-inline: 8px; }
+          .nav-inner { padding-inline: 8px; height: 48px; }
+          .nav-inner .nav-brand,
+          .nav-inner .nav-auth { display: none; }
+          .nav-inner .nav-brand-text {
+            display: block;
+            flex: 0 1 auto;
+            min-width: 0;
+            padding-inline: 8px;
+            font-weight: 600;
+            font-size: 15px;
+            color: var(--jp-text);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+          }
         }
 
         /* Landscape phone (~375px tall): a 56px bar is 15% of the screen. Slim it;
@@ -433,6 +455,7 @@ class TravelNav extends HTMLElement {
             </svg>
             <span>${t('nav.home')}</span>
           </a>
+          <span class="nav-brand-text">${t('nav.brand')}</span>
           <ul class="top-nav">${this.renderNavLinks(currentPage)}</ul>
           <slot name="search"></slot>
           <div class="nav-auth">

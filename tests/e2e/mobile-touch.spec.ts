@@ -39,31 +39,33 @@ test.describe('navbar by touch', () => {
     expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(after);
   });
 
-  test('a guest taps Sign in and is sent to Keycloak', async ({ page }) => {
+  test('a guest taps Sign in (the bottom bar\'s fourth item; the header no longer repeats it) and is sent to Keycloak', async ({ page }) => {
     await mockKeycloakLoggedOut(page);
     await page.goto('index.html');
-    const signIn = page.locator('travel-nav .nav-auth-login');
+    await expect(page.locator('travel-nav .nav-auth-login')).toBeHidden();
+    const signIn = page.locator('bottom-nav .item', { hasText: /sign in/i });
     await expect(signIn).toBeVisible();
     const authorize = page.waitForRequest((r) => r.isNavigationRequest() && /\/protocol\/openid-connect\/auth\?/.test(r.url()));
     await signIn.tap();
     await authorize;
   });
 
-  test('a signed-in user taps their name to reach the profile', async ({ page }) => {
+  test('a signed-in user taps Account (the bottom bar; the header no longer repeats the name link) to reach the profile', async ({ page }) => {
     await mockKeycloakLoggedIn(page);
     await mockApi(page, { trips: [] });
     await page.goto('dashboard.html');
-    await page.locator('travel-nav .nav-auth-user').tap();
+    await expect(page.locator('travel-nav .nav-auth-user')).toBeHidden();
+    await page.locator('bottom-nav a.item', { hasText: /account/i }).tap();
     await page.waitForURL(/profile\.html$/);
   });
 
   for (const width of [320, 360, 390]) {
-    test(`signed in at ${width}px the account buttons are not cut off and the city row does not scroll`, async ({ page }) => {
+    test(`signed in at ${width}px the theme button is not cut off and the city row does not scroll`, async ({ page }) => {
       await page.setViewportSize(phoneViewport(width));
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
-      await expect(page.locator('travel-nav .nav-auth-user')).toBeVisible();
+      await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
       const clipped = await page.locator('travel-nav .top-nav').evaluate((e) => e.scrollWidth > e.clientWidth + 1);
       expect(clipped).toBe(false);
       const right = await page.locator('travel-nav .theme-toggle').evaluate((e) => e.getBoundingClientRect().right);
@@ -72,32 +74,27 @@ test.describe('navbar by touch', () => {
   }
 
   for (const width of [320, 360, 390]) {
-    test(`at ${width}px the header is one row: home, search, account, sign out and theme side by side, My Trips lives in the bottom bar`, async ({ page }) => {
+    test(`at ${width}px the header is one 48px row: the brand as text and the theme button; everything else lives in the bottom bar`, async ({ page }) => {
       await page.setViewportSize(phoneViewport(width));
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
-      await expect(page.locator('travel-nav .nav-auth-user')).toBeVisible();
+      await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
       const tops = await page.evaluate(() => {
         const root = document.querySelector('travel-nav')!.shadowRoot!;
-        const search = document.querySelector('search-bar')!.shadowRoot!.querySelector('.search-input-wrapper')!;
-        const els = [
-          root.querySelector('.nav-brand')!,
-          search,
-          root.querySelector('.nav-auth-user')!,
-          root.querySelector('.nav-auth-logout')!,
-          root.querySelector('.theme-toggle')!,
-        ];
+        const els = [root.querySelector('.nav-brand-text')!, root.querySelector('.theme-toggle')!];
         return {
           navHeight: root.querySelector('nav')!.getBoundingClientRect().height,
           rows: els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)),
         };
       });
-      expect(tops.navHeight).toBeLessThanOrEqual(58);
-      // My Trips duplicates the bottom bar here: hidden in the header (and out of the accessibility tree),
-      // visible in the bar. Home stays in both; the header's last control keeps its margin.
-      await expect(page.locator('travel-nav .nav-brand')).toBeVisible();
-      await expect(page.locator('travel-nav .nav-link').first()).toBeHidden();
+      expect(tops.navHeight).toBeLessThanOrEqual(49);
+      // Home, My Trips, Search and Account are in the bar, so the header drops them (out of the accessibility tree too).
+      await expect(page.locator('travel-nav .nav-brand-text')).toBeVisible();
+      for (const dropped of ['.nav-brand', '.nav-link', '.nav-auth-user', '.nav-auth-login', '.nav-auth-signup', '.nav-auth-logout']) {
+        await expect(page.locator(`travel-nav ${dropped}`).first(), dropped).toBeHidden();
+      }
+      await expect(page.locator('search-bar input.search-input')).toBeHidden();
       await expect(page.locator('bottom-nav .item')).toHaveCount(4);
       await expect(page.locator('bottom-nav a.item', { hasText: /my trips/i })).toBeVisible();
       await expect(page.locator('bottom-nav a.item').first()).toBeVisible();
@@ -114,10 +111,10 @@ test.describe('navbar by touch', () => {
     const { routeOwnerTrip, japanTrip } = await import('./fixtures/mockTripView');
     await routeOwnerTrip(page, japanTrip());
     await page.goto('trip.html?tripId=11');
-    await expect(page.locator('travel-nav .nav-auth-user')).toBeVisible();
+    await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
     await expect(page.locator('travel-nav .top-nav .nav-link')).toHaveCount(1);
     const height = await page.locator('travel-nav nav').evaluate((e) => e.getBoundingClientRect().height);
-    expect(height).toBeLessThanOrEqual(58);
+    expect(height).toBeLessThanOrEqual(49);
   });
 });
 
@@ -131,7 +128,7 @@ test.describe('search by touch', () => {
     await stubMapThirdParty(page);
     await page.goto('index.html#demo');
     await expect(page.locator('#landing-hero')).toBeVisible();
-    await searchInput(page).tap();
+    await page.locator('bottom-nav .search-btn').tap(); // the field is hidden in the phone header: the bar's Search item opens it
     await expect(page.locator('search-bar .search-container')).toHaveClass(/expanded/);
     await searchInput(page).fill('teamlab');
     const rows = page.locator('search-bar [role="option"]');
@@ -147,7 +144,7 @@ test.describe('search by touch', () => {
     await mockKeycloakLoggedOut(page);
     await stubMapThirdParty(page);
     await page.goto('index.html#demo');
-    await searchInput(page).tap();
+    await page.locator('bottom-nav .search-btn').tap(); // the field is hidden in the phone header: the bar's Search item opens it
     await searchInput(page).fill('kyoto');
     const clear = page.locator('search-bar .clear-btn');
     await expect(clear).toBeVisible();
@@ -162,7 +159,7 @@ test.describe('search by touch', () => {
     await mockKeycloakLoggedIn(page);
     await mockTripsBackend(page);
     await page.goto('dashboard.html');
-    await searchInput(page).tap();
+    await page.locator('bottom-nav .search-btn').tap(); // the field is hidden in the phone header: the bar's Search item opens it
     await searchInput(page).fill('Hokkaido');
     await expect(page.locator('search-bar .result-title').first()).toContainText(/Hokkaido/i);
     await expect(page.locator('search-bar .scope-chip')).toBeVisible();

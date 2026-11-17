@@ -40,6 +40,11 @@
         <div class="profile-header">
           <h1 id="profile-name" data-i18n="profile.title">My Profile</h1>
           <p id="profile-email"></p>
+          <!-- Sign out lives here, at the top of the account page: the phone header no longer carries it (WP-18). -->
+          <div class="profile-session">
+            <button id="btn-logout" class="btn btn-secondary" type="button" data-i18n="nav.signOut">Sign out</button>
+            <p class="profile-row-note" data-i18n="profile.session.signOutNote">Signs you out on this device.</p>
+          </div>
         </div>
 
         <!-- Account info -->
@@ -54,11 +59,6 @@
             <dd id="info-username">—</dd>
             <dt data-i18n="profile.info.password">Password</dt>
             <dd><button id="btn-change-password" class="btn btn-secondary" type="button" disabled data-i18n="profile.info.changePassword">Change password</button></dd>
-            <dt data-i18n="profile.session.title">Session</dt>
-            <dd>
-              <button id="btn-logout" class="btn btn-secondary" type="button" data-i18n="nav.signOut">Sign out</button>
-              <p class="profile-row-note" data-i18n="profile.session.signOutNote">Signs you out on this device.</p>
-            </dd>
           </dl>
         </section>
 
