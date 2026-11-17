@@ -1,0 +1,78 @@
+# Checklist de dispositivo real, por ola
+
+Lo unico que ningun agente ni CI puede medir (teclado real, pickers, barras del navegador, arrastre, PWA instalada, CPU de gama baja: `research/01` seccion 5 y `research/04` seccion 6). Amplia `docs/design/mobile-enhancement/HANDOFF.md` seccion 7, que sigue vigente y se repite en cada pasada: ahi estan el teclado virtual, safe-area y `dvh`, passkeys y OTP, banner in-app, bfcache y dialogos, Samsung en oscuro forzado, instalacion de la PWA y el login del tema Keycloak.
+
+Segun `PLAN.md` seccion 6 hay una pasada despues de cada ola. La decision 9 pide acceso a los telefonos; esta pagina dice cuales y que mirar. El dueno prueba; el agente prepara el build y registra el resultado.
+
+## Dispositivos que se le piden al dueno
+
+| # | dispositivo | por que es insustituible | en que olas |
+|---|---|---|---|
+| 1 | **iPhone con Safari** (iOS 17 o 18; si hay uno de pantalla pequena, mejor) | Unico motor WebKit real: teclado de iOS, barra de URL dinamica, pickers de fecha y hora nativos, zoom por foco, swipe-back, `viewport-fit=cover` con muesca | A, B, C, D |
+| 2 | **El mismo iPhone con la PWA instalada** (Compartir, Anadir a pantalla de inicio) | La PWA instalada en iOS es otro contexto: sin barra de URL, almacenamiento aparte, sin aviso de instalacion nativo, el service worker se reinicia distinto | A (offline), C |
+| 3 | **Android con Chrome** (Pixel o similar, Android 13 o superior) | Motor Blink real con tactil real, `beforeinstallprompt`, geolocalizacion, Wake Lock, teclado de Gboard | A, B, C, D |
+| 4 | **Samsung con Samsung Internet** (modo oscuro forzado activado una vez) | El navegador mas usado fuera de Chrome en Android; oscurece colores por su cuenta y tiene su propia barra inferior | A, B, D |
+| 5 | **Un Android de gama baja** (2 a 3 GB de RAM, de 3 o 4 anos; si no hay, pedir prestado) | CPU y memoria reales: CLS, latencia de toque, el sistema descartando la pestana en segundo plano (WP-11) | A (carga), B (editor con muchas filas), C |
+
+Si falta alguno, se anota "no probado en <dispositivo>" en el registro de la ola; no se da por cubierto con Chromium de escritorio.
+
+## Registro (una fila por dispositivo y ola)
+
+Dispositivo y modelo, version del sistema, navegador y version, build (commit), fecha, quien probo. Por cada punto: pasa, falla (con captura o video corto) o no aplica. Las fallas se abren como defectos con el identificador del paquete que las produjo.
+
+## Ola A: confianza y "Hoy" (WP-01 a WP-05, WP-09, WP-18)
+
+Con el telefono en datos moviles reales (no wifi) y, una vez, en modo avion.
+
+| punto | que hacer | que debe pasar | paquete | dispositivos |
+|---|---|---|---|---|
+| Carga del dashboard | Cerrar la app, abrirla en frio con mala senal (o limitar la red del telefono) | Hay un esqueleto desde el primer pintado, la pagina no salta cuando llegan los viajes | WP-01 | 1, 3, 5 |
+| Carga del trip | Abrir un viaje desde el dashboard con mala senal | Sin salto de layout; el aviso "tarda mas de lo normal" aparece si tarda | WP-01 | 1, 3, 5 |
+| Offline en frio | Instalar o abrir la app una vez, luego modo avion, abrir un viaje y su editor que nunca se abrieron | Mensaje especifico en 4 s o el contenido; nunca "Loading trip..." mudo | WP-02 | 1, 2, 3 |
+| Errores | Provocar un error: apagar datos al crear un viaje; dejar caducar la sesion | Mensaje con texto y accion cerca del pulgar; un solo aviso de sesion caducada; el toast se lee y no desaparece en 4 s | WP-03 | 1, 3 |
+| Menu y deshacer | En el editor, abrir "More" de la ultima fila visible; borrar un lugar | El menu entero queda sobre la barra inferior; Undo no se pulsa por error al cerrar | WP-04 | 1, 3, 4 |
+| Zoom 200 % y texto grande | Ajustes del sistema: ampliar pantalla y tamano de fuente al maximo; recorrer portada, dashboard, trip, editor, perfil | Sin scroll horizontal, nada recortado, botones alcanzables | WP-05 | 1, 3, 4 |
+| Lector de pantalla | VoiceOver (iPhone) y TalkBack (Android) en dashboard, crear viaje y editor | Orden logico, avisos de estado se oyen una vez, la lista del dashboard no se lee entera al cargar | WP-05 | 1, 3 |
+| Hoy | Con la fecha dentro del viaje (o simulada): abrir la app | "Hoy" abre en el dia; Como llegar en 2 toques; Apple Maps en iOS y Google en Android | WP-09 | 1, 3 |
+| Cabecera sin duplicados | Recorrer 4 pantallas con y sin sesion, en claro y oscuro | Nada de la cabecera repite la barra inferior; Sign in en el 4o item sin sesion; Sign out en la cuenta; la barra no tapa contenido | WP-18 | 1, 3, 4 |
+
+## Ola B: el editor (WP-06 a WP-08)
+
+| punto | que hacer | que debe pasar | paquete | dispositivos |
+|---|---|---|---|---|
+| Primera fila de lugar | Abrir una ciudad en el editor | Se ve al menos un lugar sin desplazar, por encima de la barra inferior | WP-06 | 1, 3 |
+| Estado de guardado | Editar 5 cosas seguidas | "Saved" o "Saving" visible sin desplazar; honesto (nunca "Saved" antes de confirmar) | WP-06 | 1, 3 |
+| Teclado real | Buscar lugar y hotel, crear viaje, anadir gasto con el teclado abierto | Resultados y boton principal sobre el teclado; el campo en foco nunca queda tapado; sin zoom de iOS al enfocar | WP-06 | 1, 3, 4 |
+| Pin | "Drop a pin" | Lleva al mapa visible y a su pista | WP-06 | 1, 3 |
+| Fechas | Crear viaje con nombre y fechas; hora de un tramo | Atajos de duracion y hora tecleable; contar toques y segundos, objetivo 5 toques y menos de 10 s | WP-07 | 1, 3 |
+| Editor con muchas filas | Viaje de prueba con 100 o mas lugares; teclear, reordenar, borrar | Sin retraso apreciable al teclear; reordenar y borrar en menos de 150 ms | WP-08 | 5 (y 1) |
+
+## Ola C: viajar de verdad (WP-10 a WP-12)
+
+| punto | que hacer | que debe pasar | paquete | dispositivos |
+|---|---|---|---|---|
+| Guardar para el viaje | Tocar "Guardar para el viaje" con wifi; modo avion; cerrar y abrir la app | "Listo para viajar: guardado hoy a las ..." y el itinerario completo sin red | WP-10 | 1, 2, 3 |
+| Instalacion | Android: boton de instalar; iPhone: guia de 3 pasos | Aparece despues de mostrar valor, nunca al cargar; la guia de iOS coincide con el menu real | WP-10 | 2, 3 |
+| Cambios sin red | Editar sin red, cerrar la app a la fuerza, abrirla con red | El cambio sigue ahi y se envia una sola vez; conflicto con un companero muestra "Cambio en conflicto" con tres salidas | WP-11 | 1, 3, 5 |
+| Pestana descartada | Con cambios pendientes, abrir otras apps hasta que el sistema libere la pestana; volver | No se pierde nada | WP-11 | 5 (y 1) |
+| Geolocalizacion | "Anadir aqui" en destino | Pide permiso solo ante el gesto, con la frase de motivo; nada se envia | WP-11 | 1, 3 |
+| Pantalla encendida | Wake Lock opcional en la vista Hoy | Se enciende y se apaga; sin bateria de mas al cerrar | WP-11 | 3 |
+| Mapa sin red | Modo avion en un viaje guardado | "Mapa sin conexion" con marcadores y "Abrir en Maps" que usa los mapas del telefono | WP-12 | 1, 3 |
+
+## Ola D: planificar mejor (WP-13 a WP-17)
+
+| punto | que hacer | que debe pasar | paquete | dispositivos |
+|---|---|---|---|---|
+| Anadir lugar | Buscar, elegir un resultado, "Cambiar dia", "Deshacer" | 3 toques o menos tras la busqueda | WP-13 | 1, 3 |
+| Reordenar con arrastre | Arrastrar una fila con el dedo; modo "Reordenar" | El arrastre no roba el scroll de la pagina; el boton alternativo funciona; mover 5 posiciones en un gesto | WP-14 | 1, 3, 4, 5 |
+| Hoja anclable (puerta del prototipo) | Arrastrar la hoja entre cerrada, mitad y completa sobre el mapa | No roba el scroll de la pagina ni choca con los gestos de Leaflet en iPhone Safari, Android Chrome y Samsung Internet. Si falla en uno, se entrega Lista \| Mapa | WP-15 | 1, 3, 4 |
+| Compartir y colaboracion | Hoja de compartir con un companero real; "Anadido por X" | Tres estados claros; el companero ve el cambio | WP-16 | 1, 3 |
+| Planificador con IA | Clave guardada en este dispositivo con opt-in; primer paso reducido | La clave no se guarda sin aceptar; el teclado no tapa el boton | WP-17 | 1, 3 |
+
+## Siempre, en cada pasada
+
+Los puntos de `HANDOFF.md` seccion 7 (teclado virtual, notch y safe-area, barra de URL y `dvh`, passkeys y OTP, enlace desde Instagram o Facebook, boton Atras y dialogos, Samsung oscuro forzado, instalacion y atajo, login del tema) y estos tres:
+
+- Rotar el telefono a horizontal y volver en el editor y en un dialogo abierto: no se pierde lo escrito, no hay desborde.
+- Pegar un texto largo y probar dictado en un campo del editor y en el planificador.
+- Recorrer una pantalla con la barra inferior visible: ninguna accion aparece dos veces (practica `docs/practices/mobile-lens.md`, punto 6).

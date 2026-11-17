@@ -5,7 +5,7 @@ import { collabRoute } from './collabRoutes';
 import { rejectUnmodelled } from './unmodelled';
 import type { Violation } from './unmodelled';
 import { answerCityFeed, cityFeedMock, type CityFeedMock } from './mockCityFeed';
-import { activityRow, dayRow, destinationRow, hotelRow, slugFor, tripDetail, tripRow } from './apiRows';
+import { activityRow, dayRow, destinationRow, hotelRow, slugFor, transitRow, tripDetail, tripRow } from './apiRows';
 
 /**
  * Stateful in-memory backend for the trip editor: what the editor writes is what
@@ -35,7 +35,7 @@ type Row = Record<string, unknown> & { id: number };
 interface Activity extends Row { order_index: number }
 interface Day extends Row { activities: Activity[]; order_index: number }
 interface Dest extends Row { days: Day[]; hotel: Row | null; order_index: number }
-interface Trip extends Row { destinations: Dest[] }
+interface Trip extends Row { destinations: Dest[]; transits?: Row[] }
 
 /** A geocoder row; `cc` (ISO alpha-2, lower case) is what the fake filters `countrycodes` by, like Nominatim, and is not sent. */
 type GazetteerHit = { lat: string; lon: string; display_name: string; cc: string };
@@ -120,6 +120,8 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     }
     return {
       ...tripRow({ ...c }),
+      // Legs between two stops (TRANSIT-01), in route order, every column present (apiRows.transitRow).
+      ...(c.transits ? { transits: sorted(c.transits.map((l) => transitRow({ ...l }) as Row & { order_index: number })) } : {}),
       destinations: c.destinations.map((d) => ({
         ...destinationRow({ ...d }),
         hotel: d.hotel ? hotelRow({ destination_id: d.id, ...d.hotel }) : null,
@@ -262,6 +264,70 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     if (parts.length === 3 && (parts[2] === 'collaborators' || parts[2] === 'calendar')) {
       if (method !== 'GET') return unmodelled(`only GET is modelled on /trips/:id/${parts[2]}`);
       return ok(parts[2] === 'collaborators' ? { role: 'owner', owner_name: undefined, collaborators: [] } : { enabled: false });
+    }
+
+    // Transit legs (TRANSIT-01), like backend/src/routes/trips.ts: GET lists in route order; POST and PATCH validate with the
+    // real schema's rules (known mode, two different stops of THIS trip, arrival not before departure, price = amount + currency
+    // together, at least one field on PATCH), times are stored the way the database reads them back (`YYYY-MM-DD HH:MM:SS`);
+    // PATCH honours If-Match (409 stale_trip) and bumps the version; DELETE answers 'Transit deleted'; an unknown leg is a 404.
+    if (parts[2] === 'transits') {
+      const legs = (trip.transits ??= []);
+      const invalid = (path: string, message: string) => route.fulfill(validationFailure([{ path, message }]));
+      const MODES = ['flight', 'train', 'bus', 'car', 'ferry', 'other'];
+      const stored = (v: unknown) => (typeof v === 'string' ? v.trim().replace('T', ' ').replace(/^(\S+ \d\d:\d\d)$/, '$1:00') : v);
+      const timeOk = (v: unknown) => v === null || v === undefined || (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(v.trim()));
+      const problem = (b: Record<string, unknown>, creating: boolean, current?: Row): [string, string] | null => {
+        if (creating || 'mode' in b) if (typeof b['mode'] !== 'string' || !MODES.includes(b['mode'])) return ['mode', 'Invalid enum value'];
+        const stopIds = trip.destinations.map((d) => d.id);
+        for (const k of ['from_destination_id', 'to_destination_id']) {
+          if (creating || k in b) if (!Number.isInteger(b[k]) || (b[k] as number) <= 0) return [k, 'Expected a positive integer'];
+        }
+        for (const k of ['depart_at', 'arrive_at']) if (k in b && !timeOk(b[k])) return [k, 'must be a local date and time like 2026-03-01T09:30'];
+        const hasAmount = b['price_minor'] !== undefined && b['price_minor'] !== null;
+        const hasCurrency = b['price_currency'] !== undefined && b['price_currency'] !== null;
+        if (('price_minor' in b || 'price_currency' in b) && hasAmount !== hasCurrency) return [hasAmount ? 'price_currency' : 'price_minor', 'price_minor and price_currency must be sent together (both null clears the price)'];
+        if (hasAmount && (!Number.isInteger(b['price_minor']) || (b['price_minor'] as number) < 0)) return ['price_minor', 'Expected a non-negative integer'];
+        const from = (b['from_destination_id'] ?? current?.['from_destination_id']) as number | undefined;
+        const to = (b['to_destination_id'] ?? current?.['to_destination_id']) as number | undefined;
+        if (from === to) return ['to_destination_id', 'a leg must connect two different stops'];
+        const moved = ['from_destination_id', 'to_destination_id'].filter((k) => k in b).map((k) => b[k] as number);
+        if (moved.some((id) => !stopIds.includes(id))) return ['from_destination_id', 'both stops must belong to this trip'];
+        const dep = stored('depart_at' in b ? b['depart_at'] : current?.['depart_at']) as string | null | undefined;
+        const arr = stored('arrive_at' in b ? b['arrive_at'] : current?.['arrive_at']) as string | null | undefined;
+        if (dep && arr && arr < dep) return ['arrive_at', 'arrive_at must be on or after depart_at'];
+        return null;
+      };
+      const normalised = (b: Record<string, unknown>): Record<string, unknown> => {
+        const out = { ...b };
+        for (const k of ['depart_at', 'arrive_at']) if (typeof out[k] === 'string') out[k] = stored(out[k]);
+        return out;
+      };
+      if (parts.length === 3) {
+        if (method !== 'GET' && method !== 'POST') return unmodelled('only GET and POST are modelled on /trips/:id/transits');
+        if (method === 'GET') return ok(sorted(legs.map((l) => transitRow({ ...l }) as Row & { order_index: number })));
+        if (method === 'POST') {
+          const bad = problem(body, true);
+          if (bad) return invalid(bad[0], bad[1]);
+          const leg = transitRow({ id: nextId++, trip_id: trip.id, ...normalised(body) }) as Row;
+          legs.push(leg);
+          return ok(leg, 201);
+        }
+      }
+      if (parts.length === 4) {
+        if (method !== 'PATCH' && method !== 'DELETE') return unmodelled('only PATCH and DELETE are modelled on /trips/:id/transits/:transitId');
+        const leg = legs.find((l) => l.id === Number(parts[3]));
+        if (!leg) return notFound('Transit not found');
+        if (method === 'PATCH') {
+          if (Object.keys(body).length === 0) return invalid('body', 'at least one field is required');
+          const bad = problem(body, false, leg);
+          if (bad) return invalid(bad[0], bad[1]);
+          if (staleWrite(leg)) return stale();
+          Object.assign(leg, normalised(body)); bump(leg);
+          return ok(transitRow({ ...leg }));
+        }
+        if (method === 'DELETE') { legs.splice(legs.indexOf(leg), 1); return route.fulfill(json(apiContract.statuses['delete']!, { success: true, message: 'Transit deleted' })); }
+      }
+      return unmodelled('no such verb or path under /trips/:id/transits in the fake');
     }
 
     if (parts[2] === 'destinations') {
