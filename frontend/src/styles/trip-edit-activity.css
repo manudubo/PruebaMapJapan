@@ -296,6 +296,8 @@ button.te-num-btn:disabled { cursor: default; }
   .te-act.is-menu-open .te-act-extra { display: flex; }
   .te-act-extra .te-icon-btn { width: auto; height: auto; min-height: 44px; padding: 0 12px; justify-content: flex-start; gap: 10px; }
   .te-act-extra .te-btn-text { display: inline; }
+  /* Delete is destructive: 8px of air so a short tap on Move down cannot land on it. */
+  .te-act-extra [data-role="delete"] { margin-top: 8px; }
   .te-act-extra .te-move-day { width: 100%; max-width: none; min-height: 44px; margin-bottom: 4px; }
 }
 @container te-acts (max-width: 479px) {

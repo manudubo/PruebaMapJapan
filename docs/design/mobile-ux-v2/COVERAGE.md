@@ -33,7 +33,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U43 | Planificar con IA | F4: clave propia por sesion, 15 campos | WP-17 (decision del dueno) |
 | U44 | Anadir una ciudad a la ruta | Sin hallazgos | Sin cambio |
 | U45 | Cambiar fechas de una ciudad | F5: pickers nativos | WP-07 |
-| U46 | Quitar una ciudad | F10: 1 toque sin dialogo (con Undo) | WP-04 |
+| U46 | Quitar una ciudad | F10: 1 toque sin dialogo (con Undo) | WP-04 (hecho): sigue en 1 toque y sin dialogo; deshacer de 10 s con pausa, dentro de la pantalla y sobre la barra inferior |
 | U47 | Abrir el plan de una ciudad | Sin hallazgos | Sin cambio |
 | U48 | Anadir lugar por busqueda | F3: primera fila de lugar bajo la barra inferior; P3 valor por defecto | WP-06, WP-13 |
 | U49 | Anadir lugar soltando un pin | F1: el mapa queda fuera de pantalla | WP-06, WP-13 |
@@ -42,12 +42,12 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U52 | Detalles de un lugar | F3 | WP-06 |
 | U53 | Reordenar un lugar | F8: 2 toques por posicion; asa no medida | WP-14 |
 | U54 | Mover un lugar a otro dia | F8: 3 toques | WP-14 |
-| U55 | Borrar un lugar y deshacer | D-05: menu bajo la barra inferior; D-08: deshacer 7 s sin pausa | WP-04 |
+| U55 | Borrar un lugar y deshacer | D-05: menu bajo la barra inferior; D-08: deshacer 7 s sin pausa | WP-04 (hecho): el menu sube con scroll sobre la barra y Delete queda a 8 px de Move down; deshacer de 8 s con pausa por foco o toque y sin Dismiss |
 | U56 | Titulo y color del dia | Sin hallazgos | Sin cambio |
 | U57 | Poner o quitar hotel | F9: resultados bajo el teclado | WP-06 |
 | U58 | Ver el mapa mientras se edita | F7: mapa y lista nunca juntos en vertical | WP-15 |
 | U59 | Moverse entre pasos Trip, Route, Share, Budget | F7: barra de pasos no fija | WP-06 |
-| U60 | Deshacer y rehacer | D-08 | WP-04 |
+| U60 | Deshacer y rehacer | D-08 | WP-04 (hecho): ventana de 8 s (10 s para una ciudad) que se pausa mientras haya foco, cursor o dedo en la barra y se reinicia completa al soltar |
 | U61 | Guardado automatico y su estado | F6: estado no fijo, fuera de pantalla en 9 de 13 tareas | WP-06 |
 | U62 | Reintentar guardado | D-06: aviso y boton en sitios distintos | WP-03 |
 | U63 | Ver el viaje publicado desde el editor | Sin hallazgos | Sin cambio |
