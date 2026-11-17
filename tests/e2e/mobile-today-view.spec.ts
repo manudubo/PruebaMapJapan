@@ -83,6 +83,15 @@ const errors = (page: Page): string[] => {
   return seen;
 };
 
+/**
+ * The dashboard is settled when its requests are done: the trip list can be answered again after the first paint (the
+ * session check finishing re-renders the Today card), and a tap on the old node would be lost.
+ */
+async function openDashboard(page: Page, url = 'dashboard.html'): Promise<void> {
+  await page.goto(url);
+  await page.waitForLoadState('networkidle');
+}
+
 const card = (page: Page) => page.locator('#today-section .today-now');
 const directions = (page: Page) => page.locator('#today-section .today-now-actions').getByRole('link', { name: 'Directions' });
 
@@ -90,7 +99,7 @@ if (OFF) {
   test.describe('VITE_FEATURE_TODAY=false: the app behaves as before', () => {
     test('the dashboard link goes to the overview, the trip page keeps the plain card, no shortcut, no clock', async ({ page }) => {
       await setup(page, '2027-03-07T12:00:00Z');
-      await page.goto('dashboard.html?today=1');
+      await openDashboard(page, 'dashboard.html?today=1');
       const cta = page.locator('#today-widget .today-widget-cta');
       await expect(cta).toHaveText('Open itinerary');
       await expect(cta).toHaveAttribute('href', `trip.html?tripId=${TRIP_ID}`);
@@ -109,10 +118,10 @@ if (OFF) {
   });
 } else {
   test.describe('today inside the trip', () => {
-    test('Directions of the first place in 2 taps and 0 swipes from the dashboard (390x844)', async ({ page }) => {
+    test('Directions of the first place in 2 taps and 0 swipes from the dashboard (390x844)', async ({ page }, testInfo) => {
       const seen = errors(page);
       await setup(page, '2027-03-07T12:00:00Z');
-      await page.goto('dashboard.html');
+      await openDashboard(page);
       const open = page.locator('#today-widget .today-widget-cta');
       await expect(open).toHaveText('Open itinerary');
       await expect(open).toHaveAttribute('href', `trip.html?tripId=${TRIP_ID}&destIndex=1&day=2027-03-07`);
@@ -131,7 +140,10 @@ if (OFF) {
       await expect(card(page).locator('.today-now-meta')).toContainText('09:30');
       await expect(card(page).locator('.today-now-notes')).toHaveText('Go early, the paths are quiet before ten.');
       const labels = await card(page).locator('.today-now-actions > *').allTextContents();
-      expect(labels).toEqual(['Directions', 'Open in Maps', 'Open in Apple Maps', 'Done']); // the `mobile` project is an iPhone
+      // The iPhone project is offered Apple Maps, the Pixel project must not be: this pins the platform detection.
+      const ios = testInfo.project.name !== 'mobile-android';
+      expect(labels).toEqual(ios ? ['Directions', 'Open in Maps', 'Open in Apple Maps', 'Done'] : ['Directions', 'Open in Maps', 'Done']);
+      await expect(card(page).getByRole('link', { name: 'Open in Apple Maps' })).toHaveCount(ios ? 1 : 0);
       expect(await page.evaluate(() => window.scrollY), 'no swipe needed').toBe(0);
       const navTop = await page.locator('bottom-nav').evaluate((el) => el.getBoundingClientRect().top);
       for (const name of labels) {
@@ -209,7 +221,7 @@ if (OFF) {
 
     test('the "Hoy" shortcut (dashboard.html?today=1) puts the focus on the Today card link', async ({ page }) => {
       await setup(page, '2027-03-07T12:00:00Z');
-      await page.goto('dashboard.html?today=1');
+      await openDashboard(page, 'dashboard.html?today=1');
       await expect(page.locator('#today-widget .today-widget-cta')).toBeFocused();
       const manifest = await (await page.request.get('manifest.json')).json() as { shortcuts: Array<{ name: string; url: string }> };
       expect(manifest.shortcuts.find((s) => s.name === 'Hoy')?.url).toBe('./dashboard.html?today=1');
@@ -231,7 +243,7 @@ if (OFF) {
     test('today outside any trip: no Today card on the dashboard, nothing breaks on the trip page', async ({ page }) => {
       const seen = errors(page);
       await setup(page, '2027-06-01T12:00:00Z');
-      await page.goto('dashboard.html?today=1');
+      await openDashboard(page, 'dashboard.html?today=1');
       await expect(page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first()).toBeVisible();
       await expect(page.locator('#today-widget')).toBeHidden();
       await page.goto(`trip.html?tripId=${TRIP_ID}&destIndex=1&day=2027-03-07`);
@@ -243,7 +255,7 @@ if (OFF) {
 
     test('the last day of the trip still opens the last city, day and place', async ({ page }) => {
       await setup(page, '2027-03-12T23:59:00Z');
-      await page.goto('dashboard.html');
+      await openDashboard(page);
       const open = page.locator('#today-widget .today-widget-cta');
       await expect(open).toHaveAttribute('href', `trip.html?tripId=${TRIP_ID}&destIndex=1&day=2027-03-12`);
       await open.tap();
@@ -253,7 +265,7 @@ if (OFF) {
 
     test('the day after the last is outside the trip', async ({ page }) => {
       await setup(page, '2027-03-13T00:00:00Z');
-      await page.goto('dashboard.html');
+      await openDashboard(page);
       await expect(page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first()).toBeVisible();
       await expect(page.locator('#today-widget')).toBeHidden();
     });
@@ -261,7 +273,7 @@ if (OFF) {
     test('a day with no places says so and shows no Now / Next card', async ({ page }) => {
       const seen = errors(page);
       await setup(page, '2027-03-08T12:00:00Z');
-      await page.goto('dashboard.html');
+      await openDashboard(page);
       await page.locator('#today-widget .today-widget-cta').tap();
       await page.waitForURL(/destIndex=1&day=2027-03-08/);
       await expect(page.locator('#today-section .today-card h2')).toHaveText('Today in Kyoto');
@@ -273,7 +285,7 @@ if (OFF) {
     test('a day inside a city that has no day row opens the city without a chip or an error', async ({ page }) => {
       const seen = errors(page);
       await setup(page, '2027-03-10T12:00:00Z');
-      await page.goto('dashboard.html');
+      await openDashboard(page);
       await page.locator('#today-widget .today-widget-cta').tap();
       await page.waitForURL(/destIndex=1&day=2027-03-10/);
       await expect(page.locator('#trip-title')).toHaveText('Kyoto');
@@ -285,7 +297,7 @@ if (OFF) {
     test('a trip with no dates has no Today card and still opens', async ({ page }) => {
       const seen = errors(page);
       await setup(page, '2027-03-07T12:00:00Z', [UNDATED]);
-      await page.goto('dashboard.html?today=1');
+      await openDashboard(page, 'dashboard.html?today=1');
       await expect(page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first()).toBeVisible();
       await expect(page.locator('#today-widget')).toBeHidden();
       await page.goto('trip.html?tripId=32');
