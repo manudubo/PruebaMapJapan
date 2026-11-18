@@ -11,7 +11,7 @@ vi.mock('@/auth/keycloak', () => ({
   login: vi.fn().mockResolvedValue(undefined),
   revalidateSession: vi.fn().mockResolvedValue(true),
 }));
-vi.mock('@/auth/authStatusUI', () => ({ showSessionEndedNotice: vi.fn() }));
+vi.mock('@/auth/authStatusUI', () => ({ showSessionEndedNotice: vi.fn(), showSessionDoubtNotice: vi.fn() }));
 
 // COLLAB-02 slice 4: every save says which version of the row it saw (If-Match); the answer carries the next one; a stale
 // save is refused by the server (409 stale_trip) and the editor says so in words and offers Reload.

@@ -11,6 +11,7 @@ vi.mock('@/auth/keycloak', () => ({
 
 vi.mock('@/auth/authStatusUI', () => ({
   showSessionEndedNotice: vi.fn(),
+  showSessionDoubtNotice: vi.fn(),
 }));
 
 // Import AFTER mocks are set up
@@ -71,12 +72,14 @@ describe('request() 401 handling (G5: revalidate once, never auto-redirect)', ()
     vi.mocked(kc.getToken).mockResolvedValue('mock-token');
     vi.mocked(kc.isAuthenticated).mockReturnValue(true);
     vi.mocked(kc.revalidateSession).mockResolvedValue(true);
+    vi.mocked(kc.getAuthStatus).mockReturnValue('authenticated');
     return {
       client,
       login: vi.mocked(kc.login),
       revalidate: vi.mocked(kc.revalidateSession),
       getToken: vi.mocked(kc.getToken),
       notice: vi.mocked(ui.showSessionEndedNotice),
+      doubt: vi.mocked(ui.showSessionDoubtNotice),
       expire: vi.mocked(kc.expireSession),
     };
   }
@@ -215,6 +218,8 @@ describe('request() 401 handling (G5: revalidate once, never auto-redirect)', ()
   describe('session gone or Keycloak unreachable', () => {
     it('revalidation says the session is gone: notice, no retry, no redirect', async () => {
       const { client, revalidate, notice, login } = await load();
+      const kc = await import('@/auth/keycloak');
+      vi.mocked(kc.getAuthStatus).mockReturnValue('anonymous'); // Keycloak refused the refresh: onAuthLogout already ended it
       revalidate.mockResolvedValueOnce(false);
       const fetchSpy = answers(() => status(401));
       await expect(client.getMyTrips()).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
@@ -223,13 +228,15 @@ describe('request() 401 handling (G5: revalidate once, never auto-redirect)', ()
       expect(login).not.toHaveBeenCalled();
     });
 
-    it('revalidation throws (network error): notice and a clean ApiError(401), no redirect, and the session is NOT ended locally', async () => {
-      const { client, revalidate, notice, login, expire } = await load();
+    it('revalidation throws (network error): the doubt notice, NOT "session ended"; a clean ApiError(401), no redirect, the session is not ended locally', async () => {
+      const { client, revalidate, notice, doubt, login, expire } = await load();
       revalidate.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       const fetchSpy = answers(() => status(401));
       await expect(client.getMyTrips()).rejects.toMatchObject({ status: 401 });
       expect(fetchSpy).toHaveBeenCalledTimes(1);
-      expect(notice).toHaveBeenCalledTimes(1);
+      // Invariant: "Your session ended" never shows while the page still says signed in.
+      expect(notice).not.toHaveBeenCalled();
+      expect(doubt).toHaveBeenCalledTimes(1);
       expect(login).not.toHaveBeenCalled();
       // Keycloak could not even be asked: that proves nothing about the session (it must not turn the page into a guest's).
       expect(expire).not.toHaveBeenCalled();

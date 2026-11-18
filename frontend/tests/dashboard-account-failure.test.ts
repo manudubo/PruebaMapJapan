@@ -12,10 +12,12 @@ vi.mock('keycloak-js', () => ({
   default: class FakeKeycloak {
     authenticated = false;
     token: string | undefined;
+    refreshToken: string | undefined; // a real session has one: without it the session cannot be revalidated at all
     tokenParsed: Record<string, unknown> | undefined;
     init = vi.fn(async () => {
       this.authenticated = true;
       this.token = 'tok';
+      this.refreshToken = 'refresh';
       this.tokenParsed = { sub: 'kc-user-1', name: 'Ana Perez', email: 'ana@example.com' };
       return true;
     });

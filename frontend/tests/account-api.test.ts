@@ -6,7 +6,7 @@ vi.mock('@/auth/keycloak', () => ({
   isAuthenticated: vi.fn().mockReturnValue(true),
   revalidateSession: vi.fn().mockResolvedValue(true),
 }));
-vi.mock('@/auth/authStatusUI', () => ({ showSessionEndedNotice: vi.fn() }));
+vi.mock('@/auth/authStatusUI', () => ({ showSessionEndedNotice: vi.fn(), showSessionDoubtNotice: vi.fn() }));
 
 import { ApiError, deleteMyAccount, exportMyData } from '@/api/client';
 
