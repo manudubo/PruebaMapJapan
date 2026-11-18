@@ -67,6 +67,12 @@ Editor real, 20 filas, CPU 6x, vista de telefono, mediana (5 repeticiones por ro
 
 1. Recorrido: U51 (teclear), U53 (reordenar), U55 (borrar y deshacer); sin toques nuevos (medido: iguales). 2. Zona del pulgar y teclado: sin cambio de controles. 3. Estados: sin cambio. 4. Alternativas y reflujo: sin cambio de controles ni de CSS salvo `content-visibility`; botones de subir y bajar intactos (WCAG 2.5.7). 5. Datos: ninguno nuevo. 6. Nada repetido: sin cambio. 7. Fila en `COVERAGE.md` (N13, U53, U55).
 
+## Regresion: el mapa se veia vacio antes de dibujarse (2026-11-18)
+
+Causa en el producto, no solo en el test. Con el dibujo aplazado de la pestana oculta, abrir "Map & preview" mostraba el mapa vacio en la vista del mundo (zoom 2) y lo dibujaba, con las tarjetas y el ajuste de limites, dos cuadros despues (`rAF` y luego `setTimeout`); el ajuste ademas era animado. Medido en el editor real (sonda por cuadro, telefono): vacio a zoom 2 y 944 px de alto durante ~35 ms, luego 2 marcadores, 1203 px y zoom 6 en animacion. Quien tocaba + o pellizcaba en esa ventana perdia el zoom (el ajuste lo pisaba) y la altura de la pagina crecia bajo el dedo. Medido en `main` con 3 trabajadores: 21 fallos de 120 (`mobile` y `mobile-android`, 10 repeticiones, pruebas del editor de `mobile-map-gestures`): `+/-` (zoom esperado 7, recibido 6), "a hint cannot shift the layout" (944 contra 1203) y el pellizco.
+
+Arreglo: abrir la pestana mide y dibuja en el mismo turno (`setTab` llama a `invalidate()` y `renderPreview()`), el primer ajuste no se anima (no hay nada desde donde animar) y el contenedor lleva `data-ready="true"` cuando ya dibujo y ajusto por primera vez. La especificacion espera esa senal causal (`fixtures/mapScreens.ts`), nunca un `waitForTimeout`.
+
 ## Marcha atras
 
 Sin interruptor: son refactors internos con las mismas pruebas. Revertir el PR devuelve el comportamiento anterior. Cada paso es un commit propio.
