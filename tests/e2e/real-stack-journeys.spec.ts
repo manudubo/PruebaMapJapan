@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { signedInMarker, signInControl, signUpControl } from './fixtures/sessionControls';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -104,7 +105,7 @@ async function mailedCode(page: Page, email: string, subject: RegExp): Promise<s
 /** Landing -> Sign up -> registration form -> passkey enrolment -> back in the app. */
 async function signUp(page: Page, email: string, beforePasskey?: () => Promise<void>): Promise<void> {
   await page.goto('');
-  await page.locator('travel-nav').getByRole('button', { name: 'Sign up' }).click();
+  await signUpControl(page).click();
   await expect(page.locator('#kc-register-form')).toBeVisible();
   await page.locator('input[name="email"]').fill(email);
   await page.locator('#kc-register-form [type="submit"]').click();
@@ -122,7 +123,7 @@ async function signUp(page: Page, email: string, beforePasskey?: () => Promise<v
 async function signUpVerified(page: Page, email: string, kcAdmin: { setEmailVerified: (u: string, v: boolean) => Promise<void> }): Promise<void> {
   await signUp(page, email, () => kcAdmin.setEmailVerified(email, true));
   await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
-  await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(signedInMarker(page)).toBeVisible();
 }
 
 /** The newest Bearer token the page sent to the API (follows refreshes). */
@@ -285,7 +286,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         await page.keyboard.type(await mailedCode(page, email, /confirm|confirmar/i));
         await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeHidden();
         await expect(page.locator('#dashboard-greeting')).toContainText('Hello');
-        await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+        await expect(signedInMarker(page)).toBeVisible();
         if (vp.label === 'phone 390') await expectNoSideScroll(page, test.info(), 'sign-up page');
         await expect.poll(() => statuses.some((s) => s.method === 'GET' && s.path === '/api/trips' && s.status === 200)).toBe(true);
         await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -415,7 +416,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         // Reload: the session survives (silent SSO, no trip to Keycloak's login page) and the page renders again.
         const redirectsBefore = loginRedirects.count;
         await page.reload();
-        await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+        await expect(signedInMarker(page)).toBeVisible();
         await expect(page.locator('.leaflet-container')).toBeVisible();
         expect(loginRedirects.count).toBe(redirectsBefore);
         await expect(page.locator(NOTICE)).toHaveCount(0);
@@ -540,7 +541,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
           await signUpVerified(page, email, kcAdmin);
           const tripId = await createTripViaApi(request, await bearerOf(page, bearer), 'Real stack: session');
           await page.goto(`trip.html?tripId=${tripId}`);
-          await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+          await expect(signedInMarker(page)).toBeVisible();
           await expect(page.locator('#trip-title')).toHaveText('Real stack: session');
           await expect(page.locator(NOTICE)).toHaveCount(0);
           expect(await ssoSessions(kcAdmin, email)).toBeGreaterThanOrEqual(1);
@@ -555,8 +556,8 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
           const notice = page.locator(NOTICE);
           await expect(notice).toBeVisible({ timeout: 45_000 });
           await expect(notice).toContainText('Your session ended. Sign in to continue.');
-          await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
-          await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeHidden();
+          await expect(signInControl(page)).toBeVisible();
+          await expect(signedInMarker(page)).toBeHidden();
           expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/trip.html');
           await expect(page.locator('#trip-title')).toHaveText('Real stack: session'); // the page is not torn down
 
@@ -574,7 +575,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
           const redirectUri = new URL(new URL((await authorize).url()).searchParams.get('redirect_uri')!);
           expect(['/PruebaMapJapan/dashboard.html', '/PruebaMapJapan/profile.html', '/PruebaMapJapan/index.html', '/PruebaMapJapan/trip.html', '/PruebaMapJapan/trip-edit.html']).toContain(redirectUri.pathname);
           await page.waitForURL(new RegExp(`/PruebaMapJapan/trip\\.html\\?tripId=${tripId}(#.*)?$`));
-          await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+          await expect(signedInMarker(page)).toBeVisible();
           await expect(page.locator(NOTICE)).toHaveCount(0);
           await expect(page.locator('#trip-title')).toHaveText('Real stack: session');
           expect(loginRedirects.count).toBe(authorizeBefore + 1);
@@ -669,7 +670,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       const second = await context.newPage();
       const secondLogins = trackLoginRedirects(second);
       await second.goto('dashboard.html');
-      await expect(second.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+      await expect(signedInMarker(second)).toBeVisible();
       expect(await ssoSessions(kcAdmin, email)).toBeGreaterThanOrEqual(1);
 
       // Per-account browser state (SESS-AUDIT-09): whatever the app wrote for this account, plus keys an
@@ -686,8 +687,8 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       // Sign out in the first tab: Keycloak's end_session redirects straight back (no "Logging out" page).
       await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
       await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeHidden();
+      await expect(signInControl(page)).toBeVisible();
+      await expect(signedInMarker(page)).toBeHidden();
       expect(await accountKeys(), 'account keys left in localStorage after sign-out').toEqual([]);
       expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('dark');
       expect(logoutResponses, 'one end_session call, answered by a redirect and never by a page').toEqual([expect.objectContaining({ status: 302 })]);
@@ -696,14 +697,14 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       expect((await context.cookies(KEYCLOAK_URL)).map((c) => c.name)).not.toContain('KEYCLOAK_IDENTITY');
 
       // Cross-tab sync: the other tab learns it is signed out (signal -> refresh refused), without any redirect.
-      await expect(second.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
-      await expect(second.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeHidden();
+      await expect(signInControl(second)).toBeVisible();
+      await expect(signedInMarker(second)).toBeHidden();
       expect(secondLogins.count).toBe(0);
       expect(new URL(second.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
 
       // A reload of the first tab stays signed out: no hidden session came back.
       await page.reload();
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
+      await expect(signInControl(page)).toBeVisible();
       expect(await ssoSessions(kcAdmin, email)).toBe(0);
     } finally {
       await cdp.detach().catch(() => {});
@@ -729,9 +730,9 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
 
       // Sign in again: Keycloak asks the authenticator by itself (this browser has used a passkey here).
       keycloakPosts.length = 0;
-      await page.locator('travel-nav').getByRole('button', { name: 'Sign in' }).click();
+      await signInControl(page).click();
       await page.waitForURL(/\/PruebaMapJapan\/(dashboard|index)\.html/);
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+      await expect(signedInMarker(page)).toBeVisible();
       expect(keycloakPosts, 'one posted assertion').toHaveLength(1);
       expect(keycloakPosts[0]).toContain('credentialId=');
       expect(keycloakPosts[0], 'no username was typed').not.toContain('username=');
@@ -826,7 +827,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         const notice = page.locator(NOTICE);
         await expect(notice).toBeVisible({ timeout: 45_000 });
         await expect(notice).toContainText('Your session ended. Sign in to continue.');
-        await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
+        await expect(signInControl(page)).toBeVisible();
         await stays(() => `${loginRedirects.count}/${presented.length}`);
         expect(loginRedirects.count, 'no automatic login').toBe(authorizeBefore);
         expect(statuses.at(-1), 'the app was refused by Keycloak, not by a network failure').toBe(400);
