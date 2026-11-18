@@ -191,7 +191,11 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       map.setPickMode(cb !== null);
       pickBanner.hidden = cb === null;
       if (cb) pickBannerText.textContent = pickHintText();
-      if (cb && window.matchMedia(NARROW).matches) { setTab('preview'); pickSwitchedTab = true; }
+      if (cb && window.matchMedia(NARROW).matches) {
+        setTab('preview'); pickSwitchedTab = true;
+        // The tab switch keeps the scroll of the plan: bring the map and its hint (the banner on it) into view.
+        window.scrollTo?.({ top: 0 });
+      }
       if (!cb && pickSwitchedTab) { pickSwitchedTab = false; setTab('plan'); }
     },
     isPicking: () => map.isPicking(),
