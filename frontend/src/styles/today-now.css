@@ -1,0 +1,28 @@
+/* ---- In-trip "Today" card (WP-09, modules/todayNowCard.ts): next place, three thumb-sized actions, the rest of the
+   day. The wrapper keeps the .today-card look (core.css); the inside reads from the start. Every target is 44px,
+   state is a word (Next, Done) next to any change of weight, and at 195px (200% zoom) the buttons stack. ---- */
+.today-clock { margin: 0; max-width: 100%; overflow-wrap: anywhere; font-size: var(--jp-text-base); color: var(--jp-text-secondary); }
+.today-now { box-sizing: border-box; width: 100%; padding: 12px; text-align: start; background: var(--jp-bg); border: 1px solid var(--jp-border); }
+.today-now:focus { outline: none; }
+.today-now:focus-visible { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
+.today-now .today-widget-eyebrow { margin-bottom: 4px; }
+.today-now-title { margin: 0; font-size: var(--jp-text-lg); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; color: var(--jp-text); }
+.today-now-meta, .today-now-notes, .today-now-note { margin: 4px 0 0; font-size: var(--jp-text-base); line-height: 1.5; overflow-wrap: anywhere; color: var(--jp-text-secondary); }
+.today-now-meta { font-weight: 600; color: var(--jp-text); }
+.today-now-note { font-size: var(--jp-text-sm); }
+.today-now-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.today-now-actions .btn { flex: 1 1 120px; min-height: 44px; min-width: 44px; white-space: normal; text-align: center; line-height: 1.2; }
+.today-places { margin-top: 4px; text-align: start; }
+.today-place { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 4px 0; border-bottom: 1px solid var(--jp-border); }
+.today-place:last-child { border-bottom: 0; }
+.today-place-link, .today-place-name { flex: 1 1 8em; min-width: 0; display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+.today-place-link { color: var(--jp-accent-text); text-decoration: underline; }
+.today-place.is-done .today-place-link, .today-place.is-done .today-place-name { text-decoration: line-through; color: var(--jp-text-secondary); }
+.today-place-time { font-variant-numeric: tabular-nums; color: var(--jp-text-secondary); }
+.today-place-status { font-size: var(--jp-text-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--jp-text-secondary); }
+.today-place-status.is-next { color: var(--jp-accent-text); }
+.today-undo { min-height: 44px; min-width: 44px; white-space: normal; }
+@media (max-width: 240px) {
+  .today-now-actions .btn { flex-basis: 100%; }
+  .today-place-status { flex-basis: 100%; }
+}

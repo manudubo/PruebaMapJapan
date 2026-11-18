@@ -1,9 +1,9 @@
 import { t } from '@/i18n';
 import DOMPurify from 'dompurify';
 import type { ApiDestination, ApiTrip, Activity } from '@/types';
-import { daysBetween, toIsoDate } from './dates';
+import { toIsoDate } from './dates';
 import { sortDestinationsChronologically } from './destinationOrder';
-import { apiDestinationToCityData } from './tripAdapter';
+import { findTodayDay } from './todayNow';
 import { formatShortRange, summarizeTrip } from './tripView';
 import { escapeHtml } from './utils';
 
@@ -50,14 +50,7 @@ export function todayCardState(trip: ApiTrip, now: Date): TodayCardState {
 }
 
 function activitiesForToday(stop: ApiDestination, today: string): Activity[] {
-  const data = apiDestinationToCityData(stop);
-  const exact = data.days[today];
-  if (exact) return exact.activities;
-  // Days saved without a date are keyed by id: the n-th of them is the n-th day of the stay. A day that
-  // has a real date for another day is never shown as today's.
-  const offset = stop.start_date ? daysBetween(stop.start_date, today) : null;
-  const key = offset === null ? undefined : Object.keys(data.days)[offset];
-  return key && !/^\d{4}-\d{2}-\d{2}/.test(key) ? (data.days[key]?.activities ?? []) : [];
+  return findTodayDay(stop, today)?.activities ?? [];
 }
 
 function activeHtml(stop: ApiDestination, today: string): string {

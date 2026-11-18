@@ -24,6 +24,7 @@ import '@/styles/landing.css';
 import '@/styles/auth-ui.css';
 import '@/styles/print.css';
 import '@/styles/trip-view.css';
+import '@/styles/today-now.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
 
@@ -69,7 +70,12 @@ import {
 } from '@/modules/tripView';
 import { selectDayAndFocusActivity, type FocusResult } from '@/modules/activityFocus';
 import { findDestinationOfActivity, isEmptyRequest, type FocusRequest } from '@/modules/focusTarget';
-import { renderTodayCard } from '@/modules/todayCard';
+import { renderTodayCard, findActiveStop, todayCardState } from '@/modules/todayCard';
+import { renderTodayNow } from '@/modules/todayNowCard';
+import { findTodayDay } from '@/modules/todayNow';
+import { isTodayEnabled } from '@/modules/todayFlag';
+import { resolveActivityMapsUrl } from '@/modules/activityLinks';
+import { toIsoDate } from '@/modules/dates';
 import { getMapsUrl } from '@/data/maps';
 import { createDirectionsUrl, announceToScreenReader, escapeHtml } from '@/modules/utils';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
@@ -184,22 +190,8 @@ const PIN_ICON =
 const ARROW_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>';
 
-/**
- * "View on Maps" target for an activity (BIZ-03): the link saved in the
- * editor, else the demo's static per-name table, else a Google Maps text search
- * for "name, city" (modules/mapsLink.ts: opens the place, free, no Places API;
- * the coordinates only when the name is unusable). Null when the activity has no
- * location, since the legend and popup offer both links together.
- */
-export function resolveActivityMapsUrl(activity: Activity, city?: string): string | null {
-  return (
-    activity.mapsUrl ??
-    getMapsUrl(activity.name) ??
-    (activity.coords
-      ? googleMapsPlaceUrl({ name: activity.name, city, lat: activity.coords[0], lng: activity.coords[1] })
-      : null)
-  );
-}
+// Moved to modules/activityLinks.ts (shared with the Today card); kept exported from here for its callers.
+export { resolveActivityMapsUrl };
 
 function popupLinks(mapsUrl: string, coords: [number, number]): string {
   return `<div class="popup-links">
@@ -310,6 +302,12 @@ let cityTileLayer: L.TileLayer | null = null;
 let stopCountdown: (() => void) | null = null;
 let stopWeather: (() => void) | null = null;
 let stopFeed: (() => void) | null = null;
+let stopToday: (() => void) | null = null;
+let dayFilterObserver: MutationObserver | null = null;
+/** The stop and day that are today while the trip is under way (WP-09); null otherwise or with the feature off. */
+let todayModel: { index: number; dayKey: string | null } | null = null;
+/** The city shown now (null: the overview), so a day rollover can redo the Today card in place. */
+let shownIndex: number | null = null;
 
 let loadSeq = 0;
 /** True while the page shows the saved offline copy (a later network answer replaces it). */
@@ -331,6 +329,8 @@ function teardownMaps(): void {
   stopWeather = null;
   stopFeed?.();
   stopFeed = null;
+  dayFilterObserver?.disconnect();
+  dayFilterObserver = null;
   byId('trip-weather')?.setAttribute('hidden', '');
   byId('trip-feed')?.setAttribute('hidden', '');
 }
@@ -701,6 +701,7 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
     if (day.hasOptions) btn.title = t('tripPage.dayOptions');
     daySelector.appendChild(btn);
   });
+  watchDayFilter(daySelector, index);
 
   const hotelCoords = hotelInfo?.hotel.coords;
   hotelBtn.hidden = !hotelCoords;
@@ -977,15 +978,63 @@ function updateHotelInfo(info: { hotel: Hotel; mapsUrl: string | null } | null):
 // F7 — Today section
 // ---------------------------------------------------------------------------
 
-/** Logic and markup: modules/todayCard.ts (active: "Today in <city>"; upcoming: days to start + first stop). */
-function renderTodaySection(t: ApiTrip): void {
+/**
+ * Logic and markup: modules/todayCard.ts (active: "Today in <city>"; upcoming: days to start + first stop).
+ * With the Today feature on (modules/todayFlag.ts), an active trip gets the Now / Next card instead
+ * (modules/todayNowCard.ts); it belongs to today's city and day, so syncTodayVisibility hides it elsewhere.
+ */
+function renderTodaySection(tr: ApiTrip): void {
   const el = byId('today-section');
   if (!el) return;
+  stopToday?.();
+  stopToday = null;
+  todayModel = null;
+  if (isTodayEnabled()) {
+    const now = new Date();
+    const stop = todayCardState(tr, now) === 'active' ? findActiveStop(tr, toIsoDate(now)) : null;
+    if (stop) {
+      todayModel = { index: destinations.indexOf(stop), dayKey: findTodayDay(stop, toIsoDate(now))?.dayKey ?? null };
+      stopToday = renderTodayNow(el, {
+        trip: tr,
+        stop,
+        onNewDay: () => {
+          renderTodaySection(tr);
+          syncTodayVisibility(shownIndex, pressedDay());
+        },
+      });
+      return;
+    }
+  }
   // Before the start the countdown, the status pill and the dates already say "when": one block, not a fourth.
-  if (renderTodayCard(el, t) === 'upcoming') {
+  if (renderTodayCard(el, tr) === 'upcoming') {
     el.hidden = true;
     el.innerHTML = '';
   }
+}
+
+/** Day key of the pressed chip of the city's day filter, null when none is (all days shown, or no map). */
+function pressedDay(): string | null {
+  return byId('day-selector')?.querySelector<HTMLElement>('.day-btn.active')?.dataset['day'] ?? null;
+}
+
+/**
+ * The Now / Next card answers "what is next today": it shows on the overview and in today's city, and in that city
+ * only while no other day is selected. Elsewhere it is hidden, not removed, so coming back needs no rebuild.
+ */
+function syncTodayVisibility(viewIndex: number | null, selectedDay: string | null): void {
+  const el = byId('today-section');
+  if (!el || !todayModel) return;
+  el.hidden = !(
+    viewIndex === null ||
+    (viewIndex === todayModel.index && (selectedDay === null || selectedDay === todayModel.dayKey))
+  );
+}
+
+/** Follow the day chips (their click handlers live in the map code, which may load later) to show or hide the card. */
+function watchDayFilter(daySelector: HTMLElement, index: number): void {
+  if (!todayModel || index !== todayModel.index) return;
+  dayFilterObserver = new MutationObserver(() => { syncTodayVisibility(index, pressedDay()); });
+  dayFilterObserver.observe(daySelector, { attributes: true, attributeFilter: ['class'], subtree: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -998,8 +1047,10 @@ function showView(requested: number | null, userInitiated: boolean, focus: Focus
   const apply = (): void => {
     teardownMaps();
     const index = resolveDestIndex(requested, stops.length);
+    shownIndex = index;
     if (index === null) renderOverview();
     else renderCity(index, focus);
+    syncTodayVisibility(index, null);
 
     if (userInitiated) {
       byId('trip-header')?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
@@ -1020,7 +1071,12 @@ function showFromLocation(userInitiated: boolean): void {
   if (resolveDestIndex(requested, stops.length) === null) {
     requested = findDestinationOfActivity(destinations, loc.activityId) ?? requested;
   }
-  showView(requested, userInitiated, { day: loc.day, activity: loc.activity, activityId: loc.activityId });
+  // The dashboard links to today's day by its date; a day saved without a date is keyed by id (modules/todayNow.ts).
+  const day =
+    todayModel?.dayKey && loc.day === toIsoDate(new Date()) && resolveDestIndex(requested, stops.length) === todayModel.index
+      ? todayModel.dayKey
+      : loc.day;
+  showView(requested, userInitiated, { day, activity: loc.activity, activityId: loc.activityId });
 }
 
 function navigate(destIndex: number | null): void {

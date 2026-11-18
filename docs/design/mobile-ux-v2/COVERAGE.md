@@ -12,7 +12,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U04 | Tocar marcador del mapa general | Area de toque (28-32 px) no verificada con dedo real | Prueba en dispositivo (WP-00) |
 | U05 | Cambiar de dia en una ciudad | T03: chips no fijos en la medicion | Verificar en WP-00; la barra de dias de la demo es pegajosa desde la fase 1 |
 | U06 | Resaltar lugar desde mapa o lista | Sin hallazgos | Sin cambio |
-| U07 | Como llegar / Mapa (Google) | Sin Apple Maps en iOS | WP-09 |
+| U07 | Como llegar / Mapa (Google) | Sin Apple Maps en iOS | Hecho en WP-09 para la tarjeta Hoy (enlace a Apple Maps solo en iOS y Safari de macOS); la leyenda y los popups siguen solo con Google |
 | U08 | Centrar en el hotel | Sin hallazgos | Sin cambio |
 | U09 | Expandir y cerrar el mapa | F15: Close map arriba, fuera del pulgar | WP-05 |
 | U10 | Clima, noticias y eventos de la ciudad | D-09: un fallo de red se lee como sin resultados | WP-03 |
@@ -71,10 +71,10 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U89 | Ver un viaje publico por enlace | D-02: CLS 0.185 en 3G | WP-01 |
 | U90 | Ver mis viajes (lista, vacio, esqueleto) | D-01: hoja en blanco y CLS 0.319 en 3G; D-11 sin aviso de demora; P14 estado vacio | WP-01, WP-16 |
 | U91 | Abrir un viaje o su editor | F16: la tarjeta solo ofrece View y Edit | WP-16 |
-| U92 | Tarjeta Hoy o Proximo viaje | F2: solo dice Currently in X | WP-09 |
+| U92 | Tarjeta Hoy o Proximo viaje | F2: solo dice Currently in X | Hecho en WP-09: "Open itinerary" abre la ciudad y el dia de hoy con el chip del dia activo (`destIndex` y `day`) |
 | U93 | Barra inferior de 4 destinos | Positivo: 56 px en el pulgar; la cabecera movil no repite sus items | Guarda de regresion de los 56 px (`mobile-bottom-nav.spec.ts`, `mobile-lens-guards.spec.ts`); guarda de no duplicados (WP-18) |
 | U94 | Borrar un viaje | F16: no existe en el dashboard ni duplicar | WP-16 |
-| U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01, WP-09 |
+| U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01 (pendiente); WP-09 hecho: los lugares de hoy son enlaces a Maps y hay tarjeta Ahora / Siguiente |
 | U100 | Ver nombre, correo y usuario | El enlace con el nombre de la cabecera repite el item Account; el nombre se ve en la pagina de la cuenta | WP-18 |
 | U101 | Cambiar contrasena | Flujo ya modelado (`password-change.spec.ts`); D-10 desborda a 195 px | WP-05 |
 | U102 | Anadir y borrar passkeys | D-10 a 195 px | WP-05 |
@@ -82,14 +82,14 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U104 | Borrar la cuenta | Flujo ya modelado (`account-delete.spec.ts`); D-10 | WP-05 |
 | U105 | Ver privacidad | Sin hallazgos | Sin cambio |
 | U106 | Ajustes de invitaciones | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
-| U110 | Abrir la app en destino y ver Hoy | F2 | WP-09 |
-| U111 | Llegar al Como llegar de la primera parada | F2: 3 toques, 3 swipes, 6.6 s | WP-09 |
-| U112 | Ver el clima del dia | Sin copia guardada del ultimo pronostico | WP-09, WP-10 |
+| U110 | Abrir la app en destino y ver Hoy | F2 | Hecho en WP-09: tarjeta Ahora / Siguiente, hora de Japon y diferencia con casa (interruptor `VITE_FEATURE_TODAY`) |
+| U111 | Llegar al Como llegar de la primera parada | F2: 3 toques, 3 swipes, 6.6 s | Hecho en WP-09: 2 toques y 0 deslizamientos desde el dashboard a 390x844 (medido, `tests/e2e/mobile-today-view.spec.ts`) |
+| U112 | Ver el clima del dia | Sin copia guardada del ultimo pronostico | WP-10 (WP-09 no toca el clima: la tarjeta Hoy no lo muestra) |
 | U113 | Leer el plan sin red | D-04: vacio y mudo si la pagina nunca se abrio con red; mapa en blanco sin red | WP-02, WP-10, WP-12 |
 | U114 | Editar sin red | F12: los cambios viven en memoria (la pestana puede descartarse) | WP-11 |
 | U115 | Aviso de desconexion | Positivo (texto explicito); falta estado de sincronizacion | WP-10, WP-11 |
 | U120 | Instalar la PWA | F11: sin aviso ni boton; sin guia para iOS | WP-10 |
-| U121 | Atajos del icono | F11: sin atajo Hoy | WP-09 |
+| U121 | Atajos del icono | F11: sin atajo Hoy | Hecho en WP-09: atajo "Hoy" (`dashboard.html?today=1`, sin pagina nueva); los otros cuatro se conservan |
 | U122 | Aviso en navegadores in-app | Sin hallazgos | Sin cambio |
 | U123 | Persistencia de almacenamiento | Ya activa; falta el boton Guardar para el viaje | WP-10 |
 | U130 | Modo claro u oscuro | D-13: contraste del skip link y de la demo en oscuro | WP-05 |
@@ -102,7 +102,7 @@ Resumen: 89 casos; 25 sin cambio tras examinarlos; 64 con paquete de trabajo, pr
 
 | id | tarea | paquete |
 |---|---|---|
-| N01 | Ver Hoy: ahora, siguiente, como llegar, hora de Japon | WP-09 |
+| N01 | Ver Hoy: ahora, siguiente, como llegar, hora de Japon | WP-09 (hecho; ver `WP-09-today.md`) |
 | N02 | Guardar el viaje para usarlo sin red y ver cuando se guardo | WP-10 |
 | N03 | Instalar la app despues de mostrar valor (Android: boton; iOS: guia) | WP-10 |
 | N04 | Anadir un lugar o un gasto en destino sin red y verlo pendiente | WP-11 |

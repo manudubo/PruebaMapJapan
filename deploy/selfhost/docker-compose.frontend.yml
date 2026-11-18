@@ -23,6 +23,8 @@ services:
         # Hide "Sign up" in the UI when the realm has registration off (the realm decides; this
         # only avoids a button that leads to "Registration not allowed").
         VITE_REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
+        # In-trip "Today" view (docs/design/mobile-ux-v2/WP-09-today.md): false turns it off at build time.
+        VITE_FEATURE_TODAY: ${FEATURE_TODAY:-true}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
     environment:
       FRONTEND_MODE: selfhost
