@@ -33,6 +33,9 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'profile.passkeys.default',
   'profile.passkeys.numbered',
   'tripPage.unit.min', // the abbreviation is the same
+  'todayNow.diffH', // "8 h" and "30 min": the abbreviations are the same
+  'todayNow.diffHM',
+  'todayNow.diffMin',
   'collab.role.editor', // "Editor" is the same word
   'transit.mode.ferry',
   'weather.condition.other', // "Variable" is the same word

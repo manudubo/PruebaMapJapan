@@ -13,6 +13,7 @@ export const USER_STORAGE_PREFIXES = [
   'travelmap.passkeyCampaign.', // passkey / password-backup campaign throttle (copy of the account preferences)
   'travelmap.emailVerified.', // "this address was verified" signal for the other tabs
   'travelmap.cooldown.email-verify.', // resend-code timer of the verification screen
+  'travelmap.today.done.', // places ticked as done on the trip's Today card (modules/todayNow.ts), one key per trip
 ] as const;
 
 /**
