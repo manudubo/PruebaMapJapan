@@ -2040,16 +2040,10 @@ input.sr-only { font-size: var(--jp-text-md); }
 }
 
 /* ============================================
-   Auth status that every page can show (src/auth/authStatusUI.ts): pending, notices, offline banner.
+   Auth status that every page can show (src/auth/authStatusUI.ts): notices, offline banner. (The "Checking sign-in" chip,
+   shown only by the dashboard and the trip page, is in trip-view.css.)
    The unavailable state, code input, auth card and dialogs live in auth-ui.css.
    ============================================ */
-.auth-pending {
-  padding: 16px;
-  color: var(--jp-text-secondary);
-  font-size: var(--jp-text-base);
-  text-align: center;
-}
-
 .auth-notice {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

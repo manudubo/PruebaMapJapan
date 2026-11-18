@@ -26,6 +26,12 @@
       } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
         document.documentElement.setAttribute('data-theme', 'dark');
       }
+      // WP-01: the room held for the "Upcoming" card (#today-widget) is released at once when the last list in this
+      // browser showed no such card (src/modules/todayRoom.ts keeps the same key; dashboard-skeleton.test.ts checks
+      // it). A rendering hint only. One inline script per page: the CSP allows a hash for it, nothing more.
+      try {
+        if (window.localStorage.getItem('travelmap.dash.today') === '0') document.documentElement.setAttribute('data-no-today', '');
+      } catch (e) { /* blocked storage: the room is kept */ }
     })();
   </script>
 
@@ -108,11 +114,31 @@
           <p class="login-prompt-help" data-signup><a id="auth-recover-link" href="recover.html" data-i18n="dashboard.signedOut.recover">Can't use your passkey? Recover your account</a></p>
         </div>
 
-        <!-- F8: Today widget — filled by dashboard.ts when a trip is active or upcoming -->
-        <div id="today-widget" hidden></div>
+        <!-- F8: Today widget — filled by dashboard.ts when a trip is active or upcoming.
+             WP-01: until the trips answer, this static block holds the room of the "Upcoming" / "In progress" card,
+             so the trips below do not jump down when it arrives. dashboard.ts replaces it with the card, or drops it
+             when there is no such trip, the visitor is signed out, or the list fails to load. -->
+        <div id="today-widget"><div class="skeleton skeleton-today" aria-hidden="true"></div></div>
 
-        <div class="trips-grid" id="trips-grid" hidden aria-live="polite">
-          <!-- Trip cards rendered by dashboard.ts -->
+        <!-- WP-01: static placeholder (no script needed, no animation, square) with the height of the first card,
+             on screen at the first paint. dashboard.ts replaces it with the real cards, the sign-in prompt or an error. -->
+        <div class="trips-grid" id="trips-grid" aria-live="polite" aria-busy="true">
+          <div class="trip-card trip-card--skeleton" aria-hidden="true">
+            <div class="skeleton skeleton-cover"></div>
+            <div class="trip-card-body">
+              <div class="skeleton skeleton-line"></div>
+              <div class="skeleton skeleton-line"></div>
+              <div class="skeleton skeleton-line"></div>
+            </div>
+          </div>
+          <div class="trip-card trip-card--skeleton" aria-hidden="true">
+            <div class="skeleton skeleton-cover"></div>
+            <div class="trip-card-body">
+              <div class="skeleton skeleton-line"></div>
+              <div class="skeleton skeleton-line"></div>
+              <div class="skeleton skeleton-line"></div>
+            </div>
+          </div>
         </div>
 
         <!-- COLLAB-01: invitations and trips other people own; filled by sharedTrips.ts, hidden when empty -->

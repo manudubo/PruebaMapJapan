@@ -467,8 +467,11 @@
 }
 
 /* ---- Loading ------------------------------------------------------------ */
+/* WP-01: every skeleton is a STATIC, SQUARE grey block (no animation, no shimmer, no rounded corners, no glyphs):
+   it says "something is here" without moving, and holds the room of what replaces it. frontend/tests/dashboard-skeleton.test.ts. */
 .skeleton {
   background: var(--jp-border-strong);
+  border-radius: 0;
 }
 
 /*
@@ -501,15 +504,22 @@
   min-height: 3.1em;
 }
 
-/* The map slot is a fixed-height box (main.css): while Leaflet is still loading it shows a calm block, not a gap. */
-.trip-view #map:not(.leaflet-container) {
-  background: var(--jp-border-strong);
+/* WP-01: the summary row ("N cities, N days...") and the action row keep their room too, so the header is the
+   height it will have and nothing below it is pushed down when the trip arrives. */
+.trip-page[aria-busy='true'] .trip-stats[hidden] {
+  display: flex;
+  visibility: hidden;
+  min-height: 25px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .trip-view #map:not(.leaflet-container) {
-    animation: trip-skeleton-pulse 1.4s ease-in-out infinite;
-  }
+.trip-page[aria-busy='true'] .trip-actions {
+  min-height: 44px;
+}
+
+/* The map slot is a fixed-height box (main.css): while Leaflet is still loading it shows a calm block, not a gap.
+   Static like every skeleton (WP-01): no pulse, no shimmer. */
+.trip-view #map:not(.leaflet-container) {
+  background: var(--jp-border-strong);
 }
 
 .trip-skeleton {
@@ -530,17 +540,6 @@
 
 .skeleton-card {
   height: 82px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .skeleton {
-    animation: trip-skeleton-pulse 1.4s ease-in-out infinite;
-  }
-}
-
-@keyframes trip-skeleton-pulse {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
 }
 
 .trip-slow {
@@ -812,9 +811,28 @@
   text-decoration: none;
 }
 
-/* Skeleton card while the list loads */
+/* Skeleton card while the list loads (WP-01: also static in dashboard.html). min-height is the height of the first
+   real card (phone: 88 px cover, a description, three facts, the View/Edit row = 284 px; wider: taller cover and body). */
 .trip-card--skeleton {
+  min-height: 284px;
   pointer-events: none;
+}
+
+@media (min-width: 481px) {
+  .trip-card--skeleton {
+    min-height: 324px;
+  }
+}
+
+/* The room of the "Upcoming" / "In progress" card (#today-widget): 8 px container padding + the 191 px card. */
+.skeleton-today {
+  height: 191px;
+}
+
+/* ...unless the last list in this browser had no such card (inline script in dashboard.html, todayRoom.ts). Only the
+   static room is hidden: a real card that arrives anyway (the guess was wrong) replaces it and shows. */
+html[data-no-today] #today-widget:has(> .skeleton-today) {
+  display: none;
 }
 
 .trip-card--skeleton .skeleton-cover {
@@ -881,8 +899,15 @@
   color: var(--jp-text-secondary);
 }
 
+/* Out of the flow (WP-01): a notice that pushed the placeholder down when it appeared was itself a layout shift.
+   Fixed above the bottom bar, where the thumb is, with Try again inside. */
 .trips-notice {
-  grid-column: 1 / -1;
+  position: fixed;
+  inset-inline: 16px;
+  bottom: calc(var(--jp-bottomnav-h, 0px) + 16px);
+  z-index: var(--jp-z-nav, 1500);
+  max-width: 36rem;
+  margin-inline: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -892,6 +917,30 @@
   background: var(--jp-accent-subtle);
   color: var(--jp-text);
   font-size: var(--jp-text-base);
+}
+
+/* "Checking sign-in..." (src/auth/authStatusUI.ts; only the dashboard and the trip page show it). Out of the flow
+   (WP-01): a line prepended to <main> pushed the whole page down by its height when it appeared (after 700 ms of
+   waiting) and pulled it back when the check ended: two layout shifts on every slow sign-in check. A status chip
+   above the bottom bar instead; nothing around it moves. */
+.auth-pending {
+  position: fixed;
+  inset-inline: 16px;
+  bottom: calc(var(--jp-bottomnav-h, 0px) + 16px);
+  z-index: var(--jp-z-nav, 1500);
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 12px 16px;
+  background: var(--jp-surface-raised, var(--jp-surface));
+  border: 1px solid var(--jp-border-strong);
+  color: var(--jp-text-secondary);
+  font-size: var(--jp-text-base);
+  text-align: center;
+}
+
+/* One "taking longer" message at a time: the notice with Try again says it, so the "Checking sign-in" line steps aside. */
+main:has(.trips-notice) > .auth-pending {
+  display: none;
 }
 
 .trips-notice .btn {

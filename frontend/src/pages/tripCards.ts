@@ -197,7 +197,10 @@ function button(id: string, label: string, kind: 'primary' | 'secondary', onClic
   return btn;
 }
 
-export function renderSkeletonCards(grid: HTMLElement, count = 3): void {
+/** Placeholders for the first cards; the same markup and size as the static ones in dashboard.html (WP-01). */
+export const SKELETON_CARDS = 2;
+
+export function renderSkeletonCards(grid: HTMLElement, count = SKELETON_CARDS): void {
   grid.innerHTML = '';
   grid.setAttribute('aria-busy', 'true');
   const status = document.createElement('p');
