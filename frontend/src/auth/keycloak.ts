@@ -535,6 +535,15 @@ function endSession(kc: Keycloak): void {
 }
 
 /**
+ * The server refused this tab's session for good (a 401 that a refresh did not fix): leave 'authenticated' like any
+ * other end of session, so every listener (header, bottom bar, the page) shows a guest and the one notice. No-op
+ * when there is no live session or it already ended.
+ */
+export function expireSession(): void {
+  if (instance) endSession(instance);
+}
+
+/**
  * Ask Keycloak whether the session this tab holds is still alive, by refreshing now. A dead
  * session ends here (via onAuthLogout); an unreachable Keycloak leaves everything as is.
  * Returns true when the session is known to be alive, false when it ended or is unknown.

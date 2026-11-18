@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { showToast, installGlobalErrorHandler } from '@/modules/toast';
+import { showToast, installGlobalErrorHandler, TOAST_MS } from '@/modules/toast';
 
 describe('showToast', () => {
   beforeEach(() => {
@@ -40,18 +40,67 @@ describe('showToast', () => {
     expect(container.firstElementChild?.querySelector('.toast-msg')?.textContent).toBe('second');
   });
 
-  it('adds .toast--exiting after 4000ms', () => {
+  it('an error stays 10 s and the rest 6 s (they were 4 s: too short to read an error, WCAG 2.2.1)', () => {
+    expect(TOAST_MS).toEqual({ error: 10000, success: 6000, info: 6000 });
     showToast('msg', 'error');
     const card = document.querySelector('.toast')!;
-    vi.advanceTimersByTime(4000);
+    vi.advanceTimersByTime(TOAST_MS.error - 1);
+    expect(card.classList.contains('toast--exiting')).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(card.classList.contains('toast--exiting')).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(document.body.contains(card)).toBe(false);
+  });
+
+  it('a success toast leaves after 6 s', () => {
+    showToast('done', 'success');
+    const card = document.querySelector('.toast')!;
+    vi.advanceTimersByTime(TOAST_MS.success - 1);
+    expect(card.classList.contains('toast--exiting')).toBe(false);
+    vi.advanceTimersByTime(1);
     expect(card.classList.contains('toast--exiting')).toBe(true);
   });
 
-  it('removes card from DOM after 4200ms', () => {
-    showToast('msg', 'error');
-    const card = document.querySelector('.toast')!;
-    vi.advanceTimersByTime(4200);
-    expect(document.body.contains(card)).toBe(false);
+  describe('paused while the toast is held (WCAG 2.2.1)', () => {
+    const fire = (el: Element, type: string): void => { el.dispatchEvent(new Event(type, { bubbles: type === 'focusin' || type === 'focusout' })); };
+
+    it('keyboard focus on the close button pauses; leaving restarts the full window', () => {
+      showToast('msg', 'error');
+      const card = document.querySelector('.toast')!;
+      vi.advanceTimersByTime(9000);
+      fire(card.querySelector('.toast-close')!, 'focusin');
+      vi.advanceTimersByTime(60000);
+      expect(card.classList.contains('toast--exiting')).toBe(false);
+      fire(card.querySelector('.toast-close')!, 'focusout');
+      vi.advanceTimersByTime(TOAST_MS.error - 1);
+      expect(card.classList.contains('toast--exiting')).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(card.classList.contains('toast--exiting')).toBe(true);
+    });
+
+    it('a finger (pointerdown ... pointerleave) or the mouse over the toast pauses it', () => {
+      showToast('msg', 'error');
+      const card = document.querySelector('.toast')!;
+      fire(card, 'pointerdown');
+      vi.advanceTimersByTime(60000);
+      expect(card.classList.contains('toast--exiting')).toBe(false);
+      fire(card, 'pointerleave');
+      vi.advanceTimersByTime(TOAST_MS.error);
+      expect(card.classList.contains('toast--exiting')).toBe(true);
+    });
+
+    it('stays paused while either the pointer or the focus is still on it', () => {
+      showToast('msg', 'error');
+      const card = document.querySelector('.toast')!;
+      fire(card, 'pointerenter');
+      fire(card.querySelector('.toast-close')!, 'focusin');
+      fire(card, 'pointerleave');
+      vi.advanceTimersByTime(60000);
+      expect(card.classList.contains('toast--exiting')).toBe(false);
+      fire(card.querySelector('.toast-close')!, 'focusout');
+      vi.advanceTimersByTime(TOAST_MS.error);
+      expect(card.classList.contains('toast--exiting')).toBe(true);
+    });
   });
 
   it('close button adds .toast--exiting and removes after 200ms', () => {

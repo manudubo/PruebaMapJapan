@@ -34,6 +34,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "failure.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "landing.css": {
     "fontSizes": 1,
     "zIndexes": 0,

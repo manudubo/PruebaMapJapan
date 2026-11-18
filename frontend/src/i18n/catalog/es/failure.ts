@@ -1,0 +1,16 @@
+import type { CatalogOf } from '../types';
+import type { en } from '../en/failure';
+
+/** Spanish (voseo), area `failure`. Typed against the English area: a missing key is a compile error. */
+export const es: CatalogOf<typeof en> = {
+  'failure.network': 'No pudimos conectar con el servidor. Revisá tu conexión y probá de nuevo.',
+  'failure.server': 'El servidor tuvo un problema. Probá de nuevo en un momento.',
+  'failure.rate': {
+    one: 'Demasiadas solicitudes. Esperá {n} segundo y probá de nuevo.',
+    other: 'Demasiadas solicitudes. Esperá {n} segundos y probá de nuevo.',
+  },
+  'failure.rateNoWait': 'Demasiadas solicitudes. Esperá un momento y probá de nuevo.',
+  'failure.session': 'Tu sesión terminó. Iniciá sesión para continuar.',
+  'failure.retryIn': 'Reintentar en {n} s',
+  'failure.kept': 'Lo que escribiste se conserva.',
+};
