@@ -68,6 +68,43 @@ async function installWorker(page: Page): Promise<void> {
     .toBe(4);
 }
 
+/**
+ * Build the D-04 precondition instead of racing the worker. The worker stores a page's own JS and CSS at runtime
+ * (cache-first), and speculation rules or a slow runner can have it done before the test goes offline; then the page
+ * opens offline and no guard is needed. Evict exactly the page's own chunks (never the HTML shell, never what the
+ * landing page needs) and wait until none is left, twice in a row so a late cache.put cannot sneak back in.
+ */
+const OWN_CHUNKS: Record<string, string[]> = {
+  trip: ['trip-[^/]*\\.js', 'trip-view-[^/]*\\.css'],
+  'trip-edit': ['trip-edit-[^/]*\\.(js|css)'],
+  dashboard: ['dashboard-[^/]*\\.(js|css)'],
+};
+
+async function evictOwnChunks(page: Page, entry: keyof typeof OWN_CHUNKS | string): Promise<void> {
+  const patterns = OWN_CHUNKS[entry]!;
+  let quiet = 0;
+  await expect
+    .poll(async () => {
+      const left = await page.evaluate(async (sources) => {
+        const res = sources.map((src) => new RegExp(`/assets/${src}$`));
+        let remaining = 0;
+        for (const name of await caches.keys()) {
+          const cache = await caches.open(name);
+          for (const req of await cache.keys()) {
+            if (res.some((re) => re.test(new URL(req.url).pathname))) {
+              await cache.delete(req, { ignoreVary: true });
+              remaining++;
+            }
+          }
+        }
+        return remaining;
+      }, patterns);
+      quiet = left === 0 ? quiet + 1 : 0;
+      return quiet;
+    }, { timeout: 15_000 })
+    .toBeGreaterThanOrEqual(2);
+}
+
 /** Second page of the same context: the worker already controls it from the first request. */
 async function signedInPage(context: BrowserContext): Promise<Page> {
   const page = await context.newPage();
@@ -88,9 +125,8 @@ test.describe('never-opened pages, offline, worker in control', () => {
   for (const { path, entry } of COLD_PAGES) {
     test(`${path}: says it is not available offline within 4 s, with Try again and Back to home`, async ({ page, context }, info) => {
       await installWorker(page);
-      // The precondition of the whole spec: this page's own script was never fetched, so it is not cached.
-      const before = await cachedUrls(page);
-      expect(before.filter((u) => new RegExp(`/assets/${entry}-[^/]*\\.js$`).test(u)), `${entry} chunk must not be cached yet`).toEqual([]);
+      // The precondition of the whole spec, built on purpose: this page's own script is not in the cache.
+      await evictOwnChunks(page, entry);
 
       await context.setOffline(true);
       const started = Date.now();
@@ -112,9 +148,28 @@ test.describe('never-opened pages, offline, worker in control', () => {
     });
   }
 
+  test('slow-runner timing: chunks the worker already stored are evicted, and the guard still comes up', async ({ page, context }) => {
+    await installWorker(page);
+    const second = await context.newPage();
+    await mockKeycloakLoggedOut(second);
+    await mockApi(second);
+    await second.goto('dashboard.html');
+    await expect(second.locator('#dashboard-login-prompt')).toBeVisible();
+    // Wait for the real signal that the worker finished its background caching, as it does on a slow CI runner.
+    await expect.poll(async () => (await cachedUrls(second)).some((u) => /\/assets\/dashboard-[^/]*\.js$/.test(u))).toBe(true);
+
+    await evictOwnChunks(second, 'dashboard');
+    await context.setOffline(true);
+    await second.reload();
+    await expect(second.locator('#boot-guard')).toBeVisible({ timeout: MESSAGE_BUDGET_MS });
+    await expect(second.locator('#boot-guard-retry')).toBeVisible();
+    await expect(second.locator('#boot-guard-home')).toHaveAttribute('href', 'index.html');
+  });
+
   test('the message follows the saved language (Spanish, with the Argentine register)', async ({ page, context }) => {
     await installWorker(page);
     await page.addInitScript(() => window.localStorage.setItem('travelmap.locale', 'es'));
+    await evictOwnChunks(page, 'trip');
     await context.setOffline(true);
     await page.goto('trip.html?tripId=11');
     const guard = page.locator('#boot-guard');
@@ -128,6 +183,7 @@ test.describe('never-opened pages, offline, worker in control', () => {
 
   test('Back to home opens the landing page from the cache', async ({ page, context }) => {
     await installWorker(page);
+    await evictOwnChunks(page, 'trip-edit');
     await context.setOffline(true);
     await page.goto('trip-edit.html?tripId=11');
     await page.locator('#boot-guard-home').click();
@@ -139,6 +195,7 @@ test.describe('never-opened pages, offline, worker in control', () => {
   test('(d) back online, Try again loads the page for real', async ({ page, context }) => {
     await installWorker(page);
     const second = await signedInPage(context);
+    await evictOwnChunks(page, 'trip');
     await context.setOffline(true);
     await second.goto('trip.html?tripId=11');
     await expect(second.locator('#boot-guard')).toBeVisible({ timeout: MESSAGE_BUDGET_MS });
@@ -189,6 +246,23 @@ test.describe('pages opened once with the worker in control, offline', () => {
     await expect(second.locator('#trip-title')).toHaveText('Japan 2027');
     await expect(second.locator('#boot-guard')).toHaveCount(0);
     await context.setOffline(false);
+  });
+
+  test('editor opened once reloads offline with its own message and a way home, no guard', async ({ page, context }) => {
+    await installWorker(page);
+    const second = await signedInPage(context);
+    await second.goto('trip-edit.html?tripId=11');
+    await expect(second.locator('#te-workspace')).toBeVisible();
+    // The real signal that the worker stored the page's own script, not a pause.
+    await expect.poll(async () => (await cachedUrls(second)).some((u) => /\/assets\/trip-edit-[^/]*\.js$/.test(u))).toBe(true);
+
+    await context.setOffline(true);
+    await second.reload();
+    const state = second.locator('#auth-unavailable');
+    await expect(state).toBeVisible({ timeout: MESSAGE_BUDGET_MS });
+    await expect(second.locator('#auth-unavailable-retry')).toBeVisible();
+    await expect(state.getByRole('link', { name: 'Back to home' })).toBeVisible();
+    await expect(second.locator('#boot-guard')).toHaveCount(0);
   });
 
   test('(c) dashboard reloads offline with its own message and Retry, no guard', async ({ page, context }) => {
