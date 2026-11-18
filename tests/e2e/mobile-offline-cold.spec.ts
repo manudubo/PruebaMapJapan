@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page, type Route } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
@@ -105,6 +105,24 @@ async function evictOwnChunks(page: Page, entry: keyof typeof OWN_CHUNKS | strin
     .toBeGreaterThanOrEqual(2);
 }
 
+
+/**
+ * Offline for real. `context.setOffline(true)` does not reach the service worker's own network requests in every
+ * Chromium build (CI trace: the worker's no-cache fetch of the page chunks was answered 200 by the server while the
+ * context was "offline", so the page started and the guard had nothing to say). Also fail every script and stylesheet
+ * request that is not answered from a cache, which is what a missing connection does.
+ */
+const ASSET_REQUESTS = /\/assets\/[^/]+\.(js|css)(\?.*)?$/;
+const failRequest = (route: Route) => route.abort('internetdisconnected');
+async function goOffline(context: BrowserContext): Promise<void> {
+  await context.setOffline(true);
+  await context.route(ASSET_REQUESTS, failRequest);
+}
+async function goOnline(context: BrowserContext): Promise<void> {
+  await context.unroute(ASSET_REQUESTS, failRequest);
+  await context.setOffline(false);
+}
+
 /** Second page of the same context: the worker already controls it from the first request. */
 async function signedInPage(context: BrowserContext): Promise<Page> {
   const page = await context.newPage();
@@ -126,7 +144,7 @@ test.describe('never-opened pages, offline, worker in control', () => {
     test(`${path}: says it is not available offline within 4 s, with Try again and Back to home`, async ({ page, context }, info) => {
       await installWorker(page);
       // The precondition of the whole spec, built on purpose: this page's own script is not in the cache.
-      await context.setOffline(true); // first: with no network the worker cannot put the chunks back
+      await goOffline(context); // first: with no network the worker cannot put the chunks back
       await evictOwnChunks(page, entry);
       const started = Date.now();
       await page.goto(path);
@@ -157,7 +175,7 @@ test.describe('never-opened pages, offline, worker in control', () => {
     // Wait for the real signal that the worker finished its background caching, as it does on a slow CI runner.
     await expect.poll(async () => (await cachedUrls(second)).some((u) => /\/assets\/dashboard-[^/]*\.js$/.test(u))).toBe(true);
 
-    await context.setOffline(true); // first: with no network the worker cannot put the chunks back
+    await goOffline(context); // first: with no network the worker cannot put the chunks back
     await evictOwnChunks(second, 'dashboard');
     await second.reload();
     await expect(second.locator('#boot-guard')).toBeVisible({ timeout: MESSAGE_BUDGET_MS });
@@ -168,7 +186,7 @@ test.describe('never-opened pages, offline, worker in control', () => {
   test('the message follows the saved language (Spanish, with the Argentine register)', async ({ page, context }) => {
     await installWorker(page);
     await page.addInitScript(() => window.localStorage.setItem('travelmap.locale', 'es'));
-    await context.setOffline(true); // first: with no network the worker cannot put the chunks back
+    await goOffline(context); // first: with no network the worker cannot put the chunks back
     await evictOwnChunks(page, 'trip');
     await page.goto('trip.html?tripId=11');
     const guard = page.locator('#boot-guard');
@@ -182,7 +200,7 @@ test.describe('never-opened pages, offline, worker in control', () => {
 
   test('Back to home opens the landing page from the cache', async ({ page, context }) => {
     await installWorker(page);
-    await context.setOffline(true); // first: with no network the worker cannot put the chunks back
+    await goOffline(context); // first: with no network the worker cannot put the chunks back
     await evictOwnChunks(page, 'trip-edit');
     await page.goto('trip-edit.html?tripId=11');
     await page.locator('#boot-guard-home').click();
@@ -194,12 +212,12 @@ test.describe('never-opened pages, offline, worker in control', () => {
   test('(d) back online, Try again loads the page for real', async ({ page, context }) => {
     await installWorker(page);
     const second = await signedInPage(context);
-    await context.setOffline(true); // first: with no network the worker cannot put the chunks back
+    await goOffline(context); // first: with no network the worker cannot put the chunks back
     await evictOwnChunks(page, 'trip');
     await second.goto('trip.html?tripId=11');
     await expect(second.locator('#boot-guard')).toBeVisible({ timeout: MESSAGE_BUDGET_MS });
 
-    await context.setOffline(false);
+    await goOnline(context);
     await second.locator('#boot-guard-retry').click();
     await expect(second.locator('#overview-cities .city-card').first()).toBeVisible({ timeout: 15_000 });
     await expect(second.locator('#boot-guard')).toHaveCount(0);
