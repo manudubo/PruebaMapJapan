@@ -125,8 +125,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayTitle, dayOptions, emptyDay, list, composer);
 
   const el = h('div', { class: 'te-view te-city' },
-    back,
-    h('header', { class: 'te-city-head' }, title, subtitle),
+    h('div', { class: 'te-city-top' }, back, h('header', { class: 'te-city-head' }, title, subtitle)),
     datesRow,
     cityDetails,
     chipsHost,
@@ -378,6 +377,16 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     }
   }
 
+  // On a phone the chips are one row that scrolls sideways: keep the chosen day in view (only this row moves).
+  function centreActiveChip(): void {
+    if (chipsHost.scrollWidth <= chipsHost.clientWidth) return;
+    const on = date ? byKey(chipsHost, date) : null;
+    if (!on) return;
+    const box = chipsHost.getBoundingClientRect();
+    const at = on.getBoundingClientRect();
+    chipsHost.scrollLeft += at.left - box.left - (box.width - at.width) / 2;
+  }
+
   // ---- render ---------------------------------------------------------------------------------------
   function render(): void {
     dest = store.dest(destKey);
@@ -421,6 +430,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       btn.tabIndex = on ? 0 : -1;
       btn.title = c.outOfRange ? tr('editor.city.chipOutside', { label: c.label }) : c.label;
     });
+    centreActiveChip();
 
     const chip = chips.find((c) => c.date === date);
     dayTitle.textContent = chip ? tr('editor.city.dayHeading', { label: chip.label, n: chip.number }) : '';

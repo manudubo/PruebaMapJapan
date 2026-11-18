@@ -161,6 +161,7 @@ button.te-num-btn:disabled { cursor: default; }
   font-weight: 500;
   cursor: pointer;
 }
+.te-city-top { display: contents; }
 .te-city-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: -8px; }
 .te-city-title { overflow-wrap: anywhere; }
 .te-city-sub { margin: 0; color: var(--jp-text-tertiary); font-size: 14px; }
@@ -393,3 +394,13 @@ button.te-num-btn:disabled { cursor: default; }
   .te-hotel-card #hotel-remove { flex: 1 1 100%; min-height: 44px; }
 }
 .te-hotel .te-hotel-card { margin: 0; padding: 12px; background: var(--jp-surface); border-color: var(--jp-border); }
+
+/* WP-06, phone portrait: "All destinations" and the city name share one row, and the day chips are one swipeable row
+   instead of two or three wrapped ones (the active chip is scrolled into view by the view). */
+@media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
+  .te-city-top { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
+  .te-city-top .te-city-head { margin-top: 0; }
+  .te-city-top .te-h2 { font-size: 20px; }
+  .te-days { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+  .te-days .te-day { flex: none; }
+}
