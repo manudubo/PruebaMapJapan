@@ -580,3 +580,30 @@
     flex: none;
   }
 }
+
+/* ============================================
+   Reflow at 195 px, a 390 px phone at 200 % zoom (WP-05, D-10): long button labels wrap instead of pushing the
+   page wider, and the label/value grid stacks when two columns no longer fit.
+   ============================================ */
+.profile-page .profile-section > .language-switch {
+  margin-inline-start: 0;
+}
+
+@media (max-width: 260px) {
+  .profile-dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-dl dt {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .profile-dl dd {
+    padding-top: 4px;
+  }
+
+  .profile-dl > :nth-child(2) {
+    padding-top: 4px;
+  }
+}

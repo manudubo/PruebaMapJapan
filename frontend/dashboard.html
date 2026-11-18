@@ -120,9 +120,12 @@
              when there is no such trip, the visitor is signed out, or the list fails to load. -->
         <div id="today-widget"><div class="skeleton skeleton-today" aria-hidden="true"></div></div>
 
+        <!-- The ONLY live region of the dashboard (D-12): it says "Loading your trips", "Still loading", "3 trips loaded".
+             The grid itself is not live: a screen reader used to read every card of the list as an announcement. -->
+        <p class="sr-only" id="trips-status" role="status" aria-live="polite"></p>
         <!-- WP-01: static placeholder (no script needed, no animation, square) with the height of the first card,
              on screen at the first paint. dashboard.ts replaces it with the real cards, the sign-in prompt or an error. -->
-        <div class="trips-grid" id="trips-grid" aria-live="polite" aria-busy="true">
+        <div class="trips-grid" id="trips-grid" aria-busy="true">
           <div class="trip-card trip-card--skeleton" aria-hidden="true">
             <div class="skeleton skeleton-cover"></div>
             <div class="trip-card-body">

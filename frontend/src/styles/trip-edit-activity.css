@@ -303,6 +303,12 @@ button.te-num-btn:disabled { cursor: default; }
 @container te-acts (max-width: 479px) {
   .te-act.is-menu-open { z-index: var(--jp-z-popover, 1000); }
 }
+/* 200 % zoom of a phone (about 195 px): grip, number, Details and More alone take more than the card has, so they give up
+   side padding (the 44 px height stays) and the name may shrink to nothing instead of widening the page (WP-05, D-10). */
+@container te-acts (max-width: 239px) {
+  .te-act { grid-template-columns: auto auto minmax(0, 1fr) auto auto; padding-inline: 0; }
+  .te-act .te-more-btn, .te-act .te-details-btn { padding-inline: 4px; min-width: 0; }
+}
 /* A phone up to 375px wide: the column left of Details and More is too narrow for the chips (they ended as "Opti..." and lost the letter that tells the options apart), so they take a line of their own under the row. */
 @container te-acts (max-width: 359px) {
   .te-tags { grid-area: 3 / 1 / 4 / -1; flex-wrap: wrap; gap: 2px 4px; padding: 0 4px 2px; }

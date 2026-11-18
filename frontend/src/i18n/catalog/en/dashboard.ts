@@ -46,6 +46,7 @@ export const en = {
   'cards.edit': 'Edit',
   'cards.editNamed': 'Edit {name}',
   'cards.loading': 'Loading your trips',
+  'cards.loaded': { one: '{n} trip loaded', other: '{n} trips loaded' },
   'cards.slow': 'Still loading your trips. The server is taking longer than usual.',
   'cards.empty.title': 'Plan your first trip',
   'cards.empty.body':

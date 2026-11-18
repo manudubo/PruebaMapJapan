@@ -43,6 +43,7 @@ export const es: CatalogOf<typeof en> = {
   'cards.edit': 'Editar',
   'cards.editNamed': 'Editar {name}',
   'cards.loading': 'Cargando tus viajes',
+  'cards.loaded': { one: '{n} viaje cargado', other: '{n} viajes cargados' },
   'cards.slow': 'Tus viajes siguen cargando. El servidor está tardando más de lo habitual.',
   'cards.empty.title': 'Planificá tu primer viaje',
   'cards.empty.body':
