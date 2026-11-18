@@ -404,3 +404,8 @@ button.te-num-btn:disabled { cursor: default; }
   .te-days { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
   .te-days .te-day { flex: none; }
 }
+
+/* WP-08: on a long day (cityView sets .is-long from 30 places) the rows below the screen are not laid out or painted
+   until they scroll near. The open menu hangs outside its row, and paint containment would cut it off. */
+.te-acts.is-long > .te-act { content-visibility: auto; contain-intrinsic-size: auto 96px; }
+.te-acts.is-long > .te-act.is-menu-open { content-visibility: visible; }

@@ -20,6 +20,7 @@ import { t as tr } from '@/i18n';
 import type * as Client from '@/api/client';
 import type { ApiTrip } from '@/types';
 import { SaveQueue, SkipOp, type QueueOp } from './saveQueue';
+import { batch, signal, type Signal } from './signals';
 import { TransitEditor, type TransitApi } from './transitEditor';
 import {
   dayChips,
@@ -54,8 +55,13 @@ export type EditorApi = Pick<
 
 /** What changed, so views re-render only what they must. */
 export type StoreEvent =
-  | { kind: 'structure' } // rows added / removed / moved / ids resolved
-  | { kind: 'field' }     // a value of an existing row changed
+  // rows added / removed / moved / ids resolved. `cause` marks what the person just did to a place (reorder,
+  // delete, undo): those are the changes worth animating; a server answer or a rollback carries none.
+  | { kind: 'structure'; cause?: 'reorder' | 'remove' | 'restore' }
+  // A value of an existing row changed. `key` and `fields` say which row and which fields when only that
+  // one place changed (a keystroke): the row repaints itself from its own signal (`rowSignal`) and nothing
+  // else needs to run. Without them, anything may have changed.
+  | { kind: 'field'; key?: string; fields?: readonly string[] }
   | { kind: 'trip' };     // trip-level fields (name, dates, public)
 
 export interface UndoInfo {
@@ -74,6 +80,9 @@ export const DEFAULT_ZOOM = 12;
 export const UNDO_MS = 8000;
 /** A whole city (with its days and places) is a bigger loss: a window 1.25 times longer (10 s by default). */
 export const UNDO_DESTINATION_FACTOR = 1.25;
+
+/** Activity fields whose edit touches only its own row (and, later, the preview). */
+const ROW_LOCAL: ReadonlySet<string> = new Set(['name', 'time', 'notes', 'maps_url']);
 
 type ActivityFields = Partial<Pick<EActivity, 'name' | 'time' | 'notes' | 'maps_url' | 'is_optional' | 'is_generic' | 'lat' | 'lng'>>;
 type DestFields = Partial<Pick<EDest, 'city_name' | 'country' | 'start_date' | 'end_date' | 'zoom_level' | 'lat' | 'lng'>>;
@@ -106,6 +115,9 @@ export class EditorStore {
   private listeners = new Set<(e: StoreEvent) => void>();
   private undoListeners = new Set<(u: UndoInfo | null) => void>();
   private pending = new Map<string, Pending>();
+  private rows = new Map<string, Signal<number>>();
+  /** What the person is doing while an event is emitted (see StoreEvent). */
+  private cause: 'reorder' | 'remove' | 'restore' | undefined;
   private reorderQueued = new Set<string>();
   /** order_index the server holds per destination (_key), to save only what a renumbering changed. */
   private persistedOrder = new Map<string, number>();
@@ -142,9 +154,31 @@ export class EditorStore {
     return () => { this.undoListeners.delete(fn); };
   }
 
-  private emit(kind: StoreEvent['kind']): void {
-    for (const fn of this.listeners) fn({ kind });
+  private emit(kind: StoreEvent['kind']): void;
+  private emit(kind: 'field', key: string, fields: readonly string[]): void;
+  private emit(kind: StoreEvent['kind'], key?: string, fields?: readonly string[]): void {
+    const e: StoreEvent = key !== undefined ? { kind: 'field', key, fields: fields ?? [] }
+      : kind === 'structure' && this.cause ? { kind, cause: this.cause } : { kind } as StoreEvent;
+    for (const fn of this.listeners) fn(e);
   }
+
+  private because(cause: 'reorder' | 'remove' | 'restore', fn: () => void): void {
+    this.cause = cause;
+    try { fn(); } finally { this.cause = undefined; }
+  }
+
+  /**
+   * One signal per place, bumped when that place's own fields change. A row reads it inside an `effect`, so a
+   * keystroke wakes that row and no other (the cost of typing does not depend on how many places the day has).
+   * Never dropped: a signal is a few words, bounded by the places of the trip, and a view that replaces another
+   * builds its rows before the old ones are disposed, so both must see the same signal.
+   */
+  rowSignal(key: string): Signal<number> {
+    let s = this.rows.get(key);
+    if (!s) { s = signal(0); this.rows.set(key, s); }
+    return s;
+  }
+
 
   private emitUndo(u: UndoInfo | null): void {
     for (const fn of this.undoListeners) fn(u);
@@ -220,7 +254,6 @@ export class EditorStore {
     if (immediate) fire();
     else {
       p.timer = setTimeout(fire, this.debounceMs);
-      this.emit('field'); // lets the save indicator show "Saving…" while the edit waits
     }
   }
 
@@ -232,7 +265,6 @@ export class EditorStore {
 
   patchTrip(fields: TripFields, immediate = false): void {
     Object.assign(this.trip, fields);
-    this.emit('trip');
     this.schedule('trip', Object.keys(fields), (keys) => {
       this.op({
         label: tr('editor.op.saveTrip'),
@@ -249,6 +281,7 @@ export class EditorStore {
         },
       });
     }, immediate);
+    this.emit('trip'); // after `schedule`, so the save indicator already sees the edit waiting ("Saving…")
   }
 
   /**
@@ -375,7 +408,6 @@ export class EditorStore {
     const dest = this.dest(key);
     if (!dest) return;
     Object.assign(dest, fields);
-    this.emit('field');
     this.schedule(`dest:${key}`, Object.keys(fields), (keys) => {
       this.op({
         label: tr('editor.op.save', { name: dest.city_name }),
@@ -386,6 +418,7 @@ export class EditorStore {
         },
       });
     }, immediate);
+    this.emit('field');
     if ('start_date' in fields || 'end_date' in fields) {
       if (this.resortDestinations()) this.persistOrder();
       this.emit('structure');
@@ -525,7 +558,6 @@ export class EditorStore {
     if (!loc?.day) return;
     const { dest, day } = loc;
     Object.assign(day, fields);
-    this.emit('field');
     this.schedule(`day:${dayKey}`, Object.keys(fields), (keys) => {
       this.op({
         label: tr('editor.op.save', { name: day.date }),
@@ -536,6 +568,7 @@ export class EditorStore {
         },
       });
     });
+    this.emit('field');
   }
 
   // ---- activities -------------------------------------------------------------------------
@@ -584,8 +617,8 @@ export class EditorStore {
     if (!loc?.act || !loc.day) return;
     const { act } = loc;
     Object.assign(act, fields);
-    this.emit('field');
-    this.schedule(`act:${actKey}`, Object.keys(fields), (keys) => {
+    const touched = Object.keys(fields);
+    this.schedule(`act:${actKey}`, touched, (keys) => {
       this.op({
         label: tr('editor.op.save', { name: act.name }),
         run: async () => {
@@ -598,6 +631,14 @@ export class EditorStore {
         },
       });
     }, immediate);
+    // Typing in a place changes only that place: its row repaints from its own signal and the event carries the
+    // key, so nothing else on the page re-renders. Anything that renumbers the day (option flag) or moves a pin
+    // is a general 'field' event, as before.
+    if (touched.every((k) => ROW_LOCAL.has(k))) {
+      batch(() => { this.rowSignal(actKey).value += 1; this.emit('field', actKey, touched); });
+    } else {
+      this.emit('field');
+    }
   }
 
   /** Move an activity within its day to `toIndex`. Rapid moves collapse into one reorder call. */
@@ -611,7 +652,7 @@ export class EditorStore {
     // renumber in place: queued ops hold row references
     moved.forEach((a, i) => { a.order_index = i; });
     day.activities = moved;
-    this.emit('structure');
+    this.because('reorder', () => this.emit('structure'));
     if (this.reorderQueued.has(day._key)) return;
     this.reorderQueued.add(day._key);
     this.op({
@@ -731,7 +772,7 @@ export class EditorStore {
     const { dest, day, act } = loc;
     const i = day.activities.indexOf(act);
     day.activities.splice(i, 1);
-    this.emit('structure');
+    this.because('remove', () => this.emit('structure'));
     this.deferDelete(act.name, () => {
       day.activities.splice(Math.min(i, day.activities.length), 0, act);
       this.emit('structure');
@@ -784,7 +825,7 @@ export class EditorStore {
     if (d.timer) clearTimeout(d.timer);
     this.lastDelete = null;
     this.undoHeld = false;
-    d.undo();
+    this.because('restore', () => d.undo());
     this.emitUndo(null);
     return true;
   }

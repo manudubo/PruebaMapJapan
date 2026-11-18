@@ -17,13 +17,16 @@ import { createPlaceBox } from '../ui/placeBox';
 import { isCoarsePointer, pickHintText } from '../ui/pickHint';
 import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
-import { buildActivityRow, updateActivityRow } from './activityRow';
+import { buildActivityRow, disposeActivityRow, updateActivityRow } from './activityRow';
 import type { MountedView, ViewCtx } from './types';
 import { tripCountryCodes } from '@/modules/countries';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import type { SearchScope } from '@/modules/placeScope';
 import { fetchSuggestionCandidates, pickSuggestions, type SuggestionCandidate } from '@/modules/suggestions';
 import { withFieldAttrs } from '@/modules/formAttrs';
+
+/** From this many places a day is "long": rows off screen are not laid out (content-visibility, trip-edit-activity.css). */
+const LONG_DAY = 30;
 
 export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string | null): MountedView {
   const { store } = ctx;
@@ -444,11 +447,10 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
     const labels = markerLabels(acts);
     const moveTargets = chips.filter((c) => c.date && c.date !== date).map((c) => ({ date: c.date, label: tr('editor.city.moveTarget', { label: c.label, n: c.number }) }));
-    reconcile(list, acts, (a) => a._key, (a) => buildActivityRow(ctx, a._key), undefined, true);
-    acts.forEach((a, i) => {
-      const li = byKey(list, a._key);
-      if (li) updateActivityRow(li, { act: a, index: i, count: acts.length, label: labels[i]!, color: chip?.color ?? dayColor(0), moveTargets });
-    });
+    list.classList.toggle('is-long', acts.length >= LONG_DAY);
+    const rows = reconcile(list, acts, (a) => a._key, (a) => buildActivityRow(ctx, a._key), undefined, true, disposeActivityRow);
+    const color = chip?.color ?? dayColor(0);
+    acts.forEach((a, i) => updateActivityRow(rows.get(a._key)!, { act: a, index: i, count: acts.length, label: labels[i]!, color, moveTargets }));
 
     const label = chip ? tr('editor.city.addToDay', { label: chip.label }) : tr('editor.city.addPlace');
     addBox.el.querySelector('label')!.textContent = label;
@@ -460,9 +462,23 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   render();
   void loadSuggestions();
 
+  // A place's name feeds the suggestions (a planned place is never offered): re-pick once typing pauses.
+  let suggestTimer: ReturnType<typeof setTimeout> | undefined;
+
   return {
     el,
-    update(event) { if (event.kind !== 'trip') render(); },
+    update(event) {
+      if (event.kind === 'trip') return;
+      if (event.kind === 'field' && event.key !== undefined) {
+        // One place was edited: its own row repaints itself (store.rowSignal); the day has nothing else to redo.
+        if (event.fields?.includes('name')) {
+          clearTimeout(suggestTimer);
+          suggestTimer = setTimeout(renderSuggestions, 400);
+        }
+        return;
+      }
+      render();
+    },
     setDate(next) {
       if (next === date) return;
       date = next;
@@ -470,6 +486,8 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     },
     destroy() {
       destroyed = true;
+      clearTimeout(suggestTimer);
+      for (const row of Array.from(list.children)) disposeActivityRow(row as HTMLElement);
       stopSort();
       document.removeEventListener('keydown', onKey);
       ctx.pickOnMap(null);
