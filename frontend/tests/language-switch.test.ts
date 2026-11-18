@@ -1,6 +1,6 @@
 // I18N-01: the in-app language selector in the shared footer.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LANGUAGE_SWITCH_ID, mountLanguageSwitch } from '@/i18n/languageSwitch';
+import { LANGUAGE_SWITCH_ACCOUNT_ID, LANGUAGE_SWITCH_ID, mountLanguageSwitch } from '@/i18n/languageSwitch';
 import { LOCALE_STORAGE_KEY, __resetLocaleForTests, locale } from '@/i18n/locale';
 import { initI18n } from '@/i18n';
 
@@ -68,6 +68,24 @@ describe('mountLanguageSwitch', () => {
     mountLanguageSwitch(document);
     expect(mountLanguageSwitch(document)).toBeNull();
     expect(document.querySelectorAll('select')).toHaveLength(1);
+  });
+
+  it('WP-05: a [data-language-slot] (the profile) gets its own selector besides the footer one', () => {
+    document.body.innerHTML = '<div data-language-slot></div><footer class="site-footer"></footer>';
+    const reload = vi.fn();
+    const footer = mountLanguageSwitch(document, { reload });
+    const account = document.getElementById(LANGUAGE_SWITCH_ACCOUNT_ID) as HTMLSelectElement;
+    expect(footer?.id).toBe(LANGUAGE_SWITCH_ID);
+    expect(account).not.toBeNull();
+    expect(document.querySelector('[data-language-slot]')?.contains(account)).toBe(true);
+    expect(document.querySelector(`label[for="${LANGUAGE_SWITCH_ACCOUNT_ID}"]`)?.textContent).toBe('Language / Idioma');
+    account.value = 'es';
+    account.dispatchEvent(new Event('change'));
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('es');
+    expect(reload).toHaveBeenCalledTimes(1);
+    // never twice
+    mountLanguageSwitch(document);
+    expect(document.querySelectorAll('select')).toHaveLength(2);
   });
 
   it('is mounted by initI18n', () => {
