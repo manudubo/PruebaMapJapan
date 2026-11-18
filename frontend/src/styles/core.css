@@ -452,6 +452,19 @@ body {
   white-space: nowrap;
 }
 
+/* Reflow at 195 px, a 390 px phone at 200 % zoom (WP-05, D-10): a label longer than the screen wraps inside its button
+   instead of widening the page. Above 260 px every button keeps its one-line label. */
+@media (max-width: 260px) {
+  .btn {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    text-align: center;
+  }
+}
+
 .btn-primary {
   background: var(--jp-accent-solid);
   border-color: var(--jp-accent-solid);
@@ -1007,6 +1020,8 @@ body {
 /* Legend Actions */
 .legend-actions {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 8px;
   flex-shrink: 0;
   margin-left: auto;
@@ -2290,13 +2305,19 @@ body:has(#te-workspace[hidden]) .site-footer {
 /* Language selector (src/i18n/languageSwitch.ts): a real select, 44 px target, square like every control */
 .language-switch {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 4px 8px;
+  max-width: 100%;
+  min-width: 0;
   margin-inline-start: 8px;
   color: var(--jp-text-secondary);
 }
 
 .language-switch-select {
+  min-width: 0;
+  max-width: 100%;
   min-height: 44px;
   padding: 8px 12px;
   box-sizing: border-box;

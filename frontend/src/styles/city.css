@@ -227,3 +227,22 @@
     scroll-snap-type: none;
   }
 }
+
+/* Reflow at 195 px, a 390 px phone at 200 % zoom (WP-05, D-10): the hotel row and its two buttons wrap onto a second line
+   instead of pushing the page wider. */
+@media (max-width: 260px) {
+  .city-page .hotel-info {
+    flex-wrap: wrap;
+  }
+
+  .city-page .hotel-info > span {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  .city-page .hotel-info .legend-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+    margin-left: 0;
+  }
+}
