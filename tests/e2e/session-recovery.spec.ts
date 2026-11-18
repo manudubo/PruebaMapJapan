@@ -52,18 +52,50 @@ const signInControl = (page: Page) =>
   isPhone(page)
     ? page.locator('bottom-nav').getByRole('button', { name: 'Sign in' })
     : page.locator('travel-nav').getByRole('button', { name: 'Sign in' });
-const signOutNow = async (page: Page, idp: { navigations: string[] }) => {
+/**
+ * Sign out the way each layout offers it. Returns the Keycloak navigations seen up to the click, so the caller can
+ * assert what follows without assuming how many probes an engine made on the way (a phone opens the account page
+ * first, a new document that may ask once more; WebKit and Chromium do not agree on when).
+ */
+const signOutNow = async (page: Page, idp: { navigations: string[]; silentCheckBlind: boolean }): Promise<string[]> => {
   if (isPhone(page)) {
-    // A new document: the blind iframe makes it ask once more (prompt=none) before it is signed in.
-    // Wait for that round trip to finish, otherwise the click lands on a page that is being replaced.
-    const before = idp.navigations.length;
+    // The account page does not try the top-level recovery: it needs the hidden check to see the session, as in a
+    // browser that allows it. Only this step stops being blind; the recovery on the dashboard already happened.
+    idp.silentCheckBlind = false;
     await page.goto('profile.html');
-    await expect.poll(() => idp.navigations.length).toBe(before + 1);
-    await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
+    // The account page fills in the address only once the session is known: wait for that, not for a count.
+    await expect(page.locator('#profile-email')).not.toBeEmpty({ timeout: 15_000 });
+    await expect(signedInMarker(page)).toBeVisible();
+    const seen = [...idp.navigations];
     await page.locator('#btn-logout').click();
-  } else {
-    await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
+    idp.silentCheckBlind = true; // back to the browser under test for the reload that follows
+    return seen;
   }
+  const seen = [...idp.navigations];
+  await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
+  return seen;
+};
+
+/**
+ * The recovery is over: the probe was made (n in total on this IdP) and the app cleared its attempt marker, which it
+ * does once the sign-in succeeded. On a phone the Account item is there from the first paint, so it proves nothing;
+ * without this the next step (a reload, opening the account page) can land in the middle of the recovery.
+ */
+const RECOVERY_ATTEMPT_KEY = 'travelmap.auth.recoveryAttempt';
+const recoveryDone = async (page: Page, idp: { navigations: string[] }, n: number) => {
+  await expect.poll(() => idp.navigations.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(n);
+  await expect
+    .poll(
+      async () => {
+        try {
+          return await page.evaluate((k) => sessionStorage.getItem(k), RECOVERY_ATTEMPT_KEY);
+        } catch {
+          return 'navigating'; // the document is being replaced
+        }
+      },
+      { timeout: 15_000 },
+    )
+    .toBeNull();
 };
 
 for (const viewport of VIEWPORTS) {
@@ -76,10 +108,11 @@ for (const viewport of VIEWPORTS) {
       await withHint(page);
 
       await page.goto('dashboard.html?recovered=1');
+      await recoveryDone(page, idp, 1);
       await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
       // return-to preserved: the registered page was only the redirect URI
-      await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html\?recovered=1(#.*)?$/);
-      await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none']); // one extra redirect, nothing else
+      await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html\?recovered=1(#.*)?$/, { timeout: 15_000 });
+      await expect.poll(() => idp.navigations, { timeout: 15_000 }).toEqual(['auth?prompt=none']); // one extra redirect, nothing else
       await expect(page.locator('#session-ended-notice')).toHaveCount(0);
       await expect(page.locator('#mock-kc')).toHaveCount(0);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -89,9 +122,10 @@ for (const viewport of VIEWPORTS) {
       // so a reload in the same tab recovers again and the user stays signed in: one prompt=none per
       // document, never a loop (the marker is set again before each attempt).
       await page.reload();
+      await recoveryDone(page, idp, 2);
       await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
-      await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html\?recovered=1(#.*)?$/);
-      await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none', 'auth?prompt=none']);
+      await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html\?recovered=1(#.*)?$/, { timeout: 15_000 });
+      await expect.poll(() => idp.navigations, { timeout: 15_000 }).toEqual(['auth?prompt=none', 'auth?prompt=none']);
     });
 
     test('hint but the session is dead: one attempt, then anonymous without error and without a loop', async ({ page, context }) => {
@@ -154,11 +188,12 @@ for (const viewport of VIEWPORTS) {
       await mockApi(page, { trips: [] });
       await withHint(page);
       await page.goto('dashboard.html');
+      await recoveryDone(page, idp, 1);
       await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
       await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none']);
 
       // phones sign out from the account page, the desktop from the top bar
-      await signOutNow(page, idp);
+      const beforeSignOut = await signOutNow(page, idp);
       await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
       expect(idp.alive).toBe(false);
       await expect(signInControl(page)).toBeVisible();
@@ -172,10 +207,9 @@ for (const viewport of VIEWPORTS) {
       expect(idp.alive).toBe(false);
       // The signed-out page is drawn BEFORE the probe is sent, so wait for it (WebKit is slower
       // here than Chromium) and then make sure nothing more follows.
-      // phones load the account page first, which asks once more before the sign out
-      const probe = 'auth?prompt=none';
-      const expected = isPhone(page) ? [probe, probe, 'logout', probe] : [probe, 'logout', probe];
-      await expect.poll(() => idp.navigations).toEqual(expected);
+      // what led to the click (a phone opened the account page first), then the sign out and the one probe of the reload
+      const expected = [...beforeSignOut, 'logout', 'auth?prompt=none'];
+      await expect.poll(() => idp.navigations, { timeout: 15_000 }).toEqual(expected);
       await expect(signInControl(page)).toBeVisible();
       expect(idp.navigations).toHaveLength(expected.length);
       await expect.poll(() => hintOf(page)).toBeNull(); // the probe learned there is no session
