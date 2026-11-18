@@ -75,6 +75,89 @@ afterEach(() => {
   window.history.replaceState(null, '', window.location.pathname);
 });
 
+describe('doubtful session: a 401 while Keycloak does not answer (no connection is not a dead session)', () => {
+  type Kc = { updateToken: ReturnType<typeof vi.fn> };
+  const kc = (): Kc => auth.keycloak as unknown as Kc;
+  const doubt = () => document.getElementById('session-doubt-notice');
+  const ended = () => document.getElementById('session-ended-notice');
+
+  async function signedIn(): Promise<void> {
+    h.nextInit.push(() => Promise.resolve(true));
+    ui.watchAuth({});
+    await flush();
+    expect(auth.getAuthStatus()).toBe('authenticated');
+  }
+
+  it('says it cannot confirm the session, never "session ended", and the page stays signed in', async () => {
+    await signedIn();
+    kc().updateToken.mockRejectedValue(new TypeError('Failed to fetch'));
+    ui.showSessionDoubtNotice();
+    expect(doubt()!.textContent).toContain("We can't confirm your session");
+    expect(doubt()!.querySelector('button')!.textContent).toBe('Retry');
+    expect(ended()).toBeNull();
+    expect(auth.getAuthStatus()).toBe('authenticated'); // the header keeps saying signed in, and so does nothing else
+    // Invariant, after every retry while Keycloak stays unreachable: never the session-ended text beside a signed-in page.
+    for (const ms of ui.SESSION_DOUBT_RETRY_MS) {
+      await vi.advanceTimersByTimeAsync(ms);
+      expect(ended()).toBeNull();
+      expect(auth.getAuthStatus()).toBe('authenticated');
+    }
+  });
+
+  it('asks again at 3 s, 10 s and 30 s (bounded: no fourth attempt) and keeps the notice while Keycloak is silent', async () => {
+    await signedIn();
+    kc().updateToken.mockReset();
+    kc().updateToken.mockRejectedValue(new TypeError('Failed to fetch'));
+    ui.showSessionDoubtNotice();
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(kc().updateToken).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(kc().updateToken).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(kc().updateToken).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(kc().updateToken).toHaveBeenCalledTimes(3);
+    expect(doubt()).not.toBeNull(); // still there, with its Retry button
+  });
+
+  it('Keycloak answers and the session is alive: the notice goes, nothing else changes', async () => {
+    await signedIn();
+    kc().updateToken.mockReset();
+    kc().updateToken.mockResolvedValue(true);
+    ui.showSessionDoubtNotice();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(doubt()).toBeNull();
+    expect(ended()).toBeNull();
+    expect(auth.getAuthStatus()).toBe('authenticated');
+  });
+
+  it('Keycloak answers and the session is dead: the guest page and the session notice arrive together, the doubt notice goes', async () => {
+    await signedIn();
+    kc().updateToken.mockReset();
+    kc().updateToken.mockImplementation(async () => {
+      killSession(); // keycloak-js: the refresh answered 400, onAuthLogout
+      throw new Error('refresh refused');
+    });
+    ui.showSessionDoubtNotice();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(auth.getAuthStatus()).toBe('anonymous');
+    expect(ended()).not.toBeNull();
+    expect(doubt()).toBeNull();
+  });
+
+  it('the Retry button asks at once, once at a time', async () => {
+    await signedIn();
+    kc().updateToken.mockReset();
+    kc().updateToken.mockResolvedValue(true);
+    ui.showSessionDoubtNotice();
+    (doubt()!.querySelector('.auth-notice-retry') as HTMLButtonElement).click();
+    await flush();
+    expect(kc().updateToken).toHaveBeenCalledTimes(1);
+    expect(doubt()).toBeNull();
+  });
+});
+
 describe('session-ended notice', () => {
   it('appears when a signed-in page loses its session, with a Sign in button, and leaves the page alone', async () => {
     h.nextInit.push(() => Promise.resolve(true));

@@ -20,6 +20,8 @@ const MESSAGES = {
       'If your browser asked to access devices on your local network, choose Allow: it is how this browser reaches the sign-in service from here.',
     // Session ended mid-use (refresh failed, signed out in another tab)
     sessionEnded: 'Your session ended. Sign in to continue.',
+    // A 401 while the sign-in service did not answer: the session is not known to be over (no connection is not a dead session)
+    sessionDoubt: "We can't confirm your session: the sign-in service didn't answer. Check your connection, we'll keep trying.",
     stillUnavailable: 'Still no response from the sign-in service.',
     retry: 'Retry',
     retrying: 'Retrying…',
@@ -130,6 +132,7 @@ const MESSAGES = {
     unavailableLocalNetwork:
       'Si tu navegador te pidió acceder a dispositivos de tu red local, elegí Permitir: es la forma en que este navegador llega al servicio de inicio de sesión desde aquí.',
     sessionEnded: 'Tu sesión terminó. Iniciá sesión para continuar.',
+    sessionDoubt: 'No pudimos confirmar tu sesión: el servicio de acceso no respondió. Revisá tu conexión, seguimos intentando.',
     stillUnavailable: 'El servicio de inicio de sesión sigue sin responder.',
     retry: 'Reintentar',
     retrying: 'Reintentando…',
