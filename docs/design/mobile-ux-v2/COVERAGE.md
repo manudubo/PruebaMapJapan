@@ -68,13 +68,13 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U86 | Ofrecer o retirar transferencia | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
 | U87 | Responder invitaciones, salir, bloquear | Rutas ya modeladas (`collab-fakes.spec.ts`); falta medir toques | WP-16 |
 | U88 | Aceptar una transferencia | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
-| U89 | Ver un viaje publico por enlace | D-02: CLS 0.185 en 3G | WP-01 |
-| U90 | Ver mis viajes (lista, vacio, esqueleto) | D-01: hoja en blanco y CLS 0.319 en 3G; D-11 sin aviso de demora; P14 estado vacio | WP-01, WP-16 |
+| U89 | Ver un viaje publico por enlace | D-02: CLS 0.185 en 3G | Hecho en WP-01: la linea "Checking sign-in" ya no empuja la tarjeta; CLS 0.003 en 3G + CPU 4x y en 4G lenta (`WP-01-stable-load.md`) |
+| U90 | Ver mis viajes (lista, vacio, esqueleto) | D-01: hoja en blanco y CLS 0.319 en 3G; D-11 sin aviso de demora; P14 estado vacio | WP-01 hecho: esqueleto estatico y cuadrado en `dashboard.html` (alto de la primera tarjeta, lugar de la tarjeta Upcoming) en el primer pintado; aviso "tarda mas de lo normal" desde que arranca la pagina, tambien mientras se espera la sesion; CLS 0 en 3G + CPU 4x y en 4G lenta. Pendiente: P14 estado vacio (WP-16) |
 | U91 | Abrir un viaje o su editor | F16: la tarjeta solo ofrece View y Edit | WP-16 |
 | U92 | Tarjeta Hoy o Proximo viaje | F2: solo dice Currently in X | Hecho en WP-09: "Open itinerary" abre la ciudad y el dia de hoy con el chip del dia activo (`destIndex` y `day`) |
 | U93 | Barra inferior de 4 destinos | Positivo: 56 px en el pulgar; la cabecera movil no repite sus items | Guarda de regresion y de no duplicados: `tests/e2e/mobile-no-duplicate-controls.spec.ts` (WP-18) |
 | U94 | Borrar un viaje | F16: no existe en el dashboard ni duplicar | WP-16 |
-| U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01 (pendiente); WP-09 hecho: los lugares de hoy son enlaces a Maps y hay tarjeta Ahora / Siguiente |
+| U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01 hecho: cabecera y resumen reservan su alto mientras carga el viaje, esqueleto estatico y cuadrado, CLS 0.003 en 3G + CPU 4x y en 4G lenta; WP-09 hecho: los lugares de hoy son enlaces a Maps y hay tarjeta Ahora / Siguiente |
 | U100 | Ver nombre, correo y usuario | El enlace con el nombre de la cabecera repetia el item Account; el nombre se ve en la pagina de la cuenta | Resuelto en WP-18: el enlace con el nombre sale de la cabecera movil; nombre y correo siguen en la cabecera de `profile.html` |
 | U101 | Cambiar contrasena | Flujo ya modelado (`password-change.spec.ts`); D-10 desborda a 195 px | WP-05 |
 | U102 | Anadir y borrar passkeys | D-10 a 195 px | WP-05 |

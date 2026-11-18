@@ -55,3 +55,9 @@
 .trip-card-leave { margin-top: 8px; }
 .transfer-modal ul { margin: 0 0 12px; padding-left: 20px; }
 .transfer-modal li { margin-bottom: 6px; overflow-wrap: anywhere; }
+
+/* WP-01: the row is as tall as the New Trip button (44 px) before the button is shown, so the header keeps its
+   height when the session answers and the greeting does not slide down. */
+.dashboard-actions {
+  min-height: 44px;
+}

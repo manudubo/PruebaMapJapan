@@ -19,12 +19,15 @@ import { CLS_INIT, CLS_BUDGET, readCls, layoutQuiet } from './fixtures/mobile';
  * KNOWN DEFECTS. A test that fails today because of a defect carries `test.fail(true, ...)`: the suite stays green
  * now, and the day the owning work package fixes the defect the test turns RED ("expected to fail, but passed"),
  * which forces that package to delete the annotation and keep the guard. Do not skip or loosen these tests.
- *   - dashboard, both profiles: D-01, removed by WP-01
- *   - trip view, 3G:            D-02, removed by WP-01
- *   - trip view, slow 4G:       passes today (0.005); it is the regression guard of the case that already works.
- *     It is timing-sensitive (that is D-02 itself: the good figure depends on the JS arriving before the first stable
- *     paint): on a machine under heavy load (load average above 20) it read 0.204 once in four runs. Run it on a quiet
- *     machine and with one worker, as the HANDOFF of phase 1 says for every CLS budget.
+ * None is open: WP-01 (docs/design/mobile-ux-v2/WP-01-stable-load.md) fixed D-01 (dashboard) and D-02 (trip view) and
+ * removed their annotations, so every case below is now a plain budget.
+ *   - dashboard: static placeholders in dashboard.html (room for the "Upcoming" card and two trip cards) instead of
+ *     a blank card that JS filled in; the "Checking sign-in" line and the slow notice are out of the flow.
+ *   - trip view: the "Checking sign-in" line no longer pushes the card down and back; the summary and action rows
+ *     keep their room while the trip loads.
+ *   Measured on a quiet machine and with one worker, as the HANDOFF of phase 1 says for every CLS budget; a machine
+ *     under heavy load (load average above 20) can read a worse figure because the JS then arrives after the first
+ *     stable paint.
  *
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test perf-cls-signed-in --project=perf
  *
@@ -65,7 +68,7 @@ const SCREENS: Screen[] = [
   {
     name: 'dashboard (dashboard.html, 2 trips)',
     ready: '#trips-grid .trip-card:not(.trip-card--skeleton)',
-    defect: { '3G + CPU 4x': 'D-01; WP-01 removes this line', 'slow 4G + CPU 4x': 'D-01; WP-01 removes this line' },
+    defect: {},
     async open(page) {
       await mockApi(page, { trips: [japanTrip(), longNamesTrip] });
       await routeTripList(page, [japanTrip(), longNamesTrip], { delayMs: API_LATENCY_MS });
@@ -73,9 +76,33 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    // One trip: the page is shorter than the screen, so the footer sits in view and moves when the list is drawn.
+    name: 'dashboard (dashboard.html, 1 trip)',
+    ready: '#trips-grid .trip-card:not(.trip-card--skeleton)',
+    defect: {},
+    async open(page) {
+      await mockApi(page, { trips: [japanTrip()] });
+      await routeTripList(page, [japanTrip()], { delayMs: API_LATENCY_MS });
+      await page.goto('dashboard.html', { waitUntil: 'load' });
+    },
+  },
+  {
+    // Only past trips: there is no "Upcoming" card, so the room dashboard.html holds for it is released from the
+    // second visit on (src/modules/todayRoom.ts remembers that the last list had none). This is that second visit.
+    name: 'dashboard (dashboard.html, only past trips, returning visit)',
+    ready: '#trips-grid .trip-card:not(.trip-card--skeleton)',
+    defect: {},
+    async open(page) {
+      await page.addInitScript(() => window.localStorage.setItem('travelmap.dash.today', '0'));
+      await mockApi(page, { trips: [japanTrip(-300), japanTrip(-400)] });
+      await routeTripList(page, [japanTrip(-300), japanTrip(-400)], { delayMs: API_LATENCY_MS });
+      await page.goto('dashboard.html', { waitUntil: 'load' });
+    },
+  },
+  {
     name: 'trip view (trip.html, overview)',
     ready: '#overview-cities .city-card',
-    defect: { '3G + CPU 4x': 'D-02; WP-01 removes this line' },
+    defect: {},
     async open(page) {
       await mockApi(page);
       await routeOwnerTrip(page, japanTrip(), { delayMs: API_LATENCY_MS });

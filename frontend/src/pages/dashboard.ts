@@ -19,7 +19,7 @@ import '@/components/SearchBar';
 
 import { initTheme } from '@/modules/theme';
 import { initOfflineBanner } from '@/modules/offlineBanner';
-import { getUserInfo, getTokenParsed, login, getToken, keycloak, loginRedirectUri, hasSessionHint } from '@/auth/keycloak';
+import { getUserInfo, getTokenParsed, login, getToken, keycloak, loginRedirectUri } from '@/auth/keycloak';
 import {
   watchAuth,
   showAuthPending,
@@ -41,6 +41,7 @@ import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
 import { daysBetween, toIsoDate } from '@/modules/dates';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { isTodayEnabled } from '@/modules/todayFlag';
+import { rememberTodayRoom } from '@/modules/todayRoom';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
   renderEmptyState,
@@ -102,6 +103,7 @@ export function renderTodayWidget(trips: ApiTrip[]): void {
       ),
     );
     el.removeAttribute('hidden');
+    rememberTodayRoom(true);
     return;
   }
 
@@ -126,12 +128,14 @@ export function renderTodayWidget(trips: ApiTrip[]): void {
       todaySection('today.upcoming', t('today.nextTrip', { name: upcoming.name }), line, 'today.view', tripHref(upcoming.id), 'btn-secondary'),
     );
     el.removeAttribute('hidden');
+    rememberTodayRoom(true);
     return;
   }
 
-  // 3. No active or upcoming trip: hide the widget
+  // 3. No active or upcoming trip: hide the widget (and the room dashboard.html holds for it, from the next visit on)
   el.setAttribute('hidden', '');
   el.replaceChildren();
+  rememberTodayRoom(false);
 }
 
 const tripHref = (tripId: string | number): string => `trip.html?tripId=${encodeURIComponent(String(tripId))}`;
@@ -212,7 +216,10 @@ function beginLoading(force = false): number {
   grid.removeAttribute('hidden');
   renderSkeletonCards(grid);
   slowTimer = setTimeout(() => {
-    if (!tripsShown && seq === tripsSeq) showSlowNotice(grid, () => { void loadTrips(true); });
+    // Before the session answered, "Try again" cannot re-ask the trips (there is no session to ask with): reload.
+    if (!tripsShown && seq === tripsSeq) {
+      showSlowNotice(grid, () => { if (awaitingSession) window.location.reload(); else void loadTrips(true); });
+    }
   }, SLOW_TRIPS_MS);
   return seq;
 }
@@ -220,6 +227,18 @@ function beginLoading(force = false): number {
 function endLoading(): void {
   loadingOpen = false;
   clearTimeout(slowTimer);
+  document.getElementById('trips-slow')?.remove();
+}
+
+/** True from the page start until the session check answers "signed in": Try again then reloads (nothing to re-ask yet). */
+let awaitingSession = false;
+
+/** Drop the static room held for the "Upcoming" card (dashboard.html) when no trips will be drawn: signed out, error. */
+function releaseTodayRoom(): void {
+  const widget = document.getElementById('today-widget');
+  if (!widget) return;
+  widget.setAttribute('hidden', '');
+  widget.replaceChildren();
 }
 
 function showTripsLoaded(trips: ApiTrip[]): void {
@@ -242,6 +261,7 @@ function showTripsLoaded(trips: ApiTrip[]): void {
 export async function loadTrips(retry = false): Promise<void> {
   const grid = tripsGrid();
   if (!grid) return;
+  awaitingSession = false; // only a signed-in session loads the trips
   const seq = beginLoading(retry);
   try {
     const trips = await getMyTrips();
@@ -255,6 +275,7 @@ export async function loadTrips(retry = false): Promise<void> {
   } catch (err) {
     if (tripsShown || seq !== tripsSeq) return; // answered meanwhile, or superseded by a retry
     endLoading();
+    releaseTodayRoom();
     if (err instanceof ApiError && err.status === 409 && err.code === 'email_conflict') {
       renderAccountConflict(grid); // F1: no retry can fix it, and "check your connection" would be a lie
       return;
@@ -446,6 +467,8 @@ function showLoginPrompt(): void {
   const promptLoginBtn = document.getElementById('auth-login-prompt-btn');
 
   loginPrompt?.removeAttribute('hidden');
+  endLoading();
+  releaseTodayRoom();
   if (tripsGrid) {
     tripsGrid.innerHTML = '';
     tripsGrid.setAttribute('hidden', '');
@@ -813,22 +836,19 @@ function init(): void {
 
   // Silent SSO only — never redirect. Bounded: 'unavailable' after a few seconds at most.
   showAuthPending();
-  // This browser signed in lately (a timestamp hint, NOT proof of anything): draw the empty
-  // trip-card placeholders now, so a returning user sees the page's shape instead of a blank
-  // area while the check runs. No account data is read or shown until Keycloak answers; a
-  // signed-out answer removes the placeholders (showLoginPrompt).
-  if (hasSessionHint()) {
-    const grid = tripsGrid();
-    if (grid) {
-      grid.removeAttribute('hidden');
-      renderSkeletonCards(grid);
-    }
-  }
+  // WP-01: dashboard.html already shows static trip-card placeholders at the first paint (and, when this browser
+  // signed in lately, room for the "Upcoming" card: a timestamp hint, NOT proof of anything). Take them over
+  // now: the screen-reader status and the "taking longer than usual" timer start with the page, not only after
+  // the session answered. No account data is read or shown until Keycloak answers; a signed-out answer removes
+  // the placeholders (showLoginPrompt).
+  awaitingSession = true;
+  beginLoading();
   let loaded = false;
   watchAuth({
     authenticated: () => {
       hideAuthPending();
       clearAuthUnavailableState();
+      awaitingSession = false;
       if (loaded) return;
       loaded = true;
       void loadAuthenticated();
@@ -845,6 +865,7 @@ function init(): void {
     },
     // Distinct from "please sign in": we don't know yet whether the user is signed in.
     unavailable: () => {
+      endLoading();
       showAuthUnavailableState();
     },
   });
