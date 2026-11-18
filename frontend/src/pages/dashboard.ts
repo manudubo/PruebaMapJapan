@@ -198,6 +198,15 @@ function tripsGrid(): HTMLElement | null {
 }
 
 /**
+ * Say what the list is doing in the page's single live region (D-12). The grid is not live, so a screen reader hears
+ * one short sentence per phase ("Loading your trips", "3 trips loaded") and not every card of the list.
+ */
+function announceTrips(message: string): void {
+  const region = document.getElementById('trips-status');
+  if (region) region.textContent = message;
+}
+
+/**
  * Show the skeleton and arm the "taking longer" timer. Idempotent while a loading phase is
  * open (profile call + trips call share one 3s budget); `force` starts a fresh phase (Try again).
  */
@@ -211,8 +220,11 @@ function beginLoading(force = false): number {
   clearTimeout(slowTimer);
   grid.removeAttribute('hidden');
   renderSkeletonCards(grid);
+  announceTrips(t('cards.loading'));
   slowTimer = setTimeout(() => {
-    if (!tripsShown && seq === tripsSeq) showSlowNotice(grid, () => { void loadTrips(true); });
+    if (tripsShown || seq !== tripsSeq) return;
+    showSlowNotice(grid, () => { void loadTrips(true); });
+    announceTrips(t('cards.slow'));
   }, SLOW_TRIPS_MS);
   return seq;
 }
@@ -232,6 +244,7 @@ function showTripsLoaded(trips: ApiTrip[]): void {
   focusTodayFromShortcut();
   if (trips.length === 0) renderEmptyState(grid, openCreateForm);
   else renderTripGroups(grid, trips);
+  announceTrips(trips.length === 0 ? t('cards.empty.title') : plural('cards.loaded', trips.length));
 }
 
 /**
@@ -255,6 +268,7 @@ export async function loadTrips(retry = false): Promise<void> {
   } catch (err) {
     if (tripsShown || seq !== tripsSeq) return; // answered meanwhile, or superseded by a retry
     endLoading();
+    announceTrips(''); // the error card below is role="alert" and says what happened
     if (err instanceof ApiError && err.status === 409 && err.code === 'email_conflict') {
       renderAccountConflict(grid); // F1: no retry can fix it, and "check your connection" would be a lie
       return;
@@ -450,6 +464,7 @@ function showLoginPrompt(): void {
     tripsGrid.innerHTML = '';
     tripsGrid.setAttribute('hidden', '');
   }
+  announceTrips('');
   newTripBtn?.setAttribute('hidden', '');
   if (promptLoginBtn && !promptLoginBtn.dataset['wired']) {
     promptLoginBtn.dataset['wired'] = '1';

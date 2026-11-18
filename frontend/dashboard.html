@@ -111,7 +111,10 @@
         <!-- F8: Today widget — filled by dashboard.ts when a trip is active or upcoming -->
         <div id="today-widget" hidden></div>
 
-        <div class="trips-grid" id="trips-grid" hidden aria-live="polite">
+        <!-- The ONLY live region of the dashboard (D-12): it says "Loading your trips", "Still loading", "3 trips loaded".
+             The grid itself is not live: a screen reader used to read every card of the list as an announcement. -->
+        <p class="sr-only" id="trips-status" role="status" aria-live="polite"></p>
+        <div class="trips-grid" id="trips-grid" hidden>
           <!-- Trip cards rendered by dashboard.ts -->
         </div>
 
