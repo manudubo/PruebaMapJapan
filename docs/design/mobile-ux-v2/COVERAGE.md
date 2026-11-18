@@ -14,7 +14,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U06 | Resaltar lugar desde mapa o lista | Sin hallazgos | Sin cambio |
 | U07 | Como llegar / Mapa (Google) | Sin Apple Maps en iOS | Hecho en WP-09 para la tarjeta Hoy (enlace a Apple Maps solo en iOS y Safari de macOS); la leyenda y los popups siguen solo con Google |
 | U08 | Centrar en el hotel | Sin hallazgos | Sin cambio |
-| U09 | Expandir y cerrar el mapa | F15: Close map arriba, fuera del pulgar | WP-05 |
+| U09 | Expandir y cerrar el mapa | F15: Close map arriba, fuera del pulgar | Resuelto en WP-05: en telefono (hasta 640 px) el boton queda abajo a la izquierda del mapa a pantalla completa, en la fila del boton de hotel, de 44 px y dentro del tercio inferior (`mobile-a11y-polish.spec.ts`); desde 641 px sigue arriba a la derecha |
 | U10 | Clima, noticias y eventos de la ciudad | D-09: un fallo de red se lee como sin resultados | WP-03 |
 | U11 | Buscar en todo el itinerario | El campo de busqueda de la cabecera repetia el item Search de la barra inferior (requisito de no duplicados) | Resuelto en WP-18: en movil el campo se oculta (`display:none`) y el item Search de la barra lo abre (`SearchBar.open()`); a partir de 641 px y en horizontal corto sigue en la cabecera |
 | U12 | Volver al inicio | El logo con enlace de la cabecera repetia el item Home de la barra inferior | Resuelto en WP-18: en movil la cabecera muestra el nombre del producto como texto sin enlace; Home queda solo en la barra |
@@ -59,7 +59,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U75 | Editar o borrar un gasto | Enlaces de texto: area de toque no medida | WP-05 |
 | U76 | Tasas de cambio | Sin hallazgos | Sin cambio |
 | U77 | Resumen, grafico y CSV del presupuesto | Sin hallazgos | Sin cambio |
-| U80 | Hacer publico y copiar enlace | F14: casilla de 22 px | WP-05 |
+| U80 | Hacer publico y copiar enlace | F14: casilla de 22 px | Resuelto en WP-05 (comprobado, ya era cierto con puntero grueso): la casilla mide 22 px y su etiqueta `.checkbox-label` mide 44 px de alto y es tocable en las palabras, no solo en el cuadro; ahora lo fija `mobile-a11y-polish.spec.ts` |
 | U81 | Revocar enlace | Sin hallazgos | Sin cambio |
 | U82 | Copiar enlace publico | Sin hallazgos | Sin cambio |
 | U83 | Anadir al calendario | Sin hallazgos | Sin cambio |
@@ -76,10 +76,10 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U94 | Borrar un viaje | F16: no existe en el dashboard ni duplicar | WP-16 |
 | U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01 (pendiente); WP-09 hecho: los lugares de hoy son enlaces a Maps y hay tarjeta Ahora / Siguiente |
 | U100 | Ver nombre, correo y usuario | El enlace con el nombre de la cabecera repetia el item Account; el nombre se ve en la pagina de la cuenta | Resuelto en WP-18: el enlace con el nombre sale de la cabecera movil; nombre y correo siguen en la cabecera de `profile.html` |
-| U101 | Cambiar contrasena | Flujo ya modelado (`password-change.spec.ts`); D-10 desborda a 195 px | WP-05 |
-| U102 | Anadir y borrar passkeys | D-10 a 195 px | WP-05 |
+| U101 | Cambiar contrasena | Flujo ya modelado (`password-change.spec.ts`); D-10 desborda a 195 px | Resuelto en WP-05: el boton de la pantalla Perfil parte la etiqueta en lineas a 195 px (antes la pagina medida 268 px de ancho); el dialogo no se midio por separado |
+| U102 | Anadir y borrar passkeys | D-10 a 195 px | Resuelto en WP-05: la pantalla Perfil y la pantalla `passkey-dialog` no desbordan a 195 px (`mobile-reflow-195.spec.ts`) |
 | U103 | Descargar mis datos | Sin hallazgos | Sin cambio |
-| U104 | Borrar la cuenta | Flujo ya modelado (`account-delete.spec.ts`); D-10 | WP-05 |
+| U104 | Borrar la cuenta | Flujo ya modelado (`account-delete.spec.ts`); D-10 | Resuelto en WP-05: "Delete my account..." y su nota parten en lineas a 195 px; la rejilla etiqueta/valor del perfil pasa a una columna por debajo de 260 px |
 | U105 | Ver privacidad | Sin hallazgos | Sin cambio |
 | U106 | Ajustes de invitaciones | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
 | U110 | Abrir la app en destino y ver Hoy | F2 | Hecho en WP-09: tarjeta Ahora / Siguiente, hora de Japon y diferencia con casa (interruptor `VITE_FEATURE_TODAY`) |
@@ -92,8 +92,8 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U121 | Atajos del icono | F11: sin atajo Hoy | Hecho en WP-09: atajo "Hoy" (`dashboard.html?today=1`, sin pagina nueva); los otros cuatro se conservan |
 | U122 | Aviso en navegadores in-app | Sin hallazgos | Sin cambio |
 | U123 | Persistencia de almacenamiento | Ya activa; falta el boton Guardar para el viaje | WP-10 |
-| U130 | Modo claro u oscuro | D-13: contraste del skip link y de la demo en oscuro | WP-05 |
-| U131 | Cambiar idioma | F13: solo en el pie; D-10 a 195 px | WP-05 |
+| U130 | Modo claro u oscuro | D-13: contraste del skip link y de la demo en oscuro | Resuelto en WP-05: skip link de 3.65:1 a 4.70:1 en oscuro (relleno `--jp-accent-solid`); lo de la demo no era un artefacto sino el desvanecido a 70 % del texto de la portada al hacer scroll (3.51:1 claro, 4.30:1 oscuro, Sign up 2.9:1): el texto ya no se desvanece, 7.26:1 claro y 8.16:1 oscuro |
+| U131 | Cambiar idioma | F13: solo en el pie; D-10 a 195 px | Resuelto en WP-05: el selector tambien esta en el Perfil (id propio `language-select-account`, mismo comportamiento) y el del pie se queda; ambos parten en lineas a 195 px. No se agrego nada a la cabecera ni se duplica la barra inferior |
 | U132 | Privacidad y volver | Sin hallazgos | Sin cambio |
 
 Resumen: 89 casos; 25 sin cambio tras examinarlos; 64 con paquete de trabajo, prueba en dispositivo o fixture pendiente.
