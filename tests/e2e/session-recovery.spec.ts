@@ -38,6 +38,29 @@ const withHint = (page: Page) =>
 
 const hintOf = (page: Page) => page.evaluate((k) => localStorage.getItem(k), HINT_KEY);
 
+/**
+ * Where the signed-in / signed-out state shows depends on the layout (WP-18, no duplicated controls):
+ * phones carry it once, in the fixed bottom bar (Account / Sign in) and keep Sign out on the account
+ * page; the desktop top bar keeps Sign in and Sign out.
+ */
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) <= 640;
+const signedInMarker = (page: Page) =>
+  isPhone(page)
+    ? page.locator('bottom-nav').getByRole('link', { name: 'Account' })
+    : page.locator('travel-nav').getByRole('button', { name: 'Sign out' });
+const signInControl = (page: Page) =>
+  isPhone(page)
+    ? page.locator('bottom-nav').getByRole('button', { name: 'Sign in' })
+    : page.locator('travel-nav').getByRole('button', { name: 'Sign in' });
+const signOutNow = async (page: Page) => {
+  if (isPhone(page)) {
+    await page.goto('profile.html');
+    await page.locator('#btn-logout').click();
+  } else {
+    await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
+  }
+};
+
 for (const viewport of VIEWPORTS) {
   test.describe(`@qa-noauth load-time recovery, ${viewport.name}`, () => {
     test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: viewport.width, height: viewport.height } });
@@ -48,10 +71,10 @@ for (const viewport of VIEWPORTS) {
       await withHint(page);
 
       await page.goto('dashboard.html?recovered=1');
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 15_000 });
+      await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
       // return-to preserved: the registered page was only the redirect URI
       await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html\?recovered=1(#.*)?$/);
-      expect(idp.navigations).toEqual(['auth?prompt=none']); // one extra redirect, nothing else
+      await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none']); // one extra redirect, nothing else
       await expect(page.locator('#session-ended-notice')).toHaveCount(0);
       await expect(page.locator('#mock-kc')).toHaveCount(0);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -61,9 +84,9 @@ for (const viewport of VIEWPORTS) {
       // so a reload in the same tab recovers again and the user stays signed in: one prompt=none per
       // document, never a loop (the marker is set again before each attempt).
       await page.reload();
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 15_000 });
+      await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
       await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html\?recovered=1(#.*)?$/);
-      expect(idp.navigations).toEqual(['auth?prompt=none', 'auth?prompt=none']);
+      await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none', 'auth?prompt=none']);
     });
 
     test('hint but the session is dead: one attempt, then anonymous without error and without a loop', async ({ page, context }) => {
@@ -75,7 +98,7 @@ for (const viewport of VIEWPORTS) {
 
       await page.goto('dashboard.html');
       await expect(page.locator('#dashboard-login-prompt')).toBeVisible({ timeout: 15_000 });
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
+      await expect(signInControl(page)).toBeVisible();
       expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/dashboard.html');
       expect(page.url()).not.toContain('error=');
       await expect(page.locator('#session-ended-notice')).toHaveCount(0);
@@ -126,27 +149,26 @@ for (const viewport of VIEWPORTS) {
       await mockApi(page, { trips: [] });
       await withHint(page);
       await page.goto('dashboard.html');
-      const signOut = page.locator('travel-nav').getByRole('button', { name: 'Sign out' });
-      await expect(signOut).toBeVisible({ timeout: 15_000 });
-      expect(idp.navigations).toEqual(['auth?prompt=none']);
+      await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
+      await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none']);
 
-      // the phone layout keeps Sign out in the same nav; click it wherever it is
-      await signOut.click();
+      // phones sign out from the account page, the desktop from the top bar
+      await signOutNow(page);
       await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
       expect(idp.alive).toBe(false);
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
+      await expect(signInControl(page)).toBeVisible();
 
       // If some other tab put the hint back, the recovery marker no longer blocks (it is cleared after
       // a successful recovery, PR #66): the reload makes at most ONE prompt=none probe, Keycloak has no
       // session any more (login_required), and the user stays signed out without a loop.
       await page.evaluate((k) => localStorage.setItem(k, String(Date.now())), HINT_KEY);
       await page.reload();
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
+      await expect(signInControl(page)).toBeVisible();
       expect(idp.alive).toBe(false);
       // The signed-out page is drawn BEFORE the probe is sent, so wait for it (WebKit is slower
       // here than Chromium) and then make sure nothing more follows.
       await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none', 'logout', 'auth?prompt=none']);
-      await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
+      await expect(signInControl(page)).toBeVisible();
       expect(idp.navigations).toHaveLength(3);
       await expect.poll(() => hintOf(page)).toBeNull(); // the probe learned there is no session
     });
