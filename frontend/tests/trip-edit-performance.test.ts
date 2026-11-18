@@ -1,0 +1,216 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { accessOf } from '@/modules/collaboration';
+import { EditorStore, type EditorApi, type StoreEvent } from '@/pages/trip-edit/store';
+import { SaveQueue } from '@/pages/trip-edit/saveQueue';
+import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
+import { mountCityView } from '@/pages/trip-edit/views/cityView';
+import type { ViewCtx } from '@/pages/trip-edit/views/types';
+import { batch, computed, effect, signal } from '@/pages/trip-edit/signals';
+import { byKey, reconcile } from '@/pages/trip-edit/ui/reconcile';
+import { h } from '@/pages/trip-edit/ui/h';
+import type { ApiTrip } from '@/types';
+
+/**
+ * WP-08: the cost of typing in one place does not depend on how many places the day has. Counted, not timed:
+ * the DOM changes one keystroke makes are the same with 5 rows and with 80 (the timed version, with 200 rows and
+ * CPU throttling, is tests/e2e/perf-editor.spec.ts in the `perf` project).
+ */
+
+describe('signals', () => {
+  it('runs an effect now and again when a signal it read changes, and only then', () => {
+    const a = signal(1);
+    const b = signal(10);
+    const seen: number[] = [];
+    effect(() => { seen.push(a.value); });
+    b.value = 11; // never read
+    a.value = 2;
+    a.value = 2; // same value: no run
+    expect(seen).toEqual([1, 2]);
+  });
+
+  it('stops an effect when asked, and follows the signals of its latest run', () => {
+    const useA = signal(true);
+    const a = signal('a');
+    const b = signal('b');
+    const seen: string[] = [];
+    const stop = effect(() => { seen.push(useA.value ? a.value : b.value); });
+    b.value = 'b2'; // not read yet
+    useA.value = false;
+    b.value = 'b3';
+    a.value = 'a2'; // no longer read
+    expect(seen).toEqual(['a', 'b2', 'b3']);
+    stop();
+    b.value = 'b4';
+    expect(seen).toEqual(['a', 'b2', 'b3']);
+  });
+
+  it('batch runs each affected effect once, after the last write', () => {
+    const a = signal(0);
+    const b = signal(0);
+    const seen: number[] = [];
+    effect(() => { seen.push(a.value + b.value); });
+    batch(() => { a.value = 1; b.value = 2; });
+    expect(seen).toEqual([0, 3]);
+  });
+
+  it('computed derives a value and updates with its inputs; an effect that writes what it reads is not re-entered', () => {
+    const n = signal(2);
+    const double = computed(() => n.value * 2);
+    expect(double.value).toBe(4);
+    n.value = 5;
+    expect(double.value).toBe(10);
+    const loop = signal(0);
+    let runs = 0;
+    effect(() => { runs += 1; loop.value = loop.value + 1; });
+    expect(runs).toBe(1);
+    expect(loop.peek()).toBe(1);
+  });
+});
+
+describe('keyed reconcile and h', () => {
+  it('h({ key }) is the identity reconcile keeps', () => {
+    expect(h('li', { key: 'k1' }).dataset['key']).toBe('k1');
+  });
+
+  it('keeps the node of a key, reports removed rows, and finds a row by key without walking the list', () => {
+    const ul = document.createElement('ul');
+    const removed: string[] = [];
+    const make = (k: string) => h('li', { key: k, text: k });
+    const first = reconcile(ul, ['a', 'b', 'c'], (k) => k, make);
+    const b = first.get('b')!;
+    const second = reconcile(ul, ['c', 'b', 'd'], (k) => k, make, undefined, false, (_el, key) => removed.push(key));
+    expect([...ul.children].map((c) => (c as HTMLElement).dataset['key'])).toEqual(['c', 'b', 'd']);
+    expect(second.get('b')).toBe(b);
+    expect(removed).toEqual(['a']);
+    expect(byKey(ul, 'd')).toBe(second.get('d'));
+    expect(byKey(ul, 'a')).toBeNull();
+    // A node taken out without reconcile is not served from the index.
+    b.remove();
+    expect(byKey(ul, 'b')).toBeNull();
+  });
+});
+
+const trip = (): ApiTrip => ({
+  id: '1', user_id: '1', name: 'T', description: null, start_date: '2026-02-22', end_date: '2026-02-24',
+  cover_image_url: null, is_public: false, public_slug: null,
+  destinations: [{ id: '5', trip_id: '1', city_name: 'Kyoto', country: 'Japan', start_date: '2026-02-22', end_date: '2026-02-24', lat: 35, lng: 135, zoom_level: 12, order_index: 0, days: [] }],
+});
+
+function setup(rows: number) {
+  let n = 100;
+  const api = new Proxy({}, { get: () => vi.fn(async () => ({ id: n++ })) }) as unknown as EditorApi;
+  const store = new EditorStore(trip(), api, new SaveQueue({ retryDelaysMs: [] }), { debounceMs: 10 });
+  const ctx: ViewCtx = {
+    store, go: vi.fn(),
+    createSearch: () => new PlaceSearch({ search: async () => [], mode: 'direct' }),
+    pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), isNew: false,
+    createTrip: vi.fn(async () => {}),
+    tripPageUrl: (id) => `https://x/trip.html?tripId=${id}`,
+    publicPageUrl: (s) => `https://x/trip.html?slug=${s}`,
+    copyText: vi.fn(async () => true),
+    highlight: vi.fn(),
+    access: accessOf(null),
+    confirmDeleteTrip: vi.fn(),
+  };
+  const dest = store.trip.destinations[0]!;
+  const view = mountCityView(ctx, dest._key, null);
+  document.body.append(view.el);
+  for (let i = 0; i < rows; i++) store.addActivity(dest._key, '2026-02-22', { name: `Place ${i + 1}`, lat: 35 + i / 1000, lng: 135 });
+  view.update({ kind: 'structure' });
+  const events: StoreEvent[] = [];
+  store.subscribe((e) => { events.push(e); view.update(e); });
+  return { store, view, events };
+}
+
+const rowEls = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('#activity-list > li')];
+const nameInput = (i: number): HTMLInputElement => rowEls()[i]!.querySelector<HTMLInputElement>('[data-role="name"]')!;
+
+/** DOM records made by typing `text` one character at a time in the name of row `i` (the records of all rows, in order). */
+function typingMutations(i: number, text: string): number[] {
+  const input = nameInput(i);
+  input.focus();
+  const mo = new MutationObserver(() => {});
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+  mo.takeRecords();
+  const per: number[] = [];
+  for (const ch of text) {
+    input.value += ch;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    per.push(mo.takeRecords().length);
+  }
+  mo.disconnect();
+  return per;
+}
+
+beforeEach(() => { document.body.innerHTML = ''; });
+
+describe('typing in one place (WP-08 step 1)', () => {
+  it('emits one keyed event, and the save indicator already sees the edit waiting', () => {
+    const { store, events } = setup(3);
+    const key = store.trip.destinations[0]!.days[0]!.activities[1]!._key;
+    events.length = 0;
+    let unsyncedAtEmit: boolean | null = null;
+    store.subscribe(() => { unsyncedAtEmit ??= store.hasUnsynced(); });
+    store.patchActivity(key, { name: 'Renamed' });
+    expect(events).toEqual([{ kind: 'field', key, fields: ['name'] }]);
+    expect(unsyncedAtEmit).toBe(true);
+  });
+
+  it('a pin or option change is still a general event (the day renumbers)', () => {
+    const { store, events } = setup(3);
+    const key = store.trip.destinations[0]!.days[0]!.activities[1]!._key;
+    events.length = 0;
+    store.patchActivity(key, { is_optional: true }, true);
+    expect(events).toEqual([{ kind: 'field' }]);
+  });
+
+  it('repaints the row typed in (value, labels, tags) and leaves the other rows alone', () => {
+    const { store } = setup(4);
+    const acts = store.trip.destinations[0]!.days[0]!.activities;
+    const others = rowEls().filter((_, i) => i !== 2);
+    const before = others.map((r) => r.innerHTML);
+    store.patchActivity(acts[2]!._key, { name: 'Fushimi Inari', notes: 'bring water' });
+    const row = rowEls()[2]!;
+    expect(row.querySelector<HTMLInputElement>('[data-role="name"]')!.title).toBe('Fushimi Inari');
+    expect(row.querySelector('[data-role="delete"]')!.getAttribute('aria-label')).toContain('Fushimi Inari');
+    expect(row.querySelector('[data-role="tags"]')!.textContent).toContain('Note');
+    expect(others.map((r) => r.innerHTML)).toEqual(before);
+  });
+
+  it('keeps focus, the caret and every character while typing', () => {
+    setup(6);
+    const input = nameInput(3);
+    input.focus();
+    const typed = input.value;
+    input.setSelectionRange(typed.length, typed.length);
+    typingMutations(3, 'xyz');
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe(`${typed}xyz`);
+    expect(input.selectionStart).toBe(input.value.length);
+  });
+
+  it('makes the same DOM changes per keystroke with 5 rows and with 80', () => {
+    const small = setup(5);
+    const few = typingMutations(2, 'abcd');
+    document.body.innerHTML = '';
+    const big = setup(80);
+    const many = typingMutations(40, 'abcd');
+    expect(small.store.trip.destinations[0]!.days[0]!.activities).toHaveLength(5);
+    expect(big.store.trip.destinations[0]!.days[0]!.activities).toHaveLength(80);
+    expect(many).toEqual(few);
+    expect(Math.max(...many)).toBeLessThan(40); // a handful of records, not one per row
+  });
+
+  it('a reorder repaints the two rows that changed, not the day (a row whose text is unchanged is skipped)', () => {
+    const { store } = setup(30);
+    const acts = store.trip.destinations[0]!.days[0]!.activities;
+    const mo = new MutationObserver(() => {});
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    mo.takeRecords();
+    store.moveActivity(acts[10]!._key, 11);
+    const records = mo.takeRecords();
+    mo.disconnect();
+    const touched = new Set(records.map((r) => (r.target as Element).closest?.('li.te-act') ?? (r.target.parentElement?.closest('li.te-act') ?? null)).filter(Boolean));
+    expect(touched.size).toBeLessThanOrEqual(3);
+  });
+});

@@ -164,7 +164,6 @@ test.describe('editor performance (WP-08)', () => {
   test.setTimeout(900000);
 
   test('time per keystroke does not grow with the number of rows (1x CPU)', async ({ context }, testInfo) => {
-    test.fail(true, 'known defect: every keystroke redraws every row and the preview; WP-08 step 1 removes this line');
     const small = await grid(context, 20, 1, false);
     const big = await grid(context, 200, 1, false);
     await report(testInfo, [small, big]);
