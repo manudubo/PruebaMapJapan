@@ -1871,7 +1871,8 @@ input.sr-only { font-size: var(--jp-text-md); }
   left: 50%;
   transform: translateX(-50%);
   padding: 12px 24px;
-  background: var(--jp-accent);
+  /* --jp-accent is #0a84ff in dark: white on it is 3.65:1. The solid accent is the pair made for white text (>= 4.5:1). */
+  background: var(--jp-accent-solid);
   color: var(--jp-white);
   text-decoration: none;
   font-weight: 600;

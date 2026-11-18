@@ -31,6 +31,25 @@
   z-index: calc(var(--jp-z-overlay) + 1);
 }
 
+/* A phone: the full-screen map is closed with one thumb. Top right (y = 12) is the farthest corner from the hand (F15),
+   so "Close map" sits bottom left, on the row of the hotel button (bottom right) and clear of the tile attribution. */
+@media (max-width: 640px) {
+  .map-container.is-expanded .map-expand-btn {
+    top: auto;
+    right: auto;
+    left: max(12px, var(--jp-safe-left, 0px));
+    bottom: max(36px, calc(var(--jp-safe-bottom, 0px) + 28px));
+    max-width: calc(100% - 96px);
+  }
+}
+
+@media (max-width: 260px) {
+  .map-expand-btn {
+    padding: 0 10px;
+    gap: 6px;
+  }
+}
+
 .map-container.is-expanded #map {
   /* !important: Leaflet writes position: relative inline on its container. */
   position: fixed !important;
