@@ -263,7 +263,7 @@ test.describe('Create trip form', () => {
     });
   }
 
-  test('an API failure on create shows an error toast and lets the user retry', async ({ page }) => {
+  test('an API failure on create says so next to Create and lets the user retry', async ({ page }) => {
     await mockKeycloakLoggedIn(page);
     await page.goto('dashboard.html');
     // Fail only the POST; everything else falls back to the regular API mock.
@@ -283,7 +283,9 @@ test.describe('Create trip form', () => {
     const submit = page.locator('#create-trip-form button[type="submit"]');
     await submit.click();
 
-    await expect(page.locator('.toast--error')).toContainText('Something went wrong');
+    // WP-03: the sentence of the failure type is in the sheet, next to the button (no 4 s toast over the header).
+    await expect(page.locator('#create-trip-error')).toContainText('The server had a problem');
+    await expect(page.locator('.toast--error')).toHaveCount(0);
     await expect(submit).toBeEnabled();
     await expect(page.locator('#trip-name')).toHaveValue('Will fail');
     expect(posts).toBe(1);

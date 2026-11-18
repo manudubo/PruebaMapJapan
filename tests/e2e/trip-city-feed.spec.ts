@@ -137,8 +137,9 @@ test.describe('states', () => {
     const feed = cityFeedMock('down');
     await open(page, feed);
     await reveal(page);
-    await expect(news(page).locator('.widget-error')).toHaveText('News unavailable right now.');
-    await expect(events(page).locator('.widget-error')).toHaveText('Events unavailable right now.');
+    await expect(news(page).locator('.widget-error .failure-title')).toHaveText('News unavailable right now.');
+    await expect(events(page).locator('.widget-error .failure-title')).toHaveText('Events unavailable right now.');
+    await expect(news(page).locator('.failure-body')).toHaveText('The server had a problem. Try again in a moment.');
     feed.mode = 'ok';
     await news(page).getByRole('button', { name: 'Try again: news' }).click();
     await expect(news(page).locator('li')).toHaveCount(5);
@@ -157,7 +158,7 @@ test.describe('states', () => {
   test('rate limited: says to wait', async ({ page }) => {
     await open(page, cityFeedMock('rate'));
     await reveal(page);
-    await expect(news(page).locator('.widget-error')).toHaveText('Too many requests. Try again in a minute.');
+    await expect(news(page).locator('.failure-body')).toContainText('Too many requests. Wait');
   });
 
   test('a malformed answer is an error, not an empty list', async ({ page }) => {

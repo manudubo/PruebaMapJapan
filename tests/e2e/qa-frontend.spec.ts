@@ -187,7 +187,8 @@ test.describe('@qa-noauth widgets', () => {
     await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1|api\.open-meteo|api\.allorigins|corsproxy)/, (r) => r.abort());
     await loadOsakaWidgets(page);
     await expect(page.locator('#widget-weather')).toContainText('Weather unavailable');
-    await expect(page.locator('#widget-news')).toContainText(/No recent news|Reload/);
+    // The second proxy answered (with nothing usable), so this is "nothing found"; a card whose proxies all failed says so (WP-03).
+    await expect(page.locator('#widget-news')).toContainText(/No recent news|unavailable/);
     await expect(page.locator('.widgets-section .loader')).toHaveCount(0);
   });
 
