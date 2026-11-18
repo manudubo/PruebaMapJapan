@@ -126,9 +126,8 @@ test.describe('never-opened pages, offline, worker in control', () => {
     test(`${path}: says it is not available offline within 4 s, with Try again and Back to home`, async ({ page, context }, info) => {
       await installWorker(page);
       // The precondition of the whole spec, built on purpose: this page's own script is not in the cache.
+      await context.setOffline(true); // first: with no network the worker cannot put the chunks back
       await evictOwnChunks(page, entry);
-
-      await context.setOffline(true);
       const started = Date.now();
       await page.goto(path);
       const guard = page.locator('#boot-guard');
@@ -158,8 +157,8 @@ test.describe('never-opened pages, offline, worker in control', () => {
     // Wait for the real signal that the worker finished its background caching, as it does on a slow CI runner.
     await expect.poll(async () => (await cachedUrls(second)).some((u) => /\/assets\/dashboard-[^/]*\.js$/.test(u))).toBe(true);
 
+    await context.setOffline(true); // first: with no network the worker cannot put the chunks back
     await evictOwnChunks(second, 'dashboard');
-    await context.setOffline(true);
     await second.reload();
     await expect(second.locator('#boot-guard')).toBeVisible({ timeout: MESSAGE_BUDGET_MS });
     await expect(second.locator('#boot-guard-retry')).toBeVisible();
@@ -169,8 +168,8 @@ test.describe('never-opened pages, offline, worker in control', () => {
   test('the message follows the saved language (Spanish, with the Argentine register)', async ({ page, context }) => {
     await installWorker(page);
     await page.addInitScript(() => window.localStorage.setItem('travelmap.locale', 'es'));
+    await context.setOffline(true); // first: with no network the worker cannot put the chunks back
     await evictOwnChunks(page, 'trip');
-    await context.setOffline(true);
     await page.goto('trip.html?tripId=11');
     const guard = page.locator('#boot-guard');
     await expect(guard).toBeVisible({ timeout: MESSAGE_BUDGET_MS });
@@ -183,8 +182,8 @@ test.describe('never-opened pages, offline, worker in control', () => {
 
   test('Back to home opens the landing page from the cache', async ({ page, context }) => {
     await installWorker(page);
+    await context.setOffline(true); // first: with no network the worker cannot put the chunks back
     await evictOwnChunks(page, 'trip-edit');
-    await context.setOffline(true);
     await page.goto('trip-edit.html?tripId=11');
     await page.locator('#boot-guard-home').click();
     await expect(page).toHaveURL(/index\.html$|\/$/);
@@ -195,8 +194,8 @@ test.describe('never-opened pages, offline, worker in control', () => {
   test('(d) back online, Try again loads the page for real', async ({ page, context }) => {
     await installWorker(page);
     const second = await signedInPage(context);
+    await context.setOffline(true); // first: with no network the worker cannot put the chunks back
     await evictOwnChunks(page, 'trip');
-    await context.setOffline(true);
     await second.goto('trip.html?tripId=11');
     await expect(second.locator('#boot-guard')).toBeVisible({ timeout: MESSAGE_BUDGET_MS });
 
