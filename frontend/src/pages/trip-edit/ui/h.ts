@@ -8,6 +8,8 @@ export type Child = Node | string | number | null | false | undefined;
 
 export interface Props {
   class?: string;
+  /** Identity in a keyed list (`data-key`): `reconcile` keeps the node of a key across renders. */
+  key?: string;
   /** Plain text content (set via textContent). */
   text?: string;
   /** Event listeners by name, e.g. { click: fn }. */
@@ -18,7 +20,7 @@ export interface Props {
   [prop: string]: unknown;
 }
 
-const RESERVED = new Set(['class', 'text', 'on', 'attrs']);
+const RESERVED = new Set(['class', 'key', 'text', 'on', 'attrs']);
 
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -27,6 +29,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   if (props.class) el.className = props.class;
+  if (props.key !== undefined) el.dataset['key'] = props.key;
   if (props.text !== undefined) el.textContent = props.text;
   for (const [k, v] of Object.entries(props)) {
     if (RESERVED.has(k) || v === undefined) continue;

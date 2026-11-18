@@ -13,6 +13,7 @@ import { createPlaceBox } from '../ui/placeBox';
 import type { ViewCtx } from './types';
 import { withFieldAttrs } from '@/modules/formAttrs';
 import { paintMarker } from '@/modules/markerColors';
+import { effect } from '../signals';
 
 export interface RowInfo {
   act: EActivity;
@@ -267,14 +268,39 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   }
 
   // Exposed for updateActivityRow.
-  (li as HTMLElement & { __sync?: (a: EActivity) => void }).__sync = syncDetails;
+  (li as RowEl).__sync = syncDetails;
+  // The row repaints itself when ITS place's own fields change (a keystroke): the day does not re-render.
+  // Until the day has placed the row (it has no marker label yet) there is nothing to repaint.
+  const stop = effect(() => {
+    store.rowSignal(actKey).value;
+    const act = q();
+    if (act && li.dataset['label'] !== undefined) syncRowFields(li, act);
+  });
+  (li as RowEl).__dispose = stop;
   return li;
 }
 
+type RowEl = HTMLElement & { __sync?: (a: EActivity) => void; __sig?: string; __dispose?: () => void };
+
+/** Stop what a row listens to; call when the row leaves the list for good. */
+export function disposeActivityRow(li: HTMLElement): void {
+  (li as RowEl).__dispose?.();
+}
+
+/** Everything an up-to-date row shows; two equal strings mean the DOM already says it, so the row is skipped. */
+function rowSig(info: RowInfo): string {
+  const { act, index, count, label, color, moveTargets } = info;
+  return JSON.stringify([act.name, act.time, act.notes, act.maps_url, act.is_optional, act.is_generic, act.lat, act.lng, index, count, label, color, moveTargets]);
+}
+
 export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
+  const row = li as RowEl;
+  const sig = rowSig(info);
+  if (row.__sig === sig) return; // nothing this row shows has changed (a reorder touches two rows, not N)
+  row.__sig = sig;
   const { act, index, count, label, color, moveTargets } = info;
   const get = <T extends HTMLElement>(role: string): T => li.querySelector<T>(`[${ROLE}="${role}"]`)!;
-  const active = document.activeElement;
+  li.dataset['label'] = label;
 
   const num = get<HTMLButtonElement>('num');
   num.textContent = label;
@@ -286,28 +312,47 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
   num.title = located ? tr('editor.act.showOnMap') : tr('editor.act.noMapLocation');
   num.setAttribute('aria-label', located ? tr('editor.act.numLabel', { label, name: act.name }) : tr('editor.act.numLabelNone', { label, name: act.name }));
 
-  const name = get<HTMLInputElement>('name');
-  if (active !== name) name.value = act.name;
-  name.title = act.name; // the full name when the field shows an ellipsis
-  const time = get<HTMLInputElement>('time');
-  if (active !== time) time.value = act.time ? act.time.slice(0, 5) : '';
-
   get<HTMLButtonElement>('up').disabled = index === 0;
   get<HTMLButtonElement>('down').disabled = index === count - 1;
-  get<HTMLElement>('up').setAttribute('aria-label', tr('editor.act.moveUpLabel', { name: act.name }));
-  get<HTMLElement>('down').setAttribute('aria-label', tr('editor.act.moveDownLabel', { name: act.name }));
   const moveDay = get<HTMLSelectElement>('move-day');
-  moveDay.setAttribute('aria-label', tr('editor.act.moveDayLabel', { name: act.name }));
   moveDay.hidden = moveTargets.length === 0;
-  const sig = moveTargets.map((t) => `${t.date}|${t.label}`).join('\n');
-  if (moveDay.dataset['sig'] !== sig) {
-    moveDay.dataset['sig'] = sig;
+  const msig = moveTargets.map((t) => `${t.date}|${t.label}`).join('\n');
+  if (moveDay.dataset['sig'] !== msig) {
+    moveDay.dataset['sig'] = msig;
     moveDay.replaceChildren(
       h('option', { value: '', text: tr('editor.act.moveToDay') }),
       ...moveTargets.map((t) => h('option', { value: t.date, text: t.label })),
     );
     moveDay.value = '';
   }
+  paintFields(li, act, label);
+}
+
+/**
+ * The parts of a row that depend only on its own place (name, time, notes, tags, labels with the name in them):
+ * what a keystroke has to repaint. The position, the marker and the move targets come from the day, not from here.
+ */
+export function syncRowFields(li: HTMLElement, act: EActivity): void {
+  (li as RowEl).__sig = ''; // the next full update of this row must run
+  paintFields(li, act, li.dataset['label'] ?? '');
+  const num = li.querySelector<HTMLElement>(`[${ROLE}="num"]`)!;
+  const located = !!toCoords(act.lat, act.lng);
+  num.setAttribute('aria-label', located ? tr('editor.act.numLabel', { label: li.dataset['label'] ?? '', name: act.name }) : tr('editor.act.numLabelNone', { label: li.dataset['label'] ?? '', name: act.name }));
+}
+
+function paintFields(li: HTMLElement, act: EActivity, label: string): void {
+  const get = <T extends HTMLElement>(role: string): T => li.querySelector<T>(`[${ROLE}="${role}"]`)!;
+  const active = document.activeElement;
+  const located = !!toCoords(act.lat, act.lng);
+  const name = get<HTMLInputElement>('name');
+  if (active !== name) name.value = act.name;
+  name.title = act.name; // the full name when the field shows an ellipsis
+  const time = get<HTMLInputElement>('time');
+  if (active !== time) time.value = act.time ? act.time.slice(0, 5) : '';
+
+  get<HTMLElement>('up').setAttribute('aria-label', tr('editor.act.moveUpLabel', { name: act.name }));
+  get<HTMLElement>('down').setAttribute('aria-label', tr('editor.act.moveDownLabel', { name: act.name }));
+  get<HTMLElement>('move-day').setAttribute('aria-label', tr('editor.act.moveDayLabel', { name: act.name }));
   get<HTMLElement>('delete').setAttribute('aria-label', tr('editor.act.deleteLabel', { name: act.name }));
   get<HTMLElement>('grip').setAttribute('aria-label', tr('editor.act.gripLabel', { name: act.name }));
   get<HTMLElement>('toggle').setAttribute('aria-label', tr('editor.act.detailsLabel', { name: act.name }));
@@ -322,5 +367,5 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
   else if (!located) tags.append(chip('te-tag te-tag--warn', tr('editor.act.noMapLocation')));
   if (act.notes) tags.append(chip('te-tag', tr('editor.act.tagNote')));
 
-  (li as HTMLElement & { __sync?: (a: EActivity) => void }).__sync?.(act);
+  (li as RowEl).__sync?.(act);
 }

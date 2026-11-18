@@ -393,3 +393,8 @@ button.te-num-btn:disabled { cursor: default; }
   .te-hotel-card #hotel-remove { flex: 1 1 100%; min-height: 44px; }
 }
 .te-hotel .te-hotel-card { margin: 0; padding: 12px; background: var(--jp-surface); border-color: var(--jp-border); }
+
+/* WP-08: on a long day (cityView sets .is-long from 30 places) the rows below the screen are not laid out or painted
+   until they scroll near. The open menu hangs outside its row, and paint containment would cut it off. */
+.te-acts.is-long > .te-act { content-visibility: auto; contain-intrinsic-size: auto 96px; }
+.te-acts.is-long > .te-act.is-menu-open { content-visibility: visible; }
