@@ -361,6 +361,14 @@ export function showSessionEndedNotice(): HTMLElement {
   dismiss.setAttribute('aria-label', t('dismiss'));
   dismiss.addEventListener('click', () => notice.remove());
   notice.append(text, signIn, dismiss);
+  // On a phone the notice has no Sign in of its own once the page is a guest's (the bar's item is Sign in, core.css).
+  // While the session is only doubtful (Keycloak unreachable) the bar still says Account, so the button stays.
+  const syncGuest = (): void => { notice.toggleAttribute('data-guest', getAuthStatus() !== 'authenticated'); };
+  syncGuest();
+  const off = onAuthStatusChange(() => {
+    if (notice.isConnected) syncGuest();
+    else off();
+  });
   placeSessionNotice(notice);
   return notice;
 }

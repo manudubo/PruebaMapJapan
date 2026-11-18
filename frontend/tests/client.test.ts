@@ -6,6 +6,7 @@ vi.mock('@/auth/keycloak', () => ({
   login: vi.fn().mockResolvedValue(undefined),
   revalidateSession: vi.fn().mockResolvedValue(true),
   expireSession: vi.fn(),
+  getAuthStatus: vi.fn().mockReturnValue('authenticated'),
 }));
 
 vi.mock('@/auth/authStatusUI', () => ({
@@ -222,14 +223,26 @@ describe('request() 401 handling (G5: revalidate once, never auto-redirect)', ()
       expect(login).not.toHaveBeenCalled();
     });
 
-    it('revalidation throws (network error): treated as gone, still a clean ApiError(401), no redirect', async () => {
-      const { client, revalidate, notice, login } = await load();
+    it('revalidation throws (network error): notice and a clean ApiError(401), no redirect, and the session is NOT ended locally', async () => {
+      const { client, revalidate, notice, login, expire } = await load();
       revalidate.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       const fetchSpy = answers(() => status(401));
       await expect(client.getMyTrips()).rejects.toMatchObject({ status: 401 });
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(notice).toHaveBeenCalledTimes(1);
       expect(login).not.toHaveBeenCalled();
+      // Keycloak could not even be asked: that proves nothing about the session (it must not turn the page into a guest's).
+      expect(expire).not.toHaveBeenCalled();
+    });
+
+    it('revalidation says the session is gone: the page is a guest\'s (expireSession) and the notice shows', async () => {
+      const { client, revalidate, expire } = await load();
+      const kc = await import('@/auth/keycloak');
+      vi.mocked(kc.getAuthStatus).mockReturnValue('anonymous'); // Keycloak refused the refresh: onAuthLogout already ended it
+      revalidate.mockResolvedValueOnce(false);
+      answers(() => status(401));
+      await client.getMyTrips().catch(() => undefined);
+      expect(expire).toHaveBeenCalledTimes(1);
     });
 
     it('a network error on the retry surfaces as that error, not as a session problem', async () => {

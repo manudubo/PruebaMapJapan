@@ -69,6 +69,16 @@ async function expectInThumbZone(page: Page, selector: string): Promise<void> {
   if (nav !== null) expect(box.y + box.height, `${selector} ends above the bottom bar`).toBeLessThanOrEqual(nav + 1);
 }
 
+/** Press the bottom bar's Sign in and return the page Keycloak is told to come back to (the registered redirect page). */
+async function signInFromBar(page: Page): Promise<URL> {
+  const authorize = page.waitForRequest(
+    (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && r.url().includes('/protocol/openid-connect/auth'),
+  );
+  await signInControl(page).tap();
+  const url = new URL((await authorize).url());
+  return new URL(url.searchParams.get('redirect_uri')!);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
 });
@@ -416,6 +426,8 @@ test.describe('trip view', () => {
     await expect(signedInMarker(page)).toBeHidden();
     await expectInThumbZone(page, '#trip-problem .failure-actions a');
     await expectNoSideScroll(page, 'trip view session ended');
+    // The bar's Sign in brings the person back to THIS page (not the dashboard): their place is not lost.
+    expect((await signInFromBar(page)).pathname).toBe('/PruebaMapJapan/trip.html');
   });
 });
 
@@ -523,6 +535,9 @@ test.describe('editor, session ended while editing', () => {
         await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(1);
         const box = (await notice.boundingBox())!;
         expect(box.y + box.height).toBeLessThanOrEqual((await navTop(page))! + 1);
+        // The bar's Sign in returns to the editor (F2: the typed text is offered back there), not to the dashboard.
+        expect((await signInFromBar(page)).pathname).toBe('/PruebaMapJapan/trip-edit.html');
+        return;
       } else {
         await expect(notice.getByRole('button', { name: 'Sign in' })).toBeVisible();
       }

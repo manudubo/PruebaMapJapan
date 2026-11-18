@@ -114,6 +114,8 @@ export class AuthUnavailableError extends Error {
 type AuthListener = (status: AuthStatus) => void;
 
 let status: AuthStatus = 'pending';
+/** This page had a live session and lost it (refresh refused, signed out elsewhere, the server refused the token for good). */
+let sessionLostHere = false;
 let unavailableReason: AuthUnavailableReason | null = null;
 const listeners = new Set<AuthListener>();
 
@@ -131,7 +133,10 @@ function setStatus(next: AuthStatus, reason: AuthUnavailableReason | null = null
   }
   status = next;
   unavailableReason = reason;
-  if (next === 'authenticated') setSessionHint(true);
+  if (next === 'authenticated') {
+    sessionLostHere = false;
+    setSessionHint(true);
+  }
   for (const listener of [...listeners]) {
     try {
       listener(next);
@@ -531,7 +536,18 @@ function endSession(kc: Keycloak): void {
   } finally {
     ending = false;
   }
+  sessionLostHere = true;
   setStatus('anonymous');
+}
+
+/**
+ * Where a "Sign in" that is not on the page's own content should bring the person back to. A visitor who never had a
+ * session goes to the dashboard (the usual first page); someone whose session just ended goes back to the very page and
+ * query they were on (a trip, the editor with its offered-back draft), so losing the session does not lose the place.
+ * `undefined` is login()'s "this page". One decision, for every Sign in that is not the session notice's own button.
+ */
+export function signInReturnTarget(): string | undefined {
+  return sessionLostHere ? undefined : new URL('dashboard.html', window.location.href).href;
 }
 
 /**
@@ -898,6 +914,7 @@ export function retryAuth(): Promise<boolean> {
 
 /** Test-only: forget all state and start with a fresh instance. */
 export function __resetAuthForTests(): void {
+  sessionLostHere = false;
   disarmWatchers?.();
   signals = null;
   ending = false;

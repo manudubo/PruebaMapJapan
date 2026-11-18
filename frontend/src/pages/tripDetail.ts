@@ -37,7 +37,7 @@ import { copyLink, copyText } from '@/modules/share';
 import type { OverviewMap, OverviewStop } from '@/modules/overviewMap';
 import type { DeclutteredMarker } from '@/modules/declutter';
 import { initCountdown } from '@/modules/countdown';
-import { login } from '@/auth/keycloak';
+import { login, getAuthStatus } from '@/auth/keycloak';
 import { registrationEnabled, wireSignUpButton, takeSignUpOutcome } from '@/auth/registration';
 import {
   watchAuth,
@@ -1164,6 +1164,7 @@ function showFailure(problem: Pick<TripProblem, 'title' | 'message' | 'retryable
     page: true,
     extra: [backLink()],
   });
+  piece.toggleAttribute('data-guest', getAuthStatus() !== 'authenticated'); // see failure.css
   const panel = document.createElement('div');
   panel.id = 'trip-problem';
   panel.className = 'page-card trip-problem';

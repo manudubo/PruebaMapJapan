@@ -2113,7 +2113,7 @@ input.sr-only { font-size: var(--jp-text-md); }
   }
   /* No Sign in of its own here: the bar's fourth item already is "Sign in" (it turns into it as the session ends), and
      one action is not shown twice on a phone (principle 9). The text still says what to do. */
-  .auth-notice--session .auth-notice-retry {
+  .auth-notice--session[data-guest] .auth-notice-retry {
     display: none;
   }
 }
