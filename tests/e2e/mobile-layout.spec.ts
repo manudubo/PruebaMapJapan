@@ -156,12 +156,21 @@ for (const width of [320, 360, 430, 1024]) {
   });
 }
 
+/**
+ * A sheet slides in (translateY, 200 ms). While it moves, WebKit reports a transformed box with float noise
+ * (a 44 px button as 43.99994), so a size is read once the animations have finished: the settled layout, which is
+ * what the person touches. The assertions themselves stay at >= 44.
+ */
+const settled = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))).then(() => undefined));
+
 test('profile: the delete-passkey dialog fits a 320px phone and keeps 44px buttons', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await SCREEN('profile').open(page);
   await page.locator('#passkey-list button').first().tap();
   const dialog = page.getByRole('alertdialog'); // a destructive question: the Sheet opens it as an alertdialog
   await expect(dialog).toBeVisible();
+  await settled(page);
   const box = (await dialog.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(320);
@@ -176,6 +185,7 @@ test('profile: the delete-account dialogs fit a 320px phone, keep 44px buttons a
   await page.locator('#btn-delete-account').tap();
   const intro = page.getByRole('alertdialog', { name: 'Delete your account?' });
   await expect(intro).toBeVisible();
+  await settled(page);
   const box = (await intro.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(320);
