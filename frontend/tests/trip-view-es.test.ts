@@ -18,6 +18,7 @@ import { buildTransitItem } from '@/modules/transitView';
 import { describePeriod, renderWeatherView, type WeatherView } from '@/modules/tripWeather';
 import { getWeatherCondition } from '@/modules/weatherIcons';
 import { problemMessage, renderFeedItems } from '@/modules/cityFeed';
+import { classifyFailure, failureText } from '@/modules/failure';
 import { CALENDAR_TEXT, calendarErrorText } from '@/modules/calendarLink';
 import { hintText, zoomTitles } from '@/modules/mapGestures';
 import type { ApiTrip } from '@/types';
@@ -168,7 +169,13 @@ describe('trip page pieces, Spanish and English', () => {
 
     it('news and events: states and the link note', () => {
       expect(problemMessage('news', new TypeError('x'))).toBe('Las noticias no están disponibles por ahora.');
-      expect(problemMessage('events', new ApiError(429, 'rate_limited', 'Server wording'))).toBe('Demasiadas solicitudes. Probá de nuevo en un minuto.');
+      expect(problemMessage('events', new ApiError(429, 'rate_limited', 'Server wording'))).toBe('Los eventos no están disponibles por ahora.');
+      // The sentence of each kind is shared (modules/failure.ts) and Argentine Spanish (WP-03).
+      expect(failureText(classifyFailure(new ApiError(429, 'rate_limited', 'Server wording', [], 30)))).toBe('Demasiadas solicitudes. Esperá 30 segundos y probá de nuevo.');
+      expect(failureText(classifyFailure(new ApiError(429, 'rate_limited')))).toBe('Demasiadas solicitudes. Esperá un momento y probá de nuevo.');
+      expect(failureText(classifyFailure(new ApiError(502, 'x')))).toBe('El servidor tuvo un problema. Probá de nuevo en un momento.');
+      expect(failureText(classifyFailure(new TypeError('x')))).toBe('No pudimos conectar con el servidor. Revisá tu conexión y probá de nuevo.');
+      expect(failureText(classifyFailure(new ApiError(401, 'x')))).toBe('Tu sesión terminó. Iniciá sesión para continuar.');
       expect(problemMessage('news', new ApiError(403, 'email_not_verified'))).toBe('Verificá tu correo electrónico para ver esto.');
       const box = document.createElement('div');
       renderFeedItems(box, [{ title: 'Titular', url: 'https://example.com/a', source: 'Fuente', publishedAt: null } as never]);

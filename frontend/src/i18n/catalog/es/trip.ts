@@ -140,7 +140,6 @@ export const es: CatalogOf<typeof en> = {
   'feed.events.unavailable': 'Los eventos no están disponibles por ahora.',
   'feed.newTab': ' (se abre en una pestaña nueva)',
   'feed.notVerified': 'Verificá tu correo electrónico para ver esto.',
-  'feed.rate': 'Demasiadas solicitudes. Probá de nuevo en un minuto.',
   'feed.retryLabel': 'Reintentar: {kind}',
 
   // Calendar panel

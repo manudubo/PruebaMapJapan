@@ -143,7 +143,6 @@ export const en = {
   'feed.events.unavailable': 'Events unavailable right now.',
   'feed.newTab': ' (opens in a new tab)',
   'feed.notVerified': 'Verify your e-mail address to see this.',
-  'feed.rate': 'Too many requests. Try again in a minute.',
   'feed.retryLabel': 'Try again: {kind}',
 
   // Calendar panel (modules/calendarPanel.ts, modules/calendarLink.ts)

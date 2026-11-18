@@ -20,6 +20,7 @@ import {
   watchAuth,
   showAuthUnavailableState,
   clearAuthUnavailableState,
+  setSessionNoticeHost,
 } from '@/auth/authStatusUI';
 import { getTrip } from '@/api/client';
 import { login } from '@/auth/keycloak';
@@ -48,6 +49,17 @@ export function initTripEdit(
   // Publishes --jp-kb (on-screen keyboard height): the snackbar and the end of the page lift above it.
   initViewportKeyboard();
   installGlobalErrorHandler();
+
+  // The expired-session notice (Sign in inside) has its own place next to the banners, and a refused save adds no
+  // banner of its own for it (status.ts), so the one message is never stacked with a second (WP-03, D-06).
+  const banners = document.getElementById('te-banners');
+  if (banners) {
+    const host = document.createElement('div');
+    host.id = 'te-session-notice';
+    host.className = 'te-banners';
+    banners.before(host);
+    setSessionNoticeHost(host);
+  }
 
   const dashboardUrl = new URL('dashboard.html', window.location.href).href;
 

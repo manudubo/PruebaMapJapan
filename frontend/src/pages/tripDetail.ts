@@ -47,8 +47,10 @@ import {
   clearAuthUnavailableState,
   showAuthNotice,
   showSignUpNotice,
+  hideSessionEndedNotice,
 } from '@/auth/authStatusUI';
 import { getTrip, getPublicTrip } from '@/api/client';
+import { focusFailure, renderFailure, type Failure } from '@/modules/failure';
 import { getUserInfo } from '@/auth/keycloak';
 import { tripCache, offlineBannerText, isNetworkFailure, type TripRecord } from '@/modules/tripCache';
 import { apiDestinationToCityData, safeHttpUrl, toCoords } from '@/modules/tripAdapter';
@@ -1123,9 +1125,60 @@ function clearProblem(): void {
 interface ProblemOptions {
   signedOut?: boolean;
   onRetry?: () => void;
+  /** The person pressed "Try again": the focus returns to the new button, which replaces the one they pressed. */
+  focus?: boolean;
 }
 
-function showError(problem: Pick<TripProblem, 'title' | 'message' | 'retryable'>, options: ProblemOptions = {}): void {
+function backLink(): HTMLAnchorElement {
+  const back = document.createElement('a');
+  back.className = 'btn btn-secondary';
+  back.href = mode === 'owner' ? 'dashboard.html' : 'index.html';
+  back.textContent = mode === 'owner' ? t('tripPage.backToDashboard') : t('tripPage.backToHome');
+  return back;
+}
+
+/**
+ * A load that failed for a reason the shared failure piece names (expired session, no connection, server problem,
+ * rate limit): that piece, with this page's title, Sign in or Try again, and Back. The expired-session notice that
+ * client.ts raised would say the same thing a second time, so the piece replaces it (WP-03).
+ */
+function showFailure(problem: Pick<TripProblem, 'title' | 'message' | 'retryable'> & { failure: Failure }, options: ProblemOptions): void {
+  const main = byId('main-content');
+  if (!main) return;
+  setLoading(false);
+  clearProblem();
+  const card = byId('trip-card');
+  if (card) card.hidden = true;
+  if (problem.failure.kind === 'session') hideSessionEndedNotice();
+
+  const here = window.location.href;
+  const piece = renderFailure({
+    failure: problem.failure,
+    heading: problem.title,
+    headingTag: 'h1',
+    onRetry: problem.retryable ? options.onRetry : undefined,
+    onSignIn: () => { void login(here).catch(() => showAuthNotice()); },
+    retryId: 'trip-retry-btn',
+    signInId: 'trip-login-btn',
+    actionsClass: 'trip-problem-actions',
+    page: true,
+    extra: [backLink()],
+  });
+  const panel = document.createElement('div');
+  panel.id = 'trip-problem';
+  panel.className = 'page-card trip-problem';
+  panel.appendChild(piece);
+  main.prepend(panel);
+  document.title = t('tripPage.docTitle', { name: problem.title });
+  document.body.classList.add('ready');
+  if (options.focus) focusFailure(piece);
+}
+
+function showError(problem: Pick<TripProblem, 'title' | 'message' | 'retryable'> & { failure?: Failure }, options: ProblemOptions = {}): void {
+  if (problem.failure) {
+    showFailure({ ...problem, failure: problem.failure }, options);
+    return;
+  }
   const main = byId('main-content');
   if (!main) return;
   setLoading(false);
@@ -1221,7 +1274,7 @@ function showSavedCopy(record: TripRecord): void {
   showOfflineBanner(record.savedAt);
 }
 
-async function loadTrip(): Promise<void> {
+async function loadTrip(userRetry = false): Promise<void> {
   const seq = ++loadSeq;
   clearProblem();
   setLoading(true);
@@ -1245,7 +1298,7 @@ async function loadTrip(): Promise<void> {
         void tripCache().forget(sub, ref.tripId!); // gone or no longer shared with this user
       }
     }
-    showError(describeTripError(err, mode), { onRetry: () => { void loadTrip(); } });
+    showError(describeTripError(err, mode), { onRetry: () => { void loadTrip(true); }, focus: userRetry });
   }
 }
 
@@ -1372,7 +1425,7 @@ function init(): void {
   });
   window.addEventListener('popstate', () => { showFromLocation(false); });
   byId('trip-card')?.addEventListener('click', onCardClick);
-  byId('trip-slow-retry')?.addEventListener('click', () => { void loadTrip(); });
+  byId('trip-slow-retry')?.addEventListener('click', () => { void loadTrip(true); });
 
   const loc = parseTripLocation(window.location.search);
   ref = { tripId: loc.tripId, slug: loc.slug };

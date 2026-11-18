@@ -95,7 +95,11 @@ describe('widgets time budget (IR-05)', () => {
     mountAndLoad();
     await vi.advanceTimersByTimeAsync(2 * WIDGET_TIMEOUT_MS + 500);
     expect(loaderGone('#widget-news')).toBe(true);
-    expect(text('#widget-news .widget-content')).toMatch(/No recent news|Reload/);
+    // D-09: two proxies that did not answer is a failure the card says so, not "no recent news".
+    await vi.dynamicImportSettled();
+    expect(text('#widget-news .widget-content')).toContain('News unavailable right now.');
+    expect(text('#widget-news .widget-content')).toContain("Couldn't reach the server. Check your connection and try again.");
+    expect(text('#widget-news .widget-content')).not.toContain('No recent news');
     expect(document.querySelector('#widget-news .widget-content')?.getAttribute('aria-busy')).toBe('false');
   });
 

@@ -6,7 +6,6 @@ import type { CatalogValue } from '../types';
  * Add a key here first, then its Spanish in `../es/dashboard.ts` (the compiler insists).
  */
 export const en = {
-  'common.somethingWrong': 'Something went wrong. Please try again.',
   'dashboard.metaDescription': 'My Trips – Interactive travel itinerary',
   'dashboard.greeting': 'Hello, {name}',
   'dashboard.newTrip': 'New Trip',
@@ -40,8 +39,6 @@ export const en = {
   'create.end': 'End date',
   'create.submit': 'Create trip',
   'create.checkFields': 'Check the name and the dates.',
-  'create.tooFast': 'You are creating trips too quickly. Wait a moment and try again.',
-  'create.network': 'Could not reach the server. Check your connection and try again.',
 
   // Trip cards and list states (pages/tripCards.ts)
   'cards.public': 'Public',
@@ -55,7 +52,7 @@ export const en = {
     "You don't have any trips saved yet. Add the cities you will visit and see them on a map, day by day, just like the demo.",
   'cards.empty.demo': 'See the demo',
   'cards.error.title': "We couldn't load your trips",
-  'cards.error.body': 'Your trips are safe. Check your connection and try again.',
+  'cards.error.safe': 'Your trips are safe.',
   'cards.conflict.title': 'This address already has an account',
   'cards.conflict.body':
     'This e-mail address belongs to an account with a different sign-in, so your trips cannot be shown here. Trying again will not change that. Contact the person who runs this site.',

@@ -7,6 +7,7 @@
 
 import { HOME_HREF } from '@/auth/homeIntent';
 import { t } from '@/i18n';
+import { renderFailure, type Failure } from '@/modules/failure';
 import type { ApiTrip } from '@/types';
 import { setStyle, setText } from '@/modules/dom';
 import { safeHttpUrl } from '@/modules/tripAdapter';
@@ -282,20 +283,29 @@ export function renderAccountConflict(grid: HTMLElement): void {
   grid.appendChild(box);
 }
 
-export function renderLoadError(grid: HTMLElement, onRetry: () => void): void {
+/**
+ * The list could not be loaded: the shared failure piece (modules/failure.ts) with this screen's heading and note.
+ * `failure` says which kind it was (no connection, server problem, rate limit with its wait); the retry button runs
+ * the load again. Returns the piece so the caller can put the focus on it after a retry the person asked for.
+ */
+export function renderLoadError(
+  grid: HTMLElement,
+  onRetry: () => void,
+  failure: Failure = { kind: 'network', retryAfterSec: null },
+): HTMLElement {
   grid.innerHTML = '';
   grid.removeAttribute('aria-busy');
-  const box = document.createElement('div');
-  box.className = 'trips-state trips-error';
-  box.id = 'trips-error';
-  box.setAttribute('role', 'alert');
-  const heading = document.createElement('h2');
-  heading.textContent = t('cards.error.title');
-  const p = document.createElement('p');
-  p.textContent = t('cards.error.body');
-  const actions = document.createElement('div');
-  actions.className = 'trips-state-actions';
-  actions.appendChild(button('trips-retry-btn', t('common.tryAgain'), 'primary', onRetry));
-  box.append(heading, p, actions);
+  const box = renderFailure({
+    failure,
+    heading: t('cards.error.title'),
+    note: t('cards.error.safe'),
+    onRetry,
+    id: 'trips-error',
+    className: 'trips-state trips-error',
+    page: true,
+    actionsClass: 'trips-state-actions',
+    retryId: 'trips-retry-btn',
+  });
   grid.appendChild(box);
+  return box;
 }

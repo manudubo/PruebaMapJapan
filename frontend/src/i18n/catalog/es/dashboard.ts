@@ -3,7 +3,6 @@ import type { en } from '../en/dashboard';
 
 /** Spanish (voseo), area `dashboard`. Typed against the English area: a missing key is a compile error. */
 export const es: CatalogOf<typeof en> = {
-  'common.somethingWrong': 'Algo salió mal. Intentá de nuevo.',
   'dashboard.metaDescription': 'Mis viajes – Itinerario de viaje interactivo',
   'dashboard.greeting': 'Hola, {name}',
   'dashboard.newTrip': 'Nuevo viaje',
@@ -37,8 +36,6 @@ export const es: CatalogOf<typeof en> = {
   'create.end': 'Fecha de fin',
   'create.submit': 'Crear viaje',
   'create.checkFields': 'Revisá el nombre y las fechas.',
-  'create.tooFast': 'Estás creando viajes demasiado rápido. Esperá un momento e intentá de nuevo.',
-  'create.network': 'No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo.',
 
   // Trip cards and list states
   'cards.public': 'Público',
@@ -52,7 +49,7 @@ export const es: CatalogOf<typeof en> = {
     'Todavía no tenés viajes guardados. Agregá las ciudades que vas a visitar y miralas en un mapa, día por día, igual que en la demo.',
   'cards.empty.demo': 'Ver la demo',
   'cards.error.title': 'No pudimos cargar tus viajes',
-  'cards.error.body': 'Tus viajes están a salvo. Revisá tu conexión e intentá de nuevo.',
+  'cards.error.safe': 'Tus viajes están a salvo.',
   'cards.conflict.title': 'Esta dirección ya tiene una cuenta',
   'cards.conflict.body':
     'Esta dirección de e-mail pertenece a una cuenta con otro inicio de sesión, así que tus viajes no se pueden mostrar acá. Volver a intentar no lo va a cambiar. Contactá a la persona que administra este sitio.',

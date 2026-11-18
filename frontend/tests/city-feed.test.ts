@@ -164,7 +164,9 @@ describe('mountCityFeed', () => {
     mount(section, fetchFeed);
     await flush();
     expect(news().querySelectorAll('li')).toHaveLength(1);
-    expect(events().querySelector('.widget-error')!.textContent).toBe('Events unavailable right now.');
+    expect(events().querySelector('.failure-title')!.textContent).toBe('Events unavailable right now.');
+    expect(events().querySelector('.failure-body')!.textContent).toBe('The server had a problem. Try again in a moment.');
+    expect(events().querySelector('[role="alert"]')).not.toBeNull();
     const retry = events().querySelector<HTMLButtonElement>('#trip-events-retry')!;
     expect(retry.type).toBe('button');
     expect(retry.getAttribute('aria-label')).toBe('Try again: events');
@@ -176,15 +178,50 @@ describe('mountCityFeed', () => {
   });
 
   it.each([
-    ['429', new ApiError(429, 'rate_limited'), 'Too many requests. Try again in a minute.'],
-    ['unverified e-mail', new ApiError(403, 'email_not_verified'), 'Verify your e-mail address to see this.'],
-    ['network error', new TypeError('Failed to fetch'), 'News unavailable right now.'],
-  ])('error text for %s', async (_n, err, text) => {
+    ['429 with Retry-After', new ApiError(429, 'rate_limited', undefined, [], 30), 'News unavailable right now.', 'Too many requests. Wait 30 seconds and try again.'],
+    ['429 without Retry-After', new ApiError(429, 'rate_limited'), 'News unavailable right now.', 'Too many requests. Wait a moment and try again.'],
+    ['server error', new ApiError(503, 'unknown'), 'News unavailable right now.', 'The server had a problem. Try again in a moment.'],
+    ['network error', new TypeError('Failed to fetch'), 'News unavailable right now.', "Couldn't reach the server. Check your connection and try again."],
+    ['unverified e-mail', new ApiError(403, 'email_not_verified'), 'Verify your e-mail address to see this.', null],
+    ['expired session', new ApiError(401, 'unauthorized'), 'News unavailable right now.', null],
+  ])('error text for %s: the card line, then the shared sentence of the kind', async (_n, err, title, body) => {
     const section = mountSection();
     mount(section, async () => { throw err; });
     await flush();
-    expect(news().querySelector('.widget-error')!.textContent).toBe(text);
-    expect(problemMessage('news', err)).toBe(text);
+    expect(news().querySelector('.widget-error .failure-title')!.textContent).toBe(title);
+    expect(news().querySelector('.failure-body')?.textContent ?? null).toBe(body);
+    expect(problemMessage('news', err)).toBe(title);
+  });
+
+  it('an expired session offers no Try again here: the session notice has the action', async () => {
+    mount(mountSection(), async () => { throw new ApiError(401, 'unauthorized'); });
+    await flush();
+    expect(news().querySelector('button')).toBeNull();
+  });
+
+  it('a rate limit holds Try again for the Retry-After seconds, then it works again', async () => {
+    mount(mountSection(), async () => { throw new ApiError(429, 'rate_limited', undefined, [], 3); });
+    await flush();
+    const retry = news().querySelector<HTMLButtonElement>('#trip-news-retry')!;
+    expect(retry.disabled).toBe(true);
+    expect(retry.textContent).toBe('Try again in 3 s');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(retry.textContent).toBe('Try again in 1 s');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(retry.disabled).toBe(false);
+    expect(retry.textContent).toBe('Try again');
+  });
+
+  it('after a Try again the person pressed fails again, the focus is on the new button (D-03), not on the page', async () => {
+    const section = mountSection();
+    mount(section, async () => { throw new ApiError(500, 'unknown'); });
+    await flush();
+    news().querySelector<HTMLButtonElement>('#trip-news-retry')!.focus();
+    news().querySelector<HTMLButtonElement>('#trip-news-retry')!.click();
+    await flush();
+    const again = news().querySelector<HTMLButtonElement>('#trip-news-retry')!;
+    expect(again).not.toBeNull();
+    expect(document.activeElement).toBe(again);
   });
 
   it('a malformed payload is an error, not an empty list', async () => {
@@ -203,7 +240,8 @@ describe('mountCityFeed', () => {
     expect(news().querySelector('.loader')).not.toBeNull();
     await vi.advanceTimersByTimeAsync(2);
     expect(signals.every((s) => s.aborted)).toBe(true);
-    expect(news().querySelector('.widget-error')!.textContent).toBe('News unavailable right now.');
+    expect(news().querySelector('.failure-title')!.textContent).toBe('News unavailable right now.');
+    expect(news().querySelector('.failure-body')!.textContent).toBe("Couldn't reach the server. Check your connection and try again.");
     expect(news().querySelector('button')!.textContent).toBe('Try again');
   });
 

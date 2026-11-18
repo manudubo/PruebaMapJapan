@@ -47,14 +47,12 @@ export const en = {
 
   // Why a trip could not be loaded (modules/tripView.ts describeTripError)
   'tripError.session.title': 'Session expired',
-  'tripError.session.message': 'Your session ended. Sign in to continue.',
   'tripError.shared.title': 'Shared trip not available',
   'tripError.shared.message': 'This link is not valid, or the owner has stopped sharing the trip.',
   'tripError.notFound.title': 'Trip not found',
   'tripError.notFound.message': "This trip doesn't exist, or you don't have access to it. Ask the owner for the public link.",
   'tripError.forbidden.title': 'No access to this trip',
   'tripError.unavailable.title': "Couldn't load the trip",
-  'tripError.unavailable.message': 'The server did not answer as expected. Check your connection and try again.',
 
   // Legs between stops (modules/transits.ts, modules/transitView.ts)
   'transit.mode.flight': 'Flight',

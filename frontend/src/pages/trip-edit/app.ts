@@ -349,7 +349,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     if (banners.dataset['key'] === key) return;
     banners.dataset['key'] = key;
     banners.replaceChildren();
-    if (!b) return;
+    if (!b || b.session) return;
     const actions = h('div', { class: 'te-banner-actions' },
       b.retry ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-retry', text: tr('editor.banner.retryNow'), on: { click: () => queue.retry() } }) : null,
       b.reload ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-reload', text: tr('editor.banner.reload'), on: { click: () => void reloadFromServer() } }) : null,

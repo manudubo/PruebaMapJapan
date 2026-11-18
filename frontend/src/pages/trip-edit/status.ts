@@ -29,6 +29,11 @@ export interface BannerView {
   retry: boolean;
   /** Show Reload-from-server. */
   reload: boolean;
+  /**
+   * The save failed because the session ended. The page already has the one session notice, with Sign in inside
+   * (auth/authStatusUI.ts, hosted next to the banners), so no banner of its own says it a second time (WP-03, D-06).
+   */
+  session: boolean;
 }
 
 /** The persistent banner for the current snapshot, or null when there is nothing to say. */
@@ -42,6 +47,7 @@ export function describeBanner(s: QueueSnapshot): BannerView | null {
       detail: s.error.willRetry ? t('editor.banner.retrying', { message: s.error.message }) : s.error.message,
       retry: !auth,
       reload: false,
+      session: auth,
     };
   }
   if (s.status === 'offline') {
@@ -51,6 +57,7 @@ export function describeBanner(s: QueueSnapshot): BannerView | null {
       detail: t('editor.banner.offlineDetail'),
       retry: false,
       reload: false,
+      session: false,
     };
   }
   if (s.issues.length > 0) {
@@ -61,6 +68,7 @@ export function describeBanner(s: QueueSnapshot): BannerView | null {
       detail: s.issues.length > 1 ? t('editor.banner.issueMore', { first: `${first.label}: ${first.message}`, n: s.issues.length - 1 }) : `${first.label}: ${first.message}`,
       retry: false,
       reload: true,
+      session: false,
     };
   }
   return null;

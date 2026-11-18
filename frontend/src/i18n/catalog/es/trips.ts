@@ -44,14 +44,12 @@ export const es: CatalogOf<typeof en> = {
 
   // Why a trip could not be loaded
   'tripError.session.title': 'Sesión vencida',
-  'tripError.session.message': 'Tu sesión terminó. Iniciá sesión para continuar.',
   'tripError.shared.title': 'El viaje compartido no está disponible',
   'tripError.shared.message': 'Este enlace no es válido, o el dueño dejó de compartir el viaje.',
   'tripError.notFound.title': 'No se encontró el viaje',
   'tripError.notFound.message': 'Este viaje no existe, o no tenés acceso a él. Pedile al dueño el enlace público.',
   'tripError.forbidden.title': 'Sin acceso a este viaje',
   'tripError.unavailable.title': 'No pudimos cargar el viaje',
-  'tripError.unavailable.message': 'El servidor no respondió como se esperaba. Revisá tu conexión e intentá de nuevo.',
 
   // Legs between stops
   'transit.mode.flight': 'Vuelo',

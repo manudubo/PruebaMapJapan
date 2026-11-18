@@ -136,30 +136,81 @@ function renderWeather(container: HTMLElement, data: WeatherData): void {
     <div class="weather-forecast" role="list" aria-label="${t('widgets.forecast')}">${forecastDays}</div>`;
 }
 
-async function loadDynamicData(city: string, type: 'news' | 'events'): Promise<void> {
+const PROXIES = ['allorigins', 'corsproxy'] as const;
+
+async function loadDynamicData(city: string, type: 'news' | 'events', userRetry = false): Promise<void> {
   const container = document.querySelector(`#widget-${type} .widget-content`) as HTMLElement;
   if (!container) return;
-  
+
   const cacheKey = `${type}_v5_${city}`;
   const cached = getCache<NewsItem[]>(cacheKey);
   if (cached?.length) { renderList(container, cached, type, city); return; }
 
-  try {
-    const query = type === 'news' ? `"${city}" Japan tourism` : `${city} Japan festival event`;
-    let items = await fetchWithProxy(query, 'allorigins');
-    if (!items?.length) items = await fetchWithProxy(query, 'corsproxy');
-    
-    const filteredItems = items?.filter(i => isValidItem(i) && safeHref(i.link) !== null) ?? [];
-    if (filteredItems.length > 0) {
-      const finalItems = filteredItems.slice(0, MAX_ITEMS);
-      setCache(cacheKey, finalItems);
-      renderList(container, finalItems, type, city);
-    } else {
-      renderEmptyState(container, type);
+  const query = type === 'news' ? `"${city}" Japan tourism` : `${city} Japan festival event`;
+  // A proxy that answered with no items is an answer ("nothing found"); one that failed is not. Only when every
+  // proxy failed is it a failure, and the card says so with the shared piece instead of "no results" (D-09).
+  let items: NewsItem[] = [];
+  let answered = false;
+  let failure: unknown;
+  for (const proxy of PROXIES) {
+    try {
+      items = await fetchWithProxy(query, proxy);
+      answered = true;
+      if (items.length) break;
+    } catch (err) {
+      // Keep the error that carries an HTTP status (429, 5xx) over a bare network one: it says more.
+      if (failure === undefined || (err as { status?: unknown }).status !== undefined) failure = err;
     }
-  } catch {
-    renderError(container, t('widgets.reload'));
   }
+  if (!answered) {
+    await renderFeedFailure(container, type, failure, userRetry, () => {
+      renderLoading(container, type);
+      void loadDynamicData(city, type, true);
+    });
+    return;
+  }
+
+  const filteredItems = items.filter(i => isValidItem(i) && safeHref(i.link) !== null);
+  if (filteredItems.length > 0) {
+    const finalItems = filteredItems.slice(0, MAX_ITEMS);
+    setCache(cacheKey, finalItems);
+    renderList(container, finalItems, type, city);
+  } else {
+    renderEmptyState(container, type);
+  }
+}
+
+function renderLoading(container: HTMLElement, type: 'news' | 'events'): void {
+  container.setAttribute('aria-busy', 'true');
+  container.innerHTML = `<div class="loader" role="status"><span class="sr-only">${type === 'news' ? t('widgets.loadingNews') : t('widgets.loadingEvents')}</span></div>`;
+}
+
+/**
+ * The failure piece of a card (modules/failure.ts, loaded only when a card fails so the page does not carry it):
+ * what could not load, the shared sentence for the kind (no connection, server problem, rate limit with its wait)
+ * and Try again, which reloads this card only. After a retry the person asked for, the focus goes back to the new
+ * button (the old one went with the loader).
+ */
+async function renderFeedFailure(
+  container: HTMLElement,
+  type: 'news' | 'events',
+  err: unknown,
+  userRetry: boolean,
+  onRetry: () => void,
+): Promise<void> {
+  const { renderFailure, classifyFailure, focusFailure } = await import('./failure');
+  container.setAttribute('aria-busy', 'false');
+  const piece = renderFailure({
+    failure: classifyFailure(err),
+    heading: type === 'news' ? t('widgets.newsUnavailable') : t('widgets.eventsUnavailable'),
+    headingTag: 'p',
+    onRetry,
+    retryId: `widget-${type}-retry`,
+    retryLabel: t('widgets.retryLabel', { what: type === 'news' ? t('widgets.news') : t('widgets.events') }),
+    className: 'widget-empty widget-error',
+  });
+  container.replaceChildren(piece);
+  if (userRetry) focusFailure(piece);
 }
 
 async function fetchWithProxy(query: string, proxyType: 'allorigins' | 'corsproxy'): Promise<NewsItem[]> {
@@ -168,23 +219,22 @@ async function fetchWithProxy(query: string, proxyType: 'allorigins' | 'corsprox
     ? `https://api.allorigins.win/get?url=${encodeURIComponent(rssUrl)}&_=${Date.now()}`
     : `https://corsproxy.io/?${encodeURIComponent(rssUrl)}`;
 
-  try {
-    // Headers and body share one budget: a proxy that hangs or stalls mid-body fails over to the next one.
-    const xmlText = await fetchBounded(
-      fetchUrl,
-      async response => proxyType === 'allorigins' ? (await response.json() as { contents: string }).contents : await response.text(),
-      WIDGET_TIMEOUT_MS,
-    );
-    if (!xmlText) return [];
-    const parser = new DOMParser();
-    const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
-    return Array.from(xmlDoc.querySelectorAll('item')).map(item => ({
-      title: item.querySelector('title')?.textContent ?? '',
-      link: item.querySelector('link')?.textContent ?? '',
-      pubDate: item.querySelector('pubDate')?.textContent ?? '',
-      source: item.querySelector('source')?.textContent ?? 'Web'
-    }));
-  } catch { return []; }
+  // Headers and body share one budget: a proxy that hangs or stalls mid-body fails over to the next one. A failure
+  // is thrown, not turned into an empty list: the caller must tell "nothing found" from "could not look".
+  const xmlText = await fetchBounded(
+    fetchUrl,
+    async response => proxyType === 'allorigins' ? (await response.json() as { contents: string }).contents : await response.text(),
+    WIDGET_TIMEOUT_MS,
+  );
+  if (!xmlText) return [];
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
+  return Array.from(xmlDoc.querySelectorAll('item')).map(item => ({
+    title: item.querySelector('title')?.textContent ?? '',
+    link: item.querySelector('link')?.textContent ?? '',
+    pubDate: item.querySelector('pubDate')?.textContent ?? '',
+    source: item.querySelector('source')?.textContent ?? 'Web'
+  }));
 }
 
 export function renderList(container: HTMLElement, items: NewsItem[], type: 'news' | 'events', city: string): void {

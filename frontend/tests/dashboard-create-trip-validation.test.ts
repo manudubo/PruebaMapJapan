@@ -44,7 +44,7 @@ const api = vi.hoisted(() => ({
   updateMe: vi.fn(),
   EMAIL_NOT_VERIFIED_EVENT: 'travelmap:email-not-verified',
   ApiError: class ApiError extends Error {
-    constructor(public status: number, public code: string, message?: string, public issues: Array<{ path: string; message: string }> = []) { super(message ?? code); }
+    constructor(public status: number, public code: string, message?: string, public issues: Array<{ path: string; message: string }> = [], public retryAfterSec: number | null = null) { super(message ?? code); }
   },
   apiUrl: (p: string) => `http://localhost:8787/api${p}`,
 }));
@@ -250,24 +250,48 @@ describe('create-trip modal: server failures', () => {
     expect(api.createTrip).toHaveBeenCalledTimes(2);
   });
 
-  it('429 keeps its own message', async () => {
+  const submitButton = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>('#create-trip-form [type="submit"]')!;
+
+  it('429 says the wait the server asked for, next to the button, and keeps the focus on Create', async () => {
+    fill();
+    api.createTrip.mockRejectedValueOnce(new api.ApiError(429, 'rate_limited', 'slow down', [], 30));
+    await submit();
+    expect($('create-trip-error').hasAttribute('hidden')).toBe(false);
+    expect($('create-trip-error').textContent).toContain('Too many requests. Wait 30 seconds and try again.');
+    expect(document.activeElement).toBe(submitButton());
+  });
+
+  it('429 without Retry-After says to wait a moment', async () => {
     fill();
     fail(429);
     await submit();
-    expect($('create-trip-error').textContent).toMatch(/too quickly/);
+    expect($('create-trip-error').textContent).toContain('Too many requests. Wait a moment and try again.');
   });
 
-  it('a network error keeps its own message', async () => {
+  it('a network error says it in the shared words and returns the focus to Create', async () => {
     fill();
     api.createTrip.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await submit();
-    expect($('create-trip-error').textContent).toMatch(/Check your connection/);
+    expect($('create-trip-error').textContent).toContain("Couldn't reach the server. Check your connection and try again.");
+    expect(document.activeElement).toBe(submitButton());
   });
 
-  it('any other failure still gets the generic toast', async () => {
+  it('a server error (D-03) is said in the form, not in a toast; what was typed is kept; the focus is on Create', async () => {
     fill();
     fail(500);
     await submit();
-    expect(document.body.textContent).toMatch(/Something went wrong/);
+    expect($('create-trip-error').textContent).toBe('The server had a problem. Try again in a moment. What you typed is kept.');
+    expect(document.querySelector('.toast')).toBeNull();
+    expect($<HTMLInputElement>('trip-name').value).toBe('Japan');
+    expect(submitButton().disabled).toBe(false);
+    expect(document.activeElement).toBe(submitButton());
+  });
+
+  it('an expired session adds no text to the form: the one session notice speaks, and the focus is not forced to Create', async () => {
+    fill();
+    fail(401);
+    await submit();
+    expect($('create-trip-error').hasAttribute('hidden')).toBe(true);
+    expect(document.querySelector('.toast')).toBeNull();
   });
 });

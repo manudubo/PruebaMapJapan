@@ -12,6 +12,7 @@ import { sortDestinationsChronologically } from './destinationOrder';
 import { cleanParam } from './focusTarget';
 import { daysBetween, isIsoDate, toIsoDate } from './dates';
 import { formatDay, plural, t, type MessageKey } from '@/i18n';
+import { classifyFailure, failureText, type Failure } from './failure';
 
 // ---------------------------------------------------------------------------
 // Dates
@@ -351,6 +352,8 @@ export interface TripProblem {
   message: string;
   /** True when trying again can help (network / server trouble), false for a definite answer. */
   retryable: boolean;
+  /** For `session` and `unavailable`: which failure it was (WP-03); the page renders the shared piece from it. */
+  failure?: Failure;
 }
 
 const statusOf = (err: unknown): number | null => {
@@ -367,7 +370,8 @@ const statusOf = (err: unknown): number | null => {
 export function describeTripError(err: unknown, mode: 'owner' | 'public'): TripProblem {
   const status = statusOf(err);
   if (status === 401) {
-    return { kind: 'session', title: t('tripError.session.title'), message: t('tripError.session.message'), retryable: false };
+    const failure = classifyFailure(err);
+    return { kind: 'session', title: t('tripError.session.title'), message: failureText(failure), retryable: false, failure };
   }
   if (mode === 'public' && (status === 404 || status === 400)) {
     return {
@@ -393,10 +397,12 @@ export function describeTripError(err: unknown, mode: 'owner' | 'public'): TripP
       retryable: false,
     };
   }
+  const failure = classifyFailure(err);
   return {
     kind: 'unavailable',
     title: t('tripError.unavailable.title'),
-    message: t('tripError.unavailable.message'),
+    message: failureText(failure),
     retryable: true,
+    failure,
   };
 }
