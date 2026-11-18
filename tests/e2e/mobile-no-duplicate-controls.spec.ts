@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { mockApi } from './fixtures/mockApi';
+import { mockSessionIdp } from './fixtures/mockSessionIdp';
 
 /**
  * Permanent guard of the owner's requirement (mobile-ux-v2 PLAN.md, principle 9 and WP-18): ON A PHONE THE TOP
@@ -185,3 +186,34 @@ for (const vp of NO_BAR) {
     }
   }
 }
+
+// WP-03: after the session ends mid-use, the notice says it and the bar's fourth item (now "Sign in") is the only
+// Sign in on a phone. The notice keeps its own button only where there is no bar.
+for (const vp of PHONES) {
+  test(`${vp.width}px, session ended: one Sign in on screen (the bar's), none inside the notice`, async ({ page, context }) => {
+    await context.addCookies([{ name: 'pnk_session-user-1', value: '1', domain: 'localhost', path: '/' }]);
+    await mockSessionIdp(context, { alive: true });
+    await mockApi(page, { trips: [], unauthorized: { first: Infinity, rejected: 0 } });
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.goto('dashboard.html');
+    const notice = page.locator('#session-ended-notice');
+    await expect(notice).toBeVisible({ timeout: 15_000 });
+    await expect(notice.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+    const s = await snapshot(page);
+    expect(s.barVisible).toBe(true);
+    expect(s.bar.map((c) => c.fn)).toEqual(['home', 'trips', 'search', 'signin']);
+    await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(1);
+    expect(s.header.map((c) => c.fn)).toEqual(['theme']);
+  });
+}
+
+test('short landscape (no bar), session ended: the Sign in button is inside the notice', async ({ page, context }) => {
+  await context.addCookies([{ name: 'pnk_session-user-1', value: '1', domain: 'localhost', path: '/' }]);
+  await mockSessionIdp(context, { alive: true });
+  await mockApi(page, { trips: [], unauthorized: { first: Infinity, rejected: 0 } });
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.goto('dashboard.html');
+  const notice = page.locator('#session-ended-notice');
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  await expect(notice.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});

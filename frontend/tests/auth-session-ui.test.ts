@@ -98,6 +98,22 @@ describe('session-ended notice', () => {
     expect(anonymous).toHaveBeenCalledTimes(1);
   });
 
+  it('focus goes to Sign in, or to the notice itself where the bottom bar shows and hides that button (WP-03)', async () => {
+    h.nextInit.push(() => Promise.resolve(true));
+    ui.watchAuth({});
+    await flush();
+    killSession();
+    const notice = document.getElementById('session-ended-notice')!;
+    const signIn = document.getElementById('session-ended-notice-signin') as HTMLButtonElement;
+    expect(notice.tabIndex).toBe(-1);
+    ui.focusSessionEndedNotice();
+    expect(document.activeElement).toBe(signIn);
+    signIn.blur();
+    signIn.style.display = 'none'; // what core.css does up to 640 px: the bar's Sign in item is the one
+    ui.focusSessionEndedNotice();
+    expect(document.activeElement).toBe(notice);
+  });
+
   it('is in Spanish for Spanish browsers', async () => {
     setLanguages(['es-AR']);
     h.nextInit.push(() => Promise.resolve(true));

@@ -2117,11 +2117,20 @@ input.sr-only { font-size: var(--jp-text-md); }
     flex: 1 1 100%;
     padding-block: 6px 0;
   }
+  /* No Sign in of its own here: the bar's fourth item already is "Sign in" (it turns into it as the session ends), and
+     one action is not shown twice on a phone (principle 9). The text still says what to do. */
   .auth-notice--session .auth-notice-retry {
-    flex: 1 1 auto;
+    display: none;
   }
 }
 
+
+.auth-notice-extra {
+  grid-column: 1 / -1;
+  flex: 1 1 100%;
+  margin: 0;
+  line-height: 1.4;
+}
 
 .auth-notice-status {
   color: var(--jp-text-secondary);

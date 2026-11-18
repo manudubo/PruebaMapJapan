@@ -5,6 +5,8 @@ import { mockSessionIdp } from './fixtures/mockSessionIdp';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockOpenMeteo } from './fixtures/mockOpenMeteo';
 import { japanTrip } from './fixtures/mockTripView';
+import { mockTripStore } from './fixtures/mockTripStore';
+import { mobileTrip } from './fixtures/mobileScreens';
 import { apiError } from './fixtures/contracts';
 import { signedInMarker, signInControl } from './fixtures/sessionControls';
 import { expectNoSideScroll } from './fixtures/sideScroll';
@@ -138,7 +140,7 @@ test.describe('dashboard trip list', () => {
     expect(rate + SERVER).not.toMatch(/connection/i);
   });
 
-  test('expired session: ONE notice with Sign in inside, above the bottom bar; the header is a guest; no list error (D-06)', async ({ page, context }) => {
+  test('expired session on a phone: ONE notice above the bottom bar, no Sign in of its own (the bar has it); guest header; no list error (D-06)', async ({ page, context }) => {
     await context.addCookies([{ name: 'pnk_session-user-1', value: '1', domain: 'localhost', path: '/' }]);
     await mockSessionIdp(context, { alive: true });
     await mockApi(page, { trips: [], unauthorized: { first: Infinity, rejected: 0 } });
@@ -155,14 +157,28 @@ test.describe('dashboard trip list', () => {
     // The header says guest now (on a phone: the bottom bar's fourth item).
     await expect(signInControl(page)).toBeVisible();
     await expect(signedInMarker(page)).toBeHidden();
-    // Sign in is inside the notice, which docks above the bottom bar, in the thumb zone.
-    const signIn = notice.getByRole('button', { name: 'Sign in' });
-    await expect(signIn).toBeVisible();
+    // Principle 9: where the bottom bar shows, its "Sign in" item is the only Sign in on screen.
+    await expect(notice.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(1);
+    expect((await signInControl(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The notice docks above the bottom bar, in the thumb zone, and still says what to do.
     const box = (await notice.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual((await navTop(page))! + 1);
     expect(box.y + box.height / 2).toBeGreaterThan(page.viewportSize()!.height * 0.5);
-    expect((await signIn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expectNoSideScroll(page, 'dashboard session ended');
+  });
+
+  test('expired session on a wide screen (no bottom bar): the Sign in button is inside the notice', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await context.addCookies([{ name: 'pnk_session-user-1', value: '1', domain: 'localhost', path: '/' }]);
+    await mockSessionIdp(context, { alive: true });
+    await mockApi(page, { trips: [], unauthorized: { first: Infinity, rejected: 0 } });
+    await page.goto('dashboard.html');
+    const notice = page.locator('#session-ended-notice');
+    await expect(notice).toBeVisible({ timeout: 15_000 });
+    await expect(notice).toHaveCount(1);
+    await expect(notice.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(page.locator('#trips-error')).toHaveCount(0);
   });
 });
 
@@ -225,7 +241,7 @@ test.describe('create trip', () => {
     });
   }
 
-  test('expired session: the one notice is inside the sheet with Sign in, the focus is on it, the header is a guest', async ({ page, context }) => {
+  test('expired session: the one notice is inside the sheet, the focus is on it, the header is a guest', async ({ page, context }) => {
     const { posts } = await openSheet(page, context, 'session');
     await page.locator('#create-trip-form [type="submit"]').tap();
 
@@ -234,7 +250,9 @@ test.describe('create trip', () => {
     await expect(notice).toHaveCount(1);
     await expect(page.locator('#create-trip-overlay #session-ended-notice')).toHaveCount(1); // reachable: inside the modal
     await expect(notice.locator('.auth-notice-text')).toHaveText(SESSION);
-    await expect(page.locator('#session-ended-notice-signin')).toBeFocused();
+    // Phone: no Sign in button in the notice (the bar has it), so the notice itself takes the focus.
+    await expect(notice.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+    await expect(notice).toBeFocused();
     await expect(page.locator('#create-trip-error')).toBeHidden();
     await expect(page.locator('.toast')).toHaveCount(0);
     await expect(page.locator('#trip-name')).toHaveValue('Will fail');
@@ -366,23 +384,37 @@ test.describe('trip view', () => {
     });
   }
 
-  test('expired session: one piece with Sign in inside (no second notice), the header is a guest (D-06)', async ({ page, context }) => {
+  async function openExpired(page: Page, context: BrowserContext) {
     await context.addCookies([{ name: 'pnk_session-user-1', value: '1', domain: 'localhost', path: '/' }]);
     await mockSessionIdp(context, { alive: true });
     await mockApi(page, { trips: [japanTrip(1)], unauthorized: { first: Infinity, rejected: 0 } });
     await stubMapThirdParty(page);
     await page.goto('trip.html?tripId=11');
+  }
+
+  test('expired session on a wide screen: the piece has Sign in inside (no second notice)', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openExpired(page, context);
+    const panel = page.locator('#trip-problem');
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+    await expect(panel.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(page.locator('#session-ended-notice')).toHaveCount(0);
+  });
+
+  test('expired session on a phone: one piece with the sentence and no Sign in of its own (the bar has it); guest header (D-06)', async ({ page, context }) => {
+    await openExpired(page, context);
 
     const panel = page.locator('#trip-problem');
     await expect(panel).toBeVisible({ timeout: 15_000 });
     await expect(panel.locator('h1')).toHaveText('Session expired');
     await expect(panel.locator('.failure-body')).toHaveText(SESSION);
-    await expect(panel.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(1); // the bar's item
     await expect(panel.locator('.failure-retry')).toHaveCount(0);
     await expect(page.locator('#session-ended-notice')).toHaveCount(0); // the piece is the notice
     await expect(signInControl(page)).toBeVisible();
     await expect(signedInMarker(page)).toBeHidden();
-    await expectInThumbZone(page, '#trip-login-btn');
+    await expectInThumbZone(page, '#trip-problem .failure-actions a');
     await expectNoSideScroll(page, 'trip view session ended');
   });
 });
@@ -455,4 +487,46 @@ test.describe('error toast', () => {
     await page.clock.runFor(10_500);
     await expect(toast).toHaveCount(0);
   });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Editor: a save refused because the session ended (F2 and D-06)
+// ---------------------------------------------------------------------------------------------------------------
+
+test.describe('editor, session ended while editing', () => {
+  for (const [label, size] of [['phone', { width: 390, height: 844 }], ['wide', { width: 1280, height: 800 }]] as const) {
+    test(`${label}: ONE notice that also says the latest changes are not saved; the typed text stays`, async ({ page, context }) => {
+      await page.setViewportSize(size);
+      await context.addCookies([{ name: 'pnk_session-user-1', value: '1', domain: 'localhost', path: '/' }]);
+      await mockSessionIdp(context, { alive: true });
+      await stubMapThirdParty(page);
+      await mockTripStore(page, { trips: [mobileTrip()] });
+      await page.route(/\/api\/trips\/1(\?.*)?$/, (route) => (route.request().method() === 'PATCH' ? route.fulfill(apiError('unauthorizedInvalid')) : route.fallback()));
+      await page.goto('trip-edit.html?tripId=1#trip');
+      await expect(page.locator('#te-workspace')).toBeVisible({ timeout: 15_000 });
+      await page.locator('#trip-name').fill('Typed after the session died');
+
+      const notice = page.locator('#session-ended-notice');
+      await expect(notice).toBeVisible({ timeout: 15_000 });
+      await expect(notice).toHaveCount(1);
+      await expect(page.locator('#te-banners #session-ended-notice')).toHaveCount(1);
+      await expect(notice).toContainText(SESSION);
+      // The editor's own message is in the same notice (and so in #te-banners): the real-stack spec reads it there.
+      await expect(page.locator('#te-banners')).toContainText('Your latest changes are not saved yet');
+      await expect(page.locator('#te-banners')).toContainText('Sign in again to keep saving');
+      await expect(page.locator('#te-banners .te-banner')).toHaveCount(0); // no second message beside it
+      await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'error');
+      await expect(page.locator('#trip-name')).toHaveValue('Typed after the session died');
+      await expect(signedInMarker(page)).toBeHidden();
+      if (label === 'phone') {
+        await expect(notice.getByRole('button', { name: 'Sign in' })).toHaveCount(0); // the bar has the one
+        await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(1);
+        const box = (await notice.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual((await navTop(page))! + 1);
+      } else {
+        await expect(notice.getByRole('button', { name: 'Sign in' })).toBeVisible();
+      }
+      expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/trip-edit.html');
+    });
+  }
 });

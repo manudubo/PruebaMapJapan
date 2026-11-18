@@ -154,6 +154,6 @@ function holdUntilReady(button: HTMLButtonElement, seconds: number): void {
  */
 export function focusFailure(root: HTMLElement): void {
   const primary = root.querySelector<HTMLElement>('.failure-actions > .btn');
-  const counting = primary instanceof HTMLButtonElement && primary.disabled;
-  (primary && !counting ? primary : root).focus();
+  const unusable = !primary || (primary instanceof HTMLButtonElement && primary.disabled) || getComputedStyle(primary).display === 'none';
+  (unusable ? root : primary).focus();
 }

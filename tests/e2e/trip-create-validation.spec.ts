@@ -131,7 +131,9 @@ test.describe('dashboard create-trip modal', () => {
     await rejectNextCreate(page, [], 429);
     await page.locator('#trip-name').fill('Japan');
     await submit(page);
-    await expect(page.locator('#create-trip-error')).toContainText('too quickly');
+    // WP-03: the shared rate-limit sentence (no Retry-After from this stub), and what was typed is kept.
+    await expect(page.locator('#create-trip-error')).toContainText('Too many requests. Wait a moment and try again.');
+    await expect(page.locator('#create-trip-error')).toContainText('What you typed is kept.');
 
     await page.route('**/api/trips', (route) => (route.request().method() === 'POST' ? route.abort('failed') : route.fallback()));
     await submit(page);

@@ -342,6 +342,7 @@ export function showSessionEndedNotice(): HTMLElement {
 
   const notice = el('div', { className: 'auth-notice auth-notice--session', id: SESSION_ENDED_ID });
   notice.setAttribute('role', 'status');
+  notice.tabIndex = -1;
   notice.lang = authLocale();
   const text = el('p', { className: 'auth-notice-text', text: t('sessionEnded') });
   const signIn = el('button', { className: 'btn btn-primary btn-small auth-notice-retry', text: t('signIn') });
@@ -370,7 +371,11 @@ export function hideSessionEndedNotice(): void {
 
 /** Move the keyboard focus to the notice's Sign in button (the action that follows an expired session). */
 export function focusSessionEndedNotice(): void {
-  document.getElementById(`${SESSION_ENDED_ID}-signin`)?.focus();
+  const notice = document.getElementById(SESSION_ENDED_ID);
+  const signIn = document.getElementById(`${SESSION_ENDED_ID}-signin`);
+  // Where the bottom bar shows, the notice has no Sign in of its own (core.css): the notice itself takes the focus.
+  if (signIn && getComputedStyle(signIn).display !== 'none') signIn.focus();
+  else notice?.focus();
 }
 
 // ---------------------------------------------------------------------------

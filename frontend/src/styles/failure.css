@@ -42,3 +42,11 @@
     justify-content: center;
   }
 }
+
+/* An expired session where the bottom bar shows (the same condition as <bottom-nav>): the bar's "Sign in" item is the
+   one Sign in on screen, so the piece keeps the sentence and not a second button. */
+@media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
+  .failure--session .failure-signin {
+    display: none;
+  }
+}

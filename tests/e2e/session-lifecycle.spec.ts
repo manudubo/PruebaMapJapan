@@ -198,7 +198,10 @@ for (const transport of ['BroadcastChannel', 'localStorage'] as const) {
       // the session: all of it asynchronous, so every assertion gets the same generous budget.
       await expect(b.locator('#session-ended-notice')).toBeVisible({ timeout: 15_000 });
       await expect(b.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible({ timeout: 15_000 });
-      await expect(b.locator('#dashboard-login-prompt')).toBeVisible({ timeout: 15_000 });
+      // WP-03, one notice: the session notice is the message and carries Sign in (this is a wide viewport, no bottom
+      // bar), so the dashboard's own "please sign in" block stays hidden: the person has exactly one Sign in to press.
+      await expect(b.locator('#session-ended-notice').getByRole('button', { name: 'Sign in' })).toBeVisible();
+      await expect(b.locator('#dashboard-login-prompt')).toBeHidden();
       // the tab that logged out says nothing about "session ended"
       await expect(a.locator('#session-ended-notice')).toHaveCount(0);
     });

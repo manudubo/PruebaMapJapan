@@ -178,6 +178,14 @@ describe('focusFailure (D-03: the focus must not fall to the body)', () => {
     expect(document.activeElement).toBe(box.querySelector('.failure-signin'));
   });
 
+  it('on the piece itself when Sign in is hidden because the bottom bar has the one (WP-03)', () => {
+    const box = renderFailure({ failure: { kind: 'session', retryAfterSec: null }, heading: 'h', onSignIn: () => {} });
+    document.body.append(box);
+    box.querySelector<HTMLElement>('.failure-signin')!.style.display = 'none';
+    focusFailure(box);
+    expect(document.activeElement).toBe(box);
+  });
+
   it('on the piece itself while its only button is still counting down', () => {
     const box = renderFailure({ failure: { kind: 'rate', retryAfterSec: 10 }, heading: 'h', onRetry: () => {} });
     document.body.append(box);

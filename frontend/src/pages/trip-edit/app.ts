@@ -27,6 +27,7 @@ import { cityPreview, visibleGroups } from './previewModel';
 import { PreviewMap } from './ui/previewMap';
 import { renderCityCards, renderRouteCards } from './ui/previewCards';
 import { h, announce } from './ui/h';
+import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { byKey } from './ui/reconcile';
 import { markEntering } from '../../modules/motion';
 import { mountTripView } from './views/tripView';
@@ -348,8 +349,17 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     const key = JSON.stringify(b);
     if (banners.dataset['key'] === key) return;
     banners.dataset['key'] = key;
-    banners.replaceChildren();
-    if (!b || b.session) return;
+    // The one session notice may already sit here (it is raised by the refused request, before this runs): keep it.
+    for (const child of Array.from(banners.children)) if (child.id !== 'session-ended-notice') child.remove();
+    if (b?.session) {
+      // One notice, not a banner plus a notice: the session notice carries the editor's own message (F2).
+      const notice = showSessionEndedNotice();
+      notice.querySelector('.auth-notice-extra')?.remove();
+      notice.append(h('p', { class: 'auth-notice-extra' }, h('strong', { text: b.title }), ' ', b.detail));
+      return;
+    }
+    banners.querySelector('#session-ended-notice')?.remove(); // the session is back (or the error is gone)
+    if (!b) return;
     const actions = h('div', { class: 'te-banner-actions' },
       b.retry ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-retry', text: tr('editor.banner.retryNow'), on: { click: () => queue.retry() } }) : null,
       b.reload ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-reload', text: tr('editor.banner.reload'), on: { click: () => void reloadFromServer() } }) : null,

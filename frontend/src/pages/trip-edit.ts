@@ -50,16 +50,9 @@ export function initTripEdit(
   initViewportKeyboard();
   installGlobalErrorHandler();
 
-  // The expired-session notice (Sign in inside) has its own place next to the banners, and a refused save adds no
-  // banner of its own for it (status.ts), so the one message is never stacked with a second (WP-03, D-06).
-  const banners = document.getElementById('te-banners');
-  if (banners) {
-    const host = document.createElement('div');
-    host.id = 'te-session-notice';
-    host.className = 'te-banners';
-    banners.before(host);
-    setSessionNoticeHost(host);
-  }
+  // The expired-session notice lives in the editor's banner area, where it also says the latest changes are not saved
+  // (pages/trip-edit/app.ts): one notice, never a banner and a notice (WP-03, D-06).
+  setSessionNoticeHost(document.getElementById('te-banners'));
 
   const dashboardUrl = new URL('dashboard.html', window.location.href).href;
 
