@@ -151,7 +151,36 @@ describe('the "checking sign-in" notice', () => {
   });
 });
 
-describe('the session hint is a rendering hint only', () => {
+describe('"taking longer than usual" also covers the wait for the session (WP-01, D-11)', () => {
+  it('a check still open 3 s after the page started shows the notice over the placeholders, with Try again', async () => {
+    slowCheck();
+    await loadDashboard();
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(document.getElementById('trips-slow')).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    const notice = document.getElementById('trips-slow');
+    expect(notice?.getAttribute('role')).toBe('status');
+    expect(notice?.querySelector('#trips-slow-retry')).not.toBeNull();
+    expect(placeholders()).toBeGreaterThan(0);
+    expect(api.getMyTrips).not.toHaveBeenCalled();
+  });
+
+  it('the answer ("signed in") replaces the notice and the placeholders with the trips', async () => {
+    const check = slowCheck();
+    await loadDashboard();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(document.getElementById('trips-slow')).not.toBeNull();
+    await check.ready();
+    check.answer(true);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(api.getMyTrips).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.getElementById('trips-slow')).toBeNull();
+    expect(placeholders()).toBe(0);
+  });
+});
+
+describe('the session hint is not what draws the placeholders (WP-01: dashboard.html carries them statically)', () => {
   it('with a recent hint the trip-card placeholders show at once, with no account data or API call', async () => {
     window.localStorage.setItem(SESSION_HINT_KEY, String(Date.now()));
     slowCheck();
@@ -164,18 +193,36 @@ describe('the session hint is a rendering hint only', () => {
     expect(document.getElementById('dashboard-greeting')?.textContent).toBe('My Trips');
   });
 
-  it('without a hint nothing is drawn before the answer', async () => {
+  it('without a hint the same placeholders show at once (the page is never a blank card), with no account data or API call', async () => {
     slowCheck();
     await loadDashboard();
-    expect(visible('trips-grid')).toBe(false);
-    expect(placeholders()).toBe(0);
+    expect(visible('trips-grid')).toBe(true);
+    expect(placeholders()).toBeGreaterThan(0);
+    expect(api.getMe).not.toHaveBeenCalled();
+    expect(api.getMyTrips).not.toHaveBeenCalled();
+    expect(visible('new-trip-btn')).toBe(false);
+    expect(document.getElementById('dashboard-greeting')?.textContent).toBe('My Trips');
   });
 
-  it('a stale hint (older than the SSO lifetime) is ignored', async () => {
+  it('a stale hint (older than the SSO lifetime) changes nothing about them', async () => {
     window.localStorage.setItem(SESSION_HINT_KEY, String(Date.now() - SESSION_HINT_TTL_MS - 60_000));
     slowCheck();
     await loadDashboard();
-    expect(placeholders()).toBe(0);
+    expect(placeholders()).toBeGreaterThan(0);
+  });
+
+  it('signed out and no hint: the placeholders go and the sign-in prompt shows, with no "taking longer" notice later', async () => {
+    window.sessionStorage.setItem(RECOVERY_ATTEMPT_KEY, String(Date.now()));
+    const check = slowCheck();
+    await loadDashboard();
+    await check.ready();
+    check.answer(false);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(placeholders()).toBe(0));
+    expect(visible('dashboard-login-prompt')).toBe(true);
+    await vi.advanceTimersByTimeAsync(4000); // past SLOW_TRIPS_MS (3000)
+    expect(document.getElementById('trips-slow')).toBeNull();
+    expect(document.getElementById('today-widget')?.hasAttribute('hidden')).toBe(true);
   });
 
   it('the hint was wrong (signed out): the placeholders go and the sign-in prompt shows', async () => {
