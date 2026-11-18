@@ -116,7 +116,8 @@ test.describe('@qa-noauth API 401 does not redirect', () => {
     const calls = await mockApi(page, { trips: [], unauthorized });
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('dashboard.html');
-    await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+    // Signed in and loaded: at this width the account area lives in the bottom bar, not in the header (WP-18).
+    await expect(page.locator('bottom-nav').getByRole('link', { name: 'Account' })).toBeVisible();
     await expect.poll(() => calls.length).toBeGreaterThanOrEqual(2);
     await settle(page);
     expect(calls[1]!.path).toBe(calls[0]!.path); // the rejected request was retried, once

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
+import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { mockApi } from './fixtures/mockApi';
 import { LANDSCAPE, MIN_TARGET, PHONE_WIDTHS, phoneViewport, KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
 import { SCREENS, openEditorAt } from './fixtures/mobileScreens';
@@ -105,7 +105,10 @@ test('the last element of the page is not covered by the bar', async ({ page }) 
   expect(pad).toBeGreaterThanOrEqual(56);
 });
 
-// The header drops My Trips (Home stays as the anchor) only where the bar offers them; nothing is cut or overlapped.
+// Where the bar shows, the header repeats nothing it offers: the brand is plain text (no Home link), My Trips,
+// the search field and the account area (name, Sign in, Sign up, Sign out) are gone and out of the accessibility
+// tree; only the theme button stays. Where there is no bar the header is complete. The generic guard of this is
+// mobile-no-duplicate-controls.spec.ts; these cases keep the layout facts (fits, 44px, nothing overlapped).
 const HEADER_CASES = [
   { label: '320', width: 320, height: 656, bar: true },
   { label: '360', width: 360, height: 740, bar: true },
@@ -117,70 +120,121 @@ const HEADER_CASES = [
 
 for (const c of HEADER_CASES) {
   for (const [signedIn, theme] of [[true, 'light'], [false, 'light'], [true, 'dark'], [false, 'dark']] as const) {
-    test(`header at ${c.label} (${signedIn ? 'signed in' : 'anonymous'}, ${theme}): ${c.bar ? 'My Trips hidden, Home kept' : 'complete'}, fits, 44px`, async ({ page }) => {
+    test(`header at ${c.label} (${signedIn ? 'signed in' : 'anonymous'}, ${theme}): ${c.bar ? 'brand as text, theme only' : 'complete'}, fits, 44px`, async ({ page }) => {
       await page.setViewportSize({ width: c.width, height: c.height });
       if (signedIn) await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
       await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
       await page.evaluate((th) => document.documentElement.setAttribute('data-theme', th), theme);
-      const home = page.locator('travel-nav .nav-brand');
+      const home = page.locator('travel-nav a.nav-brand');
+      const brandText = page.locator('travel-nav .nav-brand-text');
       const trips = page.locator('travel-nav a.nav-link').first();
+      const searchField = page.locator('search-bar input.search-input');
+      const account = page.locator('travel-nav .nav-auth');
       if (c.bar) {
-        await expect(home).toBeVisible();
+        await expect(brandText).toBeVisible();
+        await expect(home).toBeHidden();
         await expect(trips).toBeHidden();
+        await expect(searchField).toBeHidden();
+        await expect(account).toBeHidden();
         await expect(bar(page)).toBeVisible();
       } else {
         await expect(home).toBeVisible();
+        await expect(brandText).toBeHidden();
         await expect(trips).toBeVisible();
+        await expect(searchField).toBeVisible();
         await expect(bar(page)).toBeHidden();
       }
       const boxes = await page.evaluate(() => {
         const root = document.querySelector('travel-nav')!.shadowRoot!;
         const search = document.querySelector('search-bar')!.shadowRoot!.querySelector('.search-input-wrapper')!;
-        const els = [...root.querySelectorAll('.nav-brand, a.nav-link, .nav-auth-user, .nav-auth-btn, .theme-toggle'), search];
+        const els = [...root.querySelectorAll('.nav-brand, .nav-brand-text, a.nav-link, .nav-auth-user, .nav-auth-btn, .theme-toggle'), search];
         return els
-          .map((e) => ({ r: e.getBoundingClientRect(), cls: (e as HTMLElement).className }))
+          .map((e) => ({ r: e.getBoundingClientRect(), cls: (e as HTMLElement).className, text: e.classList.contains('nav-brand-text') }))
           .filter((b) => b.r.width > 0)
-          .map((b) => ({ l: b.r.left, rt: b.r.right, h: b.r.height, cls: String(b.cls) }));
+          .map((b) => ({ l: b.r.left, rt: b.r.right, h: b.r.height, cls: String(b.cls), text: b.text }));
       });
       boxes.sort((a, b) => a.l - b.l);
       for (const b of boxes) {
         expect(b.l, b.cls).toBeGreaterThanOrEqual(0);
         expect(b.rt, b.cls).toBeLessThanOrEqual(c.width);
-        expect(b.h, b.cls).toBeGreaterThanOrEqual(44);
+        // The plain-text brand is not a control: no 44px target is asked of it.
+        if (!b.text) expect(b.h, b.cls).toBeGreaterThanOrEqual(44);
       }
       for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.l, boxes[i]!.cls).toBeGreaterThanOrEqual(boxes[i - 1]!.rt - 1);
+      const height = await page.locator('travel-nav nav').evaluate((e) => e.getBoundingClientRect().height);
+      if (c.bar) expect(height, 'phone header is 48px plus its border').toBeLessThanOrEqual(49);
     });
   }
 }
 
 for (const width of [320, 360, 430]) {
-  test(`header in rtl at ${width} (signed in): nothing cut or overlapped, Home kept`, async ({ page }) => {
+  test(`header in rtl at ${width} (signed in): nothing cut or overlapped`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
     await mockKeycloakLoggedIn(page);
     await mockApi(page, { trips: [] });
     await page.goto('dashboard.html');
     await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
     await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-    await expect(page.locator('travel-nav .nav-brand')).toBeVisible();
+    await expect(page.locator('travel-nav .nav-brand-text')).toBeVisible();
     const boxes = await page.evaluate(() => {
       const root = document.querySelector('travel-nav')!.shadowRoot!;
-      const search = document.querySelector('search-bar')!.shadowRoot!.querySelector('.search-input-wrapper')!;
-      return [...root.querySelectorAll('.nav-brand, .nav-auth-user, .nav-auth-btn, .theme-toggle'), search]
-        .map((e) => e.getBoundingClientRect())
-        .filter((r) => r.width > 0)
-        .map((r) => ({ l: r.left, rt: r.right, h: r.height }))
+      return [...root.querySelectorAll('.nav-brand-text, .theme-toggle')]
+        .map((e) => ({ r: e.getBoundingClientRect(), text: e.classList.contains('nav-brand-text') }))
+        .filter((b) => b.r.width > 0)
+        .map((b) => ({ l: b.r.left, rt: b.r.right, h: b.r.height, text: b.text }))
         .sort((a, b) => a.l - b.l);
     });
+    expect(boxes).toHaveLength(2);
     for (const b of boxes) {
       expect(b.l).toBeGreaterThanOrEqual(0);
       expect(b.rt).toBeLessThanOrEqual(width);
-      expect(b.h).toBeGreaterThanOrEqual(44);
+      if (!b.text) expect(b.h).toBeGreaterThanOrEqual(44);
     }
     for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.l).toBeGreaterThanOrEqual(boxes[i - 1]!.rt - 1);
+    // Mirrored: the theme button sits at the left edge, the brand text at the right.
+    expect(boxes[0]!.text).toBe(false);
   });
 }
+
+test('a visitor sees Sign in in the fourth slot (a visible word, same place), signed in sees Account', async ({ page }) => {
+  await page.setViewportSize(phoneViewport(390));
+  await mockKeycloakLoggedOut(page);
+  await page.goto('index.html');
+  const fourth = bar(page).locator('.item').nth(3);
+  await expect(fourth).toHaveText(/sign in|iniciar sesi/i);
+  await expect(fourth.locator('span')).toBeVisible();
+  const box = (await fourth.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(48);
+  expect(box.height).toBeGreaterThanOrEqual(56);
+  const authorize = page.waitForRequest((r) => r.isNavigationRequest() && /\/protocol\/openid-connect\/auth\?/.test(r.url()));
+  await fourth.tap();
+  await authorize;
+
+  await page.unrouteAll();
+  await mockKeycloakLoggedIn(page);
+  await mockApi(page, { trips: [] });
+  await page.goto('dashboard.html');
+  await expect(bar(page).locator('.item').nth(3)).toHaveText(/account|cuenta/i);
+  await expect(bar(page).locator('a.item', { hasText: /account|cuenta/i })).toHaveAttribute('href', /profile\.html$/);
+});
+
+test('the Search item opens the sheet, Escape closes it, and it opens again (twice in a row)', async ({ page }) => {
+  await screens[0]!.open(page);
+  await page.setViewportSize(phoneViewport(390));
+  const field = page.locator('search-bar').locator('input.search-input');
+  await expect(field).toBeHidden();
+  for (let round = 0; round < 2; round++) {
+    await bar(page).locator('.search-btn').click();
+    await expect(field).toBeFocused();
+    await expect(page.locator('search-bar').locator('.search-container.expanded')).toHaveCount(1);
+    await expect(page.locator('search-bar').locator('.close-btn')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('search-bar').locator('.search-container.expanded')).toHaveCount(0);
+    await expect(field).toBeHidden();
+  }
+});
 
 test('in the trip editor the Search shortcut works too (the page loads the search field on demand)', async ({ page }) => {
   await page.setViewportSize(phoneViewport(390));

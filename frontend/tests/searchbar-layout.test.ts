@@ -48,11 +48,13 @@ describe('SearchBar layout contract', () => {
     expect(host).toMatch(/height:\s*46px/);
   });
 
-  it('the wide layout starts at 1000px; the only max-width query is the phone sheet (below 600px)', () => {
+  it('the wide layout starts at 1000px; the max-width queries are the phone sheet (below 600px) and the bottom-bar condition that hides the collapsed field (up to 640px)', () => {
     const media = [...css.matchAll(/@media\s*\(min-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
     expect(media).toEqual([1000]);
     const max = [...css.matchAll(/@media\s*\(max-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
-    expect(max).toEqual([599]);
+    // 640: the bottom-bar condition (WP-18, compound query, checked below); 599: the phone sheet.
+    expect(max).toEqual([640, 599]);
+    expect(css).toMatch(/@media \(max-width: 640px\) and \(min-height: 501px\), \(max-width: 640px\) and \(orientation: portrait\)/);
   });
 
   it('phones: the open search is a full-screen sheet (dvh with a vh fallback, above the keyboard and the home bar)', () => {

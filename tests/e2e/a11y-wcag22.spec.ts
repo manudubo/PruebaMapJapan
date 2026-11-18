@@ -15,6 +15,13 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const input = (page: Page) => page.locator('search-bar input.search-input');
 const firstResult = (page: Page) => page.locator('search-bar .search-result').first();
 
+/** Opens the search the way a user can: the bottom bar's Search item on phones (the header field is hidden there), the field itself elsewhere. */
+async function openSearch(page: Page): Promise<void> {
+  const barItem = page.locator('bottom-nav .search-btn');
+  if (await barItem.isVisible()) await barItem.click();
+  else await input(page).click();
+}
+
 /** Size of every visible interactive control inside <search-bar> (its shadow DOM included). */
 async function searchTargets(page: Page): Promise<Array<{ el: string; w: number; h: number }>> {
   return page.evaluate(() => {
@@ -41,14 +48,14 @@ for (const width of [320, 360, 1024]) {
     });
 
     test('every control is at least 24x24 CSS px (2.5.8)', async ({ page }) => {
-      await input(page).click();
+      await openSearch(page);
       await expect(firstResult(page)).toBeVisible();
       const small = (await searchTargets(page)).filter((t) => t.w < HARD_MIN_TARGET || t.h < HARD_MIN_TARGET);
       expect(small.map((t) => `${t.el} ${t.w}x${t.h}`)).toEqual([]);
     });
 
     test('no horizontal scrolling when the search is open (1.4.10)', async ({ page }) => {
-      await input(page).click();
+      await openSearch(page);
       await expect(firstResult(page)).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
@@ -58,7 +65,7 @@ for (const width of [320, 360, 1024]) {
       // Baseline found by this probe: the results hung under the page content (hero, map) because the <travel-nav>
       // host is a stacking context (view-transition-name) with z-index auto. core.css now gives the host the nav
       // layer from 600px up; phones use the top-layer popover.
-      await input(page).click();
+      await openSearch(page);
       await expect(firstResult(page)).toBeVisible();
       // Walk the focus through the field, its controls and the first rows: each must be the topmost thing at its centre.
       const hidden: string[] = [];

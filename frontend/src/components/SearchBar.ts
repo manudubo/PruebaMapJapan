@@ -70,6 +70,22 @@ class SearchBar extends HTMLElement {
     return this.loading;
   }
 
+  /**
+   * Open the search and put the caret in its field. On phones the collapsed field is hidden in the header (the
+   * bottom bar's Search item is the way in: searchBarStyles.ts), so it must be revealed before it can take focus.
+   * Focus comes first and synchronously, inside the tap, so the on-screen keyboard rises on iOS.
+   */
+  public open(): Promise<void> {
+    const input = this.shadow.querySelector<HTMLInputElement>('.search-input');
+    const container = this.shadow.querySelector('.search-container');
+    container?.classList.add('expanded');
+    input?.focus();
+    // Refocus once the panel runs, but only if it is still open: a hidden field must never take the focus back.
+    return this.activate('focus').then(() => {
+      if (container?.classList.contains('expanded')) input?.focus();
+    });
+  }
+
   private scopeLabels(): ReturnType<typeof scopeLabels> & { scope: string } {
     const scope = resolveSearchScope(pageKindFromPath(window.location.pathname), getAuthStatus());
     return { ...scopeLabels(scope), scope };
@@ -176,6 +192,7 @@ class SearchBar extends HTMLElement {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
+        container.classList.add('expanded'); // a hidden field (phones) cannot take focus
         input.focus();
       }
     };

@@ -220,9 +220,11 @@ export class SearchPanel {
       if (next && !this.host.contains(next) && !this.shadow.contains(next)) this.collapse();
     });
 
-    // Click outside to close
+    // Click outside to close. The bottom bar's Search item is this field's own opener (it opens it in the same
+    // click): it must not close it again.
     this.listen(document, 'click', (e) => {
-      if (!this.host.contains(e.target as Node)) this.collapse();
+      const target = e.target as Element;
+      if (!this.host.contains(target) && target.localName !== 'bottom-nav') this.collapse();
     });
 
     // Escape anywhere closes the results (Cmd/Ctrl + K is handled by SearchBar.ts).

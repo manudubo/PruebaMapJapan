@@ -76,15 +76,22 @@ test.describe('@qa-noauth search button layout', () => {
         await page.goto(path);
         await expect(page.locator('main h1').first()).toBeVisible();
 
-        const box = await searchBox(page);
-        expect(box.width).toBeGreaterThanOrEqual(44);
-        expect(box.height).toBeGreaterThanOrEqual(44);
+        if (vp.width <= 640 && vp.height > 500) {
+          // Where the bottom bar shows, the header does not repeat the search: the field is hidden (WP-18) and the
+          // bar's Search item is the way in (it has its own 48x56 target in mobile-bottom-nav.spec.ts).
+          await expect(page.locator('search-bar .search-input-wrapper')).toBeHidden();
+          await expect(page.locator('bottom-nav .search-btn')).toBeVisible();
+        } else {
+          const box = await searchBox(page);
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
 
-        // Check at the top, middle and bottom of the page (a fixed overlay moves with scroll).
-        const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-        for (const y of [0, Math.floor(maxScroll / 2), maxScroll]) {
-          await page.evaluate((top) => window.scrollTo(0, top), y);
-          expect(await contentUnderSearch(page), `scrollY=${y}`).toEqual([]);
+          // Check at the top, middle and bottom of the page (a fixed overlay moves with scroll).
+          const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+          for (const y of [0, Math.floor(maxScroll / 2), maxScroll]) {
+            await page.evaluate((top) => window.scrollTo(0, top), y);
+            expect(await contentUnderSearch(page), `scrollY=${y}`).toEqual([]);
+          }
         }
         const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
         expect(sw).toBeLessThanOrEqual(iw);
@@ -92,11 +99,10 @@ test.describe('@qa-noauth search button layout', () => {
     }
   }
 
-  // The search field now sits IN the navigation row (brand, My Trips, search, account, theme), not
-  // floating at a screen corner, so "mirrors" means the row order mirrors: in RTL My Trips is to the
-  // right of the search and the theme toggle to its left. (The old "centre in the left half" check held
-  // only while the sign-in buttons were still hidden; with them shown the field is mid-row, correctly.)
-  test('RTL at 375px: the rows mirror (bottom bar: Home right of Search; header: Home right of search, theme left of it) and cover nothing', async ({ page }) => {
+  // On a phone the bottom bar carries Home, My Trips, Search and Account, and the header only the product name as
+  // text and the theme button (WP-18). "Mirrors" means both rows mirror: in RTL Home is to the right of Search in the
+  // bar, and in the header the brand text is to the right of the theme button.
+  test('RTL at 375px: the rows mirror (bottom bar: Home right of Search; header: brand text right of the theme button) and nothing is repeated', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 740 });
     await offlineIdp(page);
     await blockExternal(page);
@@ -104,7 +110,7 @@ test.describe('@qa-noauth search button layout', () => {
     await expect(page.locator('main h1')).toBeVisible();
     // (an init script is too early: the parser replaces <html> attributes)
     await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-    const box = await searchBox(page);
+    await expect(page.locator('search-bar .search-input-wrapper')).toBeHidden();
     const row = await page.evaluate(() => {
       const mid = (el: Element | null | undefined): number => {
         const r = el?.getBoundingClientRect();
@@ -113,20 +119,18 @@ test.describe('@qa-noauth search button layout', () => {
       const nav = document.querySelector('travel-nav')?.shadowRoot;
       const bottom = document.querySelector('bottom-nav')?.shadowRoot;
       return {
-        // My Trips moved to the bottom bar at this width; Home stays in the header too.
-        headerHome: mid(nav?.querySelector('.nav-brand')),
+        headerBrandText: mid(nav?.querySelector('.nav-brand-text')),
+        headerHomeLink: nav?.querySelector('a.nav-brand')?.getBoundingClientRect().width,
         headerMyTrips: nav?.querySelector('.nav-link')?.getBoundingClientRect().width,
         home: mid(bottom?.querySelector('a.item')),
         barSearch: mid(bottom?.querySelector('.search-btn')),
         theme: mid(nav?.querySelector('.theme-toggle')),
       };
     });
-    const searchMid = box.x + box.width / 2;
     expect(row.headerMyTrips).toBe(0);
-    expect(row.headerHome).toBeGreaterThan(searchMid);
+    expect(row.headerHomeLink).toBe(0);
+    expect(row.headerBrandText).toBeGreaterThan(row.theme);
     expect(row.home).toBeGreaterThan(row.barSearch);
-    expect(row.theme).toBeLessThan(searchMid);
-    expect(await contentUnderSearch(page)).toEqual([]);
     const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
     expect(sw).toBeLessThanOrEqual(iw);
   });
@@ -137,7 +141,8 @@ test.describe('@qa-noauth search button layout', () => {
       await offlineIdp(page);
       await blockExternal(page);
       await page.goto('tokyo.html');
-      await page.locator('search-bar .search-input').click();
+      // Phones: the header field is hidden, the bottom bar's Search item opens it.
+      await page.locator('bottom-nav .search-btn').click();
       await page.locator('search-bar .search-input').fill('kyoto');
       await expect(page.locator('search-bar .search-result').first()).toBeVisible();
       const box = await searchBox(page);

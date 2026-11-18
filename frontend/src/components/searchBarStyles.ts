@@ -42,6 +42,22 @@ export const SEARCH_BAR_CSS = `
   border-color: var(--jp-border-strong);
 }
 
+/*
+ * Where the bottom bar shows (the same condition as the bottom-nav element: up to 640px, not a short landscape) the bar's
+ * Search item is the way in, so the header does not repeat the field: collapsed it is display:none (out of the
+ * layout and of the accessibility tree). The host stops generating a box, so no empty gap is left in the row;
+ * the bar's Search item opens it (SearchBar.open()) and the open sheet below still works.
+ */
+@media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
+  :host {
+    display: contents;
+  }
+
+  .search-container:not(.expanded) {
+    display: none;
+  }
+}
+
 @media (min-width: 1000px) {
   :host {
     position: relative;

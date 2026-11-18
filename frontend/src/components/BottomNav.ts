@@ -1,5 +1,5 @@
 import { locale, t } from '@/i18n';
-import { HOME_HREF } from '@/auth/keycloak';
+import { HOME_HREF, initKeycloakForNav, isAuthenticated, login, onAuthStatusChange } from '@/auth/keycloak';
 
 /**
  * <bottom-nav>: the thumb-zone navigation bar (phones only).
@@ -7,6 +7,8 @@ import { HOME_HREF } from '@/auth/keycloak';
  * Four destinations with a visible word under each icon: Home, My Trips, Search, Account.
  * Search is a button that wakes the existing <search-bar>; the other three are links. The current
  * place is told by a 3px bar, bold weight and aria-current (never by colour alone).
+ * The fourth slot is "Account" with a session and "Sign in" (a button that starts the sign-in) without
+ * one: the top bar no longer carries Sign in on phones (WP-18), the bar is the only place for it.
  *
  * Contract: while visible it publishes its height in `--jp-bottomnav-h` on <html> (0px when hidden)
  * so pages can reserve room at the bottom. It is hidden on wide screens and in a short landscape.
@@ -40,6 +42,8 @@ export function currentDestination(pathname: string): Destination | null {
 class BottomNav extends HTMLElement {
   private shadow: ShadowRoot;
   private cleanups: Array<() => void> = [];
+  /** True once the session check answered "no session": the fourth slot becomes Sign in. */
+  private signedOut = false;
 
   constructor() {
     super();
@@ -50,6 +54,7 @@ class BottomNav extends HTMLElement {
     this.lang = locale();
     this.render();
     this.watchViewport();
+    this.watchSession();
   }
 
   disconnectedCallback(): void {
@@ -137,23 +142,44 @@ class BottomNav extends HTMLElement {
           ${link('home', HOME_HREF, t('nav.bottom.home'))}
           ${link('trips', 'dashboard.html', t('nav.bottom.trips'))}
           <li><button type="button" class="item search-btn">${ICONS.search}<span>${t('nav.bottom.search')}</span></button></li>
-          ${link('account', 'profile.html', t('nav.bottom.account'))}
+          ${this.signedOut
+            ? `<li><button type="button" class="item signin-btn">${ICONS.account}<span>${t('nav.signIn')}</span></button></li>`
+            : link('account', 'profile.html', t('nav.bottom.account'))}
         </ul>
       </nav>`;
 
     this.shadow.querySelector('.search-btn')?.addEventListener('click', () => void this.openSearch());
+    this.shadow.querySelector('.signin-btn')?.addEventListener('click', () => {
+      void login(new URL('dashboard.html', window.location.href).href);
+    });
   }
 
   /**
-   * Wake the page's <search-bar> and put the caret in its field (it brings its own results and Escape).
+   * Follow the session: no session turns the Account slot into Sign in (same place, same size), a session
+   * turns it back. Until the check answers it stays Account, so a signed-in visitor never sees Sign in flash.
+   */
+  private watchSession(): void {
+    const apply = (): void => {
+      const next = !isAuthenticated();
+      if (next === this.signedOut) return;
+      this.signedOut = next;
+      this.render();
+    };
+    this.cleanups.push(onAuthStatusChange(apply));
+    // The top bar runs the same (shared) check; anonymous public pages skip it and answer null.
+    void initKeycloakForNav().then(apply, apply);
+  }
+
+  /**
+   * Open the page's <search-bar> and put the caret in its field (it brings its own results and Escape).
    * A page that does not load the search field up front (the trip editor) gets it here, on demand.
    */
   private async openSearch(): Promise<void> {
-    const bar = document.querySelector('search-bar') as (HTMLElement & { activate?: (first?: 'focus') => Promise<void> }) | null;
+    const bar = document.querySelector('search-bar') as (HTMLElement & { open?: () => Promise<void> }) | null;
     if (!bar) return;
-    if (typeof bar.activate !== 'function') await import('./SearchBar'); // defining it upgrades the element in place
-    void bar.activate?.('focus');
-    bar.shadowRoot?.querySelector<HTMLInputElement>('.search-input')?.focus();
+    if (typeof bar.open !== 'function') await import('./SearchBar'); // defining it upgrades the element in place
+    // On phones the field is hidden in the header until this opens it: open() reveals it, wakes the panel, focuses.
+    void bar.open?.();
   }
 
   private watchViewport(): void {

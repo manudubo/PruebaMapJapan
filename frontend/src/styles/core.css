@@ -2121,6 +2121,13 @@ travel-nav:not(:defined) {
   min-height: 57px;
 }
 
+/* Where the bottom bar shows, the row is 48px (Navbar.ts, WP-18): reserve that, so nothing shifts when it upgrades. */
+@media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
+  travel-nav:not(:defined) {
+    min-height: 49px;
+  }
+}
+
 /* Sign-up outcome notice (src/auth/authStatusUI.ts showSignUpNotice): text + dismiss only */
 #signup-notice {
   grid-template-columns: minmax(0, 1fr) auto;

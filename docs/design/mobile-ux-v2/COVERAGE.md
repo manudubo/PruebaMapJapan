@@ -16,16 +16,16 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U08 | Centrar en el hotel | Sin hallazgos | Sin cambio |
 | U09 | Expandir y cerrar el mapa | F15: Close map arriba, fuera del pulgar | WP-05 |
 | U10 | Clima, noticias y eventos de la ciudad | D-09: un fallo de red se lee como sin resultados | WP-03 |
-| U11 | Buscar en todo el itinerario | El campo de busqueda de la cabecera repite el item Search de la barra inferior (requisito de no duplicados) | WP-18 |
-| U12 | Volver al inicio | El logo con enlace de la cabecera repite el item Home de la barra inferior | WP-18 |
-| U20 | Iniciar sesion | IdP real no medido; Sign in de la cabecera y 4o item de la barra | WP-18; prueba en dispositivo (WP-00) |
-| U21 | Registrarse | IdP real no medido; Sign up fuera de la cabecera en movil | WP-18; prueba en dispositivo (WP-00) |
+| U11 | Buscar en todo el itinerario | El campo de busqueda de la cabecera repetia el item Search de la barra inferior (requisito de no duplicados) | Resuelto en WP-18: en movil el campo se oculta (`display:none`) y el item Search de la barra lo abre (`SearchBar.open()`); a partir de 641 px y en horizontal corto sigue en la cabecera |
+| U12 | Volver al inicio | El logo con enlace de la cabecera repetia el item Home de la barra inferior | Resuelto en WP-18: en movil la cabecera muestra el nombre del producto como texto sin enlace; Home queda solo en la barra |
+| U20 | Iniciar sesion | IdP real no medido; Sign in de la cabecera y 4o item de la barra | Resuelto en WP-18: sin sesion el 4o item de la barra dice "Sign in" (mismo lugar, boton que inicia el acceso) y la cabecera movil ya no lo repite; pendiente: prueba en dispositivo (WP-00) |
+| U21 | Registrarse | IdP real no medido; Sign up fuera de la cabecera en movil | Resuelto en WP-18: Sign up sigue en los CTA de la portada y en el aviso de la pagina de viajes sin sesion (`data-signup`), y en el enlace de registro de la pagina de acceso de Keycloak (`login.ftl`, si el realm lo permite); pendiente: prueba en dispositivo (WP-00) |
 | U22 | Entrar con passkey | No medido | Prueba en dispositivo (WP-00) |
 | U23 | Recuperar contrasena | Sin hallazgos (OTP con auto-envio) | Sin cambio |
 | U24 | Verificar correo con codigo | Sin hallazgos | Sin cambio |
 | U25 | Invitacion de passkey tras primer login | Sin hallazgos; arreglo de redireccion ya entregado | Sin cambio |
 | U26 | Reautenticar al caducar la sesion y restaurar borrador | D-06: mensajes que se contradicen; el borrador si se conserva | WP-03 |
-| U27 | Cerrar sesion | Sign out sale de la cabecera movil y pasa a la pagina de la cuenta | WP-18 |
+| U27 | Cerrar sesion | Sign out sale de la cabecera movil y pasa a la pagina de la cuenta | Resuelto en WP-18: boton "Sign out" al principio de `profile.html`, bajo el nombre y el correo (una sola vez: se quito la fila Session de mas abajo) |
 | U28 | Errores del IdP | No medido | Prueba en dispositivo (WP-00) |
 | U40 | Crear viaje desde el dashboard | F5: 7 toques y 14.6 s; New Trip arriba del documento; D-03: error 5xx ilegible | WP-07, WP-03 |
 | U41 | Crear viaje en el editor | F5 | WP-07 |
@@ -72,10 +72,10 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U90 | Ver mis viajes (lista, vacio, esqueleto) | D-01: hoja en blanco y CLS 0.319 en 3G; D-11 sin aviso de demora; P14 estado vacio | WP-01, WP-16 |
 | U91 | Abrir un viaje o su editor | F16: la tarjeta solo ofrece View y Edit | WP-16 |
 | U92 | Tarjeta Hoy o Proximo viaje | F2: solo dice Currently in X | Hecho en WP-09: "Open itinerary" abre la ciudad y el dia de hoy con el chip del dia activo (`destIndex` y `day`) |
-| U93 | Barra inferior de 4 destinos | Positivo: 56 px en el pulgar; la cabecera movil no repite sus items | Guarda de regresion de los 56 px (`mobile-bottom-nav.spec.ts`, `mobile-lens-guards.spec.ts`); guarda de no duplicados (WP-18) |
+| U93 | Barra inferior de 4 destinos | Positivo: 56 px en el pulgar; la cabecera movil no repite sus items | Guarda de regresion y de no duplicados: `tests/e2e/mobile-no-duplicate-controls.spec.ts` (WP-18) |
 | U94 | Borrar un viaje | F16: no existe en el dashboard ni duplicar | WP-16 |
 | U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01 (pendiente); WP-09 hecho: los lugares de hoy son enlaces a Maps y hay tarjeta Ahora / Siguiente |
-| U100 | Ver nombre, correo y usuario | El enlace con el nombre de la cabecera repite el item Account; el nombre se ve en la pagina de la cuenta | WP-18 |
+| U100 | Ver nombre, correo y usuario | El enlace con el nombre de la cabecera repetia el item Account; el nombre se ve en la pagina de la cuenta | Resuelto en WP-18: el enlace con el nombre sale de la cabecera movil; nombre y correo siguen en la cabecera de `profile.html` |
 | U101 | Cambiar contrasena | Flujo ya modelado (`password-change.spec.ts`); D-10 desborda a 195 px | WP-05 |
 | U102 | Anadir y borrar passkeys | D-10 a 195 px | WP-05 |
 | U103 | Descargar mis datos | Sin hallazgos | Sin cambio |

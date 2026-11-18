@@ -391,6 +391,21 @@
   color: var(--jp-text-secondary);
 }
 
+/* Sign out, top of the account page (the phone header does not carry it): a 44px target at every pointer type. */
+.profile-header .profile-session {
+  margin-top: 12px;
+}
+
+.profile-header .profile-session .btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.profile-header .profile-session .profile-row-note {
+  margin-top: 4px;
+  font-size: var(--jp-text-sm);
+}
+
 .page-card .profile-section {
   margin: 0 0 16px;
 }
