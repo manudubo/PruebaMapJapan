@@ -38,6 +38,8 @@ const trip = (id: string, name = `Trip ${id}`): ApiTrip => ({
 });
 
 const grid = (): HTMLElement => document.getElementById('trips-grid')!;
+/** What the dashboard's single live region says (D-12). */
+const status = (): string => document.getElementById('trips-status')!.textContent ?? '';
 const deferred = <T>() => {
   let resolve!: (v: T) => void;
   let reject!: (e: unknown) => void;
@@ -47,7 +49,7 @@ const deferred = <T>() => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  document.body.innerHTML = '<div id="trips-grid" hidden></div><div id="create-trip-overlay" hidden></div>';
+  document.body.innerHTML = '<p id="trips-status" role="status"></p><div id="trips-grid" hidden></div><div id="create-trip-overlay" hidden></div>';
   api.getMyTrips.mockReset();
 });
 afterEach(() => vi.useRealTimers());
@@ -61,9 +63,11 @@ describe('dashboard trip list states', () => {
     expect(grid().getAttribute('aria-busy')).toBe('true');
     expect(grid().querySelectorAll('.trip-card--skeleton')).toHaveLength(2);
     expect(grid().textContent).not.toMatch(/Loading trips\.\.\./);
+    expect(status()).toBe('Loading your trips');
 
     d.resolve([trip('1'), trip('2')]);
     await p;
+    expect(status()).toBe('2 trips loaded');
     expect(grid().querySelectorAll('.trip-card:not(.trip-card--skeleton)')).toHaveLength(2);
     expect(grid().hasAttribute('aria-busy')).toBe(false);
   });
@@ -73,6 +77,7 @@ describe('dashboard trip list states', () => {
     await loadTrips();
     expect(grid().querySelector('#empty-state-create-btn')?.textContent).toBe('Create your first trip');
     expect(grid().querySelector('#empty-state-demo-link')?.getAttribute('href')).toBe('index.html?home#demo');
+    expect(status()).toBe('Plan your first trip');
   });
 
   it('a failing API shows an error with Try again, never an empty dashboard', async () => {
@@ -81,6 +86,7 @@ describe('dashboard trip list states', () => {
     expect(grid().querySelector('[role="alert"]')).not.toBeNull();
     expect(grid().querySelector('#empty-state-create-btn')).toBeNull();
     expect(grid().querySelector('#trips-retry-btn')).not.toBeNull();
+    expect(status()).toBe(''); // the alert in the grid speaks; the status region stays quiet
   });
 
   it('Try again after an error fetches again and shows the trips', async () => {
@@ -101,7 +107,8 @@ describe('dashboard trip list states', () => {
     expect(grid().querySelector('#trips-slow')).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
     expect(SLOW_TRIPS_MS).toBeLessThanOrEqual(3000);
-    expect(grid().querySelector('#trips-slow')?.getAttribute('role')).toBe('status');
+    expect(grid().querySelector('#trips-slow')).not.toBeNull();
+    expect(status()).toBe('Still loading your trips. The server is taking longer than usual.');
     expect(grid().querySelector('#trips-slow-retry')).not.toBeNull();
 
     d.resolve([trip('1')]);

@@ -92,6 +92,10 @@ describe.each(Object.entries(themes))('contrast tokens (%s)', (_name, theme) => 
     expect(ratio(c('--jp-danger-fg'), c(fill))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('the skip link (white on --jp-accent-solid) is >= 4.5:1, WP-05 / D-13', () => {
+    expect(ratio(c('--jp-white'), c('--jp-accent-solid'))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('directions icon is >= 3:1 on the surface and under its hover glyph (--jp-directions-fg)', () => {
     expect(ratio(c('--jp-directions-icon'), c('--jp-surface'))).toBeGreaterThanOrEqual(3);
     expect(ratio(c('--jp-directions-fg'), c('--jp-directions-icon'))).toBeGreaterThanOrEqual(4.5);
@@ -104,6 +108,10 @@ describe('contrast tokens are what the components read', () => {
     expect(css).not.toMatch(/\.status-msg--success\s*\{[^}]*color:\s*var\(--jp-success\)/);
     expect(css).not.toMatch(/\.toast--info\s*\{[^}]*color:\s*var\(--jp-accent\)/);
     expect(css).toMatch(/\.toast--info\s*\{[^}]*color:\s*var\(--jp-info-text\)/);
+  });
+
+  it('the skip link fills with --jp-accent-solid, not --jp-accent (white on the dark accent is 3.65:1)', () => {
+    expect(css).toMatch(/\.skip-link\s*\{[^}]*background:\s*var\(--jp-accent-solid\)/);
   });
 
   it('the directions icon uses --jp-directions-icon', () => {

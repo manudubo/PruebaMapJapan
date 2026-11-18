@@ -127,7 +127,9 @@ describe('list states', () => {
     renderSkeletonCards(grid, 3);
     expect(grid.getAttribute('aria-busy')).toBe('true');
     expect(grid.querySelectorAll('.trip-card--skeleton[aria-hidden="true"]')).toHaveLength(3);
-    expect(grid.querySelector('[role="status"]')?.textContent).toBe('Loading your trips');
+    expect(grid.querySelector('.sr-only')?.textContent).toBe('Loading your trips');
+    // D-12: announced by the dashboard's own status region, not by a live region inside the list.
+    expect(grid.querySelector('[role="status"], [aria-live]')).toBeNull();
     expect(grid.querySelectorAll('a')).toHaveLength(0);
   });
 
@@ -161,7 +163,7 @@ describe('list states', () => {
     showSlowNotice(grid, retry);
     expect(grid.querySelectorAll('#trips-slow')).toHaveLength(1);
     expect(grid.firstElementChild?.id).toBe('trips-slow');
-    expect(grid.querySelector('#trips-slow')?.getAttribute('role')).toBe('status');
+    expect(grid.querySelector('#trips-slow [role], #trips-slow[role], #trips-slow[aria-live]')).toBeNull();
     grid.querySelector<HTMLButtonElement>('#trips-slow-retry')!.click();
     expect(retry).toHaveBeenCalledTimes(1);
   });

@@ -202,9 +202,9 @@ export const SKELETON_CARDS = 2;
 export function renderSkeletonCards(grid: HTMLElement, count = SKELETON_CARDS): void {
   grid.innerHTML = '';
   grid.setAttribute('aria-busy', 'true');
+  // Plain text, not a live region: the dashboard announces it from its own status region (#trips-status, D-12).
   const status = document.createElement('p');
   status.className = 'sr-only';
-  status.setAttribute('role', 'status');
   status.textContent = t('cards.loading');
   grid.appendChild(status);
   for (let i = 0; i < count; i++) {
@@ -231,7 +231,6 @@ export function showSlowNotice(grid: HTMLElement, onRetry: () => void): void {
   const notice = document.createElement('div');
   notice.id = 'trips-slow';
   notice.className = 'trips-notice';
-  notice.setAttribute('role', 'status');
   const text = document.createElement('span');
   text.textContent = t('cards.slow');
   notice.append(text, button('trips-slow-retry', t('common.tryAgain'), 'secondary', onRetry));

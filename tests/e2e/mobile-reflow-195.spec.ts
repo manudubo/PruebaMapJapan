@@ -9,9 +9,8 @@ import { SCREENS } from './fixtures/mobileScreens';
  *
  * The assertion is the plain one: the document is not wider than the viewport. No horizontal scroll, on every main screen.
  *
- * KNOWN DEFECTS. A screen that overflows today carries `test.fail(true, ...)`: the suite is green now and the test turns
- * RED the day WP-05 fixes it, which forces WP-05 to delete that annotation and keep the guard. A screen that already
- * reflows has no annotation: it is a regression guard. Do not skip or loosen these tests.
+ * D-10 is fixed (WP-05): 0 screens overflow, so the expected-failure annotation is gone and every screen is a regression
+ * guard. Do not skip or loosen these tests; fix the CSS (`min-width: 0`, `flex-wrap`), not the test.
  *
  * Hermetic: fake Keycloak, fake API (the screens of fixtures/mobileScreens.ts).
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test mobile-reflow-195 --project=mobile
@@ -19,20 +18,12 @@ import { SCREENS } from './fixtures/mobileScreens';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 195, height: 422 }, deviceScaleFactor: 2 });
 
-/** The main screens of the trip: public, account and editor. Names are those of mobileScreens.ts. */
-const MAIN = [
-  'landing', 'city-tokyo', 'dashboard', 'trip-overview', 'trip-city', 'profile',
-  'editor-trip', 'editor-route', 'editor-city', 'editor-share',
-] as const;
-
 /**
- * Screens that overflow at 195 px today (measured on `main` at 122dc40, build as CI). The value is the width the
- * page forced on the viewport then, for the annotation only.
+ * Every screen of mobileScreens.ts that is a page of its own (the weather-card variants of the city view, the create-trip
+ * dialog and the verify-email modal are the same page as one listed here). WP-05 took the first 10 from 10 overflowing to 0;
+ * the others joined as regression guards.
  */
-const OVERFLOWS_TODAY: Record<string, string> = {
-  landing: '227 px', 'city-tokyo': '227 px', dashboard: '223 px', 'trip-overview': '223 px', 'trip-city': '223 px',
-  profile: '268 px', 'editor-trip': '199 px', 'editor-route': '245 px', 'editor-city': '215 px', 'editor-share': '199 px',
-};
+const MAIN = SCREENS.map((s) => s.name);
 
 const VIEWPORT = 195;
 
@@ -71,8 +62,6 @@ for (const name of MAIN) {
   const screen = SCREENS.find((s) => s.name === name);
   test(`${name}: no horizontal overflow at 195x422 (DPR 2)`, async ({ page }) => {
     if (!screen) throw new Error(`no screen named ${name} in fixtures/mobileScreens.ts`);
-    const defect = OVERFLOWS_TODAY[name];
-    if (defect) test.fail(true, `known defect D-10 (${defect}); WP-05 removes this line`);
 
     await screen.open(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));

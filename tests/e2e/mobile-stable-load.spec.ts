@@ -128,7 +128,9 @@ test.describe('status chips: above the bottom bar, out of the flow, never repeat
     const before = (await card.boundingBox())!;
     const notice = page.locator('#trips-slow');
     await expect(notice).toBeVisible({ timeout: 10_000 });
-    await expect(notice).toHaveAttribute('role', 'status');
+    // D-12 (WP-05): the dashboard's single status region says it; the notice itself is not a live region.
+    await expect(notice).not.toHaveAttribute('role', /.*/);
+    await expect(page.locator('#trips-status')).toContainText('taking longer than usual');
 
     expect((await card.boundingBox())!.y).toBe(before.y);
     await expect(page.locator('#auth-pending')).toBeHidden(); // the notice says it; the sign-in line steps aside

@@ -159,7 +159,9 @@ describe('"taking longer than usual" also covers the wait for the session (WP-01
     expect(document.getElementById('trips-slow')).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
     const notice = document.getElementById('trips-slow');
-    expect(notice?.getAttribute('role')).toBe('status');
+    // D-12 (WP-05): announced by the dashboard's one status region, not by a live region inside the grid.
+    expect(notice?.hasAttribute('role')).toBe(false);
+    expect(document.getElementById('trips-status')?.textContent).toBe('Still loading your trips. The server is taking longer than usual.');
     expect(notice?.querySelector('#trips-slow-retry')).not.toBeNull();
     expect(placeholders()).toBeGreaterThan(0);
     expect(api.getMyTrips).not.toHaveBeenCalled();

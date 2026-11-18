@@ -123,7 +123,10 @@ test.describe('language selector on signed-in pages', () => {
   test('profile.html: reachable, and choosing Español translates the page and keeps <html lang>', async ({ page }) => {
     await page.goto('profile.html');
     await expect(page.locator('#profile-email')).toHaveText('test@example.com');
-    const select = page.getByLabel('Language / Idioma');
+    // Two selectors since WP-05 (F13): one in the profile content, one in the footer. Both are labelled the same.
+    await expect(page.getByLabel('Language / Idioma')).toHaveCount(2);
+    await expect(page.locator('.site-footer').getByLabel('Language / Idioma')).toHaveValue('en');
+    const select = page.locator('main').getByLabel('Language / Idioma');
     await expect(select).toHaveValue('en');
     await Promise.all([page.waitForNavigation(), select.selectOption('es')]);
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
