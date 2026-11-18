@@ -375,14 +375,21 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   }
 
   let snackTimer: ReturnType<typeof setTimeout> | null = null;
+  const on = { focus: false, pointer: false };
   function onUndo(u: { label: string; verb?: 'moved' } | null): void {
     if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
-    if (!u) { snackbar.hidden = true; return; }
+    if (!u) { snackbar.hidden = true; on.focus = false; on.pointer = false; return; }
     setText(snackbarMsg, tr(u.verb === 'moved' ? 'editor.undo.moved' : 'editor.undo.deleted', { label: u.label }));
     snackbar.hidden = false;
   }
-  // Dismiss only hides the bar: the delete stays undoable (Ctrl+Z) until its window closes.
-  $('snackbar-dismiss').addEventListener('click', () => { snackbar.hidden = true; });
+  // The bar closes by itself (no "Dismiss": it sat 4px from Undo and an accidental tap lost the undo). While the user
+  // is on it (keyboard focus, pointer hover or a finger down) the window is paused; leaving restarts it in full.
+  const holdBar = (): void => store.holdUndo(on.focus || on.pointer);
+  snackbar.addEventListener('focusin', () => { on.focus = true; holdBar(); });
+  snackbar.addEventListener('focusout', (e) => { if (!snackbar.contains((e as FocusEvent).relatedTarget as Node | null)) { on.focus = false; holdBar(); } });
+  snackbar.addEventListener('pointerenter', () => { on.pointer = true; holdBar(); });
+  snackbar.addEventListener('pointerleave', () => { on.pointer = false; holdBar(); });
+  snackbar.addEventListener('pointercancel', () => { on.pointer = false; holdBar(); });
   undoBtn.addEventListener('click', () => {
     if (store.undoDelete()) announce(tr('editor.announce.restored'));
   });
