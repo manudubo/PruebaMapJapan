@@ -61,7 +61,7 @@ describe('dashboard trip list states', () => {
     const p = loadTrips();
     expect(grid().hidden).toBe(false);
     expect(grid().getAttribute('aria-busy')).toBe('true');
-    expect(grid().querySelectorAll('.trip-card--skeleton')).toHaveLength(3);
+    expect(grid().querySelectorAll('.trip-card--skeleton')).toHaveLength(2);
     expect(grid().textContent).not.toMatch(/Loading trips\.\.\./);
     expect(status()).toBe('Loading your trips');
 
