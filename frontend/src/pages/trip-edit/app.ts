@@ -30,6 +30,7 @@ import { h, announce } from './ui/h';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { getAuthStatus, onAuthStatusChange } from '@/auth/keycloak';
 import { byKey } from './ui/reconcile';
+import { slideRows } from './ui/slideRows';
 import { markEntering } from '../../modules/motion';
 import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
@@ -64,6 +65,8 @@ const BLANK_TRIP: ApiTrip = {
 
 /** Tabs mode (Plan | Map): under 640px. From 640px the map is on screen with the plan (see trip-edit.css, Layout). */
 const NARROW = '(max-width: 639px)';
+/** How long typing must pause before the preview redraws (ms). */
+const TYPING_PAUSE_MS = 250;
 
 function $(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -107,6 +110,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   let pickCb: ((lat: number, lng: number) => void) | null = null;
   let pickSwitchedTab = false;
   let previewQueued = false;
+  let typingTimer: ReturnType<typeof setTimeout> | undefined;
   /** True once the trip was deleted and the page is on its way out: no unsaved-changes prompt, no flush into a trip that is gone. */
   let leaving = false;
   const unsubs: Array<() => void> = [];
@@ -197,7 +201,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     },
     isPicking: () => map.isPicking(),
     focusOnMap(key) {
-      if (window.matchMedia(NARROW).matches) setTab('preview');
+      if (window.matchMedia(NARROW).matches) { setTab('preview'); renderPreview(); } // the hidden tab was not drawn: draw it before opening the marker
       map.openItem(key);
     },
     get isNew() { return isNew; },
@@ -277,13 +281,28 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     },
   });
 
-  function schedulePreview(): void {
+  /** `typing`: wait for a pause, so a burst of keystrokes redraws the map and the cards once, not once per key. */
+  function schedulePreview(typing = false): void {
+    if (typing) {
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => schedulePreview(), TYPING_PAUSE_MS);
+      return;
+    }
+    clearTimeout(typingTimer);
     if (previewQueued) return;
     previewQueued = true;
-    requestAnimationFrame(() => { previewQueued = false; renderPreview(); });
+    // After the next paint, not before it: the list the person is working on shows the change first, the map and
+    // the cards (a rebuild of every marker) follow in the next task.
+    requestAnimationFrame(() => setTimeout(() => { previewQueued = false; renderPreview(); }, 0));
+  }
+
+  /** On a phone the preview is another tab: while it is not the one on show nothing needs drawing (the tab draws it when opened). */
+  function previewHidden(): boolean {
+    return window.matchMedia?.(NARROW).matches === true && !previewPane.classList.contains('is-active');
   }
 
   function renderPreview(): void {
+    if (previewHidden()) return;
     const handlers = {
       onOpenCity: (destKey: string) => go({ step: 'city', destKey, date: null }),
       onSelectDate: (date: string | null) => {
@@ -409,16 +428,21 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   });
 
   // ---- store wiring ---------------------------------------------------------------------------------
+  const placedRows = (): HTMLElement[] => Array.from(planHost.querySelectorAll<HTMLElement>('#activity-list > .te-act'));
   function wireStore(): void {
     unsubs.forEach((f) => f());
     unsubs.length = 0;
     unsubs.push(
       store.subscribe((e: StoreEvent) => {
-        mounted?.update(e);
+        // A keystroke in one place (`key` set): its row repaints itself, the heading and steps did not change,
+        // and the preview waits for a pause in the typing. Everything else renders as before.
+        const typing = e.kind === 'field' && e.key !== undefined;
+        if (mounted && e.kind === 'structure' && e.cause) slideRows(placedRows, () => mounted?.update(e)); // reorder, delete, undo
+        else mounted?.update(e);
         if (e.kind === 'structure') relocateHash();
-        renderChrome();
+        if (!typing) renderChrome();
         renderSave();
-        schedulePreview();
+        schedulePreview(typing);
       }),
       queue.subscribe((snap) => { renderSave(); onQueueChange(snap.error?.kind === 'auth'); }),
       onAuthStatusChange(() => renderSave()), // the session ended after a doubt: the notice then also says "not saved"
@@ -489,7 +513,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (store.undoDelete()) { e.preventDefault(); announce(tr('editor.announce.restored')); }
     }
   });
-  window.matchMedia?.(NARROW).addEventListener?.('change', () => { map.invalidate(); });
+  window.matchMedia?.(NARROW).addEventListener?.('change', () => { map.invalidate(); schedulePreview(); });
   // A phone turned on its side moves the map between layouts (tabs, stacked, side by side): let Leaflet measure again.
   window.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => { map.invalidate(); });
   window.addEventListener('resize', () => map.invalidate());
