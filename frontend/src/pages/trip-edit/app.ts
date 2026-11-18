@@ -201,7 +201,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     },
     isPicking: () => map.isPicking(),
     focusOnMap(key) {
-      if (window.matchMedia(NARROW).matches) { setTab('preview'); renderPreview(); } // the hidden tab was not drawn: draw it before opening the marker
+      if (window.matchMedia(NARROW).matches) setTab('preview'); // draws the preview (it was a hidden tab) before the marker opens
       map.openItem(key);
     },
     get isNew() { return isNew; },
@@ -474,7 +474,9 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     tabPreview.setAttribute('aria-selected', String(preview));
     tabPlan.tabIndex = preview ? -1 : 0;
     tabPreview.tabIndex = preview ? 0 : -1;
-    if (preview) requestAnimationFrame(() => { map.invalidate(); schedulePreview(); });
+    // A hidden tab was never drawn, and a map shown empty at the world view while it waits for a frame is a map the
+    // person can tap or pinch into a view that the first fit then overrides: measure and draw in the same task.
+    if (preview) { map.invalidate(); renderPreview(); }
   }
   tabPlan.addEventListener('click', () => setTab('plan'));
   tabPreview.addEventListener('click', () => setTab('preview'));
