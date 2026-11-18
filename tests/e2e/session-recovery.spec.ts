@@ -52,9 +52,14 @@ const signInControl = (page: Page) =>
   isPhone(page)
     ? page.locator('bottom-nav').getByRole('button', { name: 'Sign in' })
     : page.locator('travel-nav').getByRole('button', { name: 'Sign in' });
-const signOutNow = async (page: Page) => {
+const signOutNow = async (page: Page, idp: { navigations: string[] }) => {
   if (isPhone(page)) {
+    // A new document: the blind iframe makes it ask once more (prompt=none) before it is signed in.
+    // Wait for that round trip to finish, otherwise the click lands on a page that is being replaced.
+    const before = idp.navigations.length;
     await page.goto('profile.html');
+    await expect.poll(() => idp.navigations.length).toBe(before + 1);
+    await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
     await page.locator('#btn-logout').click();
   } else {
     await page.locator('travel-nav').getByRole('button', { name: 'Sign out' }).click();
@@ -153,7 +158,7 @@ for (const viewport of VIEWPORTS) {
       await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none']);
 
       // phones sign out from the account page, the desktop from the top bar
-      await signOutNow(page);
+      await signOutNow(page, idp);
       await page.waitForURL(/\/PruebaMapJapan\/index\.html/);
       expect(idp.alive).toBe(false);
       await expect(signInControl(page)).toBeVisible();
@@ -167,9 +172,12 @@ for (const viewport of VIEWPORTS) {
       expect(idp.alive).toBe(false);
       // The signed-out page is drawn BEFORE the probe is sent, so wait for it (WebKit is slower
       // here than Chromium) and then make sure nothing more follows.
-      await expect.poll(() => idp.navigations).toEqual(['auth?prompt=none', 'logout', 'auth?prompt=none']);
+      // phones load the account page first, which asks once more before the sign out
+      const probe = 'auth?prompt=none';
+      const expected = isPhone(page) ? [probe, probe, 'logout', probe] : [probe, 'logout', probe];
+      await expect.poll(() => idp.navigations).toEqual(expected);
       await expect(signInControl(page)).toBeVisible();
-      expect(idp.navigations).toHaveLength(3);
+      expect(idp.navigations).toHaveLength(expected.length);
       await expect.poll(() => hintOf(page)).toBeNull(); // the probe learned there is no session
     });
   });
