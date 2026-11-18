@@ -39,6 +39,29 @@ interface Details {
 
 const ROLE = 'data-role';
 
+/**
+ * How far to scroll the page so an opened menu ends above whatever covers the bottom edge (bottom bar, keyboard, home
+ * indicator), with `gap` to spare. Never more than lets the More button keep `gap` from the top. Scrolling (rather than
+ * opening upward) keeps one menu layout and never fights the sticky header.
+ */
+export function menuScrollDelta(menuBottom: number, moreTop: number, viewportH: number, bottomInset: number, gap = 8): number {
+  const over = menuBottom - (viewportH - bottomInset - gap);
+  return over > 0 ? Math.max(0, Math.min(over, moreTop - gap)) : 0;
+}
+
+/**
+ * The bottom edge a fixed bar may cover: the same max() the undo snackbar uses (each variable is 0px when absent).
+ * Measured with a probe because the variables hold calc() / env() expressions, not plain pixels.
+ */
+function bottomInset(): number {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;width:0;height:max(var(--jp-bottomnav-h,0px),var(--jp-kb,0px),var(--jp-safe-bottom,0px))'; // CSSOM, not a style attribute (CSP)
+  document.body.append(probe);
+  const px = probe.getBoundingClientRect().height;
+  probe.remove();
+  return px;
+}
+
 export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const { store } = ctx;
   const q = (): EActivity | null => store.locate(actKey)?.act ?? null;
@@ -127,6 +150,11 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const setMenu = (open: boolean): void => {
     li.classList.toggle('is-menu-open', open);
     more.setAttribute('aria-expanded', String(open));
+    if (open) {
+      // D-05: the menu opens under the row; bring it above the bottom bar.
+      const delta = menuScrollDelta(extra.getBoundingClientRect().bottom, more.getBoundingClientRect().top, window.innerHeight, bottomInset());
+      if (delta > 0) window.scrollBy({ top: delta, behavior: 'auto' });
+    }
     if (open && !stopOutside) {
       const onDown = (e: Event): void => {
         if (!li.isConnected) { setMenu(false); return; }

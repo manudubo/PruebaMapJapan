@@ -11,5 +11,5 @@ This file is the tool-neutral entry point (Claude, Codex, Gemini, Copilot, Curso
 4. When the owner agrees a new standing rule, add it to `docs/practices/` (file plus index row) in the same commit.
 
 ## Practices today
-Keycloak theme/flow versioning (clone as `-vN`, never edit in place), engineering process, UI standards.
+Keycloak theme/flow versioning (clone as `-vN`, never edit in place), engineering process, UI standards, mobile lens (seven questions per UI change).
 Index and details: `docs/practices/README.md`.

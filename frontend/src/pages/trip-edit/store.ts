@@ -70,6 +70,10 @@ export interface StoreOptions {
 }
 
 export const DEFAULT_ZOOM = 12;
+/** Undo window of a place or hotel (was 7 s; 8 s plus the pause while the bar is held, WCAG 2.2.1). */
+export const UNDO_MS = 8000;
+/** A whole city (with its days and places) is a bigger loss: a window 1.25 times longer (10 s by default). */
+export const UNDO_DESTINATION_FACTOR = 1.25;
 
 type ActivityFields = Partial<Pick<EActivity, 'name' | 'time' | 'notes' | 'maps_url' | 'is_optional' | 'is_generic' | 'lat' | 'lng'>>;
 type DestFields = Partial<Pick<EDest, 'city_name' | 'country' | 'start_date' | 'end_date' | 'zoom_level' | 'lat' | 'lng'>>;
@@ -111,7 +115,9 @@ export class EditorStore {
    * the server's day, not the one the user already dropped the place on.
    */
   private home = new Map<string, { act: EActivity; dest: EDest; day: EDay; pending: number }>();
-  private lastDelete: { label: string; verb?: 'moved'; undo: () => void; commit: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
+  private lastDelete: { label: string; verb?: 'moved'; undo: () => void; commit: () => void; ms: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  /** The undo timer is paused while the user is on the undo bar (focus, hover or touch). */
+  private undoHeld = false;
   private readonly debounceMs: number;
   private readonly undoMs: number;
 
@@ -121,7 +127,7 @@ export class EditorStore {
     this.queue = queue;
     this.transitEditor = new TransitEditor(this, api);
     this.debounceMs = opts.debounceMs ?? 600;
-    this.undoMs = opts.undoMs ?? 7000;
+    this.undoMs = opts.undoMs ?? UNDO_MS;
   }
 
   // ---- subscriptions ------------------------------------------------------
@@ -418,7 +424,7 @@ export class EditorStore {
         label: tr('editor.op.delete', { name: dest.city_name }),
         run: async () => { await this.api.deleteDestination(this.tripId(), this.liveId(dest.id)); },
       });
-    });
+    }, undefined, Math.round(this.undoMs * UNDO_DESTINATION_FACTOR));
   }
 
   // ---- hotel ------------------------------------------------------------------------
@@ -739,19 +745,34 @@ export class EditorStore {
 
   // ---- deferred delete + undo ----------------------------------------------------------------
 
-  deferDelete(label: string, undo: () => void, commit: () => void, verb?: 'moved'): void {
+  deferDelete(label: string, undo: () => void, commit: () => void, verb?: 'moved', ms: number = this.undoMs): void {
+    const held = this.undoHeld;
     this.commitDelete(); // one undo window at a time: the previous delete is final now
-    const timer = setTimeout(() => this.commitDelete(), this.undoMs);
-    this.lastDelete = { label, verb, undo, commit, timer };
+    this.undoHeld = held; // the user's finger or focus is still on the bar
+    this.lastDelete = { label, verb, undo, commit, ms, timer: null };
+    if (!this.undoHeld) this.lastDelete.timer = setTimeout(() => this.commitDelete(), ms);
     this.emitUndo(verb ? { label, verb } : { label });
+  }
+
+  /**
+   * Pause (true) or resume (false) the undo window while the user is on the undo bar. Resuming starts the
+   * window again in full, so a user who just touched the bar is never left with a sliver of time.
+   */
+  holdUndo(held: boolean): void {
+    this.undoHeld = held;
+    const d = this.lastDelete;
+    if (!d) return;
+    if (d.timer) { clearTimeout(d.timer); d.timer = null; }
+    if (!held) d.timer = setTimeout(() => this.commitDelete(), d.ms);
   }
 
   /** Make the pending delete final (sends the DELETE). */
   commitDelete(): void {
     const d = this.lastDelete;
     if (!d) return;
-    clearTimeout(d.timer);
+    if (d.timer) clearTimeout(d.timer);
     this.lastDelete = null;
+    this.undoHeld = false;
     d.commit();
     this.emitUndo(null);
   }
@@ -760,8 +781,9 @@ export class EditorStore {
   undoDelete(): boolean {
     const d = this.lastDelete;
     if (!d) return false;
-    clearTimeout(d.timer);
+    if (d.timer) clearTimeout(d.timer);
     this.lastDelete = null;
+    this.undoHeld = false;
     d.undo();
     this.emitUndo(null);
     return true;

@@ -160,6 +160,9 @@ describe('delete + undo', () => {
     expect(store.trip.destinations).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(900);
     expect(calls).toEqual([]);
+    // a whole city gets a window 1.25 times the place window (10 s instead of 8 s by default; 1000 ms here)
+    await vi.advanceTimersByTimeAsync(200);
+    expect(calls).toEqual([]);
     await vi.advanceTimersByTimeAsync(200);
     await queue.idle();
     expect(calls).toEqual([{ fn: 'deleteDestination', args: ['1', '100'] }]);

@@ -33,7 +33,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U43 | Planificar con IA | F4: clave propia por sesion, 15 campos | WP-17 (decision del dueno) |
 | U44 | Anadir una ciudad a la ruta | Sin hallazgos | Sin cambio |
 | U45 | Cambiar fechas de una ciudad | F5: pickers nativos | WP-07 |
-| U46 | Quitar una ciudad | F10: 1 toque sin dialogo (con Undo) | WP-04 |
+| U46 | Quitar una ciudad | F10: 1 toque sin dialogo (con Undo) | WP-04 (hecho): sigue en 1 toque y sin dialogo; deshacer de 10 s con pausa, dentro de la pantalla y sobre la barra inferior |
 | U47 | Abrir el plan de una ciudad | Sin hallazgos | Sin cambio |
 | U48 | Anadir lugar por busqueda | F3: primera fila de lugar bajo la barra inferior; P3 valor por defecto | WP-06, WP-13 |
 | U49 | Anadir lugar soltando un pin | F1: el mapa queda fuera de pantalla | WP-06, WP-13 |
@@ -42,17 +42,17 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U52 | Detalles de un lugar | F3 | WP-06 |
 | U53 | Reordenar un lugar | F8: 2 toques por posicion; asa no medida | WP-14 |
 | U54 | Mover un lugar a otro dia | F8: 3 toques | WP-14 |
-| U55 | Borrar un lugar y deshacer | D-05: menu bajo la barra inferior; D-08: deshacer 7 s sin pausa | WP-04 |
+| U55 | Borrar un lugar y deshacer | D-05: menu bajo la barra inferior; D-08: deshacer 7 s sin pausa | WP-04 (hecho): el menu sube con scroll sobre la barra y Delete queda a 8 px de Move down; deshacer de 8 s con pausa por foco o toque y sin Dismiss |
 | U56 | Titulo y color del dia | Sin hallazgos | Sin cambio |
 | U57 | Poner o quitar hotel | F9: resultados bajo el teclado | WP-06 |
 | U58 | Ver el mapa mientras se edita | F7: mapa y lista nunca juntos en vertical | WP-15 |
 | U59 | Moverse entre pasos Trip, Route, Share, Budget | F7: barra de pasos no fija | WP-06 |
-| U60 | Deshacer y rehacer | D-08 | WP-04 |
+| U60 | Deshacer y rehacer | D-08 | WP-04 (hecho): ventana de 8 s (10 s para una ciudad) que se pausa mientras haya foco, cursor o dedo en la barra y se reinicia completa al soltar |
 | U61 | Guardado automatico y su estado | F6: estado no fijo, fuera de pantalla en 9 de 13 tareas | WP-06 |
 | U62 | Reintentar guardado | D-06: aviso y boton en sitios distintos | WP-03 |
 | U63 | Ver el viaje publicado desde el editor | Sin hallazgos | Sin cambio |
-| U70 | Anadir un tramo de transporte | F5: horas con picker nativo; modelo del fake incompleto | WP-07; WP-00 (fixture) |
-| U71 | Editar o quitar un tramo | No medido | WP-00 (fixture) |
+| U70 | Anadir un tramo de transporte | F5: horas con picker nativo; el fake ya modela `transits` (WP-00) | WP-07 |
+| U71 | Editar o quitar un tramo | Medible desde WP-00 (fixture `transits`, `transit-fake.spec.ts`); sin hallazgos aun | Medir en WP-07 |
 | U72 | Pasar el tramo al presupuesto | Sin hallazgos | Sin cambio |
 | U73 | Fijar moneda principal | Sin hallazgos | Sin cambio |
 | U74 | Anadir un gasto | F9: el boton queda bajo el teclado; en viaje hace falta un gasto rapido | WP-06, WP-11 |
@@ -65,9 +65,9 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U83 | Anadir al calendario | Sin hallazgos | Sin cambio |
 | U84 | Invitar colaborador | Teclado y 17 teclas; autoria y presencia ausentes (P12) | WP-16 |
 | U85 | Cambiar rol, reenviar o quitar colaborador | Autoria y presencia ausentes (P12) | WP-16 |
-| U86 | Ofrecer o retirar transferencia | No medido | WP-00 (fixture) |
-| U87 | Responder invitaciones, salir, bloquear | No medido | WP-00 (fixture), WP-16 |
-| U88 | Aceptar una transferencia | No medido | WP-00 (fixture) |
+| U86 | Ofrecer o retirar transferencia | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
+| U87 | Responder invitaciones, salir, bloquear | Rutas ya modeladas (`collab-fakes.spec.ts`); falta medir toques | WP-16 |
+| U88 | Aceptar una transferencia | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
 | U89 | Ver un viaje publico por enlace | D-02: CLS 0.185 en 3G | WP-01 |
 | U90 | Ver mis viajes (lista, vacio, esqueleto) | D-01: hoja en blanco y CLS 0.319 en 3G; D-11 sin aviso de demora; P14 estado vacio | WP-01, WP-16 |
 | U91 | Abrir un viaje o su editor | F16: la tarjeta solo ofrece View y Edit | WP-16 |
@@ -76,12 +76,12 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U94 | Borrar un viaje | F16: no existe en el dashboard ni duplicar | WP-16 |
 | U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01, WP-09 |
 | U100 | Ver nombre, correo y usuario | El enlace con el nombre de la cabecera repetia el item Account; el nombre se ve en la pagina de la cuenta | Resuelto en WP-18: el enlace con el nombre sale de la cabecera movil; nombre y correo siguen en la cabecera de `profile.html` |
-| U101 | Cambiar contrasena | Flujo completo no medido; D-10 desborda a 195 px | WP-05; WP-00 (fixture) |
+| U101 | Cambiar contrasena | Flujo ya modelado (`password-change.spec.ts`); D-10 desborda a 195 px | WP-05 |
 | U102 | Anadir y borrar passkeys | D-10 a 195 px | WP-05 |
 | U103 | Descargar mis datos | Sin hallazgos | Sin cambio |
-| U104 | Borrar la cuenta | Ultimo paso no medido; D-10 | WP-05; WP-00 (fixture) |
+| U104 | Borrar la cuenta | Flujo ya modelado (`account-delete.spec.ts`); D-10 | WP-05 |
 | U105 | Ver privacidad | Sin hallazgos | Sin cambio |
-| U106 | Ajustes de invitaciones | No medido | WP-00 (fixture) |
+| U106 | Ajustes de invitaciones | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
 | U110 | Abrir la app en destino y ver Hoy | F2 | WP-09 |
 | U111 | Llegar al Como llegar de la primera parada | F2: 3 toques, 3 swipes, 6.6 s | WP-09 |
 | U112 | Ver el clima del dia | Sin copia guardada del ultimo pronostico | WP-09, WP-10 |
