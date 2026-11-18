@@ -1849,14 +1849,15 @@ EOF
 
   base_env  # a clean .env for load_config (earlier sections rewrote it)
   # E-mail goes through the backend image's mail tool (the one configured sender), subject/body via env.
-  ah env ALERT_HOOK=email ALERT_EMAIL_TO=owner@example.org SMTP_HOST=smtp.example.org SMTP_USER=u SMTP_PASS=pw \
+  ah env ALERT_HOOK=email ALERT_EMAIL_TO=owner@example.org SMTP_HOST=smtp.example.org SMTP_USER=u SMTP_PASS=Zq7-never-print-9x \
     MAIL_FROM=login@example.com "$AH" --file "$WORK/lr/noisy.log"
   expect_eq "alert-hook.sh email: sends (exit 0)" 0 "$rc"
   expect_has "  through the backend's mail tool in --alert mode" "run --rm --no-deps -T -e ALERT_SUBJECT -e ALERT_BODY backend node /app/mail-test.mjs owner@example.org --alert" "$alog"
   expect_has "  with a subject naming the recovery client" "Recovery client burst" "$(cat "$ALERT_LOG.subject")"
   expect_has "  and the counts in the body" "burst(s)" "$(cat "$ALERT_LOG.body")"
-  expect_not_has "  the SMTP password is never passed or printed" "pw" "$(printf '%s' "$alog" | sed 's/mail-test//g; s/--no-deps//g; s/ALERT//g')"
-  ah env ALERT_HOOK=email ALERT_EMAIL_TO=owner@example.org SMTP_HOST=smtp.example.org SMTP_USER=u SMTP_PASS=pw \
+  # A distinctive value: the old two-letter 'pw' also matched the random mktemp directory name now and then.
+  expect_not_has "  the SMTP password is never passed or printed" "Zq7-never-print-9x" "$(printf '%s' "$alog" | sed 's/mail-test//g; s/--no-deps//g; s/ALERT//g')"
+  ah env ALERT_HOOK=email ALERT_EMAIL_TO=owner@example.org SMTP_HOST=smtp.example.org SMTP_USER=u SMTP_PASS=Zq7-never-print-9x \
     MAIL_FROM=login@example.com DOCKER_STUB_RC=1 "$AH" --file "$WORK/lr/noisy.log"
   expect_eq "alert-hook.sh email: a failed send exits 1" 1 "$rc"
   expect_has "  and points at mail-test.sh" "mail-test.sh" "$out"
