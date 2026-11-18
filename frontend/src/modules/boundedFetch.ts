@@ -1,3 +1,5 @@
+import { parseRetryAfter } from './retryAfter';
+
 /**
  * fetch with ONE time budget that covers the headers and the body (same AbortController
  * pattern as tripWeather.requestForecast). A server that accepts the connection and never
@@ -13,7 +15,11 @@ export class FetchTimeoutError extends Error {
 
 /** Non-2xx answer; `status` lets callers keep their own messages. */
 export class FetchStatusError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** Seconds the server asked to wait (Retry-After), or null. */
+    readonly retryAfterSec: number | null = null,
+  ) {
     super(`HTTP ${status}`);
     this.name = 'FetchStatusError';
   }
@@ -30,7 +36,7 @@ export async function fetchBounded<T>(
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   try {
     const res = await fetch(url, { ...init, signal: controller.signal });
-    if (!res.ok) throw new FetchStatusError(res.status);
+    if (!res.ok) throw new FetchStatusError(res.status, parseRetryAfter(res.headers?.get('retry-after')));
     return await read(res);
   } catch (err) {
     if (timedOut) throw new FetchTimeoutError(url, timeoutMs);

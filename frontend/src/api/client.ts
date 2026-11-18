@@ -5,12 +5,13 @@
  * Unauthenticated users can still access public trips via getPublicTrip().
  */
 
-import { getToken, isAuthenticated, revalidateSession } from '@/auth/keycloak';
+import { getToken, isAuthenticated, revalidateSession, expireSession, getAuthStatus } from '@/auth/keycloak';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { clearTripCache } from '@/modules/tripCache';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
 import { reportApiFailure, reportApiStatus } from '@/modules/offlineBanner';
+import { parseRetryAfter } from '@/modules/retryAfter';
 import { resolveConfigUrl } from '@/config/configUrl';
 import type { TripDraft } from '@/types/aiDraft';
 
@@ -103,6 +104,8 @@ export class ApiError extends Error {
     message?: string,
     /** Field-level problems when the API rejected the body (422). */
     public readonly issues: ApiValidationIssue[] = [],
+    /** Seconds the server asked to wait before trying again (the Retry-After header of a 429 or 503), or null. */
+    public readonly retryAfterSec: number | null = null,
   ) {
     super(message ?? `API error ${status}`);
     this.name = 'ApiError';
@@ -144,8 +147,12 @@ function revalidateOnce(): Promise<boolean> {
  * redirect on its own: a login that comes back to a 401 would loop. Sign in is the user's
  * click and returns to this page (return-to).
  */
-function endSession(): never {
+function endSession(expire: boolean): never {
   clearTripCache(); // the offline trip copy belongs to a session that is over (OFFLINE-02)
+  // The server refuses this session for good, so the page is a guest's from here on: the header and the bottom bar
+  // stop saying "signed in" (D-06), and watchAuth shows the one notice. Not when Keycloak could not even be asked
+  // (unreachable): that proves nothing about the session, which stays as it is, as before; the notice still shows.
+  if (expire) expireSession();
   showSessionEndedNotice();
   throw new ApiError(401, 'unauthorized', 'Session expired');
 }
@@ -181,7 +188,9 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       return request<T>(path, options, true);
     }
     if (retried) rejectionPersists = true;
-    return endSession();
+    // Keycloak vouched for the token (a refresh worked and the server still refused it) or the session is already
+    // gone: end it here. A revalidation that failed without an answer (network) leaves the session alone.
+    return endSession(retried || rejectionPersists || getAuthStatus() !== 'authenticated');
   }
 
   if (!response.ok) {
@@ -196,6 +205,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
       envelope?.code ?? 'unknown',
       envelope?.error,
       Array.isArray(envelope?.issues) ? envelope.issues : [],
+      parseRetryAfter(response.headers?.get('retry-after') ?? null),
     );
   }
 

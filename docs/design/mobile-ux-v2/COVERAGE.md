@@ -15,7 +15,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U07 | Como llegar / Mapa (Google) | Sin Apple Maps en iOS | Hecho en WP-09 para la tarjeta Hoy (enlace a Apple Maps solo en iOS y Safari de macOS); la leyenda y los popups siguen solo con Google |
 | U08 | Centrar en el hotel | Sin hallazgos | Sin cambio |
 | U09 | Expandir y cerrar el mapa | F15: Close map arriba, fuera del pulgar | Resuelto en WP-05: en telefono (hasta 640 px) el boton queda abajo a la izquierda del mapa a pantalla completa, en la fila del boton de hotel, de 44 px y dentro del tercio inferior (`mobile-a11y-polish.spec.ts`); desde 641 px sigue arriba a la derecha |
-| U10 | Clima, noticias y eventos de la ciudad | D-09: un fallo de red se lee como sin resultados | WP-03 |
+| U10 | Clima, noticias y eventos de la ciudad | D-09: un fallo de red se lee como sin resultados | Hecho en WP-03: pieza de fallo por tipo (red, servidor, limite con `Retry-After`) con Try again solo de esa tarjeta; "sin resultados" solo cuando un proxy respondio vacio (`WP-03-errors.md`) |
 | U11 | Buscar en todo el itinerario | El campo de busqueda de la cabecera repetia el item Search de la barra inferior (requisito de no duplicados) | Resuelto en WP-18: en movil el campo se oculta (`display:none`) y el item Search de la barra lo abre (`SearchBar.open()`); a partir de 641 px y en horizontal corto sigue en la cabecera |
 | U12 | Volver al inicio | El logo con enlace de la cabecera repetia el item Home de la barra inferior | Resuelto en WP-18: en movil la cabecera muestra el nombre del producto como texto sin enlace; Home queda solo en la barra |
 | U20 | Iniciar sesion | IdP real no medido; Sign in de la cabecera y 4o item de la barra | Resuelto en WP-18: sin sesion el 4o item de la barra dice "Sign in" (mismo lugar, boton que inicia el acceso) y la cabecera movil ya no lo repite; pendiente: prueba en dispositivo (WP-00) |
@@ -24,10 +24,10 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U23 | Recuperar contrasena | Sin hallazgos (OTP con auto-envio) | Sin cambio |
 | U24 | Verificar correo con codigo | Sin hallazgos | Sin cambio |
 | U25 | Invitacion de passkey tras primer login | Sin hallazgos; arreglo de redireccion ya entregado | Sin cambio |
-| U26 | Reautenticar al caducar la sesion y restaurar borrador | D-06: mensajes que se contradicen; el borrador si se conserva | WP-03 |
+| U26 | Reautenticar al caducar la sesion y restaurar borrador | D-06: mensajes que se contradicen; el borrador si se conserva | Hecho en WP-03: un 401 persistente pasa la cabecera y la barra a invitado y deja un solo aviso, acoplado sobre la barra inferior (dentro de la hoja si hay una abierta); en telefono el unico Sign in es el item de la barra, el aviso solo dice que hacer, y donde no hay barra lleva su boton; el dashboard no pinta ademas el bloque de acceso ni un error de lista; la vista del viaje usa su pieza con la misma regla. El borrador sigue igual |
 | U27 | Cerrar sesion | Sign out sale de la cabecera movil y pasa a la pagina de la cuenta | Resuelto en WP-18: boton "Sign out" al principio de `profile.html`, bajo el nombre y el correo (una sola vez: se quito la fila Session de mas abajo) |
 | U28 | Errores del IdP | No medido | Prueba en dispositivo (WP-00) |
-| U40 | Crear viaje desde el dashboard | F5: 7 toques y 14.6 s; New Trip arriba del documento; D-03: error 5xx ilegible | WP-07, WP-03 |
+| U40 | Crear viaje desde el dashboard | F5: 7 toques y 14.6 s; New Trip arriba del documento; D-03: error 5xx ilegible | WP-07 (F5); D-03 hecho en WP-03: la frase del tipo va junto a Create (sin toast), lo escrito se conserva y el foco vuelve a Create |
 | U41 | Crear viaje en el editor | F5 | WP-07 |
 | U42 | Descripcion, portada y paises | Sin hallazgos | Sin cambio |
 | U43 | Planificar con IA | F4: clave propia por sesion, 15 campos | WP-17 (decision del dueno) |
@@ -49,7 +49,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U59 | Moverse entre pasos Trip, Route, Share, Budget | F7: barra de pasos no fija | WP-06 |
 | U60 | Deshacer y rehacer | D-08 | WP-04 (hecho): ventana de 8 s (10 s para una ciudad) que se pausa mientras haya foco, cursor o dedo en la barra y se reinicia completa al soltar |
 | U61 | Guardado automatico y su estado | F6: estado no fijo, fuera de pantalla en 9 de 13 tareas | WP-06 |
-| U62 | Reintentar guardado | D-06: aviso y boton en sitios distintos | WP-03 |
+| U62 | Reintentar guardado | D-06: aviso y boton en sitios distintos | Hecho en WP-03 para la sesion: sin banner propio, el aviso unico va dentro de `#te-banners` y dice tambien que los ultimos cambios no se guardaron (F2); Sign in en el aviso solo donde no hay barra inferior; "Retry now" de los fallos transitorios no cambia |
 | U63 | Ver el viaje publicado desde el editor | Sin hallazgos | Sin cambio |
 | U70 | Anadir un tramo de transporte | F5: horas con picker nativo; el fake ya modela `transits` (WP-00) | WP-07 |
 | U71 | Editar o quitar un tramo | Medible desde WP-00 (fixture `transits`, `transit-fake.spec.ts`); sin hallazgos aun | Medir en WP-07 |

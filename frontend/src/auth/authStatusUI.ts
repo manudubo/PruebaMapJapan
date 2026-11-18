@@ -25,7 +25,13 @@ import type { SignUpOutcome } from './registration';
 import { installEmailVerificationGate } from './verifyEmail';
 import { clearTripCache } from '@/modules/tripCache';
 
-export type AuthHandlers = Partial<Record<AuthStatus, () => void>>;
+/** What a handler may want to know about the change it is told of. */
+export interface AuthChange {
+  /** The user was signed in on this page and now is not: the session ended mid-use (the one notice is already up). */
+  sessionEnded: boolean;
+}
+
+export type AuthHandlers = Partial<Record<AuthStatus, (change: AuthChange) => void>>;
 
 let gateInstalled = false;
 
@@ -52,6 +58,7 @@ export function watchAuth(handlers: AuthHandlers): () => void {
   const dispatch = (next: AuthStatus): void => {
     if (next === last) return;
     const wasAuthenticated = last === 'authenticated';
+    const sessionEnded = next === 'anonymous' && wasAuthenticated;
     last = next;
     if (next === 'authenticated') {
       ensureVerificationGate();
@@ -59,11 +66,11 @@ export function watchAuth(handlers: AuthHandlers): () => void {
     }
     // Signed in, then anonymous without the user asking: the session ended mid-use (refresh
     // refused, or signed out in another tab). Say so and offer Sign in; never redirect.
-    if (next === 'anonymous' && wasAuthenticated) {
+    if (sessionEnded) {
       clearTripCache(); // session over: no offline copy of the previous user's trip stays behind
       showSessionEndedNotice();
     }
-    handlers[next]?.();
+    handlers[next]?.({ sessionEnded });
   };
   const off = onAuthStatusChange(dispatch);
   const settle = (): void => dispatch(getAuthStatus());
@@ -295,16 +302,47 @@ export function hideAuthNotice(): void {
 const SESSION_ENDED_ID = 'session-ended-notice';
 
 /**
+ * Where the notice goes on a page that has a place of its own for it (the editor's banner area); null: the top of
+ * <main>. A modal sheet that is open takes it instead (see placeSessionNotice): behind its backdrop the notice would
+ * be inert and its Sign in unreachable.
+ */
+let sessionNoticeHost: HTMLElement | null = null;
+
+export function setSessionNoticeHost(host: HTMLElement | null): void {
+  sessionNoticeHost = host;
+}
+
+function placeSessionNotice(notice: HTMLElement): void {
+  const open = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+  const dialog = open.length > 0 ? open[open.length - 1]! : null;
+  if (!dialog) {
+    (sessionNoticeHost?.isConnected ? sessionNoticeHost : mainEl()).prepend(notice);
+    return;
+  }
+  dialog.append(notice);
+  dialog.addEventListener(
+    'close',
+    () => {
+      if (notice.parentElement === dialog) (sessionNoticeHost?.isConnected ? sessionNoticeHost : mainEl()).prepend(notice);
+    },
+    { once: true },
+  );
+}
+
+/**
  * "Your session ended. Sign in to continue." with a Sign in button. It does not touch the page
  * (unsaved work stays where it is) and does not redirect. Sign in returns to this very page:
  * login() remembers the current path and query (return-to).
  */
 export function showSessionEndedNotice(): HTMLElement {
-  const existing = document.getElementById(SESSION_ENDED_ID);
+  // One message: this notice, or the failure piece a screen drew for the same thing (modules/failure.ts, kind
+  // `session`, Sign in inside); a second request that is refused after it must not bring the notice back.
+  const existing = document.getElementById(SESSION_ENDED_ID) ?? document.querySelector<HTMLElement>('.failure--session');
   if (existing) return existing;
 
-  const notice = el('div', { className: 'auth-notice', id: SESSION_ENDED_ID });
+  const notice = el('div', { className: 'auth-notice auth-notice--session', id: SESSION_ENDED_ID });
   notice.setAttribute('role', 'status');
+  notice.tabIndex = -1;
   notice.lang = authLocale();
   const text = el('p', { className: 'auth-notice-text', text: t('sessionEnded') });
   const signIn = el('button', { className: 'btn btn-primary btn-small auth-notice-retry', text: t('signIn') });
@@ -323,12 +361,29 @@ export function showSessionEndedNotice(): HTMLElement {
   dismiss.setAttribute('aria-label', t('dismiss'));
   dismiss.addEventListener('click', () => notice.remove());
   notice.append(text, signIn, dismiss);
-  mainEl().prepend(notice);
+  // On a phone the notice has no Sign in of its own once the page is a guest's (the bar's item is Sign in, core.css).
+  // While the session is only doubtful (Keycloak unreachable) the bar still says Account, so the button stays.
+  const syncGuest = (): void => { notice.toggleAttribute('data-guest', getAuthStatus() !== 'authenticated'); };
+  syncGuest();
+  const off = onAuthStatusChange(() => {
+    if (notice.isConnected) syncGuest();
+    else off();
+  });
+  placeSessionNotice(notice);
   return notice;
 }
 
 export function hideSessionEndedNotice(): void {
   document.getElementById(SESSION_ENDED_ID)?.remove();
+}
+
+/** Move the keyboard focus to the notice's Sign in button (the action that follows an expired session). */
+export function focusSessionEndedNotice(): void {
+  const notice = document.getElementById(SESSION_ENDED_ID);
+  const signIn = document.getElementById(`${SESSION_ENDED_ID}-signin`);
+  // Where the bottom bar shows, the notice has no Sign in of its own (core.css): the notice itself takes the focus.
+  if (signIn && getComputedStyle(signIn).display !== 'none') signIn.focus();
+  else notice?.focus();
 }
 
 // ---------------------------------------------------------------------------

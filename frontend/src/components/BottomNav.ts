@@ -1,5 +1,5 @@
 import { locale, t } from '@/i18n';
-import { HOME_HREF, initKeycloakForNav, isAuthenticated, login, onAuthStatusChange } from '@/auth/keycloak';
+import { HOME_HREF, initKeycloakForNav, isAuthenticated, login, onAuthStatusChange, signInReturnTarget } from '@/auth/keycloak';
 
 /**
  * <bottom-nav>: the thumb-zone navigation bar (phones only).
@@ -150,7 +150,7 @@ class BottomNav extends HTMLElement {
 
     this.shadow.querySelector('.search-btn')?.addEventListener('click', () => void this.openSearch());
     this.shadow.querySelector('.signin-btn')?.addEventListener('click', () => {
-      void login(new URL('dashboard.html', window.location.href).href);
+      void login(signInReturnTarget()); // the dashboard for a visitor; this very page once a session has ended
     });
   }
 

@@ -20,6 +20,7 @@ import {
   watchAuth,
   showAuthUnavailableState,
   clearAuthUnavailableState,
+  setSessionNoticeHost,
 } from '@/auth/authStatusUI';
 import { getTrip } from '@/api/client';
 import { login } from '@/auth/keycloak';
@@ -48,6 +49,10 @@ export function initTripEdit(
   // Publishes --jp-kb (on-screen keyboard height): the snackbar and the end of the page lift above it.
   initViewportKeyboard();
   installGlobalErrorHandler();
+
+  // The expired-session notice lives in the editor's banner area, where it also says the latest changes are not saved
+  // (pages/trip-edit/app.ts): one notice, never a banner and a notice (WP-03, D-06).
+  setSessionNoticeHost(document.getElementById('te-banners'));
 
   const dashboardUrl = new URL('dashboard.html', window.location.href).href;
 

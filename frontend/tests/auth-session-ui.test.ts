@@ -86,6 +86,9 @@ describe('session-ended notice', () => {
     killSession();
     const notice = document.getElementById('session-ended-notice')!;
     expect(notice).not.toBeNull();
+    expect(notice.hasAttribute('data-guest')).toBe(true); // the page is a guest's: on a phone the bar has the Sign in
+    // The session was lost here: the bar's Sign in comes back to this very page (no target), not to the dashboard.
+    expect(auth.signInReturnTarget()).toBeUndefined();
     expect(notice.getAttribute('role')).toBe('status');
     expect(notice.lang).toBe('en');
     expect(notice.textContent).toContain('Your session ended. Sign in to continue.');
@@ -96,6 +99,22 @@ describe('session-ended notice', () => {
     expect(signIn.classList.contains('auth-notice-retry')).toBe(true); // 44px target in core.css
     expect(document.getElementById('content')!.hidden).toBe(false); // unsaved work stays visible
     expect(anonymous).toHaveBeenCalledTimes(1);
+  });
+
+  it('focus goes to Sign in, or to the notice itself where the bottom bar shows and hides that button (WP-03)', async () => {
+    h.nextInit.push(() => Promise.resolve(true));
+    ui.watchAuth({});
+    await flush();
+    killSession();
+    const notice = document.getElementById('session-ended-notice')!;
+    const signIn = document.getElementById('session-ended-notice-signin') as HTMLButtonElement;
+    expect(notice.tabIndex).toBe(-1);
+    ui.focusSessionEndedNotice();
+    expect(document.activeElement).toBe(signIn);
+    signIn.blur();
+    signIn.style.display = 'none'; // what core.css does up to 640 px: the bar's Sign in item is the one
+    ui.focusSessionEndedNotice();
+    expect(document.activeElement).toBe(notice);
   });
 
   it('is in Spanish for Spanish browsers', async () => {
@@ -130,6 +149,8 @@ describe('session-ended notice', () => {
     ui.watchAuth({});
     await flush();
     expect(document.getElementById('session-ended-notice')).toBeNull();
+    // Never had a session: the bar's Sign in keeps going to the dashboard.
+    expect(auth.signInReturnTarget()).toMatch(/dashboard\.html$/);
 
     auth.__resetAuthForTests();
     ui.watchAuth({});

@@ -20,6 +20,7 @@ import { ApiError, getCityFeed } from '@/api/client';
 import { isAuthenticated } from '@/auth/keycloak';
 import { formatDate } from './utils';
 import { t } from '@/i18n';
+import { classifyFailure, focusFailure, renderFailure } from './failure';
 
 export type FeedKind = 'news' | 'events';
 
@@ -153,24 +154,34 @@ function renderEmpty(container: HTMLElement, kind: FeedKind, city: string): void
   container.setAttribute('aria-busy', 'false');
 }
 
+/** The card's own line for a failure: what could not load (or the one reason that is not about the connection). */
 export function problemMessage(kind: FeedKind, err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.code === 'email_not_verified') return t('feed.notVerified');
-    if (err.status === 429) return t('feed.rate');
-  }
+  if (err instanceof ApiError && err.code === 'email_not_verified') return t('feed.notVerified');
   return KINDS[kind].unavailable();
 }
 
-function renderProblem(container: HTMLElement, kind: FeedKind, err: unknown, onRetry: () => void): void {
-  const message = el('p', 'widget-empty widget-error', problemMessage(kind, err));
-  message.setAttribute('role', 'status');
-  const retry = el('button', 'btn btn-secondary feed-retry', t('common.tryAgain'));
-  retry.type = 'button';
-  retry.id = `trip-${kind}-retry`;
-  retry.setAttribute('aria-label', t('feed.retryLabel', { kind: KINDS[kind].heading().toLowerCase() }));
-  retry.addEventListener('click', onRetry);
-  container.replaceChildren(message, retry);
+/**
+ * The failure piece of a card (modules/failure.ts): the card's line, then the shared sentence for the kind (no
+ * connection, server problem, rate limit with its wait) and Try again. An expired session or an unverified e-mail is
+ * said once, by the notice or by the card's own line, so the piece shows only that line.
+ */
+function renderProblem(container: HTMLElement, kind: FeedKind, err: unknown, onRetry: () => void, userRetry: boolean): void {
+  const failure = classifyFailure(err);
+  const verify = err instanceof ApiError && err.code === 'email_not_verified';
+  const piece = renderFailure({
+    failure,
+    heading: problemMessage(kind, err),
+    headingTag: 'p',
+    headingOnly: verify || failure.kind === 'session',
+    onRetry,
+    retryId: `trip-${kind}-retry`,
+    retryLabel: t('feed.retryLabel', { kind: KINDS[kind].heading().toLowerCase() }),
+    className: 'widget-empty widget-error',
+  });
+  container.replaceChildren(piece);
   container.setAttribute('aria-busy', 'false');
+  // "Try again" was pressed and its button went with the loader: the focus returns to the new one (D-03).
+  if (userRetry) focusFailure(piece);
 }
 
 // ---------------------------------------------------------------------------
@@ -243,7 +254,7 @@ export function mountCityFeed(section: HTMLElement, input: CityFeedInput, option
   };
   globalThis.addEventListener?.('online', onOnline);
 
-  async function load(kind: FeedKind): Promise<void> {
+  async function load(kind: FeedKind, userRetry = false): Promise<void> {
     const container = cards.find((c) => c.kind === kind)?.container;
     if (cancelled || !container) return;
 
@@ -272,7 +283,7 @@ export function mountCityFeed(section: HTMLElement, input: CityFeedInput, option
     } catch (err) {
       if (cancelled) return; // navigated away: nothing to show
       if (typeof navigator !== 'undefined' && navigator.onLine === false && !timedOut) retryOnline.add(kind);
-      renderProblem(container, kind, err, () => { void load(kind); });
+      renderProblem(container, kind, err, () => { void load(kind, true); }, userRetry);
     } finally {
       clearTimeout(timer);
       inFlight.delete(controller);

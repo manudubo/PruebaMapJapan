@@ -1947,6 +1947,10 @@ input.sr-only { font-size: var(--jp-text-md); }
     right: 16px;
     left: 16px;
     width: auto;
+    /* On a phone the toast sits where the thumb is, above whatever covers the bottom edge: the bottom bar, the
+       on-screen keyboard or the home indicator (WP-03; the same rule as the editor's snackbar). */
+    top: auto;
+    bottom: calc(max(var(--jp-bottomnav-h, 0px), var(--jp-kb, 0px), var(--jp-safe-bottom, 0px)) + 16px);
   }
 }
 
@@ -1969,11 +1973,19 @@ input.sr-only { font-size: var(--jp-text-md); }
   pointer-events: all;
 }
 
-.status-msg--error,
-.toast--error {
+.status-msg--error {
   background: var(--jp-danger-subtle);
   border-color: color-mix(in srgb, var(--jp-danger) 35%, transparent);
   color: var(--jp-danger);
+}
+
+/* A toast floats over the header and the page, so its tint must be mixed into the page surface, not left as the
+   8 % wash of --jp-danger-subtle: the text and the controls under it showed through (D-03). Opaque, same hue. */
+.toast--error {
+  background: color-mix(in srgb, var(--jp-danger) 10%, var(--jp-surface-raised));
+  border-color: var(--jp-danger);
+  color: var(--jp-text);
+  border-inline-start-width: 4px;
 }
 
 .status-msg--success,
@@ -2094,6 +2106,38 @@ input.sr-only { font-size: var(--jp-text-md); }
 }
 
 .auth-notice-text {
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* Expired session where the bottom bar shows (the same condition as <bottom-nav>): the notice docks above it, so
+   Sign in is under the thumb and the page does not jump when it appears (WP-03). */
+@media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
+  .auth-notice--session {
+    position: fixed;
+    inset-inline: 8px;
+    bottom: calc(max(var(--jp-bottomnav-h, 0px), var(--jp-kb, 0px), var(--jp-safe-bottom, 0px)) + 8px);
+    z-index: var(--jp-z-toast);
+    display: flex;
+    flex-wrap: wrap;
+    background: var(--jp-surface-raised);
+    box-shadow: var(--jp-shadow-lg);
+  }
+  .auth-notice--session .auth-notice-text {
+    flex: 1 1 100%;
+    padding-block: 6px 0;
+  }
+  /* No Sign in of its own here: the bar's fourth item already is "Sign in" (it turns into it as the session ends), and
+     one action is not shown twice on a phone (principle 9). The text still says what to do. */
+  .auth-notice--session[data-guest] .auth-notice-retry {
+    display: none;
+  }
+}
+
+
+.auth-notice-extra {
+  grid-column: 1 / -1;
+  flex: 1 1 100%;
   margin: 0;
   line-height: 1.4;
 }

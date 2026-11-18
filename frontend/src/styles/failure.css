@@ -1,0 +1,52 @@
+/* The failure piece (modules/failure.ts), loaded with it: dashboard, trip page, news and events cards. */
+/* Heading in the screen's words, the shared sentence, the actions. */
+.failure {
+  min-width: 0;
+}
+.failure:focus {
+  outline: none;
+}
+.failure-title {
+  margin: 0 0 8px;
+}
+.failure-body,
+.failure-note {
+  margin: 0 0 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.failure-actions .btn {
+  min-height: var(--jp-target);
+  min-width: var(--jp-target);
+}
+
+/* A failure that is the whole screen: on a phone the buttons drop to the bottom of the piece, in the thumb zone. */
+@media (max-width: 640px) {
+  .failure--page {
+    display: flex;
+    flex-direction: column;
+    min-height: 55vh;
+    min-height: 55dvh;
+  }
+  .failure--page .failure-actions {
+    margin-top: auto;
+    padding-top: 16px;
+  }
+  .failure--page .failure-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+/* An expired session where the bottom bar shows (the same condition as <bottom-nav>): the bar's "Sign in" item is the
+   one Sign in on screen, so the piece keeps the sentence and not a second button. */
+@media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
+  .failure--session[data-guest] .failure-signin {
+    display: none;
+  }
+}

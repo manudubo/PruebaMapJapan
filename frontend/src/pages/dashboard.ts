@@ -27,6 +27,7 @@ import {
   showAuthUnavailableState,
   clearAuthUnavailableState,
   showSignUpNotice,
+  focusSessionEndedNotice,
 } from '@/auth/authStatusUI';
 import { registrationEnabled, takeSignUpOutcome, wireSignUpButton } from '@/auth/registration';
 import { showEmailVerification } from '@/auth/verifyEmail';
@@ -35,6 +36,7 @@ import { t, tNodes, plural, formatDay, initI18n, applyLocaleClaim } from '@/i18n
 import type { ApiTrip, ApiUser } from '@/types';
 import { showToast, installGlobalErrorHandler } from '@/modules/toast';
 import { setStyle } from '@/modules/dom';
+import { classifyFailure, failureText, focusFailure } from '@/modules/failure';
 import { takeTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
@@ -292,7 +294,13 @@ export async function loadTrips(retry = false): Promise<void> {
       renderAccountConflict(grid); // F1: no retry can fix it, and "check your connection" would be a lie
       return;
     }
-    renderLoadError(grid, () => { void loadTrips(true); });
+    const failure = classifyFailure(err);
+    // An expired session is the one notice's to say (client.ts raised it and the page is a guest's now): no list
+    // error beside it that blames the connection (D-06).
+    if (failure.kind === 'session') return;
+    const box = renderLoadError(grid, () => { void loadTrips(true); }, failure);
+    // "Try again" was pressed and its button went with the skeleton: the focus returns to the new one (D-03).
+    if (retry) focusFailure(box);
   }
 }
 
@@ -395,23 +403,26 @@ function readCreateForm(form: HTMLFormElement): TripFormInput {
   return { name: str('name'), description: str('description'), start_date: str('start_date'), end_date: str('end_date'), cover: '' };
 }
 
-/** What the person sees for a failed create (validation 422 maps onto the fields it names). */
-function showCreateFailure(err: unknown): void {
+/**
+ * What the person sees for a failed create (validation 422 maps onto the fields it names; every other failure says
+ * the shared sentence of its kind, WP-03). Returns true when the focus should go back to the Create button.
+ */
+function showCreateFailure(err: unknown): boolean {
   const e = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
   if (e?.status === 422) {
     const mapped = mapServerIssues(e.issues);
     if (!showFieldErrors(mapped)) setFormError(t('create.checkFields'));
-    return;
+    return false;
   }
-  if (e?.status === 429) {
-    setFormError(t('create.tooFast'));
-    return;
+  const failure = classifyFailure(err);
+  if (failure.kind === 'session') {
+    // The session notice (client.ts) is the one message and sits in this sheet, Sign in inside: the focus goes there.
+    focusSessionEndedNotice();
+    return false;
   }
-  if (err instanceof TypeError) {
-    setFormError(t('create.network'));
-    return;
-  }
-  showToast(t('common.somethingWrong'), 'error');
+  // The typed values stay in the fields; saying so answers "did I lose it?" and the button below is the retry.
+  setFormError(`${failureText(failure)} ${t('failure.kept')}`);
+  return true;
 }
 
 // Exported for dashboard-create-trip.test.ts.
@@ -445,10 +456,12 @@ export async function handleCreateTrip(e: Event): Promise<void> {
     });
     window.location.href = `trip-edit.html?tripId=${newTrip.id}`;
   } catch (err) {
-    showCreateFailure(err);
+    const retryHere = showCreateFailure(err);
     creatingTrip = false;
     if (submitBtn) submitBtn.disabled = false;
     form.removeAttribute('aria-busy');
+    // The button that was pressed was disabled while the request ran, so the focus fell to the page (D-03): back to it.
+    if (retryHere) submitBtn?.focus();
   }
 }
 
@@ -497,6 +510,19 @@ function showLoginPrompt(): void {
   } else {
     promptSignupBtn?.setAttribute('hidden', '');
   }
+}
+
+/** The session ended mid-use: take the account's content away and leave the page to the session notice. */
+function clearSessionState(): void {
+  const grid = document.getElementById('trips-grid');
+  if (grid) {
+    grid.innerHTML = '';
+    grid.setAttribute('hidden', '');
+  }
+  document.getElementById('new-trip-btn')?.setAttribute('hidden', '');
+  const widget = document.getElementById('today-widget');
+  widget?.setAttribute('hidden', '');
+  widget?.replaceChildren();
 }
 
 // ---------------------------------------------------------------------------
@@ -866,15 +892,21 @@ function init(): void {
       loaded = true;
       void loadAuthenticated();
     },
-    anonymous: () => {
+    anonymous: ({ sessionEnded }) => {
       hideAuthPending();
       clearAuthUnavailableState();
       // The prompt replaces the trips. If another tab signs in later, the page must load them again
       // (without this the navbar said "Sign out" over a dashboard still asking the user to sign in).
       loaded = false;
-      showLoginPrompt();
+      if (sessionEnded) {
+        // The session ended while the page was open: the notice with Sign in inside is already up and is the one
+        // message (WP-03). The "please sign in" prompt would say it a second time, so only the trips go.
+        clearSessionState();
+      } else {
+        showLoginPrompt();
+        showSignUpNotice(takeSignUpOutcome(false));
+      }
       renderUserGreeting(null);
-      showSignUpNotice(takeSignUpOutcome(false));
     },
     // Distinct from "please sign in": we don't know yet whether the user is signed in.
     unavailable: () => {

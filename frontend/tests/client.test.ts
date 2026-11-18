@@ -5,6 +5,8 @@ vi.mock('@/auth/keycloak', () => ({
   isAuthenticated: vi.fn().mockReturnValue(true),
   login: vi.fn().mockResolvedValue(undefined),
   revalidateSession: vi.fn().mockResolvedValue(true),
+  expireSession: vi.fn(),
+  getAuthStatus: vi.fn().mockReturnValue('authenticated'),
 }));
 
 vi.mock('@/auth/authStatusUI', () => ({
@@ -34,6 +36,29 @@ describe('ApiError', () => {
   });
 });
 
+describe('ApiError Retry-After (WP-03)', () => {
+  async function failing(status: number, headers: Record<string, string>): Promise<InstanceType<typeof ApiError>> {
+    vi.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ success: false, code: 'rate_limited' }), { status, headers: { 'Content-Type': 'application/json', ...headers } }),
+    );
+    const { getMyTrips } = await import('@/api/client');
+    return (await getMyTrips().then(() => null, (e: unknown) => e)) as InstanceType<typeof ApiError>;
+  }
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('a 429 carries the seconds the server asked to wait', async () => {
+    expect((await failing(429, { 'Retry-After': '30' })).retryAfterSec).toBe(30);
+  });
+  it('an HTTP date becomes the seconds until then; garbage and absence are null', async () => {
+    const soon = new Date(Date.now() + 45_000).toUTCString();
+    const seconds = (await failing(429, { 'Retry-After': soon })).retryAfterSec;
+    expect(seconds).toBeGreaterThan(40);
+    expect(seconds).toBeLessThanOrEqual(46);
+    expect((await failing(429, { 'Retry-After': 'soon' })).retryAfterSec).toBeNull();
+    expect((await failing(500, {})).retryAfterSec).toBeNull();
+  });
+});
+
 describe('request() 401 handling (G5: revalidate once, never auto-redirect)', () => {
   // Fresh module graph per test so the module-level guards (shared revalidation, persistent
   // rejection) reset. Mocks are re-created too, so they are re-imported via load().
@@ -52,6 +77,7 @@ describe('request() 401 handling (G5: revalidate once, never auto-redirect)', ()
       revalidate: vi.mocked(kc.revalidateSession),
       getToken: vi.mocked(kc.getToken),
       notice: vi.mocked(ui.showSessionEndedNotice),
+      expire: vi.mocked(kc.expireSession),
     };
   }
 
@@ -91,9 +117,11 @@ describe('request() 401 handling (G5: revalidate once, never auto-redirect)', ()
     });
 
     it('revalidates once, retries once, shows the notice and never calls login()', async () => {
-      const { client, login, revalidate, notice } = await load();
+      const { client, login, revalidate, notice, expire } = await load();
       const fetchSpy = answers(() => status(401));
       await client.getMyTrips().catch(() => undefined);
+      // WP-03: the page becomes a guest's (header and bottom bar), so the notice does not contradict a "signed in" header.
+      expect(expire).toHaveBeenCalledTimes(1);
       expect(revalidate).toHaveBeenCalledTimes(1);
       expect(revalidate).toHaveBeenCalledWith(true);
       expect(fetchSpy).toHaveBeenCalledTimes(2);
@@ -195,14 +223,26 @@ describe('request() 401 handling (G5: revalidate once, never auto-redirect)', ()
       expect(login).not.toHaveBeenCalled();
     });
 
-    it('revalidation throws (network error): treated as gone, still a clean ApiError(401), no redirect', async () => {
-      const { client, revalidate, notice, login } = await load();
+    it('revalidation throws (network error): notice and a clean ApiError(401), no redirect, and the session is NOT ended locally', async () => {
+      const { client, revalidate, notice, login, expire } = await load();
       revalidate.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       const fetchSpy = answers(() => status(401));
       await expect(client.getMyTrips()).rejects.toMatchObject({ status: 401 });
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(notice).toHaveBeenCalledTimes(1);
       expect(login).not.toHaveBeenCalled();
+      // Keycloak could not even be asked: that proves nothing about the session (it must not turn the page into a guest's).
+      expect(expire).not.toHaveBeenCalled();
+    });
+
+    it('revalidation says the session is gone: the page is a guest\'s (expireSession) and the notice shows', async () => {
+      const { client, revalidate, expire } = await load();
+      const kc = await import('@/auth/keycloak');
+      vi.mocked(kc.getAuthStatus).mockReturnValue('anonymous'); // Keycloak refused the refresh: onAuthLogout already ended it
+      revalidate.mockResolvedValueOnce(false);
+      answers(() => status(401));
+      await client.getMyTrips().catch(() => undefined);
+      expect(expire).toHaveBeenCalledTimes(1);
     });
 
     it('a network error on the retry surfaces as that error, not as a session problem', async () => {

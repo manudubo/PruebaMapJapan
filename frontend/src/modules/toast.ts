@@ -3,12 +3,19 @@ import { t } from '@/i18n';
 
 export type ToastType = 'error' | 'success' | 'info';
 
+/**
+ * How long a toast stays when nobody is on it. An error is read after the finger lifts and often says what to do
+ * next, so it stays 10 s (it was 4 s); the rest 6 s. The timer is paused while the pointer, a finger or the keyboard
+ * focus is on the toast and starts again in full when they leave (WCAG 2.2.1), and the close button is always there.
+ */
+export const TOAST_MS: Readonly<Record<ToastType, number>> = { error: 10000, success: 6000, info: 6000 };
+
 export function showToast(message: string, type: ToastType): void {
   const container = getOrCreateContainer();
   placeContainer(container);
   const card = buildCard(message, type);
   container.prepend(card);
-  scheduleAutoDismiss(card);
+  scheduleAutoDismiss(card, type);
 }
 
 export function installGlobalErrorHandler(): void {
@@ -93,8 +100,20 @@ function buildCard(message: string, type: ToastType): HTMLElement {
   return card;
 }
 
-function scheduleAutoDismiss(card: HTMLElement): void {
-  setTimeout(() => dismiss(card), 4000);
+function scheduleAutoDismiss(card: HTMLElement, type: ToastType): void {
+  const held = { pointer: false, focus: false };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const sync = (): void => {
+    clearTimeout(timer);
+    timer = held.pointer || held.focus ? undefined : setTimeout(() => dismiss(card), TOAST_MS[type]);
+  };
+  // pointerenter fires for a touch too (and pointerleave when the finger lifts), so one pair covers mouse and finger.
+  const events = [
+    ['pointerenter', 'pointer', true], ['pointerdown', 'pointer', true], ['pointerleave', 'pointer', false],
+    ['pointercancel', 'pointer', false], ['focusin', 'focus', true], ['focusout', 'focus', false],
+  ] as const;
+  for (const [name, key, on] of events) card.addEventListener(name, () => { held[key] = on; sync(); });
+  sync();
 }
 
 function dismiss(card: HTMLElement): void {

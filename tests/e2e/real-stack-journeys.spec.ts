@@ -565,7 +565,8 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
           await stays(() => `${loginRedirects.count}/${visited.length}`);
           expect(loginRedirects.count).toBe(authorizeBefore);
           expect(visited.length).toBe(navigationsBefore);
-          const signIn = notice.getByRole('button', { name: 'Sign in' });
+          // Where the bottom bar shows (the phone), the notice has no Sign in of its own: the bar's item is the one.
+          const signIn = vp.label === 'phone 390' ? signInControl(page) : notice.getByRole('button', { name: 'Sign in' });
           expect((await signIn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
           if (vp.label === 'phone 390') await expectNoSideScroll(page, test.info(), 'session-ended page');
 

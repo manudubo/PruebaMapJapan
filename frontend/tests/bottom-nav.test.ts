@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { login } from '@/auth/keycloak';
 
 // The session the mocked auth module reports; the fourth slot follows it (Account with one, Sign in without).
-const session = vi.hoisted(() => ({ signedIn: true }));
+const session = vi.hoisted(() => ({ signedIn: true, target: 'http://localhost/dashboard.html' as string | undefined }));
 
 vi.mock('@/auth/keycloak', () => ({
   initKeycloak: vi.fn(() => Promise.resolve(false)),
@@ -13,6 +13,7 @@ vi.mock('@/auth/keycloak', () => ({
   getUserInfo: vi.fn(() => null),
   login: vi.fn(),
   logout: vi.fn(),
+  signInReturnTarget: vi.fn(() => session.target),
   HOME_HREF: 'index.html?home',
   getAuthStatus: vi.fn(() => 'anonymous'),
   onAuthStatusChange: vi.fn(() => () => {}),
@@ -169,6 +170,21 @@ describe('bottom-nav', () => {
     fourth.click();
     expect(login).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(login).mock.calls[0]![0])).toMatch(/dashboard\.html$/);
+  });
+
+  it('Sign in goes where signInReturnTarget says: this very page (no target) once a session has ended', async () => {
+    stubMedia({ phone: true, shortLandscape: false });
+    session.signedIn = false;
+    session.target = undefined;
+    try {
+      const el = await mount();
+      await vi.waitFor(() => expect(items(el)[3]!.textContent?.trim()).toBe('Sign in'));
+      vi.mocked(login).mockClear();
+      items(el)[3]!.click();
+      expect(login).toHaveBeenCalledWith(undefined);
+    } finally {
+      session.target = 'http://localhost/dashboard.html';
+    }
   });
 
   it('the top bar repeats nothing the bottom bar offers, exactly where it shows (CSS only; the DOM keeps the controls)', async () => {

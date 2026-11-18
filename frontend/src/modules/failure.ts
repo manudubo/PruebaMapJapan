@@ -1,0 +1,159 @@
+/**
+ * One piece for "this could not be done", by kind of failure (WP-03, docs/design/mobile-ux-v2/WP-03-errors.md).
+ *
+ * Four kinds, the same words wherever they show: no connection (`network`), the server answered with an error
+ * (`server`), too many requests (`rate`, with the Retry-After seconds when the server said them) and an expired
+ * session (`session`, with Sign in inside). A screen supplies only what is its own: the heading ("We couldn't load
+ * your trips"), an optional reassuring note and the action to run again.
+ *
+ * `classifyFailure` reads an error from api/client.ts (ApiError), modules/boundedFetch.ts (FetchStatusError,
+ * timeouts) or fetch itself (TypeError); `renderFailure` builds the block; `failureText` is just the sentence,
+ * for the places that only have a line (the create-trip form).
+ */
+
+import '@/i18n/areas/failure';
+import '@/styles/failure.css';
+import { t, plural } from '@/i18n';
+
+export type FailureKind = 'network' | 'server' | 'rate' | 'session';
+
+export interface Failure {
+  kind: FailureKind;
+  /** Seconds the server asked to wait (Retry-After) for kind `rate`; null when it did not say. */
+  retryAfterSec: number | null;
+}
+
+/** A Retry-After longer than this is shown as this: nobody waits for minutes on a button. */
+export const MAX_RETRY_WAIT_SEC = 120;
+
+export function classifyFailure(err: unknown): Failure {
+  const e = typeof err === 'object' && err !== null ? (err as { status?: unknown; retryAfterSec?: unknown; name?: unknown }) : null;
+  const status = typeof e?.status === 'number' ? e.status : null;
+  if (status === 401) return { kind: 'session', retryAfterSec: null };
+  if (status === 429) {
+    const raw = typeof e?.retryAfterSec === 'number' && Number.isFinite(e.retryAfterSec) ? Math.ceil(e.retryAfterSec) : 0;
+    return { kind: 'rate', retryAfterSec: raw > 0 ? Math.min(raw, MAX_RETRY_WAIT_SEC) : null };
+  }
+  if (status !== null) return { kind: 'server', retryAfterSec: null };
+  // No HTTP answer at all: the request never got there (offline, DNS, CORS, a timeout the page set itself).
+  const unreached = err instanceof TypeError || e?.name === 'TimeoutError' || e?.name === 'AbortError' || e?.name === 'NetworkError';
+  if (unreached || (typeof navigator !== 'undefined' && navigator.onLine === false)) return { kind: 'network', retryAfterSec: null };
+  // Something else went wrong after the server answered (an unreadable body): not the user's connection.
+  return { kind: 'server', retryAfterSec: null };
+}
+
+/** The sentence for a failure, the same on every screen. */
+export function failureText(failure: Failure): string {
+  switch (failure.kind) {
+    case 'network': return t('failure.network');
+    case 'server': return t('failure.server');
+    case 'session': return t('failure.session');
+    case 'rate': return failure.retryAfterSec ? plural('failure.rate', failure.retryAfterSec) : t('failure.rateNoWait');
+  }
+}
+
+export interface FailureView {
+  failure: Failure;
+  /** What could not be done, in the screen's own words ("We couldn't load your trips"). */
+  heading: string;
+  headingTag?: 'h1' | 'h2' | 'p';
+  /** A line after the sentence that is true on this screen ("Your trips are safe."). */
+  note?: string;
+  /** Replaces the shared sentence (a 403 the server explained itself). */
+  body?: string;
+  /** Show the heading only: another notice on the page already says the sentence (the expired-session notice). */
+  headingOnly?: boolean;
+  /** Runs the failed action again. Not offered for an expired session: Sign in comes first. */
+  onRetry?: () => void;
+  /** Starts the sign-in; offered inside the piece for an expired session. */
+  onSignIn?: () => void;
+  /** Extra controls after the main one (a "Back" link). */
+  extra?: HTMLElement[];
+  /**
+   * The piece is the whole content of a screen (the dashboard list, the trip page): on a phone it fills about half
+   * the screen and its buttons sit at the bottom of it, where the thumb is, instead of right under the sentence.
+   */
+  page?: boolean;
+  id?: string;
+  className?: string;
+  actionsClass?: string;
+  retryId?: string;
+  signInId?: string;
+  retryLabel?: string;
+  /** Hold the retry button (disabled, counting down) for the Retry-After seconds. Default true. */
+  waitForRetryAfter?: boolean;
+}
+
+function node<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+/**
+ * The failure block: role=alert, heading, the shared sentence, an optional note and the actions. Sign in (expired
+ * session) or Try again (the rest) is the first button; with a Retry-After the retry button counts down and
+ * enables itself, so the person is told how long and cannot press into the limit.
+ */
+export function renderFailure(view: FailureView): HTMLElement {
+  const root = node('div', ['failure', `failure--${view.failure.kind}`, view.page ? 'failure--page' : '', view.className].filter(Boolean).join(' '));
+  if (view.id) root.id = view.id;
+  root.dataset['failure'] = view.failure.kind;
+  root.setAttribute('role', 'alert');
+  root.tabIndex = -1;
+
+  root.append(node(view.headingTag ?? 'h2', 'failure-title', view.heading));
+  if (!view.headingOnly) root.append(node('p', 'failure-body', view.body ?? failureText(view.failure)));
+  if (view.note) root.append(node('p', 'failure-note', view.note));
+
+  const actions = node('div', ['failure-actions', view.actionsClass].filter(Boolean).join(' '));
+  if (view.failure.kind === 'session') {
+    if (view.onSignIn) {
+      const signIn = node('button', 'btn btn-primary failure-signin', t('nav.signIn'));
+      signIn.type = 'button';
+      if (view.signInId) signIn.id = view.signInId;
+      signIn.addEventListener('click', view.onSignIn);
+      actions.append(signIn);
+    }
+  } else if (view.onRetry) {
+    const retry = node('button', 'btn btn-primary failure-retry', t('common.tryAgain'));
+    retry.type = 'button';
+    if (view.retryId) retry.id = view.retryId;
+    if (view.retryLabel) retry.setAttribute('aria-label', view.retryLabel);
+    retry.addEventListener('click', view.onRetry);
+    actions.append(retry);
+    const wait = view.failure.kind === 'rate' && view.waitForRetryAfter !== false ? view.failure.retryAfterSec : null;
+    if (wait) holdUntilReady(retry, wait);
+  }
+  if (view.extra) actions.append(...view.extra);
+  if (actions.childElementCount > 0) root.append(actions);
+  return root;
+}
+
+/** Disable `button` for `seconds`, showing "Try again in 12 s" (not live: only the button text changes), then restore it. */
+function holdUntilReady(button: HTMLButtonElement, seconds: number): void {
+  const label = button.textContent ?? '';
+  let left = seconds;
+  const paint = (): void => { button.textContent = t('failure.retryIn', { n: left }); };
+  button.disabled = true;
+  paint();
+  const timer = setInterval(() => {
+    left -= 1;
+    if (left > 0 && button.isConnected) { paint(); return; }
+    clearInterval(timer);
+    button.disabled = false;
+    button.textContent = label;
+  }, 1000);
+}
+
+/**
+ * Put the keyboard focus where the person's action was: the first usable button of the piece (Try again, Sign in),
+ * or the piece itself while the only button is still counting down. Without it the focus falls to the body when the
+ * control that was pressed is replaced (D-03).
+ */
+export function focusFailure(root: HTMLElement): void {
+  const primary = root.querySelector<HTMLElement>('.failure-actions > .btn');
+  const unusable = !primary || (primary instanceof HTMLButtonElement && primary.disabled) || getComputedStyle(primary).display === 'none';
+  (unusable ? root : primary).focus();
+}
