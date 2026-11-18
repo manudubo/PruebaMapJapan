@@ -193,6 +193,8 @@
 .te-pick-banner[hidden] { display: none; }
 .te-pick-banner .btn { background: var(--jp-surface); }
 .leaflet-container.is-picking { cursor: crosshair; }
+/* Pin mode: a tap lands on the map, not on the marker or popup under the finger (it would open them instead of dropping the pin). */
+.is-picking .leaflet-marker-icon, .is-picking .leaflet-popup { pointer-events: none; }
 
 @media (min-width: 640px) {
   .te-tabs { display: none; }
