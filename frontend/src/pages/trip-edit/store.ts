@@ -55,7 +55,9 @@ export type EditorApi = Pick<
 
 /** What changed, so views re-render only what they must. */
 export type StoreEvent =
-  | { kind: 'structure' } // rows added / removed / moved / ids resolved
+  // rows added / removed / moved / ids resolved. `cause` marks what the person just did to a place (reorder,
+  // delete, undo): those are the changes worth animating; a server answer or a rollback carries none.
+  | { kind: 'structure'; cause?: 'reorder' | 'remove' | 'restore' }
   // A value of an existing row changed. `key` and `fields` say which row and which fields when only that
   // one place changed (a keystroke): the row repaints itself from its own signal (`rowSignal`) and nothing
   // else needs to run. Without them, anything may have changed.
@@ -114,6 +116,8 @@ export class EditorStore {
   private undoListeners = new Set<(u: UndoInfo | null) => void>();
   private pending = new Map<string, Pending>();
   private rows = new Map<string, Signal<number>>();
+  /** What the person is doing while an event is emitted (see StoreEvent). */
+  private cause: 'reorder' | 'remove' | 'restore' | undefined;
   private reorderQueued = new Set<string>();
   /** order_index the server holds per destination (_key), to save only what a renumbering changed. */
   private persistedOrder = new Map<string, number>();
@@ -153,13 +157,21 @@ export class EditorStore {
   private emit(kind: StoreEvent['kind']): void;
   private emit(kind: 'field', key: string, fields: readonly string[]): void;
   private emit(kind: StoreEvent['kind'], key?: string, fields?: readonly string[]): void {
-    const e: StoreEvent = key === undefined ? { kind } as StoreEvent : { kind: 'field', key, fields: fields ?? [] };
+    const e: StoreEvent = key !== undefined ? { kind: 'field', key, fields: fields ?? [] }
+      : kind === 'structure' && this.cause ? { kind, cause: this.cause } : { kind } as StoreEvent;
     for (const fn of this.listeners) fn(e);
+  }
+
+  private because(cause: 'reorder' | 'remove' | 'restore', fn: () => void): void {
+    this.cause = cause;
+    try { fn(); } finally { this.cause = undefined; }
   }
 
   /**
    * One signal per place, bumped when that place's own fields change. A row reads it inside an `effect`, so a
    * keystroke wakes that row and no other (the cost of typing does not depend on how many places the day has).
+   * Never dropped: a signal is a few words, bounded by the places of the trip, and a view that replaces another
+   * builds its rows before the old ones are disposed, so both must see the same signal.
    */
   rowSignal(key: string): Signal<number> {
     let s = this.rows.get(key);
@@ -167,10 +179,6 @@ export class EditorStore {
     return s;
   }
 
-  /** Forget the signal of a place that left the page for good. */
-  dropRowSignal(key: string): void {
-    this.rows.delete(key);
-  }
 
   private emitUndo(u: UndoInfo | null): void {
     for (const fn of this.undoListeners) fn(u);
@@ -644,7 +652,7 @@ export class EditorStore {
     // renumber in place: queued ops hold row references
     moved.forEach((a, i) => { a.order_index = i; });
     day.activities = moved;
-    this.emit('structure');
+    this.because('reorder', () => this.emit('structure'));
     if (this.reorderQueued.has(day._key)) return;
     this.reorderQueued.add(day._key);
     this.op({
@@ -764,7 +772,7 @@ export class EditorStore {
     const { dest, day, act } = loc;
     const i = day.activities.indexOf(act);
     day.activities.splice(i, 1);
-    this.emit('structure');
+    this.because('remove', () => this.emit('structure'));
     this.deferDelete(act.name, () => {
       day.activities.splice(Math.min(i, day.activities.length), 0, act);
       this.emit('structure');
@@ -817,7 +825,7 @@ export class EditorStore {
     if (d.timer) clearTimeout(d.timer);
     this.lastDelete = null;
     this.undoHeld = false;
-    d.undo();
+    this.because('restore', () => d.undo());
     this.emitUndo(null);
     return true;
   }

@@ -22,11 +22,15 @@ import { activityRow, dayRow, destinationRow } from './fixtures/apiRows';
  *
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test perf-editor --project=perf
  *   N=200 RATES=1,4,6 RUNS=5 ...                      the full spike grid (slow: 200 rows at 6x take minutes)
+ *   WIDE=1 ...                                         a desktop window (preview beside the plan) instead of a phone
+ *   CV_OFF=1 ...                                       a long day without content-visibility, to compare
  *
  * Runs only in the `perf` project (Chromium: CDP throttling), never in the per-PR run (docs/CI-COST.md).
  */
 
 test.use({ storageState: { cookies: [], origins: [] } });
+// WIDE=1: a desktop window, where the preview is on screen beside the plan (on a phone it is another tab).
+if (process.env['WIDE'] === '1') test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
 
 const STRICT = process.env['PERF_STRICT'] === '1';
 const RUNS = Number(process.env['RUNS'] || 3);
@@ -46,20 +50,27 @@ function tripWith(n: number) {
 }
 
 declare global {
-  interface Window { __lat: Array<{ l: string; d: number; mut: number }>; __long: number[]; __mut: number; }
+  interface Window { __lat: Array<{ l: string; d: number; mut: number }>; __long: number[]; __mut: number; __listMut: number; }
 }
 
 /** Observers installed before the page's own scripts: latency per click / input, long tasks, DOM mutations. */
+// A click counts until the list it acted on has CHANGED and been painted (a View Transition applies the change one
+// frame after the click, and that frame is part of what the person waits for).
 const INIT = `
-window.__lat = []; window.__long = []; window.__mut = 0;
+window.__lat = []; window.__long = []; window.__mut = 0; window.__listMut = 0;
 try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration); }).observe({ type: 'longtask', buffered: true }); } catch {}
 for (const type of ['click', 'input']) document.addEventListener(type, (e) => {
-  const ts = e.timeStamp; const m0 = window.__mut;
+  const ts = e.timeStamp; const m0 = window.__mut; const l0 = window.__listMut;
   const el = e.target && e.target.closest ? e.target.closest('[data-role],#undo-btn') : null;
   const lb = type + ':' + (el ? (el.getAttribute('data-role') || el.id) : '?');
-  requestAnimationFrame(() => setTimeout(() => window.__lat.push({ l: lb, d: performance.now() - ts, mut: window.__mut - m0 }), 0));
+  const fin = () => requestAnimationFrame(() => setTimeout(() => window.__lat.push({ l: lb, d: performance.now() - ts, mut: window.__mut - m0 }), 0));
+  const wait = () => (type === 'input' || window.__listMut > l0 || performance.now() - ts > 3000 ? fin() : requestAnimationFrame(wait));
+  requestAnimationFrame(wait);
 }, true);
-document.addEventListener('DOMContentLoaded', () => new MutationObserver((r) => { window.__mut += r.length; }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }));
+document.addEventListener('DOMContentLoaded', () => new MutationObserver((r) => {
+  window.__mut += r.length;
+  for (const m of r) if (m.target.nodeType === 1 && m.target.closest && m.target.closest('#activity-list')) { window.__listMut += 1; break; }
+}).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }));
 `;
 
 const med = (a: number[]): number => {
@@ -71,6 +82,8 @@ const med = (a: number[]): number => {
 async function openEditor(context: BrowserContext, n: number, rate: number): Promise<Page> {
   const page = await context.newPage();
   await page.addInitScript(INIT);
+  // CV_OFF=1 measures a long day without content-visibility (the WP-08 step 6 comparison).
+  if (process.env['CV_OFF'] === '1') await page.addInitScript(`document.addEventListener('DOMContentLoaded', () => { const s = new CSSStyleSheet(); s.replaceSync('.te-acts.is-long > .te-act { content-visibility: visible !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; });`);
   await mockKeycloakLoggedIn(page);
   await stubMapThirdParty(page);
   await mockTripStore(page, { trips: [tripWith(n)] });
@@ -103,11 +116,14 @@ async function oneRun(context: BrowserContext, n: number, rate: number, actions:
 
   if (actions) {
     await page.evaluate(() => { window.__long.length = 0; });
-    out.more = (await measured(page, 'click:more', () => row(A, 'more').click(), () => expect(row(A, 'more')).toHaveAttribute('aria-expanded', 'true'))).d;
+    const menu = await row(A, 'more').isVisible(); // a list wide enough shows the row actions inline, with no More
+    if (menu) out.more = (await measured(page, 'click:more', () => row(A, 'more').click(), () => expect(row(A, 'more')).toHaveAttribute('aria-expanded', 'true'))).d;
     out.reorder = (await measured(page, 'click:down', () => row(A, 'down').click(), () => expect(nameAt(A)).toHaveValue(`Place ${A + 2}`))).d;
-    await page.keyboard.press('Escape'); // close the open menu so it cannot cover the next row (small N)
-    await expect(row(A + 1, 'more')).toHaveAttribute('aria-expanded', 'false');
-    await row(B, 'more').click();
+    if (menu) {
+      await page.keyboard.press('Escape'); // close the open menu so it cannot cover the next row (small N)
+      await expect(row(A + 1, 'more')).toHaveAttribute('aria-expanded', 'false');
+      await row(B, 'more').click();
+    }
     out.del = (await measured(page, 'click:delete', () => row(B, 'delete').click(), () => expect(page.locator('.te-act')).toHaveCount(n - 1))).d;
     out.undo = (await measured(page, 'click:undo-btn', () => page.locator('#undo-btn').click(), () => expect(page.locator('.te-act')).toHaveCount(n))).d;
     const act = await page.evaluate(() => window.__long.slice());

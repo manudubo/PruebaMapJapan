@@ -276,7 +276,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     const act = q();
     if (act && li.dataset['label'] !== undefined) syncRowFields(li, act);
   });
-  (li as RowEl).__dispose = () => { stop(); store.dropRowSignal(actKey); };
+  (li as RowEl).__dispose = stop;
   return li;
 }
 

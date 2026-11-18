@@ -29,6 +29,7 @@ import { renderCityCards, renderRouteCards } from './ui/previewCards';
 import { h, announce } from './ui/h';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { byKey } from './ui/reconcile';
+import { slideRows } from './ui/slideRows';
 import { markEntering } from '../../modules/motion';
 import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
@@ -289,7 +290,9 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     clearTimeout(typingTimer);
     if (previewQueued) return;
     previewQueued = true;
-    requestAnimationFrame(() => { previewQueued = false; renderPreview(); });
+    // After the next paint, not before it: the list the person is working on shows the change first, the map and
+    // the cards (a rebuild of every marker) follow in the next task.
+    requestAnimationFrame(() => setTimeout(() => { previewQueued = false; renderPreview(); }, 0));
   }
 
   /** On a phone the preview is another tab: while it is not the one on show nothing needs drawing (the tab draws it when opened). */
@@ -421,6 +424,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   });
 
   // ---- store wiring ---------------------------------------------------------------------------------
+  const placedRows = (): HTMLElement[] => Array.from(planHost.querySelectorAll<HTMLElement>('#activity-list > .te-act'));
   function wireStore(): void {
     unsubs.forEach((f) => f());
     unsubs.length = 0;
@@ -429,7 +433,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
         // A keystroke in one place (`key` set): its row repaints itself, the heading and steps did not change,
         // and the preview waits for a pause in the typing. Everything else renders as before.
         const typing = e.kind === 'field' && e.key !== undefined;
-        mounted?.update(e);
+        if (mounted && e.kind === 'structure' && e.cause) slideRows(placedRows, () => mounted?.update(e)); // reorder, delete, undo
+        else mounted?.update(e);
         if (e.kind === 'structure') relocateHash();
         if (!typing) renderChrome();
         renderSave();

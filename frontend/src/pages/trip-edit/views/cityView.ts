@@ -25,6 +25,9 @@ import type { SearchScope } from '@/modules/placeScope';
 import { fetchSuggestionCandidates, pickSuggestions, type SuggestionCandidate } from '@/modules/suggestions';
 import { withFieldAttrs } from '@/modules/formAttrs';
 
+/** From this many places a day is "long": rows off screen are not laid out (content-visibility, trip-edit-activity.css). */
+const LONG_DAY = 30;
+
 export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string | null): MountedView {
   const { store } = ctx;
   let dest: EDest | undefined = store.dest(destKey);
@@ -434,6 +437,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
     const labels = markerLabels(acts);
     const moveTargets = chips.filter((c) => c.date && c.date !== date).map((c) => ({ date: c.date, label: tr('editor.city.moveTarget', { label: c.label, n: c.number }) }));
+    list.classList.toggle('is-long', acts.length >= LONG_DAY);
     const rows = reconcile(list, acts, (a) => a._key, (a) => buildActivityRow(ctx, a._key), undefined, true, disposeActivityRow);
     const color = chip?.color ?? dayColor(0);
     acts.forEach((a, i) => updateActivityRow(rows.get(a._key)!, { act: a, index: i, count: acts.length, label: labels[i]!, color, moveTargets }));

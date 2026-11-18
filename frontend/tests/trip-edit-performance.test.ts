@@ -8,6 +8,7 @@ import type { ViewCtx } from '@/pages/trip-edit/views/types';
 import { batch, computed, effect, signal } from '@/pages/trip-edit/signals';
 import { byKey, reconcile } from '@/pages/trip-edit/ui/reconcile';
 import { h } from '@/pages/trip-edit/ui/h';
+import { slideRows } from '@/pages/trip-edit/ui/slideRows';
 import type { ApiTrip } from '@/types';
 
 /**
@@ -177,6 +178,19 @@ describe('typing in one place (WP-08 step 1)', () => {
     expect(others.map((r) => r.innerHTML)).toEqual(before);
   });
 
+  it('a view that replaces another (built first, the old one destroyed after) still repaints its rows', () => {
+    const { store, view } = setup(3);
+    const dest = store.trip.destinations[0]!;
+    const ctx = { store } as unknown as ViewCtx;
+    Object.assign(ctx, { go: vi.fn(), createSearch: () => new PlaceSearch({ search: async () => [], mode: 'direct' }), pickOnMap: vi.fn(), isPicking: () => false, focusOnMap: vi.fn(), highlight: vi.fn(), access: accessOf(null) });
+    const next = mountCityView(ctx, dest._key, null); // what `place()` does: the new view exists before the old one is destroyed
+    view.destroy();
+    document.body.replaceChildren(next.el);
+    store.subscribe((e) => next.update(e));
+    store.patchActivity(dest.days[0]!.activities[1]!._key, { name: 'Renamed' });
+    expect(rowEls()[1]!.querySelector('[data-role="delete"]')!.getAttribute('aria-label')).toContain('Renamed');
+  });
+
   it('keeps focus, the caret and every character while typing', () => {
     setup(6);
     const input = nameInput(3);
@@ -212,5 +226,57 @@ describe('typing in one place (WP-08 step 1)', () => {
     mo.disconnect();
     const touched = new Set(records.map((r) => (r.target as Element).closest?.('li.te-act') ?? (r.target.parentElement?.closest('li.te-act') ?? null)).filter(Boolean));
     expect(touched.size).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('slideRows (reorder, delete and undo)', () => {
+  const tops = new Map<HTMLElement, number>();
+  const row = (name: string, top: number): HTMLElement => {
+    const el = h('li', { text: name });
+    tops.set(el, top);
+    el.getBoundingClientRect = () => ({ top: tops.get(el) ?? 0 } as DOMRect);
+    return el;
+  };
+
+  it('applies the change at once and slides the rows that moved, from where they were', () => {
+    const a = row('a', 0), b = row('b', 50), c = row('c', 100);
+    document.body.append(a, b, c);
+    const slid: Array<[string, number]> = [];
+    for (const el of [a, b, c]) el.animate = ((frames: Keyframe[]) => { slid.push([el.textContent!, Number(/-?\d+/.exec(String(frames[0]!['transform']))![0])]); return {} as Animation; }) as typeof el.animate;
+    let applied = false;
+    slideRows(() => [a, b, c], () => { applied = true; tops.set(a, 50); tops.set(b, 0); });
+    expect(applied).toBe(true);
+    expect(slid.sort()).toEqual([['a', -50], ['b', 50]]); // c did not move
+  });
+
+  it('only applies the change with reduced motion, without animate, or on a very long day', () => {
+    const rows = Array.from({ length: 70 }, (_, i) => row(`r${i}`, i * 50));
+    const animate = vi.fn();
+    for (const el of rows) el.animate = animate as unknown as typeof el.animate;
+    const update = vi.fn(() => { tops.set(rows[0]!, 999); });
+    slideRows(() => rows, update);
+    expect(update).toHaveBeenCalledTimes(1);
+    const few = rows.slice(0, 3);
+    const mm = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+    slideRows(() => few, update);
+    mm.mockRestore();
+    expect(animate).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(2);
+    const bare = [h('li')];
+    slideRows(() => bare, update); // jsdom has no Element.animate
+    expect(update).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('what the person just did is on the event', () => {
+  it('marks reorder, delete and undo, and nothing else', () => {
+    const { store, events } = setup(3);
+    const acts = store.trip.destinations[0]!.days[0]!.activities;
+    events.length = 0;
+    store.moveActivity(acts[0]!._key, 1);
+    store.removeActivity(acts[2]!._key);
+    store.undoDelete();
+    store.addActivity(store.trip.destinations[0]!._key, '2026-02-22', { name: 'New' });
+    expect(events.filter((e) => e.kind === 'structure').map((e) => (e as { cause?: string }).cause)).toEqual(['reorder', 'remove', 'restore', undefined]);
   });
 });
