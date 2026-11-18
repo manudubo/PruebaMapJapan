@@ -85,9 +85,9 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U110 | Abrir la app en destino y ver Hoy | F2 | Hecho en WP-09: tarjeta Ahora / Siguiente, hora de Japon y diferencia con casa (interruptor `VITE_FEATURE_TODAY`) |
 | U111 | Llegar al Como llegar de la primera parada | F2: 3 toques, 3 swipes, 6.6 s | Hecho en WP-09: 2 toques y 0 deslizamientos desde el dashboard a 390x844 (medido, `tests/e2e/mobile-today-view.spec.ts`) |
 | U112 | Ver el clima del dia | Sin copia guardada del ultimo pronostico | WP-10 (WP-09 no toca el clima: la tarjeta Hoy no lo muestra) |
-| U113 | Leer el plan sin red | D-04: vacio y mudo si la pagina nunca se abrio con red; mapa en blanco sin red | WP-02, WP-10, WP-12 |
+| U113 | Leer el plan sin red | D-04: vacio y mudo si la pagina nunca se abrio con red; mapa en blanco sin red | WP-02 resuelto en lo mudo: trip, editor y dashboard abiertos sin red por primera vez dicen que no estan disponibles sin conexion en ~1.5 s (`WP-02-offline-cold.md`); pendiente el contenido sin red (WP-10) y el mapa (WP-12) |
 | U114 | Editar sin red | F12: los cambios viven en memoria (la pestana puede descartarse) | WP-11 |
-| U115 | Aviso de desconexion | Positivo (texto explicito); falta estado de sincronizacion | WP-10, WP-11 |
+| U115 | Aviso de desconexion | Positivo (texto explicito); falta estado de sincronizacion; la pagina nunca abierta no avisaba (D-04) | WP-02 resuelto en el aviso de pagina nunca abierta (mensaje, Reintentar, Volver al inicio); pendiente el estado de sincronizacion (WP-10, WP-11) |
 | U120 | Instalar la PWA | F11: sin aviso ni boton; sin guia para iOS | WP-10 |
 | U121 | Atajos del icono | F11: sin atajo Hoy | Hecho en WP-09: atajo "Hoy" (`dashboard.html?today=1`, sin pagina nueva); los otros cuatro se conservan |
 | U122 | Aviso en navegadores in-app | Sin hallazgos | Sin cambio |
