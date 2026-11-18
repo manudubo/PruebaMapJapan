@@ -6,7 +6,7 @@
  */
 
 import { getToken, isAuthenticated, revalidateSession, expireSession, getAuthStatus } from '@/auth/keycloak';
-import { showSessionEndedNotice } from '@/auth/authStatusUI';
+import { showSessionEndedNotice, showSessionDoubtNotice } from '@/auth/authStatusUI';
 import { clearTripCache } from '@/modules/tripCache';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
@@ -149,11 +149,16 @@ function revalidateOnce(): Promise<boolean> {
  */
 function endSession(expire: boolean): never {
   clearTripCache(); // the offline trip copy belongs to a session that is over (OFFLINE-02)
-  // The server refuses this session for good, so the page is a guest's from here on: the header and the bottom bar
-  // stop saying "signed in" (D-06), and watchAuth shows the one notice. Not when Keycloak could not even be asked
-  // (unreachable): that proves nothing about the session, which stays as it is, as before; the notice still shows.
-  if (expire) expireSession();
-  showSessionEndedNotice();
+  if (expire) {
+    // The server refuses this session for good, so the page is a guest's from here on: the header and the bottom bar
+    // stop saying "signed in" (D-06), and watchAuth shows the one notice.
+    expireSession();
+    showSessionEndedNotice();
+  } else {
+    // Keycloak could not even be asked (unreachable): that proves nothing about the session, which stays as it is, and
+    // "your session ended" under a signed-in header would be a lie. Say it cannot be confirmed, and keep asking.
+    showSessionDoubtNotice();
+  }
   throw new ApiError(401, 'unauthorized', 'Session expired');
 }
 

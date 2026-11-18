@@ -28,6 +28,7 @@ import { PreviewMap } from './ui/previewMap';
 import { renderCityCards, renderRouteCards } from './ui/previewCards';
 import { h, announce } from './ui/h';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
+import { getAuthStatus, onAuthStatusChange } from '@/auth/keycloak';
 import { byKey } from './ui/reconcile';
 import { markEntering } from '../../modules/motion';
 import { mountTripView } from './views/tripView';
@@ -346,11 +347,14 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     if (text && text.textContent !== v.text) text.textContent = v.text;
 
     const b = describeBanner(snap);
-    const key = JSON.stringify(b);
+    const guest = getAuthStatus() !== 'authenticated';
+    const key = JSON.stringify([b, guest]);
     if (banners.dataset['key'] === key) return;
     banners.dataset['key'] = key;
     // The one session notice may already sit here (it is raised by the refused request, before this runs): keep it.
     for (const child of Array.from(banners.children)) if (child.id !== 'session-ended-notice') child.remove();
+    // A doubtful session (Keycloak did not answer): the page's own notice speaks, never "session ended" beside a signed-in header.
+    if (b?.session && !guest) return;
     if (b?.session) {
       // One notice, not a banner plus a notice: the session notice carries the editor's own message (F2).
       const notice = showSessionEndedNotice();
@@ -358,7 +362,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       notice.append(h('p', { class: 'auth-notice-extra' }, h('strong', { text: b.title }), ' ', b.detail));
       return;
     }
-    banners.querySelector('#session-ended-notice')?.remove(); // the session is back (or the error is gone)
+    if (!guest) banners.querySelector('#session-ended-notice')?.remove(); // the session is back (a guest page keeps its notice)
     if (!b) return;
     const actions = h('div', { class: 'te-banner-actions' },
       b.retry ? h('button', { type: 'button', class: 'btn btn-primary btn-small', id: 'save-retry', text: tr('editor.banner.retryNow'), on: { click: () => queue.retry() } }) : null,
@@ -417,6 +421,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
         schedulePreview();
       }),
       queue.subscribe((snap) => { renderSave(); onQueueChange(snap.error?.kind === 'auth'); }),
+      onAuthStatusChange(() => renderSave()), // the session ended after a doubt: the notice then also says "not saved"
       store.onUndo(onUndo),
     );
   }

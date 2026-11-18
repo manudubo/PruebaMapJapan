@@ -16,6 +16,7 @@ import {
   getUserInfo,
   getAuthStatus,
   getAuthUnavailableReason,
+  revalidateSession,
   onAuthStatusChange,
   HOME_HREF,
   type AuthStatus,
@@ -369,6 +370,64 @@ export function showSessionEndedNotice(): HTMLElement {
     if (notice.isConnected) syncGuest();
     else off();
   });
+  placeSessionNotice(notice);
+  return notice;
+}
+
+// ---------------------------------------------------------------------------
+// Doubtful session (a 401 while the sign-in service did not answer)
+// ---------------------------------------------------------------------------
+
+const SESSION_DOUBT_ID = 'session-doubt-notice';
+/** Bounded automatic retries of the revalidation while the doubt lasts; after the last one only the button and the page lifecycle remain. */
+export const SESSION_DOUBT_RETRY_MS: readonly number[] = [3000, 10000, 30000];
+
+/**
+ * A 401 arrived and Keycloak could not be asked whether the session lives (no connection, service down). That is not
+ * a dead session, so the page does NOT say "session ended" and the header stays as it is: it says it cannot confirm the
+ * session, with Retry, and asks again by itself after 3 s, 10 s and 30 s. When an answer comes: refused means the
+ * session ended (the usual path shows the guest header and the one session notice together, and this notice goes);
+ * accepted means it is fine and this notice goes. Invariant: "Your session ended" never shows while the page still
+ * says signed in.
+ */
+export function showSessionDoubtNotice(): HTMLElement {
+  const existing = document.getElementById(SESSION_DOUBT_ID);
+  if (existing) return existing;
+
+  const notice = el('div', { className: 'auth-notice auth-notice--doubt', id: SESSION_DOUBT_ID });
+  notice.setAttribute('role', 'status');
+  notice.lang = authLocale();
+  const text = el('p', { className: 'auth-notice-text', text: t('sessionDoubt') });
+  const retry = el('button', { className: 'btn btn-secondary btn-small auth-notice-retry', text: t('retry') });
+  retry.type = 'button';
+  const dismiss = el('button', { className: 'auth-notice-dismiss', text: '×' });
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', t('dismiss'));
+  notice.append(text, retry, dismiss);
+
+  const timers: Array<ReturnType<typeof setTimeout>> = [];
+  const offStatus: { off?: () => void } = {};
+  const close = (): void => {
+    for (const timer of timers) clearTimeout(timer);
+    offStatus.off?.();
+    notice.remove();
+  };
+  /** Ask again. Done when the session is confirmed or ended (this notice goes); if Keycloak still does not answer it stays. */
+  const attempt = async (): Promise<void> => {
+    if (!notice.isConnected) return;
+    const alive = await revalidateSession(true).catch(() => false);
+    if (alive || getAuthStatus() !== 'authenticated') close();
+  };
+  retry.addEventListener('click', () => {
+    if (retry.disabled) return;
+    retry.disabled = true;
+    void attempt().finally(() => { retry.disabled = false; });
+  });
+  dismiss.addEventListener('click', close);
+  // Any change of status (session ended elsewhere, signed in again) makes this notice moot.
+  offStatus.off = onAuthStatusChange(close);
+  for (const ms of SESSION_DOUBT_RETRY_MS) timers.push(setTimeout(() => { void attempt(); }, ms));
+
   placeSessionNotice(notice);
   return notice;
 }

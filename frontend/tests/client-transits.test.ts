@@ -6,7 +6,7 @@ vi.mock('@/auth/keycloak', () => ({
   login: vi.fn().mockResolvedValue(undefined),
   revalidateSession: vi.fn().mockResolvedValue(true),
 }));
-vi.mock('@/auth/authStatusUI', () => ({ showSessionEndedNotice: vi.fn() }));
+vi.mock('@/auth/authStatusUI', () => ({ showSessionEndedNotice: vi.fn(), showSessionDoubtNotice: vi.fn() }));
 
 import { createTransit, updateTransit, deleteTransit } from '@/api/client';
 
