@@ -39,6 +39,8 @@ import { takeTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
 import { daysBetween, toIsoDate } from '@/modules/dates';
+import { sortDestinationsChronologically } from '@/modules/destinationOrder';
+import { isTodayEnabled } from '@/modules/todayFlag';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
   renderEmptyState,
@@ -71,10 +73,12 @@ export function renderTodayWidget(trips: ApiTrip[]): void {
 
   if (active) {
     // Find which route stop is active today
-    const stops = active.route ?? [];
-    const currentStop = stops.find(
+    // Same order as the trip page's stops (destIndex is a position in it).
+    const stops = sortDestinationsChronologically(active.route ?? []);
+    const currentIndex = stops.findIndex(
       (s) => s.start_date && s.end_date && s.start_date <= today && today <= s.end_date,
     );
+    const currentStop = currentIndex >= 0 ? stops[currentIndex] : undefined;
     const cityName = currentStop?.city_name ?? null;
     const line = document.createElement('p');
     line.className = 'today-widget-line';
@@ -86,7 +90,16 @@ export function renderTodayWidget(trips: ApiTrip[]): void {
       line.textContent = t('today.tripInProgress');
     }
     el.replaceChildren(
-      todaySection('today.inProgress', t('today.activeTitle', { name: active.name }), line, 'today.open', active.id, 'btn-primary'),
+      todaySection(
+        'today.inProgress',
+        t('today.activeTitle', { name: active.name }),
+        line,
+        'today.open',
+        // WP-09: straight to today's city and day (the trip page opens it with the day chip active); the plain
+        // overview link when today falls in no stop or the feature is off.
+        isTodayEnabled() && currentIndex >= 0 ? todayHref(active.id, currentIndex, today) : tripHref(active.id),
+        'btn-primary',
+      ),
     );
     el.removeAttribute('hidden');
     return;
@@ -110,7 +123,7 @@ export function renderTodayWidget(trips: ApiTrip[]): void {
       }),
     );
     el.replaceChildren(
-      todaySection('today.upcoming', t('today.nextTrip', { name: upcoming.name }), line, 'today.view', upcoming.id, 'btn-secondary'),
+      todaySection('today.upcoming', t('today.nextTrip', { name: upcoming.name }), line, 'today.view', tripHref(upcoming.id), 'btn-secondary'),
     );
     el.removeAttribute('hidden');
     return;
@@ -121,13 +134,33 @@ export function renderTodayWidget(trips: ApiTrip[]): void {
   el.replaceChildren();
 }
 
+const tripHref = (tripId: string | number): string => `trip.html?tripId=${encodeURIComponent(String(tripId))}`;
+
+/** trip.html opens stop `destIndex` with the chip of `day` (YYYY-MM-DD) active (tripDetail.ts, the search deep link). */
+export function todayHref(tripId: string | number, destIndex: number, day: string): string {
+  return `${tripHref(tripId)}&destIndex=${destIndex}&day=${encodeURIComponent(day)}`;
+}
+
+/**
+ * The manifest shortcut "Hoy" opens dashboard.html?today=1: once the trips are in, the Today card is brought into
+ * view and its link takes the focus, so the next tap opens today's day. Nothing happens without an active trip.
+ */
+export function focusTodayFromShortcut(search: string = window.location.search): void {
+  if (!isTodayEnabled() || new URLSearchParams(search).get('today') !== '1') return;
+  const widget = document.getElementById('today-widget');
+  if (!widget || widget.hasAttribute('hidden')) return;
+  const cta = widget.querySelector<HTMLElement>('.today-widget-cta');
+  widget.scrollIntoView({ block: 'start' });
+  cta?.focus({ preventScroll: true });
+}
+
 /** One card of the "today" widget: eyebrow, title, a line, and a link to the trip. */
 function todaySection(
   eyebrow: 'today.inProgress' | 'today.upcoming',
   title: string,
   line: HTMLElement,
   cta: 'today.open' | 'today.view',
-  tripId: string | number,
+  href: string,
   ctaClass: 'btn-primary' | 'btn-secondary',
 ): HTMLElement {
   const section = document.createElement('section');
@@ -141,7 +174,7 @@ function todaySection(
   heading.id = 'today-widget-title';
   heading.textContent = title;
   const link = document.createElement('a');
-  link.href = `trip.html?tripId=${encodeURIComponent(String(tripId))}`;
+  link.href = href;
   link.className = `btn ${ctaClass} today-widget-cta`;
   link.textContent = t(cta);
   section.append(eyebrowEl, heading, line, link);
@@ -196,6 +229,7 @@ function showTripsLoaded(trips: ApiTrip[]): void {
   tripsShown = true;
   grid.removeAttribute('aria-busy');
   renderTodayWidget(trips);
+  focusTodayFromShortcut();
   if (trips.length === 0) renderEmptyState(grid, openCreateForm);
   else renderTripGroups(grid, trips);
 }

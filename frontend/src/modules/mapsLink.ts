@@ -96,3 +96,48 @@ export function googleMapsPlaceUrl(place: MapsPlace): string | null {
   const lng = coordinate(place.lng, 180);
   return lat !== null && lng !== null ? checked(`${SEARCH_BASE}${lat}%2C${lng}`) : null;
 }
+
+const APPLE_BASE = 'https://maps.apple.com/';
+
+/**
+ * Link that opens the place in Apple Maps (iOS and macOS Safari open the Maps app for it): the same text query as
+ * `googleMapsPlaceUrl`, plus the coordinates (`ll`) when both are known so the pin lands on the right spot even for
+ * a common name. Null when there is neither a usable name nor coordinates. Free, no key.
+ */
+export function appleMapsPlaceUrl(place: MapsPlace): string | null {
+  const rawName = clean(place.name);
+  const lat = coordinate(place.lat, 90);
+  const lng = coordinate(place.lng, 180);
+  const params: string[] = [];
+  if (isUsablePlaceName(rawName)) {
+    const where = truncate(clean(place.city) || clean(place.country), CITY_MAX_CHARS);
+    const showWhere = where !== '' && !rawName.toLowerCase().includes(where.toLowerCase());
+    const name = truncate(rawName, MAPS_QUERY_MAX_CHARS - (showWhere ? Array.from(where).length + 2 : 0));
+    params.push(`q=${encode(showWhere ? `${name}, ${where}` : name)}`);
+  }
+  if (lat !== null && lng !== null) params.push(`ll=${lat}%2C${lng}`);
+  if (params.length === 0) return null;
+  const url = `${APPLE_BASE}?${params.join('&')}`;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.hostname === 'maps.apple.com' && !u.username && !u.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Should the "Open in Apple Maps" link be offered next to the Google one? On iPhone and iPad (every browser there
+ * runs on WebKit and hands maps.apple.com to the Maps app; iPadOS 13+ reports itself as a Mac with touch) and in
+ * Safari on macOS. Chrome, Firefox, Edge and Android never get it: there it would open a web page. Detection is by
+ * user agent and platform because no feature test says "Maps is installed"; the Google link is always there too.
+ */
+export function prefersAppleMaps(
+  nav: { userAgent?: string; platform?: string; maxTouchPoints?: number } | undefined = typeof navigator === 'undefined' ? undefined : navigator,
+): boolean {
+  if (!nav) return false;
+  const ua = nav.userAgent ?? '';
+  if (/\b(iPhone|iPad|iPod)\b/.test(ua)) return true;
+  if ((nav.platform ?? '') === 'MacIntel' && (nav.maxTouchPoints ?? 0) > 1) return true;
+  return /\bMacintosh\b/.test(ua) && /\bSafari\//.test(ua) && !/(Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Android)/.test(ua);
+}
