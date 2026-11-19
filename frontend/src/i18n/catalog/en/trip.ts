@@ -190,4 +190,9 @@ export const en = {
   'calendar.error.rate': 'Too many changes in a short time. Wait a little and try again.',
   'calendar.error.forbidden': 'Only the owner of the trip can change the calendar link.',
   'calendar.error.notFound': 'This trip was not found. Reload the page.',
+  // "Save for the trip" panel as it is in trip.html from the first paint (modules/offlineTrip/panel.ts takes it over)
+  'tripPage.save.title': 'Use it without a connection',
+  'tripPage.save.intro': 'Keep this trip on your phone: itinerary, notes, exchange rates and the weather forecast.',
+  'tripPage.save.button': 'Save for the trip',
+  'tripPage.save.unavailable': 'Saving is not available right now. Open this page with a connection, then try again.',
 } as const satisfies Record<string, CatalogValue>;

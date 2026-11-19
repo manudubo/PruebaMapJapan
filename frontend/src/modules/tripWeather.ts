@@ -19,6 +19,7 @@ import { formatDay, t, type MessageKey } from '@/i18n';
 import { toCoords } from './tripAdapter';
 import { clearCache, getCache, setCache } from './utils';
 import { getWeatherCondition, getWeatherIcon } from './weatherIcons';
+import type { WeatherPort } from './offlineTrip/weatherPort';
 
 /** Open-Meteo serves up to 16 forecast days; stay clear of the edge (timezones shift "today"). */
 export const FORECAST_HORIZON_DAYS = 14;
@@ -152,6 +153,19 @@ export function parseForecast(payload: unknown, period: ForecastWindow, today: s
       : { kind: 'high', temp: first.max, code: first.code, date: first.date },
     days: days.slice(1),
   };
+}
+
+/**
+ * A forecast kept from an earlier save (WP-10): shown as the high of its own first day with its dates, never as "now",
+ * because a stored current temperature would pass for live. null when the payload cannot be used.
+ */
+export function parseSavedForecast(payload: unknown): WeatherView | null {
+  const time = (payload as { daily?: { time?: unknown } } | null)?.daily?.time;
+  if (!Array.isArray(time) || time.length === 0) return null;
+  const start = String(time[0]);
+  const end = String(time[time.length - 1]);
+  if (!isIsoDate(start) || !isIsoDate(end)) return null;
+  return parseForecast(payload, { kind: 'range', start, end }, '');
 }
 
 const CURRENT_NOTES: Record<CurrentReason, MessageKey> = {
@@ -290,6 +304,8 @@ export interface TripWeatherOptions {
   timeoutMs?: number;
   /** Start loading immediately instead of when the card scrolls near the viewport. */
   eager?: boolean;
+  /** The forecast saved with the trip (WP-10): shown, with its age, when the service cannot be reached. */
+  saved?: WeatherPort;
 }
 
 /**
@@ -340,6 +356,7 @@ export function mountTripWeather(section: HTMLElement, input: TripWeatherInput, 
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       retryOnline = true;
+      if (await showSaved()) return;
       setState('hidden');
       return;
     }
@@ -350,6 +367,7 @@ export function mountTripWeather(section: HTMLElement, input: TripWeatherInput, 
     if (cancelled) return;
     if (!outcome.ok && outcome.kind === 'unreachable') {
       retryOnline = true;
+      if (await showSaved()) return;
       setState('hidden');
       return;
     }
@@ -359,8 +377,22 @@ export function mountTripWeather(section: HTMLElement, input: TripWeatherInput, 
       setState('problem');
       return;
     }
-    if (outcome.ok) setCache(key, outcome.payload);
+    if (outcome.ok) {
+      setCache(key, outcome.payload);
+      void options.saved?.write(outcome.payload); // a saved trip keeps its forecast current
+    }
     show(view);
+  }
+
+  /** The saved forecast with its age, in place of the card; false when there is none. */
+  async function showSaved(): Promise<boolean> {
+    const saved = await options.saved?.read();
+    if (cancelled || !saved) return false;
+    const view = parseSavedForecast(saved.payload);
+    if (!view) return false;
+    show(view);
+    container!.appendChild(el('p', 'weather-caption weather-saved', saved.caption));
+    return true;
   }
 
   if (options.eager || typeof IntersectionObserver === 'undefined') {

@@ -187,4 +187,8 @@ export const es: CatalogOf<typeof en> = {
   'calendar.error.rate': 'Demasiados cambios en poco tiempo. Esperá un momento e intentá de nuevo.',
   'calendar.error.forbidden': 'Solo el dueño del viaje puede cambiar el enlace de calendario.',
   'calendar.error.notFound': 'No se encontró este viaje. Recargá la página.',
+  'tripPage.save.title': 'Usalo sin conexión',
+  'tripPage.save.intro': 'Dejá este viaje en tu teléfono: itinerario, notas, tasas de cambio y pronóstico del tiempo.',
+  'tripPage.save.button': 'Guardar para el viaje',
+  'tripPage.save.unavailable': 'Por ahora no se puede guardar. Abrí esta página con conexión y probá de nuevo.',
 };

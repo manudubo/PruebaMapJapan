@@ -1,0 +1,63 @@
+import type { CatalogValue } from '../types';
+
+/**
+ * English, area `savedTrip`: "Save for the trip" (the whole trip kept on the phone), its status line, the install
+ * prompt and the "Map not available offline" state of WP-10 (modules/offlineTrip/). Keys are flat,
+ * `savedTrip.element.detail`; `{name}` placeholders, plural messages `{ one, other }`. The panel's heading, intro and
+ * Save button are in the always-loaded `trip` area (`tripPage.save.*`) because they are in trip.html from the first paint.
+ * Add a key here first, then its Spanish in `../es/savedTrip.ts` (the compiler insists).
+ */
+export const en = {
+  'savedTrip.at': '{day} at {time}',
+  'savedTrip.step.trip': 'the itinerary and notes',
+  'savedTrip.step.rates': 'the exchange rates',
+  'savedTrip.step.weather': 'the weather forecast',
+  'savedTrip.step.files': 'the app files',
+  'savedTrip.saving': 'Saving {step} ({n} of {total})',
+  'savedTrip.savingLabel': 'Saving the trip',
+  'savedTrip.savingButton': 'Saving...',
+  'savedTrip.update': 'Update saved copy',
+  'savedTrip.ready': 'Ready to travel: saved {when} ({size})',
+  'savedTrip.has': 'Includes the itinerary and notes, {rates}, {forecast} and {files}.',
+  'savedTrip.has.rates': { one: '{n} exchange rate', other: '{n} exchange rates' },
+  'savedTrip.has.noRates': 'no exchange rates (none are set for this trip)',
+  'savedTrip.has.forecast': { one: 'the forecast for {n} city', other: 'the forecasts for {n} cities' },
+  'savedTrip.has.noForecast': 'no forecast (no city has a location, or the weather service did not answer)',
+  'savedTrip.has.files': 'the app files to open it without a connection',
+  'savedTrip.has.noFiles': 'no app files (the offline worker is not running yet: reload this page, then save again)',
+  'savedTrip.old': {
+    one: 'This copy is {n} day old. Connect to refresh it.',
+    other: 'This copy is {n} days old. Connect to refresh it.',
+  },
+  'savedTrip.remove': 'Remove saved copy',
+  'savedTrip.removeNote': 'Removes the copy kept on this phone: itinerary, notes, exchange rates and forecast. The trip stays in your account.',
+  'savedTrip.removed': 'Saved copy removed from this phone. The trip is still in your account.',
+  'savedTrip.undo': 'Undo',
+  'savedTrip.restored': 'Saved copy restored.',
+  'savedTrip.offline': 'You are offline. Connect to save or update the copy.',
+  'savedTrip.syncOffline': 'Saved copy from {when} - offline',
+  'savedTrip.syncSlow': 'Saved copy from {when} - the server is slow, updating when it answers',
+  'savedTrip.refreshFailed': 'Could not update the saved copy. It is from {when}.',
+  'savedTrip.error.offline': 'No connection, so nothing was saved. Connect and try again.',
+  'savedTrip.error.server': 'The server did not answer, so nothing was saved. Try again in a moment.',
+  'savedTrip.error.session': 'Your session ended, so nothing was saved. Sign in and try again.',
+  'savedTrip.error.quota': 'This phone has no space left for the copy. Free some space, then try again.',
+  'savedTrip.error.unavailable': 'This browser does not let the app keep data (a private window or blocked site data). Open the trip in a normal window and try again.',
+  'savedTrip.error.failed': 'The copy could not be saved. Try again.',
+  'savedTrip.install.title': 'Add the app to your home screen',
+  'savedTrip.install.android': 'Install the app and the trip opens like any other app, even without a connection.',
+  'savedTrip.install.button': 'Install the app',
+  'savedTrip.install.later': 'Not now',
+  'savedTrip.install.ios.1': 'Tap the Share button in Safari.',
+  'savedTrip.install.ios.2': 'Choose "Add to Home Screen".',
+  'savedTrip.install.ios.3': 'Open the app from your home screen.',
+  'savedTrip.install.ios.why': 'Safari can clear the saved data of a site that is not installed.',
+  'savedTrip.install.done': 'Got it',
+  'savedTrip.install.installed': 'App installed.',
+  'savedTrip.map.title': 'Map not available offline',
+  'savedTrip.map.body': 'The base map needs a connection. The places are listed below, and each one opens in your phone\'s maps app, which works offline if you downloaded the area there.',
+  'savedTrip.map.bodyOverview': 'The base map needs a connection. Open each city in your phone\'s maps app, which works offline if you downloaded the area there.',
+  'savedTrip.map.open': 'Open in Maps: {name}',
+  'savedTrip.map.openApple': 'Open in Apple Maps: {name}',
+  'savedTrip.weather.caption': 'Forecast saved {when}. It may be out of date.',
+} as const satisfies Record<string, CatalogValue>;

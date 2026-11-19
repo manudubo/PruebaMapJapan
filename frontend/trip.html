@@ -56,6 +56,19 @@
           </div>
         </header>
 
+        <!-- WP-10: "Save for the trip". Shown by tripDetail.ts for a signed-in viewer of a trip when the offline-trip switch is on;
+             modules/offlineTrip/panel.ts takes it over (status, progress, Remove, install offer). Once on the page: the header and bottom bar do not repeat it. -->
+        <section class="offline-trip" id="offline-trip" aria-labelledby="offline-trip-title" hidden>
+          <h2 id="offline-trip-title" data-i18n="tripPage.save.title">Use it without a connection</h2>
+          <p id="offline-trip-intro" data-i18n="tripPage.save.intro">Keep this trip on your phone: itinerary, notes, exchange rates and the weather forecast.</p>
+          <p class="offline-trip-status" id="offline-trip-status" role="status"></p>
+          <p class="offline-trip-error" id="offline-trip-error" role="alert"></p>
+          <progress class="offline-trip-progress" id="offline-trip-progress" max="4" value="0" hidden></progress>
+          <div class="offline-trip-actions" id="offline-trip-actions">
+            <button type="button" class="btn btn-primary" id="offline-trip-save" data-i18n="tripPage.save.button">Save for the trip</button>
+          </div>
+        </section>
+
         <!-- Shown while the trip loads (and kept if the API is slow): a calm placeholder, not a bare "Loading…" -->
         <div class="trip-skeleton" id="trip-skeleton" aria-hidden="true">
           <div class="skeleton skeleton-map"></div>

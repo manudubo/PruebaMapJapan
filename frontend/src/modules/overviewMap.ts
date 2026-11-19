@@ -105,6 +105,8 @@ export interface OverviewMapOptions {
   view?: { center: [number, number]; zoom: number } | 'fit';
   /** Nudge markers that would overlap apart (saved trips: two stops can share a spot). */
   declutter?: boolean;
+  /** false: no tile layer and a plain background (offline, WP-10); see BaseMapOptions. */
+  tiles?: boolean;
 }
 
 /** The demo's overview: every city of the static itinerary. */
@@ -126,7 +128,7 @@ export function createOverviewMap(
 ): OverviewMap {
   const view = options.view ?? OVERVIEW_VIEW;
   const start = view === 'fit' ? OVERVIEW_VIEW : view;
-  const { map, tileLayer } = createBaseMap(container, start.center, start.zoom);
+  const { map, tileLayer } = createBaseMap(container, start.center, start.zoom, {}, { tiles: options.tiles });
   if (view === 'fit' && stops.length === 1) map.setView(stops[0]!.coords, 10);
   else if (view === 'fit' && stops.length > 1) {
     map.fitBounds(L.latLngBounds(stops.map((s) => s.coords)), { padding: [48, 48], maxZoom: 10 });
