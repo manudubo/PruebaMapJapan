@@ -4,7 +4,7 @@
  *
  * Database `travelmap-offline` (deleted on sign-out by auth/clientState.ts):
  *   v1  store `saved`   keyPath `key` = `<keycloak sub>/<tripId>`   one SavedTrip per saved trip
- *   v2  store `outbox`  (WP-11, not created yet)                    pending changes: see the notes at UPGRADES
+ *   v2  store `outbox`  keyPath `id`, index `sub`  (WP-11)          pending changes: modules/changeQueue/outbox.ts
  *
  * Rules, all pinned by tests/offline-trip-store.test.ts:
  * - One owner at a time: `put` for a subject first drops every other subject's records, so a user switch on a shared
@@ -159,13 +159,18 @@ export function createSavedStore(port: SavedPort, max: number = MAX_SAVED): Save
 
 /**
  * One function per version, applied in order from the stored version up to the current one inside the single
- * `versionchange` transaction, so a database is never left half upgraded. To add a version (WP-11):
- *   append one entry; the database version is `UPGRADES.length`. The entry for v2 creates `outbox` (keyPath `id`, an
- *   index on `sub`), the pending changes with their `If-Match` version and `Idempotency-Key`. Never edit an entry that
- *   shipped: an installed browser already ran it.
+ * `versionchange` transaction, so a database is never left half upgraded. To add a version: append one entry; the
+ * database version is `UPGRADES.length`. Never edit an entry that shipped: an installed browser already ran it.
+ *   v1  `saved`: one SavedTrip per saved trip (WP-10)
+ *   v2  `outbox`: the changes made on the phone that are not yet on the server, keyPath `id` (the Idempotency-Key), an index
+ *       on `sub` (the account). WP-11, modules/changeQueue/outbox.ts. An existing v1 database keeps `saved` untouched.
  */
+export const OUTBOX_STORE = 'outbox';
+export const OUTBOX_SUB_INDEX = 'sub';
+
 export const UPGRADES: ReadonlyArray<(db: IDBDatabase) => void> = [
   (db) => { db.createObjectStore(SAVED_STORE, { keyPath: 'key' }); }, // v1
+  (db) => { db.createObjectStore(OUTBOX_STORE, { keyPath: 'id' }).createIndex(OUTBOX_SUB_INDEX, 'sub'); }, // v2
 ];
 
 export const DB_VERSION = UPGRADES.length;
@@ -182,23 +187,41 @@ function toStoreError(err: unknown): SavedStoreError {
   return new SavedStoreError(/unavailable|blocked|denied|SecurityError/i.test(`${name} ${message}`) ? 'unavailable' : 'failed', message);
 }
 
-/** IndexedDB-backed port. Rejects with a SavedStoreError when IndexedDB is missing, blocked or full. */
-export function createIdbPort(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): SavedPort {
+/** The shared connection to the database: one per factory, reopened after a failure, a version change or a sign-out deletion. */
+export interface DbOpener {
+  open(): Promise<IDBDatabase>;
+  /** Forget the connection (the next call opens a new one). */
+  reset(): void;
+  /** Called when the browser closed the connection on its own (storage cleared by the user or the system). */
+  onForcedClose(listener: () => void): void;
+  /** The last open found no database and made a new one (a first visit, or the browser deleted ours). */
+  createdFresh(): boolean;
+}
+
+export function createDbOpener(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): DbOpener {
   let opened: Promise<IDBDatabase> | null = null;
+  const forcedClose: Array<() => void> = [];
+  let fresh = false;
   const open = (): Promise<IDBDatabase> => {
     opened ??= new Promise<IDBDatabase>((resolve, reject) => {
       if (!factory) return reject(new SavedStoreError('unavailable', 'IndexedDB unavailable'));
       let req: IDBOpenDBRequest;
+      fresh = false;
       try {
         req = factory.open(DB_NAME, DB_VERSION);
       } catch (err) {
         return reject(toStoreError(err));
       }
-      req.onupgradeneeded = (event) => upgradeDb(req.result, event.oldVersion);
+      req.onupgradeneeded = (event) => {
+        fresh = event.oldVersion === 0;
+        upgradeDb(req.result, event.oldVersion);
+      };
       req.onsuccess = () => {
         const db = req.result;
         // Another tab upgrading, or the sign-out deleting the database, must not wait for this connection.
         db.onversionchange = () => { db.close(); opened = null; };
+        // `close` (not a `close()` of ours) fires when the browser drops the database: storage cleared or evicted.
+        db.onclose = () => { opened = null; for (const listener of forcedClose) listener(); };
         resolve(db);
       };
       req.onerror = () => reject(toStoreError(req.error));
@@ -208,29 +231,49 @@ export function createIdbPort(factory: IDBFactory | undefined = typeof indexedDB
     opened.catch(() => { opened = null; });
     return opened;
   };
-
-  const run = async <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> => {
-    const db = await open();
-    return new Promise<T | undefined>((resolve, reject) => {
-      let tx: IDBTransaction;
-      try {
-        tx = db.transaction(SAVED_STORE, mode);
-      } catch (err) {
-        opened = null; // a closed connection (versionchange): reopen next time
-        return reject(toStoreError(err));
-      }
-      let req: IDBRequest<T> | void;
-      try {
-        req = work(tx.objectStore(SAVED_STORE));
-      } catch (err) {
-        return reject(toStoreError(err));
-      }
-      tx.oncomplete = () => resolve(req ? req.result : undefined);
-      tx.onerror = () => reject(toStoreError(tx.error));
-      tx.onabort = () => reject(toStoreError(tx.error));
-    });
+  return {
+    open,
+    reset: () => { opened = null; },
+    onForcedClose: (listener) => { forcedClose.push(listener); },
+    createdFresh: () => fresh,
   };
+}
 
+/** Run one transaction on `storeName`; rejects with a SavedStoreError (missing, blocked or full storage). */
+export async function runInStore<T>(
+  opener: DbOpener,
+  storeName: string,
+  mode: IDBTransactionMode,
+  work: (store: IDBObjectStore) => IDBRequest<T> | void,
+): Promise<T | undefined> {
+  const db = await opener.open();
+  return new Promise<T | undefined>((resolve, reject) => {
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(storeName, mode);
+    } catch (err) {
+      opener.reset(); // a closed connection (versionchange): reopen next time
+      return reject(toStoreError(err));
+    }
+    let req: IDBRequest<T> | void;
+    try {
+      req = work(tx.objectStore(storeName));
+    } catch (err) {
+      return reject(toStoreError(err));
+    }
+    tx.oncomplete = () => resolve(req ? req.result : undefined);
+    tx.onerror = () => reject(toStoreError(tx.error));
+    tx.onabort = () => reject(toStoreError(tx.error));
+  });
+}
+
+/** IndexedDB-backed port. Rejects with a SavedStoreError when IndexedDB is missing, blocked or full. */
+export function createIdbPort(
+  factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB,
+  opener: DbOpener = createDbOpener(factory),
+): SavedPort {
+  const run = <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T> | void) =>
+    runInStore(opener, SAVED_STORE, mode, work);
   return {
     async getAll() {
       const rows = await run<unknown[]>('readonly', (s) => s.getAll());
@@ -245,15 +288,24 @@ export function createIdbPort(factory: IDBFactory | undefined = typeof indexedDB
   };
 }
 
+let sharedOpener: DbOpener | null = null;
+
+/** The app-wide connection (lazy: nothing touches IndexedDB until a caller asks). The saved trips and the outbox share it. */
+export function appDbOpener(): DbOpener {
+  sharedOpener ??= createDbOpener();
+  return sharedOpener;
+}
+
 let shared: SavedStore | null = null;
 
 /** The app-wide store (lazy: nothing touches IndexedDB until a caller asks). */
 export function savedStore(): SavedStore {
-  shared ??= createSavedStore(createIdbPort());
+  shared ??= createSavedStore(createIdbPort(undefined, appDbOpener()));
   return shared;
 }
 
 /** Test hook. */
 export function resetSavedStore(): void {
   shared = null;
+  sharedOpener = null;
 }

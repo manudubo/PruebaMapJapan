@@ -9,6 +9,8 @@ import {
   isSavedTrip,
   MAX_SAVED,
   SAVED_RECORD_VERSION,
+  OUTBOX_STORE,
+  OUTBOX_SUB_INDEX,
   SAVED_STORE,
   UPGRADES,
   upgradeDb,
@@ -154,15 +156,35 @@ describe('saved trip store', () => {
 });
 
 describe('database versions', () => {
-  it('has one upgrade step per version, and v1 creates the saved store', () => {
+  it('has one upgrade step per version: v1 creates the saved store, v2 the outbox with its index on the account', () => {
     expect(DB_VERSION).toBe(UPGRADES.length);
+    expect(DB_VERSION).toBe(2);
     const created: Array<[string, unknown]> = [];
-    const db = { createObjectStore: (name: string, options: unknown) => void created.push([name, options]) } as unknown as IDBDatabase;
+    const indexes: Array<[string, string, unknown]> = [];
+    const db = {
+      createObjectStore: (name: string, options: unknown) => {
+        created.push([name, options]);
+        return { createIndex: (index: string, keyPath: string) => void indexes.push([name, index, keyPath]) };
+      },
+    } as unknown as IDBDatabase;
     upgradeDb(db, 0);
-    expect(created).toEqual([[SAVED_STORE, { keyPath: 'key' }]]);
+    expect(created).toEqual([[SAVED_STORE, { keyPath: 'key' }], [OUTBOX_STORE, { keyPath: 'id' }]]);
+    expect(indexes).toEqual([[OUTBOX_STORE, OUTBOX_SUB_INDEX, 'sub']]);
   });
 
-  it('runs only the steps a stored version still needs (the path WP-11 appends to)', () => {
+  it('upgrading a v1 database adds the outbox and leaves the saved store alone (the saved trip is kept)', () => {
+    const created: string[] = [];
+    const db = {
+      createObjectStore: (name: string) => {
+        created.push(name);
+        return { createIndex: () => undefined };
+      },
+    } as unknown as IDBDatabase;
+    upgradeDb(db, 1);
+    expect(created).toEqual([OUTBOX_STORE]);
+  });
+
+  it('runs only the steps a stored version still needs', () => {
     const created: string[] = [];
     const db = { createObjectStore: (name: string) => void created.push(name) } as unknown as IDBDatabase;
     upgradeDb(db, DB_VERSION); // already current: nothing to do

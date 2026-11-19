@@ -59,13 +59,16 @@ interface RequestOptions {
   signal?: AbortSignal;
   /** The version of the row this write is based on, sent as `If-Match` (COLLAB-02); a stale one is a 409 `stale_trip`. */
   ifMatch?: number | undefined;
+  /** `Idempotency-Key` of a create the change queue may send twice (WP-11): the second one creates nothing. */
+  idempotencyKey?: string | undefined;
 }
 
-async function buildHeaders(auth: boolean, ifMatch?: number): Promise<HeadersInit> {
+async function buildHeaders(auth: boolean, ifMatch?: number, idempotencyKey?: string): Promise<HeadersInit> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
   if (ifMatch !== undefined) headers['If-Match'] = `"${ifMatch}"`;
+  if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
 
   if (import.meta.env.DEV && auth) {
     console.debug(`[auth] buildHeaders: isAuthenticated=${isAuthenticated()}`);
@@ -165,7 +168,7 @@ function endSession(expire: boolean): never {
 export async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, auth = true, signal, parse = 'json' } = options;
 
-  const headers = await buildHeaders(auth, options.ifMatch);
+  const headers = await buildHeaders(auth, options.ifMatch, options.idempotencyKey);
 
   let response: Response;
   try {
