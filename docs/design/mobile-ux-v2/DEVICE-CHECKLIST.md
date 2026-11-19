@@ -44,7 +44,7 @@ Con el telefono en datos moviles reales (no wifi) y, una vez, en modo avion.
 | Estado de guardado | Editar 5 cosas seguidas | "Saved" o "Saving" visible sin desplazar; honesto (nunca "Saved" antes de confirmar) | WP-06 | 1, 3 |
 | Teclado real | Buscar lugar y hotel, crear viaje, anadir gasto con el teclado abierto | Resultados y boton principal sobre el teclado; el campo en foco nunca queda tapado; sin zoom de iOS al enfocar | WP-06 | 1, 3, 4 |
 | Pin | "Drop a pin" | Lleva al mapa visible y a su pista | WP-06 | 1, 3 |
-| Fechas | Crear viaje con nombre y fechas; hora de un tramo | Atajos de duracion y hora tecleable; contar toques y segundos, objetivo 5 toques y menos de 10 s | WP-07 | 1, 3 |
+| Fechas | Crear viaje con nombre y fechas; hora de un tramo | Atajos de duracion y hora tecleable; contar toques y segundos, objetivo 5 toques y menos de 10 s. En el telefono: que el teclado numerico real salga con "Type times" (iOS y Android), que el boton New Trip no tape el ultimo viaje ni choque con la barra de Safari, y que el picker nativo de fecha acepte los valores que escriben los atajos | WP-07 | 1, 3, 4 |
 | Editor con muchas filas | Viaje de prueba con 100 o mas lugares; teclear, reordenar, borrar | Sin retraso apreciable al teclear; reordenar y borrar en menos de 150 ms | WP-08 | 5 (y 1) |
 
 ## Ola C: viajar de verdad (WP-10 a WP-12)

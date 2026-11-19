@@ -27,18 +27,18 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U26 | Reautenticar al caducar la sesion y restaurar borrador | D-06: mensajes que se contradicen; el borrador si se conserva | Hecho en WP-03: un 401 persistente pasa la cabecera y la barra a invitado y deja un solo aviso, acoplado sobre la barra inferior (dentro de la hoja si hay una abierta); en telefono el unico Sign in es el item de la barra, el aviso solo dice que hacer, y donde no hay barra lleva su boton; el dashboard no pinta ademas el bloque de acceso ni un error de lista; la vista del viaje usa su pieza con la misma regla. El borrador sigue igual |
 | U27 | Cerrar sesion | Sign out sale de la cabecera movil y pasa a la pagina de la cuenta | Resuelto en WP-18: boton "Sign out" al principio de `profile.html`, bajo el nombre y el correo (una sola vez: se quito la fila Session de mas abajo) |
 | U28 | Errores del IdP | No medido | Prueba en dispositivo (WP-00) |
-| U40 | Crear viaje desde el dashboard | F5: 7 toques y 14.6 s; New Trip arriba del documento; D-03: error 5xx ilegible | WP-07 (F5); D-03 hecho en WP-03: la frase del tipo va junto a Create (sin toast), lo escrito se conserva y el foco vuelve a Create |
-| U41 | Crear viaje en el editor | F5 | WP-07 |
+| U40 | Crear viaje desde el dashboard | F5: 7 toques y 14.6 s; New Trip arriba del documento; D-03: error 5xx ilegible | Hecho en WP-07 (F5): 5 toques y 9.4 s estimados con los atajos de inicio y de duracion (antes 7 y 14.6); New Trip flota sobre la barra inferior en telefono, el mismo boton. D-03 hecho en WP-03: la frase del tipo va junto a Create (sin toast), lo escrito se conserva y el foco vuelve a Create |
+| U41 | Crear viaje en el editor | F5 | Hecho en WP-07: los mismos atajos de inicio y duracion mientras el viaje no tiene fechas (nuevo, o sin fechas) |
 | U42 | Descripcion, portada y paises | Sin hallazgos | Sin cambio |
 | U43 | Planificar con IA | F4: clave propia por sesion, 15 campos | WP-17 (decision del dueno) |
 | U44 | Anadir una ciudad a la ruta | Sin hallazgos | Sin cambio |
-| U45 | Cambiar fechas de una ciudad | F5: pickers nativos | WP-07 |
+| U45 | Cambiar fechas de una ciudad | F5: pickers nativos | Sin atajos en la ciudad (decision de WP-07: la primera fila de lugar de WP-06 no cede otros 44 px; el formulario de "Add to route" ya trae las dos fechas); los pickers nativos siguen |
 | U46 | Quitar una ciudad | F10: 1 toque sin dialogo (con Undo) | WP-04 (hecho): sigue en 1 toque y sin dialogo; deshacer de 10 s con pausa, dentro de la pantalla y sobre la barra inferior |
 | U47 | Abrir el plan de una ciudad | Sin hallazgos | Sin cambio |
 | U48 | Anadir lugar por busqueda | F3: primera fila de lugar bajo la barra inferior; P3 valor por defecto | Hecho en WP-06 (primera fila y=546 en 390x844, antes 755; medido) y los resultados de busqueda terminan sobre un teclado de 336 px; queda WP-13 (valor por defecto, P3) |
 | U49 | Anadir lugar soltando un pin | F1: el mapa queda fuera de pantalla | Hecho en WP-06: "Drop a pin" lleva al mapa y a su pista (el scroll vuelve arriba); queda WP-13 (nombre del lugar nuevo) |
 | U50 | Aceptar una sugerencia | Sin hallazgos | Sin cambio |
-| U51 | Renombrar lugar y poner hora | F3; picker de hora nativo (F5) | Hecho en WP-06 para la posicion (primera fila a la vista); queda WP-07 (picker de hora) |
+| U51 | Renombrar lugar y poner hora | F3; picker de hora nativo (F5) | Hecho en WP-06 para la posicion (primera fila a la vista); hecho en WP-07 para la hora: interruptor "Type times" (teclado numerico) como alternativa a la rueda nativa |
 | U52 | Detalles de un lugar | F3 | Hecho en WP-06: la fila queda en la primera pantalla y "Saved" se ve tras abrir Details y escribir (medido en 13 tareas) |
 | U53 | Reordenar un lugar | F8: 2 toques por posicion; asa no medida | WP-14; WP-08 (hecho): reordenar a 20 filas y 6x pasa de 262 a 134 ms y las filas se deslizan (sin animacion con reduced motion), mismos botones |
 | U54 | Mover un lugar a otro dia | F8: 3 toques | WP-14 |
@@ -51,8 +51,8 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U61 | Guardado automatico y su estado | F6: estado no fijo, fuera de pantalla en 9 de 13 tareas | Hecho en WP-06: el estado de guardado esta en la fila fija de arriba; "Saved" visible tras 13 de 13 tareas (antes 5 y 3 de 13 a 390x844 y 360x740) |
 | U62 | Reintentar guardado | D-06: aviso y boton en sitios distintos | Hecho en WP-03 para la sesion: sin banner propio, el aviso unico va dentro de `#te-banners` y dice tambien que los ultimos cambios no se guardaron (F2); Sign in en el aviso solo donde no hay barra inferior; "Retry now" de los fallos transitorios no cambia |
 | U63 | Ver el viaje publicado desde el editor | Sin hallazgos | Sin cambio |
-| U70 | Anadir un tramo de transporte | F5: horas con picker nativo; el fake ya modela `transits` (WP-00) | WP-07 |
-| U71 | Editar o quitar un tramo | Medible desde WP-00 (fixture `transits`, `transit-fake.spec.ts`); sin hallazgos aun | Medir en WP-07 |
+| U70 | Anadir un tramo de transporte | F5: horas con picker nativo; el fake ya modela `transits` (WP-00) | Hecho en WP-07 para las horas: las de salida y llegada siguen el interruptor "Type times" (uno dentro de cada tramo abierto) |
+| U71 | Editar o quitar un tramo | Medible desde WP-00 (fixture `transits`, `transit-fake.spec.ts`); sin hallazgos aun | WP-07 no mide el flujo completo del tramo; solo cambia sus campos de hora (sin hallazgos nuevos) |
 | U72 | Pasar el tramo al presupuesto | Sin hallazgos | Sin cambio |
 | U73 | Fijar moneda principal | Sin hallazgos | Sin cambio |
 | U74 | Anadir un gasto | F9: el boton queda bajo el teclado; en viaje hace falta un gasto rapido | Hecho en WP-06: el boton Add expense es fijo sobre el teclado mientras se llena el formulario (fondo 890 antes, 500 ahora); queda WP-11 (gasto rapido en viaje) |
