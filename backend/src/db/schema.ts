@@ -6,6 +6,7 @@ import {
   varchar,
   boolean,
   integer,
+  smallint,
   numeric,
   jsonb,
   timestamp,
@@ -542,6 +543,31 @@ export const tripFxRates = pgTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.trip_id, table.currency] }),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// idempotency_keys (0031, WP-11): the stored answer of a create sent with an `Idempotency-Key`, for 7 days.
+// See routes/idempotency.ts and db/queries/idempotency.ts.
+// ---------------------------------------------------------------------------
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    user_id: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: varchar('key', { length: 128 }).notNull(),
+    request_hash: char('request_hash', { length: 64 }).notNull(),
+    status: smallint('status'),
+    response: jsonb('response'),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expires_at: timestamp('expires_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '7 days'`),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.user_id, table.key] }),
+    expiresIdx: index('idempotency_keys_expires_idx').on(table.expires_at),
   }),
 );
 

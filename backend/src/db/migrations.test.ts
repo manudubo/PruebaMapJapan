@@ -992,3 +992,36 @@ describe('0030 budget and transit link (BUDGET-01)', () => {
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
+
+describe('0031 idempotency keys (WP-11)', () => {
+  it('is additive: a populated 0030 database keeps every row and gains an empty table', async () => {
+    db = await scratchDbAt('0030_budget_transit_link');
+    const owner = await seedUser('owner@example.com');
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    await q(
+      `INSERT INTO trip_expenses (trip_id, kind, category, description, amount_minor, currency) VALUES ($1, 'planned', 'food', 'Ramen', 1500, 'JPY')`,
+      [trip.id],
+    );
+    await db.migrateToLatest();
+    expect(await q('SELECT description FROM trip_expenses')).toEqual([{ description: 'Ramen' }]);
+    expect(await q('SELECT count(*)::int AS n FROM idempotency_keys')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again and keeps the stored keys', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const owner = await seedUser('owner@example.com');
+    await q(`INSERT INTO idempotency_keys (user_id, key, request_hash, status, response) VALUES ($1, 'key-00000001', $2, 201, '{"success":true}')`, [owner, 'a'.repeat(64)]);
+    const file = readFileSync(new URL('./migrations/0031_idempotency_keys.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT key, status FROM idempotency_keys')).toEqual([{ key: 'key-00000001', status: 201 }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0031_idempotency_keys');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});

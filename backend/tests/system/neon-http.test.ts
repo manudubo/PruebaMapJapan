@@ -255,6 +255,9 @@ describe('neon-http static audit of src/', () => {
         // sees node-postgres; on the Neon HTTP handle it writes statement by statement and compensates
         // (proved by "never opens a transaction on the neon handle" in routes/trips-import.test.ts).
         if (f.endsWith(path.join('db', 'queries', 'import.ts')) && /asPgDatabase\(db\)\.transaction\(/.test(line)) continue;
+        // WP-11: the second sanctioned transaction, same rule: runIdempotent() takes it only when detectAtomicity() sees
+        // node-postgres; on the Neon HTTP handle it claims, creates and stores statement by statement (routes/idempotency.test.ts).
+        if (f.endsWith(path.join('db', 'queries', 'idempotency.ts')) && /asPgDatabase\(db\)\.transaction\(/.test(line)) continue;
         if (/\.transaction\(|\.batch\(|pg_advisory_lock\(|pg_try_advisory_lock\(|\bFOR UPDATE\b|\bSET (LOCAL|SESSION)\b|\bBEGIN\b/.test(line)) {
           offenders.push(`${path.relative(SRC, f)}:${i + 1}: ${line.trim()}`);
         }

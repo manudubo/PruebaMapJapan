@@ -148,6 +148,8 @@ export async function eraseAccountData(env: Partial<Env>, db: Db, user: Pick<Use
          -- one they handed over is the new owner's and stays.
          x AS (DELETE FROM trip_transfers WHERE (from_user_id = ${id} OR to_user_id = ${id}) AND ${marked} RETURNING trip_id),
          e AS (DELETE FROM app_events WHERE ${actor}::text IS NOT NULL AND actor = ${actor}::text AND ${marked} RETURNING id),
+         -- Stored answers of retried creates (WP-11, 0031): they hold a copy of an activity or an expense.
+         k AS (DELETE FROM idempotency_keys WHERE user_id = ${id} AND ${marked} RETURNING 1),
          u AS (
            UPDATE users
               SET email = ${`deleted-${id}@invalid`}, name = '', avatar_url = NULL, preferences = '{}'::jsonb,

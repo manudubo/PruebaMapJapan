@@ -12,6 +12,7 @@ import {
   updateExpense,
   upsertRate,
 } from '../db/queries/budget';
+import type { Db } from '../db';
 import { resolveTrip } from '../db/queries/ownership';
 import { getTransit } from '../db/queries/transits';
 import type { Env, ContextVariables, ApiResponse } from '../types';
@@ -26,6 +27,7 @@ import {
 } from '../validation/budget';
 import { parseId } from '../validation/ids';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
+import { invalidKeyResponse, readIdempotencyKey, respondIdempotent } from './idempotency';
 
 type Ctx = Context<{ Bindings: Env; Variables: ContextVariables }>;
 
@@ -44,16 +46,14 @@ const notFound = (c: Ctx, what: string) => {
   return c.json(response, 404);
 };
 
-const invalid = (c: Ctx, path: string, message: string) =>
-  c.json(
-    {
-      success: false,
-      error: 'Validation failed',
-      code: 'validation_error',
-      issues: [{ path, message }],
-    },
-    422,
-  );
+const invalidBody = (path: string, message: string) => ({
+  success: false,
+  error: 'Validation failed',
+  code: 'validation_error',
+  issues: [{ path, message }],
+});
+
+const invalid = (c: Ctx, path: string, message: string) => c.json(invalidBody(path, message), 422);
 
 /** The trip id when the caller owns that trip; otherwise the response to return. */
 async function ownedTrip(c: Ctx): Promise<number | Response> {
@@ -150,20 +150,32 @@ budgetRoute.get('/expenses', async (c) => {
   return c.json(response);
 });
 
-/** POST /api/trips/:tripId/expenses */
+/**
+ * POST /api/trips/:tripId/expenses
+ * With an `Idempotency-Key` (WP-11) a repeat of the same request answers the first answer and creates nothing
+ * (routes/idempotency.ts). Without one the route is as it always was.
+ */
 budgetRoute.post('/expenses', writeLimit, zValidator('json', CreateExpenseSchema), async (c) => {
   const tripId = await ownedTrip(c);
   if (typeof tripId !== 'number') return tripId;
   const db = c.get('db');
-  if ((await countExpenses(db, tripId)) >= MAX_EXPENSES_PER_TRIP) {
-    return invalid(c, '', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`);
-  }
   const body = c.req.valid('json');
-  if (body.transit_id != null && !(await getTransit(db, tripId, body.transit_id))) {
-    return invalid(c, 'transit_id', 'must be a transit leg of this trip');
-  }
-  const response: ApiResponse = { success: true, data: await createExpense(db, tripId, body) };
-  return c.json(response, 201);
+  const create = async (handle: Db): Promise<{ status: number; body: unknown }> => {
+    if ((await countExpenses(handle, tripId)) >= MAX_EXPENSES_PER_TRIP) {
+      return { status: 422, body: invalidBody('', `a trip holds at most ${MAX_EXPENSES_PER_TRIP} expenses`) };
+    }
+    if (body.transit_id != null && !(await getTransit(handle, tripId, body.transit_id))) {
+      return { status: 422, body: invalidBody('transit_id', 'must be a transit leg of this trip') };
+    }
+    const response: ApiResponse = { success: true, data: await createExpense(handle, tripId, body) };
+    return { status: 201, body: response };
+  };
+
+  const key = readIdempotencyKey(c);
+  if (key.kind === 'invalid') return invalidKeyResponse(c);
+  if (key.kind === 'key') return respondIdempotent(c, db, c.get('dbUserId'), key.value, body, create);
+  const result = await create(db);
+  return c.json(result.body as object, result.status as 201 | 422);
 });
 
 /** PATCH /api/trips/:tripId/expenses/:expenseId */
