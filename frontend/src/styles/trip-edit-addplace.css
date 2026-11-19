@@ -10,7 +10,7 @@
 /* The confirmation row is always in the page (the role=status text announces when it fills); it is drawn only while it has something to say. */
 .te-added { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
 .te-added.is-on { padding: 10px 12px; border: 1px solid var(--jp-border); border-left: 4px solid var(--jp-accent-solid); background: var(--jp-surface); }
-.te-added-text { margin: 0; flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; font-size: 14px; color: var(--jp-text); }
+.te-added-text { margin: 0; flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; font-size: var(--jp-text-base); color: var(--jp-text); }
 .te-added-text:empty { display: none; }
 .te-added-text:focus-visible { outline: 2px solid var(--jp-accent); outline-offset: 2px; }
 .te-added-actions { display: flex; flex-wrap: wrap; gap: 8px; }

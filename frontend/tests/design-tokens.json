@@ -84,6 +84,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "trip-edit-addplace.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "trip-edit-share.css": {
     "fontSizes": 3,
     "zIndexes": 0,
