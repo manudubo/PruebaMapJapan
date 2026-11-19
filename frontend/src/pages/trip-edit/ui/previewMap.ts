@@ -68,11 +68,26 @@ function popupFor(item: { name: string; notes: string | null; time: string | nul
   );
 }
 
+/** What a drawn place marker was made from: a render that finds the same `sig` keeps the marker (WP-14). */
+interface DrawnItem {
+  marker: L.Marker;
+  /** Everything that needs a new marker when it changes: position, name, option flag, draggable. */
+  sig: string;
+  /** What a number change repaints in place: the number, the day colour, the day's name in the popup. */
+  paint: string;
+  /** The popup reads these when it opens, so a renumbered place never needs its popup rebuilt. */
+  ref: { item: PreviewGroup['items'][number]; group: PreviewGroup };
+}
+
 export class PreviewMap {
   readonly map: L.Map;
   private readonly layer = L.layerGroup();
   private route: L.Polyline | null = null;
   private markersByKey = new Map<string, L.Marker>();
+  /** The city view's markers by place key: reordering or deleting touches the ones that changed, not all of them (WP-14). */
+  private drawn = new Map<string, DrawnItem>();
+  private drawnKind: 'route' | 'city' | null = null;
+  private hotel: { marker: L.Marker; sig: string } | null = null;
   private fitToken = '';
   private picking = false;
   private framed = false;
@@ -120,12 +135,21 @@ export class PreviewMap {
   }
 
   render(view: MapView): void {
-    this.layer.clearLayers();
-    this.markersByKey.clear();
-    this.route = null;
     let points: LatLng[] = [];
     let token = '';
     let zoomHint = 12;
+
+    // A route view and a city view share nothing: switching clears the layer. Within a city view the markers are kept
+    // by place key and only what changed is touched (a reorder renumbers the places between two positions; a delete
+    // renumbers those after it; a keystroke in a name rebuilds one marker).
+    if (view.kind === 'route' || this.drawnKind !== 'city') {
+      this.layer.clearLayers();
+      this.markersByKey.clear();
+      this.drawn.clear();
+      this.hotel = null;
+      this.route = null;
+    }
+    this.drawnKind = view.kind;
 
     if (view.kind === 'route') {
       const located = view.stops.filter((s) => s.coords);
@@ -146,15 +170,38 @@ export class PreviewMap {
       this.highlight(view.selectedKey);
     } else {
       const { city, groups, editable } = view;
+      const seen = new Set<string>();
       for (const g of groups) {
         for (const item of g.items) {
           if (!item.coords) continue;
+          seen.add(item.key);
           const color = item.optional ? '#af52de' : g.color;
+          const sig = `${item.coords[0]},${item.coords[1]}|${item.name}|${item.optional}|${editable}`;
+          const paint = `${item.label}|${color}|${g.label}`;
+          const had = this.drawn.get(item.key);
+          if (had && had.sig === sig) {
+            had.ref.item = item;
+            had.ref.group = g;
+            if (had.paint !== paint) {
+              had.paint = paint;
+              const face = had.marker.getElement()?.querySelector<HTMLElement>('.numbered-marker');
+              if (face) {
+                face.textContent = item.label;
+                paintMarker(face, color);
+              } else {
+                had.marker.setIcon(squareIcon(item.label, color, 28, item.optional));
+              }
+              if (had.marker.isPopupOpen()) had.marker.getPopup()?.update();
+            }
+            continue;
+          }
+          if (had) this.layer.removeLayer(had.marker);
           const marker = L.marker(item.coords, {
             icon: squareIcon(item.label, color, 28, item.optional),
             alt: item.name, title: item.name, draggable: editable, riseOnHover: true,
           });
-          marker.bindPopup(popupFor(item, g.label, item.optional ? item.label : null));
+          const ref = { item, group: g };
+          marker.bindPopup(() => popupFor(ref.item, ref.group.label, ref.item.optional ? ref.item.label : null));
           marker.on('click', () => this.handlers.onSelectItem(item.key));
           marker.on('dragend', () => {
             const ll = marker.getLatLng();
@@ -162,12 +209,25 @@ export class PreviewMap {
           });
           marker.addTo(this.layer);
           this.markersByKey.set(item.key, marker);
+          this.drawn.set(item.key, { marker, sig, paint, ref });
         }
       }
-      if (city.hotel?.coords) {
-        L.marker(city.hotel.coords, { icon: hotelIcon(), alt: city.hotel.name, title: city.hotel.name })
+      for (const [key, d] of this.drawn) {
+        if (seen.has(key)) continue;
+        this.layer.removeLayer(d.marker);
+        this.drawn.delete(key);
+        this.markersByKey.delete(key);
+      }
+      const hotelSig = city.hotel?.coords ? `${city.hotel.coords[0]},${city.hotel.coords[1]}|${city.hotel.name}|${city.hotel.mapsUrl}|${city.hotel.directionsUrl}` : '';
+      if (this.hotel && this.hotel.sig !== hotelSig) {
+        this.layer.removeLayer(this.hotel.marker);
+        this.hotel = null;
+      }
+      if (!this.hotel && city.hotel?.coords) {
+        const marker = L.marker(city.hotel.coords, { icon: hotelIcon(), alt: city.hotel.name, title: city.hotel.name })
           .bindPopup(popupFor({ name: city.hotel.name, notes: tr('editor.pm.accommodation'), time: null, mapsUrl: city.hotel.mapsUrl, directionsUrl: city.hotel.directionsUrl }, tr('editor.place.hotel'), null))
           .addTo(this.layer);
+        this.hotel = { marker, sig: hotelSig };
       }
       points = framePoints(city, groups);
       if (points.length === 0 && city.center) points = [city.center];
