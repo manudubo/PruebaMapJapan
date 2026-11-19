@@ -143,6 +143,23 @@ describe('deleteAccount: the whole path', () => {
     expect(kc.users.get(b.sub)!.enabled).toBe(true);
   });
 
+  it('removes "Added by" of the places the person created on somebody else\'s trip; the places stay (WP-16)', async () => {
+    const a = await seedPerson();
+    const b = await seedPerson();
+    // a created two places on b's trip, b created one of their own.
+    const day = (await testPool().query('SELECT d.id FROM days d JOIN destinations x ON x.id = d.destination_id WHERE x.trip_id = $1 LIMIT 1', [b.trip.id])).rows[0].id as number;
+    const mine = await testPool().query(`INSERT INTO activities (day_id, name, order_index) VALUES ($1, 'A1', 8), ($1, 'A2', 9) RETURNING id`, [day]);
+    const theirs = await testPool().query(`INSERT INTO activities (day_id, name, order_index) VALUES ($1, 'B1', 10) RETURNING id`, [day]);
+    for (const r of mine.rows) await testPool().query('INSERT INTO activity_authors (activity_id, user_id) VALUES ($1, $2)', [r.id, a.user.id]);
+    await testPool().query('INSERT INTO activity_authors (activity_id, user_id) VALUES ($1, $2)', [theirs.rows[0].id, b.user.id]);
+
+    expect(await deleteAccount(kc.env, db(), a.user.id)).toBe('deleted');
+
+    expect(await count('activity_authors', `user_id = ${a.user.id}`)).toBe(0);
+    expect(await count('activity_authors', `user_id = ${b.user.id}`)).toBe(1);
+    expect(await count('activities', `name IN ('A1', 'A2')`)).toBe(2);
+  });
+
   it('disables and ends sessions BEFORE it deletes (order of the Keycloak calls)', async () => {
     const a = await seedPerson();
     await deleteAccount(kc.env, db(), a.user.id);

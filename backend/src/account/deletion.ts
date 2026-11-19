@@ -150,6 +150,8 @@ export async function eraseAccountData(env: Partial<Env>, db: Db, user: Pick<Use
          e AS (DELETE FROM app_events WHERE ${actor}::text IS NOT NULL AND actor = ${actor}::text AND ${marked} RETURNING id),
          -- Stored answers of retried creates (WP-11, 0031): they hold a copy of an activity or an expense.
          k AS (DELETE FROM idempotency_keys WHERE user_id = ${id} AND ${marked} RETURNING 1),
+         -- "Added by" of the places this person created on other people's trips (WP-16, 0032): the places stay, the name goes.
+         aa AS (DELETE FROM activity_authors WHERE user_id = ${id} AND ${marked} RETURNING 1),
          u AS (
            UPDATE users
               SET email = ${`deleted-${id}@invalid`}, name = '', avatar_url = NULL, preferences = '{}'::jsonb,
