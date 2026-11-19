@@ -44,3 +44,5 @@ b3e64bd69767e0066a57bae75b59c124b6abb7a2:backend/tests/adversarial/password-chan
 # Same throwaway test passwords again: the merge of main into the PR #47 branch re-created both files in commit 9ad9173
 9ad91737d7bd4df284176e9da8995f467a77626e:backend/tests/adversarial/password-change.test.ts:generic-api-key:738
 9ad91737d7bd4df284176e9da8995f467a77626e:backend/tests/adversarial/recovery.test.ts:generic-api-key:893
+# WP-11: a made-up UUID used as the Idempotency-Key in the replay tests (never a real credential). Merge commits keep this hash stable.
+f138dfe8c0d4db96e4e24656d33ae3662b02310b:backend/src/routes/idempotency.test.ts:generic-api-key:33
