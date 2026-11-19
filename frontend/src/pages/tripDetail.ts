@@ -79,6 +79,7 @@ import { findTodayDay } from '@/modules/todayNow';
 import { isTodayEnabled } from '@/modules/todayFlag';
 import { isOfflineTripEnabled } from '@/modules/offlineTripFlag';
 import { isChangeQueueEnabled } from '@/modules/changeQueueFlag';
+import type { TodayExtras } from '@/modules/todayExtras';
 import { captureInstallPrompt } from '@/modules/offlineTrip/installCapture';
 import type { OfflinePlace } from '@/modules/offlineTrip/mapNote';
 import { resolveActivityMapsUrl } from '@/modules/activityLinks';
@@ -314,7 +315,7 @@ let cityTileLayer: L.TileLayer | null = null;
 let stopCountdown: (() => void) | null = null;
 let stopWeather: (() => void) | null = null;
 let stopFeed: (() => void) | null = null;
-let stopToday: (() => void) | null = null;
+let stopToday: ((() => void) & { refresh(extras?: TodayExtras): void }) | null = null;
 let dayFilterObserver: MutationObserver | null = null;
 /** The stop and day that are today while the trip is under way (WP-09); null otherwise or with the feature off. */
 let todayModel: { index: number; dayKey: string | null } | null = null;
@@ -1545,7 +1546,9 @@ function redrawToday(): void {
   const afterSheet = (): void => {
     if (!trip) return;
     const key = (document.activeElement as HTMLElement | null)?.dataset?.['cqTool'];
-    renderTodaySection(trip);
+    // Update the Today card in place when it is on screen; draw it when it is not there yet (the queue just loaded).
+    if (stopToday) stopToday.refresh(queueHandle?.extras);
+    else renderTodaySection(trip);
     syncTodayVisibility(shownIndex, pressedDay());
     const hosted = key ? byId('today-section')?.querySelector<HTMLElement>(`[data-cq-tool="${key}"]`) : null;
     if (hosted && (document.activeElement === document.body || document.activeElement === null)) hosted.focus({ preventScroll: true });

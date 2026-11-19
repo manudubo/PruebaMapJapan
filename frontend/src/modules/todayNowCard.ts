@@ -55,7 +55,7 @@ let seq = 0;
  * Fill `host` (the `#today-section`) and keep its clock running. Returns the stop function; call it before
  * rendering something else into `host`.
  */
-export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): () => void {
+export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (() => void) & { refresh(extras?: TodayExtras): void } {
   const { trip, stop } = options;
   const now = options.now ?? ((): Date => new Date());
   const apple = options.appleMaps ?? prefersAppleMaps();
@@ -67,15 +67,27 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): () 
   const titleId = `today-now-title-${++seq}`;
   let stopClock: (() => void) | null = null;
 
+  // What the last draw put on screen, so the queue's additions can be updated without replacing the whole card.
+  let lastCard: HTMLElement | null = null;
+  let lastList: HTMLElement | null = null;
+  let lastDrawn: TodayDraw | null = null;
+  let lastNotes = '';
+  const waitingItem = (name: string, label: string): HTMLElement => {
+    const li = el('li', 'today-place is-waiting');
+    li.appendChild(el('span', 'today-place-name', name));
+    li.appendChild(el('span', 'today-place-status', label));
+    return li;
+  };
+
   const draw = (focusAfter: boolean): void => {
+    lastCard = lastList = null;
+    lastDrawn = null;
     stopClock?.();
     stopClock = null;
     const done = loadDone(trip.id);
     const next = nextPlace(dayKey, activities, done);
-    const drawn: TodayDraw | null = options.extras
-      ? { trip, stop, dayKey, dayLabel: day?.label ?? dayKey, today, activities, next: next ? { index: next.index, activity: next.activity } : null }
-      : null;
-    const waiting = drawn && options.extras ? options.extras.overlay(drawn) : null;
+    const drawn: TodayDraw = { trip, stop, dayKey, dayLabel: day?.label ?? dayKey, today, activities, next: next ? { index: next.index, activity: next.activity } : null };
+    const waiting = options.extras ? options.extras.overlay(drawn) : null;
 
     const card = el('div', 'today-card today-card--now');
     card.appendChild(el('h2', undefined, t('todayCard.today', { city: stop.city_name })));
@@ -187,15 +199,14 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): () 
       }
       list.appendChild(li);
     });
-    for (const place of waiting?.places ?? []) {
-      const li = el('li', 'today-place is-waiting');
-      li.appendChild(el('span', 'today-place-name', place.name));
-      li.appendChild(el('span', 'today-place-status', waiting!.waitingLabel));
-      list.appendChild(li);
-    }
+    for (const place of waiting?.places ?? []) list.appendChild(waitingItem(place.name, waiting!.waitingLabel));
     card.appendChild(list);
-    const extra = drawn && options.extras ? options.extras.render(drawn) : null;
+    const extra = options.extras ? options.extras.render(drawn) : null;
     if (extra) card.appendChild(extra);
+    lastCard = card;
+    lastList = list;
+    lastDrawn = drawn;
+    lastNotes = JSON.stringify(waiting?.notes ?? {});
 
     host.replaceChildren(card);
     host.hidden = false;
@@ -206,8 +217,23 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): () 
   };
 
   draw(false);
-  return () => {
+  const halt = (): void => {
     stopClock?.();
     stopClock = null;
   };
+  // The queue's additions changed (WP-11): update the waiting places and the quick actions in place. The card is replaced
+  // only when a waiting note changes what the "up next" panel says; otherwise nothing the person is reading moves.
+  const refresh = (next?: TodayExtras): void => {
+    if (next) options.extras = next;
+    const extras = options.extras;
+    if (!extras || !lastCard || !lastList || !lastDrawn) return draw(false);
+    const waiting = extras.overlay(lastDrawn);
+    if (JSON.stringify(waiting.notes) !== lastNotes) return draw(false);
+    lastCard.querySelectorAll('.cq-tools').forEach((n) => { n.remove(); });
+    lastList.querySelectorAll('li.is-waiting').forEach((n) => { n.remove(); });
+    for (const place of waiting.places) lastList.appendChild(waitingItem(place.name, waiting.waitingLabel));
+    const extra = extras.render(lastDrawn);
+    if (extra) lastCard.appendChild(extra);
+  };
+  return Object.assign(halt, { refresh });
 }

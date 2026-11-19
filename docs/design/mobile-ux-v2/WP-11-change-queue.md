@@ -112,8 +112,8 @@ Medido con el build de CI (`CI=true`, mismas variables que `ci.yml`), gzip:
 | Total JS / CSS | 379585 a 396176 / 39252 a 40422 B (techos 383500 a 400200 y 39800 a 40900, nota fechada en `bundle-budget.json`: cada uno medido mas 1 % al siguiente 100) |
 | Precache de instalacion y `SAVE_ASSETS` | sin cambio de contenido: el chunk de la cola entra en la lista de "Guardar para el viaje" porque es una importacion perezosa de `trip.html` (la calcula el plugin del build) |
 | Una entrada en IndexedDB | ~450 B de JSON (un lugar con coordenadas); 50 entradas ~22 KB |
-| 50 cambios en la cola (unidad, almacen en memoria) | todos salen en orden en menos de 2 s (`change-queue-sync.test.ts`, cota de la prueba; medido ~10 ms); con 8 respuestas perdidas a proposito, ninguna clave se envia con efecto doble |
-| 50 cambios en IndexedDB real (Chromium, `mobile-change-queue.spec.ts`) | __MS50__ ms desde abrir la pagina hasta "Se enviaron 50 cambios" (anotacion `queue-50-ms`, con el servidor falso local; no es una cifra de usuario) |
+| 50 cambios en la cola (unidad, almacen en memoria) | todos salen en orden en menos de 2 s (`change-queue-sync.test.ts`, cota de la prueba; medido 15 ms); con 8 respuestas perdidas a proposito, ninguna clave se envia con efecto doble |
+| 50 cambios en IndexedDB real (Chromium, `mobile-change-queue.spec.ts`) | 1126 a 1215 ms en 10 corridas (mediana ~1180) desde abrir la pagina hasta "Se enviaron 50 cambios" (anotacion `queue-50-ms`, con el servidor falso local; no es una cifra de usuario) |
 
 ## Pruebas
 
