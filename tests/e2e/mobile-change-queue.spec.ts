@@ -720,7 +720,6 @@ if (OFF) {
     });
 
     test('signing out with changes waiting asks first, and Cancel keeps the queue', async ({ context }, info) => {
-      test.skip(info.project.name.includes('webkit'), 'Chromium engine');
       const s = makeServer();
       s.mode = 'down';
       const page = await ownerPage(context, s);
