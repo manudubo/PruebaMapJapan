@@ -96,6 +96,7 @@ import { ImportTripSchema } from '../validation/import';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
 import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
 import { checkPrecondition, setEtag, staleTripResponse } from './preconditions';
+import { invalidKeyResponse, readIdempotencyKey, respondIdempotent } from './idempotency';
 import budgetRoute from './budget';
 import calendarLinkRoute from './calendar-link';
 import { recordEvent } from '../observability/app-events';
@@ -801,6 +802,17 @@ tripsRoute.post(
 
     const result = await resolveDay(db, tripId, destId, dayId, userId, 'edit_content');
     if ('error' in result) return denied(c, result, 'Day not found');
+
+    // WP-11: with an `Idempotency-Key` a repeat of the same request answers the first answer and creates nothing.
+    const key = readIdempotencyKey(c);
+    if (key.kind === 'invalid') return invalidKeyResponse(c);
+    if (key.kind === 'key') {
+      return respondIdempotent(c, db, userId, key.value, body, async (handle) => {
+        const created = await createActivity(handle, dayId, body);
+        const response: ApiResponse<typeof created> = { success: true, data: created };
+        return { status: 201, body: response };
+      });
+    }
 
     const act = await createActivity(db, dayId, body);
     const response: ApiResponse<typeof act> = { success: true, data: act };

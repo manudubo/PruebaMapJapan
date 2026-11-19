@@ -41,6 +41,7 @@ export const REQUIRED_SCHEMA_OBJECTS = [
   'column users.collab_emails', // 0029 — selected with every user row
   'column transits.price_minor', // 0030 — selected with every leg (the trip tree, the legs route, the export)
   'column trip_expenses.transit_id', // 0030 — selected with every expense
+  'table idempotency_keys', // 0031 — read and written by the two creates that accept an Idempotency-Key
 ] as const;
 
 /** Stable error code for clients and logs. */
@@ -73,6 +74,7 @@ interface CatalogRow extends Record<string, unknown> {
   collab_emails: boolean;
   transit_price: boolean;
   expense_transit: boolean;
+  idempotency_keys: boolean;
 }
 
 /** One round-trip; returns the names of required objects that are absent. */
@@ -135,7 +137,8 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
                  AND NOT a.attisdropped) AS transit_price,
       EXISTS (SELECT 1 FROM pg_attribute a
                WHERE a.attrelid = to_regclass('trip_expenses') AND a.attname = 'transit_id'
-                 AND NOT a.attisdropped) AS expense_transit`);
+                 AND NOT a.attisdropped) AS expense_transit,
+      to_regclass('idempotency_keys') IS NOT NULL AS idempotency_keys`);
   const row = rows[0];
   if (!row) throw new Error('schema guard: catalog query returned no row');
   const present = [
@@ -163,6 +166,7 @@ export async function findMissingSchemaObjects(db: Db): Promise<string[]> {
     row.collab_emails,
     row.transit_price,
     row.expense_transit,
+    row.idempotency_keys,
   ];
   return REQUIRED_SCHEMA_OBJECTS.filter((_, i) => present[i] !== true);
 }

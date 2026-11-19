@@ -53,10 +53,13 @@ Con el telefono en datos moviles reales (no wifi) y, una vez, en modo avion.
 |---|---|---|---|---|
 | Guardar para el viaje | Tocar "Guardar para el viaje" con wifi; modo avion; cerrar y abrir la app | "Listo para viajar: guardado hoy a las ..." y el itinerario completo sin red | WP-10 | 1, 2, 3 |
 | Instalacion | Android: boton de instalar; iPhone: guia de 3 pasos | Aparece despues de mostrar valor, nunca al cargar; la guia de iOS coincide con el menu real | WP-10 | 2, 3 |
-| Cambios sin red | Editar sin red, cerrar la app a la fuerza, abrirla con red | El cambio sigue ahi y se envia una sola vez; conflicto con un companero muestra "Cambio en conflicto" con tres salidas | WP-11 | 1, 3, 5 |
-| Pestana descartada | Con cambios pendientes, abrir otras apps hasta que el sistema libere la pestana; volver | No se pierde nada | WP-11 | 5 (y 1) |
-| Geolocalizacion | "Anadir aqui" en destino | Pide permiso solo ante el gesto, con la frase de motivo; nada se envia | WP-11 | 1, 3 |
-| Pantalla encendida | Wake Lock opcional en la vista Hoy | Se enciende y se apaga; sin bateria de mas al cerrar | WP-11 | 3 |
+| Cambios sin red | En la vista Hoy sin red: "Anadir un lugar aqui" (con y sin ubicacion), "Anadir un gasto" y "Editar nota"; cerrar la app a la fuerza; abrirla con red | La linea "N cambios esperando para enviarse" cuenta cada uno; al volver la red salen una sola vez (mirar el viaje: ni lugares ni gastos duplicados); un conflicto con un companero muestra "Cambio en conflicto" con tres salidas y nada se pisa | WP-11 | 1, 3, 5 |
+| Pestana descartada | Con cambios pendientes, abrir otras apps hasta que el sistema libere la pestana (o, en iPhone, no abrir la web instalada varios dias); volver | No se pierde nada; si el navegador borro los datos, la linea lo dice ("Este telefono elimino N cambios sin enviar") en vez de callar | WP-11 | 5 (y 1) |
+| Sesion caducada con cambios | Dejar caducar la sesion (o revocarla en Keycloak) con cambios pendientes; abrir la pagina del viaje | "Inicia sesion para enviar N cambios"; tras iniciar sesion salen; cerrar sesion a proposito pregunta antes y borra los cambios del telefono | WP-11 | 1, 3 |
+| Geolocalizacion | "Anadir un lugar aqui" -> "Usar mi ubicacion" en destino, con permiso, denegado y en interior | La frase de motivo se lee ANTES del aviso del sistema; el aviso aparece solo tras el toque; el pin sale con la precision; denegado dice que hacer y deja anadir por nombre; nada mas se envia | WP-11 | 1, 3 |
+| Gasto rapido | "Anadir un gasto" con un viaje con tasas guardadas, con el teclado abierto | El boton "Guardar gasto" queda sobre el teclado; el importe convertido se lee; la moneda y la categoria son las de la ultima vez | WP-11 | 1, 3 |
+| Compartir un pin | "Compartir este lugar" | Abre la hoja del sistema con el enlace de Maps (Apple Maps en iPhone, Google en Android); sin hoja copia el enlace | WP-11 | 1, 3 |
+| Pantalla encendida | Interruptor "Mantener la pantalla encendida" en la vista Hoy; bloquear y volver; activar el ahorro de bateria | Se enciende y se apaga; al bloquear y volver se vuelve a pedir; si el sistema lo quita, lo dice; sin bateria de mas al cerrar | WP-11 | 1, 3 |
 | Mapa sin red | Modo avion en un viaje guardado | "Mapa sin conexion" con marcadores y "Abrir en Maps" que usa los mapas del telefono | WP-12 | 1, 3 |
 
 ## Ola D: planificar mejor (WP-13 a WP-17)

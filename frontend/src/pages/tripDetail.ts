@@ -78,6 +78,8 @@ import { renderTodayNow } from '@/modules/todayNowCard';
 import { findTodayDay } from '@/modules/todayNow';
 import { isTodayEnabled } from '@/modules/todayFlag';
 import { isOfflineTripEnabled } from '@/modules/offlineTripFlag';
+import { isChangeQueueEnabled } from '@/modules/changeQueueFlag';
+import type { TodayExtras } from '@/modules/todayExtras';
 import { captureInstallPrompt } from '@/modules/offlineTrip/installCapture';
 import type { OfflinePlace } from '@/modules/offlineTrip/mapNote';
 import { resolveActivityMapsUrl } from '@/modules/activityLinks';
@@ -103,6 +105,8 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null => docu
 
 /** "Save for the trip", the saved copy, the install offer and the offline map state (WP-10); off: the page as it was. */
 const offlineTripOn = isOfflineTripEnabled();
+/** The change queue and the quick actions of the Today card (WP-11); off: the page as it was. */
+const changeQueueOn = isChangeQueueEnabled();
 
 // ---------------------------------------------------------------------------
 // Lazy map code (Leaflet, base map, marker declutter) and below-the-fold widgets
@@ -311,7 +315,7 @@ let cityTileLayer: L.TileLayer | null = null;
 let stopCountdown: (() => void) | null = null;
 let stopWeather: (() => void) | null = null;
 let stopFeed: (() => void) | null = null;
-let stopToday: (() => void) | null = null;
+let stopToday: ((() => void) & { refresh(extras?: TodayExtras): void }) | null = null;
 let dayFilterObserver: MutationObserver | null = null;
 /** The stop and day that are today while the trip is under way (WP-09); null otherwise or with the feature off. */
 let todayModel: { index: number; dayKey: string | null } | null = null;
@@ -1034,6 +1038,7 @@ function renderTodaySection(tr: ApiTrip): void {
       stopToday = renderTodayNow(el, {
         trip: tr,
         stop,
+        extras: queueHandle?.extras,
         onNewDay: () => {
           renderTodaySection(tr);
           syncTodayVisibility(shownIndex, pressedDay());
@@ -1324,6 +1329,7 @@ async function showSavedCopy(record: TripRecord, reason: 'offline' | 'slow' = 'o
   onLoaded(record.trip);
   showOfflineBanner(message);
   mountSavePanel(record.sub, true);
+  mountQueue(record.sub);
 }
 
 /**
@@ -1402,6 +1408,7 @@ async function loadTrip(userRetry = false): Promise<void> {
     onLoaded(loaded);
     if (mode === 'owner') void tripCache().save(sub, loaded); // refresh the offline copy
     mountSavePanel(sub, false);
+    mountQueue(sub);
   } catch (err) {
     clearTimeout(slowCopyTimer);
     if ((trip && !showingOffline) || seq !== loadSeq) return; // superseded by a retry, or already shown
@@ -1523,6 +1530,67 @@ function wireOwnerControls(tr: ApiTrip): void {
       destinations.map((d, i) => ({ id: d.id, label: d.city_name, tripId: tr.id, index: i })),
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Change queue (WP-11): changes made here are kept on the phone and sent when the network answers
+// ---------------------------------------------------------------------------
+
+type QueueHandle = import('@/modules/changeQueue/mount').QueueHandle;
+let queueHandle: QueueHandle | null = null;
+let queueMounting: Promise<unknown> | null = null;
+
+/** Redo the Today card (waiting changes, quick actions) and give focus back to the quick action the person used. */
+function redrawToday(): void {
+  if (!trip) return;
+  const afterSheet = (): void => {
+    if (!trip) return;
+    const key = (document.activeElement as HTMLElement | null)?.dataset?.['cqTool'];
+    // Update the Today card in place when it is on screen; draw it when it is not there yet (the queue just loaded).
+    if (stopToday) stopToday.refresh(queueHandle?.extras);
+    else renderTodaySection(trip);
+    syncTodayVisibility(shownIndex, pressedDay());
+    const hosted = key ? byId('today-section')?.querySelector<HTMLElement>(`[data-cq-tool="${key}"]`) : null;
+    if (hosted && (document.activeElement === document.body || document.activeElement === null)) hosted.focus({ preventScroll: true });
+  };
+  // A sheet is open (the person is adding something): redo the card when it closes, so the sheet's opener is still there.
+  if (document.documentElement.classList.contains('jp-sheet-open')) {
+    const watch = new MutationObserver(() => {
+      if (!document.documentElement.classList.contains('jp-sheet-open')) { watch.disconnect(); afterSheet(); }
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return;
+  }
+  afterSheet();
+}
+
+/** Changes reached the server: bring the trip on screen up to date (the new place or note is in the list now). */
+async function refreshAfterSync(): Promise<void> {
+  const tripId = ref.tripId;
+  if (!tripId || mode !== 'owner') return;
+  try {
+    const fresh = await getTrip(tripId);
+    removeOfflineBanner();
+    onLoaded(fresh);
+    void tripCache().save(currentSub, fresh);
+    mountSavePanel(currentSub, false);
+  } catch {
+    /* still offline or the server is busy: the list updates on the next visit; the queue already said what was sent */
+  }
+}
+
+/** Load the queue after the trip is on screen (its own chunk). Once per page. */
+function mountQueue(sub: string): void {
+  if (!changeQueueOn || mode !== 'owner' || !sub || queueMounting) return;
+  const root = byId('change-queue');
+  if (!root) return;
+  queueMounting = import('@/modules/changeQueue/mount')
+    .then((m) => m.mountChangeQueue({ root, sub, onSent: () => { void refreshAfterSync(); }, onChange: redrawToday }))
+    .then((handle) => {
+      queueHandle = handle;
+      redrawToday();
+    })
+    .catch(() => { queueMounting = null; }); // a chunk that did not load (offline, stale): tried again with the next load of the trip
 }
 
 // ---------------------------------------------------------------------------

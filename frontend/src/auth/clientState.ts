@@ -14,6 +14,7 @@ export const USER_STORAGE_PREFIXES = [
   'travelmap.emailVerified.', // "this address was verified" signal for the other tabs
   'travelmap.cooldown.email-verify.', // resend-code timer of the verification screen
   'travelmap.today.done.', // places ticked as done on the trip's Today card (modules/todayNow.ts), one key per trip
+  'travelmap.queue.', // change queue (WP-11): the count of unsent changes per account (a loss check) and the last currency used
 ] as const;
 
 /**
@@ -21,9 +22,15 @@ export const USER_STORAGE_PREFIXES = [
  * person's trip, notes, rates and forecast, so it follows the same rule as the keys above: a voluntary sign-out deletes
  * it, and so does `clearUserStorage()`. A session that merely ends (401) does NOT: the copy is what lets the same person
  * keep using the trip offline, and the store keeps one owner at a time (a different account that saves drops the
- * previous owner's copy). Never holds a token.
+ * previous owner's copy). Never holds a token. Since WP-11 the same database holds the `outbox`: the changes made on the
+ * phone that were not sent yet. A voluntary sign-out and an account deletion drop it with the rest (that is the person's
+ * choice, and the sign-out dialog of the trip page says how many changes are waiting); a 401 never touches it, so the
+ * queue survives the end of a session and is sent after the next sign-in.
  */
 export const OFFLINE_DB_NAME = 'travelmap-offline';
+
+/** localStorage key (per account) of how many unsent changes the outbox held last: `<prefix><sub>`. Under USER_STORAGE_PREFIXES. */
+export const QUEUE_COUNT_KEY_PREFIX = 'travelmap.queue.count.';
 
 /** Delete the saved-trip database (fire and forget; storage may be missing or blocked: then there is nothing to delete). */
 export function deleteOfflineDb(): void {

@@ -1,0 +1,59 @@
+/* ---- Change queue (WP-11, modules/changeQueue/): the status section of the trip page, the "Change in conflict" card, the quick
+   actions under the Today card and their sheets. Square corners, words for every state, targets of 44px, and at 195px (200%
+   zoom) every row and button stacks. Loaded with the queue's lazy chunk, never in a page's entry. ---- */
+.change-queue { margin: 0 0 16px; padding: 12px 16px; background: var(--jp-surface); border: 1px solid var(--jp-border); border-left: 4px solid var(--jp-border-strong); }
+.change-queue[hidden], .change-queue [hidden] { display: none; }
+.change-queue-status { margin: 0; font-size: var(--jp-text-base); font-weight: 600; line-height: 1.5; color: var(--jp-text); overflow-wrap: anywhere; }
+.change-queue-status:empty { display: none; }
+.change-queue-status:focus { outline: none; }
+.change-queue-status:focus-visible { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
+.change-queue-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.change-queue .btn, .cq-tool, .cq-sheet .btn, .cq-footer .btn { min-height: 44px; min-width: 44px; white-space: normal; text-align: center; line-height: 1.2; }
+.change-queue-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.change-queue-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 0; border-top: 1px solid var(--jp-border); }
+.change-queue-what { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; color: var(--jp-text); }
+.change-queue-state { font-size: var(--jp-text-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--jp-text-secondary); }
+.change-queue-item.is-failed .change-queue-state { color: var(--jp-danger-text, var(--jp-text)); }
+.change-queue-note { flex: 1 1 100%; margin: 0; font-size: var(--jp-text-base); line-height: 1.5; color: var(--jp-text-secondary); overflow-wrap: anywhere; }
+.change-queue-row-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; }
+.change-queue-item.is-conflict { display: block; }
+.change-queue-conflict { padding: 12px; background: var(--jp-bg); border: 1px solid var(--jp-border-strong); }
+.change-queue-conflict-title { margin: 0 0 4px; font-size: var(--jp-text-md); color: var(--jp-text); }
+.change-queue-versions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.change-queue-version { padding: 8px; border: 1px solid var(--jp-border); }
+.change-queue-version dt { font-size: var(--jp-text-sm); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--jp-text-secondary); }
+.change-queue-version dd { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--jp-text); }
+.change-queue-choices { display: flex; flex-wrap: wrap; gap: 12px; }
+.change-queue-choice { flex: 1 1 140px; min-width: 0; }
+.change-queue-choice .btn { width: 100%; }
+.change-queue-hint { margin: 4px 0 0; font-size: var(--jp-text-sm); line-height: 1.4; color: var(--jp-text-secondary); overflow-wrap: anywhere; }
+
+/* Quick actions under the Today card */
+.cq-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; text-align: start; }
+.cq-tool { flex: 1 1 140px; }
+.cq-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; flex: 1 1 100%; cursor: pointer; color: var(--jp-text); }
+.cq-switch input { width: 24px; height: 24px; margin: 0; flex: none; }
+.cq-wake-note { flex: 1 1 100%; margin: 0; }
+.cq-wake-note:empty { display: none; }
+.today-place.is-waiting .today-place-name { flex: 1 1 8em; }
+
+/* Sheets */
+.cq-sheet .cq-where, .cq-sheet .form-hint { overflow-wrap: anywhere; }
+.cq-sheet .cq-where { margin: 0 0 12px; color: var(--jp-text-secondary); }
+.cq-locate-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.cq-reason { margin: 0 0 8px; color: var(--jp-text); }
+.cq-geo-status:empty, .cq-error:empty, .cq-about:empty { display: none; }
+.cq-editor-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--jp-accent-text); text-decoration: underline; overflow-wrap: anywhere; }
+.cq-categories { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
+.cq-categories legend { padding: 0; margin-bottom: 4px; font-size: var(--jp-text-sm); font-weight: 500; color: var(--jp-text-secondary); }
+.cq-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--jp-border-strong); background: var(--jp-surface); color: var(--jp-text); cursor: pointer; }
+.cq-chip input { width: 20px; height: 20px; margin: 0; flex: none; }
+.cq-chip:has(input:checked) { border-color: var(--jp-accent); outline: 2px solid var(--jp-accent); outline-offset: -2px; font-weight: 700; }
+.cq-chip:focus-within { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
+.cq-footer { display: flex; }
+.cq-submit { flex: 1 1 auto; }
+@media (max-width: 480px) { .change-queue-versions { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 240px) {
+  .change-queue-actions .btn, .change-queue-row-actions .btn, .cq-tool { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .change-queue * { transition: none; animation: none; } }

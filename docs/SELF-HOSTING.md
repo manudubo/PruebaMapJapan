@@ -459,6 +459,16 @@ site is broken (it never rolls back by itself). Apply pending Keycloak changes w
 `git checkout <previous-commit> && ./scripts/deploy.sh`. Database migrations
 only go forward; if an update damaged data, restore the backup it took.
 
+**Backend/deploy note, change queue (mobile UX WP-11, `docs/design/mobile-ux-v2/WP-11-change-queue.md`).** The backend
+image is rebuilt (`update.sh` does it) and `deploy.sh` runs migration `0031_idempotency_keys` before it starts; there is
+no new step. The migration only adds a table (`idempotency_keys`, the stored answers of retried expense and place
+creates, kept 7 days and swept by the requests themselves), so it is forward-only and an older backend image runs
+against the migrated database unchanged: to roll the code back, check out the previous commit and run `deploy.sh`; the
+table stays unused (`DROP TABLE idempotency_keys;` if you want it gone). The frontend switch is `FEATURE_CHANGE_QUEUE`
+in `deploy/selfhost/.env` (`false` removes the queue and the Today card's quick actions at the next frontend build,
+which `update.sh` runs; unset or anything else leaves it on). There is no runtime flag service: turning the queue off
+is that rebuild.
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

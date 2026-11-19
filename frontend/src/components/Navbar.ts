@@ -4,6 +4,7 @@ import { escapeHtml } from '@/modules/utils';
 import { initKeycloakForNav, isAuthenticated, getUserInfo, login, logout, HOME_HREF, onAuthStatusChange } from '@/auth/keycloak';
 import { registrationEnabled, wireSignUpButton } from '@/auth/registration';
 import { showSignUpNotice } from '@/auth/authStatusUI';
+import { confirmSignOut } from '@/auth/signOutGuard';
 import './BottomNav';
 
 export interface NavDestination {
@@ -536,7 +537,10 @@ class TravelNav extends HTMLElement {
     const logoutBtn = this.shadow.querySelector<HTMLButtonElement>('.nav-auth-logout');
     if (logoutBtn) {
       logoutBtn.addEventListener('click', () => {
-        logout(new URL('index.html', window.location.href).href);
+        // Changes made on this phone and not sent yet go with a sign-out (WP-11): ask first, only when there are some.
+        void confirmSignOut(getUserInfo()?.id).then((go) => {
+          if (go) void logout(new URL('index.html', window.location.href).href);
+        });
       });
     }
   }

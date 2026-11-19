@@ -111,8 +111,8 @@ export const corsMiddleware = cors({
     return origin && list.includes(origin) ? origin : null;
   },
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'Authorization', 'If-Match'],
-  exposeHeaders: ['Content-Length', 'Retry-After', 'X-Request-Id', 'ETag'],
+  allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'Idempotency-Key'],
+  exposeHeaders: ['Content-Length', 'Retry-After', 'X-Request-Id', 'ETag', 'Idempotent-Replayed'],
   maxAge: PREFLIGHT_MAX_AGE_S,
   credentials: false,
 });

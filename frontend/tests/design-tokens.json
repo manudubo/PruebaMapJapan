@@ -19,6 +19,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "change-queue.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "city.css": {
     "fontSizes": 0,
     "zIndexes": 0,
