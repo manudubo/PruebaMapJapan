@@ -6,6 +6,7 @@
 
 import { plural, t as tr } from '@/i18n';
 import { daysBetween } from '@/modules/dates';
+import { dateShortcuts } from '@/modules/dateShortcuts';
 import { mapServerIssues, validateTripForm, isValid, LIMITS } from '../model';
 import type { TripPayload } from '../model';
 import { ownerOnlyDetails } from '@/modules/collaboration';
@@ -70,6 +71,9 @@ export function mountTripView(ctx: ViewCtx): MountedView {
 
   const form = h('form', { id: 'metadata-form', class: 'te-form', noValidate: true },
     fName.el,
+    // WP-07: shortcuts while there are no dates to protect (a new trip, or one that never had any); a dated trip keeps
+    // its pickers only, so a stray tap cannot move it.
+    ctx.isNew || (!t.start_date && !t.end_date) ? dateShortcuts({ start, end }) : null,
     h('div', { class: 'form-row' }, fStart.el, fEnd.el),
     length,
     picker.el,

@@ -176,11 +176,8 @@
           <input type="text" id="trip-name" name="name" required maxlength="255" placeholder="e.g. Japan 2027" data-i18n-attr="placeholder:create.namePlaceholder" autocomplete="off" enterkeyhint="next" autocapitalize="sentences" aria-describedby="trip-name-error">
           <p class="field-error" id="trip-name-error" role="alert" hidden></p>
         </div>
-        <div class="form-group">
-          <label for="trip-description" data-i18n="create.description">Description</label>
-          <textarea id="trip-description" name="description" rows="2" autocapitalize="sentences" placeholder="Optional description" data-i18n-attr="placeholder:create.descriptionPlaceholder" aria-describedby="trip-description-error"></textarea>
-          <p class="field-error" id="trip-description-error" role="alert" hidden></p>
-        </div>
+        <!-- WP-07: the date shortcuts (modules/dateShortcuts.ts) are built here when the dialog opens -->
+        <div id="trip-quick-dates"></div>
         <div class="form-row">
           <div class="form-group">
             <label for="trip-start" data-i18n="create.start">Start date</label>
@@ -192,6 +189,11 @@
             <input type="date" id="trip-end" name="end_date" aria-describedby="trip-end-error">
             <p class="field-error" id="trip-end-error" role="alert" hidden></p>
           </div>
+        </div>
+        <div class="form-group">
+          <label for="trip-description" data-i18n="create.description">Description</label>
+          <textarea id="trip-description" name="description" rows="2" autocapitalize="sentences" placeholder="Optional description" data-i18n-attr="placeholder:create.descriptionPlaceholder" aria-describedby="trip-description-error"></textarea>
+          <p class="field-error" id="trip-description-error" role="alert" hidden></p>
         </div>
         <p class="field-error" id="create-trip-error" role="alert" hidden></p>
         <div class="form-actions create-trip-actions">
