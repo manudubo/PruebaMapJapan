@@ -84,14 +84,14 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U106 | Ajustes de invitaciones | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
 | U110 | Abrir la app en destino y ver Hoy | F2 | Hecho en WP-09: tarjeta Ahora / Siguiente, hora de Japon y diferencia con casa (interruptor `VITE_FEATURE_TODAY`) |
 | U111 | Llegar al Como llegar de la primera parada | F2: 3 toques, 3 swipes, 6.6 s | Hecho en WP-09: 2 toques y 0 deslizamientos desde el dashboard a 390x844 (medido, `tests/e2e/mobile-today-view.spec.ts`) |
-| U112 | Ver el clima del dia | Sin copia guardada del ultimo pronostico | WP-10 (WP-09 no toca el clima: la tarjeta Hoy no lo muestra) |
-| U113 | Leer el plan sin red | D-04: vacio y mudo si la pagina nunca se abrio con red; mapa en blanco sin red | WP-02 resuelto en lo mudo: trip, editor y dashboard abiertos sin red por primera vez dicen que no estan disponibles sin conexion en ~1.5 s (`WP-02-offline-cold.md`); pendiente el contenido sin red (WP-10) y el mapa (WP-12) |
+| U112 | Ver el clima del dia | Sin copia guardada del ultimo pronostico | Hecho en WP-10: "Guardar para el viaje" deja el ultimo pronostico de cada ciudad con su hora; sin red el clima de la ciudad se muestra como "Pronostico guardado ... Puede estar desactualizado" (la tarjeta Hoy sigue sin clima) |
+| U113 | Leer el plan sin red | D-04: vacio y mudo si la pagina nunca se abrio con red; mapa en blanco sin red | WP-02 resuelto en lo mudo: trip, editor y dashboard abiertos sin red por primera vez dicen que no estan disponibles sin conexion en ~1.5 s (`WP-02-offline-cold.md`); Hecho en WP-10: tras "Guardar para el viaje", abrir el viaje en frio sin red muestra el itinerario y las notas completos (`mobile-offline-trip.spec.ts`, aceptacion) y el mapa dice "Mapa no disponible sin conexion" con los marcadores sobre fondo liso y "Abrir en Maps" (WP-12 opcion A, `WP-10-save-for-the-trip.md`) |
 | U114 | Editar sin red | F12: los cambios viven en memoria (la pestana puede descartarse) | WP-11 |
-| U115 | Aviso de desconexion | Positivo (texto explicito); falta estado de sincronizacion; la pagina nunca abierta no avisaba (D-04) | WP-02 resuelto en el aviso de pagina nunca abierta (mensaje, Reintentar, Volver al inicio); pendiente el estado de sincronizacion (WP-10, WP-11) |
-| U120 | Instalar la PWA | F11: sin aviso ni boton; sin guia para iOS | WP-10 |
+| U115 | Aviso de desconexion | Positivo (texto explicito); falta estado de sincronizacion; la pagina nunca abierta no avisaba (D-04) | WP-02 resuelto en el aviso de pagina nunca abierta (mensaje, Reintentar, Volver al inicio); Hecho en WP-10: estado de una linea "Copia guardada de hoy a las 21:40 - sin conexion" (o "servidor lento"); pendiente el estado de cambios sin enviar (WP-11) |
+| U120 | Instalar la PWA | F11: sin aviso ni boton; sin guia para iOS | Hecho en WP-10: despues de guardar, boton "Instalar la app" en Android Chromium y guia de 3 pasos en Safari de iOS; nada al cargar ni con la app instalada |
 | U121 | Atajos del icono | F11: sin atajo Hoy | Hecho en WP-09: atajo "Hoy" (`dashboard.html?today=1`, sin pagina nueva); los otros cuatro se conservan |
 | U122 | Aviso en navegadores in-app | Sin hallazgos | Sin cambio |
-| U123 | Persistencia de almacenamiento | Ya activa; falta el boton Guardar para el viaje | WP-10 |
+| U123 | Persistencia de almacenamiento | Ya activa; falta el boton Guardar para el viaje | Hecho en WP-10: el boton existe, pide `storage.persist()` en el toque y muestra fecha y tamano de la copia; "Quitar la copia guardada" con Deshacer |
 | U130 | Modo claro u oscuro | D-13: contraste del skip link y de la demo en oscuro | Resuelto en WP-05: skip link de 3.65:1 a 4.70:1 en oscuro (relleno `--jp-accent-solid`); lo de la demo no era un artefacto sino el desvanecido a 70 % del texto de la portada al hacer scroll (3.51:1 claro, 4.30:1 oscuro, Sign up 2.9:1): el texto ya no se desvanece, 7.26:1 claro y 8.16:1 oscuro |
 | U131 | Cambiar idioma | F13: solo en el pie; D-10 a 195 px | Resuelto en WP-05: el selector tambien esta en el Perfil (id propio `language-select-account`, mismo comportamiento) y el del pie se queda; ambos parten en lineas a 195 px. No se agrego nada a la cabecera ni se duplica la barra inferior |
 | U132 | Privacidad y volver | Sin hallazgos | Sin cambio |
@@ -103,8 +103,8 @@ Resumen: 89 casos; 25 sin cambio tras examinarlos; 64 con paquete de trabajo, pr
 | id | tarea | paquete |
 |---|---|---|
 | N01 | Ver Hoy: ahora, siguiente, como llegar, hora de Japon | WP-09 (hecho; ver `WP-09-today.md`) |
-| N02 | Guardar el viaje para usarlo sin red y ver cuando se guardo | WP-10 |
-| N03 | Instalar la app despues de mostrar valor (Android: boton; iOS: guia) | WP-10 |
+| N02 | Guardar el viaje para usarlo sin red y ver cuando se guardo | Hecho en WP-10 |
+| N03 | Instalar la app despues de mostrar valor (Android: boton; iOS: guia) | Hecho en WP-10 |
 | N04 | Anadir un lugar o un gasto en destino sin red y verlo pendiente | WP-11 |
 | N05 | Resolver un conflicto de edicion con un companero | WP-11 |
 | N06 | Compartir un pin desde el telefono | WP-11 |
