@@ -14,6 +14,7 @@ import type { en as collab } from './en/collab';
 import type { en as sheet } from './en/sheet';
 import type { en as inapp } from './en/inapp';
 import type { en as failure } from './en/failure';
+import type { en as quick } from './en/quick';
 
 export type English = typeof core &
   typeof trips &
@@ -29,4 +30,5 @@ export type English = typeof core &
   typeof collab &
   typeof sheet &
   typeof inapp &
-  typeof failure;
+  typeof failure &
+  typeof quick;

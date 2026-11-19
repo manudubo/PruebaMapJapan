@@ -330,10 +330,16 @@ function openCreateForm(): void {
   if (!holder || createSheet || createOpening) return;
   createOpening = true;
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  void import('@/modules/sheet').then(
-    ({ openSheet }) => {
+  // The date shortcuts load with the dialog (their own chunk); if that chunk cannot load the dates still work by hand.
+  const shortcuts = import('@/modules/dateShortcuts').catch(() => null);
+  void Promise.all([import('@/modules/sheet'), shortcuts]).then(
+    ([{ openSheet }, quick]) => {
       createOpening = false;
       if (createSheet) return;
+      const host = holder.querySelector('#trip-quick-dates');
+      const start = holder.querySelector<HTMLInputElement>('#trip-start');
+      const end = holder.querySelector<HTMLInputElement>('#trip-end');
+      if (quick && host && start && end && !host.hasChildNodes()) host.append(quick.dateShortcuts({ start, end }));
       const content = document.createElement('div');
       content.append(...Array.from(holder.childNodes));
       createSheet = openSheet({
@@ -365,9 +371,9 @@ let creatingTrip = false;
 /** Form control id and error element id for each field of the create-trip form, in page order. */
 const CREATE_FIELDS: ReadonlyArray<{ field: Exclude<TripFormField, 'cover'>; input: string; error: string }> = [
   { field: 'name', input: 'trip-name', error: 'trip-name-error' },
-  { field: 'description', input: 'trip-description', error: 'trip-description-error' },
   { field: 'start_date', input: 'trip-start', error: 'trip-start-error' },
   { field: 'end_date', input: 'trip-end', error: 'trip-end-error' },
+  { field: 'description', input: 'trip-description', error: 'trip-description-error' },
 ];
 
 /** Show (or clear with null) one field's inline error and its aria-invalid state. */
@@ -383,6 +389,8 @@ function setFormError(message: string | null): void {
   if (!el) return;
   el.textContent = message ?? '';
   if (message) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
+  // The shortcuts make the dialog taller than a phone: bring the sentence above the fixed Create row (WP-07).
+  if (message) el.scrollIntoView?.({ block: 'nearest' });
 }
 
 /** Show `errors` on their fields, clear the rest, focus the first invalid control. Returns true if any. */

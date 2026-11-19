@@ -32,6 +32,8 @@
   background: var(--jp-surface);
 }
 
+#create-trip-error { scroll-margin-bottom: 84px; }
+
 .create-trip-actions .btn {
   min-height: var(--jp-target, 44px);
 }
@@ -60,4 +62,22 @@
    height when the session answers and the greeting does not slide down. */
 .dashboard-actions {
   min-height: 44px;
+}
+
+/* WP-07: where the bottom bar shows (the same condition as <bottom-nav>), New Trip leaves the top of the page and floats
+   above the bar at the right edge: the primary action of this screen is under the thumb, and it is still the one and only
+   New Trip button (same id and name). The bar steps aside when the keyboard opens, so does the button. The page gets room
+   under the last card so nothing is hidden behind it. */
+@media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
+  .dashboard-actions { min-height: 0; }
+  #new-trip-btn {
+    position: fixed;
+    right: 16px;
+    bottom: calc(max(var(--jp-bottomnav-h, 0px), var(--jp-safe-bottom, 0px)) + 16px);
+    z-index: var(--jp-z-popover, 1000);
+    min-height: 48px;
+    box-shadow: var(--jp-shadow-lg);
+  }
+  html[style*="--jp-kb"]:not([style*="--jp-kb: 0px"]) #new-trip-btn { display: none; }
+  .site-footer { margin-bottom: 72px; }
 }

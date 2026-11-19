@@ -18,6 +18,7 @@ import { checkbox, field, type Field } from '../ui/fields';
 import { byKey, reconcile } from '../ui/reconcile';
 import { withFieldAttrs } from '@/modules/formAttrs';
 import type { FieldKind } from '@/modules/formAttrs';
+import { timeEntrySwitch, typedTimeField } from '@/modules/typedTime';
 
 interface Row {
   fields: Record<TransitField, Field<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>;
@@ -125,6 +126,8 @@ export function createTransitZone(
     depart.addEventListener('input', onInput('depart_at'));
     const arrive = h('input', { type: 'time', class: 'input', name: 'transit-arrive' });
     arrive.addEventListener('input', onInput('arrive_at'));
+    typedTimeField(depart); // WP-07: follow the "Type times" switch (one per open leg, under the times)
+    typedTimeField(arrive);
     const departDate = h('p', { class: 'form-hint te-transit-date' });
     const arriveDate = h('p', { class: 'form-hint te-transit-date' });
     const next = checkbox(uid('tnext'), tr('editor.transit.nextDay'));
@@ -199,7 +202,7 @@ export function createTransitZone(
     append(extra, [fields.carrier.el, fields.from_place.el, fields.to_place.el, showReference ? fields.reference_code.el : null,
       price ? h('div', { class: 'form-row te-transit-price-row' }, price.amount.el, price.currency.el) : null, fields.notes.el]);
     body.append(
-      h('div', { class: 'te-transit-main' }, fields.mode.el, fields.number.el, fields.depart_at.el, fields.arrive_at.el, next.el),
+      h('div', { class: 'te-transit-main' }, fields.mode.el, fields.number.el, fields.depart_at.el, fields.arrive_at.el, next.el, timeEntrySwitch()),
       note,
       ...(budget ? [budget] : []),
       more,
