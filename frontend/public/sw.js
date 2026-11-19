@@ -37,6 +37,13 @@ const PRECACHE_ASSETS = [
 // cached at runtime, cache-first, the first time it is requested (two-level precache, P3).
 const BUILD_ASSETS = [] /* __BUILD_ASSETS__ */;
 
+// Files the saved trip needs to open on a cold start that the install does not cache: the trip page's own chunks,
+// its lazy chunks and its stylesheet (stamped by the swVersion Vite plugin from the built trip.html, minus what
+// BUILD_ASSETS already holds). WP-10: they are fetched ONLY when the person taps "Save for the trip", which asks
+// with a message (below); never at install, so the install stays under its size decision (WP-02).
+const SAVE_ASSETS = [] /* __SAVE_ASSETS__ */;
+const SAVE_MESSAGE = 'japan-trip:save-trip-files';
+
 // Never intercepted or cached by the SW. Map tiles are included on purpose: the
 // OSM tile policy forbids bulk/offline caching beyond the browser's HTTP cache,
 // and opaque cross-origin tile responses would bloat the cache anyway.
@@ -221,4 +228,46 @@ self.addEventListener('fetch', (event) => {
       });
     })
   );
+});
+
+// "Save for the trip" (WP-10). The page sends only the command: the worker caches ITS OWN stamped list, so a page
+// cannot make it fetch another URL, and no trip data, API response or token ever reaches the worker (the trip itself
+// is written to IndexedDB by the page). Idempotent: a file already in this version's cache is not fetched again, so the
+// page can repeat the request after an update to put the files back. The reply goes through the page's MessageChannel.
+async function saveTripFiles() {
+  const cache = await caches.open(CACHE_NAME);
+  let fetched = 0;
+  let bytes = 0;
+  let failed = 0;
+  const queue = SAVE_ASSETS.slice();
+  const worker = async () => {
+    for (let url = queue.shift(); url !== undefined; url = queue.shift()) {
+      try {
+        let hit = await cache.match(url, { ignoreVary: true });
+        if (!hit) {
+          await cache.add(url);
+          fetched++;
+          hit = await cache.match(url, { ignoreVary: true });
+        }
+        // Read the size first: `bytes += await ...` would read `bytes` before the other workers' additions land.
+        const size = (await hit.clone().arrayBuffer()).byteLength;
+        bytes += size;
+      } catch (err) {
+        failed++;
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return { ok: failed === 0, total: SAVE_ASSETS.length, fetched, failed, bytes };
+}
+
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || data.type !== SAVE_MESSAGE) return;
+  const port = event.ports && event.ports[0];
+  const reply = (body) => {
+    try { if (port) port.postMessage(body); } catch (err) { /* the page went away */ }
+  };
+  const job = saveTripFiles().then(reply, () => reply({ ok: false, total: SAVE_ASSETS.length, fetched: 0, failed: SAVE_ASSETS.length, bytes: 0 }));
+  if (typeof event.waitUntil === 'function') event.waitUntil(job);
 });
