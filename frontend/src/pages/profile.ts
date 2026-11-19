@@ -21,6 +21,7 @@ import {
   appPageUrl,
 } from '@/auth/keycloak';
 import { watchAuth, showAuthUnavailableState, clearAuthUnavailableState } from '@/auth/authStatusUI';
+import { confirmSignOut } from '@/auth/signOutGuard';
 import { deleteMyPasskey, getMe, updateMe } from '@/api/client';
 import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
@@ -422,7 +423,10 @@ function wireActions(): void {
   if (deleteBtn) deleteBtn.disabled = false;
   change?.addEventListener('click', changePassword);
   document.getElementById('btn-logout')?.addEventListener('click', () => {
-    logout(new URL('index.html', window.location.href).href);
+    // Changes made on this phone and not sent yet go with a sign-out (WP-11): ask first, only when there are some.
+    void confirmSignOut(getUserInfo()?.id).then((go) => {
+      if (go) void logout(new URL('index.html', window.location.href).href);
+    });
   });
   if (add) add.disabled = false;
   if (change) change.disabled = false;

@@ -27,6 +27,8 @@ services:
         VITE_FEATURE_TODAY: ${FEATURE_TODAY:-true}
         # "Save for the trip" and the offline trip (docs/design/mobile-ux-v2/WP-10-save-for-the-trip.md): false turns it off at build time.
         VITE_FEATURE_OFFLINE_TRIP: ${FEATURE_OFFLINE_TRIP:-true}
+        # Change queue, quick actions on the Today card (docs/design/mobile-ux-v2/WP-11-change-queue.md): false turns it off at build time.
+        VITE_FEATURE_CHANGE_QUEUE: ${FEATURE_CHANGE_QUEUE:-true}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
     environment:
       FRONTEND_MODE: selfhost

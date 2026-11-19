@@ -192,15 +192,19 @@ export interface DbOpener {
   open(): Promise<IDBDatabase>;
   /** Forget the connection (the next call opens a new one). */
   reset(): void;
-  /** Called when the browser closed the connection on its own (storage cleared by the user or the system). */
-  onForcedClose(listener: () => void): void;
+  /**
+   * Called when the connection went away under the page: the browser closed it (storage cleared by the user or the system) or
+   * another tab, or a deletion of the database, asked it to close. The next call opens a new one; `createdFresh()` then says
+   * whether that was a new, empty database.
+   */
+  onDropped(listener: () => void): void;
   /** The last open found no database and made a new one (a first visit, or the browser deleted ours). */
   createdFresh(): boolean;
 }
 
 export function createDbOpener(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): DbOpener {
   let opened: Promise<IDBDatabase> | null = null;
-  const forcedClose: Array<() => void> = [];
+  const dropped: Array<() => void> = [];
   let fresh = false;
   const open = (): Promise<IDBDatabase> => {
     opened ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -219,9 +223,9 @@ export function createDbOpener(factory: IDBFactory | undefined = typeof indexedD
       req.onsuccess = () => {
         const db = req.result;
         // Another tab upgrading, or the sign-out deleting the database, must not wait for this connection.
-        db.onversionchange = () => { db.close(); opened = null; };
+        db.onversionchange = () => { db.close(); opened = null; for (const listener of dropped) listener(); };
         // `close` (not a `close()` of ours) fires when the browser drops the database: storage cleared or evicted.
-        db.onclose = () => { opened = null; for (const listener of forcedClose) listener(); };
+        db.onclose = () => { opened = null; for (const listener of dropped) listener(); };
         resolve(db);
       };
       req.onerror = () => reject(toStoreError(req.error));
@@ -234,7 +238,7 @@ export function createDbOpener(factory: IDBFactory | undefined = typeof indexedD
   return {
     open,
     reset: () => { opened = null; },
-    onForcedClose: (listener) => { forcedClose.push(listener); },
+    onDropped: (listener) => { dropped.push(listener); },
     createdFresh: () => fresh,
   };
 }

@@ -107,11 +107,15 @@ export async function createQueue(options: CreateQueueOptions): Promise<QueueCon
   // A database created new while the last known count was above zero is exactly that: say so, never pretend.
   if (marker > 0 && engine.snapshot().entries.length === 0 && engine.snapshot().storage === 'ok' && fresh()) lostCount = marker;
   writeCountMarker(sub, engine.snapshot().entries.length);
-  // The browser closing our connection mid-session (storage cleared while the page is open): reload, and compare.
-  appDbOpener().onForcedClose(() => {
+  // The database going away under an open page (the browser cleared the storage, or something deleted the database): reload,
+  // and if the new database is empty and was just created while entries were known, those entries are gone: say so.
+  appDbOpener().onDropped(() => {
     const before = engine.snapshot().entries.length;
-    void engine.reload().then(() => {
-      if (before > 0 && engine.snapshot().entries.length === 0) lostCount += before;
+    void engine.reload().then(async () => {
+      if (before > 0 && engine.snapshot().entries.length === 0 && engine.snapshot().storage === 'ok' && fresh()) {
+        lostCount += before;
+        await engine.reload(); // say it now
+      }
     });
   });
 

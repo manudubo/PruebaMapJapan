@@ -48,7 +48,7 @@ export interface SyncSnapshot {
   running: boolean;
   /** The last run met a 401: the entries wait for a sign-in. */
   auth: boolean;
-  /** The last run could not reach the server. */
+  /** The last run could not get an answer from the server (no connection, or it was busy or failing). */
   offline: boolean;
   /** Entries sent by the last run (cleared by the next one that starts). */
   lastSent: number;
@@ -152,7 +152,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
         auth = true;
         return;
       } else if (result.kind === 'retry') {
-        offline = result.status === 0;
+        offline = true; // out of reach: no connection, or the server is busy or failing
         const attempts = entry.attempts + 1;
         const wait = result.afterMs ?? backoffMs(attempts, deps.random());
         await deps.outbox.update(entry.id, (e) => ({ ...e, attempts, nextAttemptAt: deps.now() + wait, error: { status: result.status, code: result.code, at: deps.now() } }));

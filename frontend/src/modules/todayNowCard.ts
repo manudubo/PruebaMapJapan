@@ -19,6 +19,7 @@ import { prefersAppleMaps } from './mapsLink';
 import { destinationTimeZone, findTodayDay, loadDone, nextPlace, placeKey, saveDone } from './todayNow';
 import { clockText, homeTimeZone, readClock, startMinuteTicker } from './tripClock';
 import { announceToScreenReader } from './utils';
+import type { TodayDraw, TodayExtras } from './todayExtras';
 
 export interface TodayNowOptions {
   trip: ApiTrip;
@@ -28,6 +29,8 @@ export interface TodayNowOptions {
   appleMaps?: boolean;
   /** Called when the calendar day changed while the page stayed open (the card is then stale). */
   onNewDay?: () => void;
+  /** The change queue's additions (WP-11): waiting changes in the list and a row of quick actions. Absent: the WP-09 card. */
+  extras?: TodayExtras | undefined;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -69,6 +72,10 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): () 
     stopClock = null;
     const done = loadDone(trip.id);
     const next = nextPlace(dayKey, activities, done);
+    const drawn: TodayDraw | null = options.extras
+      ? { trip, stop, dayKey, dayLabel: day?.label ?? dayKey, today, activities, next: next ? { index: next.index, activity: next.activity } : null }
+      : null;
+    const waiting = drawn && options.extras ? options.extras.overlay(drawn) : null;
 
     const card = el('div', 'today-card today-card--now');
     card.appendChild(el('h2', undefined, t('todayCard.today', { city: stop.city_name })));
@@ -119,7 +126,11 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): () 
       if (a.optional) meta.append(` · ${t('tripPage.option', { option: a.optional })}`);
       if (doneCount > 0) meta.append(` · ${t('todayNow.progress', { done: doneCount, total: next.total })}`);
       panel.appendChild(meta);
-      if (a.notes) panel.appendChild(el('p', 'today-now-notes', a.notes));
+      const waitingNote = waiting && a.id !== undefined ? waiting.notes[a.id] : undefined;
+      if (waitingNote !== undefined) {
+        panel.appendChild(el('p', 'today-now-notes', waitingNote));
+        panel.appendChild(el('p', 'today-now-note', waiting!.waitingLabel));
+      } else if (a.notes) panel.appendChild(el('p', 'today-now-notes', a.notes));
 
       const actions = el('div', 'today-now-actions');
       actions.setAttribute('role', 'group');
@@ -176,7 +187,15 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): () 
       }
       list.appendChild(li);
     });
+    for (const place of waiting?.places ?? []) {
+      const li = el('li', 'today-place is-waiting');
+      li.appendChild(el('span', 'today-place-name', place.name));
+      li.appendChild(el('span', 'today-place-status', waiting!.waitingLabel));
+      list.appendChild(li);
+    }
     card.appendChild(list);
+    const extra = drawn && options.extras ? options.extras.render(drawn) : null;
+    if (extra) card.appendChild(extra);
 
     host.replaceChildren(card);
     host.hidden = false;

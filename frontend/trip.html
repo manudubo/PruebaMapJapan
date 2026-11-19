@@ -38,6 +38,9 @@
     <main id="main-content">
       <!-- F7: Today section — filled by tripDetail.ts: "Today in city" while a stop is active, "Trip starts in N days" before the start -->
       <div id="today-section" hidden></div>
+      <!-- WP-11: the change queue. Hidden unless a change is waiting; modules/changeQueue/ui.ts fills it (the one status line with the
+           count, Send now / Sign in, the waiting changes, the "Change in conflict" card). The quick actions are in the Today card. -->
+      <section class="change-queue" id="change-queue" hidden></section>
 
       <div class="page-card trip-page" id="trip-card" aria-busy="true">
         <header class="header trip-header" id="trip-header">
