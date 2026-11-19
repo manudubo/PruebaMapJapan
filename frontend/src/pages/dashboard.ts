@@ -390,7 +390,7 @@ function setFormError(message: string | null): void {
   el.textContent = message ?? '';
   if (message) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
   // The shortcuts make the dialog taller than a phone: bring the sentence above the fixed Create row (WP-07).
-  if (message) el.scrollIntoView({ block: 'nearest' });
+  if (message) el.scrollIntoView?.({ block: 'nearest' });
 }
 
 /** Show `errors` on their fields, clear the rest, focus the first invalid control. Returns true if any. */
