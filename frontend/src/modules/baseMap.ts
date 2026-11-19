@@ -49,11 +49,20 @@ function watchTileFailures(container: HTMLElement, layer: L.TileLayer): void {
   });
 }
 
+export interface BaseMapOptions {
+  /**
+   * false: no tile layer, so no request to the tile server and a plain background (the saved trip opened without a
+   * connection, WP-10). The layer that is returned was never added to the map. The attribution stays visible.
+   */
+  tiles?: boolean;
+}
+
 export function createBaseMap(
   container: string | HTMLElement,
   center: L.LatLngExpression,
   zoom: number,
   options: L.MapOptions = {},
+  base: BaseMapOptions = {},
 ): BaseMap {
   const map = L.map(container, {
     zoomControl: false,
@@ -71,6 +80,11 @@ export function createBaseMap(
   // Keep the Leaflet credit but drop its decorative flag SVG; the OSM credit comes from the layer.
   map.attributionControl?.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   const tileLayer = createTileLayer();
+  if (base.tiles === false) {
+    map.getContainer().classList.add('map-no-tiles');
+    map.attributionControl?.addAttribution(TILE_PROVIDER.attribution);
+    return { map, tileLayer };
+  }
   watchTileFailures(map.getContainer(), tileLayer);
   tileLayer.addTo(map);
   return { map, tileLayer };

@@ -17,6 +17,24 @@ export const USER_STORAGE_PREFIXES = [
 ] as const;
 
 /**
+ * IndexedDB database of the trip saved on this phone ("Save for the trip", WP-10: modules/offlineTrip/). It holds the
+ * person's trip, notes, rates and forecast, so it follows the same rule as the keys above: a voluntary sign-out deletes
+ * it, and so does `clearUserStorage()`. A session that merely ends (401) does NOT: the copy is what lets the same person
+ * keep using the trip offline, and the store keeps one owner at a time (a different account that saves drops the
+ * previous owner's copy). Never holds a token.
+ */
+export const OFFLINE_DB_NAME = 'travelmap-offline';
+
+/** Delete the saved-trip database (fire and forget; storage may be missing or blocked: then there is nothing to delete). */
+export function deleteOfflineDb(): void {
+  try {
+    if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(OFFLINE_DB_NAME);
+  } catch {
+    // Blocked or throwing storage: nothing was written, nothing to delete.
+  }
+}
+
+/**
  * sessionStorage prefix of the editor's unsaved-work copy (F2, pages/trip-edit/draft.ts): `<prefix>v<n>.<tripId>`.
  * It holds trip text, never a token, lives only as long as the tab and is removed at sign-out.
  */
@@ -57,6 +75,7 @@ export function clearUserStorage(): number {
   } catch {
     // Same: nothing to clear.
   }
+  deleteOfflineDb();
   return removed;
 }
 

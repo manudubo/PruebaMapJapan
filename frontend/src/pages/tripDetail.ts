@@ -24,6 +24,7 @@ import '@/styles/landing.css';
 import '@/styles/auth-ui.css';
 import '@/styles/print.css';
 import '@/styles/trip-view.css';
+import '@/styles/trip-save.css';
 import '@/styles/today-now.css';
 import '@/components/Navbar';
 import '@/components/SearchBar';
@@ -76,6 +77,9 @@ import { renderTodayCard, findActiveStop, todayCardState } from '@/modules/today
 import { renderTodayNow } from '@/modules/todayNowCard';
 import { findTodayDay } from '@/modules/todayNow';
 import { isTodayEnabled } from '@/modules/todayFlag';
+import { isOfflineTripEnabled } from '@/modules/offlineTripFlag';
+import { captureInstallPrompt } from '@/modules/offlineTrip/installCapture';
+import type { OfflinePlace } from '@/modules/offlineTrip/mapNote';
 import { resolveActivityMapsUrl } from '@/modules/activityLinks';
 import { toIsoDate } from '@/modules/dates';
 import { getMapsUrl } from '@/data/maps';
@@ -96,6 +100,9 @@ import { installGlobalErrorHandler } from '@/modules/toast';
 export const SLOW_LOAD_MS = 3000;
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
+
+/** "Save for the trip", the saved copy, the install offer and the offline map state (WP-10); off: the page as it was. */
+const offlineTripOn = isOfflineTripEnabled();
 
 // ---------------------------------------------------------------------------
 // Lazy map code (Leaflet, base map, marker declutter) and below-the-fold widgets
@@ -315,6 +322,7 @@ let loadSeq = 0;
 /** True while the page shows the saved offline copy (a later network answer replaces it). */
 let showingOffline = false;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
+let slowCopyTimer: ReturnType<typeof setTimeout> | undefined;
 
 function teardownMaps(): void {
   viewSeq++; // a map still loading for the view being left is dropped when it arrives
@@ -335,6 +343,19 @@ function teardownMaps(): void {
   dayFilterObserver = null;
   byId('trip-weather')?.setAttribute('hidden', '');
   byId('trip-feed')?.setAttribute('hidden', '');
+  document.querySelectorAll('.offline-map-note').forEach((n) => n.remove());
+}
+
+/** No connection: the map has no tiles to draw (WP-12 option A). Only the browser's own word for it; a slow tile server is baseMap's notice. */
+function mapOffline(): boolean {
+  return offlineTripOn && navigator.onLine === false;
+}
+
+function showOfflineMapNote(slot: HTMLElement, kind: 'overview' | 'city', places: OfflinePlace[]): Promise<void> {
+  const seq = viewSeq;
+  return import('@/modules/offlineTrip/mapNote')
+    .then((m) => { if (seq === viewSeq) m.renderOfflineMapNote(slot, kind, places); })
+    .catch(() => undefined); // the map still works without its note
 }
 
 function mountMapElement(slot: HTMLElement, label: string, describedBy?: string): HTMLElement {
@@ -591,9 +612,14 @@ function renderOverview(): void {
   const overviewStops = located.map(overviewStop);
   const seq = viewSeq;
   whenMapWanted(slot, () => {
+    // Without a connection the markers stay on a plain background, with a note and Open in Maps buttons (WP-12 option A).
+    const offline = mapOffline();
+    if (offline) {
+      void showOfflineMapNote(slot, 'overview', located.map((s) => ({ name: s.name, label: s.label, country: destinations[s.index]?.country, lat: s.coords![0], lng: s.coords![1] })));
+    }
     // overviewMap.ts brings Leaflet, its stylesheet and the marker code with it.
     void import('@/modules/overviewMap').then(({ createOverviewMap }) => {
-      if (seq === viewSeq && !overviewMap) overviewMap = createOverviewMap(overviewStops, mapEl, list, { view: 'fit', declutter: true });
+      if (seq === viewSeq && !overviewMap) overviewMap = createOverviewMap(overviewStops, mapEl, list, { view: 'fit', declutter: true, tiles: !offline });
     });
   }, false);
 }
@@ -668,7 +694,11 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
   if (weather) {
     setText(byId('trip-weather-title')!, t('tripPage.weatherIn', { city: stop.name }));
     const input = { lat: dest.lat, lng: dest.lng, start: dest.start_date, end: dest.end_date };
-    stopWeather = mountWidget(() => import('@/modules/tripWeather').then((m) => m.mountTripWeather(weather, input)));
+    stopWeather = mountWidget(async () => {
+      const m = await import('@/modules/tripWeather');
+      const saved = await savedWeather(dest);
+      return m.mountTripWeather(weather, input, saved ? { saved } : {});
+    });
   }
 
   // News and events for the city (needs only its name; hidden for a signed-out viewer of a shared link).
@@ -742,7 +772,12 @@ interface CityMapInput {
 function buildCityMap(kit: MapKit, c: CityMapInput): void {
   const { index, focus, stop, data, hotelInfo, mapEl, daySelector, hotelBtn } = c;
   const { DeclutteredMarker, declutterMarkers } = kit.declutter;
-  const { map, tileLayer } = kit.baseMap.createBaseMap(mapEl, data.center, data.zoom);
+  const offline = mapOffline();
+  const { map, tileLayer } = kit.baseMap.createBaseMap(mapEl, data.center, data.zoom, {}, { tiles: !offline });
+  if (offline && mapEl.parentElement) {
+    const where = stop.coords ? [{ name: stop.name, label: stop.label, country: destinations[index]?.country, lat: stop.coords[0], lng: stop.coords[1] }] : [];
+    void showOfflineMapNote(mapEl.parentElement, 'city', where);
+  }
   cityMap = map;
   cityTileLayer = tileLayer;
   window.currentMap = map;
@@ -1249,7 +1284,7 @@ function removeOfflineBanner(): void {
 }
 
 /** Text banner (role=status) above the trip card: words only, with a reload action. */
-function showOfflineBanner(savedAt: number): void {
+function showOfflineBanner(message: string): void {
   removeOfflineBanner();
   const card = byId('trip-card');
   if (!card?.parentElement) return;
@@ -1258,7 +1293,7 @@ function showOfflineBanner(savedAt: number): void {
   banner.className = 'page-card trip-offline-banner';
   banner.setAttribute('role', 'status');
   const text = document.createElement('p');
-  setText(text, offlineBannerText(savedAt));
+  setText(text, message);
   const reload = document.createElement('button');
   reload.type = 'button';
   reload.className = 'btn btn-secondary';
@@ -1269,10 +1304,81 @@ function showOfflineBanner(savedAt: number): void {
   showingOffline = true;
 }
 
-function showSavedCopy(record: TripRecord): void {
+/**
+ * The one-line sync status above a copy: "Saved copy from today at 21:40 - offline" (or "- the server is slow, updating when
+ * it answers"). With the offline-trip switch off it is the old sentence, so nothing changes for a build without WP-10.
+ */
+async function copyStatus(savedAt: number, reason: 'offline' | 'slow'): Promise<string> {
+  if (!offlineTripOn) return offlineBannerText(savedAt);
+  try {
+    return (await import('@/modules/offlineTrip/read')).copyBannerText(savedAt, reason);
+  } catch {
+    return offlineBannerText(savedAt);
+  }
+}
+
+async function showSavedCopy(record: TripRecord, reason: 'offline' | 'slow' = 'offline'): Promise<void> {
   if (trip && !showingOffline) return;
+  const message = await copyStatus(record.savedAt, reason);
+  if (trip && !showingOffline) return; // the server answered while the text was being made
   onLoaded(record.trip);
-  showOfflineBanner(record.savedAt);
+  showOfflineBanner(message);
+  mountSavePanel(record.sub, true);
+}
+
+/**
+ * The copy to show when the server does not answer: the last copy of the trips viewed (tripCache.ts) or the one the
+ * person saved with "Save for the trip" (modules/offlineTrip/), whichever is newer. `sub` empty: nobody is known to be
+ * signed in (offline), so only a single stored owner's copy answers.
+ */
+async function bestCopy(sub: string, tripId: string): Promise<TripRecord | null> {
+  const auto = sub ? await tripCache().load(sub, tripId) : await tripCache().loadStored(tripId);
+  if (!offlineTripOn) return auto;
+  const saved = await import('@/modules/offlineTrip/read').then((m) => m.findSavedCopy(sub || null, tripId)).catch(() => null);
+  if (!saved) return auto;
+  return !auto || saved.savedAt >= auto.savedAt
+    ? { key: saved.key, sub: saved.sub, tripId: saved.tripId, savedAt: saved.savedAt, trip: saved.trip }
+    : auto;
+}
+
+// ---------------------------------------------------------------------------
+// "Save for the trip" (WP-10): the panel module is fetched when a trip is on screen, never with the entry chunk
+// ---------------------------------------------------------------------------
+
+let panelModule: Promise<typeof import('@/modules/offlineTrip/panel')> | null = null;
+let panelMounted: Promise<unknown> = Promise.resolve();
+/** The account the trip on screen belongs to (for the saved forecast of the weather card). */
+let currentSub = '';
+
+function loadPanel(): Promise<typeof import('@/modules/offlineTrip/panel')> {
+  panelModule ??= import('@/modules/offlineTrip/panel');
+  panelModule.catch(() => { panelModule = null; }); // a failed fetch (offline, stale chunk) is tried again next time
+  return panelModule;
+}
+
+function savePanelProblem(): void {
+  const error = byId('offline-trip-error');
+  if (error) error.textContent = t('tripPage.save.unavailable');
+}
+
+/** Show the panel for the trip on screen, for a signed-in viewer of a trip (not a public link). `fromCopy`: the page shows a stored copy. */
+function mountSavePanel(sub: string, fromCopy: boolean): void {
+  if (!offlineTripOn || mode !== 'owner' || !trip || !sub) return;
+  const root = byId('offline-trip');
+  if (!root) return;
+  currentSub = sub;
+  root.hidden = false;
+  const shown = trip;
+  panelMounted = loadPanel().then((m) => m.mount({ root, sub, trip: shown, fromCopy })).catch(() => undefined);
+}
+
+/** The saved forecast of a stop, when this trip was saved; the weather card reads it only when the service cannot be reached. */
+async function savedWeather(dest: ApiDestination): Promise<import('@/modules/offlineTrip/weatherPort').WeatherPort | undefined> {
+  if (!offlineTripOn || mode !== 'owner' || !currentSub || !trip) return undefined;
+  const coords = toCoords(dest.lat, dest.lng);
+  if (!coords) return undefined;
+  const { weatherPort } = await import('@/modules/offlineTrip/weatherPort');
+  return weatherPort(currentSub, String(trip.id), String(dest.id), coords[0], coords[1]);
 }
 
 async function loadTrip(userRetry = false): Promise<void> {
@@ -1280,19 +1386,30 @@ async function loadTrip(userRetry = false): Promise<void> {
   clearProblem();
   setLoading(true);
   const sub = mode === 'owner' ? getUserInfo()?.id ?? '' : '';
+  // A slow answer (a train, a tunnel) with a saved copy at hand: show the copy after the same wait that offers "Try again",
+  // and replace it when the server does answer (WP-10).
+  clearTimeout(slowCopyTimer);
+  if (offlineTripOn && mode === 'owner' && sub) {
+    slowCopyTimer = setTimeout(() => {
+      void bestCopy(sub, ref.tripId!).then((copy) => { if (copy && seq === loadSeq && !trip) return showSavedCopy(copy, 'slow'); });
+    }, SLOW_LOAD_MS);
+  }
   try {
     const loaded = mode === 'public' ? await getPublicTrip(ref.slug!) : await getTrip(ref.tripId!);
+    clearTimeout(slowCopyTimer);
     if (trip && !showingOffline) return; // another attempt already answered
     removeOfflineBanner();
     onLoaded(loaded);
     if (mode === 'owner') void tripCache().save(sub, loaded); // refresh the offline copy
+    mountSavePanel(sub, false);
   } catch (err) {
+    clearTimeout(slowCopyTimer);
     if ((trip && !showingOffline) || seq !== loadSeq) return; // superseded by a retry, or already shown
     if (mode === 'owner' && sub) {
       if (isNetworkFailure(err)) {
-        const copy = await tripCache().load(sub, ref.tripId!);
+        const copy = await bestCopy(sub, ref.tripId!);
         if (copy) {
-          if (seq === loadSeq) showSavedCopy(copy);
+          if (seq === loadSeq) await showSavedCopy(copy);
           return;
         }
       } else if ((err as { status?: number } | null)?.status === 404 || (err as { status?: number } | null)?.status === 403) {
@@ -1427,6 +1544,16 @@ function init(): void {
   window.addEventListener('popstate', () => { showFromLocation(false); });
   byId('trip-card')?.addEventListener('click', onCardClick);
   byId('trip-slow-retry')?.addEventListener('click', () => { void loadTrip(true); });
+  if (offlineTripOn) {
+    captureInstallPrompt(); // keep the browser's install event for after the trip is saved; nothing is offered on load
+    byId('offline-trip-save')?.addEventListener('click', () => {
+      void panelMounted.then(loadPanel).then((m) => m.onSave()).catch(savePanelProblem);
+    });
+    // Back online: a map drawn without tiles is drawn again with them.
+    window.addEventListener('online', () => {
+      if (trip && document.querySelector('.offline-map-note')) showFromLocation(false);
+    });
+  }
 
   const loc = parseTripLocation(window.location.search);
   ref = { tripId: loc.tripId, slug: loc.slug };
@@ -1446,6 +1573,18 @@ function init(): void {
   mode = 'owner';
   showAuthPending();
   let started = false;
+  // No connection at all: nothing the sign-in check or the server could add, so the stored copy is shown at once instead
+  // of after the check gives up (the same copy the `unavailable` branch below would find, a second or two later).
+  if (offlineTripOn && navigator.onLine === false) {
+    const offlineId = parseTripLocation(window.location.search).tripId;
+    if (offlineId) {
+      void bestCopy('', offlineId).then((copy) => {
+        if (!copy || started || trip) return;
+        hideAuthPending();
+        return showSavedCopy(copy);
+      });
+    }
+  }
   const noTrip = () => showError({ title: t('tripPage.noTrip.title'), message: t('tripPage.noTrip.message'), retryable: false });
   watchAuth({
     authenticated: () => {
@@ -1474,14 +1613,13 @@ function init(): void {
       // signed-in load of this trip is still better than a dead end. It is wiped on sign-out.
       const tripId = parseTripLocation(window.location.search).tripId;
       if (!tripId) return showAuthUnavailableState();
-      void tripCache().loadStored(tripId).then((copy) => {
-        if (started) return;
+      void bestCopy('', tripId).then((copy) => {
+        if (started || (trip && showingOffline)) return; // already answered (a copy is on screen)
         if (copy) {
           hideAuthPending();
-          showSavedCopy(copy);
-        } else {
-          showAuthUnavailableState();
+          return showSavedCopy(copy);
         }
+        showAuthUnavailableState();
       });
     },
   });

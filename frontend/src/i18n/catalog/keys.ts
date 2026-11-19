@@ -15,6 +15,7 @@ import type { en as sheet } from './en/sheet';
 import type { en as inapp } from './en/inapp';
 import type { en as failure } from './en/failure';
 import type { en as quick } from './en/quick';
+import type { en as savedTrip } from './en/savedTrip';
 
 export type English = typeof core &
   typeof trips &
@@ -31,4 +32,5 @@ export type English = typeof core &
   typeof sheet &
   typeof inapp &
   typeof failure &
-  typeof quick;
+  typeof quick &
+  typeof savedTrip;

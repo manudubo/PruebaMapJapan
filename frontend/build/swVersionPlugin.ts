@@ -78,6 +78,39 @@ export function precacheAssets(outDir: string): string[] {
   return [...wanted].sort();
 }
 
+/**
+ * Pages whose whole file closure is cached when the person taps "Save for the trip" (WP-10), and only then.
+ * The trip page only: the editor would add 109 KB gzip (measured, docs/design/mobile-ux-v2/WP-10-save-for-the-trip.md)
+ * and cannot work offline before WP-11's change queue; WP-11 adds 'trip-edit' here.
+ */
+export const SAVE_PAGES = ['trip'] as const;
+
+/**
+ * Every file the given pages can load, entry script and stylesheet first and then, transitively, the chunks they name:
+ * `assets/x.js` paths (Vite's dependency list of an entry or lazy chunk) and the `./x.js` of static imports. Minus
+ * `already`, what the install precaches. Sorted, as `./assets/...` like BUILD_ASSETS. It is a superset on purpose: a
+ * lazy chunk a saved trip never asks for costs a few KB, a missing one breaks an offline start.
+ */
+export function saveAssets(outDir: string, already: Iterable<string>, pages: readonly string[] = SAVE_PAGES): string[] {
+  const emitted = new Set(emittedAssets(outDir));
+  const have = new Set(already);
+  const seen = new Set<string>();
+  const visit = (ref: string): void => {
+    if (seen.has(ref) || !emitted.has(ref)) return;
+    seen.add(ref);
+    if (!ref.endsWith('.js')) return;
+    const source = readFileSync(resolve(outDir, ref), 'utf8');
+    for (const m of source.matchAll(/assets\/[A-Za-z0-9_.-]+\.(?:js|css)/g)) visit(`./${m[0]}`);
+    for (const m of source.matchAll(/["'`]\.\/([A-Za-z0-9_.-]+\.(?:js|css))["'`]/g)) visit(`./assets/${m[1]}`);
+  };
+  for (const page of pages) {
+    const file = resolve(outDir, `${page}.html`);
+    if (!existsSync(file)) continue;
+    for (const ref of htmlAssetRefs(readFileSync(file, 'utf8'))) visit(ref);
+  }
+  return [...seen].filter((ref) => !have.has(ref)).sort();
+}
+
 // SEC-16: derive the service-worker cache name from the build output so every
 // deploy gets a fresh cache (public/sw.js is copied verbatim by Vite).
 export function swVersionPlugin(): Plugin {
@@ -102,12 +135,15 @@ export function swVersionPlugin(): Plugin {
       // reference from their HTML, plus the latin 400 font. Lazy chunks, the trip views,
       // latin-ext fonts and the other weights are cached by the worker at runtime (P3).
       const assets = precacheAssets(outDir);
+      // The trip page's own files, cached only on request ("Save for the trip"): see SAVE_PAGES.
+      const toSave = saveAssets(outDir, assets);
       const swPath = resolve(outDir, 'sw.js');
       const sw = readFileSync(swPath, 'utf8');
       writeFileSync(
         swPath,
         sw
           .replace('[] /* __BUILD_ASSETS__ */', JSON.stringify(assets))
+          .replace('[] /* __SAVE_ASSETS__ */', JSON.stringify(toSave))
           .replace(/__BUILD_VERSION__/g, hash.digest('hex').slice(0, 12)),
       );
     },
