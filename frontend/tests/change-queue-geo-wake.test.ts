@@ -37,7 +37,7 @@ describe('locateOnce', () => {
     await expect(bad(10, 200)).resolves.toEqual({ ok: false, reason: 'unavailable' });
   });
 
-  it('is never called by anything on load: no watchPosition and no getCurrentPosition outside geo.ts and the sheet tap', () => {
+  it('is never called by anything on load: no watchPosition and no getCurrentPosition outside geo.ts and the taps of the two callers (the sheet; the editor Near me, WP-13)', () => {
     const files: string[] = [];
     const walk = (dir: string): void => {
       for (const name of readdirSync(dir)) {
@@ -51,7 +51,7 @@ describe('locateOnce', () => {
     expect(watchers).toEqual([]);
     const readers = files.filter((f) => /getCurrentPosition/.test(readFileSync(f, 'utf8')) && !/changeQueue[\\/]geo\.ts$/.test(f));
     expect(readers).toEqual([]);
-    const callers = files.filter((f) => /locateOnce/.test(readFileSync(f, 'utf8')) && !/changeQueue[\\/](geo|sheets)\.ts$/.test(f));
+    const callers = files.filter((f) => /locateOnce/.test(readFileSync(f, 'utf8')) && !/changeQueue[\\/](geo|sheets)\.ts$|trip-edit[\\/]addPlace\.ts$/.test(f));
     expect(callers).toEqual([]);
   });
 });

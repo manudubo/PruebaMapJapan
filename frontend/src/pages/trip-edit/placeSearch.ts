@@ -30,10 +30,25 @@ export type SearchState =
   | { status: 'results'; query: string; places: Place[]; notice?: string }
   | { status: 'empty'; query: string; notice?: string }
   | { status: 'error'; query: string; message: string }
-  /** A pasted Google Maps link with coordinates in it. */
-  | { status: 'link'; query: string; lat: number; lng: number }
-  /** A pasted link we could not read coordinates from. */
-  | { status: 'badlink'; query: string };
+  /** A pasted Google Maps link with coordinates in it. `link` is what a LinkReader found besides the point (WP-13). */
+  | { status: 'link'; query: string; lat: number; lng: number; link?: LinkInfo }
+  /** A pasted link we could not read coordinates from. `message` replaces the generic sentence (WP-13: short links). */
+  | { status: 'badlink'; query: string; message?: string };
+
+/** The name and the canonical URL a LinkReader found in a pasted link (null: none, so the caller falls back). */
+export interface LinkInfo { name: string | null; url: string | null }
+
+/**
+ * A reader for pasted links that replaces the built-in one (modules/geocoder.ts). The add-place package (WP-13) installs its
+ * stricter, wider reader once its code has loaded; until then, and with the switch off, the built-in one runs.
+ * `read` answers the point (with name and URL), 'short' for a link only Google's server can expand, or null for no coordinates.
+ */
+export interface LinkReader {
+  is(text: string): boolean;
+  read(text: string): { lat: number; lng: number; name: string | null; url: string | null } | 'short' | null;
+  /** Sentence shown for a short link. */
+  shortMessage: string;
+}
 
 /** A search function may answer plain rows or rows plus an inline notice (see modules/placeScope.ts). */
 export type SearchFn = (q: string) => Promise<NominatimResult[] | SearchOutcome>;
@@ -69,6 +84,7 @@ export class PlaceSearch {
   private readonly minChars: number;
   private readonly mode: 'proxy' | 'direct';
   private readonly cacheSize: number;
+  private linkReader: LinkReader | null = null;
 
   constructor(opts: PlaceSearchOptions = {}) {
     this.search = opts.search ?? searchNominatim;
@@ -77,6 +93,15 @@ export class PlaceSearch {
     this.minChars = opts.minChars ?? 3;
     this.mode = opts.mode ?? geocoderMode();
     this.cacheSize = opts.cacheSize ?? 50;
+  }
+
+  /** Install (or, with null, remove) the pasted-link reader of WP-13. */
+  setLinkReader(reader: LinkReader | null): void {
+    this.linkReader = reader;
+  }
+
+  private isLink(q: string): boolean {
+    return this.linkReader ? this.linkReader.is(q) : isGoogleMapsUrl(q);
   }
 
   get current(): SearchState {
@@ -103,7 +128,7 @@ export class PlaceSearch {
     const q = text.trim();
     this.seq += 1; // any answer still in flight is now stale
     if (!q) { this.set({ status: 'idle' }); return; }
-    if (isGoogleMapsUrl(q)) { this.resolveLink(q); return; }
+    if (this.isLink(q)) { this.resolveLink(q); return; }
     if (q.length < this.minChars) { this.set({ status: 'short' }); return; }
     const hit = this.cache.get(this.cacheKey(q));
     if (hit) { this.set(this.answer(q, hit)); return; }
@@ -117,7 +142,7 @@ export class PlaceSearch {
     const q = text.trim();
     this.seq += 1;
     if (!q) { this.set({ status: 'idle' }); return Promise.resolve(); }
-    if (isGoogleMapsUrl(q)) { this.resolveLink(q); return Promise.resolve(); }
+    if (this.isLink(q)) { this.resolveLink(q); return Promise.resolve(); }
     if (q.length < 2) { this.set({ status: 'short' }); return Promise.resolve(); }
     return this.run(q);
   }
@@ -130,6 +155,13 @@ export class PlaceSearch {
   }
 
   private resolveLink(q: string): void {
+    if (this.linkReader) {
+      const got = this.linkReader.read(q);
+      if (got === 'short') this.set({ status: 'badlink', query: q, message: this.linkReader.shortMessage });
+      else if (got) this.set({ status: 'link', query: q, lat: got.lat, lng: got.lng, link: { name: got.name, url: got.url } });
+      else this.set({ status: 'badlink', query: q });
+      return;
+    }
     const c = extractCoordsFromGoogleMapsUrl(q);
     const lat = c ? Number(c.lat) : NaN;
     const lng = c ? Number(c.lng) : NaN;
