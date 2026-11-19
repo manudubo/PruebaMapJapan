@@ -196,7 +196,15 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       map.setPickMode(cb !== null);
       pickBanner.hidden = cb === null;
       if (cb) pickBannerText.textContent = pickHintText();
-      if (cb && window.matchMedia(NARROW).matches) { setTab('preview'); pickSwitchedTab = true; }
+      if (cb && window.matchMedia(NARROW).matches) {
+        setTab('preview'); pickSwitchedTab = true;
+        // The hidden tab was not drawn and the map was never measured: draw it and measure it now, so the first tap on
+        // it lands where the person pointed (setTab only does both on the next frame).
+        map.invalidate();
+        renderPreview();
+        // The tab switch keeps the scroll of the plan: bring the map and its hint (the banner on it) into view.
+        window.scrollTo?.({ top: 0 });
+      }
       if (!cb && pickSwitchedTab) { pickSwitchedTab = false; setTab('plan'); }
     },
     isPicking: () => map.isPicking(),

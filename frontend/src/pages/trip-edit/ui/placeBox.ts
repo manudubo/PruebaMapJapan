@@ -11,6 +11,7 @@ import { PlaceSearch, type SearchState } from '../placeSearch';
 import type { Place } from '../model';
 import { h, icon, uid, clear } from './h';
 import { withFieldAttrs } from '@/modules/formAttrs';
+import { fitAboveKeyboard } from '@/modules/aboveKeyboard';
 
 export interface PlaceBoxOptions {
   label: string;
@@ -90,11 +91,21 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
     status,
   );
 
+  // With the on-screen keyboard up the list is scrolled and sized to end above it (modules/aboveKeyboard.ts); the
+  // keyboard can also arrive after the results, so the fit repeats while the list is open and the viewport changes.
+  const fit = (): void => fitAboveKeyboard(list, input);
   const setOpen = (v: boolean): void => {
     open = v;
+    const wasHidden = list.hidden;
     list.hidden = !v || options.length === 0;
     input.setAttribute('aria-expanded', String(!list.hidden));
-    if (list.hidden) input.removeAttribute('aria-activedescendant');
+    if (list.hidden) { input.removeAttribute('aria-activedescendant'); list.style.maxHeight = ''; }
+    if (list.hidden !== wasHidden) {
+      const vv = window.visualViewport;
+      if (list.hidden) vv?.removeEventListener('resize', fit);
+      else vv?.addEventListener('resize', fit);
+    }
+    if (!list.hidden) fit();
   };
 
   const setActive = (i: number): void => {

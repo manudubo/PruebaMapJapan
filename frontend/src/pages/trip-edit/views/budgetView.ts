@@ -188,7 +188,7 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     fDate.el,
     fLeg.el,
     formError,
-    h('div', { class: 'te-actions' }, submitBtn, cancelBtn),
+    h('div', { class: 'te-actions te-actions--sticky' }, submitBtn, cancelBtn),
   );
 
   /** Open or close the "Different currency?" part; closing goes back to the main currency. */

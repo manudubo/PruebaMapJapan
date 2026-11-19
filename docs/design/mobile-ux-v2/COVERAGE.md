@@ -35,27 +35,27 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U45 | Cambiar fechas de una ciudad | F5: pickers nativos | WP-07 |
 | U46 | Quitar una ciudad | F10: 1 toque sin dialogo (con Undo) | WP-04 (hecho): sigue en 1 toque y sin dialogo; deshacer de 10 s con pausa, dentro de la pantalla y sobre la barra inferior |
 | U47 | Abrir el plan de una ciudad | Sin hallazgos | Sin cambio |
-| U48 | Anadir lugar por busqueda | F3: primera fila de lugar bajo la barra inferior; P3 valor por defecto | WP-06, WP-13 |
-| U49 | Anadir lugar soltando un pin | F1: el mapa queda fuera de pantalla | WP-06, WP-13 |
+| U48 | Anadir lugar por busqueda | F3: primera fila de lugar bajo la barra inferior; P3 valor por defecto | Hecho en WP-06 (primera fila y=546 en 390x844, antes 755; medido) y los resultados de busqueda terminan sobre un teclado de 336 px; queda WP-13 (valor por defecto, P3) |
+| U49 | Anadir lugar soltando un pin | F1: el mapa queda fuera de pantalla | Hecho en WP-06: "Drop a pin" lleva al mapa y a su pista (el scroll vuelve arriba); queda WP-13 (nombre del lugar nuevo) |
 | U50 | Aceptar una sugerencia | Sin hallazgos | Sin cambio |
-| U51 | Renombrar lugar y poner hora | F3; picker de hora nativo (F5) | WP-06, WP-07 |
-| U52 | Detalles de un lugar | F3 | WP-06 |
+| U51 | Renombrar lugar y poner hora | F3; picker de hora nativo (F5) | Hecho en WP-06 para la posicion (primera fila a la vista); queda WP-07 (picker de hora) |
+| U52 | Detalles de un lugar | F3 | Hecho en WP-06: la fila queda en la primera pantalla y "Saved" se ve tras abrir Details y escribir (medido en 13 tareas) |
 | U53 | Reordenar un lugar | F8: 2 toques por posicion; asa no medida | WP-14; WP-08 (hecho): reordenar a 20 filas y 6x pasa de 262 a 134 ms y las filas se deslizan (sin animacion con reduced motion), mismos botones |
 | U54 | Mover un lugar a otro dia | F8: 3 toques | WP-14 |
 | U55 | Borrar un lugar y deshacer | D-05: menu bajo la barra inferior; D-08: deshacer 7 s sin pausa | WP-04 (hecho): el menu sube con scroll sobre la barra y Delete queda a 8 px de Move down; deshacer de 8 s con pausa por foco o toque y sin Dismiss; WP-08 (hecho): borrar a 20 filas y 6x pasa de 227 a 141 ms |
 | U56 | Titulo y color del dia | Sin hallazgos | Sin cambio |
-| U57 | Poner o quitar hotel | F9: resultados bajo el teclado | WP-06 |
+| U57 | Poner o quitar hotel | F9: resultados bajo el teclado | Hecho en WP-06: los resultados del hotel terminan sobre un teclado de 336 px (fondo 716 antes, 500 ahora a 390x844; stand-in, no teclado real) |
 | U58 | Ver el mapa mientras se edita | F7: mapa y lista nunca juntos en vertical | WP-15 |
-| U59 | Moverse entre pasos Trip, Route, Share, Budget | F7: barra de pasos no fija | WP-06 |
+| U59 | Moverse entre pasos Trip, Route, Share, Budget | F7: barra de pasos no fija | Hecho en WP-06: la barra de pasos es fija bajo la fila del titulo; un toque cambia de paso desde cualquier punto (`mobile-editor-first-screen.spec.ts`) |
 | U60 | Deshacer y rehacer | D-08 | WP-04 (hecho): ventana de 8 s (10 s para una ciudad) que se pausa mientras haya foco, cursor o dedo en la barra y se reinicia completa al soltar |
-| U61 | Guardado automatico y su estado | F6: estado no fijo, fuera de pantalla en 9 de 13 tareas | WP-06 |
+| U61 | Guardado automatico y su estado | F6: estado no fijo, fuera de pantalla en 9 de 13 tareas | Hecho en WP-06: el estado de guardado esta en la fila fija de arriba; "Saved" visible tras 13 de 13 tareas (antes 5 y 3 de 13 a 390x844 y 360x740) |
 | U62 | Reintentar guardado | D-06: aviso y boton en sitios distintos | Hecho en WP-03 para la sesion: sin banner propio, el aviso unico va dentro de `#te-banners` y dice tambien que los ultimos cambios no se guardaron (F2); Sign in en el aviso solo donde no hay barra inferior; "Retry now" de los fallos transitorios no cambia |
 | U63 | Ver el viaje publicado desde el editor | Sin hallazgos | Sin cambio |
 | U70 | Anadir un tramo de transporte | F5: horas con picker nativo; el fake ya modela `transits` (WP-00) | WP-07 |
 | U71 | Editar o quitar un tramo | Medible desde WP-00 (fixture `transits`, `transit-fake.spec.ts`); sin hallazgos aun | Medir en WP-07 |
 | U72 | Pasar el tramo al presupuesto | Sin hallazgos | Sin cambio |
 | U73 | Fijar moneda principal | Sin hallazgos | Sin cambio |
-| U74 | Anadir un gasto | F9: el boton queda bajo el teclado; en viaje hace falta un gasto rapido | WP-06, WP-11 |
+| U74 | Anadir un gasto | F9: el boton queda bajo el teclado; en viaje hace falta un gasto rapido | Hecho en WP-06: el boton Add expense es fijo sobre el teclado mientras se llena el formulario (fondo 890 antes, 500 ahora); queda WP-11 (gasto rapido en viaje) |
 | U75 | Editar o borrar un gasto | Enlaces de texto: area de toque no medida | WP-05 |
 | U76 | Tasas de cambio | Sin hallazgos | Sin cambio |
 | U77 | Resumen, grafico y CSV del presupuesto | Sin hallazgos | Sin cambio |

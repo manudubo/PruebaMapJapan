@@ -128,3 +128,16 @@
 .bd-csv-row { display: flex; }
 .bd-csv { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .bd-csv-hint { margin: 0; }
+
+/* WP-06: the Add expense button stays above the on-screen keyboard (--jp-kb) and the bottom bar while the form is filled. */
+@media (max-width: 639px) {
+  .bd-form .te-actions--sticky {
+    position: sticky;
+    bottom: 0;
+    bottom: max(var(--jp-bottomnav-h, 0px), var(--jp-kb, 0px));
+    z-index: var(--jp-z-popover);
+    padding: 8px 0;
+    background: var(--jp-bg);
+    border-top: 1px solid var(--jp-border);
+  }
+}

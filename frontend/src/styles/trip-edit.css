@@ -193,6 +193,8 @@
 .te-pick-banner[hidden] { display: none; }
 .te-pick-banner .btn { background: var(--jp-surface); }
 .leaflet-container.is-picking { cursor: crosshair; }
+/* Pin mode: a tap lands on the map, not on the marker or popup under the finger (it would open them instead of dropping the pin). */
+.is-picking .leaflet-marker-icon, .is-picking .leaflet-popup { pointer-events: none; }
 
 @media (min-width: 640px) {
   .te-tabs { display: none; }
@@ -492,6 +494,46 @@
   .place-clear { width: 44px; height: 44px; right: 0; }
   .te-chip { min-height: 44px; }
   .te-chip-remove { width: 44px; height: 42px; }
+}
+
+/* ---- Phone, portrait (WP-06, docs/design/mobile-ux-v2/WP-06-editor-first.md): the important things first --------------
+   Under 640px, where the bottom bar shows (not a short landscape, handled below): one pinned row with the title and the save
+   status, the step bar pinned under it, and less air between blocks so the first place row sits in the first screen.
+   Nothing here repeats the bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn,
+   because My Trips is in the bar and the Share step has View trip. Rollback: delete this block. */
+@media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
+  .te { --te-bar-h: 44px; --te-steps-h: 44px; }
+  .te-bar {
+    position: sticky;
+    top: 0;
+    top: var(--jp-safe-top, 0px);
+    z-index: var(--jp-z-nav); /* over the banners (60) and the step bar (5) */
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: var(--te-bar-h);
+    padding: 0;
+    background: var(--jp-bg);
+    border-bottom: 1px solid var(--jp-border);
+  }
+  .te-bar .te-back, .te-bar #te-view-link { display: none; }
+  .te-title { flex: 1 1 0; font-size: 17px; }
+  .te-bar-right { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; gap: 0; }
+  .save-status { min-width: 0; max-width: 100%; }
+  .save-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .te-bar-right { max-width: 58%; }
+  .te-banners { top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h)); }
+  .te-tabs { margin: 0; }
+  /* The step bar stays under the title row while the plan scrolls: one tap changes step from anywhere. */
+  .te-steps {
+    position: sticky;
+    top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h));
+    z-index: 5;
+    padding-bottom: 8px;
+    background: var(--jp-bg);
+  }
+  .te-steps ol { margin-bottom: 0; }
+  .te-view { gap: 12px; }
+  .te-preview { scroll-margin-top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h)); }
 }
 
 /* Landscape phones are ~375px tall (667x375, 844x390): the page chrome (nav, back/title/status bar,
