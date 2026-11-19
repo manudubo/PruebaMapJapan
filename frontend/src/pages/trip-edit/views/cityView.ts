@@ -24,6 +24,7 @@ import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import type { SearchScope } from '@/modules/placeScope';
 import { fetchSuggestionCandidates, pickSuggestions, type SuggestionCandidate } from '@/modules/suggestions';
 import { withFieldAttrs } from '@/modules/formAttrs';
+import { timeEntrySwitch } from '@/modules/typedTime';
 
 /** From this many places a day is "long": rows off screen are not laid out (content-visibility, trip-edit-activity.css). */
 const LONG_DAY = 30;
@@ -125,7 +126,10 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   // ---- suggestions ---------------------------------------------------------------------
   const suggestionsSection = h('div', { class: 'te-suggestions', hidden: true });
 
-  const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayTitle, dayOptions, emptyDay, list, composer);
+  // WP-07: the one "Type times" switch of this screen (every place's time field follows it); it is under the list, with the
+  // place composer, so the first row stays where WP-06 put it, and it shows only while the day has places.
+  const timeSwitch = timeEntrySwitch();
+  const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayTitle, dayOptions, emptyDay, list, timeSwitch, composer);
 
   const el = h('div', { class: 'te-view te-city' },
     h('div', { class: 'te-city-top' }, back, h('header', { class: 'te-city-head' }, title, subtitle)),
@@ -440,6 +444,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     const day = date ? d.days.find((x) => x.date === date) : undefined;
     const acts = day?.activities ?? [];
     emptyDay.hidden = acts.length > 0;
+    timeSwitch.hidden = acts.length === 0;
     list.hidden = acts.length === 0;
     dayOptions.hidden = !day;
     if (day && document.activeElement !== dayLabelInput) dayLabelInput.value = day.label ?? '';

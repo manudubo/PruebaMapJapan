@@ -12,6 +12,7 @@ import { h, icon, announce, uid } from '../ui/h';
 import { createPlaceBox } from '../ui/placeBox';
 import type { ViewCtx } from './types';
 import { withFieldAttrs } from '@/modules/formAttrs';
+import { typedTimeField } from '@/modules/typedTime';
 import { paintMarker } from '@/modules/markerColors';
 import { effect } from '../signals';
 
@@ -71,6 +72,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const grip = h('button', { type: 'button', class: 'te-grip', attrs: { [ROLE]: 'grip' } }, icon('grip', 18));
   const name = withFieldAttrs(h('input', { type: 'text', class: 'te-act-name', maxLength: LIMITS.activityName, attrs: { [ROLE]: 'name', 'aria-label': tr('editor.act.placeName') } }), 'title');
   const time = h('input', { type: 'time', class: 'te-act-time', attrs: { [ROLE]: 'time', 'aria-label': tr('editor.act.timeOptional') } });
+  typedTimeField(time); // WP-07: follows the screen's "Type times" switch
   const nameError = h('p', { class: 'field-error', hidden: true, attrs: { role: 'alert', [ROLE]: 'name-error' } });
   const tags = h('span', { class: 'te-tags', attrs: { [ROLE]: 'tags' } });
   const toggle = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-details-btn', attrs: { [ROLE]: 'toggle', 'aria-expanded': 'false' } }, tr('editor.act.details'));
