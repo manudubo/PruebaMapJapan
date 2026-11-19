@@ -35,6 +35,9 @@ export const MAP_SCREENS: MapScreen[] = [
       const tab = page.locator('#te-tab-preview');
       if (await tab.isVisible()) await tab.click();
       await expect(mapEl(page)).toBeVisible();
+      // The map is usable once it has drawn and fitted its stops (data-ready, set by PreviewMap.render): a tile of the
+      // empty world view being loaded says nothing about that, and the first fit moves the zoom and the page height.
+      await expect(mapEl(page)).toHaveAttribute('data-ready', 'true');
       await expect(page.locator('#map .leaflet-tile-loaded').first()).toBeAttached();
     },
   },
