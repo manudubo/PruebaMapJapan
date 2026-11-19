@@ -32,6 +32,8 @@ export function dropIndex(midpoints: number[], pointerY: number, fromIndex: numb
 export interface SortableEnhance {
   /** The owner words what the keyboard did, for a live region: picked up, dropped, or put back (index is 0-based). */
   say: (state: 'pick' | 'drop' | 'cancel', row: HTMLElement, index: number, total: number) => void;
+  /** Wraps the commit of a drag released over the list (not a key press), so the owner can tell the two apart. */
+  drop?: (commit: () => void) => void;
 }
 
 /** Pixels from the top or bottom of the screen where a drag starts to scroll the page, and the fastest step per frame. */
@@ -161,7 +163,10 @@ export function makeSortable(container: HTMLElement, opts: SortableOptions): () 
     clearMarks();
     if (!commit) return;
     if (over && opts.onDropOn) opts.onDropOn(from, over);
-    else if (from !== to) opts.onMove(from, to);
+    else if (from !== to) {
+      if (opts.enhance?.drop) opts.enhance.drop(() => opts.onMove(from, to));
+      else opts.onMove(from, to);
+    }
   };
 
   const onPointerUp = (e: PointerEvent): void => finish(e, true);

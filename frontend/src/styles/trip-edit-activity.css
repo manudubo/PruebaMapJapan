@@ -23,6 +23,18 @@
 }
 @media (hover: hover) { .te-grip:hover { color: var(--jp-text); } }
 .te-grip:active { cursor: grabbing; }
+/* WP-14: the handle as a bordered bar; where the row is wide the word "Reorder" sits beside the dots (a narrow row keeps the dots
+   and the button's name says it). Off (VITE_FEATURE_REORDER_MODE), none of this is drawn. */
+.te-grip--bar { gap: 6px; border: 1px solid var(--jp-border-strong); background: var(--jp-surface-subtle); color: var(--jp-text-secondary); }
+.te-grip-text { display: none; font-size: 13px; font-weight: 600; }
+@container te-acts (min-width: 480px) {
+  .te-grip--bar { width: auto; padding: 0 10px; }
+  .te-grip--bar .te-grip-text { display: inline; }
+}
+.te-day-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.te-reorder-btn { display: inline-flex; align-items: center; gap: 6px; }
+.te-reorder-btn[hidden] { display: none; }
+@media (pointer: coarse) { .te-reorder-btn { min-height: 44px; } }
 
 .te-num {
   width: 32px;

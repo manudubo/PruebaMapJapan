@@ -87,7 +87,7 @@ export class PreviewMap {
   /** The city view's markers by place key: reordering or deleting touches the ones that changed, not all of them (WP-14). */
   private drawn = new Map<string, DrawnItem>();
   private drawnKind: 'route' | 'city' | null = null;
-  private hotel: { marker: L.Marker; sig: string } | null = null;
+  private hotel: L.Marker | null = null;
   private fitToken = '';
   private picking = false;
   private framed = false;
@@ -218,17 +218,12 @@ export class PreviewMap {
         this.drawn.delete(key);
         this.markersByKey.delete(key);
       }
-      const hotelSig = city.hotel?.coords ? `${city.hotel.coords[0]},${city.hotel.coords[1]}|${city.hotel.name}|${city.hotel.mapsUrl}|${city.hotel.directionsUrl}` : '';
-      if (this.hotel && this.hotel.sig !== hotelSig) {
-        this.layer.removeLayer(this.hotel.marker);
-        this.hotel = null;
-      }
-      if (!this.hotel && city.hotel?.coords) {
-        const marker = L.marker(city.hotel.coords, { icon: hotelIcon(), alt: city.hotel.name, title: city.hotel.name })
+      if (this.hotel) this.layer.removeLayer(this.hotel); // one marker: drawn again each time, as before
+      this.hotel = city.hotel?.coords
+        ? L.marker(city.hotel.coords, { icon: hotelIcon(), alt: city.hotel.name, title: city.hotel.name })
           .bindPopup(popupFor({ name: city.hotel.name, notes: tr('editor.pm.accommodation'), time: null, mapsUrl: city.hotel.mapsUrl, directionsUrl: city.hotel.directionsUrl }, tr('editor.place.hotel'), null))
-          .addTo(this.layer);
-        this.hotel = { marker, sig: hotelSig };
-      }
+          .addTo(this.layer)
+        : null;
       points = framePoints(city, groups);
       if (points.length === 0 && city.center) points = [city.center];
       zoomHint = city.zoom;

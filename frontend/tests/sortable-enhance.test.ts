@@ -142,7 +142,7 @@ describe('pointer drag (enhance)', () => {
     const ul = list(3);
     rowsAt(ul);
     Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
-    const scrollBy = vi.fn(() => { /* the page moved: rows are 100 px higher now */ [...ul.children].forEach((li, i) => { vi.spyOn(li, 'getBoundingClientRect').mockReturnValue(rect(i * 50 - 100)); }); });
+    const scrollBy = vi.fn((..._a: number[]) => { /* the page moved: rows are 100 px higher now */ [...ul.children].forEach((li, i) => { vi.spyOn(li, 'getBoundingClientRect').mockReturnValue(rect(i * 50 - 100)); }); });
     window.scrollBy = scrollBy as unknown as typeof window.scrollBy;
     const onMove = vi.fn();
     makeSortable(ul, { handle: '.grip', onMove, enhance: { say: vi.fn() } });
@@ -157,6 +157,22 @@ describe('pointer drag (enhance)', () => {
     const calls = scrollBy.mock.calls.length;
     vi.advanceTimersByTime(100);
     expect(scrollBy.mock.calls.length).toBe(calls);
+  });
+
+  it('hands the commit of a released drag to enhance.drop, and a key press does not go through it', () => {
+    const ul = list(3);
+    rowsAt(ul);
+    const onMove = vi.fn();
+    const drop = vi.fn((commit: () => void) => commit());
+    makeSortable(ul, { handle: '.grip', onMove, enhance: { say: vi.fn(), drop } });
+    grip(ul, 0).dispatchEvent(ptr('pointerdown', 20));
+    grip(ul, 0).dispatchEvent(ptr('pointermove', 140));
+    grip(ul, 0).dispatchEvent(ptr('pointerup', 140));
+    expect(drop).toHaveBeenCalledTimes(1);
+    expect(onMove).toHaveBeenCalledWith(0, 2);
+    key(grip(ul, 1), 'ArrowUp');
+    expect(drop).toHaveBeenCalledTimes(1);
+    expect(onMove).toHaveBeenCalledTimes(2);
   });
 
   it('without enhance a drag near the edge does not scroll', () => {
