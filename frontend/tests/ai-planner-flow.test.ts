@@ -69,9 +69,11 @@ describe('start screen', () => {
     expect(qa('input[name="ai-pace"]').map((i) => (i as HTMLInputElement).value)).toEqual(['Relaxed', 'Balanced', 'Packed']);
   });
 
-  it('the provider details are open while there is no key and the pace reaches the request', async () => {
+  it('the key is on the first screen (More options stays closed) and the pace reaches the request', async () => {
     openAiPlanner();
-    expect(byId('ai-more').hasAttribute('open')).toBe(true);
+    // WP-17: the short form keeps the key out of the fold; with the switch off it is inside and open (ai-remember.test.ts).
+    expect(byId('ai-more').hasAttribute('open')).toBe(false);
+    expect(byId('ai-more').contains(byId('ai-key'))).toBe(false);
     const r = router({ route: () => streamOf(ROUTE) });
     __setPlannerDeps({ fetchImpl: r.fetch, importTrip, retryDelaysMs: [] });
     fill();
