@@ -15,6 +15,7 @@ export const USER_STORAGE_PREFIXES = [
   'travelmap.cooldown.email-verify.', // resend-code timer of the verification screen
   'travelmap.today.done.', // places ticked as done on the trip's Today card (modules/todayNow.ts), one key per trip
   'travelmap.queue.', // change queue (WP-11): the count of unsent changes per account (a loss check) and the last currency used
+  'travelmap.addplace.lastDay.', // the day last edited in a trip (WP-13, pages/trip-edit/lastDay.ts), one key per trip
 ] as const;
 
 /**
