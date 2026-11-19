@@ -32,6 +32,8 @@
   background: var(--jp-surface);
 }
 
+#create-trip-error { scroll-margin-bottom: 84px; }
+
 .create-trip-actions .btn {
   min-height: var(--jp-target, 44px);
 }
