@@ -69,6 +69,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "share-sheet.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "sheet.css": {
     "fontSizes": 0,
     "zIndexes": 0,

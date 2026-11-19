@@ -72,4 +72,6 @@ export const en = {
   'otp.expired': 'Code expired. Request a new one.',
   'otp.incorrect': 'Incorrect code. Try again.',
   'otp.failed': 'Verification failed. Try again.',
+  'cards.more': 'More',
+  'cards.moreNamed': 'More actions for {name}',
 } as const satisfies Record<string, CatalogValue>;

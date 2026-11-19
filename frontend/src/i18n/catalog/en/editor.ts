@@ -477,4 +477,9 @@ export const en = {
   'editor.del.warn': 'The trip, its destinations, days and places will be deleted for good. This cannot be undone.',
   'editor.del.confirm': 'Delete trip',
   'editor.del.deleting': 'Deleting…',
+  // WP-16: access in words and "Added by" (shared trips only)
+  'editor.access.owner': 'Owner. You can change everything on this trip. Editors cannot share or delete it.',
+  'editor.access.editor': 'You can edit. You are an Editor on this trip: the owner decides its name, dates, countries and sharing.',
+  'editor.act.addedBy': 'Added by {name}',
+  'editor.act.addedByYou': 'Added by you',
 } as const satisfies Record<string, CatalogValue>;

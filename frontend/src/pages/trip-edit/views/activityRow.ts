@@ -6,6 +6,7 @@
 
 import { t as tr, type MessageKey } from '@/i18n';
 import { toCoords } from '@/modules/tripAdapter';
+import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { cleanText, googleMapsPointUrl, roundCoord, validateActivityFields, isValid, LIMITS, type EActivity } from '../model';
 import { field, checkbox, type Field } from '../ui/fields';
 import { h, icon, announce, uid } from '../ui/h';
@@ -292,7 +293,7 @@ export function disposeActivityRow(li: HTMLElement): void {
 /** Everything an up-to-date row shows; two equal strings mean the DOM already says it, so the row is skipped. */
 function rowSig(info: RowInfo): string {
   const { act, index, count, label, color, moveTargets } = info;
-  return JSON.stringify([act.name, act.time, act.notes, act.maps_url, act.is_optional, act.is_generic, act.lat, act.lng, index, count, label, color, moveTargets]);
+  return JSON.stringify([act.name, act.time, act.notes, act.maps_url, act.is_optional, act.is_generic, act.lat, act.lng, act.added_by_name, act.added_by_you, index, count, label, color, moveTargets]);
 }
 
 export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
@@ -368,6 +369,11 @@ function paintFields(li: HTMLElement, act: EActivity, label: string): void {
   if (act.is_generic) tags.append(chip('te-tag', tr('editor.act.tagGeneral')));
   else if (!located) tags.append(chip('te-tag te-tag--warn', tr('editor.act.noMapLocation')));
   if (act.notes) tags.append(chip('te-tag', tr('editor.act.tagNote')));
+  // WP-16: who added the place, in words, on a trip somebody else works on (the server sends it only then; a place the
+  // person adds in this session carries `added_by_you` from the store).
+  if ((act.added_by_you || act.added_by_name) && isCollabVisibleEnabled()) {
+    tags.append(chip('te-tag te-tag--by', act.added_by_you ? tr('editor.act.addedByYou') : tr('editor.act.addedBy', { name: act.added_by_name ?? '' })));
+  }
 
   (li as RowEl).__sync?.(act);
 }

@@ -195,4 +195,10 @@ export const en = {
   'tripPage.save.intro': 'Keep this trip on your phone: itinerary, notes, exchange rates and the weather forecast.',
   'tripPage.save.button': 'Save for the trip',
   'tripPage.save.unavailable': 'Saving is not available right now. Open this page with a connection, then try again.',
+  // WP-16: access in words and "Added by" (shared trips only)
+  'tripPage.access.owner': 'Owner',
+  'tripPage.access.editor': 'You can edit',
+  'tripPage.access.viewer': 'View only',
+  'tripPage.addedBy': 'Added by {name}',
+  'tripPage.addedByYou': 'Added by you',
 } as const satisfies Record<string, CatalogValue>;

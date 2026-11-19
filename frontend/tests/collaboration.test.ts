@@ -304,7 +304,7 @@ describe('dashboard: Shared with me', () => {
     await loadShared(fakeApi());
     expect((document.getElementById('shared-section') as HTMLElement).hidden).toBe(false);
     expect(document.querySelector('.invitation-text')!.textContent).toContain('as Editor');
-    expect(document.querySelector('.trip-card-shared')!.textContent).toBe('Shared by Maria. Your role: Viewer.');
+    expect(document.querySelector('.trip-card-shared')!.textContent).toBe('Shared by Maria. View only.');
     expect(document.querySelector('.invitation button')!.getAttribute('aria-label')).toBe('Accept the invitation to Japan');
   });
 

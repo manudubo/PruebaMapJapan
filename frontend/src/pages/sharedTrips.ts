@@ -14,6 +14,7 @@ import {
   type ApiIncomingTransfer, type ApiInvitation, type ApiInvitationSettings, type ApiSharedTrip,
 } from '@/api/client';
 import { ROLE_HELP, ROLE_LABEL } from '@/modules/collaboration';
+import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { announce } from '@/pages/trip-edit/ui/h';
 import { tripHref } from '@/modules/tripView';
 import { openTransferDialog } from '@/pages/transferDialog';
@@ -98,7 +99,11 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
   const card = renderTripCard(trip);
   const body = card.querySelector('.trip-card-body') ?? card;
 
-  const who = el('p', 'trip-card-shared', t('sharedWithMe.sharedBy', { owner: trip.owner_name, role: ROLE_LABEL[trip.role] }));
+  // WP-16: what the person may do, in words ("You can edit", "View only"), instead of the bare role name.
+  const sentence = isCollabVisibleEnabled()
+    ? t(trip.role === 'editor' ? 'sharedWithMe.sharedByEdit' : 'sharedWithMe.sharedByView', { owner: trip.owner_name })
+    : t('sharedWithMe.sharedBy', { owner: trip.owner_name, role: ROLE_LABEL[trip.role] });
+  const who = el('p', 'trip-card-shared', sentence);
   body.prepend(who);
 
   const leave = el('button', 'btn btn-secondary btn-small trip-card-leave', t('sharedWithMe.leave'));

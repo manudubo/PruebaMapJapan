@@ -12,6 +12,8 @@ export interface Activity {
   time?: string;
   /** Stored "open in Maps" link (http/https only). */
   mapsUrl?: string;
+  /** WP-16: who created the place, on a shared trip only. `you` is true when it is the signed-in person. */
+  addedBy?: { name: string; you: boolean };
 }
 
 export interface Day {
@@ -101,6 +103,13 @@ export interface ApiActivity {
   time: string | null;
   /** Bumped by the server on every save of the row; sent back as If-Match so a stale save is refused (COLLAB-02). */
   version?: number;
+  /**
+   * WP-16, GET /trips/:id only and only on a trip somebody else works on: the display name of whoever created the place
+   * (never an e-mail) and whether that is the caller. Absent for places created before the migration, for an author who
+   * left the trip, and on the public page.
+   */
+  added_by_name?: string;
+  added_by_you?: boolean;
 }
 
 export interface ApiDay {
@@ -218,6 +227,8 @@ export interface ApiTrip {
   permissions?: Array<'read' | 'edit_content' | 'edit_trip' | 'share' | 'manage_collaborators' | 'delete_trip' | 'owner_data' | 'calendar'>;
   /** Shared trips only: the owner's display name. */
   owner_name?: string;
+  /** WP-16, GET /trips/:id only: true when at least one other person is on the trip (absent otherwise). */
+  shared_with_others?: boolean;
 }
 
 export interface ApiUser {

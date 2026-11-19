@@ -191,4 +191,10 @@ export const es: CatalogOf<typeof en> = {
   'tripPage.save.intro': 'Dejá este viaje en tu teléfono: itinerario, notas, tasas de cambio y pronóstico del tiempo.',
   'tripPage.save.button': 'Guardar para el viaje',
   'tripPage.save.unavailable': 'Por ahora no se puede guardar. Abrí esta página con conexión y probá de nuevo.',
+  // WP-16
+  'tripPage.access.owner': 'Propietario',
+  'tripPage.access.editor': 'Podés editar',
+  'tripPage.access.viewer': 'Solo lectura',
+  'tripPage.addedBy': 'Agregado por {name}',
+  'tripPage.addedByYou': 'Agregado por vos',
 };

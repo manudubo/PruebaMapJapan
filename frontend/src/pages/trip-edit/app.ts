@@ -10,7 +10,8 @@ import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, 
 import { setText } from '@/modules/dom';
 import { copyText } from '@/modules/share';
 import { accessOf, readOnlyReason } from '@/modules/collaboration';
-import { enforceReadOnly } from './ui/readOnly';
+import { accessNote, enforceReadOnly } from './ui/readOnly';
+import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { openDeleteTripDialog } from '@/modules/deleteTripDialog';
 import { setTripDeletedNotice } from '@/modules/tripDeletedNotice';
 import type { ApiTrip } from '@/types';
@@ -266,6 +267,11 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     stopReadOnly = null;
     const reason = readOnlyReason(store.trip);
     if (reason) stopReadOnly = enforceReadOnly(planHost, reason);
+    else if (isCollabVisibleEnabled()) {
+      // WP-16: the access in words (an Editor, or the Owner of a trip somebody else is on).
+      const note = accessNote(store.trip);
+      if (note) planHost.prepend(note);
+    }
     if (view.step === 'city' && !store.dest(view.destKey)) { view = { step: 'route' }; mountView(); }
   }
 

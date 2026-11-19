@@ -54,3 +54,15 @@ export function enforceReadOnly(host: HTMLElement, reason: string): () => void {
   observer.observe(host, { childList: true, subtree: true });
   return () => observer.disconnect();
 }
+
+/**
+ * WP-16: what the signed-in person may do on a trip somebody else is on, in words. An Editor: "You can edit...", the
+ * Owner of a shared trip: "Owner...". Null for a private trip of one person (no noise) and for a Viewer, whose note
+ * above ("View only.") already says it.
+ */
+export function accessNote(trip: { role?: 'owner' | 'editor' | 'viewer'; shared_with_others?: boolean }): HTMLElement | null {
+  const role = trip.role ?? 'owner';
+  if (role === 'viewer') return null;
+  if (role === 'owner' && !trip.shared_with_others) return null;
+  return h('p', { class: 'te-access-note', id: 'te-access-note', attrs: { role: 'note' }, text: t(role === 'editor' ? 'editor.access.editor' : 'editor.access.owner') });
+}

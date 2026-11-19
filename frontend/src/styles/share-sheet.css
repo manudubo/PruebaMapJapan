@@ -1,0 +1,93 @@
+/*
+ * WP-16: the dashboard card's "More" sheet and the share sheet (modules/tripActions.ts, modules/shareSheet.ts).
+ * Square corners (--jp-radius is 0), 44 px targets, no state by colour alone: the current setting carries the words
+ * "Current setting" and a heavier border. Loaded only with the sheets (modules/tripActions.ts, modules/shareSheet.ts).
+ */
+
+.share-sheet { display: grid; gap: var(--jp-space-3, 12px); min-width: 0; }
+.share-summary { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.share-summary:empty { display: none; }
+.share-status { margin: 0; min-height: 1.4em; overflow-wrap: anywhere; }
+.share-status:empty { display: none; }
+
+.share-options { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 8px; }
+.share-legend { padding: 0; margin: 0 0 4px; font-weight: 600; }
+
+.share-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 12px;
+  border: 1px solid var(--jp-border-strong);
+  background: var(--jp-surface);
+  cursor: pointer;
+  min-width: 0;
+}
+.share-option input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; }
+.share-option.is-current { border-width: 2px; padding: 11px; }
+.share-option:has(input:focus-visible) { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
+.share-option:has(input:disabled) { cursor: default; }
+.share-option:has(input:disabled) .share-option-title { color: var(--jp-text-secondary); }
+.share-option-text { display: grid; gap: 2px; min-width: 0; }
+.share-option-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.share-option-title { font-weight: 600; }
+.share-option-current {
+  padding: 1px 8px;
+  border: 1px solid var(--jp-border-strong);
+  background: var(--jp-border);
+  font-size: var(--jp-text-xs);
+  font-weight: 600;
+  color: var(--jp-text);
+}
+.share-option-help { color: var(--jp-text-secondary); font-size: var(--jp-text-sm); overflow-wrap: anywhere; }
+
+.share-link { display: grid; gap: 6px; }
+.share-link[hidden], .share-confirm[hidden], .share-people[hidden] { display: none; }
+.share-link-label { font-weight: 600; }
+.share-link .te-link-row { flex-wrap: wrap; }
+.share-link .te-link-input { flex: 1 1 12rem; }
+.share-link .btn { min-height: 44px; }
+
+.share-confirm { display: grid; gap: 8px; padding: 12px; border: 2px solid var(--jp-danger); background: var(--jp-surface); }
+.share-confirm p { margin: 0; overflow-wrap: anywhere; }
+.share-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-confirm-actions .btn { min-height: 44px; }
+
+.share-people { display: grid; gap: 8px; min-width: 0; }
+.share-people-heading { margin: 8px 0 0; }
+/* The editor's people panel, reused: the few classes it takes from the editor's stylesheet, which the dashboard does not load. */
+.share-people .te-h3 { margin: 8px 0 0; font-size: var(--jp-text-md); font-weight: 600; }
+.share-people .te-tag { padding: 2px 8px; font-size: var(--jp-text-xs); font-weight: 600; background: var(--jp-border); color: var(--jp-text); }
+.share-people .te-tag--warn { background: var(--jp-hotel-subtle); border: 1px solid var(--jp-hotel-border); }
+.share-people .te-collab .btn, .share-people .te-collab select, .share-people .te-collab input { min-height: 44px; }
+.share-people .te-collab-role { min-height: 44px; }
+.share-people .te-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+@media (prefers-reduced-motion: reduce) {
+  .share-option { transition: none; }
+}
+
+@media (max-width: 260px) {
+  .share-option { padding: 8px; gap: 8px; }
+  .share-option.is-current { padding: 7px; }
+}
+
+/* WP-16: the sheet behind a card's "More": three big actions at the thumb, each with a line that says what it does. */
+.manage-actions { display: grid; gap: 8px; min-width: 0; }
+.manage-action {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 16px;
+  text-align: start;
+  white-space: normal;
+}
+.manage-action-title { font-weight: 600; }
+.manage-action-help { font-size: var(--jp-text-sm); font-weight: 400; color: var(--jp-text-secondary); overflow-wrap: anywhere; }
+.manage-status { margin: 0 0 8px; overflow-wrap: anywhere; }
+.manage-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.manage-row .btn { min-height: 44px; }
