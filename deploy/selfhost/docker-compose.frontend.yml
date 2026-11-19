@@ -29,6 +29,8 @@ services:
         VITE_FEATURE_OFFLINE_TRIP: ${FEATURE_OFFLINE_TRIP:-true}
         # Change queue, quick actions on the Today card (docs/design/mobile-ux-v2/WP-11-change-queue.md): false turns it off at build time.
         VITE_FEATURE_CHANGE_QUEUE: ${FEATURE_CHANGE_QUEUE:-true}
+        # Reorder mode for places (docs/design/mobile-ux-v2/WP-14-reorder.md): false turns it off at build time.
+        VITE_FEATURE_REORDER_MODE: ${FEATURE_REORDER_MODE:-true}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
     environment:
       FRONTEND_MODE: selfhost
