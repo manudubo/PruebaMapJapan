@@ -198,18 +198,15 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (cb) pickBannerText.textContent = pickHintText();
       if (cb && window.matchMedia(NARROW).matches) {
         setTab('preview'); pickSwitchedTab = true;
-        // The hidden tab was not drawn and the map was never measured: draw it and measure it now, so the first tap on
-        // it lands where the person pointed (setTab only does both on the next frame).
-        map.invalidate();
-        renderPreview();
-        // The tab switch keeps the scroll of the plan: bring the map and its hint (the banner on it) into view.
+        // setTab measured and drew the map (it was a hidden tab) in this task, so the first tap on it lands where the
+        // person pointed. The tab switch keeps the scroll of the plan: bring the map and its hint (the banner on it) into view.
         window.scrollTo?.({ top: 0 });
       }
       if (!cb && pickSwitchedTab) { pickSwitchedTab = false; setTab('plan'); }
     },
     isPicking: () => map.isPicking(),
     focusOnMap(key) {
-      if (window.matchMedia(NARROW).matches) { setTab('preview'); renderPreview(); } // the hidden tab was not drawn: draw it before opening the marker
+      if (window.matchMedia(NARROW).matches) setTab('preview'); // draws the preview (it was a hidden tab) before the marker opens
       map.openItem(key);
     },
     get isNew() { return isNew; },
@@ -482,7 +479,9 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     tabPreview.setAttribute('aria-selected', String(preview));
     tabPlan.tabIndex = preview ? -1 : 0;
     tabPreview.tabIndex = preview ? 0 : -1;
-    if (preview) requestAnimationFrame(() => { map.invalidate(); schedulePreview(); });
+    // A hidden tab was never drawn, and a map shown empty at the world view while it waits for a frame is a map the
+    // person can tap or pinch into a view that the first fit then overrides: measure and draw in the same task.
+    if (preview) { map.invalidate(); renderPreview(); }
   }
   tabPlan.addEventListener('click', () => setTab('plan'));
   tabPreview.addEventListener('click', () => setTab('preview'));

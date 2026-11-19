@@ -75,6 +75,7 @@ export class PreviewMap {
   private markersByKey = new Map<string, L.Marker>();
   private fitToken = '';
   private picking = false;
+  private framed = false;
 
   constructor(container: HTMLElement, private readonly handlers: MapHandlers) {
     const { map, tileLayer } = createBaseMap(container, WORLD, 2);
@@ -178,10 +179,14 @@ export class PreviewMap {
       this.fitToken = token;
       this.frame(points, zoomHint);
     }
+    // Causal readiness: drawn and fitted at least once (never set while the tab was hidden). Specs await it.
+    this.map.getContainer().dataset['ready'] = 'true';
   }
 
   private frame(points: LatLng[], zoom: number): void {
-    const animate = !reducedMotion();
+    // The first fit has nothing to animate from (the world view): jump, so a tap on +/- right after cannot be overridden.
+    const animate = this.framed && !reducedMotion();
+    this.framed = true;
     if (points.length === 0) {
       this.map.setView(WORLD, 2, { animate });
     } else if (points.length === 1) {
