@@ -474,4 +474,11 @@ export const es: CatalogOf<typeof en> = {
   'editor.del.warn': 'El viaje, sus destinos, días y lugares se eliminarán para siempre. No se puede deshacer.',
   'editor.del.confirm': 'Eliminar viaje',
   'editor.del.deleting': 'Eliminando…',
+  'editor.reorder.handle': 'Reordenar',
+  'editor.reorder.mode': 'Modo reordenar',
+  'editor.reorder.handleLabel': 'Reordenar {name}. Arrastralo, o apretá la barra espaciadora para levantarlo y usá las flechas del teclado.',
+  'editor.reorder.picked': 'Levantaste {name}, posición {n} de {total}. Las flechas lo mueven, la barra espaciadora lo suelta y Escape cancela.',
+  'editor.reorder.dropped': 'Soltaste {name} en la posición {n} de {total}.',
+  'editor.reorder.cancelled': '{name} volvió a la posición {n} de {total}.',
+  'editor.reorder.loadFailed': 'No se pudo cargar el modo reordenar. Usá Más y después Subir o Bajar.',
 };

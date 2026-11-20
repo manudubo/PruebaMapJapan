@@ -15,7 +15,28 @@ import { prefersReducedMotion } from '../../../modules/motion';
 const MAX_ROWS = 60;
 const SLIDE_MS = 160;
 
+/**
+ * Another way to show the change, which the Reorder mode installs while it is on (WP-14, views/reorderMode.ts): a View
+ * Transition. It returns true when it ran `update` itself (now or a frame later) and false to leave it to the slide below.
+ * It is asked only for a change that comes from dropping a dragged place (`dropMove`): while a transition runs the browser
+ * sends touches to the page's snapshot, not to the buttons, so a tap on Move down that lands inside one is lost; a drop is
+ * the end of a gesture, so no tap is waiting behind it (measured in tests/e2e/mobile-reorder.spec.ts).
+ */
+type Runner = (update: () => void) => boolean;
+let runner: Runner | null = null;
+let dropping = false;
+export function setRowTransition(next: Runner | null): void {
+  runner = next;
+}
+
+/** Run the store call that commits a dragged place's new position, so the change it makes may use a transition. */
+export function dropMove(commit: () => void): void {
+  dropping = true;
+  try { commit(); } finally { dropping = false; }
+}
+
 export function slideRows(rows: () => readonly HTMLElement[], update: () => void): void {
+  if (dropping && runner?.(update)) return;
   const before = rows();
   if (typeof before[0]?.animate !== 'function' || prefersReducedMotion() || before.length === 0 || before.length > MAX_ROWS) {
     update();

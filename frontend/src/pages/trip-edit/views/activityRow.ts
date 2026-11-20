@@ -15,6 +15,7 @@ import { withFieldAttrs } from '@/modules/formAttrs';
 import { typedTimeField } from '@/modules/typedTime';
 import { paintMarker } from '@/modules/markerColors';
 import { effect } from '../signals';
+import { isReorderModeEnabled } from '@/modules/reorderModeFlag';
 
 export interface RowInfo {
   act: EActivity;
@@ -69,7 +70,10 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const q = (): EActivity | null => store.locate(actKey)?.act ?? null;
 
   const num = h('button', { type: 'button', class: 'te-num te-num-btn', attrs: { [ROLE]: 'num' } });
-  const grip = h('button', { type: 'button', class: 'te-grip', attrs: { [ROLE]: 'grip' } }, icon('grip', 18));
+  // WP-14: the handle is a bordered bar with a word beside the dots (drawn only where the row is wide; the name of the button
+  // always says it). Off, it is the bare dots as before.
+  const bar = isReorderModeEnabled();
+  const grip = h('button', { type: 'button', class: bar ? 'te-grip te-grip--bar' : 'te-grip', attrs: { [ROLE]: 'grip' } }, icon('grip', 18), bar ? h('span', { class: 'te-grip-text', text: tr('editor.reorder.handle') }) : null);
   const name = withFieldAttrs(h('input', { type: 'text', class: 'te-act-name', maxLength: LIMITS.activityName, attrs: { [ROLE]: 'name', 'aria-label': tr('editor.act.placeName') } }), 'title');
   const time = h('input', { type: 'time', class: 'te-act-time', attrs: { [ROLE]: 'time', 'aria-label': tr('editor.act.timeOptional') } });
   typedTimeField(time); // WP-07: follows the screen's "Type times" switch
@@ -356,7 +360,7 @@ function paintFields(li: HTMLElement, act: EActivity, label: string): void {
   get<HTMLElement>('down').setAttribute('aria-label', tr('editor.act.moveDownLabel', { name: act.name }));
   get<HTMLElement>('move-day').setAttribute('aria-label', tr('editor.act.moveDayLabel', { name: act.name }));
   get<HTMLElement>('delete').setAttribute('aria-label', tr('editor.act.deleteLabel', { name: act.name }));
-  get<HTMLElement>('grip').setAttribute('aria-label', tr('editor.act.gripLabel', { name: act.name }));
+  get<HTMLElement>('grip').setAttribute('aria-label', isReorderModeEnabled() ? tr('editor.reorder.handleLabel', { name: act.name }) : tr('editor.act.gripLabel', { name: act.name }));
   get<HTMLElement>('toggle').setAttribute('aria-label', tr('editor.act.detailsLabel', { name: act.name }));
   get<HTMLElement>('more').setAttribute('aria-label', tr('editor.act.moreLabel', { name: act.name }));
 
