@@ -40,7 +40,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U50 | Aceptar una sugerencia | Sin hallazgos | Sin cambio |
 | U51 | Renombrar lugar y poner hora | F3; picker de hora nativo (F5) | Hecho en WP-06 para la posicion (primera fila a la vista); hecho en WP-07 para la hora: interruptor "Type times" (teclado numerico) como alternativa a la rueda nativa |
 | U52 | Detalles de un lugar | F3 | Hecho en WP-06: la fila queda en la primera pantalla y "Saved" se ve tras abrir Details y escribir (medido en 13 tareas) |
-| U53 | Reordenar un lugar | F8: 2 toques por posicion; asa no medida | WP-14; WP-08 (hecho): reordenar a 20 filas y 6x pasa de 262 a 134 ms y las filas se deslizan (sin animacion con reduced motion), mismos botones |
+| U53 | Reordenar un lugar | F8: 2 toques por posicion; asa no medida | WP-14 (hecho, interruptor `VITE_FEATURE_REORDER_MODE`): asa rectangular de 44 px que solo ella toma el dedo; mover 5 posiciones = 1 arrastre (medido, toques CDP en Chromium) o 5 toques en el modo "Reordenar" (+1 para entrar, +1 Listo; medido; antes 10); Deshacer movimiento; teclado Espacio / flechas / Escape con posiciones habladas; menu y botones intactos. WP-08: reordenar a 20 filas y 6x 134 ms, las filas se deslizan. Arrastre en iOS real: sin probar (DEVICE-CHECKLIST) |
 | U54 | Mover un lugar a otro dia | F8: 3 toques | WP-14 |
 | U55 | Borrar un lugar y deshacer | D-05: menu bajo la barra inferior; D-08: deshacer 7 s sin pausa | WP-04 (hecho): el menu sube con scroll sobre la barra y Delete queda a 8 px de Move down; deshacer de 8 s con pausa por foco o toque y sin Dismiss; WP-08 (hecho): borrar a 20 filas y 6x pasa de 227 a 141 ms |
 | U56 | Titulo y color del dia | Sin hallazgos | Sin cambio |
@@ -109,7 +109,7 @@ Resumen: 89 casos; 25 sin cambio tras examinarlos; 64 con paquete de trabajo, pr
 | N05 | Resolver un conflicto de edicion con un companero | Hecho en WP-11 para las notas de un lugar (la unica edicion de algo existente que pasa por la cola): tarjeta "Cambio en conflicto" con las dos versiones y tres salidas (Quedarme con la mia, Quedarme con la suya, Conservar las dos); nunca se pisa en silencio. Pendiente: el resto de ediciones, que siguen en el editor |
 | N06 | Compartir un pin desde el telefono | Hecho en WP-11: "Compartir este lugar" abre la hoja del sistema con el enlace de Apple Maps (iPhone, iPad, Safari de macOS) o de Google Maps, o copia el enlace si no hay hoja; sin enviar nada a nuestro servidor. No cubre compartir "mi ubicacion" |
 | N07 | Descargar el mapa de una zona para usarlo sin red | WP-12 (decision) |
-| N08 | Reordenar con asa o en modo Reordenar | WP-14 |
+| N08 | Reordenar con asa o en modo Reordenar | WP-14 (hecho): `tests/e2e/mobile-reorder.spec.ts`, `trip-edit-reorder.spec.ts` |
 | N09 | Cambiar el dia de un lugar recien anadido desde el aviso | WP-13 |
 | N10 | Ver quien anadio cada lugar y compartir con un solo modelo mental | WP-16 |
 | N11 | Cerrar sesion desde la pagina de la cuenta (movil) | WP-18 |

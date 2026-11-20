@@ -48,7 +48,7 @@
 .te-reorder-bar {
   position: sticky;
   bottom: calc(max(var(--jp-bottomnav-h, 0px), var(--jp-kb, 0px), var(--jp-safe-bottom, 0px)) + 8px);
-  z-index: 20;
+  z-index: var(--jp-z-popover, 1000);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -61,7 +61,7 @@
 body:has(#te-snackbar:not([hidden])) .te-reorder-bar {
   bottom: calc(max(var(--jp-bottomnav-h, 0px), var(--jp-kb, 0px), var(--jp-safe-bottom, 0px)) + 76px);
 }
-.te-reorder-hint { flex: 1 1 9rem; min-width: 0; margin: 0; display: flex; flex-direction: column; font-size: 14px; }
+.te-reorder-hint { flex: 1 1 9rem; min-width: 0; margin: 0; display: flex; flex-direction: column; font-size: var(--jp-text-sm); }
 .te-reorder-hint span { color: var(--jp-text-secondary); }
 .te-reorder-bar .btn { min-height: 44px; }
 

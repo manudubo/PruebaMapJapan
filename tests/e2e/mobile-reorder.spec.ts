@@ -80,7 +80,7 @@ test.describe('the handle', () => {
   });
 
   test('a swipe that starts on the name of a place scrolls the page; it does not drag the place', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
+    test.fixme(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
     await open(page, 14, 390, 700);
     const before = await order(page);
     const cdp = await page.context().newCDPSession(page);
@@ -93,7 +93,7 @@ test.describe('the handle', () => {
   });
 
   test('one drag of the handle moves a place five positions (1 gesture, no mode)', async ({ page, browserName }, testInfo) => {
-    test.skip(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
+    test.fixme(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
     const probe = await open(page, 8, 390, 1500); // every row on screen: raw touches cannot scroll
     const cdp = await page.context().newCDPSession(page);
     const g = await center(row(page, 0).locator('[data-role="grip"]'));
@@ -108,7 +108,7 @@ test.describe('the handle', () => {
   });
 
   test('a touch that is cancelled (the browser took it for a scroll or a call came in) moves nothing', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
+    test.fixme(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
     await open(page, 8, 390, 1500);
     const cdp = await page.context().newCDPSession(page);
     const g = await center(row(page, 0).locator('[data-role="grip"]'));
@@ -170,7 +170,7 @@ test.describe('the Reorder mode', () => {
   });
 
   test('a long drag near the bottom edge scrolls the page under the finger and lands the place far below', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
+    test.fixme(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
     await open(page, 16, 390, 760);
     await enterMode(page);
     const cdp = await page.context().newCDPSession(page);
@@ -246,10 +246,10 @@ test.describe('moves are animated with a View Transition, or not at all', () => 
   }
 
   test('a drag dropped in the mode starts one, and the page is released when it ends', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
+    test.fixme(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
     await page.addInitScript(SPY);
     await open(page, 5, 390, 1200);
-    test.skip(!(await page.evaluate(() => typeof document.startViewTransition === 'function')), 'this engine has no View Transitions');
+    test.fixme(!(await page.evaluate(() => typeof document.startViewTransition === 'function')), 'this engine has no View Transitions');
     await enterMode(page);
     await dragFirstDown(page);
     await expect.poll(() => order(page)).toEqual(['Place 2', 'Place 3', 'Place 1', 'Place 4', 'Place 5']);
@@ -268,7 +268,7 @@ test.describe('moves are animated with a View Transition, or not at all', () => 
   });
 
   test('with reduced motion a dropped drag does not start one either, and the move is still made', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
+    test.fixme(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
     await page.addInitScript(SPY);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, 5, 390, 1200);
@@ -279,7 +279,7 @@ test.describe('moves are animated with a View Transition, or not at all', () => 
   });
 
   test('taps in quick succession all land (the page is not blocked while a move is animated)', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
+    test.fixme(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol');
     await open(page, 8, 390, 1500); // every row on screen, none under the pinned bar: raw touches cannot scroll
     await enterMode(page);
     const cdp = await page.context().newCDPSession(page);
