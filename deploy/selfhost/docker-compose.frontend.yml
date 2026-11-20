@@ -29,6 +29,8 @@ services:
         VITE_FEATURE_OFFLINE_TRIP: ${FEATURE_OFFLINE_TRIP:-true}
         # Change queue, quick actions on the Today card (docs/design/mobile-ux-v2/WP-11-change-queue.md): false turns it off at build time.
         VITE_FEATURE_CHANGE_QUEUE: ${FEATURE_CHANGE_QUEUE:-true}
+        # Plan with AI on a phone: short first step and the opt-in "Remember my key on this device" (docs/design/mobile-ux-v2/WP-17-ai-planner-mobile.md): false turns it off at build time.
+        VITE_FEATURE_AI_REMEMBER: ${FEATURE_AI_REMEMBER:-true}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
     environment:
       FRONTEND_MODE: selfhost
