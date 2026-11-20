@@ -469,6 +469,11 @@ in `deploy/selfhost/.env` (`false` removes the queue and the Today card's quick 
 which `update.sh` runs; unset or anything else leaves it on). There is no runtime flag service: turning the queue off
 is that rebuild.
 
+**Frontend note, reorder mode (mobile UX WP-14, `docs/design/mobile-ux-v2/WP-14-reorder.md`).** No server step: it is a
+frontend-only change. The switch is `FEATURE_REORDER_MODE` in `deploy/selfhost/.env` (`false` removes the labelled handle,
+the "Reorder" mode and the animated moves at the next frontend build, which `update.sh` runs; unset or anything else leaves
+it on). Off, the place rows behave exactly as before.
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

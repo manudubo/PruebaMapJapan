@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { chip, fillStart, KEY, openPlanner, title, walk } from './fixtures/aiPlannerHelpers';
+import { chip, fillRequest, fillStart, KEY, openPlanner, title, walk } from './fixtures/aiPlannerHelpers';
 
 /**
  * The redesigned "Plan with AI" dialog end to end, against a fake Gemini (fixtures/mockGemini.ts) and the
@@ -155,8 +155,7 @@ test.describe('Plan with AI: the redesigned flow', () => {
   test('Surprise me: no question of any kind, the stops start together', async ({ page }) => {
     const gem = await openPlanner(page);
     await page.locator('#ai-key').fill(KEY);
-    await page.locator('#ai-start').fill('2026-04-01');
-    await page.locator('#ai-days').fill('8');
+    await fillRequest(page, '');
     await page.locator('#ai-express').click();
     await expect(page.locator('#ai-route-title')).toBeVisible();
     await page.locator('#ai-route-go').click();
@@ -170,8 +169,7 @@ test.describe('Plan with AI: the redesigned flow', () => {
   test('a failed stop offers Retry and Skip, and Technical details appear only then', async ({ page }) => {
     await openPlanner(page, { fail: ['stop details'] });
     await page.locator('#ai-key').fill(KEY);
-    await page.locator('#ai-start').fill('2026-04-01');
-    await page.locator('#ai-days').fill('8');
+    await fillRequest(page, '');
     await page.locator('#ai-express').click();
     await page.locator('#ai-route-go').click();
     await expect(page.locator('#ai-build-title')).toBeVisible();

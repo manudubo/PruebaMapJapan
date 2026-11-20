@@ -16,7 +16,16 @@ export const USER_STORAGE_PREFIXES = [
   'travelmap.today.done.', // places ticked as done on the trip's Today card (modules/todayNow.ts), one key per trip
   'travelmap.queue.', // change queue (WP-11): the count of unsent changes per account (a loss check) and the last currency used
   'travelmap.addplace.lastDay.', // the day last edited in a trip (WP-13, pages/trip-edit/lastDay.ts), one key per trip
+  'travelmap.aiKey.', // the AI provider key the person asked this device to remember (WP-17, modules/ai/rememberedKey.ts): a SECRET, one per account
 ] as const;
+
+/**
+ * localStorage key prefix of the AI provider key the person chose to remember on this device (WP-17): `<prefix><sub>`. It
+ * is the only secret this app keeps in the browser after the tab is gone, and only after an explicit opt-in. It is under
+ * USER_STORAGE_PREFIXES, so a voluntary sign-out and an account deletion remove it (clearUserStorage); a session that
+ * merely ends (401) leaves it, like the saved trip, because it belongs to the same person on the same device.
+ */
+export const AI_KEY_STORAGE_PREFIX = 'travelmap.aiKey.';
 
 /**
  * IndexedDB database of the trip saved on this phone ("Save for the trip", WP-10: modules/offlineTrip/). It holds the

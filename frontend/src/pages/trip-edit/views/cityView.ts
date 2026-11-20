@@ -17,6 +17,7 @@ import { createPlaceBox } from '../ui/placeBox';
 import { isCoarsePointer, pickHintText } from '../ui/pickHint';
 import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
+import { dropMove } from '../ui/slideRows';
 import { buildActivityRow, disposeActivityRow, updateActivityRow } from './activityRow';
 import type { MountedView, ViewCtx } from './types';
 import { tripCountryCodes } from '@/modules/countries';
@@ -28,6 +29,8 @@ import { timeEntrySwitch } from '@/modules/typedTime';
 import { isAddDefaultEnabled } from '@/modules/addPlaceFlag';
 import { recallLastDay, rememberLastDay } from '../lastDay';
 import type { AddHow, AddPlaceUi } from '../addPlace';
+import { isReorderModeEnabled } from '@/modules/reorderModeFlag';
+import type { ReorderMode } from './reorderMode';
 
 /** From this many places a day is "long": rows off screen are not laid out (content-visibility, trip-edit-activity.css). */
 const LONG_DAY = 30;
@@ -149,7 +152,14 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   // WP-07: the one "Type times" switch of this screen (every place's time field follows it); it is under the list, with the
   // place composer, so the first row stays where WP-06 put it, and it shows only while the day has places.
   const timeSwitch = timeEntrySwitch();
-  const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayTitle, dayOptions, emptyDay, list, timeSwitch, composer);
+  // WP-14: the Reorder mode's toggle sits on the day's title line (the first place row keeps its place; see the doc). Off, the
+  // panel is exactly as it was.
+  const reorderOn = isReorderModeEnabled();
+  const reorderBtn = reorderOn
+    ? h('button', { type: 'button', class: 'btn btn-secondary btn-small te-reorder-btn', id: 'reorder-toggle', hidden: true, attrs: { 'aria-pressed': 'false' } }, icon('grip', 16), tr('editor.reorder.mode'))
+    : null;
+  const dayHead = reorderBtn ? h('div', { class: 'te-day-head' }, dayTitle, reorderBtn) : dayTitle;
+  const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayHead, dayOptions, emptyDay, list, timeSwitch, composer);
 
   const el = h('div', { class: 'te-view te-city' },
     h('div', { class: 'te-city-top' }, back, h('header', { class: 'te-city-head' }, title, subtitle)),
@@ -170,6 +180,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     date = next;
     ctx.go({ step: 'city', destKey, date });
     render();
+    mode?.sync({ kind: 'structure' });
   }
 
   function addPlace(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }, how: AddHow = 'place'): EActivity | null {
@@ -349,8 +360,40 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     requestAnimationFrame(() => byKey(chipsHost, chips[to]!.date)?.focus());
   });
 
+  // The Reorder mode (WP-14): a lazy chunk, loaded when it is first turned on. `mode` is set while it is on.
+  let mode: ReorderMode | null = null;
+  let modeLoading = false;
+  const shownDay = () => (date ? dest?.days.find((d) => d.date === date) : undefined);
+  function syncReorderBtn(): void {
+    if (!reorderBtn) return;
+    reorderBtn.hidden = mode !== null || (shownDay()?.activities.length ?? 0) < 2;
+    reorderBtn.setAttribute('aria-pressed', String(mode !== null));
+  }
+  reorderBtn?.addEventListener('click', () => {
+    if (mode || modeLoading) return;
+    modeLoading = true;
+    void import('./reorderMode').then((m) => {
+      if (destroyed || mode) return;
+      mode = m.startReorderMode({
+        list, panel: dayPanel,
+        day: () => { const d = shownDay(); return d ? { id: d._key, keys: d.activities.map((a) => a._key) } : null; },
+        nameOf: (key) => shownDay()?.activities.find((a) => a._key === key)?.name ?? '',
+        move: (key, to) => { store.moveActivity(key, to); },
+        onDone: () => { mode = null; syncReorderBtn(); reorderBtn.focus(); },
+      });
+      syncReorderBtn();
+    }, () => announce(tr('editor.reorder.loadFailed'))).finally(() => { modeLoading = false; });
+  });
+
   const stopSort = makeSortable(list, {
     handle: '[data-role="grip"]',
+    enhance: reorderOn ? {
+      say: (state, row, index, total) => {
+        const name = (row.querySelector('[data-role="name"]') as HTMLInputElement | null)?.value ?? '';
+        announce(tr(state === 'pick' ? 'editor.reorder.picked' : state === 'drop' ? 'editor.reorder.dropped' : 'editor.reorder.cancelled', { name, n: index + 1, total }));
+      },
+      drop: dropMove,
+    } : undefined,
     dropTarget: '#day-chips [data-date]',
     onDropOn: (from, target) => {
       const toDate = target.dataset['date'];
@@ -471,6 +514,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     emptyDay.hidden = acts.length > 0;
     timeSwitch.hidden = acts.length === 0;
     list.hidden = acts.length === 0;
+    syncReorderBtn();
     dayOptions.hidden = !day;
     if (day && document.activeElement !== dayLabelInput) dayLabelInput.value = day.label ?? '';
     for (const r of colorRadios) r.checked = !!chip && r.value.toLowerCase() === chip.color.toLowerCase();
@@ -534,15 +578,18 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
         return;
       }
       render();
+      mode?.sync(event);
     },
     setDate(next) {
       if (next === date) return;
       date = next;
       render();
+      mode?.sync({ kind: 'structure' });
     },
     destroy() {
       destroyed = true;
       addUi?.destroy();
+      mode?.stop();
       clearTimeout(suggestTimer);
       for (const row of Array.from(list.children)) disposeActivityRow(row as HTMLElement);
       stopSort();

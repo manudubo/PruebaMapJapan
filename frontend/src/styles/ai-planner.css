@@ -241,6 +241,18 @@
 .ai-adjust summary { color: var(--jp-accent-text); text-decoration: underline; }
 .ai-adjust[open] { padding: 8px 12px; border: 1px solid var(--jp-border-strong); background: var(--jp-surface); }
 
+/* WP-17, the short first step: the key block (entry, or the saved key with Forget key), the opt-in switch and 44 px targets. Square, no colour-only state. */
+.ai-key-block { margin: 0 0 16px; }
+.ai-key-saved { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--jp-border-strong); border-left: 4px solid var(--jp-accent); border-radius: var(--jp-radius); background: var(--jp-surface); }
+.ai-key-saved-text { margin: 0; font-size: var(--jp-text-sm); font-weight: 500; overflow-wrap: anywhere; }
+.ai-key-saved .btn { justify-self: start; min-height: 44px; }
+.ai-remember { margin: 8px 0 0; }
+.ai-switch { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; font-size: var(--jp-text-base); font-weight: 500; cursor: pointer; }
+.ai-switch input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--jp-accent-solid); }
+.ai-switch input:focus-visible { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
+.ai-mobile .ai-chip-row .ai-chip { min-height: 44px; }
+.ai-mobile .ai-more summary { min-height: 44px; }
+
 /* Chips on real radios and checkboxes; a check icon and a heavier border show the choice, not colour alone. */
 .ai-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .ai-chip-row .ai-chips { gap: 6px; }
