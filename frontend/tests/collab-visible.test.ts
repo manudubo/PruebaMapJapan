@@ -137,17 +137,18 @@ describe('the editor: access note and "Added by" chip', () => {
 
   it('the row shows who added the place as a tag with words', () => {
     const li = rowFor({ added_by_name: 'Ana', added_by_you: false });
-    const tags = [...li.querySelectorAll('[data-role="tags"] .te-tag')].map((x) => x.textContent);
-    expect(tags).toContain('Added by Ana');
+    const by = li.querySelector<HTMLElement>('[data-role="by"]')!;
+    expect(by.hidden).toBe(false);
+    expect(by.textContent).toBe('Added by Ana');
     const mine = rowFor({ added_by_name: '', added_by_you: true });
-    expect([...mine.querySelectorAll('[data-role="tags"] .te-tag')].map((x) => x.textContent)).toContain('Added by you');
+    expect(mine.querySelector('[data-role="by"]')?.textContent).toBe('Added by you');
   });
 
   it('a place with no author (single-person trip) has no such tag, and neither has a build with the switch off', () => {
-    expect([...rowFor({}).querySelectorAll('[data-role="tags"] .te-tag')].map((x) => x.textContent)).not.toContain('Added by Ana');
+    expect(rowFor({}).querySelector<HTMLElement>('[data-role="by"]')!.hidden).toBe(true);
     vi.stubEnv('VITE_FEATURE_COLLAB_VISIBLE', 'false');
     const li = rowFor({ added_by_name: 'Ana', added_by_you: false });
-    expect(li.querySelector('.te-tag--by')).toBeNull();
+    expect(li.querySelector<HTMLElement>('[data-role="by"]')!.hidden).toBe(true);
   });
 });
 

@@ -63,17 +63,17 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U81 | Revocar enlace | Sin hallazgos | Sin cambio |
 | U82 | Copiar enlace publico | Sin hallazgos | Sin cambio |
 | U83 | Anadir al calendario | Sin hallazgos | Sin cambio |
-| U84 | Invitar colaborador | Teclado y 17 teclas; autoria y presencia ausentes (P12) | WP-16 |
-| U85 | Cambiar rol, reenviar o quitar colaborador | Autoria y presencia ausentes (P12) | WP-16 |
-| U86 | Ofrecer o retirar transferencia | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
-| U87 | Responder invitaciones, salir, bloquear | Rutas ya modeladas (`collab-fakes.spec.ts`); falta medir toques | WP-16 |
-| U88 | Aceptar una transferencia | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
+| U84 | Invitar colaborador | Teclado y 17 teclas; autoria y presencia ausentes (P12) | Hecho en WP-16: "Invitar a editar" es el tercer estado de la hoja de compartir (`Compartir` en "Mas" de la tarjeta, 2 toques medidos) y monta el mismo panel de personas del editor; autoria como texto "Agregado por X" en cada lugar de un viaje compartido (`WP-16-collaboration-visible.md`). El teclado de 17 teclas del correo sigue igual |
+| U85 | Cambiar rol, reenviar o quitar colaborador | Autoria y presencia ausentes (P12) | Hecho en WP-16: rol, reenviar y quitar siguen en el panel de personas (ahora tambien dentro de la hoja de compartir); el estado de edicion se dice con palabras (Propietario, Podes editar, Solo lectura). Presencia en tiempo real no existe: no cubierto (`WP-16-collaboration-visible.md`) |
+| U86 | Ofrecer o retirar transferencia | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Toques medidos en WP-16 por la hoja: oferta y retiro viven en el panel de personas de la hoja de compartir (Mas, Compartir, Invitar a editar, "Ofrecer propiedad" = 4 toques); `collab-fakes.spec.ts` sigue cubriendo la ruta |
+| U87 | Responder invitaciones, salir, bloquear | Rutas ya modeladas (`collab-fakes.spec.ts`); falta medir toques | Sin cambio de flujo en WP-16: las rutas de invitaciones, salir y bloquear siguen en "Compartidos conmigo"; la tarjeta compartida dice con palabras lo que podes hacer ("Podes editar" / "Solo lectura") (`WP-16-collaboration-visible.md`) |
+| U88 | Aceptar una transferencia | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Sin cambio de flujo en WP-16 (la aceptacion sigue en "Compartidos conmigo"); toques no medidos de nuevo |
 | U89 | Ver un viaje publico por enlace | D-02: CLS 0.185 en 3G | Hecho en WP-01: la linea "Checking sign-in" ya no empuja la tarjeta; CLS 0.003 en 3G + CPU 4x y en 4G lenta (`WP-01-stable-load.md`) |
-| U90 | Ver mis viajes (lista, vacio, esqueleto) | D-01: hoja en blanco y CLS 0.319 en 3G; D-11 sin aviso de demora; P14 estado vacio | WP-01 hecho: esqueleto estatico y cuadrado en `dashboard.html` (alto de la primera tarjeta, lugar de la tarjeta Upcoming) en el primer pintado; aviso "tarda mas de lo normal" desde que arranca la pagina, tambien mientras se espera la sesion; CLS 0 en 3G + CPU 4x y en 4G lenta. Pendiente: P14 estado vacio (WP-16) |
-| U91 | Abrir un viaje o su editor | F16: la tarjeta solo ofrece View y Edit | WP-16 |
+| U90 | Ver mis viajes (lista, vacio, esqueleto) | D-01: hoja en blanco y CLS 0.319 en 3G; D-11 sin aviso de demora; P14 estado vacio | WP-01 hecho: esqueleto estatico y cuadrado en `dashboard.html` (alto de la primera tarjeta, lugar de la tarjeta Upcoming) en el primer pintado; aviso "tarda mas de lo normal" desde que arranca la pagina, tambien mientras se espera la sesion; CLS 0 en 3G + CPU 4x y en 4G lenta. WP-16: el estado vacio ya tenia una accion primaria ("Crea tu primer viaje") y un enlace secundario a la demo; ahora lo fija una prueba y se agrego el estado de error al duplicar y compartir (`WP-16-collaboration-visible.md`) |
+| U91 | Abrir un viaje o su editor | F16: la tarjeta solo ofrece View y Edit | Hecho en WP-16: la tarjeta suma "Mas" despues de Ver y Editar; Compartir, Duplicar y Borrar salen de ahi en 2 toques medidos (`WP-16-collaboration-visible.md`) |
 | U92 | Tarjeta Hoy o Proximo viaje | F2: solo dice Currently in X | Hecho en WP-09: "Open itinerary" abre la ciudad y el dia de hoy con el chip del dia activo (`destIndex` y `day`) |
 | U93 | Barra inferior de 4 destinos | Positivo: 56 px en el pulgar; la cabecera movil no repite sus items | Guarda de regresion y de no duplicados: `tests/e2e/mobile-no-duplicate-controls.spec.ts` (WP-18) |
-| U94 | Borrar un viaje | F16: no existe en el dashboard ni duplicar | WP-16 |
+| U94 | Borrar un viaje | F16: no existe en el dashboard ni duplicar | Hecho en WP-16: Borrar en "Mas" abre la confirmacion que ya existia (`alertdialog`, foco en Cancelar, dice que se pierde); no hay Deshacer porque el servidor borra de verdad. Duplicar existe: progreso, resultado y enlace a la copia; copia el plan, no los tramos, el presupuesto, los enlaces guardados ni lo compartido (`WP-16-collaboration-visible.md`) |
 | U95 | Ver el viaje (general, ciudad, dia, clima) | D-02; F2: lugares de hoy sin enlace | WP-01 hecho: cabecera y resumen reservan su alto mientras carga el viaje, esqueleto estatico y cuadrado, CLS 0.003 en 3G + CPU 4x y en 4G lenta; WP-09 hecho: los lugares de hoy son enlaces a Maps y hay tarjeta Ahora / Siguiente |
 | U100 | Ver nombre, correo y usuario | El enlace con el nombre de la cabecera repetia el item Account; el nombre se ve en la pagina de la cuenta | Resuelto en WP-18: el enlace con el nombre sale de la cabecera movil; nombre y correo siguen en la cabecera de `profile.html` |
 | U101 | Cambiar contrasena | Flujo ya modelado (`password-change.spec.ts`); D-10 desborda a 195 px | Resuelto en WP-05: el boton de la pantalla Perfil parte la etiqueta en lineas a 195 px (antes la pagina medida 268 px de ancho); el dialogo no se midio por separado |
@@ -81,7 +81,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U103 | Descargar mis datos | Sin hallazgos | Sin cambio |
 | U104 | Borrar la cuenta | Flujo ya modelado (`account-delete.spec.ts`); D-10 | Resuelto en WP-05: "Delete my account..." y su nota parten en lineas a 195 px; la rejilla etiqueta/valor del perfil pasa a una columna por debajo de 260 px |
 | U105 | Ver privacidad | Sin hallazgos | Sin cambio |
-| U106 | Ajustes de invitaciones | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Medir en WP-16 |
+| U106 | Ajustes de invitaciones | Ruta ya modelada (`collab-fakes.spec.ts`); falta medir toques | Sin cambio en WP-16 (los ajustes de invitaciones siguen en "Compartidos conmigo"); toques no medidos de nuevo |
 | U110 | Abrir la app en destino y ver Hoy | F2 | Hecho en WP-09: tarjeta Ahora / Siguiente, hora de Japon y diferencia con casa (interruptor `VITE_FEATURE_TODAY`) |
 | U111 | Llegar al Como llegar de la primera parada | F2: 3 toques, 3 swipes, 6.6 s | Hecho en WP-09: 2 toques y 0 deslizamientos desde el dashboard a 390x844 (medido, `tests/e2e/mobile-today-view.spec.ts`) |
 | U112 | Ver el clima del dia | Sin copia guardada del ultimo pronostico | Hecho en WP-10: "Guardar para el viaje" deja el ultimo pronostico de cada ciudad con su hora; sin red el clima de la ciudad se muestra como "Pronostico guardado ... Puede estar desactualizado" (la tarjeta Hoy sigue sin clima) |
@@ -111,7 +111,7 @@ Resumen: 89 casos; 25 sin cambio tras examinarlos; 64 con paquete de trabajo, pr
 | N07 | Descargar el mapa de una zona para usarlo sin red | WP-12 (decision) |
 | N08 | Reordenar con asa o en modo Reordenar | WP-14 |
 | N09 | Cambiar el dia de un lugar recien anadido desde el aviso | WP-13 |
-| N10 | Ver quien anadio cada lugar y compartir con un solo modelo mental | WP-16 |
+| N10 | Ver quien anadio cada lugar y compartir con un solo modelo mental | Hecho en WP-16 (`WP-16-collaboration-visible.md`): "Agregado por X" por texto en cada lugar de un viaje compartido (tabla `activity_authors`, migracion 0032) y una sola hoja de compartir con tres estados (Privado, Enlace para ver, Invitar a editar) |
 | N11 | Cerrar sesion desde la pagina de la cuenta (movil) | WP-18 |
 | N12 | Cabecera movil con marca (sin enlace) y tema, sin repetir la barra inferior | WP-18 |
 | N13 | Escribir en un lugar de un dia con 200 lugares sin retraso (una tecla repinta solo su fila) | WP-08 |
