@@ -94,7 +94,7 @@ async function writeTree(
           is_generic: false,
           maps_url: null,
           order_index: ai,
-        });
+        }, userId);
         counts.activities++;
       }
     }

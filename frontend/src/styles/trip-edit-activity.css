@@ -140,6 +140,7 @@ button.te-num-btn:disabled { cursor: default; }
 }
 .te-tag--option { background: var(--jp-optional-subtle); color: var(--jp-text); border: 1px dashed var(--jp-optional); }
 .te-tag--warn { background: var(--jp-hotel-subtle); border: 1px solid var(--jp-hotel-border); color: var(--jp-text); }
+.te-act-by { margin: 0; padding: 0 4px 4px 38px; font-size: var(--jp-text-xs); color: var(--jp-text-secondary); overflow-wrap: anywhere; }
 .te-act-details { padding: 10px 4px 4px 38px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--jp-border); }
 .te-act-details[hidden] { display: none; }
 .te-details-body { display: flex; flex-direction: column; gap: 12px; }

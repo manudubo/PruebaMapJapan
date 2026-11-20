@@ -808,13 +808,13 @@ tripsRoute.post(
     if (key.kind === 'invalid') return invalidKeyResponse(c);
     if (key.kind === 'key') {
       return respondIdempotent(c, db, userId, key.value, body, async (handle) => {
-        const created = await createActivity(handle, dayId, body);
+        const created = await createActivity(handle, dayId, body, userId);
         const response: ApiResponse<typeof created> = { success: true, data: created };
         return { status: 201, body: response };
       });
     }
 
-    const act = await createActivity(db, dayId, body);
+    const act = await createActivity(db, dayId, body, userId);
     const response: ApiResponse<typeof act> = { success: true, data: act };
     return c.json(response, 201);
   },

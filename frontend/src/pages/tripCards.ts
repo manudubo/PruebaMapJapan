@@ -89,7 +89,15 @@ function buildCover(trip: ApiTrip, phaseLabel: string, phase: string): HTMLEleme
 // Card
 // ---------------------------------------------------------------------------
 
-export function renderTripCard(trip: ApiTrip, now: Date = new Date()): HTMLElement {
+export interface TripCardOptions {
+  /**
+   * WP-16: with it the card gets a "More" button (Share, Duplicate, Delete) after View and Edit. Only the owner's own
+   * list passes it; a card of "Shared with me" never has it (nothing there to share, copy or delete).
+   */
+  onManage?: (trip: ApiTrip, opener: HTMLElement) => void;
+}
+
+export function renderTripCard(trip: ApiTrip, now: Date = new Date(), options: TripCardOptions = {}): HTMLElement {
   const sum = summarizeTrip(trip, now);
 
   const card = document.createElement('article');
@@ -163,13 +171,25 @@ export function renderTripCard(trip: ApiTrip, now: Date = new Date()): HTMLEleme
   edit.textContent = t('cards.edit');
   edit.setAttribute('aria-label', t('cards.editNamed', { name: trip.name }));
   actions.appendChild(edit);
+  const { onManage } = options;
+  if (onManage) {
+    // One more control, not three: Share, Duplicate and Delete open from it as a sheet at the thumb, two taps each.
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'btn btn-secondary btn-small trip-card-more';
+    more.textContent = t('cards.more');
+    more.setAttribute('aria-label', t('cards.moreNamed', { name: trip.name }));
+    more.setAttribute('aria-haspopup', 'dialog');
+    more.addEventListener('click', () => onManage(trip, more));
+    actions.appendChild(more);
+  }
   card.appendChild(actions);
 
   return card;
 }
 
 /** The trips as dashboard sections (titles only when there is more than one group). */
-export function renderTripGroups(grid: HTMLElement, trips: ApiTrip[], now: Date = new Date()): void {
+export function renderTripGroups(grid: HTMLElement, trips: ApiTrip[], now: Date = new Date(), options: TripCardOptions = {}): void {
   const groups = groupTrips(trips, now);
   grid.innerHTML = '';
   for (const group of groups) {
@@ -179,7 +199,7 @@ export function renderTripGroups(grid: HTMLElement, trips: ApiTrip[], now: Date 
       heading.textContent = group.title;
       grid.appendChild(heading);
     }
-    group.trips.forEach((t) => grid.appendChild(renderTripCard(t, now)));
+    group.trips.forEach((t) => grid.appendChild(renderTripCard(t, now, options)));
   }
 }
 

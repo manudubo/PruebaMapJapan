@@ -380,6 +380,8 @@ export const activitiesRelations = relations(activities, ({ one }) => ({
     fields: [activities.day_id],
     references: [days.id],
   }),
+  // WP-16: who created the place (the inverse side is activityAuthorsRelations). Read only by getTripById.
+  author: one(activityAuthors),
 }));
 
 // ---------------------------------------------------------------------------
@@ -570,6 +572,31 @@ export const idempotencyKeys = pgTable(
     expiresIdx: index('idempotency_keys_expires_idx').on(table.expires_at),
   }),
 );
+
+// ---------------------------------------------------------------------------
+// activity_authors (0032, WP-16): who created each place, for "Added by X" on a shared trip.
+// Written by createActivity; read only by getTripById, for the owner and the accepted collaborators of the trip.
+// ---------------------------------------------------------------------------
+export const activityAuthors = pgTable(
+  'activity_authors',
+  {
+    activity_id: integer('activity_id')
+      .primaryKey()
+      .references(() => activities.id, { onDelete: 'cascade' }),
+    user_id: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    userIdx: index('activity_authors_user_idx').on(table.user_id),
+  }),
+);
+
+export const activityAuthorsRelations = relations(activityAuthors, ({ one }) => ({
+  activity: one(activities, { fields: [activityAuthors.activity_id], references: [activities.id] }),
+  user: one(users, { fields: [activityAuthors.user_id], references: [users.id] }),
+}));
 
 // ---------------------------------------------------------------------------
 // app_events (0015, APPEV-01): privacy-first product events

@@ -474,6 +474,11 @@ export const es: CatalogOf<typeof en> = {
   'editor.del.warn': 'El viaje, sus destinos, días y lugares se eliminarán para siempre. No se puede deshacer.',
   'editor.del.confirm': 'Eliminar viaje',
   'editor.del.deleting': 'Eliminando…',
+  // WP-16
+  'editor.access.owner': 'Propietario. Podés cambiar todo en este viaje. Los editores no pueden compartirlo ni borrarlo.',
+  'editor.access.editor': 'Podés editar. Sos editor en este viaje: el propietario decide su nombre, fechas, países y cómo se comparte.',
+  'editor.act.addedBy': 'Agregado por {name}',
+  'editor.act.addedByYou': 'Agregado por vos',
   'editor.reorder.handle': 'Reordenar',
   'editor.reorder.mode': 'Modo reordenar',
   'editor.reorder.handleLabel': 'Reordenar {name}. Arrastralo, o apretá la barra espaciadora para levantarlo y usá las flechas del teclado.',

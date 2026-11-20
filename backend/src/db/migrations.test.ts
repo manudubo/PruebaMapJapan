@@ -1025,3 +1025,54 @@ describe('0031 idempotency keys (WP-11)', () => {
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
+
+describe('0032 activity authors (WP-16)', () => {
+  async function aPlace(owner: number) {
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    const [dest] = await q(`INSERT INTO destinations (trip_id, city_name, country, order_index) VALUES ($1, 'Kyoto', 'JP', 0) RETURNING id`, [trip.id]);
+    const [day] = await q(`INSERT INTO days (destination_id, date, order_index) VALUES ($1, '2026-03-01', 0) RETURNING id`, [dest.id]);
+    const [a] = await q(`INSERT INTO activities (day_id, name, order_index) VALUES ($1, 'Temple', 0) RETURNING id`, [day.id]);
+    return { day: day.id as number, place: a.id as number };
+  }
+
+  it('is additive: a populated 0031 database keeps every row and gains an empty table', async () => {
+    db = await scratchDbAt('0031_idempotency_keys');
+    const owner = await seedUser('owner@example.com');
+    await aPlace(owner);
+    await db.migrateToLatest();
+    expect(await q('SELECT name FROM activities')).toEqual([{ name: 'Temple' }]);
+    expect(await q('SELECT count(*)::int AS n FROM activity_authors')).toEqual([{ n: 0 }]);
+  });
+
+  it('cascades: deleting a place, or the person, removes the author row', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const owner = await seedUser('owner@example.com');
+    const { day, place } = await aPlace(owner);
+    await q(`INSERT INTO activity_authors (activity_id, user_id) VALUES ($1, $2)`, [place, owner]);
+    await q('DELETE FROM activities WHERE id = $1', [place]);
+    expect(await q('SELECT count(*)::int AS n FROM activity_authors')).toEqual([{ n: 0 }]);
+    const [b] = await q(`INSERT INTO activities (day_id, name, order_index) VALUES ($1, 'Market', 1) RETURNING id`, [day]);
+    await q(`INSERT INTO activity_authors (activity_id, user_id) VALUES ($1, $2)`, [b.id, owner]);
+    await q('DELETE FROM users WHERE id = $1', [owner]);
+    expect(await q('SELECT count(*)::int AS n FROM activity_authors')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again and keeps the rows', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const owner = await seedUser('owner@example.com');
+    const { place } = await aPlace(owner);
+    await q(`INSERT INTO activity_authors (activity_id, user_id) VALUES ($1, $2)`, [place, owner]);
+    const file = readFileSync(new URL('./migrations/0032_activity_authors.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT activity_id FROM activity_authors')).toEqual([{ activity_id: place }]);
+  });
+
+  it('journal: `when` is strictly greater than the previous entry', () => {
+    const journal = JSON.parse(
+      readFileSync(new URL('./migrations/meta/_journal.json', import.meta.url).pathname, 'utf8'),
+    ) as { entries: { tag: string; when: number }[] };
+    const i = journal.entries.findIndex((e) => e.tag === '0032_activity_authors');
+    expect(i).toBeGreaterThan(0);
+    expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
+  });
+});

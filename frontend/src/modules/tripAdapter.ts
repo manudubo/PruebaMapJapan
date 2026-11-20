@@ -102,6 +102,8 @@ export function apiActivityToActivity(activity: ApiActivity, optionalLabel = 'A'
   if (activity.time) view.time = activity.time;
   const mapsUrl = safeHttpUrl(activity.maps_url);
   if (mapsUrl) view.mapsUrl = mapsUrl;
+  if (activity.added_by_you) view.addedBy = { name: activity.added_by_name ?? '', you: true };
+  else if (activity.added_by_name) view.addedBy = { name: activity.added_by_name, you: false };
   return view;
 }
 

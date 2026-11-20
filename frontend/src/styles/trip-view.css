@@ -811,6 +811,12 @@
   text-decoration: none;
 }
 
+/* WP-16: "More" (Share, Duplicate, Delete) keeps its own width so View and Edit stay the two big halves. */
+.trip-card-actions .trip-card-more {
+  flex: 0 0 auto;
+  min-width: 64px;
+}
+
 /* Skeleton card while the list loads (WP-01: also static in dashboard.html). min-height is the height of the first
    real card (phone: 88 px cover, a description, three facts, the View/Edit row = 284 px; wider: taller cover and body). */
 .trip-card--skeleton {
@@ -1151,4 +1157,9 @@ main:has(.trips-notice) > .auth-pending {
     height: max(180px, calc(100vh - var(--jp-bottomnav-h, 0px) - 120px));
     height: max(180px, calc(100svh - var(--jp-bottomnav-h, 0px) - 120px));
   }
+}
+
+/* WP-16: "Added by X" under a place of a shared trip: words, never colour alone. */
+.legend-content small.legend-added-by {
+  color: var(--jp-text-secondary);
 }

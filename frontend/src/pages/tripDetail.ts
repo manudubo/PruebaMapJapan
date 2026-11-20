@@ -93,6 +93,7 @@ import { renderTransitList } from '@/modules/transitView';
 import type { ApiDestination, ApiHotel, ApiTrip, CityData, Activity, Day, Hotel } from '@/types';
 import DOMPurify from 'dompurify';
 import { accessOf } from '@/modules/collaboration';
+import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { observeOverviewMap } from '@/modules/overviewLazy';
 import { setText, setStyle } from '@/modules/dom';
 import { paintMarker } from '@/modules/markerColors';
@@ -288,6 +289,13 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
     const noteEl = document.createElement('small');
     setText(noteEl, noteText);
     contentDiv.appendChild(noteEl);
+  }
+  // WP-16: who added the place, as words, on a trip somebody else works on (the server sends it only then).
+  if (activity.addedBy && isCollabVisibleEnabled()) {
+    const by = document.createElement('small');
+    by.className = 'legend-added-by';
+    setText(by, activity.addedBy.you ? t('tripPage.addedByYou') : t('tripPage.addedBy', { name: activity.addedBy.name }));
+    contentDiv.appendChild(by);
   }
   item.appendChild(contentDiv);
 
@@ -517,6 +525,18 @@ export function buildCityCard(stop: TripStop, href: string): HTMLAnchorElement {
   return card;
 }
 
+/**
+ * WP-16: the access status in words for the header chip: "Owner" on a trip somebody else is on, "You can edit" for an
+ * Editor, "View only" for a Viewer. Null for a public visitor and for a private trip of one person (no noise).
+ */
+export function accessChipText(tr: ApiTrip): string | null {
+  if (mode === 'public') return null;
+  const role = tr.role ?? 'owner';
+  if (role === 'viewer') return t('tripPage.access.viewer');
+  if (role === 'editor') return t('tripPage.access.editor');
+  return tr.shared_with_others ? t('tripPage.access.owner') : null;
+}
+
 function renderOverview(): void {
   if (!trip) return;
   const sum = summarizeTrip(trip);
@@ -524,6 +544,9 @@ function renderOverview(): void {
 
   const chipParts: string[] = [];
   if (mode === 'public') chipParts.push(t('tripPage.sharedChip'));
+  // WP-16: what the signed-in person may do, in words, when somebody else is on the trip (nothing on a private trip of one).
+  const accessChip = isCollabVisibleEnabled() ? accessChipText(trip) : null;
+  if (accessChip) chipParts.push(accessChip);
   if (sum.phase !== 'undated') chipParts.push(sum.phaseLabel);
   renderHeader({
     title: trip.name,

@@ -225,6 +225,13 @@
       "when": 1792170000000,
       "tag": "0031_idempotency_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1792256400000,
+      "tag": "0032_activity_authors",
+      "breakpoints": true
     }
   ]
 }

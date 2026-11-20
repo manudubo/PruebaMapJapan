@@ -22,6 +22,9 @@ export interface DraftHotel {
   name: string;
   lat: number | null;
   lng: number | null;
+  /** Not drafted by the planner; "Duplicate" (WP-16) carries them from the original (the server accepts both). */
+  check_in_date?: string | null;
+  check_out_date?: string | null;
 }
 
 export interface DraftDestination {
@@ -33,6 +36,8 @@ export interface DraftDestination {
   lng: number | null;
   hotel: DraftHotel | null;
   days: DraftDay[];
+  /** Not drafted by the planner; "Duplicate" (WP-16) keeps the zoom of the original. */
+  zoom_level?: number | null;
 }
 
 /** Body of POST /api/trips/import. */

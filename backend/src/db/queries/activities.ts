@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
-import { activities } from '../schema';
+import { activities, activityAuthors } from '../schema';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -42,12 +42,15 @@ export async function getActivitiesByDay(
 }
 
 /**
- * Create a new activity inside a day.
+ * Create a new activity inside a day. With `authorId` (the person making the request) the place also records who
+ * created it, for "Added by X" on a shared trip (WP-16, activity_authors). The author row is a separate table so the
+ * activity row, and everything that selects it, stays exactly what it was.
  */
 export async function createActivity(
   db: Db,
   dayId: number,
   data: CreateActivityData,
+  authorId?: number,
 ): Promise<Activity> {
   const [created] = await withConcurrencyRetry('createActivity', () =>
     db
@@ -68,6 +71,9 @@ export async function createActivity(
   );
 
   if (!created) throw new Error('createActivity: insert returned no rows');
+  if (authorId !== undefined) {
+    await db.insert(activityAuthors).values({ activity_id: created.id, user_id: authorId }).onConflictDoNothing();
+  }
   return created;
 }
 

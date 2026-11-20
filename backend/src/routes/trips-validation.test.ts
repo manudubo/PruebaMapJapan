@@ -231,6 +231,7 @@ describe('coordinates over HTTP (BIZ-08)', () => {
       expect.anything(),
       3,
       expect.objectContaining({ lat: '-90', lng: '180' }),
+      expect.any(Number), // the author of the place (WP-16)
     );
   });
 });
@@ -258,7 +259,7 @@ describe('activity editor fields over HTTP (BIZ-01..04)', () => {
       ...full,
       lat: '35.6595',
       lng: '139.7005',
-    });
+    }, expect.any(Number));
   });
 
   it('PATCH can flip is_generic alone', async () => {

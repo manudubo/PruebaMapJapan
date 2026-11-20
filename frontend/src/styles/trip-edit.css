@@ -568,6 +568,15 @@
 .te-danger-btn { min-height: 44px; }
 
 /* COLLAB-01: view-only note, owner-only notes and the collaborators panel. Square corners; state is always written. */
+.te-access-note {
+  margin: 0 0 var(--jp-space-3, 12px);
+  padding: 8px 12px;
+  border: 1px solid var(--jp-border, currentColor);
+  background: var(--jp-surface-2, transparent);
+  color: var(--jp-text-secondary, inherit);
+  font-size: var(--jp-text-sm);
+  overflow-wrap: anywhere;
+}
 .te-readonly-note {
   margin: 0 0 var(--jp-space-3, 12px);
   padding: 10px 12px;

@@ -43,6 +43,7 @@ import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
 import { daysBetween, toIsoDate } from '@/modules/dates';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { isTodayEnabled } from '@/modules/todayFlag';
+import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { rememberTodayRoom } from '@/modules/todayRoom';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
@@ -262,7 +263,7 @@ function showTripsLoaded(trips: ApiTrip[]): void {
   renderTodayWidget(trips);
   focusTodayFromShortcut();
   if (trips.length === 0) renderEmptyState(grid, openCreateForm);
-  else renderTripGroups(grid, trips);
+  else renderTripGroups(grid, trips, new Date(), isCollabVisibleEnabled() ? { onManage: openTripActions } : {});
   announceTrips(trips.length === 0 ? t('cards.empty.title') : plural('cards.loaded', trips.length));
 }
 
@@ -302,6 +303,49 @@ export async function loadTrips(retry = false): Promise<void> {
     // "Try again" was pressed and its button went with the skeleton: the focus returns to the new one (D-03).
     if (retry) focusFailure(box);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Card actions (WP-16): Share, Duplicate, Delete, from the "More" button of a card
+// ---------------------------------------------------------------------------
+
+/** Fetch the list again after an action and redraw it in place (no skeleton, no "taking longer": the old cards stay if it fails). */
+async function refreshTrips(): Promise<void> {
+  try {
+    const trips = await getMyTrips();
+    showTripsLoaded(trips);
+  } catch {
+    /* the cards on screen stay; the next visit loads them */
+  }
+}
+
+/**
+ * The sheet behind "More" and what it opens (modules/tripActions.ts, its own lazy chunk: the first load does not carry
+ * it). `onChanged` runs after something changed on the server, so the card list is redrawn from the answer, never patched.
+ */
+function openTripActions(trip: ApiTrip, opener: HTMLElement): void {
+  void import('@/modules/tripActions').then(
+    ({ openTripActions: open }) => {
+      open({
+        trip,
+        opener,
+        onChanged: (change) => {
+          void refreshTrips().then(() => {
+            if (change.kind === 'deleted') {
+              announceTrips(t('tripDeleted.named', { name: change.name }));
+              showToast(t('tripDeleted.named', { name: change.name }), 'success');
+              const heading = document.getElementById('dashboard-greeting');
+              heading?.setAttribute('tabindex', '-1');
+              heading?.focus();
+            } else if (change.kind === 'duplicated') {
+              announceTrips(t('dup.announce', { copy: change.name }));
+            }
+          });
+        },
+      });
+    },
+    () => { showToast(t('common.network'), 'error'); },
+  );
 }
 
 function renderUserGreeting(user: ApiUser | null): void {

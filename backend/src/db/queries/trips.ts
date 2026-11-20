@@ -167,7 +167,6 @@ export async function getSharedTripListByUser(db: Db, userId: number): Promise<S
  * public slug (only the owner controls and sees the public link).
  */
 export async function getTripById(db: Db, tripId: number, userId: number) {
-  const mine = and(eq(tripCollaborators.user_id, userId), eq(tripCollaborators.status, 'accepted'));
   const result = await db.query.trips.findFirst({
     where: and(
       eq(trips.id, tripId),
@@ -189,19 +188,48 @@ export async function getTripById(db: Db, tripId: number, userId: number) {
             with: {
               activities: {
                 orderBy: [asc(activities.order_index)],
+                // WP-16 "Added by X": who created the place, in the same statement (BUG-14: one statement, one decision).
+                with: { author: { columns: { user_id: true }, with: { user: { columns: { name: true } } } } },
               },
             },
           },
         },
       },
       transits: { orderBy: [asc(transits.order_index), asc(transits.id)] },
-      collaborators: { where: mine, columns: { role: true } },
+      // Every accepted collaborator, not only the caller: the caller's role comes from their own row, and the people
+      // on the trip decide whose name "Added by" may show.
+      collaborators: { where: eq(tripCollaborators.status, 'accepted'), columns: { user_id: true, role: true } },
     },
   });
   if (!result) return undefined;
 
-  const { collaborators, ...trip } = result;
-  const role: Role = trip.user_id === userId ? 'owner' : (collaborators[0]?.role ?? 'viewer');
+  const { collaborators, ...withAuthors } = result;
+  const role: Role =
+    withAuthors.user_id === userId ? 'owner' : (collaborators.find((c) => c.user_id === userId)?.role ?? 'viewer');
+  // "Added by X" (WP-16). Privacy rules, all here:
+  //  - only the display name (the one collaborators already see in the people list), never the e-mail or the user id;
+  //  - only for an author who is the owner or an accepted collaborator of THIS trip right now: a person who left or was
+  //    removed shows no name, and neither does an erased account (its name is emptied);
+  //  - only when somebody else works on the trip (at least one accepted collaborator): a single-person trip carries
+  //    no names at all;
+  //  - never on the public page (getTripBySlug is another query and does not read the authors).
+  // Places created before migration 0032 have no author row and simply carry no name.
+  const onTrip = new Set<number>([withAuthors.user_id, ...collaborators.map((c) => c.user_id)]);
+  const showNames = collaborators.length > 0;
+  const trip = {
+    ...withAuthors,
+    destinations: withAuthors.destinations.map((d) => ({
+      ...d,
+      days: d.days.map((day) => ({
+        ...day,
+        activities: day.activities.map(({ author, ...place }) => {
+          const name = author?.user?.name;
+          if (!showNames || !author || !name || !onTrip.has(author.user_id)) return place;
+          return { ...place, added_by_name: name, added_by_you: author.user_id === userId };
+        }),
+      })),
+    })),
+  };
   // Booking references and prices are the owner's private data (anyone holding a reference can manage the booking).
   const transitRows = can(role, 'owner_data')
     ? trip.transits
@@ -211,6 +239,8 @@ export async function getTripById(db: Db, tripId: number, userId: number) {
     transits: transitRows,
     public_slug: can(role, 'share') ? trip.public_slug : null,
     role,
+    // True only when somebody else is on the trip: the screens say who may edit, and name who added what, only then.
+    ...(showNames ? { shared_with_others: true as const } : {}),
   };
 }
 

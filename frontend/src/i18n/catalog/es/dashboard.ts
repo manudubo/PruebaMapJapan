@@ -69,4 +69,6 @@ export const es: CatalogOf<typeof en> = {
   'otp.expired': 'El código venció. Pedí uno nuevo.',
   'otp.incorrect': 'Código incorrecto. Intentá de nuevo.',
   'otp.failed': 'No se pudo verificar. Intentá de nuevo.',
+  'cards.more': 'Más',
+  'cards.moreNamed': 'Más acciones para {name}',
 };

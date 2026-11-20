@@ -609,6 +609,8 @@ export class EditorStore {
       is_optional: data.is_optional ?? false,
       is_generic: data.is_generic ?? false,
       order_index: nextOrderIndex(day.activities),
+      // WP-16: on a trip somebody else works on, the new place says it is the person's own ("Added by you").
+      ...(this.trip.shared_with_others || this.trip.role === 'editor' ? { added_by_you: true } : {}),
     };
     day.activities.push(act);
     this.emit('structure');
