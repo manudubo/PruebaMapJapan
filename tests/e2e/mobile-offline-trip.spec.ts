@@ -186,7 +186,7 @@ if (OFF) {
       expect(prod, 'sw.js must be the built service worker').toBe(true);
     });
 
-    test('the panel is on the page once, in the first screen, with a 44 px button and no copy in the header or the bottom bar', async ({ page, context }) => {
+    test('the panel is on the page once, at the end of the page, with a 44 px button and no copy in the header or the bottom bar', async ({ page, context }) => {
       await installWorker(page);
       const trip = await ownerPage(context);
       await trip.goto(TRIP_URL);
@@ -196,12 +196,20 @@ if (OFF) {
       await expect(panel.getByRole('heading', { name: 'Use it without a connection' })).toBeVisible();
       await expect(save(trip)).toHaveText('Save for the trip');
       await expect(save(trip)).toHaveAttribute('aria-disabled', 'false');
+      // Owner decision (device pass 2026-11-19): the panel is at the END of the page, so it does not push the countdown and the map down.
+      expect(await trip.evaluate(() => window.scrollY)).toBe(0);
+      expect(
+        await trip.evaluate(() => {
+          const panel = document.getElementById('offline-trip')!;
+          const content = document.getElementById('trip-content') ?? document.getElementById('overview-cities')!;
+          return Boolean(content.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }),
+        'the panel comes after the trip content in the page',
+      ).toBe(true);
+      await save(trip).scrollIntoViewIfNeeded();
       const box = (await save(trip).boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET);
       expect(box.width).toBeGreaterThanOrEqual(MIN_TARGET);
-      const navTop = await trip.locator('bottom-nav').evaluate((el) => el.getBoundingClientRect().top);
-      expect(box.y + box.height, 'inside the first screen, above the bottom bar (390x844)').toBeLessThanOrEqual(navTop);
-      expect(await trip.evaluate(() => window.scrollY)).toBe(0);
       // Principle 9: the action exists once on the whole screen.
       await expect(trip.getByRole('button', { name: 'Save for the trip' })).toHaveCount(1);
       await expect(trip.locator('travel-nav, bottom-nav').getByText('Save for the trip')).toHaveCount(0);
