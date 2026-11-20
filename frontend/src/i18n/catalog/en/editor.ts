@@ -482,4 +482,12 @@ export const en = {
   'editor.access.editor': 'You can edit. You are an Editor on this trip: the owner decides its name, dates, countries and sharing.',
   'editor.act.addedBy': 'Added by {name}',
   'editor.act.addedByYou': 'Added by you',
+  // Reorder mode (WP-14): the labelled handle, the toggle and what the keyboard pick-up says. The rest of the mode's text is area `reorder`.
+  'editor.reorder.handle': 'Reorder',
+  'editor.reorder.mode': 'Reorder mode',
+  'editor.reorder.handleLabel': 'Reorder {name}. Drag it, or press Space to pick it up and use the arrow keys.',
+  'editor.reorder.picked': 'Picked up {name}, position {n} of {total}. Arrow keys move it, Space drops it, Escape cancels.',
+  'editor.reorder.dropped': 'Dropped {name} at position {n} of {total}.',
+  'editor.reorder.cancelled': '{name} is back at position {n} of {total}.',
+  'editor.reorder.loadFailed': 'Reorder mode could not load. Use More, then Move up or Move down.',
 } as const satisfies Record<string, CatalogValue>;

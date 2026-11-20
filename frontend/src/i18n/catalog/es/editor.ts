@@ -479,4 +479,11 @@ export const es: CatalogOf<typeof en> = {
   'editor.access.editor': 'Podés editar. Sos editor en este viaje: el propietario decide su nombre, fechas, países y cómo se comparte.',
   'editor.act.addedBy': 'Agregado por {name}',
   'editor.act.addedByYou': 'Agregado por vos',
+  'editor.reorder.handle': 'Reordenar',
+  'editor.reorder.mode': 'Modo reordenar',
+  'editor.reorder.handleLabel': 'Reordenar {name}. Arrastralo, o apretá la barra espaciadora para levantarlo y usá las flechas del teclado.',
+  'editor.reorder.picked': 'Levantaste {name}, posición {n} de {total}. Las flechas lo mueven, la barra espaciadora lo suelta y Escape cancela.',
+  'editor.reorder.dropped': 'Soltaste {name} en la posición {n} de {total}.',
+  'editor.reorder.cancelled': '{name} volvió a la posición {n} de {total}.',
+  'editor.reorder.loadFailed': 'No se pudo cargar el modo reordenar. Usá Más y después Subir o Bajar.',
 };

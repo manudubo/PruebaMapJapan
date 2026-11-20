@@ -8,7 +8,7 @@ import { plural, t as tr } from '@/i18n';
 import { toCoords } from '@/modules/tripAdapter';
 import {
   cleanText, dayChips, findDestinationOverlap, dayColor, DAY_COLORS, dayColorName, pinnedPlaceName, isValid, validateDestinationFields, placeNameFromMapsUrl, validateHttpUrl,
-  LIMITS, type DayChip, type EDest,
+  LIMITS, type DayChip, type EActivity, type EDest,
 } from '../model';
 import { markerLabels } from '../previewModel';
 import { field } from '../ui/fields';
@@ -17,6 +17,7 @@ import { createPlaceBox } from '../ui/placeBox';
 import { isCoarsePointer, pickHintText } from '../ui/pickHint';
 import { reconcile, byKey } from '../ui/reconcile';
 import { makeSortable } from '../ui/sortable';
+import { dropMove } from '../ui/slideRows';
 import { buildActivityRow, disposeActivityRow, updateActivityRow } from './activityRow';
 import type { MountedView, ViewCtx } from './types';
 import { tripCountryCodes } from '@/modules/countries';
@@ -25,6 +26,11 @@ import type { SearchScope } from '@/modules/placeScope';
 import { fetchSuggestionCandidates, pickSuggestions, type SuggestionCandidate } from '@/modules/suggestions';
 import { withFieldAttrs } from '@/modules/formAttrs';
 import { timeEntrySwitch } from '@/modules/typedTime';
+import { isAddDefaultEnabled } from '@/modules/addPlaceFlag';
+import { recallLastDay, rememberLastDay } from '../lastDay';
+import type { AddHow, AddPlaceUi } from '../addPlace';
+import { isReorderModeEnabled } from '@/modules/reorderModeFlag';
+import type { ReorderMode } from './reorderMode';
 
 /** From this many places a day is "long": rows off screen are not laid out (content-visibility, trip-edit-activity.css). */
 const LONG_DAY = 30;
@@ -39,10 +45,22 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     return { el: gone, update() {}, destroy() {} };
   }
 
+  // WP-13: with the switch on, a city opens on the day last edited in this trip on this device (when it is one of this city's days),
+  // else on the first day with places, else the first day: the add box below always says which day a place will go to.
+  const addDefaultOn = isAddDefaultEnabled();
   const initialChips = dayChips(dest);
+  const lastDay = addDefaultOn && !initialDate ? recallLastDay(store.trip.id) : null;
+  const recalled = lastDay !== null && initialChips.some((c) => c.date === lastDay) ? lastDay : null;
   let date: string | null = initialDate && initialChips.some((c) => c.date === initialDate)
     ? initialDate
-    : (initialChips.find((c) => c.activityCount > 0) ?? initialChips[0])?.date ?? null;
+    : recalled ?? (initialChips.find((c) => c.activityCount > 0) ?? initialChips[0])?.date ?? null;
+  let addUi: AddPlaceUi | null = null;
+  let lastRemembered = '';
+  const remember = (d: string | null): void => {
+    if (!addDefaultOn || !d || d === lastRemembered) return;
+    lastRemembered = d;
+    rememberLastDay(store.trip.id, d);
+  };
 
   // ---- header + details ---------------------------------------------------------
   const back = h('button', { type: 'button', class: 'te-back-btn', id: 'city-back', on: { click: () => { ctx.pickOnMap(null); ctx.go({ step: 'route' }); } } }, icon('back', 18), tr('editor.city.allDestinations'));
@@ -110,7 +128,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     label: tr('editor.city.addPlace'), placeholder: tr('editor.city.addPlaceholder'), search: actSearch, inputId: 'act-search',
     onPlace: (p) => addPlace({ name: p.name, lat: p.lat, lng: p.lng }),
     // A link the owner pasted is the link they want: it wins over the one built from the name.
-    onLink: (pt, url) => addPlace({ name: placeNameFromMapsUrl(url), lat: pt.lat, lng: pt.lng, maps_url: validateHttpUrl(url) ? null : url }),
+    onLink: (pt, url, info) => addPlace(info
+      ? { name: info.name ?? pinnedPlaceName(), lat: pt.lat, lng: pt.lng, maps_url: info.url }
+      : { name: placeNameFromMapsUrl(url), lat: pt.lat, lng: pt.lng, maps_url: validateHttpUrl(url) ? null : url }),
     onFreeText: (t) => addPlace({ name: cleanText(t).slice(0, LIMITS.activityName) }),
     freeTextLabel: (t) => tr('editor.city.freeText', { text: t }),
   });
@@ -118,7 +138,10 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const pickHintMsg = h('span', { id: 'pick-hint-text' });
   const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, tr('common.cancel'));
   const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status' } }, pickHintMsg, pickHintCancel);
-  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, h('div', { class: 'te-composer-or' }, h('span', { text: tr('editor.city.or') })), pickBtn, pickHint);
+  // With the WP-13 switch on, the confirmation row sits right under the box and the extra buttons beside "Drop a pin"; their code is a lazy chunk.
+  const addedSlot = addDefaultOn ? h('div', { class: 'te-added-slot' }) : null;
+  const addTools = addDefaultOn ? h('div', { class: 'te-add-tools' }, pickBtn) : null;
+  const composer = h('div', { class: 'te-composer', id: 'composer' }, addBox.el, addedSlot, h('div', { class: 'te-composer-or' }, h('span', { text: tr('editor.city.or') })), addTools ?? pickBtn, pickHint);
 
   // ---- hotel ----------------------------------------------------------------------------
   const hotelHost = h('section', { class: 'te-hotel', id: 'hotel-section', attrs: { 'aria-labelledby': 'hotel-title' } });
@@ -129,7 +152,14 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   // WP-07: the one "Type times" switch of this screen (every place's time field follows it); it is under the list, with the
   // place composer, so the first row stays where WP-06 put it, and it shows only while the day has places.
   const timeSwitch = timeEntrySwitch();
-  const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayTitle, dayOptions, emptyDay, list, timeSwitch, composer);
+  // WP-14: the Reorder mode's toggle sits on the day's title line (the first place row keeps its place; see the doc). Off, the
+  // panel is exactly as it was.
+  const reorderOn = isReorderModeEnabled();
+  const reorderBtn = reorderOn
+    ? h('button', { type: 'button', class: 'btn btn-secondary btn-small te-reorder-btn', id: 'reorder-toggle', hidden: true, attrs: { 'aria-pressed': 'false' } }, icon('grip', 16), tr('editor.reorder.mode'))
+    : null;
+  const dayHead = reorderBtn ? h('div', { class: 'te-day-head' }, dayTitle, reorderBtn) : dayTitle;
+  const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayHead, dayOptions, emptyDay, list, timeSwitch, composer);
 
   const el = h('div', { class: 'te-view te-city' },
     h('div', { class: 'te-city-top' }, back, h('header', { class: 'te-city-head' }, title, subtitle)),
@@ -150,16 +180,20 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     date = next;
     ctx.go({ step: 'city', destKey, date });
     render();
+    mode?.sync({ kind: 'structure' });
   }
 
-  function addPlace(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }): void {
-    if (!date) return;
+  function addPlace(a: { name: string; lat?: number; lng?: number; maps_url?: string | null }, how: AddHow = 'place'): EActivity | null {
+    if (!date) return null;
     // maps_url: what the owner pasted, else a Google Maps search for "name, city" so "View on Maps" opens the
     // PLACE (free, no Places API; modules/mapsLink.ts). Null only when the name says nothing a search could find.
     const maps_url = a.maps_url ?? googleMapsPlaceUrl({ name: a.name, city: dest?.city_name, country: dest?.country, lat: a.lat, lng: a.lng });
     const act = store.addActivity(destKey, date, { name: a.name, lat: a.lat ?? null, lng: a.lng ?? null, maps_url });
-    if (!act) return;
-    announce(tr('editor.city.added', { name: a.name, day: chipOf(date)?.label ?? tr('editor.city.thisDay') }));
+    if (!act) return null;
+    remember(date);
+    // The confirmation row (WP-13) is a role=status region and says it once; before its chunk has loaded, and with the switch off, the shared announcer does.
+    if (addUi) addUi.added(act, how);
+    else announce(tr('editor.city.added', { name: a.name, day: chipOf(date)?.label ?? tr('editor.city.thisDay') }));
     requestAnimationFrame(() => {
       const row = byKey(list, act._key);
       row?.scrollIntoView?.({ block: 'nearest' });
@@ -167,6 +201,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       window.setTimeout(() => row?.classList.remove('is-new'), 1200);
     });
     addBox.focus();
+    return act;
   }
 
   // ---- suggestions -----------------------------------------------------------------------------
@@ -225,6 +260,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     if (!date) return;
     const act = store.addActivity(destKey, date, { name: pinnedPlaceName(), lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 });
     if (!act) return;
+    remember(date);
     announce(tr('editor.city.pinDropped'));
     requestAnimationFrame(() => {
       const row = byKey(list, act._key);
@@ -324,8 +360,40 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     requestAnimationFrame(() => byKey(chipsHost, chips[to]!.date)?.focus());
   });
 
+  // The Reorder mode (WP-14): a lazy chunk, loaded when it is first turned on. `mode` is set while it is on.
+  let mode: ReorderMode | null = null;
+  let modeLoading = false;
+  const shownDay = () => (date ? dest?.days.find((d) => d.date === date) : undefined);
+  function syncReorderBtn(): void {
+    if (!reorderBtn) return;
+    reorderBtn.hidden = mode !== null || (shownDay()?.activities.length ?? 0) < 2;
+    reorderBtn.setAttribute('aria-pressed', String(mode !== null));
+  }
+  reorderBtn?.addEventListener('click', () => {
+    if (mode || modeLoading) return;
+    modeLoading = true;
+    void import('./reorderMode').then((m) => {
+      if (destroyed || mode) return;
+      mode = m.startReorderMode({
+        list, panel: dayPanel,
+        day: () => { const d = shownDay(); return d ? { id: d._key, keys: d.activities.map((a) => a._key) } : null; },
+        nameOf: (key) => shownDay()?.activities.find((a) => a._key === key)?.name ?? '',
+        move: (key, to) => { store.moveActivity(key, to); },
+        onDone: () => { mode = null; syncReorderBtn(); reorderBtn.focus(); },
+      });
+      syncReorderBtn();
+    }, () => announce(tr('editor.reorder.loadFailed'))).finally(() => { modeLoading = false; });
+  });
+
   const stopSort = makeSortable(list, {
     handle: '[data-role="grip"]',
+    enhance: reorderOn ? {
+      say: (state, row, index, total) => {
+        const name = (row.querySelector('[data-role="name"]') as HTMLInputElement | null)?.value ?? '';
+        announce(tr(state === 'pick' ? 'editor.reorder.picked' : state === 'drop' ? 'editor.reorder.dropped' : 'editor.reorder.cancelled', { name, n: index + 1, total }));
+      },
+      drop: dropMove,
+    } : undefined,
     dropTarget: '#day-chips [data-date]',
     onDropOn: (from, target) => {
       const toDate = target.dataset['date'];
@@ -446,6 +514,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     emptyDay.hidden = acts.length > 0;
     timeSwitch.hidden = acts.length === 0;
     list.hidden = acts.length === 0;
+    syncReorderBtn();
     dayOptions.hidden = !day;
     if (day && document.activeElement !== dayLabelInput) dayLabelInput.value = day.label ?? '';
     for (const r of colorRadios) r.checked = !!chip && r.value.toLowerCase() === chip.color.toLowerCase();
@@ -466,6 +535,24 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
   render();
   void loadSuggestions();
+  if (addDefaultOn && addedSlot && addTools) {
+    void import('../addPlace').then((m) => {
+      if (destroyed) return;
+      addUi = m.mountAddPlace({
+        store, search: actSearch, rowSlot: addedSlot, tools: addTools,
+        chips: curChips,
+        showDate: (d) => { remember(d); if (d !== date) selectDate(d); },
+        add: (place, how) => addPlace(place, how),
+        focusName: (key) => {
+          const input = byKey(list, key)?.querySelector<HTMLInputElement>('[data-role="name"]');
+          input?.focus();
+          input?.select();
+        },
+      });
+    }).catch(() => { /* the chunk did not load: the add box works as before, without the extras */ });
+    // A remembered day is not in the address yet: say it, once the view is mounted, so the map shows the same day.
+    if (recalled && recalled === date) requestAnimationFrame(() => { if (!destroyed && date === recalled) ctx.go({ step: 'city', destKey, date }); });
+  }
 
   // A place's name feeds the suggestions (a planned place is never offered): re-pick once typing pauses.
   let suggestTimer: ReturnType<typeof setTimeout> | undefined;
@@ -474,6 +561,14 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     el,
     update(event) {
       if (event.kind === 'trip') return;
+      if (addDefaultOn) {
+        addUi?.onStoreEvent(event);
+        // Editing a place makes its day the one last edited.
+        if (event.kind === 'field' && event.key !== undefined) {
+          const at = store.locate(event.key);
+          if (at?.act && at.day && at.dest._key === destKey) remember(at.day.date);
+        }
+      }
       if (event.kind === 'field' && event.key !== undefined) {
         // One place was edited: its own row repaints itself (store.rowSignal); the day has nothing else to redo.
         if (event.fields?.includes('name')) {
@@ -483,14 +578,18 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
         return;
       }
       render();
+      mode?.sync(event);
     },
     setDate(next) {
       if (next === date) return;
       date = next;
       render();
+      mode?.sync({ kind: 'structure' });
     },
     destroy() {
       destroyed = true;
+      addUi?.destroy();
+      mode?.stop();
       clearTimeout(suggestTimer);
       for (const row of Array.from(list.children)) disposeActivityRow(row as HTMLElement);
       stopSort();

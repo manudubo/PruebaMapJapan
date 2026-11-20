@@ -11,10 +11,13 @@
 
 import '@/styles/ai-planner.css';
 import '@/i18n/areas/ai';
-import { formatList, lazyMessages, plural, t, type MessageKey } from '@/i18n';
+import { formatList, lazyMessages, locale, plural, t, type MessageKey } from '@/i18n';
 import { AI_PROVIDERS, providerById, type AiProvider, type AiProviderId } from '@/data/aiProviders';
 import { engageModalFocus, type ModalFocusHandle } from '@/modules/modalFocus';
 import { clearAiKey, getAiKey, setAiKey } from '@/modules/ai/keyStore';
+import { detectProvider, forgetRememberedKey, loadRememberedKey, maskKey, rememberKey } from '@/modules/ai/rememberedKey';
+import { isAiRememberEnabled } from '@/modules/aiRememberFlag';
+import { getUserInfo } from '@/auth/keycloak';
 import { cleanText, cleanNotes, validateDraft, type DraftWarning, type DraftWindow, type TripDraft } from '@/modules/ai/draft';
 import { carryNotes, MAX_ADJUSTMENTS, removeStop, routeChanged, setStopDates, setStopNote } from '@/modules/ai/routeEdit';
 import { MAX_ROUTE_NOTE_CHARS, requestOutline, type Outline } from '@/modules/ai/outline';
@@ -115,7 +118,7 @@ function paneEl(name: Pane): HTMLElement {
   return state!.root.querySelector<HTMLElement>(`[data-pane="${name}"]`)!;
 }
 
-function show(name: Pane): void {
+function show(name: Pane, focusId?: string): void {
   if (!state) return;
   state.pane = name;
   const root = state.root;
@@ -127,7 +130,7 @@ function show(name: Pane): void {
       if (p === name) node.removeAttribute('hidden');
       else node.setAttribute('hidden', '');
     }
-    root.querySelector<HTMLElement>(`[data-pane="${name}"] [data-heading]`)?.focus();
+    (focusId ? document.getElementById(focusId) : root.querySelector<HTMLElement>(`[data-pane="${name}"] [data-heading]`))?.focus();
   });
 }
 
@@ -157,8 +160,11 @@ export function describeError(err: unknown, provider: AiProvider): ErrorText {
     case 'model_unavailable':
       return { title: t('ai.failure.model.title'), detail: err.message, hint: t('ai.failure.model.hint', { provider: name }) };
     case 'auth':
-      return { title: t('ai.failure.auth.title', { provider: name }), detail: err.message, hint: t('ai.failure.auth.hint') };
+      return { title: t('ai.failure.auth.title', { provider: name }), detail: err.message, hint: isAiRememberEnabled() ? t('ai.failure.auth.hintKey') : t('ai.failure.auth.hint') };
     case 'network':
+      if (isAiRememberEnabled() && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { title: t('ai.failure.offline.title'), detail: '', hint: t('ai.failure.offline.hint', { provider: name }) };
+      }
       return { title: t('ai.failure.network.title'), detail: '', hint: t('ai.failure.network.hint') };
     case 'timeout':
       return { title: t('ai.failure.timeout.title'), detail: err.message, hint: t('ai.failure.timeout.hint') };
@@ -196,9 +202,45 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** The signed-in account's id (the key the remembered AI key is filed under), '' when there is none. */
+function accountId(): string {
+  return getUserInfo()?.id ?? '';
+}
+
+/** Today plus 30 days, UTC: the first day the short form starts with (WP-17); the person can change it under "More options". */
+function defaultStart(): string {
+  return endDateOf(todayIso(), 31);
+}
+
+function formatStart(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+  } catch {
+    return iso;
+  }
+}
+
+/** Handles of the key block of the short form (WP-17), set by buildSetup; null with the switch off or before the dialog opens. */
+let keyUi: { showSaved(saved: boolean): void; say(text: string): void } | null = null;
+
+/** After a successful "Generate": keep the key on this device when the person asked for it (the checkbox exists only with an account). */
+function persistKeyIfAsked(provider: AiProvider, key: string): void {
+  const box = document.getElementById('ai-remember') as HTMLInputElement | null;
+  if (!keyUi || !box?.checked) return;
+  if (rememberKey(accountId(), provider.id, key)) {
+    keyUi.showSaved(true);
+    keyUi.say(t('ai.remember.saved'));
+  } else {
+    keyUi.say(t('ai.remember.blocked'));
+  }
+}
+
 function buildSetup(): HTMLElement {
+  const mobile = isAiRememberEnabled();
+  const saved = mobile ? loadRememberedKey(accountId()) : null;
   const provider = el('select', { name: 'ai-provider' });
   for (const p of AI_PROVIDERS) provider.append(el('option', { value: p.id }, p.label));
+  if (saved) provider.value = saved.provider;
 
   const key = el('input', {
     type: 'password',
@@ -212,6 +254,7 @@ function buildSetup(): HTMLElement {
     'data-1p-ignore': 'true',
     'data-form-type': 'other',
   });
+  if (saved) setAiKey(saved.key);
   key.value = getAiKey();
 
   const model = el('input', { type: 'text', name: 'ai-model', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'next', maxlength: '100' });
@@ -226,6 +269,14 @@ function buildSetup(): HTMLElement {
   const prompt = el('textarea', { name: 'ai-prompt', rows: '3', enterkeyhint: 'enter', autocapitalize: 'sentences', maxlength: String(MAX_PROMPT_CHARS + 500) });
   prompt.setAttribute('placeholder', t('ai.setup.promptPlaceholder'));
   const start = el('input', { type: 'date', name: 'ai-start', autocomplete: 'off', min: todayIso() });
+  if (mobile) start.value = defaultStart();
+  const startNote = el('p', { class: 'ai-hint', id: 'ai-start-note' });
+  const syncStartNote = (): void => {
+    startNote.textContent = start.value ? t('ai.setup.startNote', { date: formatStart(start.value) }) : t('ai.setup.startNoteNone');
+  };
+  start.addEventListener('input', syncStartNote);
+  start.addEventListener('change', syncStartNote);
+  syncStartNote();
   const days = el('input', { type: 'number', name: 'ai-days', min: '1', max: String(MAX_REQUEST_DAYS), step: '1', inputmode: 'numeric', enterkeyhint: 'done', autocomplete: 'off' });
   days.value = '5';
   const dayChips = chipGroup({
@@ -269,12 +320,16 @@ function buildSetup(): HTMLElement {
   const keyLink = el('a', { href: '#', target: '_blank', rel: 'noopener noreferrer' }, t('ai.setup.getKey'));
   const costNote = el('span', {});
   keyHint.append(keyLink, ' ', costNote);
+  // WP-17: what leaves the device, said with the provider's name; follows the provider picker.
+  const privacyTo = el('p', { class: 'ai-privacy', id: 'ai-privacy' });
+  const keyStatus = el('p', { class: 'ai-hint', id: 'ai-key-status', role: 'status', 'aria-live': 'polite' });
   const syncProvider = (): void => {
     const p = providerById(provider.value) ?? AI_PROVIDERS[0]!;
     keyLink.setAttribute('href', p.keyPageUrl);
     keyLink.textContent = t('ai.setup.getKeyFrom', { provider: p.label });
     costNote.textContent = t(COST_NOTE[p.id]);
     model.setAttribute('placeholder', t('ai.setup.modelPlaceholder', { model: p.fastModel }));
+    if (mobile) privacyTo.textContent = t('ai.setup.privacyTo', { provider: p.label });
     // A list belongs to one provider and one key: forget it when either changes.
     modelList.replaceChildren();
     modelListGroup.setAttribute('hidden', '');
@@ -293,6 +348,13 @@ function buildSetup(): HTMLElement {
     modelListGroup.setAttribute('hidden', '');
     if (state) state.models = [];
     refreshModelPlan();
+    // A pasted key says which provider it belongs to (its public prefix); say so when that changes the picker.
+    const guess = mobile ? detectProvider(key.value) : null;
+    if (guess && guess !== provider.value) {
+      provider.value = guess;
+      syncProvider();
+      keyStatus.textContent = t('ai.setup.keyDetected', { provider: providerById(guess)!.label });
+    }
   });
   loadBtn.addEventListener('click', () => void loadModels());
   testBtn.addEventListener('click', () => void runConnectionTest());
@@ -307,42 +369,87 @@ function buildSetup(): HTMLElement {
   });
 
   const form = el('form', { id: 'ai-setup-form', novalidate: true });
-  const more = el(
-    'details',
-    { class: 'ai-more', id: 'ai-more' },
-    el('summary', {}, t('ai.setup.more')),
-    el(
-      'p',
-      { class: 'ai-privacy' },
-      t('ai.setup.privacy'),
-    ),
-    field({ id: 'ai-provider', label: t('ai.setup.provider'), control: provider }),
-    field({ id: 'ai-key', label: t('ai.setup.key'), control: key }),
-    keyHint,
+  const startAndDays = el('div', { class: 'form-row' }, field({ id: 'ai-start', label: t('ai.setup.firstDay'), control: start }), field({ id: 'ai-days', label: t('ai.setup.numDays', { max: MAX_REQUEST_DAYS }), control: days }));
+  const modelParts = [
     field({ id: 'ai-model', label: t('ai.setup.model'), control: model, hint: t('ai.setup.modelHint') }),
     modelPlan,
     el('div', { class: 'form-actions' }, loadBtn, testBtn),
     modelStatus,
     testResult,
     modelListGroup,
-    el('div', { class: 'form-row' }, field({ id: 'ai-start', label: t('ai.setup.firstDay'), control: start }), field({ id: 'ai-days', label: t('ai.setup.numDays', { max: MAX_REQUEST_DAYS }), control: days })),
+  ];
+  const promptField = field({ id: 'ai-prompt', label: t('ai.setup.promptLabel'), control: prompt, hint: t('ai.setup.promptHint', { max: MAX_PROMPT_CHARS }) });
+  const daysRow = el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-days-chips-label' }, t('ai.setup.daysLabel')), dayChips);
+  const paceRow = el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-pace-chips-label' }, t('ai.setup.paceLabel')), paceChips);
+  const daysNote = el('p', { class: 'ai-hint', id: 'ai-days-hint', role: 'status', hidden: true });
+  const setupError = el('p', { class: 'field-error', id: 'ai-setup-error', role: 'alert', hidden: true });
+  const actions = el(
+    'div',
+    { class: 'form-actions ai-actions' },
+    el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-cancel' }, t('common.cancel')),
+    el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-express' }, t('ai.setup.surprise')),
+    el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-generate' }, t('ai.setup.plan')),
   );
-  if (getAiKey() === '') more.setAttribute('open', '');
-  form.append(
-    field({ id: 'ai-prompt', label: t('ai.setup.promptLabel'), control: prompt, hint: t('ai.setup.promptHint', { max: MAX_PROMPT_CHARS }) }),
-    el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-days-chips-label' }, t('ai.setup.daysLabel')), dayChips),
-    el('div', { class: 'ai-chip-row' }, el('p', { class: 'ai-chip-label', id: 'ai-pace-chips-label' }, t('ai.setup.paceLabel')), paceChips),
-    el('p', { class: 'ai-hint', id: 'ai-days-hint', role: 'status', hidden: true }),
-    more,
-    el('p', { class: 'field-error', id: 'ai-setup-error', role: 'alert', hidden: true }),
-    el(
-      'div',
-      { class: 'form-actions ai-actions' },
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-cancel' }, t('common.cancel')),
-      el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-express' }, t('ai.setup.surprise')),
-      el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-generate' }, t('ai.setup.plan')),
-    ),
-  );
+
+  if (!mobile) {
+    // Before WP-17 (VITE_FEATURE_AI_REMEMBER off): provider, key, model and dates in one fold, the key in this tab's memory only.
+    keyUi = null;
+    const more = el(
+      'details',
+      { class: 'ai-more', id: 'ai-more' },
+      el('summary', {}, t('ai.setup.more')),
+      el('p', { class: 'ai-privacy' }, t('ai.setup.privacy')),
+      field({ id: 'ai-provider', label: t('ai.setup.provider'), control: provider }),
+      field({ id: 'ai-key', label: t('ai.setup.key'), control: key }),
+      keyHint,
+      ...modelParts,
+      startAndDays,
+    );
+    if (getAiKey() === '') more.setAttribute('open', '');
+    form.append(promptField, daysRow, paceRow, daysNote, more, setupError, actions);
+  } else {
+    const providerField = field({ id: 'ai-provider', label: t('ai.setup.provider'), control: provider });
+    const keyField = field({ id: 'ai-key', label: t('ai.setup.key'), control: key });
+    // Offered only with an account: the saved key is filed under it and removed with it at sign-out.
+    const remember = el('input', { type: 'checkbox', id: 'ai-remember', name: 'ai-remember', 'aria-describedby': 'ai-remember-hint' });
+    const rememberRow = accountId()
+      ? el(
+          'div',
+          { class: 'ai-remember' },
+          el('label', { class: 'ai-switch', for: 'ai-remember' }, remember, el('span', {}, t('ai.remember.label'))),
+          el('p', { class: 'ai-hint', id: 'ai-remember-hint' }, t('ai.remember.hint')),
+        )
+      : null;
+    const entry = el('div', { class: 'ai-key-entry', id: 'ai-key-entry' }, providerField, keyField, keyHint, rememberRow);
+    const savedText = el('p', { class: 'ai-key-saved-text', id: 'ai-key-saved-text' });
+    const savedHint = el('p', { class: 'ai-hint', id: 'ai-key-saved-hint' });
+    const forgetBtn = el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-forget-key', 'aria-describedby': 'ai-key-saved-hint' }, t('ai.remember.forget'));
+    const savedBox = el('div', { class: 'ai-key-saved', id: 'ai-key-saved' }, savedText, savedHint, forgetBtn);
+    const showSaved = (isSaved: boolean): void => {
+      entry.toggleAttribute('hidden', isSaved);
+      savedBox.toggleAttribute('hidden', !isSaved);
+      if (isSaved) {
+        const p = providerById(provider.value) ?? AI_PROVIDERS[0]!;
+        savedText.textContent = t('ai.remember.using', { provider: p.label, masked: maskKey(key.value) });
+        savedHint.textContent = t('ai.remember.usingHint', { provider: p.label });
+      }
+    };
+    showSaved(saved !== null);
+    keyUi = { showSaved, say: (text) => void (keyStatus.textContent = text) };
+    forgetBtn.addEventListener('click', () => forgetKey(t('ai.remember.forgotten')));
+    const more = el('details', { class: 'ai-more', id: 'ai-more' }, el('summary', {}, t('ai.setup.moreOptions')), paceRow, startAndDays, ...modelParts);
+    form.append(
+      el('div', { class: 'ai-key-block', id: 'ai-key-block', role: 'group', 'aria-label': t('ai.setup.keyGroup') }, entry, savedBox, keyStatus),
+      promptField,
+      daysRow,
+      startNote,
+      daysNote,
+      privacyTo,
+      more,
+      setupError,
+      actions,
+    );
+  }
 
   return el(
     'section',
@@ -351,6 +458,25 @@ function buildSetup(): HTMLElement {
     el('p', { class: 'ai-hint ai-lead' }, t('ai.lead')),
     form,
   );
+}
+
+/**
+ * "Forget key" and "Use a different key": delete the key this account saved on this device and the one in memory, and show the
+ * entry fields again with the cursor in the key field. `message` is what the live region says.
+ */
+function forgetKey(message: string): void {
+  forgetRememberedKey(accountId());
+  clearAiKey();
+  const key = document.getElementById('ai-key') as HTMLInputElement | null;
+  const box = document.getElementById('ai-remember') as HTMLInputElement | null;
+  if (box) box.checked = false;
+  if (key) {
+    key.value = '';
+    key.dispatchEvent(new Event('input'));
+  }
+  keyUi?.showSaved(false);
+  keyUi?.say(message);
+  key?.focus();
 }
 
 function buildWorking(): HTMLElement {
@@ -384,6 +510,7 @@ function buildError(): HTMLElement {
       el('button', { type: 'button', class: 'btn btn-secondary', id: 'ai-back' }, t('ai.failure.back')),
       el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-load', hidden: true }, t('ai.models.load')),
       el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-alt', hidden: true }, t('ai.failure.alt')),
+      el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-error-key', hidden: true }, t('ai.failure.newKey')),
       el('button', { type: 'button', class: 'btn btn-primary', id: 'ai-retry' }, t('common.tryAgain')),
     ),
   );
@@ -442,7 +569,8 @@ function showSetupErrors(problems: RequestProblem[], keyMissing: boolean): boole
   for (const id of ['ai-key', 'ai-prompt', 'ai-days', 'ai-start']) setFieldError(id, null);
   let first: string | null = null;
   if (keyMissing) {
-    setFieldError('ai-key', t('ai.setup.pasteKey'));
+    const p = providerById((document.getElementById('ai-provider') as HTMLSelectElement).value) ?? AI_PROVIDERS[0]!;
+    setFieldError('ai-key', isAiRememberEnabled() ? t('ai.setup.pasteKeyTo', { provider: p.label }) : t('ai.setup.pasteKey'));
     first = 'ai-key';
   }
   for (const p of problems) {
@@ -450,12 +578,15 @@ function showSetupErrors(problems: RequestProblem[], keyMissing: boolean): boole
     setFieldError(id, p.message);
     first ??= id;
   }
-  if (first && first !== 'ai-prompt') document.getElementById('ai-more')?.setAttribute('open', '');
+  // "More options" opens for an error inside it (with the switch off the key is in there too; with it on the key is not).
+  const more = document.getElementById('ai-more');
+  if (first && more?.contains(document.getElementById(first))) more.setAttribute('open', '');
   if (first) document.getElementById(first)?.focus();
   return first !== null;
 }
 
-function showFailure(title: string, detail: string, hint: string, list: readonly string[] = [], offerModels = false, offerAlt = false): void {
+function showFailure(title: string, detail: string, hint: string, list: readonly string[] = [], offerModels = false, offerAlt = false, offerKey = false): void {
+  document.getElementById('ai-error-key')!.toggleAttribute('hidden', !offerKey);
   const altBtn = document.getElementById('ai-error-alt')!;
   if (offerAlt) altBtn.removeAttribute('hidden');
   else altBtn.setAttribute('hidden', '');
@@ -577,6 +708,7 @@ async function generate(opts: { reuseQuestions?: boolean; express?: boolean } = 
   if (showSetupErrors(problems, key === '')) return;
 
   setAiKey(key);
+  if (isAiRememberEnabled()) persistKeyIfAsked(parsed.provider, key);
   state.run?.abort.abort();
   const run: Run = {
     provider: parsed.provider,
@@ -743,7 +875,9 @@ async function runOutline(run: Run, notice: string, adjustNote?: string): Promis
       return;
     }
     state!.failedModel = run.models.route;
-    showFailure(info.title, info.detail, info.hint, [], err instanceof AiProviderError && err.kind === 'model_unavailable', err instanceof AiProviderError && isTransient(err));
+    // A key the provider refused: with the switch on, offer to replace it (and to delete the saved copy) right here.
+    const keyRefused = isAiRememberEnabled() && err instanceof AiProviderError && err.kind === 'auth';
+    showFailure(info.title, info.detail, info.hint, [], err instanceof AiProviderError && err.kind === 'model_unavailable', err instanceof AiProviderError && isTransient(err), keyRefused);
   }
 }
 
@@ -1455,13 +1589,17 @@ export function openAiPlanner(): HTMLElement {
   // Publishes --jp-kb so the overlay (and the sticky action bar) lift above the on-screen keyboard.
   initViewportKeyboard();
 
-  const modal = el('div', { class: 'modal ai-modal' }, buildSetup(), buildWorking(), buildQuestionsPane(), buildRoutePane(), buildCitiesPane(), buildBuildingPane(), buildError(), buildPreview());
+  const mobile = isAiRememberEnabled();
+  // With the switch off a key an earlier build remembered is not used: it is deleted instead of left sitting in storage.
+  if (!mobile) forgetRememberedKey(accountId());
+  const modal = el('div', { class: mobile ? 'modal ai-modal ai-mobile' : 'modal ai-modal' }, buildSetup(), buildWorking(), buildQuestionsPane(), buildRoutePane(), buildCitiesPane(), buildBuildingPane(), buildError(), buildPreview());
   const root = el('div', { class: 'overlay', id: 'ai-planner-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ai-title' }, modal);
   document.body.append(root);
 
   const focus = engageModalFocus({
     modal: root,
-    initialFocus: () => document.getElementById('ai-provider'),
+    // Short form: the heading (the keyboard stays closed until a field is tapped); before WP-17: the provider picker.
+    initialFocus: () => document.getElementById(mobile ? 'ai-title' : 'ai-provider'),
     inertTargets: () => [document.querySelector('.container')],
     // Escape never throws a draft away or drops a save in flight; while waiting it cancels the request.
     canClose: () => state !== null && !state.saving && state.pane !== 'preview',
@@ -1555,6 +1693,10 @@ export function openAiPlanner(): HTMLElement {
     void loadModels();
   });
   document.getElementById('ai-error-alt')!.addEventListener('click', () => void tryAnotherModel());
+  document.getElementById('ai-error-key')!.addEventListener('click', () => {
+    show('setup', 'ai-key');
+    forgetKey(t('ai.failure.newKeyDone'));
+  });
   document.getElementById('ai-retry')!.addEventListener('click', () => void generate({ reuseQuestions: true }));
   document.getElementById('ai-edit-request')!.addEventListener('click', () => show('setup'));
   document.getElementById('ai-save')!.addEventListener('click', () => void save());

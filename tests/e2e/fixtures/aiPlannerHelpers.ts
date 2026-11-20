@@ -20,11 +20,24 @@ export async function openPlanner(page: Page, gem: GeminiOptions = {}): Promise<
   return mock;
 }
 
-export async function fillStart(page: Page, prompt = 'Food and temples, one quiet day'): Promise<void> {
-  await page.locator('#ai-key').fill(KEY);
+/** Open "More options" when it is closed (the short first step keeps the first day, the exact day count, pace and model in it). */
+export async function openMore(page: Page): Promise<void> {
+  const more = page.locator('#ai-more');
+  if (!(await more.evaluate((el) => (el as HTMLDetailsElement).open))) await more.locator('summary').click();
+  await expect(page.locator('#ai-start')).toBeVisible();
+}
+
+/** The request of the fake Gemini route: key, prompt, 8 days from 2026-04-01 (the first day and the count are under "More options"). */
+export async function fillRequest(page: Page, prompt = 'Food and temples, one quiet day'): Promise<void> {
   if (prompt) await page.locator('#ai-prompt').fill(prompt);
+  await openMore(page);
   await page.locator('#ai-start').fill('2026-04-01');
   await page.locator('#ai-days').fill('8');
+}
+
+export async function fillStart(page: Page, prompt = 'Food and temples, one quiet day'): Promise<void> {
+  await page.locator('#ai-key').fill(KEY);
+  await fillRequest(page, prompt);
 }
 
 export const chip = (page: Page, label: string) => page.locator('#ai-planner-overlay label.ai-chip', { hasText: new RegExp(`^\\s*${label}\\s*$`) });
