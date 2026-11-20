@@ -678,7 +678,10 @@ if (OFF) {
         await addPlaceByName(page, `Wide ${width}`);
         await expect(queue(page)).toBeVisible({ timeout: 15_000 });
         expect(await noOverflow(page), `queue section at ${width}`).toBe(true);
-        for (const b of await page.locator('#change-queue button:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TARGET);
+        // One atomic read: the queue line can redraw between two separate reads, which detached a button mid-loop (a null boundingBox).
+        await expect
+          .poll(() => page.evaluate(() => Math.min(Infinity, ...[...document.querySelectorAll<HTMLElement>('#change-queue button')].filter((b) => b.getClientRects().length > 0).map((b) => b.getBoundingClientRect().height))), { message: `smallest queue button at ${width}` })
+          .toBeGreaterThanOrEqual(MIN_TARGET);
         await tools(page).getByRole('button', { name: 'Add an expense' }).tap();
         await expect(sheet(page)).toBeVisible();
         expect(await noOverflow(page), `expense sheet at ${width}`).toBe(true);
