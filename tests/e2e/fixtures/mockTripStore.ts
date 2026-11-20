@@ -374,6 +374,17 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
           if (!act) return notFound('Activity not found');
           if (method === 'PATCH') { if (staleWrite(act)) return stale(); Object.assign(act, body); bump(act); return ok(activityRow({ ...act })); }
           if (method === 'DELETE') { day.activities.splice(day.activities.indexOf(act), 1); return deleted('activity'); }
+          if (parts[8] === 'move' && method === 'POST') {
+            const target = dest.days.find((d) => d.id === Number(body['target_day_id']));
+            if (!target) return notFound('Day not found');
+            if (target === day) return route.fulfill(json(422, { success: false, error: { code: 'validation_error', message: 'The activity is already on that day' } }));
+            day.activities.splice(day.activities.indexOf(act), 1);
+            const at = typeof body['index'] === 'number' ? Math.max(0, Math.min(target.activities.length, body['index'] as number)) : target.activities.length;
+            target.activities.splice(at, 0, act);
+            act.day_id = target.id;
+            [day, target].forEach((d) => d.activities.forEach((a, i) => { a.order_index = i; }));
+            return ok({ activity: activityRow({ ...act }), target: target.activities.map((a) => activityRow({ ...a })), source: day.activities.map((a) => activityRow({ ...a })) });
+          }
         }
       }
     }

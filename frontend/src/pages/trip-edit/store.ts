@@ -70,6 +70,11 @@ export interface UndoInfo {
   verb?: 'moved';
 }
 
+/** `silent`: no undo window and no Undo bar; the move is queued at once (the caller has its own Undo, WP-13). */
+export interface MoveOptions {
+  silent?: boolean;
+}
+
 export interface StoreOptions {
   debounceMs?: number;
   undoMs?: number;
@@ -119,6 +124,13 @@ export class EditorStore {
   /** What the person is doing while an event is emitted (see StoreEvent). */
   private cause: 'reorder' | 'remove' | 'restore' | undefined;
   private reorderQueued = new Set<string>();
+  /**
+   * The queued calls of each place added in this session (its create first, then edits and moves made before they were sent),
+   * so an Undo of the add can take them all back (undoAdd). Only places added here are tracked.
+   */
+  private ownOps = new WeakMap<EActivity, QueueOp[]>();
+  /** Same for a day row created on the way (ensureDay): an undone add must not leave an empty day waiting to be created. */
+  private dayOps = new WeakMap<EDay, QueueOp>();
   /** order_index the server holds per destination (_key), to save only what a renumbering changed. */
   private persistedOrder = new Map<string, number>();
   /**
@@ -258,6 +270,12 @@ export class EditorStore {
   }
 
   private op(op: QueueOp): void {
+    this.queue.enqueue(op);
+  }
+
+  /** Queue a call that belongs to one place; for a place added in this session it is remembered so undoAdd can take it back. */
+  private opOf(act: EActivity, op: QueueOp): void {
+    this.ownOps.get(act)?.push(op);
     this.queue.enqueue(op);
   }
 
@@ -535,7 +553,7 @@ export class EditorStore {
     dest.days.push(day);
     dest.days.sort((a, b) => a.date.localeCompare(b.date) || a.order_index - b.order_index);
     this.emit('structure');
-    this.op({
+    const dayOp: QueueOp = {
       label: tr('editor.op.addDay', { date }),
       run: async () => {
         const created = await this.api.createDay(this.tripId(), this.liveId(dest.id), {
@@ -549,7 +567,9 @@ export class EditorStore {
         const i = dest.days.indexOf(day);
         if (i >= 0) { dest.days.splice(i, 1); this.emit('structure'); }
       },
-    });
+    };
+    this.dayOps.set(day, dayOp);
+    this.op(dayOp);
     return day;
   }
 
@@ -592,7 +612,7 @@ export class EditorStore {
     };
     day.activities.push(act);
     this.emit('structure');
-    this.op({
+    const createOp: QueueOp = {
       label: tr('editor.op.add', { name: act.name }),
       run: async () => {
         const created = await this.api.createActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), {
@@ -608,8 +628,49 @@ export class EditorStore {
         const i = day.activities.indexOf(act);
         if (i >= 0) { day.activities.splice(i, 1); this.emit('structure'); }
       },
-    });
+    };
+    this.ownOps.set(act, [createOp]);
+    this.op(createOp);
     return act;
+  }
+
+  /**
+   * Take back a place that was just added (the Undo of the add-place confirmation row, WP-13). The place leaves the list at
+   * once. If its create call has not gone out (offline, or still queued behind other calls) the call is taken out of the queue,
+   * so nothing about the place ever reaches the server and no change is left waiting; if it is in flight or already landed, a
+   * delete is queued behind it. Returns false when the place is no longer there.
+   */
+  undoAdd(actKey: string): boolean {
+    const loc = this.locate(actKey);
+    if (!loc?.act || !loc.day) return false;
+    const { dest, day, act } = loc;
+    const i = day.activities.indexOf(act);
+    day.activities.splice(i, 1);
+    const typed = this.pending.get(`act:${actKey}`);
+    if (typed?.timer) clearTimeout(typed.timer);
+    this.pending.delete(`act:${actKey}`);
+    this.because('remove', () => this.emit('structure'));
+    const [created, ...behind] = this.ownOps.get(act) ?? [];
+    this.ownOps.delete(act);
+    if (created && this.queue.cancel(created)) {
+      // The add never left, so nothing queued behind it matters either (an edit, a move): take them out too, and drop the days
+      // created only to hold the place if they are still unsent and empty.
+      for (const op of behind) this.queue.cancel(op);
+      this.home.delete(actKey);
+      for (const d of [...dest.days]) {
+        const op = this.dayOps.get(d);
+        if (op && d.activities.length === 0 && d.label === null && isTempId(d.id) && this.queue.cancel(op)) {
+          dest.days.splice(dest.days.indexOf(d), 1);
+        }
+      }
+      this.emit('structure');
+      return true;
+    }
+    this.op({
+      label: tr('editor.op.delete', { name: act.name }),
+      run: async () => { await this.api.deleteActivity(this.tripId(), this.liveId(dest.id), this.liveId(day.id), this.liveId(act.id)); },
+    });
+    return true;
   }
 
   patchActivity(actKey: string, fields: ActivityFields, immediate = false): void {
@@ -619,7 +680,7 @@ export class EditorStore {
     Object.assign(act, fields);
     const touched = Object.keys(fields);
     this.schedule(`act:${actKey}`, touched, (keys) => {
-      this.op({
+      this.opOf(act, {
         label: tr('editor.op.save', { name: act.name }),
         run: async () => {
           const at = this.home.get(actKey) ?? this.locate(actKey);
@@ -699,7 +760,7 @@ export class EditorStore {
    * move is reverted locally if the server refuses it. Both days are renumbered. Returns false when
    * nothing moved (unknown rows, same day).
    */
-  moveActivityToDay(actKey: string, targetDayKey: string, toIndex?: number): boolean {
+  moveActivityToDay(actKey: string, targetDayKey: string, toIndex?: number, opts?: MoveOptions): boolean {
     const loc = this.locate(actKey);
     const target = this.locate(targetDayKey);
     if (!loc?.act || !loc.day || !target?.day || target.day === loc.day) return false;
@@ -716,7 +777,7 @@ export class EditorStore {
     toDay.activities.forEach((a, i) => { a.order_index = i; });
     this.emit('structure');
 
-    this.deferDelete(act.name, () => {
+    const undoMove = (): void => {
       // undo: back where it was, if it is still where we put it
       const i = toDay.activities.indexOf(act);
       if (i >= 0) toDay.activities.splice(i, 1);
@@ -725,8 +786,9 @@ export class EditorStore {
       toDay.activities.forEach((a, k) => { a.order_index = k; });
       this.releaseHome(actKey);
       this.emit('structure');
-    }, () => {
-      this.op({
+    };
+    const sendMove = (): void => {
+      this.opOf(act, {
         label: tr('editor.op.move', { name: act.name }),
         run: async () => {
           try {
@@ -754,16 +816,20 @@ export class EditorStore {
           this.emit('structure');
         },
       });
-    }, 'moved');
+    };
+    // `silent`: the caller offers its own way back (WP-13's confirmation row), so there is no second Undo bar and the move is
+    // sent now instead of when an undo window closes.
+    if (opts?.silent) sendMove();
+    else this.deferDelete(act.name, undoMove, sendMove, 'moved');
     return true;
   }
 
   /** Same as moveActivityToDay for a calendar date of the activity's city (creating the day when it only exists as a chip). */
-  moveActivityToDate(actKey: string, date: string, toIndex?: number): boolean {
+  moveActivityToDate(actKey: string, date: string, toIndex?: number, opts?: MoveOptions): boolean {
     const loc = this.locate(actKey);
     if (!loc?.act) return false;
     const day = this.ensureDay(loc.dest._key, date);
-    return day ? this.moveActivityToDay(actKey, day._key, toIndex) : false;
+    return day ? this.moveActivityToDay(actKey, day._key, toIndex, opts) : false;
   }
 
   removeActivity(actKey: string): void {

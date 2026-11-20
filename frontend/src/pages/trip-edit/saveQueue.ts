@@ -132,6 +132,26 @@ export class SaveQueue {
     void this.drain();
   }
 
+  /**
+   * Take a call that has not been sent out of the queue (the Undo of a place added a moment ago: nothing about it should ever
+   * reach the server). False when the call is the one in flight, or is not queued any more. Taking away the call a paused queue
+   * was waiting on (offline, or a failure it was retrying) lets the queue carry on with the next one.
+   */
+  cancel(op: QueueOp): boolean {
+    const i = this.ops.indexOf(op);
+    if (i < 0 || (i === 0 && this.running)) return false;
+    this.ops.splice(i, 1);
+    if (i === 0) {
+      if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }
+      this.error = null;
+      this.paused = false;
+      this.attempts = 0;
+    }
+    this.emit();
+    void this.drain();
+    return true;
+  }
+
   /** The user pressed Retry: try the head call again right away. */
   retry(): void {
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = null; }

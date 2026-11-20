@@ -7,7 +7,7 @@
  */
 
 import { plural, t as tr } from '@/i18n';
-import { PlaceSearch, type SearchState } from '../placeSearch';
+import { PlaceSearch, type LinkInfo, type SearchState } from '../placeSearch';
 import type { Place } from '../model';
 import { h, icon, uid, clear } from './h';
 import { withFieldAttrs } from '@/modules/formAttrs';
@@ -22,7 +22,7 @@ export interface PlaceBoxOptions {
   search?: PlaceSearch;
   onPlace: (place: Place) => void;
   /** A pasted Google Maps link with coordinates. */
-  onLink?: (point: { lat: number; lng: number }, url: string) => void;
+  onLink?: (point: { lat: number; lng: number }, url: string, info?: LinkInfo) => void;
   /** "Add “text” without a map location" — omit to hide that option. */
   onFreeText?: (text: string) => void;
   freeTextLabel?: (text: string) => string;
@@ -161,16 +161,16 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
       }
       message = plural('editor.pb.results', s.places.length);
     } else if (s.status === 'link' && opts.onLink) {
-      const { lat, lng, query } = s;
+      const { lat, lng, query, link } = s;
       addOption(
         h('li', { class: 'place-option' }, icon('pin', 16), h('span', { class: 'place-option-text' },
           h('strong', { text: tr('editor.pb.useLink') }), h('small', { text: `${lat.toFixed(4)}, ${lng.toFixed(4)}` }))),
-        () => { opts.onLink!({ lat, lng }, query); finish(); },
+        () => { opts.onLink!({ lat, lng }, query, link); finish(); },
       );
       message = tr('editor.pb.linkFound');
     } else if (s.status === 'link' || s.status === 'badlink') {
       message = s.status === 'badlink'
-        ? tr('editor.pb.badLink')
+        ? s.message ?? tr('editor.pb.badLink')
         : tr('editor.pb.linkUnsupported');
     } else if (s.status === 'loading') {
       message = tr('editor.pb.searching');
