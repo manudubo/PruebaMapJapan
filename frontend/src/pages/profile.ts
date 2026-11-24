@@ -50,8 +50,8 @@ import {
   takeDeleteMarker,
 } from '@/modules/passkeyDelete';
 
-const KEYCLOAK_URL = keycloakBaseUrl(import.meta.env['VITE_KEYCLOAK_URL'] as string | undefined);
-const KEYCLOAK_REALM = import.meta.env['VITE_KEYCLOAK_REALM'] as string ?? 'japan-trip';
+const KEYCLOAK_URL = keycloakBaseUrl(import.meta.env.VITE_KEYCLOAK_URL as string | undefined);
+const KEYCLOAK_REALM = import.meta.env.VITE_KEYCLOAK_REALM as string ?? 'japan-trip';
 
 /** The ids of the passkeys the page listed last (a courtesy for resuming a delete; the server decides). */
 let listedPasskeyIds: string[] = [];
