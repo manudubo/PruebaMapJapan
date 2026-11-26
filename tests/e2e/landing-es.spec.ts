@@ -16,7 +16,7 @@ import { stubMapThirdParty } from './fixtures/mockThirdParty';
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const ENGLISH_ANCHORS = [
-  'Your next trip', 'perfectly planned', 'Sign up', 'Sign in', 'View demo', 'Until the trip', 'Cities', 'Activities',
+  'Your next trip', 'perfectly planned', 'Sign up', 'Sign in', 'See a sample itinerary', 'Until the trip', 'Cities', 'Activities',
   'Local Information', 'Weather & Forecast', 'Go to hotel', 'Activity legend', 'Filter by day', 'Skip to main content', 'Privacy',
 ];
 
@@ -50,7 +50,7 @@ test.describe('landing page in Spanish', () => {
       await expect(page.locator('.landing-title')).toHaveText(/Tu próximo viaje,\s*perfectamente planificado\./);
       await expect(page.locator('.landing-tagline')).toContainText('Planificá tu próximo viaje');
       await expect(page.locator('#landing-login-btn')).toHaveText('Iniciar sesión');
-      await expect(page.locator('.landing-btn--link')).toHaveText('Ver la demo');
+      await expect(page.locator('#landing-demo-link')).toHaveText('Ver un itinerario de ejemplo');
       await expect(page.locator('.demo-section-title')).toHaveText('Demo — Japan 2026');
       await expect(page.locator('#demo-countdown-title')).toHaveText('Hasta el viaje');
       await expect(page.locator('.countdown-label')).toHaveText(['días', 'horas', 'min']);
