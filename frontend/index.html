@@ -20,7 +20,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
-  <title data-i18n="site.brand">Travel Planner</title>
+  <title data-i18n="site.brand">Japan Trip</title>
 
   <!-- Critical CSS to prevent FOUC -->
   <style>
@@ -41,32 +41,41 @@
   </script>
 
   <style>
-    /* Landing page hero */
+    /* Landing page hero. The photo is the page's first impression: full strength, no blur. A scrim of the page
+       background colour sits only under the copy (left on wide screens, bottom on phones) so text keeps AA contrast
+       while the rest of the photo stays visible. Colours come from tokens only (color-mix of --jp-bg). */
     .landing-hero {
-      min-height: calc(100vh - 56px);
-      min-height: calc(100dvh - 56px);
+      /* About 82dvh including the 56px bar: the next section shows below the fold. */
+      min-height: calc(82vh - 56px);
+      min-height: calc(82dvh - 56px);
       display: flex;
       flex-direction: column;
-      align-items: center;
+      align-items: flex-start;
       justify-content: center;
-      text-align: center;
-      padding: 48px 24px;
+      text-align: left;
+      padding: 56px max(24px, calc((100% - 1152px) / 2));
       gap: 0;
       position: relative;
       isolation: isolate;
       overflow: hidden;
       background: var(--jp-bg);
       color: var(--jp-text, #1d1d1f);
-      --landing-image-opacity: 0.18;
-      --landing-image-blur: 9px;
-      --landing-image-scale: 1.08;
+      --landing-image-opacity: 1;
+      --landing-scrim-1: 96%;
+      --landing-scrim-2: 92%;
+      --landing-scrim-3: 55%;
+      --landing-image-blur: 0px;
+      --landing-image-scale: 1.04;
       --landing-image-shift: 0px;
       --landing-copy-shift: 0px;
       --landing-copy-opacity: 1;
     }
 
     html[data-theme="dark"] .landing-hero {
-      --landing-image-opacity: 0.28;
+      --landing-image-opacity: 1;
+      --landing-scrim-1: 90%;
+      --landing-scrim-2: 84%;
+      --landing-scrim-3: 40%;
     }
 
     /* Hero image: AVIF, then WebP, then the (resized) JPEG; sized by viewport width to match the preloads above. */
@@ -87,9 +96,11 @@
     .landing-hero::before {
       content: '';
       position: absolute;
-      inset: -32px;
+      inset: -16px;
       z-index: -2;
-      background: var(--landing-hero-image, none) center / cover no-repeat;
+      /* The asset is a screenshot of a city page with a black frame and app chrome around the map. Crop to the map
+         itself (centred on the map, zoomed so the map fills the width) so the photo reads as a map. */
+      background: var(--landing-hero-image, none) 50% 60% / max(140%, 120vh) auto no-repeat;
       filter: blur(var(--landing-image-blur));
       opacity: var(--landing-image-opacity);
       transform: translate3d(0, var(--landing-image-shift), 0) scale(var(--landing-image-scale));
@@ -97,20 +108,40 @@
       will-change: transform, opacity;
     }
 
+    /* Scrim: strongest behind the copy, fading to clear so the photo reads. Wide: left to right. Phones: the copy sits
+       at the bottom, so the scrim rises from the bottom and the top of the photo is clear. */
     .landing-hero::after {
       content: '';
       position: absolute;
       inset: 0;
       z-index: -1;
       background:
-        linear-gradient(180deg, rgba(245, 245, 247, 0.78) 0%, rgba(245, 245, 247, 0.88) 58%, var(--jp-bg) 100%),
-        linear-gradient(90deg, var(--jp-bg) 0%, rgba(245, 245, 247, 0.72) 46%, var(--jp-bg) 100%);
+        linear-gradient(90deg,
+          color-mix(in srgb, var(--jp-bg) var(--landing-scrim-1), transparent) 0%,
+          color-mix(in srgb, var(--jp-bg) var(--landing-scrim-2), transparent) 52%,
+          color-mix(in srgb, var(--jp-bg) var(--landing-scrim-3), transparent) 70%,
+          transparent 100%),
+        linear-gradient(180deg, transparent 70%, var(--jp-bg) 100%);
     }
 
-    html[data-theme="dark"] .landing-hero::after {
-      background:
-        linear-gradient(180deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.72) 58%, var(--jp-bg) 100%),
-        linear-gradient(90deg, var(--jp-bg) 0%, rgba(0, 0, 0, 0.54) 46%, var(--jp-bg) 100%);
+    @media (max-width: 768px) {
+      .landing-hero {
+        justify-content: flex-end;
+        padding: 40px 20px 32px;
+      }
+      .landing-hero::before {
+        /* Tall and narrow: the map's top edge at the top of the hero; the lower part sits under the scrim. */
+        background-size: auto 190%;
+        background-position: 50% 62%;
+      }
+      .landing-hero::after {
+        background:
+          linear-gradient(180deg,
+            transparent 0%,
+            color-mix(in srgb, var(--jp-bg) 60%, transparent) 20%,
+            color-mix(in srgb, var(--jp-bg) 92%, transparent) 32%,
+            var(--jp-bg) 100%);
+      }
     }
 
     .landing-hero > * {
@@ -121,8 +152,12 @@
       will-change: transform, opacity;
     }
 
+    /* Brand lockup (same mark and name as the navbar and the sign-in page). */
     .landing-eyebrow {
-      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
       font-weight: 600;
       letter-spacing: 0.08em;
       text-transform: uppercase;
@@ -130,28 +165,41 @@
       margin-bottom: 16px;
     }
 
+    .landing-eyebrow svg {
+      width: 20px;
+      height: 20px;
+      color: var(--jp-accent-text, var(--jp-accent));
+    }
+
     .landing-title {
-      font-size: clamp(32px, 6vw, 56px);
+      font-family: var(--jp-font-display, var(--jp-font));
+      font-size: clamp(40px, 8.4vw, 80px);
       font-weight: 700;
       color: var(--jp-text, #1d1d1f);
-      letter-spacing: -0.02em;
-      line-height: 1.1;
+      letter-spacing: -0.03em;
+      line-height: 1.02;
       margin: 0 0 20px;
+      max-width: 14ch;
     }
 
     .landing-tagline {
-      font-size: clamp(15px, 2.5vw, 18px);
+      font-size: clamp(16px, 2.5vw, 19px);
       color: var(--jp-text-secondary);
-      max-width: 520px;
-      line-height: 1.6;
-      margin: 0 0 40px;
+      max-width: 480px;
+      line-height: 1.55;
+      margin: 0 0 32px;
     }
 
     .landing-actions {
       display: flex;
       gap: 12px;
       flex-wrap: wrap;
-      justify-content: center;
+      justify-content: flex-start;
+    }
+
+    @media (max-width: 480px) {
+      .landing-actions { flex-direction: column; align-self: stretch; }
+      .landing-actions .landing-btn { width: 100%; }
     }
 
     .landing-btn {
@@ -159,14 +207,14 @@
       align-items: center;
       justify-content: center;
       gap: 7px;
-      min-height: 44px;
-      padding: 11px 22px;
-      font-size: 14px;
+      min-height: 48px;
+      padding: 12px 24px;
+      font-size: 15px;
       font-weight: 600;
       font-family: inherit;
       border-radius: 0;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
       text-decoration: none;
       border: 1px solid transparent;
       line-height: 1;
@@ -184,31 +232,69 @@
     }
 
     .landing-btn--secondary {
-      background: transparent;
+      background: color-mix(in srgb, var(--jp-bg) 70%, transparent);
       color: var(--jp-text, #1d1d1f);
       border-color: var(--jp-border-strong);
     }
 
     .landing-btn--secondary:hover {
       border-color: var(--jp-text-secondary);
+      background: var(--jp-bg);
     }
 
-    .landing-btn--link {
-      background: transparent;
-      color: var(--jp-text, #1d1d1f);
-      text-decoration: underline;
-      text-underline-offset: 3px;
+    /* One primary action in the hero. Sign in lives in the top bar (wide) and the bottom bar (phones), so the hero's own
+       Sign in button is only shown when it is the primary action (sign-up off in this build) or the signed-in shortcut
+       to the dashboard (src/pages/landing.ts sets data-signed-in). */
+    #landing-login-btn {
+      display: none;
     }
 
-    .landing-btn--link:hover {
-      color: var(--jp-accent-text, var(--jp-accent));
-    }
-
-    /* Sign-up off in this build (build/signupGatePlugin.ts): Sign in is the primary action. */
-    .landing-actions:has(> [data-signup][hidden]) #landing-login-btn {
+    .landing-actions:has(> [data-signup][hidden]) #landing-login-btn,
+    #landing-login-btn[data-signed-in] {
+      display: inline-flex;
       background: var(--jp-accent-solid);
       color: var(--jp-white);
       border-color: var(--jp-accent-solid);
+    }
+
+    .landing-actions:has(> [data-signup][hidden]) #landing-login-btn:hover,
+    #landing-login-btn[data-signed-in]:hover {
+      background: var(--jp-accent-solid-hover);
+      border-color: var(--jp-accent-solid-hover);
+    }
+
+    /* Three value points between the hero and the demo: static HTML, no script, fixed height per row. */
+    .landing-points {
+      list-style: none;
+      margin: 0 auto;
+      padding: 32px 24px;
+      max-width: 1152px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+
+    .landing-points li {
+      border-top: 2px solid var(--jp-accent-solid);
+      padding-top: 12px;
+    }
+
+    .landing-points strong {
+      display: block;
+      font-size: var(--jp-text-md, 16px);
+      font-weight: 600;
+      color: var(--jp-text);
+      margin-bottom: 4px;
+    }
+
+    .landing-points span {
+      font-size: var(--jp-text-sm, 14px);
+      color: var(--jp-text-secondary);
+      line-height: 1.5;
+    }
+
+    @media (max-width: 640px) {
+      .landing-points { grid-template-columns: 1fr; gap: 16px; padding: 24px 20px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -308,15 +394,21 @@
     <main id="main-content">
       <!-- Hero: rendered immediately; the auth check never gates it (src/pages/landing.ts) -->
       <section class="landing-hero" id="landing-hero" aria-label="Welcome" data-i18n-attr="aria-label:landing.hero.label">
-        <p class="landing-eyebrow" data-i18n="site.brand">Travel Planner</p>
-        <h1 class="landing-title"><span data-i18n="landing.title1">Your next trip,</span><br><span data-i18n="landing.title2">perfectly planned.</span></h1>
+        <p class="landing-eyebrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span data-i18n="site.brand">Japan Trip</span></p>
+        <h1 class="landing-title"><span data-i18n="landing.title1">Your next trip,</span> <span data-i18n="landing.title2">perfectly planned.</span></h1>
         <p class="landing-tagline" data-i18n="landing.tagline">Plan your next trip. Days, destinations, and activities, all on an interactive map.</p>
         <div class="landing-actions">
           <button id="landing-signup-btn" class="landing-btn landing-btn--primary" type="button" data-signup data-i18n="landing.signUp">Sign up</button>
           <button id="landing-login-btn" class="landing-btn landing-btn--secondary" type="button" data-i18n="landing.signIn">Sign in</button>
-          <a href="#demo" class="landing-btn landing-btn--link" data-i18n="landing.viewDemo">View demo</a>
+          <a id="landing-demo-link" href="#demo" class="landing-btn landing-btn--secondary" data-i18n="landing.viewDemo">See a sample itinerary</a>
         </div>
       </section>
+
+      <ul class="landing-points" aria-label="Why Japan Trip" data-i18n-attr="aria-label:landing.points.label">
+        <li><strong data-i18n="landing.points.map.title">Every day on a map</strong><span data-i18n="landing.points.map.body">Places, routes and days side by side, in the order you will visit them.</span></li>
+        <li><strong data-i18n="landing.points.offline.title">Ready without signal</strong><span data-i18n="landing.points.offline.body">Open your trip offline once it is saved on your phone.</span></li>
+        <li><strong data-i18n="landing.points.share.title">Plan it together</strong><span data-i18n="landing.points.share.body">Share a trip with the people you travel with.</span></li>
+      </ul>
 
       <!-- Demo section — always visible -->
       <hr class="divider">

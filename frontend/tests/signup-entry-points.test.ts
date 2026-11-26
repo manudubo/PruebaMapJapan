@@ -190,7 +190,14 @@ describe('navbar', () => {
     expect(root.querySelector('a[href="index.html?home"], a.nav-brand')).not.toBeNull();
   });
 
+  it('on the landing page the hero owns Sign up: the top bar keeps Sign in only (nothing repeated between header and page)', async () => {
+    const root = await mountNav();
+    expect(root.querySelector<HTMLButtonElement>('.nav-auth-login')!.hidden).toBe(false);
+    expect(root.querySelector<HTMLButtonElement>('.nav-auth-signup')!.hidden).toBe(true);
+  });
+
   it('signed out: Sign in (outlined) and Sign up (filled), both 44px targets', async () => {
+    window.history.replaceState(null, '', `${BASE}tokyo.html`);
     const root = await mountNav();
     const signin = root.querySelector<HTMLButtonElement>('.nav-auth-login')!;
     const signup = root.querySelector<HTMLButtonElement>('.nav-auth-signup')!;
