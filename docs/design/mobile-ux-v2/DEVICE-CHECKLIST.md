@@ -72,6 +72,19 @@ Con el telefono en datos moviles reales (no wifi) y, una vez, en modo avion.
 | Compartir y colaboracion | Hoja de compartir con un companero real; "Anadido por X" | Tres estados claros; el companero ve el cambio | WP-16 | 1, 3 |
 | Planificador con IA | Clave guardada en este dispositivo con opt-in; primer paso reducido | La clave no se guarda sin aceptar; el teclado no tapa el boton | WP-17 | 1, 3 |
 
+## Ola E: documentos del viaje (WP-19)
+
+| punto | que hacer | que debe pasar | paquete | dispositivos |
+|---|---|---|---|---|
+| Selector de archivos en iPhone | "Add document" en la pagina del viaje | iOS ofrece Fototeca, Tomar foto y Elegir archivo; una foto, una captura y un PDF de Archivos se agregan y aparecen en la lista con nombre, tipo y tamano | WP-19 | 1, 2 |
+| Selector en Android | "Add document" | Chrome ofrece camara/galeria/archivos; las mismas tres cosas se agregan | WP-19 | 3, 4 |
+| Escanear un QR desde el visor | Abrir una captura de un QR; subir el brillo | La imagen ocupa el ancho, sobre blanco, y el lector del mostrador (o la camara de otro telefono) la lee; el zoom con dos dedos funciona; "Close" se alcanza con el pulgar | WP-19 | 1, 3 |
+| PDF en Safari | Abrir un PDF agregado | Se abre en el visor del sistema desde un solo toque (sin bloqueo de ventana emergente); si se bloquea, "Open PDF" y "Download" funcionan | WP-19 | 1 |
+| PDF en la PWA instalada | Igual, con la app instalada en iPhone y en Android | Se abre y se puede volver a la app; anotar si abre dentro de la app o en el navegador | WP-19 | 2, 3 |
+| Sin red, arranque en frio | Con el viaje guardado, modo avion, cerrar la app a la fuerza, abrir el viaje | La lista de documentos y la entrada de Hoy estan; un documento abre sin red | WP-19 | 1, 2, 3 |
+| Desalojo del almacenamiento | Agregar documentos, no abrir la app varios dias (iPhone fuera de la PWA instalada) o llenar el telefono | Si el navegador los borro, dice "This phone removed your documents. Add them again." y no calla; despues de agregar, la linea dice si el navegador acepto conservarlos | WP-19 | 1, 5 |
+| Cerrar sesion | Con documentos, cerrar sesion desde Account | Pregunta antes con Cancel enfocado; Cancel no cambia nada; "Sign out and remove" los borra | WP-19 | 1, 3 |
+
 ## Siempre, en cada pasada
 
 Los puntos de `HANDOFF.md` seccion 7 (teclado virtual, notch y safe-area, barra de URL y `dvh`, passkeys y OTP, enlace desde Instagram o Facebook, boton Atras y dialogos, Samsung oscuro forzado, instalacion y atajo, login del tema) y estos tres:

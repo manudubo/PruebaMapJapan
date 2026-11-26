@@ -439,7 +439,7 @@ if (OFF) {
       await expect(queueStatus(back)).toContainText('Sent 1 change.', { timeout: 15_000 });
     });
 
-    test('a v1 database (the saved trip of WP-10) is upgraded to v2 and keeps the saved trip', async ({ context }) => {
+    test('a v1 database (the saved trip of WP-10) is upgraded (v2, then v3) and keeps the saved trip', async ({ context }) => {
       const s = makeServer();
       const seed = await context.newPage();
       await seed.goto('privacy.html');
@@ -478,7 +478,8 @@ if (OFF) {
       );
       // The saved trip is still there (the page may have refreshed its contents from the server since: `savedByUser` is the
       // person's own save moment and is never moved by a refresh, so it proves it is the record that was written under v1).
-      expect(state).toEqual({ version: 2, stores: ['outbox', 'saved'], indexes: ['sub'], saved: [{ key: 'test-user-id/31', savedByUser: 1 }] });
+      // WP-19 added the v3 step (the document stores) to the same chain: a v1 phone now ends at v3 with the outbox and the saved trip intact.
+      expect(state).toEqual({ version: 3, stores: ['docblobs', 'documents', 'outbox', 'saved'], indexes: ['sub'], saved: [{ key: 'test-user-id/31', savedByUser: 1 }] });
     });
 
     test('50 waiting changes in a real IndexedDB go out in order, each key once', async ({ context }, info) => {
