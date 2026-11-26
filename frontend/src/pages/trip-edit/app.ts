@@ -590,6 +590,20 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       )));
   }
 
+  // The pinned header (title up to two lines + save status) is not a fixed height on a phone, and the step bar and the banners
+  // stick right under it: publish its measured height as --te-bar-h (the CSS value is only the first-paint fallback).
+  const bar = heading.closest<HTMLElement>('.te-bar');
+  const pane = bar?.closest<HTMLElement>('.te');
+  if (bar && pane && typeof ResizeObserver === 'function') {
+    const publish = (): void => {
+      const phone = getComputedStyle(bar).position === 'sticky';
+      if (phone) pane.style.setProperty('--te-bar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+      else pane.style.removeProperty('--te-bar-h');
+    };
+    new ResizeObserver(publish).observe(bar);
+    publish();
+  }
+
   // ---- go ----------------------------------------------------------------------------------------------------
   wireStore();
   if (!isNew && view.step === 'city' && !store.dest(view.destKey)) view = { step: 'route' };

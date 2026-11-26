@@ -5,8 +5,11 @@
 
 .te-container { max-width: 1440px; }
 .te { padding-bottom: 96px; }
-/* The last field must be able to scroll above the on-screen keyboard (--jp-kb, published by viewportKeyboard). */
-.te { padding-bottom: calc(96px + var(--jp-kb, 0px)); }
+/* The last row must scroll clear of whatever is fixed to the bottom edge: the bottom bar (--jp-bottomnav-h), the home indicator
+   (--jp-safe-bottom) and the on-screen keyboard (--jp-kb, published by viewportKeyboard); 96px is the air below it. */
+.te { padding-bottom: calc(96px + var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px) + var(--jp-kb, 0px)); }
+/* A field or button that takes focus (or is scrolled into view) stops above the same edge instead of under it. */
+html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px) + var(--jp-kb, 0px) + 16px); }
 
 /* ---- Header bar ------------------------------------------------------------ */
 .te-bar {
@@ -488,12 +491,17 @@
   .te * { transition: none !important; animation: none !important; }
 }
 
-/* ---- Touch screens: 44px targets (docs/design/MOBILE-COVERAGE.md); the rules of the other areas sit in their files ---- */
-@media (pointer: coarse) {
+/* ---- Touch screens and phone-width windows: 44px targets (docs/design/MOBILE-COVERAGE.md); the rules of the other areas sit in their files.
+   A narrow desktop window reports a fine pointer, so the width counts too: the audit found 9 of 36 controls under 40px at 390px. ---- */
+@media (pointer: coarse), (max-width: 639px) {
   .te-back { display: inline-flex; align-items: center; min-height: 44px; }
   .place-clear { width: 44px; height: 44px; right: 0; }
   .te-chip { min-height: 44px; }
   .te-chip-remove { width: 44px; height: 42px; }
+  /* Every button and text field of the editor (the buttons of the forms were 36px, the fields 39px, the zoom slider 16px). */
+  .te .btn { min-height: 44px; }
+  .te input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .te select { min-height: 44px; }
+  .te input[type="range"] { min-height: 44px; }
 }
 
 /* ---- Phone, portrait (WP-06, docs/design/mobile-ux-v2/WP-06-editor-first.md): the important things first --------------
@@ -502,25 +510,38 @@
    Nothing here repeats the bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn,
    because My Trips is in the bar and the Share step has View trip. Rollback: delete this block. */
 @media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
-  .te { --te-bar-h: 44px; --te-steps-h: 44px; }
+  .te { --te-bar-h: 64px; --te-steps-h: 44px; } /* a fallback: app.ts measures the pinned bar (a two-line title makes it taller) and overwrites it */
   .te-bar {
     position: sticky;
     top: 0;
     top: var(--jp-safe-top, 0px);
     z-index: var(--jp-z-nav); /* over the banners (60) and the step bar (5) */
+    flex-direction: column;
+    align-items: stretch;
     flex-wrap: nowrap;
-    gap: 8px;
-    min-height: var(--te-bar-h);
-    padding: 0;
+    gap: 0;
+    min-height: 44px;
+    padding: 4px 0;
     background: var(--jp-bg);
     border-bottom: 1px solid var(--jp-border);
   }
   .te-bar .te-back, .te-bar #te-view-link { display: none; }
-  .te-title { flex: 1 1 0; font-size: 17px; }
-  .te-bar-right { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; gap: 0; }
-  .save-status { min-width: 0; max-width: 100%; }
-  .save-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .te-bar-right { max-width: 58%; }
+  /* The title has a line of its own, up to two lines (a trip called "Madrid, Barcelona, Lisbon..." no longer ends in an ellipsis
+     next to the status); the save status is a compact row under it. Its words are always there: state is never colour alone. */
+  .te-title {
+    flex: none;
+    font-size: 17px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .te-bar-right { flex: none; min-width: 0; flex-wrap: nowrap; gap: 0; }
+  .save-status { min-width: 0; max-width: 100%; font-size: var(--jp-text-xs); min-height: 20px; }
+  .save-text { overflow-wrap: anywhere; }
   .te-banners { top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h)); }
   .te-tabs { margin: 0; }
   /* The step bar stays under the title row while the plan scrolls: one tap changes step from anywhere. */
@@ -584,4 +605,16 @@
   border-left-width: 4px;
   background: var(--jp-surface-2, transparent);
   color: var(--jp-text, inherit);
+}
+
+/* Route list: Delete is not a neighbour of Edit. A wider gap and a hairline divide the two, so a thumb aimed at the pencil cannot land on
+   the bin; the delete itself is undoable (the Undo bar holds the city for 10 s, the places of its days come back with it). */
+.te-dest .te-row-actions [data-role="delete"] { margin-left: 16px; position: relative; }
+.te-dest .te-row-actions [data-role="delete"]::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: 8px;
+  bottom: 8px;
+  border-left: 1px solid var(--jp-border-strong);
 }
