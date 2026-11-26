@@ -474,6 +474,12 @@ frontend-only change. The switch is `FEATURE_REORDER_MODE` in `deploy/selfhost/.
 the "Reorder" mode and the animated moves at the next frontend build, which `update.sh` runs; unset or anything else leaves
 it on). Off, the place rows behave exactly as before.
 
+**Frontend note, trip documents (mobile UX WP-19, `docs/design/mobile-ux-v2/WP-19-trip-documents.md`).** No server step and no
+migration: the tickets, QR codes and PDFs a person attaches to a trip are kept in the browser of that phone (IndexedDB) and
+never reach the server. The switch is `FEATURE_TRIP_DOCS` in `deploy/selfhost/.env` (`false` removes the Documents section,
+the Today entry and the sign-out warning at the next frontend build, which `update.sh` runs; unset or anything else leaves
+it on). Off, documents already on a phone stay there untouched and come back when it is on again.
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

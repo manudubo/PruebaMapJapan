@@ -167,6 +167,10 @@
             <button type="button" class="btn btn-primary" id="offline-trip-save" data-i18n="tripPage.save.button">Save for the trip</button>
           </div>
         </section>
+
+        <!-- WP-19: Documents kept only on this phone (tickets, QR codes, PDFs). Filled by modules/tripDocs/ for a signed-in viewer when the
+             switch is on; hidden otherwise. At the end of the page, next to the section above: it is used at the counter, not on arrival. -->
+        <section class="trip-docs" id="trip-docs" hidden></section>
       </div>
     </main>
   </div>
