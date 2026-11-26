@@ -9,7 +9,7 @@
  * reads only build-time settings, so the switch is a rebuild of the frontend.
  */
 export function isTripDocsEnabled(
-  flag: string | undefined = import.meta.env['VITE_FEATURE_TRIP_DOCS'] as string | undefined,
+  flag: string | undefined = import.meta.env.VITE_FEATURE_TRIP_DOCS as string | undefined,
 ): boolean {
   const f = (flag ?? '').trim().toLowerCase();
   return !(f === 'false' || f === '0' || f === 'off' || f === 'no');
