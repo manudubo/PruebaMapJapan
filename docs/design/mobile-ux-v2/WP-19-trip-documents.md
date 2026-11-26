@@ -17,7 +17,7 @@ Un paso nuevo en `UPGRADES` (`modules/offlineTrip/store.ts`), sin tocar los ante
 | almacen | contenido |
 |---|---|
 | `documents` | metadatos chicos: `label`, `kind` (`image`/`pdf`), `mime`, `size`, `day` (`YYYY-MM-DD` o null), `addedAt`. La lista solo lee este almacen |
-| `docblobs` | `{ key, blob }`: los bytes originales, leidos de a uno al abrir |
+| `docblobs` | `{ key, blob }`: los bytes originales, leidos de a uno al abrir. Si el motor no acepta un `Blob` en IndexedDB (el WebKit de Linux de Playwright lo aborta sin motivo; iOS antiguos tuvieron fallos parecidos) se guarda `{ key, buffer, type }` con los mismos bytes y se lee de vuelta como `Blob`; un navegador lleno no se reintenta |
 
 Alta y baja tocan los dos en **una** transaccion (nunca queda medio archivo). Un telefono con v2 conserva el viaje guardado y la cola (prueba: `trip-docs-store.test.ts`, "a phone with a v2 database keeps...", con una IndexedDB en memoria `tests/helpers/fakeIdb.ts`). Los datos por cuenta se separan por el prefijo de la clave; el primer archivo de una cuenta borra los de otra (un dueno a la vez, como el viaje guardado).
 
@@ -81,5 +81,6 @@ Alta y baja tocan los dos en **una** transaccion (nunca queda medio archivo). Un
 - Sin OCR ni lectura del QR: es una imagen que se muestra.
 - Sin control del brillo (los navegadores no pueden): solo la linea de texto.
 - Solo dias con fecha del viaje; sin dias sin fecha.
+- WebKit (motor del Playwright de Linux, `MOBILE_ENGINE=webkit`): 7 de 11 casos pasan (agregar, visor, Details/Undo, Today, cierre de sesion, idiomas y reflujo); no pasan el PDF en ventana (la ventana queda en `about:blank` en WebKit sin visor de PDF), el enlace publico (`Loading trip...` en WebKit con este fixture, ajeno a este paquete) y la prueba en frio sin red (el emulador sin red de WebKit no alcanza al worker, como dice la cabecera de `mobile-offline-trip.spec.ts`). Lo que WebKit si mostro: no acepta un `Blob` en IndexedDB, de ahi el respaldo con `ArrayBuffer`.
 - No probado aqui: selector real de iOS, Tomar foto, PDF en Safari y en la PWA instalada, desalojo del almacenamiento tras dias en segundo plano, `Blob` en IndexedDB en iOS real (`DEVICE-CHECKLIST.md`, Ola E).
 - El contador de cerrar sesion puede quedar desactualizado si el navegador borra la base sin que la pagina lo vea; entonces la pregunta menciona documentos que ya no estan (inofensivo).

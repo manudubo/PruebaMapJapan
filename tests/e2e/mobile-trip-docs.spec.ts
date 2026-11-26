@@ -11,7 +11,7 @@ import { MIN_TARGET } from './fixtures/mobile';
  * `travelmap-offline`, stores `documents` and `docblobs`), opened without a connection, and never sent anywhere. Files are tiny
  * in-memory buffers (a 1x1 PNG and a tiny PDF); the caps are tested with a fake store in tests/trip-docs-store.test.ts.
  * Time is mocked (today = 7 Mar 2027, a day with places in Kyoto). The offline test uses the real worker and the `goOffline`
- * pattern of mobile-offline-trip.spec.ts (it needs a production build). No waitForTimeout: every wait is on a state reached.
+ * pattern of mobile-offline-trip.spec.ts (it needs a production build). No fixed sleeps: every wait is on a state reached.
  *
  *   cd frontend && VITE_API_URL=http://localhost:8787/api VITE_KEYCLOAK_URL=http://localhost:8080 npx vite build && npx vite preview
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test mobile-trip-docs --project=mobile --project=mobile-android

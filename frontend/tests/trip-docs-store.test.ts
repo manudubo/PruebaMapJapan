@@ -267,6 +267,30 @@ describe('the IndexedDB port on the version 3 database', () => {
     expect(idb.dbs.get(DB_NAME)!.stores.get(DOC_BLOBS_STORE)!.rows.size).toBe(0);
   });
 
+  it('an engine that refuses a Blob in IndexedDB still keeps the file, as an ArrayBuffer, and reads it back as a Blob', async () => {
+    const idb = createFakeIdb();
+    idb.rejectBlobs(true);
+    const store = createDocsStore(createIdbDocsPort(createDbOpener(idb.factory)));
+    const pdf = file('a.pdf', 'application/pdf', 32);
+    const meta = await store.add({ sub: 'u', tripId: '11', file: pdf });
+    const row = idb.dbs.get(DB_NAME)!.stores.get(DOC_BLOBS_STORE)!.rows.get(meta.key) as { buffer?: ArrayBuffer; blob?: Blob; type?: string };
+    expect(row.blob).toBeUndefined();
+    expect(row.buffer?.byteLength).toBe(32);
+    const back = await store.blob(meta.key);
+    expect(back).toBeInstanceOf(Blob);
+    expect(back?.size).toBe(32);
+    expect(back?.type).toBe('application/pdf');
+    expect(await store.list('u', '11')).toHaveLength(1); // details and bytes landed together
+  });
+
+  it('a full browser is NOT retried as an ArrayBuffer', async () => {
+    const idb = createFakeIdb();
+    const store = createDocsStore(createIdbDocsPort(createDbOpener(idb.factory)));
+    idb.failNextWrite('QuotaExceededError');
+    await expect(store.add({ sub: 'u', tripId: '11', file: file('a.pdf', 'application/pdf') })).rejects.toMatchObject({ kind: 'quota' });
+    expect(idb.touched.filter((t) => t.length === 2)).toHaveLength(1);
+  });
+
   it('"Remove saved copy" (WP-10) touches only the saved store: the documents stay', async () => {
     const idb = createFakeIdb();
     const opener = createDbOpener(idb.factory);

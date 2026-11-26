@@ -5,7 +5,8 @@
  * Storage: the database `travelmap-offline` (modules/offlineTrip/store.ts, step v3 of UPGRADES), two stores that share one key
  * `<sub>/<tripId>/<docId>`:
  *   `documents`  one small DocMeta per file (label, kind, size, day): the list reads only this store, never the bytes
- *   `docblobs`   `{ key, blob }`: the original bytes, read one file at a time when the person opens it
+ *   `docblobs`   `{ key, blob }`: the original bytes, read one file at a time when the person opens it. An engine that cannot
+ *                keep a Blob in IndexedDB gets `{ key, buffer, type }` (the same bytes as an ArrayBuffer): both read back as a Blob
  * A put or a remove touches both in ONE transaction, so a file is never left half written. The database is deleted at a voluntary
  * sign-out and at an account deletion (auth/clientState.ts) and kept at a 401 (the same person on the same device).
  *
@@ -287,6 +288,16 @@ async function inDocsTx<T>(
   });
 }
 
+/** The bytes of a Blob (FileReader: `Blob.arrayBuffer` is missing in older iOS). */
+function readBuffer(blob: Blob): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error ?? new Error('unreadable'));
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
 /** IndexedDB-backed port on the app's shared connection. */
 export function createIdbDocsPort(opener: DbOpener = appDbOpener()): DocsPort {
   const bound = (prefix: string): IDBKeyRange => IDBKeyRange.bound(prefix, `${prefix}￿`);
@@ -299,17 +310,29 @@ export function createIdbDocsPort(opener: DbOpener = appDbOpener()): DocsPort {
     },
     getMeta: (key) => inDocsTx<unknown>(opener, 'readonly', [DOCS_STORE], (tx) => tx.objectStore(DOCS_STORE).get(key)),
     async put(meta, blob) {
-      await inDocsTx(opener, 'readwrite', [DOCS_STORE, DOC_BLOBS_STORE], (tx) => {
-        tx.objectStore(DOC_BLOBS_STORE).put({ key: meta.key, blob });
-        tx.objectStore(DOCS_STORE).put(meta);
-      });
+      const write = (row: Record<string, unknown>): Promise<unknown> =>
+        inDocsTx(opener, 'readwrite', [DOCS_STORE, DOC_BLOBS_STORE], (tx) => {
+          tx.objectStore(DOC_BLOBS_STORE).put(row);
+          tx.objectStore(DOCS_STORE).put(meta);
+        });
+      try {
+        await write({ key: meta.key, blob });
+      } catch (err) {
+        // Some engines cannot keep a Blob in IndexedDB (an older iOS, the Linux WebKit build): the transaction aborts with no
+        // reason. The same bytes as an ArrayBuffer always fit. A full browser or blocked storage is not retried.
+        const kind = (err as { kind?: string } | null)?.kind;
+        if (kind === 'quota' || kind === 'unavailable') throw err;
+        await write({ key: meta.key, buffer: await readBuffer(blob), type: blob.type });
+      }
     },
     async putMeta(meta) {
       await inDocsTx(opener, 'readwrite', [DOCS_STORE], (tx) => { tx.objectStore(DOCS_STORE).put(meta); });
     },
     async getBlob(key) {
-      const row = await inDocsTx<{ blob?: unknown } | undefined>(opener, 'readonly', [DOC_BLOBS_STORE], (tx) => tx.objectStore(DOC_BLOBS_STORE).get(key));
-      return row && row.blob instanceof Blob ? row.blob : null;
+      const row = await inDocsTx<{ blob?: unknown; buffer?: unknown; type?: unknown } | undefined>(opener, 'readonly', [DOC_BLOBS_STORE], (tx) => tx.objectStore(DOC_BLOBS_STORE).get(key));
+      if (!row) return null;
+      if (row.blob instanceof Blob) return row.blob;
+      return row.buffer instanceof ArrayBuffer ? new Blob([row.buffer], { type: typeof row.type === 'string' ? row.type : '' }) : null;
     },
     async remove(keys) {
       await inDocsTx(opener, 'readwrite', [DOCS_STORE, DOC_BLOBS_STORE], (tx) => {
