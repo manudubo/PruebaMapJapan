@@ -3,7 +3,7 @@ import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import {
-  japanTrip, activeTrip, upcomingTrip, pastTrip, undatedTrip, longNamesTrip, xssTrip, XSS, routeOwnerTrip, routeTripList,
+  isoFromToday, japanTrip, activeTrip, upcomingTrip, pastTrip, undatedTrip, longNamesTrip, xssTrip, XSS, routeOwnerTrip, routeTripList,
 } from './fixtures/mockTripView';
 
 /**
@@ -31,7 +31,8 @@ test.describe('trip cards', () => {
     await open(page, [japanTrip()]);
     const card = cards(page).first();
     await expect(card.locator('.trip-card-title')).toHaveText('Japan 2027');
-    await expect(card.locator('.trip-card-dates')).toContainText('2026');
+    // japanTrip() starts 40 days from today: the year comes from the same calendar, not from a literal (a hard-coded '2026' broke on 22 Nov 2026 when today + 40 crossed into 2027).
+    await expect(card.locator('.trip-card-dates')).toContainText(isoFromToday(40).slice(0, 4));
     await expect(card.locator('.trip-card-meta li')).toHaveText(['5 cities', '14 days', '12 places']);
     await expect(card.locator('.trip-card-badge--phase')).toHaveText('In 40 days');
     await expect(card.locator('.trip-card-badge--public')).toHaveText('Public');
