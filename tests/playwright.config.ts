@@ -41,6 +41,17 @@ const WEBKIT_SPECS = [
   ...PHONE_AND_DESKTOP_SPECS,
 ];
 
+// Mobile UX phase 2 specs that run on WebKit in CI (`mobile-webkit-p2`). Each was repeated 5 times under local WebKit
+// (MOBILE_ENGINE=webkit, --repeat-each=5, 3 workers) with no failure. Left out on purpose, with the reason:
+//  - mobile-offline-trip, mobile-offline-cold (offline half), mobile-offline: need the real worker plus mocks or setOffline, which
+//    Playwright's WebKit cannot do (skipped inside the specs, DEVICE-CHECKLIST "Lo que WebKit local ya cubre y lo que no").
+//  - mobile-change-queue: one test failed about 1 run in 30 on WebKit (Chromium 0 in 60): a retry in flight rewrites the entry
+//    the test just deleted from IndexedDB. Not stable enough for CI yet.
+const WEBKIT_MOBILE_PHASE2_SPECS = [
+  '**/mobile-add-place.spec.ts', '**/mobile-ai-planner.spec.ts', '**/mobile-reorder.spec.ts', '**/mobile-collab-visible.spec.ts',
+  '**/mobile-today-view.spec.ts', '**/mobile-unified-errors.spec.ts', '**/mobile-lens-guards.spec.ts', '**/mobile-bottom-nav.spec.ts',
+];
+
 // Engine for the iPhone project. The device descriptor (viewport, DPR, touch, user agent) is the
 // iPhone 13's either way; only the engine differs. CI installs chromium only, so the default is
 // chromium; run `MOBILE_ENGINE=webkit npx playwright test --project=mobile` on a machine with
@@ -110,6 +121,14 @@ export default defineConfig({
       use: { ...devices['iPhone 13'], defaultBrowserType: 'webkit', browserName: 'webkit' },
     },
     {
+      // The mobile UX phase 2 specs on WebKit (CI job `e2e-webkit`), apart from `mobile-webkit` so the specs that job already
+      // ran keep their settings. No service worker here: Playwright's WebKit applies no route to a page a worker controls
+      // (see the `mobile` project), and these specs mock the IdP, the API and the third parties.
+      name: 'mobile-webkit-p2',
+      testMatch: WEBKIT_MOBILE_PHASE2_SPECS,
+      use: { ...devices['iPhone 13'], defaultBrowserType: 'webkit', browserName: 'webkit', serviceWorkers: 'block' },
+    },
+    {
       // Gecko on a phone-sized viewport with a mobile Firefox user agent and touch. Playwright's Firefox
       // does not implement `isMobile` (no meta-viewport handling, no pointer: coarse from the device), so
       // this checks what Gecko really changes: its CSS and JS engine, missing APIs, layout at phone width.
@@ -145,7 +164,15 @@ export default defineConfig({
       // iPhone 13 (390x664 @3x, touch, mobile UA) - see MOBILE_ENGINE for the engine actually used.
       name: 'mobile',
       testMatch: [MOBILE_SPECS, ...(MOBILE_ENGINE === 'webkit' ? PHONE_AND_DESKTOP_SPECS : CHROMIUM_ENGINE_SPECS)],
-      use: { ...devices['iPhone 13'], defaultBrowserType: MOBILE_ENGINE, browserName: MOBILE_ENGINE },
+      use: {
+        ...devices['iPhone 13'], defaultBrowserType: MOBILE_ENGINE, browserName: MOBILE_ENGINE,
+        // Playwright's WebKit applies NO route (page.route / context.route) to a page controlled by a service
+        // worker, not even when the worker has no fetch handler (proved in docs/design/mobile-ux-v2/DEVICE-CHECKLIST.md,
+        // "WebKit local"). The production build registers sw.js and it claims the page mid-test, so every mocked IdP,
+        // API or third party silently goes to the real network. Specs that do not test the worker therefore run
+        // without it on WebKit; the ones that need it opt back in with test.use({ serviceWorkers: 'allow' }).
+        ...(MOBILE_ENGINE === 'webkit' ? { serviceWorkers: 'block' as const } : {}),
+      },
     },
     {
       // Pixel 7 on Chromium: the native Android Chrome engine (touch, 412x839 @2.6x, mobile UA).
