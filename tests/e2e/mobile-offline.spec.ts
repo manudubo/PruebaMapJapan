@@ -43,7 +43,7 @@ async function cachedUrls(page: Page): Promise<string[]> {
 
 test.describe('service worker, offline shell and tiles', () => {
   test.beforeEach(async ({ page, browserName }) => {
-    test.skip(browserName === 'webkit', 'Playwright WebKit cannot emulate offline for a worker-served page: setOffline + goto/reload fails with an internal WebKit error even for the precached shell (DEVICE-CHECKLIST: offline on Safari)');
+    test.fixme(browserName === 'webkit', 'Playwright WebKit cannot emulate offline for a worker-served page: setOffline + goto/reload fails with an internal WebKit error even for the precached shell (DEVICE-CHECKLIST: offline on Safari)');
     const prod = await isProdBuild(page);
     test.fixme(!prod && !process.env.CI, 'needs a production build (npm run build && npm run preview)');
     expect(prod, 'sw.js must be the built service worker').toBe(true);

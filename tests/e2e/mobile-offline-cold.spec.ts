@@ -136,7 +136,7 @@ async function signedInPage(context: BrowserContext): Promise<Page> {
 
 test.describe('never-opened pages, offline, worker in control', () => {
   test.beforeEach(async ({ page, browserName }) => {
-    test.skip(browserName === 'webkit', 'Playwright WebKit cannot emulate offline for a worker-served page: setOffline + goto/reload fails with an internal WebKit error even for the precached shell (DEVICE-CHECKLIST: offline on Safari)');
+    test.fixme(browserName === 'webkit', 'Playwright WebKit cannot emulate offline for a worker-served page: setOffline + goto/reload fails with an internal WebKit error even for the precached shell (DEVICE-CHECKLIST: offline on Safari)');
     const prod = await isProdBuild(page);
     test.fixme(!prod && !process.env.CI, 'needs a production build (npm run build && npm run preview)');
     expect(prod, 'sw.js must be the built service worker').toBe(true);
@@ -229,7 +229,7 @@ test.describe('never-opened pages, offline, worker in control', () => {
 
 test.describe('pages opened once with the worker in control, offline', () => {
   test.beforeEach(async ({ page, browserName }) => {
-    test.skip(browserName === 'webkit', 'Playwright WebKit cannot emulate offline for a worker-served page: setOffline + goto/reload fails with an internal WebKit error even for the precached shell (DEVICE-CHECKLIST: offline on Safari)');
+    test.fixme(browserName === 'webkit', 'Playwright WebKit cannot emulate offline for a worker-served page: setOffline + goto/reload fails with an internal WebKit error even for the precached shell (DEVICE-CHECKLIST: offline on Safari)');
     const prod = await isProdBuild(page);
     test.fixme(!prod && !process.env.CI, 'needs a production build (npm run build && npm run preview)');
     expect(prod, 'sw.js must be the built service worker').toBe(true);

@@ -242,7 +242,7 @@ if (OFF) {
     });
 
     test('ACCEPTANCE: a change made offline survives closing the page and is sent when the network returns, once (real worker, saved trip)', async ({ page, context, browserName }, info) => {
-      test.skip(browserName === 'webkit', 'real worker + mocked trip on the same pages: Playwright WebKit applies no route to a page a service worker controls; device-only (DEVICE-CHECKLIST: change queue offline)');
+      test.fixme(browserName === 'webkit', 'real worker + mocked trip on the same pages: Playwright WebKit applies no route to a page a service worker controls; device-only (DEVICE-CHECKLIST: change queue offline)');
       const prod = await (await page.request.get('sw.js')).text();
       test.fixme(prod.includes('__BUILD_VERSION__') && !process.env.CI, 'needs a production build (npm run build && npm run preview)');
       const s = makeServer();

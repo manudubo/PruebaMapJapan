@@ -272,7 +272,7 @@ test.describe('Paste a Google Maps link', () => {
   });
 
   test('a browser that refuses the clipboard read says so and points to the search box (WebKit: the engine really refuses)', async ({ page, browserName }) => {
-    test.skip(browserName !== 'webkit', 'Chromium grants the read in these specs; the refusal path is proven by the engine that really refuses');
+    test.fixme(browserName !== 'webkit', 'Chromium grants the read in these specs; the refusal path is proven by the engine that really refuses');
     const store = await open(page);
     await page.locator('#paste-link').tap();
     await expect(page.locator('.te-add-status')).toHaveText(/did not let the app read the clipboard/);

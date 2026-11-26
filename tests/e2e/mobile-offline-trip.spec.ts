@@ -184,7 +184,7 @@ if (OFF) {
       // Needs the real worker AND mocks on the same pages: Playwright's WebKit applies no route to a page the worker controls
       // (docs/design/mobile-ux-v2/DEVICE-CHECKLIST.md, "Lo que WebKit local ya cubre y lo que no"), so the mocked trip, rates and
       // Keycloak never answer. Not a product defect; the save/offline flow on Safari is a DEVICE-CHECKLIST row.
-      test.skip(browserName === 'webkit', 'Playwright WebKit cannot mock the network of a page controlled by a service worker; device-only (DEVICE-CHECKLIST: Save for the trip)');
+      test.fixme(browserName === 'webkit', 'Playwright WebKit cannot mock the network of a page controlled by a service worker; device-only (DEVICE-CHECKLIST: Save for the trip)');
       const prod = await isProdBuild(page);
       test.fixme(!prod && !process.env.CI, 'needs a production build (npm run build && npm run preview)');
       expect(prod, 'sw.js must be the built service worker').toBe(true);
