@@ -314,7 +314,10 @@ if (OFF) {
       await setup(page, '2027-03-07T11:00:00Z'); // 12:00 in Madrid (UTC+1) = 20:00 in Tokyo
       await page.goto(`trip.html?tripId=${TRIP_ID}&destIndex=1&day=2027-03-07`);
       await expect(page.locator('#today-section .today-clock')).toHaveText('Japan 20:00, 8 h ahead of you');
-      await expect(page.locator('#today-section [aria-live], #today-section [role="status"], #today-section [role="timer"]')).toHaveCount(0);
+      // The clock must not be a live region (a ticking minute would be read out). The "keep the screen on" switch of the quick
+      // actions (WP-11) owns one empty status line, drawn when the lazy tools load: it is not the clock, and counting it made
+      // this assertion pass or fail on timing alone (about half of the runs, Chromium and WebKit alike).
+      await expect(page.locator('#today-section :is([aria-live], [role="status"], [role="timer"]):not(.cq-wake-note)')).toHaveCount(0);
     });
 
     test('after the home zone moves to summer time the difference is 7 h', async ({ page }) => {

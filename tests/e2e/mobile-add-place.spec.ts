@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { openEditorAt, mobileTrip } from './fixtures/mobileScreens';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
@@ -221,11 +221,28 @@ test.describe('the day last edited', () => {
   });
 });
 
-test.describe('Paste a Google Maps link', () => {
-  test('one tap reads the clipboard and adds the place, named and placed from the link', async ({ page, context }) => {
+
+/**
+ * Puts `text` where "Paste a link" will read it. Chromium: the real clipboard with the permission granted. Playwright's
+ * WebKit cannot grant clipboard permissions (Unknown permission: clipboard-write) and a headless WebKit refuses
+ * readText, as Safari does when the person declines its paste bubble, so there the page's readText is replaced by one
+ * that answers `text`: the app logic (parse, add, explain) is asserted the same; the real read stays a DEVICE-CHECKLIST row.
+ */
+async function clipboardHolds(page: Page, context: BrowserContext, browserName: string, text: string): Promise<void> {
+  if (browserName === 'chromium') {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+    return;
+  }
+  await page.evaluate((t) => {
+    Object.defineProperty(navigator.clipboard, 'readText', { configurable: true, value: () => Promise.resolve(t) });
+  }, text);
+}
+
+test.describe('Paste a Google Maps link', () => {
+  test('one tap reads the clipboard and adds the place, named and placed from the link', async ({ page, context, browserName }) => {
     const store = await open(page);
-    await page.evaluate((url) => navigator.clipboard.writeText(url), FUSHIMI);
+    await clipboardHolds(page, context, browserName, FUSHIMI);
     await resetTaps(page);
     await page.locator('#paste-link').tap();
     expect(await taps(page)).toBe(1);
@@ -236,24 +253,30 @@ test.describe('Paste a Google Maps link', () => {
     expect(post.maps_url).toMatch(/^https:\/\/www\.google\.com\/maps\/place\/Fushimi\+Inari\+Taisha\//);
   });
 
-  test('a short link is never fetched: it is explained and nothing is added', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('a short link is never fetched: it is explained and nothing is added', async ({ page, context, browserName }) => {
     const store = await open(page);
     const asked: string[] = [];
     page.on('request', (r) => { if (/goo\.gl/.test(r.url())) asked.push(r.url()); });
-    await page.evaluate(() => navigator.clipboard.writeText('https://maps.app.goo.gl/AbCdEf123'));
+    await clipboardHolds(page, context, browserName, 'https://maps.app.goo.gl/AbCdEf123');
     await page.locator('#paste-link').tap();
     await expect(page.locator('.te-add-status')).toHaveText(/short link/);
     expect(asked).toEqual([]);
     expect(activityPosts(store)).toHaveLength(0);
   });
 
-  test('a clipboard with no link says what to do', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('a clipboard with no link says what to do', async ({ page, context, browserName }) => {
     await open(page);
-    await page.evaluate(() => navigator.clipboard.writeText('lunch at noon'));
+    await clipboardHolds(page, context, browserName, 'lunch at noon');
     await page.locator('#paste-link').tap();
     await expect(page.locator('.te-add-status')).toHaveText(/no Google Maps link/);
+  });
+
+  test('a browser that refuses the clipboard read says so and points to the search box (WebKit: the engine really refuses)', async ({ page, browserName }) => {
+    test.skip(browserName !== 'webkit', 'Chromium grants the read in these specs; the refusal path is proven by the engine that really refuses');
+    const store = await open(page);
+    await page.locator('#paste-link').tap();
+    await expect(page.locator('.te-add-status')).toHaveText(/did not let the app read the clipboard/);
+    expect(activityPosts(store)).toHaveLength(0);
   });
 
   test('pasting a link into the search box works too, and a short link is explained there', async ({ page }) => {

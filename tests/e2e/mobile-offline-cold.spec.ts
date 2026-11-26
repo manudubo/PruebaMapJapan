@@ -19,7 +19,8 @@ import { japanTrip, routeOwnerTrip } from './fixtures/mockTripView';
  * their JS is not (it is cached the first time a page is opened). So offline the HTML opens and its module cannot.
  */
 
-test.use({ storageState: { cookies: [], origins: [] } });
+// The real worker is the point of this spec: opt back in (the mobile project blocks it on WebKit, see playwright.config.ts).
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'allow' });
 
 /** Budget from the acceptance of WP-02: a specific message within 4 s of opening the page offline. */
 const MESSAGE_BUDGET_MS = 4000;
@@ -134,7 +135,8 @@ async function signedInPage(context: BrowserContext): Promise<Page> {
 }
 
 test.describe('never-opened pages, offline, worker in control', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'Playwright WebKit cannot emulate offline for a worker-served page: setOffline + goto/reload fails with an internal WebKit error even for the precached shell (DEVICE-CHECKLIST: offline on Safari)');
     const prod = await isProdBuild(page);
     test.fixme(!prod && !process.env.CI, 'needs a production build (npm run build && npm run preview)');
     expect(prod, 'sw.js must be the built service worker').toBe(true);
@@ -226,7 +228,8 @@ test.describe('never-opened pages, offline, worker in control', () => {
 });
 
 test.describe('pages opened once with the worker in control, offline', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'Playwright WebKit cannot emulate offline for a worker-served page: setOffline + goto/reload fails with an internal WebKit error even for the precached shell (DEVICE-CHECKLIST: offline on Safari)');
     const prod = await isProdBuild(page);
     test.fixme(!prod && !process.env.CI, 'needs a production build (npm run build && npm run preview)');
     expect(prod, 'sw.js must be the built service worker').toBe(true);
