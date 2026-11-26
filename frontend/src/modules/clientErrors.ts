@@ -151,6 +151,9 @@ export function isNavigationAbortedImport(reason: unknown, leaving: boolean): bo
   return DYNAMIC_IMPORT_FAILURE.test(reason.message);
 }
 
+/** How long a failed chunk import waits before it is reported, so a navigation that caused it can end the page first. */
+const IMPORT_FAILURE_GRACE_MS = 1000;
+
 let installed = false;
 
 /**
@@ -161,7 +164,7 @@ export function installClientErrorReporter(win: Window = window): () => void {
   if (installed) return () => {};
   installed = true;
   const reporter = createReporter({
-    endpoint: reportingEndpoint(import.meta.env['VITE_API_URL'], import.meta.env.DEV),
+    endpoint: reportingEndpoint(import.meta.env.VITE_API_URL, import.meta.env.DEV),
     online: () => win.navigator.onLine !== false,
     optedOut: () => isOptedOut(win),
     path: () => pagePath(win.location),
@@ -188,6 +191,14 @@ export function installClientErrorReporter(win: Window = window): () => void {
   const onRejection = (event: PromiseRejectionEvent): void => {
     const reason: unknown = event.reason;
     if (isIgnorable(reason) || isNavigationAbortedImport(reason, leaving())) return;
+    // WebKit rejects the import BEFORE it fires `pagehide` or hides the page, so `leaving()` is still false here. Give the
+    // unload a moment: a page that is going away never runs this timer (nothing is reported), one that stays reports.
+    if (reason instanceof Error && DYNAMIC_IMPORT_FAILURE.test(reason.message)) {
+      win.setTimeout(() => {
+        if (!leaving()) reporter.report('unhandledrejection', reason.message, reason.stack);
+      }, IMPORT_FAILURE_GRACE_MS);
+      return;
+    }
     if (reason instanceof Error) reporter.report('unhandledrejection', reason.message, reason.stack);
     else if (typeof reason === 'string') reporter.report('unhandledrejection', reason);
     else reporter.report('unhandledrejection', 'non-error rejection');

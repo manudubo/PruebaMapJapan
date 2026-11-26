@@ -11,7 +11,8 @@ import { mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test mobile-offline --project=mobile
  */
 
-test.use({ storageState: { cookies: [], origins: [] } });
+// The real worker is the point of this spec: opt back in (the mobile project blocks it on WebKit, see playwright.config.ts).
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'allow' });
 
 async function isProdBuild(page: Page): Promise<boolean> {
   const res = await page.request.get('sw.js');
@@ -41,7 +42,8 @@ async function cachedUrls(page: Page): Promise<string[]> {
 }
 
 test.describe('service worker, offline shell and tiles', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, browserName }) => {
+    test.fixme(browserName === 'webkit', 'Playwright WebKit cannot emulate offline for a worker-served page: setOffline + goto/reload fails with an internal WebKit error even for the precached shell (DEVICE-CHECKLIST: offline on Safari)');
     const prod = await isProdBuild(page);
     test.fixme(!prod && !process.env.CI, 'needs a production build (npm run build && npm run preview)');
     expect(prod, 'sw.js must be the built service worker').toBe(true);

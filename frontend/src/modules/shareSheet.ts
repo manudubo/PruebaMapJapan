@@ -304,6 +304,9 @@ export function openShareSheet(options: ShareSheetOptions): SheetHandle | null {
       render(); // put the radio back on the current setting
       confirmBox.hidden = false;
       keep.focus();
+      // WebKit focuses the radio a tapped label belongs to AFTER the change event, taking the focus back: say it again
+      // once that default action is done (a no-op where the first call already held).
+      setTimeout(() => { if (!confirmBox.hidden && document.activeElement !== keep) keep.focus(); }, 0);
       return;
     }
     if (next === 'private') {

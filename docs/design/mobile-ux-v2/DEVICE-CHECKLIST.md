@@ -85,6 +85,29 @@ Con el telefono en datos moviles reales (no wifi) y, una vez, en modo avion.
 | Desalojo del almacenamiento | Agregar documentos, no abrir la app varios dias (iPhone fuera de la PWA instalada) o llenar el telefono | Si el navegador los borro, dice "This phone removed your documents. Add them again." y no calla; despues de agregar, la linea dice si el navegador acepto conservarlos | WP-19 | 1, 5 |
 | Cerrar sesion | Con documentos, cerrar sesion desde Account | Pregunta antes con Cancel enfocado; Cancel no cambia nada; "Sign out and remove" los borra | WP-19 | 1, 3 |
 
+## Lo que WebKit local ya cubre y lo que no
+
+Desde esta pasada el proyecto `mobile` corre sobre WebKit real en el contenedor Linux (`cd tests && SKIP_REAL_AUTH=1 MOBILE_ENGINE=webkit npx playwright test --project=mobile`; WebKit se instala con `npx playwright install webkit`). Es el motor de Safari, no un iPhone: no hay teclado de iOS, barra de URL dinamica, pickers nativos, PWA instalada ni CPU real. Los puntos de las olas A a D siguen siendo del dispositivo; esta seccion dice que ya no hace falta mirar en el telefono porque WebKit lo demuestra, y que sigue pendiente.
+
+**Causa de lo que parecia "el Keycloak simulado no inicia sesion en WebKit".** No era el simulado ni un defecto del producto. Playwright en WebKit no aplica ninguna ruta (`page.route`, `context.route`) a una pagina que controla un service worker, ni siquiera si el worker no tiene manejador `fetch`; la build de produccion registra `sw.js`, que toma el control de la pagina a mitad de la prueba, y desde ese momento el IdP, la API y los terceros simulados salen a la red real (en el caso medido, el `POST` al `/token` recibe "connection refused" y la app muestra "Can't reach the sign-in service", que es lo correcto para un IdP inalcanzable). Reproduccion minima: pagina controlada por un worker vacio, `page.route('http://localhost:8080/**', fulfill)` y un `fetch` a ese origen: falla en WebKit y responde 200 con `serviceWorkers: 'block'` o en Chromium. Lo mismo explica las rutas "no aplicadas" del planificador con IA y los fallos de `mobile-unified-errors`. Por eso el proyecto `mobile` bloquea el worker en WebKit (`playwright.config.ts`) y los specs que prueban el worker lo piden con `test.use({ serviceWorkers: 'allow' })`.
+
+Segundo limite medido: con `context.setOffline(true)` WebKit falla toda navegacion o recarga de una pagina servida por el worker con "WebKit encountered an internal error", tambien la del shell precacheado. Offline en Safari solo se prueba en el telefono.
+
+| Ya lo demuestra WebKit local | Sigue siendo solo del dispositivo |
+|---|---|
+| Hoy, anadir lugar (default del dia, Cambiar dia, Deshacer, Pegar enlace con la logica de la app, Cerca de mi con permiso simulado), reordenar con botones, colaboracion visible (hoja de compartir, "Anadido por"), planificador con IA (clave, opt-in, teclado de 336 px simulado), errores unificados, barra inferior, lente movil (44 px, reflow a 320 y 195 px, claro y oscuro): todo con IndexedDB, `localStorage`, `sessionStorage` y deteccion de APIs del motor real | Guardar para el viaje y abrir sin red (`mobile-offline-trip`, `mobile-offline-cold`, `mobile-offline`): el worker y las rutas simuladas no conviven en WebKit y el modo sin red falla en el motor de pruebas. Filas: "Guardar para el viaje", "Mapa sin red" |
+| El foco del "Mantener privado" al activar el enlace (el motor devuelve el foco al radio tras el `change`; corregido en el producto) | Cola de cambios sin red con el worker real (`mobile-change-queue`, prueba ACCEPTANCE omitida en WebKit). Fila: "Cambios sin red" |
+| Un `import()` abortado por navegar no se informa como error (WebKit lo rechaza antes de `pagehide`; corregido en el producto) | Lectura real del portapapeles: Playwright WebKit no concede el permiso y rechaza `readText` sin el globo de pegar de Safari. WebKit comprueba la logica con `readText` sustituido y la negativa real; el globo de pegar es del iPhone. Fila: "Pegar un enlace de Google Maps" |
+| | Arrastre con el dedo, pellizco y gestos del mapa (necesitan eventos tactiles crudos de CDP: `test.fixme` fuera de Chromium). Filas: "Reordenar con arrastre", "Hoja anclable" |
+| | View Transitions y Wake Lock: se detectan, pero que el motor del telefono los tenga y los respete (version de iOS, ahorro de bateria) se mira en el iPhone |
+| | Teclado de iOS, barra de URL y `dvh`, pickers nativos, PWA instalada, geolocalizacion real, hoja de compartir del sistema |
+
+Fila nueva para la ola D, a registrar en cada pasada con el iPhone:
+
+| punto | que hacer | que debe pasar | paquete | dispositivos |
+|---|---|---|---|---|
+| Pegar un enlace de Google Maps | Copiar un enlace de Maps en otra app, volver y tocar "Pegar enlace" | Safari muestra su globo "Pegar"; al aceptar el lugar se anade con nombre y coordenadas; al rechazar la app dice que se pegue en el buscador | WP-13 | 1 |
+
 ## Siempre, en cada pasada
 
 Los puntos de `HANDOFF.md` seccion 7 (teclado virtual, notch y safe-area, barra de URL y `dvh`, passkeys y OTP, enlace desde Instagram o Facebook, boton Atras y dialogos, Samsung oscuro forzado, instalacion y atajo, login del tema) y estos tres:

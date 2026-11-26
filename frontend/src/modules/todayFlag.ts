@@ -6,7 +6,7 @@
  * "Hoy" shortcut (build/todayManifestPlugin.ts) and no clock, "Done" mark or Apple Maps link is built.
  * Pure and dependency-free: shared by the app and the build.
  */
-export function isTodayEnabled(flag: string | undefined = import.meta.env['VITE_FEATURE_TODAY'] as string | undefined): boolean {
+export function isTodayEnabled(flag: string | undefined = import.meta.env.VITE_FEATURE_TODAY as string | undefined): boolean {
   const f = (flag ?? '').trim().toLowerCase();
   return !(f === 'false' || f === '0' || f === 'off' || f === 'no');
 }

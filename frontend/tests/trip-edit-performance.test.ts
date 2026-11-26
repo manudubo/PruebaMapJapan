@@ -229,7 +229,38 @@ describe('typing in one place (WP-08 step 1)', () => {
   });
 });
 
+describe('delete and undo repaint what changed (WP-08 follow-up)', () => {
+  it('a delete repaints the rows after the deleted place, not the ones before it', () => {
+    const { store } = setup(30);
+    const acts = store.trip.destinations[0]!.days[0]!.activities;
+    const before = rowEls();
+    const mo = new MutationObserver(() => {});
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    mo.takeRecords();
+    store.removeActivity(acts[20]!._key);
+    const records = mo.takeRecords();
+    mo.disconnect();
+    const touched = new Set(records.map((r) => (r.target instanceof Element ? r.target : r.target.parentElement)?.closest('li.te-act')).filter((el): el is Element => !!el));
+    // The rows after the deleted one are renumbered (9), the new last one loses Move down; nothing else is redrawn.
+    expect(touched.size).toBeLessThanOrEqual(10);
+    for (const el of before.slice(0, 20)) expect(touched.has(el)).toBe(false);
+    expect(rowEls()).toHaveLength(29);
+    expect(rowEls()[28]!.querySelector<HTMLButtonElement>('[data-role="down"]')!.disabled).toBe(true);
+    expect(rowEls()[27]!.querySelector<HTMLButtonElement>('[data-role="down"]')!.disabled).toBe(false);
+  });
+
+  it('adding a place at the end turns Move down back on for the row that was last', () => {
+    const { store } = setup(5);
+    const dest = store.trip.destinations[0]!;
+    expect(rowEls()[4]!.querySelector<HTMLButtonElement>('[data-role="down"]')!.disabled).toBe(true);
+    store.addActivity(dest._key, '2026-02-22', { name: 'Place 6', lat: 35.1, lng: 135 });
+    expect(rowEls()[4]!.querySelector<HTMLButtonElement>('[data-role="down"]')!.disabled).toBe(false);
+    expect(rowEls()[5]!.querySelector<HTMLButtonElement>('[data-role="down"]')!.disabled).toBe(true);
+  });
+});
+
 describe('slideRows (reorder, delete and undo)', () => {
+
   const tops = new Map<HTMLElement, number>();
   const row = (name: string, top: number): HTMLElement => {
     const el = h('li', { text: name });
@@ -247,6 +278,22 @@ describe('slideRows (reorder, delete and undo)', () => {
     slideRows(() => [a, b, c], () => { applied = true; tops.set(a, 50); tops.set(b, 0); });
     expect(applied).toBe(true);
     expect(slid.sort()).toEqual([['a', -50], ['b', 50]]); // c did not move
+  });
+
+  it('reads every new place before it starts a slide (no layout between two slides)', () => {
+    const a = row('a', 0), b = row('b', 50), c = row('c', 100);
+    document.body.append(a, b, c);
+    const log: string[] = [];
+    for (const el of [a, b, c]) {
+      const read = el.getBoundingClientRect;
+      el.getBoundingClientRect = () => { log.push(`read ${el.textContent}`); return read.call(el); };
+      el.animate = (() => { log.push(`animate ${el.textContent}`); return {} as Animation; }) as typeof el.animate;
+    }
+    slideRows(() => [a, b, c], () => { tops.set(a, 100); tops.set(b, 0); tops.set(c, 50); });
+    const firstSlide = log.findIndex((l) => l.startsWith('animate'));
+    expect(firstSlide).toBeGreaterThan(-1);
+    expect(log.slice(firstSlide).every((l) => l.startsWith('animate'))).toBe(true);
+    expect(log.filter((l) => l.startsWith('animate'))).toHaveLength(3);
   });
 
   it('only applies the change with reduced motion, without animate, or on a very long day', () => {

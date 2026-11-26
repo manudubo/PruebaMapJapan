@@ -169,7 +169,7 @@ export async function countCredentials(type: string): Promise<number | null> {
   try {
     const token = await getToken();
     const res = await fetch(
-      `${keycloakBaseUrl(import.meta.env['VITE_KEYCLOAK_URL'] as string | undefined)}/realms/${KEYCLOAK_REALM}/account/credentials?type=${encodeURIComponent(type)}`,
+      `${keycloakBaseUrl(import.meta.env.VITE_KEYCLOAK_URL as string | undefined)}/realms/${KEYCLOAK_REALM}/account/credentials?type=${encodeURIComponent(type)}`,
       { credentials: 'include', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } },
     );
     if (!res.ok) return null;

@@ -95,7 +95,16 @@ function legendItem(): HTMLElement {
   );
 }
 
+/** What a legend row was last painted from: a render that finds the same signature leaves the row alone. */
+const painted = new WeakMap<HTMLElement, string>();
+
 function updateLegendItem(el: HTMLElement, item: PreviewItem, color: string, onFocus: (key: string) => void): void {
+  // Every field the row shows, and the language its fixed words come in. Writing the same text again still replaces its
+  // nodes and, for the two links, builds new anchors and icons: with a long day that was most of the cards' cost on each
+  // delete or reorder (the cards are redrawn after every change). A row whose place did not change is not touched.
+  const sig = JSON.stringify([document.documentElement.lang, color, item.label, item.optional, item.name, item.time, item.notes, item.generic, item.coords !== null, item.mapsUrl, item.directionsUrl]);
+  if (painted.get(el) === sig) return;
+  painted.set(el, sig);
   el.classList.toggle('is-optional', item.optional);
   if (item.optional) el.dataset['optionalLabel'] = tr('common.optional');
   else delete el.dataset['optionalLabel'];
@@ -157,10 +166,10 @@ export function renderCityCards(host: HTMLElement, state: CityCardsState, handle
   for (const o of opts) {
     const btn = byKey(days, o.key);
     if (!btn) continue;
-    btn.textContent = o.label;
+    if (btn.textContent !== o.label) btn.textContent = o.label; // same text again would still replace its node
     btn.classList.toggle('active', o.active);
     btn.classList.toggle('has-options', o.hasOptions);
-    btn.setAttribute('aria-pressed', String(o.active));
+    if (btn.getAttribute('aria-pressed') !== String(o.active)) btn.setAttribute('aria-pressed', String(o.active));
   }
 
   host.querySelector<HTMLElement>('#te-legend-title')!.textContent = tr('editor.pv.legendTitle', { city: state.city.name });

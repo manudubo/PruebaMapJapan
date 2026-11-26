@@ -288,18 +288,44 @@ describe('installClientErrorReporter (window listeners)', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it('is still reported when the page stays alive (a genuine load failure)', () => {
-      install();
-      for (const m of MESSAGES) fire('unhandledrejection', { reason: new TypeError(m) });
-      expect(bodies().map((b) => b['message'])).toEqual(MESSAGES);
+    it('is still reported when the page stays alive (a genuine load failure), after a short grace', () => {
+      vi.useFakeTimers();
+      try {
+        install();
+        for (const m of MESSAGES) fire('unhandledrejection', { reason: new TypeError(m) });
+        expect(fetchSpy).not.toHaveBeenCalled(); // not at once: the navigation that caused it may be ending the page
+        vi.advanceTimersByTime(1000);
+        expect(bodies().map((b) => b['message'])).toEqual(MESSAGES);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('WebKit order: the import rejects BEFORE pagehide fires, and the page then goes away: nothing is reported', () => {
+      vi.useFakeTimers();
+      try {
+        install();
+        fire('unhandledrejection', { reason: new TypeError(MESSAGES[0]) });
+        window.dispatchEvent(new Event('pagehide'));
+        vi.advanceTimersByTime(5000);
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('is reported again after the page is restored from the back/forward cache', () => {
-      install();
-      window.dispatchEvent(new Event('pagehide'));
-      window.dispatchEvent(new Event('pageshow'));
-      fire('unhandledrejection', { reason: new TypeError(MESSAGES[1]) });
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      vi.useFakeTimers();
+      try {
+        install();
+        window.dispatchEvent(new Event('pagehide'));
+        window.dispatchEvent(new Event('pageshow'));
+        fire('unhandledrejection', { reason: new TypeError(MESSAGES[1]) });
+        vi.advanceTimersByTime(1000);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('other rejections while hiding are still reported', () => {

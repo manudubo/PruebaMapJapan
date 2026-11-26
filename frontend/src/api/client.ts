@@ -32,7 +32,7 @@ import type {
 // ---------------------------------------------------------------------------
 
 const API_URL: string = resolveConfigUrl(
-  (import.meta.env['VITE_API_URL'] as string | undefined) ?? 'http://localhost:8787/api',
+  (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8787/api',
 );
 
 /**

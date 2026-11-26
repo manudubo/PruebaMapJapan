@@ -387,8 +387,8 @@ jobs:
       # Preview :5173 is shared by every job on this host (scripts/ci/port-lock.sh).
       - name: Wait for the shared local ports
         run: scripts/ci/port-lock.sh acquire
-      - name: Run WebKit E2E tests (Desktop Safari + iPhone 13)
-        run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=webkit --project=mobile-webkit
+      - name: Run WebKit E2E tests (Desktop Safari + iPhone 13 + the phase 2 mobile specs)
+        run: PW_WORKERS=${{ runner.environment == 'github-hosted' && '2' || '3' }} npx playwright test --project=webkit --project=mobile-webkit --project=mobile-webkit-p2
         working-directory: tests
         env:
           SKIP_REAL_AUTH: 'true'
