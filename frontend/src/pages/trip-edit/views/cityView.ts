@@ -34,6 +34,8 @@ import type { ReorderMode } from './reorderMode';
 
 /** From this many places a day is "long": rows off screen are not laid out (content-visibility, trip-edit-activity.css). */
 const LONG_DAY = 30;
+/** What each day chip was last drawn from (see `render`). */
+const chipSigs = new WeakMap<HTMLElement, string>();
 
 export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string | null): MountedView {
   const { store } = ctx;
@@ -493,6 +495,11 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       const btn = byKey(chipsHost, c.date);
       if (!btn) return;
       const on = c.date === date;
+      // The chip is redrawn from everything it shows; the same signature means the DOM already says it (a delete changes the
+      // count on one chip, not on all of them).
+      const sig = JSON.stringify([c.label, c.color, c.activityCount, c.outOfRange, c.number, on, document.documentElement.lang]);
+      if (chipSigs.get(btn) === sig) return;
+      chipSigs.set(btn, sig);
       btn.replaceChildren();
       append(btn, [
         h('span', { class: 'te-day-dot', attrs: { 'aria-hidden': 'true' } }),

@@ -8,7 +8,7 @@
  * dependency-free, like changeQueueFlag.ts. There is no runtime flag service in this project, so the switch is a rebuild.
  */
 export function isAddDefaultEnabled(
-  flag: string | undefined = import.meta.env['VITE_FEATURE_ADD_DEFAULT'] as string | undefined,
+  flag: string | undefined = import.meta.env.VITE_FEATURE_ADD_DEFAULT as string | undefined,
 ): boolean {
   const f = (flag ?? '').trim().toLowerCase();
   return !(f === 'false' || f === '0' || f === 'off' || f === 'no');

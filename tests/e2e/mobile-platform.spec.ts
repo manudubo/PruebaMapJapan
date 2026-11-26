@@ -13,7 +13,8 @@ import { SCREENS, openEditorAt } from './fixtures/mobileScreens';
  *   cd tests && SKIP_REAL_AUTH=1 npx playwright test mobile-platform --project=mobile
  */
 
-test.use({ storageState: { cookies: [], origins: [] } });
+// The real worker is the point of this spec: opt back in (the mobile project blocks it on WebKit, see playwright.config.ts).
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'allow' });
 
 const HTML_PAGES = [
   'index', 'dashboard', 'profile', 'recover', 'trip', 'trip-edit',

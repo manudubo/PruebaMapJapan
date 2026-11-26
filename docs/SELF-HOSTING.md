@@ -479,6 +479,12 @@ step: a frontend-only prototype that is off for everybody unless the address has
 again). The switch is `FEATURE_MAP_SHEET` in `deploy/selfhost/.env` (`false` removes the code path at the next frontend build,
 which `update.sh` runs, and the parameter is then ignored; unset or anything else honours the parameter).
 
+**Frontend note, trip documents (mobile UX WP-19, `docs/design/mobile-ux-v2/WP-19-trip-documents.md`).** No server step and no
+migration: the tickets, QR codes and PDFs a person attaches to a trip are kept in the browser of that phone (IndexedDB) and
+never reach the server. The switch is `FEATURE_TRIP_DOCS` in `deploy/selfhost/.env` (`false` removes the Documents section,
+the Today entry and the sign-out warning at the next frontend build, which `update.sh` runs; unset or anything else leaves
+it on). Off, documents already on a phone stay there untouched and come back when it is on again.
+
 **Proxy access log (what it keeps).** Caddy writes one JSON line per request to stdout, and Docker keeps
 3 files of 10 MB for it (`x-logging` in `docker-compose.prod.yml`): the oldest lines are dropped, so the
 retention is "the last 30 MB", about days on a quiet site. The line has the path but **never the query

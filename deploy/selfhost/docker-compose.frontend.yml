@@ -39,6 +39,8 @@ services:
         VITE_FEATURE_REORDER_MODE: ${FEATURE_REORDER_MODE:-true}
         # Anchored day list over the map on a phone, only with ?layout=sheet in the address (docs/design/mobile-ux-v2/WP-15-anchored-sheet.md): false removes the code path at build time.
         VITE_FEATURE_MAP_SHEET: ${FEATURE_MAP_SHEET:-true}
+        # Trip documents kept only on the phone (docs/design/mobile-ux-v2/WP-19-trip-documents.md): false turns it off at build time.
+        VITE_FEATURE_TRIP_DOCS: ${FEATURE_TRIP_DOCS:-true}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
     environment:
       FRONTEND_MODE: selfhost

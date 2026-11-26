@@ -1,0 +1,56 @@
+/* ---- Trip documents (WP-19, modules/tripDocs/): the Documents section at the end of the trip page, the Today entry, the details
+   sheet, the viewer and the sign-out question. Loaded with the lazy chunk, never in a page's entry. Square corners, words for
+   every state, targets of 44px, light and dark through the tokens, no animation of its own, and at 195px (200% zoom) every
+   row and button stacks. The viewer is the one place with fixed colours: a QR code is scanned off a white page. ---- */
+.trip-docs { margin: 12px 24px; padding: 12px 16px; border: 1px solid var(--jp-border); background: var(--jp-surface); }
+@media (max-width: 768px) { .trip-docs { margin: 12px 16px; } }
+.trip-docs[hidden], .trip-docs [hidden] { display: none; }
+.trip-docs h2 { margin: 0 0 4px; font-size: var(--jp-text-lg); }
+.trip-docs p { margin: 4px 0; font-size: var(--jp-text-base); line-height: 1.5; overflow-wrap: anywhere; color: var(--jp-text-secondary); }
+.trip-docs p:empty { margin: 0; }
+.trip-docs-privacy { color: var(--jp-text); font-weight: 600; }
+.trip-docs-status:not(:empty) { color: var(--jp-text); font-weight: 600; }
+.trip-docs-error p { padding-left: 8px; border-left: 4px solid var(--jp-danger); color: var(--jp-text); font-weight: 600; }
+.trip-docs .btn, .td-sheet .btn, .td-viewer .btn, .td-today-entry { min-height: 44px; min-width: 44px; white-space: normal; text-align: center; line-height: 1.2; }
+.trip-docs .btn[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
+.trip-docs-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.trip-docs-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.trip-docs-open { display: flex; flex: 1 1 12em; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; text-align: start; }
+.trip-docs-label { color: var(--jp-text); font-weight: 600; overflow-wrap: anywhere; }
+.trip-docs-meta { color: var(--jp-text-secondary); font-size: var(--jp-text-sm); font-weight: 400; overflow-wrap: anywhere; }
+.trip-docs-details { flex: 0 1 auto; }
+.trip-docs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.trip-docs-actions .btn { flex: 1 1 140px; }
+.trip-docs-usage, .trip-docs-keep { font-size: var(--jp-text-sm); }
+
+/* Today card entry (joins the quick-action row of the change queue, or makes its own) */
+.td-today { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; text-align: start; }
+.td-today-entry { flex: 1 1 140px; }
+.td-today-body h3 { margin: 12px 0 4px; font-size: var(--jp-text-md); color: var(--jp-text); }
+.td-today-body .trip-docs-list { margin-top: 4px; }
+
+/* Sheets: details, Today list, sign-out question, PDF fallback */
+.td-problem:empty { display: none; }
+.td-problem { color: var(--jp-text); font-weight: 600; }
+.td-note { margin: 0 0 8px; font-size: var(--jp-text-base); line-height: 1.5; overflow-wrap: anywhere; color: var(--jp-text-secondary); }
+.td-footer { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; justify-content: flex-end; }
+.td-footer .btn { flex: 1 1 140px; }
+.td-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.td-actions .btn, .td-link { flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* Viewer: the picture as wide as the screen on white, the browser's own pinch-zoom, a big Close in the thumb zone. */
+.td-viewer.jp-sheet__panel { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; background: #fff; color: #000; }
+.td-viewer .jp-sheet__header, .td-viewer .jp-sheet__body, .td-viewer .jp-sheet__footer { background: #fff; color: #000; border-color: #ccc; }
+.td-viewer .jp-sheet__close { display: none; } /* the Close button below is the one way out on screen (Escape works too) */
+.td-viewer .jp-sheet__body { padding: 8px 0 0; touch-action: pan-x pan-y pinch-zoom; }
+.td-viewer .td-note { padding: 0 16px; color: #000; }
+.td-viewer .td-tip { font-weight: 600; }
+.td-image { display: block; width: 100%; height: auto; background: #fff; }
+.td-viewer .td-close { flex: 1 1 100%; min-height: 56px; }
+.td-viewer .td-figure { padding: 0; }
+.td-viewer .td-actions { padding: 0 16px; }
+
+@media (max-width: 240px) {
+  .trip-docs-open, .trip-docs-details, .trip-docs-actions .btn, .td-footer .btn, .td-actions .btn { flex-basis: 100%; }
+}
+@media print { .trip-docs { display: none !important; } }

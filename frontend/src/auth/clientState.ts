@@ -16,6 +16,7 @@ export const USER_STORAGE_PREFIXES = [
   'travelmap.today.done.', // places ticked as done on the trip's Today card (modules/todayNow.ts), one key per trip
   'travelmap.queue.', // change queue (WP-11): the count of unsent changes per account (a loss check) and the last currency used
   'travelmap.addplace.lastDay.', // the day last edited in a trip (WP-13, pages/trip-edit/lastDay.ts), one key per trip
+  'travelmap.docs.', // trip documents (WP-19): the count of files kept on this phone per account (a loss check, and the sign-out warning)
   'travelmap.aiKey.', // the AI provider key the person asked this device to remember (WP-17, modules/ai/rememberedKey.ts): a SECRET, one per account
 ] as const;
 
@@ -41,6 +42,15 @@ export const OFFLINE_DB_NAME = 'travelmap-offline';
 
 /** localStorage key (per account) of how many unsent changes the outbox held last: `<prefix><sub>`. Under USER_STORAGE_PREFIXES. */
 export const QUEUE_COUNT_KEY_PREFIX = 'travelmap.queue.count.';
+
+/**
+ * localStorage key (per account) of how many trip documents (WP-19: tickets, QR codes, PDFs the person attached on this phone)
+ * the database held last: `<prefix><sub>`. Under USER_STORAGE_PREFIXES. It lets the sign-out ask first without opening
+ * IndexedDB, and lets the trip page notice that the browser emptied the database. The documents themselves are in the
+ * `documents` and `docblobs` stores of OFFLINE_DB_NAME: a voluntary sign-out and an account deletion delete them with
+ * the database (the sign-out says how many go), a 401 never touches them.
+ */
+export const DOCS_COUNT_KEY_PREFIX = 'travelmap.docs.count.';
 
 /** Delete the saved-trip database (fire and forget; storage may be missing or blocked: then there is nothing to delete). */
 export function deleteOfflineDb(): void {

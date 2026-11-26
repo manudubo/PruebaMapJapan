@@ -8,7 +8,7 @@
  * without a stored choice nothing changes: the Plan | Map tabs. Pure and dependency-free, like reorderModeFlag.ts.
  */
 export function isMapSheetEnabled(
-  flag: string | undefined = import.meta.env['VITE_FEATURE_MAP_SHEET'] as string | undefined,
+  flag: string | undefined = import.meta.env.VITE_FEATURE_MAP_SHEET as string | undefined,
 ): boolean {
   const f = (flag ?? '').trim().toLowerCase();
   return !(f === 'false' || f === '0' || f === 'off' || f === 'no');

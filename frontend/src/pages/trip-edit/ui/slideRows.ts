@@ -45,11 +45,14 @@ export function slideRows(rows: () => readonly HTMLElement[], update: () => void
   const from = new Map<HTMLElement, number>();
   for (const el of before) from.set(el, el.getBoundingClientRect().top);
   update();
+  // Read every new place first, then start the slides: an `animate()` between two reads dirties style, so the next
+  // read would force a layout again, once per row that moved.
+  const slides: Array<[HTMLElement, number]> = [];
   for (const el of rows()) {
     const was = from.get(el);
     if (was === undefined || !el.isConnected) continue; // a new row has no old place: it fades in on its own
     const dy = was - el.getBoundingClientRect().top;
-    if (Math.abs(dy) < 1) continue;
-    el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: SLIDE_MS, easing: 'ease-out' });
+    if (Math.abs(dy) >= 1) slides.push([el, dy]);
   }
+  for (const [el, dy] of slides) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: SLIDE_MS, easing: 'ease-out' });
 }

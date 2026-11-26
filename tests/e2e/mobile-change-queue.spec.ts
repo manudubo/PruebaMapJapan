@@ -241,7 +241,8 @@ if (OFF) {
       info.annotations.push({ type: 'add-here-taps', description: '2 taps plus the name (measured: open the sheet, Add place)' });
     });
 
-    test('ACCEPTANCE: a change made offline survives closing the page and is sent when the network returns, once (real worker, saved trip)', async ({ page, context }, info) => {
+    test('ACCEPTANCE: a change made offline survives closing the page and is sent when the network returns, once (real worker, saved trip)', async ({ page, context, browserName }, info) => {
+      test.fixme(browserName === 'webkit', 'real worker + mocked trip on the same pages: Playwright WebKit applies no route to a page a service worker controls; device-only (DEVICE-CHECKLIST: change queue offline)');
       const prod = await (await page.request.get('sw.js')).text();
       test.fixme(prod.includes('__BUILD_VERSION__') && !process.env.CI, 'needs a production build (npm run build && npm run preview)');
       const s = makeServer();
@@ -439,7 +440,7 @@ if (OFF) {
       await expect(queueStatus(back)).toContainText('Sent 1 change.', { timeout: 15_000 });
     });
 
-    test('a v1 database (the saved trip of WP-10) is upgraded to v2 and keeps the saved trip', async ({ context }) => {
+    test('a v1 database (the saved trip of WP-10) is upgraded (v2, then v3) and keeps the saved trip', async ({ context }) => {
       const s = makeServer();
       const seed = await context.newPage();
       await seed.goto('privacy.html');
@@ -478,7 +479,8 @@ if (OFF) {
       );
       // The saved trip is still there (the page may have refreshed its contents from the server since: `savedByUser` is the
       // person's own save moment and is never moved by a refresh, so it proves it is the record that was written under v1).
-      expect(state).toEqual({ version: 2, stores: ['outbox', 'saved'], indexes: ['sub'], saved: [{ key: 'test-user-id/31', savedByUser: 1 }] });
+      // WP-19 added the v3 step (the document stores) to the same chain: a v1 phone now ends at v3 with the outbox and the saved trip intact.
+      expect(state).toEqual({ version: 3, stores: ['docblobs', 'documents', 'outbox', 'saved'], indexes: ['sub'], saved: [{ key: 'test-user-id/31', savedByUser: 1 }] });
     });
 
     test('50 waiting changes in a real IndexedDB go out in order, each key once', async ({ context }, info) => {
@@ -685,10 +687,14 @@ if (OFF) {
         await tools(page).getByRole('button', { name: 'Add an expense' }).tap();
         await expect(sheet(page)).toBeVisible();
         expect(await noOverflow(page), `expense sheet at ${width}`).toBe(true);
-        const submit = (await sheet(page).getByRole('button', { name: 'Save expense' }).boundingBox())!;
-        expect(submit.height).toBeGreaterThanOrEqual(MIN_TARGET);
+        // The sheet slides in: a box read while it moves is still below the screen (WebKit, slower to animate, showed it:
+        // 662 + 44 against a 700 px viewport). Wait for it to come to rest, then it must be fully on screen.
         const viewport = page.viewportSize()!;
-        expect(submit.y + submit.height).toBeLessThanOrEqual(viewport.height);
+        const saveExpense = sheet(page).getByRole('button', { name: 'Save expense' });
+        await expect
+          .poll(async () => { const b = await saveExpense.boundingBox(); return b ? b.y + b.height : Infinity; }, { message: `Save expense on screen at ${width}` })
+          .toBeLessThanOrEqual(viewport.height);
+        expect((await saveExpense.boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TARGET);
         await sheet(page).getByRole('button', { name: 'Close' }).tap();
         await page.close();
         s.hits.length = 0;

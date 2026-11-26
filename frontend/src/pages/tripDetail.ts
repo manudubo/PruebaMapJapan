@@ -79,6 +79,8 @@ import { findTodayDay } from '@/modules/todayNow';
 import { isTodayEnabled } from '@/modules/todayFlag';
 import { isOfflineTripEnabled } from '@/modules/offlineTripFlag';
 import { isChangeQueueEnabled } from '@/modules/changeQueueFlag';
+import { isTripDocsEnabled } from '@/modules/tripDocsFlag';
+import type { DocsHandle } from '@/modules/tripDocs/mount';
 import type { TodayExtras } from '@/modules/todayExtras';
 import { captureInstallPrompt } from '@/modules/offlineTrip/installCapture';
 import type { OfflinePlace } from '@/modules/offlineTrip/mapNote';
@@ -108,6 +110,8 @@ const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null => docu
 const offlineTripOn = isOfflineTripEnabled();
 /** The change queue and the quick actions of the Today card (WP-11); off: the page as it was. */
 const changeQueueOn = isChangeQueueEnabled();
+/** Documents kept only on this phone (WP-19): the Documents section and the Today entry; off: the page as it was. */
+const tripDocsOn = isTripDocsEnabled();
 
 // ---------------------------------------------------------------------------
 // Lazy map code (Leaflet, base map, marker declutter) and below-the-fold widgets
@@ -1061,7 +1065,7 @@ function renderTodaySection(tr: ApiTrip): void {
       stopToday = renderTodayNow(el, {
         trip: tr,
         stop,
-        extras: queueHandle?.extras,
+        extras: todayExtras(),
         onNewDay: () => {
           renderTodaySection(tr);
           syncTodayVisibility(shownIndex, pressedDay());
@@ -1353,6 +1357,7 @@ async function showSavedCopy(record: TripRecord, reason: 'offline' | 'slow' = 'o
   showOfflineBanner(message);
   mountSavePanel(record.sub, true);
   mountQueue(record.sub);
+  mountDocs(record.sub);
 }
 
 /**
@@ -1432,6 +1437,7 @@ async function loadTrip(userRetry = false): Promise<void> {
     if (mode === 'owner') void tripCache().save(sub, loaded); // refresh the offline copy
     mountSavePanel(sub, false);
     mountQueue(sub);
+    mountDocs(sub);
   } catch (err) {
     clearTimeout(slowCopyTimer);
     if ((trip && !showingOffline) || seq !== loadSeq) return; // superseded by a retry, or already shown
@@ -1570,7 +1576,7 @@ function redrawToday(): void {
     if (!trip) return;
     const key = (document.activeElement as HTMLElement | null)?.dataset?.['cqTool'];
     // Update the Today card in place when it is on screen; draw it when it is not there yet (the queue just loaded).
-    if (stopToday) stopToday.refresh(queueHandle?.extras);
+    if (stopToday) stopToday.refresh(todayExtras());
     else renderTodaySection(trip);
     syncTodayVisibility(shownIndex, pressedDay());
     const hosted = key ? byId('today-section')?.querySelector<HTMLElement>(`[data-cq-tool="${key}"]`) : null;
@@ -1597,6 +1603,7 @@ async function refreshAfterSync(): Promise<void> {
     onLoaded(fresh);
     void tripCache().save(currentSub, fresh);
     mountSavePanel(currentSub, false);
+    mountDocs(currentSub);
   } catch {
     /* still offline or the server is busy: the list updates on the next visit; the queue already said what was sent */
   }
@@ -1614,6 +1621,24 @@ function mountQueue(sub: string): void {
       redrawToday();
     })
     .catch(() => { queueMounting = null; }); // a chunk that did not load (offline, stale): tried again with the next load of the trip
+}
+
+/** The Documents section and the Today entry (WP-19, own chunk, after the trip is on screen). Mounting again for the same trip only refreshes it. */
+let docsHandle: DocsHandle | null = null;
+
+function mountDocs(sub: string): void {
+  const root = byId('trip-docs');
+  if (!tripDocsOn || mode !== 'owner' || !sub || !trip || !root) return;
+  const shown = trip;
+  void import('@/modules/tripDocs/mount')
+    .then((m) => m.mountTripDocs({ root, sub, trip: shown, onChange: redrawToday }))
+    .then((handle) => { docsHandle = handle; redrawToday(); })
+    .catch(() => undefined); // a chunk that did not load (offline, stale): tried again with the next load of the trip
+}
+
+/** The Today card's extras: the change queue's quick actions with the Documents entry added. */
+function todayExtras(): TodayExtras | undefined {
+  return docsHandle ? docsHandle.extras(queueHandle?.extras) : queueHandle?.extras;
 }
 
 // ---------------------------------------------------------------------------
