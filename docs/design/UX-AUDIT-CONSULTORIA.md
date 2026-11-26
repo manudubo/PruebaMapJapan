@@ -33,7 +33,36 @@ Páginas revisadas en vivo: landing (`index.html?home`), sección demo y ciudad 
 - Demo en la landing: el mapa de ruta funciona y el contador (87 días) está operativo, pero la demo queda enterrada debajo del hero.
 - Selector "Language / Idioma" en el footer.
 
-**No verificado (requiere cuenta):** dashboard "My Trips", editor, compartir, presupuesto, planner con IA, estados vacíos y de error reales. Esos hallazgos siguen basados solo en capturas del repo: tratarlos como hipótesis hasta verlos en vivo. En mobile se revisaron landing, demo y ciudad; el análisis mobile del editor es el menos sólido.
+**Pantallas con sesión:** ver sección 0c (revisadas después, con una cuenta de prueba).
+
+---
+
+## 0c. Validación con sesión iniciada (instancia real, cuenta de prueba)
+
+Recorrido hecho con una cuenta de prueba que pasó el dueño, solo lectura: no se creó, borró ni editó nada, no se tocó contraseña ni passkeys, y no se envió ningún formulario. Pantallas: login, registro y recuperación (IDP Keycloak), dashboard, vista de viaje, "Hoy en Roma", editor (ruta y editor de ciudad), "New Trip" y perfil; desktop 1280 y mobile 390, y dashboard en dark.
+
+**Lo que está mejor de lo que supuse (corrijo el informe):**
+- **El modo "en viaje" ya existe y es lo mejor del producto.** "Today in Roma" muestra "Up next", hora, nota, Directions / Open in Maps / Done, "Keep the screen on", "Add an expense" y guardado offline. El dashboard tiene un banner "is happening now" con "Open itinerary". La Fase 4 original ("crear una card héroe") queda obsoleta: lo que falta es **darle diseño** (hoy es una caja gris con una lista de links azules subrayados).
+- **El editor en desktop ya es de dos paneles** (ruta a la izquierda, mapa a la derecha con ciudades). Mi crítica de "documento con un mapa pegado" aplica a la vista de ciudad, no al editor.
+- **El IDP está coherente con la app**: mismas esquinas rectas, mismo azul, flujo email primero y luego contraseña, passkey como alternativa, "Recover access by email". Es limpio y funciona bien en mobile. No hay hallazgos graves en login, registro (email, nombre, apellido) o recuperación.
+- Dark mode: correcto y consistente en el dashboard.
+- "New Trip" abre un panel con plan con IA, atajos de fecha ("Next Monday", "1 week") y descripción opcional: buena idea.
+
+**Hallazgos nuevos (solo visibles con sesión):**
+1. **Marca fragmentada.** El IDP dice "Japan Trip" con un logo (pin azul); la app dice "Travel Planner" sin logo (en mobile solo texto). El pin del IDP es el mejor activo de marca disponible y la app no lo usa.
+2. **Dashboard repetitivo.** El banner "en curso" y la sección "In progress" muestran lo mismo seguidos. Cada card repite tres botones (View / Edit / More), siete veces. Las cards siguen con gradiente e iniciales; la card completa debería ser el enlace.
+3. **Datos incoherentes en cards**: viaje "bolivia" con "0 cities, 0 places" y barra de progreso 100 % verde; "Completed" siempre verde. El progreso verde se usa como decoración.
+4. **Vista de ciudad en vivo**: apila "Today", cabecera, tabs de ciudades, tabs de días, mapa, hotel, actividades y, al final, "Use it without a connection" tras ~300 px de vacío (desktop). Son demasiadas franjas; el itinerario del día queda en el tercio inferior de la página.
+5. **Lista "Today"**: los nombres de lugares son links azules subrayados sin jerarquía; las horas a la derecha; no hay conectores ni traslados entre paradas.
+6. **Editor mobile (confirmado, medido)**: título truncado ("Madrid, Barcelona …") junto a "Changes save automatically", dos niveles de tabs (Plan / Map & preview y 1-4), editor de ciudad con cabecera, fechas, "City details", chips de días, "Day options", "Reorder mode", filas con handle, hora, "Note", "Details" y "More", y cinco botones de alta en el pie. 9 de 36 controles interactivos miden menos de 40 px. La barra inferior tapa contenido (filas cortadas).
+7. **Botón de borrar (papelera roja) junto al de editar** en cada ciudad del editor, sin separación. No lo probé; verificar que confirme antes de borrar.
+8. **Perfil**: "Name: Manu -" (guion colgante por apellido vacío), "Sign out" duplicado (barra y página), "Language / Idioma" en el perfil y en el footer. Passkeys visibles con "Delete" a la vista.
+9. **Textos con acentos perdidos en datos**: "Espana" en la ciudad (verificar si es dato de ejemplo o un problema de normalización).
+10. **Formato de fecha en el selector** `mm/dd/yyyy` (formato de mi navegador en inglés); revisar que respete el idioma elegido.
+
+**Sigue sin verificarse:** pestañas Trip / Share / Budget del editor (mi script no las abrió; no las revisé), menú "More" de las cards, plan con IA, flujo de compartir, estados de error y vacío reales, OTP y diálogos de passkey, y los correos del IDP.
+
+**Efecto sobre el plan:** las fases 1-3 (fundaciones, landing, vista de ciudad) se mantienen y ganan peso: la marca, el mapa y la jerarquía de la vista de ciudad son los puntos más débiles. La Fase 4 pasa de "crear modo en viaje" a "rediseñar el modo en viaje y el dashboard existentes". El IDP no necesita rediseño, solo alinear marca y copy.
 
 ---
 
@@ -130,7 +159,7 @@ Propuesta:
 ### 3.4 Dashboard "My Trips"
 - Saludo "Hello, Test" + botón "+ New Trip" bien. Pero las secciones (In progress, Upcoming, No dates, Past) en grillas con muchos vacíos y una card = 1/3 de ancho.
 - Cards: portada con gradiente + letra, y debajo 4 niveles de texto, barra de progreso verde, contadores ("0 cities 0 days 0 places"), botón "Edit" solitario. Es denso y plano a la vez. La card entera debería ser el enlace; "Edit" va en menú "...".
-- Estado "In progress" merece ser un héroe: **"Hoy, día 3 de 8 -> próxima actividad: 10:00 Walking Tour Shibuya"**. Es el caso de uso más valioso (el viajero en ruta) y hoy es una card más.
+- (Corregido, ver 0c) el estado "en curso" ya tiene banner y vista "Today in...". Falta rediseñarlos y quitar la duplicación banner / sección "In progress".
 - Datos basura de test (textos largos sin cortar "Supercalifragilistic…", viaje en 2031) revelan falta de límites: aplicar `line-clamp` consistente y validar longitud en la creación.
 - "Dates not set yet" y "No dates yet" repetidos.
 
@@ -233,7 +262,7 @@ Cada fase se entrega en CLs pequeños, con capturas antes/después en `docs/desi
 - View transitions entre páginas.
 
 ### Fase 4 — Dashboard y modo "en viaje" (1-2 semanas)
-- Card héroe "Hoy / próxima actividad" para viajes en curso.
+- Rediseñar el banner "en curso" y la vista "Today in..." existentes (hoy funcionales pero sin jerarquía), sin duplicar banner y sección.
 - Cards con portada fotográfica/generada, card completa clicable, menú "...".
 - Estados vacíos con ilustración y CTA; límites de texto.
 
