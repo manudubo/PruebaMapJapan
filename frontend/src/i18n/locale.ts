@@ -37,7 +37,7 @@ export function parseLocale(tag: unknown): Locale | null {
 }
 
 /** Build-time switch for Spanish; on unless `VITE_SPANISH_UI=false` (every page is translated since 2026-11-05). */
-export const SPANISH_ENABLED = import.meta.env['VITE_SPANISH_UI'] !== 'false';
+export const SPANISH_ENABLED = import.meta.env.VITE_SPANISH_UI !== 'false';
 
 export interface LocaleInputs {
   /** Defaults to the build flag; tests pass it to cover both states. */

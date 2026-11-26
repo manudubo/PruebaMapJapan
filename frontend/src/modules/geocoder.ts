@@ -22,7 +22,7 @@ export interface NominatimResult {
  * Only a demo-only build (no backend) calls Nominatim from the browser, and
  * only that build's CSP allows nominatim.openstreetmap.org (cspPlugin.ts).
  */
-export function geocoderMode(raw: unknown = import.meta.env['VITE_API_URL']): 'proxy' | 'direct' {
+export function geocoderMode(raw: unknown = import.meta.env.VITE_API_URL): 'proxy' | 'direct' {
   return typeof raw === 'string' && raw.trim() !== '' ? 'proxy' : 'direct';
 }
 

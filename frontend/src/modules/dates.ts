@@ -128,5 +128,34 @@ export function formatIsoDate(
   locale = 'en-US',
 ): string {
   const date = parseLocalDate(iso);
-  return date ? date.toLocaleDateString(locale, options) : '';
+  if (!date) return '';
+  const formatter = dateFormatter(locale, options);
+  return formatter ? formatter.format(date) : date.toLocaleDateString(locale, options);
+}
+
+/** Options that name a date part: `toLocaleDateString` adds no default parts to them, so `Intl.DateTimeFormat` gives the same text. */
+const DATE_PARTS = ['weekday', 'era', 'year', 'month', 'day', 'dateStyle'] as const;
+const formatters = new Map<string, Intl.DateTimeFormat>();
+let formattersOffset = NaN;
+
+/**
+ * One `Intl.DateTimeFormat` per locale and options, kept: `toLocaleDateString(locale, options)` builds a new one on every
+ * call, which a screen that formats a chip or a card per place pays on each repaint (measured in the editor, delete at
+ * CPU 6x). Null when the options name no date part, so the caller keeps the original call and its defaults.
+ */
+function dateFormatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat | null {
+  if (!DATE_PARTS.some((part) => options[part] !== undefined) || options.timeStyle !== undefined) return null;
+  // A formatter keeps the time zone it was made in: a device that changed zone since (a flight) starts afresh.
+  const offset = new Date().getTimezoneOffset();
+  if (offset !== formattersOffset) {
+    formatters.clear();
+    formattersOffset = offset;
+  }
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, formatter);
+  }
+  return formatter;
 }

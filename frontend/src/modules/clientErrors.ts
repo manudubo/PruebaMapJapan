@@ -164,7 +164,7 @@ export function installClientErrorReporter(win: Window = window): () => void {
   if (installed) return () => {};
   installed = true;
   const reporter = createReporter({
-    endpoint: reportingEndpoint(import.meta.env['VITE_API_URL'], import.meta.env.DEV),
+    endpoint: reportingEndpoint(import.meta.env.VITE_API_URL, import.meta.env.DEV),
     online: () => win.navigator.onLine !== false,
     optedOut: () => isOptedOut(win),
     path: () => pagePath(win.location),
