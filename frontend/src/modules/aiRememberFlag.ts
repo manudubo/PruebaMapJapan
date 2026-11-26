@@ -10,7 +10,7 @@
  * service in this project (the app reads only build-time settings), so the switch is a rebuild of the frontend.
  */
 export function isAiRememberEnabled(
-  flag: string | undefined = import.meta.env['VITE_FEATURE_AI_REMEMBER'] as string | undefined,
+  flag: string | undefined = import.meta.env.VITE_FEATURE_AI_REMEMBER as string | undefined,
 ): boolean {
   const f = (flag ?? '').trim().toLowerCase();
   return !(f === 'false' || f === '0' || f === 'off' || f === 'no');

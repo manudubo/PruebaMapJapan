@@ -297,10 +297,14 @@ export function disposeActivityRow(li: HTMLElement): void {
   (li as RowEl).__dispose?.();
 }
 
-/** Everything an up-to-date row shows; two equal strings mean the DOM already says it, so the row is skipped. */
+/**
+ * Everything an up-to-date row shows; two equal strings mean the DOM already says it, so the row is skipped. The size of
+ * the day is not part of it, only whether this is the last place (the one thing a row draws from it: Move down is off):
+ * deleting or adding a place renumbers the rows after it and leaves the ones before it as they are.
+ */
 function rowSig(info: RowInfo): string {
   const { act, index, count, label, color, moveTargets } = info;
-  return JSON.stringify([act.name, act.time, act.notes, act.maps_url, act.is_optional, act.is_generic, act.lat, act.lng, act.added_by_name, act.added_by_you, index, count, label, color, moveTargets]);
+  return JSON.stringify([act.name, act.time, act.notes, act.maps_url, act.is_optional, act.is_generic, act.lat, act.lng, act.added_by_name, act.added_by_you, index, index === count - 1, label, color, moveTargets]);
 }
 
 export function updateActivityRow(li: HTMLElement, info: RowInfo): void {

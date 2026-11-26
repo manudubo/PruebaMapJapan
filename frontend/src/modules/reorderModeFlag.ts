@@ -9,7 +9,7 @@
  * the switch is a rebuild of the frontend: see the doc for the server steps.
  */
 export function isReorderModeEnabled(
-  flag: string | undefined = import.meta.env['VITE_FEATURE_REORDER_MODE'] as string | undefined,
+  flag: string | undefined = import.meta.env.VITE_FEATURE_REORDER_MODE as string | undefined,
 ): boolean {
   const f = (flag ?? '').trim().toLowerCase();
   return !(f === 'false' || f === '0' || f === 'off' || f === 'no');

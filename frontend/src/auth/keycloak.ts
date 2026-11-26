@@ -21,9 +21,9 @@ export function keycloakBaseUrl(raw: string | undefined): string {
   return resolveConfigUrl(raw ?? 'http://localhost:8080').replace(/\/+$/, '');
 }
 
-export const KEYCLOAK_URL = keycloakBaseUrl(import.meta.env['VITE_KEYCLOAK_URL'] as string | undefined);
-export const KEYCLOAK_REALM = import.meta.env['VITE_KEYCLOAK_REALM'] as string | undefined ?? 'japan-trip';
-const KEYCLOAK_CLIENT_ID = import.meta.env['VITE_KEYCLOAK_CLIENT_ID'] as string | undefined ?? 'japan-trip-frontend';
+export const KEYCLOAK_URL = keycloakBaseUrl(import.meta.env.VITE_KEYCLOAK_URL as string | undefined);
+export const KEYCLOAK_REALM = import.meta.env.VITE_KEYCLOAK_REALM as string | undefined ?? 'japan-trip';
+const KEYCLOAK_CLIENT_ID = import.meta.env.VITE_KEYCLOAK_CLIENT_ID as string | undefined ?? 'japan-trip-frontend';
 
 // ---------------------------------------------------------------------------
 // Keycloak JS adapter instance

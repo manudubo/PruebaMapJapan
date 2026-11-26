@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { resolve } from 'path';
 import { swVersionPlugin } from './build/swVersionPlugin';
 import { cspPlugin } from './build/cspPlugin';
@@ -9,8 +9,11 @@ import { mobileMetaPlugin } from './build/mobileMetaPlugin';
 import { speculationRulesPlugin } from './build/speculationRules';
 import { BUILD_TARGET } from './build/buildTarget';
 import { resolveBase } from './build/basePath';
+import { unsetEnvDefines } from './build/optionalEnv';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // Unset build switches become `undefined` instead of a copy of the env object per chunk (build/optionalEnv.ts).
+  define: unsetEnvDefines(loadEnv(mode, __dirname, 'VITE_')),
   // GitHub Pages path by default; VITE_BASE=/ for the self-hosted frontend (build/basePath.ts).
   base: resolveBase(process.env),
   plugins: [mobileMetaPlugin(), speculationRulesPlugin(), bootGuardPlugin(), cspPlugin(), signupGatePlugin(), todayManifestPlugin(), swVersionPlugin()],
@@ -59,7 +62,7 @@ export default defineConfig({
         chunkFileNames(chunk) {
           const appSession = /[\\/]src[\\/]auth[\\/]keycloak\.ts$/;
           const isApp = (chunk.facadeModuleId && appSession.test(chunk.facadeModuleId)) || chunk.moduleIds.some((id) => appSession.test(id));
-          return isApp ? 'assets/authSession-[hash].js' : 'assets/[name]-[hash].js';
+          return isApp ? 'assets/authSession-[hash:7].js' : 'assets/[name]-[hash:7].js';
         },
         // Vite 8 (Rolldown) dropped the object form of manualChunks (the build throws): codeSplitting
         // keeps Leaflet in its own chunk, as before.
@@ -77,4 +80,4 @@ export default defineConfig({
   preview: {
     port: 5173,
   },
-});
+}));

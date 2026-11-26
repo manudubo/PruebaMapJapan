@@ -18,8 +18,8 @@ import { isRegistrationEnabled, type RegistrationEnv } from './registrationFlag'
 
 export function registrationEnabled(
   env: RegistrationEnv = {
-    flag: import.meta.env['VITE_REGISTRATION_ENABLED'] as string | undefined,
-    keycloakUrl: import.meta.env['VITE_KEYCLOAK_URL'] as string | undefined,
+    flag: import.meta.env.VITE_REGISTRATION_ENABLED as string | undefined,
+    keycloakUrl: import.meta.env.VITE_KEYCLOAK_URL as string | undefined,
   },
 ): boolean {
   return isRegistrationEnabled(env);

@@ -7,7 +7,7 @@
  * service worker is never asked for the trip's files. Pure and dependency-free, like todayFlag.ts.
  */
 export function isOfflineTripEnabled(
-  flag: string | undefined = import.meta.env['VITE_FEATURE_OFFLINE_TRIP'] as string | undefined,
+  flag: string | undefined = import.meta.env.VITE_FEATURE_OFFLINE_TRIP as string | undefined,
 ): boolean {
   const f = (flag ?? '').trim().toLowerCase();
   return !(f === 'false' || f === '0' || f === 'off' || f === 'no');

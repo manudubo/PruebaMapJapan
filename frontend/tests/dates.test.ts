@@ -89,6 +89,32 @@ describe.each(ZONES)('local-date parsing in %s (BIZ-11)', (tz) => {
     });
   });
 
+  it('gives the same text as toLocaleDateString, with the formatter kept between calls', () => {
+    const cases: Array<[Intl.DateTimeFormatOptions, string]> = [
+      [{ weekday: 'short', day: 'numeric', month: 'short' }, 'en-US'],
+      [{ weekday: 'long', day: 'numeric', month: 'long' }, 'es-ES'],
+      [{ day: 'numeric', month: 'short', year: 'numeric' }, 'en-GB'],
+      [{ dateStyle: 'medium' }, 'en-US'],
+      [{ hour: 'numeric' }, 'en-US'], // no date part: toLocaleDateString adds the default date, so the original call is kept
+    ];
+    inTz(tz, () => {
+      for (const [options, locale] of cases) {
+        const expected = parseLocalDate('2026-02-22')!.toLocaleDateString(locale, options);
+        expect(formatIsoDate('2026-02-22', options, locale)).toBe(expected);
+        expect(formatIsoDate('2026-02-22', options, locale)).toBe(expected); // second call: from the kept formatter
+      }
+    });
+  });
+
+  it('formats in the zone the device has now, not the one it had when the formatter was made', () => {
+    // 25 hours apart: a formatter kept from Pago Pago would print the 23rd for a local midnight made in Kiritimati
+    const opts: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+    const a = inTz('Pacific/Pago_Pago', () => formatIsoDate('2026-02-22', opts, 'en-US'));
+    const b = inTz('Pacific/Kiritimati', () => formatIsoDate('2026-02-22', opts, 'en-US'));
+    expect(a).toBe('Sunday, February 22, 2026');
+    expect(b).toBe('Sunday, February 22, 2026');
+  });
+
   it('generates a 31-day Japan trip range with no duplicates or gaps', () => {
     inTz(tz, () => {
       const range = eachDateInRange('2026-02-22', '2026-03-24');
