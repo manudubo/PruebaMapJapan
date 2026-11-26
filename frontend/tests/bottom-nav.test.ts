@@ -195,7 +195,7 @@ describe('bottom-nav', () => {
     const root = nav.shadowRoot!;
     // The Home link and its plain-text twin are both in the DOM; CSS shows one of them.
     expect(root.querySelector('a.nav-brand')).not.toBeNull();
-    expect(root.querySelector('.nav-brand-text')?.textContent).toBe('Travel Planner');
+    expect(root.querySelector('.nav-brand-text')?.textContent).toBe('Japan Trip');
     expect(root.querySelector('.nav-brand-text')?.closest('a')).toBeNull();
     expect(root.querySelector('li.nav-dup a.nav-link')).not.toBeNull();
     const css = root.querySelector('style')!.textContent!;
@@ -205,7 +205,7 @@ describe('bottom-nav', () => {
     const block = phone![1]!;
     expect(block).toMatch(/\.nav-inner \.nav-dup \{ display: none; \}/);
     expect(block).toMatch(/\.nav-inner \.nav-brand,\s*\.nav-inner \.nav-auth \{ display: none; \}/);
-    expect(block).toMatch(/\.nav-inner \.nav-brand-text \{\s*display: block;/);
+    expect(block).toMatch(/\.nav-inner \.nav-brand-text \{\s*display: inline-flex;/);
     expect(block).toMatch(/height: 48px/);
     // Outside that block the plain-text brand stays hidden (wide screens and a short landscape keep the Home link).
     expect(css).toMatch(/\.nav-brand-text \{\s*display: none;/);

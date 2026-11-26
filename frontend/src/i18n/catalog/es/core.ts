@@ -32,8 +32,8 @@ export const es: CatalogOf<typeof en> = {
   // Navigation bar
   'nav.main': 'Navegación principal',
   'nav.home': 'Inicio',
-  'nav.brand': 'Travel Planner',
-  'nav.goHome': 'Ir al inicio',
+  'nav.brand': 'Japan Trip',
+  'nav.goHome': 'Japan Trip, ir al inicio',
   'nav.toggleTheme': 'Cambiar de tema',
   'nav.themeLight': 'Claro',
   'nav.themeDark': 'Oscuro',
