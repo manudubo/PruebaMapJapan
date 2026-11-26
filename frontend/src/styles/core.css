@@ -86,11 +86,23 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
+/* Display face (Editorial Minimal skin), self-hosted like Inter: Instrument Serif regular, SIL OFL 1.1 (OFL.txt in
+   src/assets/fonts/instrument-serif). Only for big headings (--jp-font-display). Latin only: the shared stylesheet is at its gzip
+   budget, so there is no latin-ext face (a macron falls back to Georgia) and no size-adjust fallback face. */
+@font-face {
+  font-family: 'Instrument Serif';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/instrument-serif/instrument-serif-latin-400.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
 /* ============================================
    CSS Custom Properties (Design Tokens)
    ============================================ */
 :root {
   /* Typography */
+  --jp-font-display: 'Instrument Serif', Georgia, serif;
   --jp-font: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
 
   /* Scales (docs/design/DESIGN-TOKENS.md): type, spacing, motion, layers. The z-index values stay above
@@ -103,6 +115,8 @@
   --jp-text-xl: 20px;
   --jp-text-2xl: 24px;
   --jp-text-3xl: 32px;
+  /* Fluid display size, only for hero/page headings in --jp-font-display */
+  --jp-text-display: clamp(44px, 9vw, 88px);
   --jp-z-popover: 1000;
   --jp-z-nav: 1500;
   --jp-z-overlay: 2000;
@@ -133,29 +147,29 @@
   color-scheme: light;
 
   /* Background Colors */
-  --jp-bg: #f5f5f7;
-  --jp-surface: #ffffff;
-  --jp-surface-raised: #ffffff;
-  --jp-surface-subtle: #ffffff;
+  --jp-bg: #f6f3ee;
+  --jp-surface: #fffdf9;
+  --jp-surface-raised: #fffdf9;
+  --jp-surface-subtle: #fffdf9;
 
   /* Border Colors */
-  --jp-border: rgba(0, 0, 0, 0.06);
-  --jp-border-strong: rgba(0, 0, 0, 0.1);
-  --jp-border-glass: rgba(255, 255, 255, 0.7);
+  --jp-border: rgba(20, 17, 15, 0.08);
+  --jp-border-strong: rgba(20, 17, 15, 0.14);
+  --jp-border-glass: rgba(255, 253, 249, 0.7);
 
   /* Text Colors */
-  --jp-text: #1d1d1f;
-  --jp-text-secondary: #515154;
-  --jp-text-tertiary: #6e6e73;
+  --jp-text: #14110f;
+  --jp-text-secondary: #4f4a44;
+  --jp-text-tertiary: #675f57;
 
   /* Accent Colors */
-  --jp-accent: #0071e3;
-  --jp-accent-hover: #0077ed;
-  --jp-accent-text: #0062c4;
+  --jp-accent: #234a8f;
+  --jp-accent-hover: #2c5aa8;
+  --jp-accent-text: #234a8f;
   /* Filled accent surfaces behind white text (buttons, active tabs): >= 4.5:1 */
-  --jp-accent-solid: #0071e3;
-  --jp-accent-solid-hover: #0066cc;
-  --jp-accent-subtle: rgba(0, 113, 227, 0.08);
+  --jp-accent-solid: #234a8f;
+  --jp-accent-solid-hover: #1b3b75;
+  --jp-accent-subtle: rgba(35, 74, 143, 0.08);
   --jp-success: #34c759;
   --jp-success-subtle: rgba(52, 199, 89, 0.1);
   --jp-danger: #c70013;
@@ -217,35 +231,34 @@
   --jp-optional-bg: rgba(175, 82, 222, 0.05);
   --jp-white: #fff;
   --jp-overlay: rgba(0, 0, 0, 0.5);
-  --jp-accent-border: rgba(0, 113, 227, 0.2);
+  --jp-accent-border: color-mix(in srgb, var(--jp-accent) 20%, transparent);
   --jp-marker-dash: rgba(255, 255, 255, 0.6);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
   --jp-success-text: var(--jp-success);
-  --jp-info-text: #66b0ff;
   --jp-directions-icon: #30d158;
   --jp-directions-fg: #1d1d1f;
   --jp-hotel-text: var(--jp-hotel);
   --jp-optional-text: #c47ae8;
-  --jp-bg: #000000;
-  --jp-surface: #1c1c1e;
-  --jp-surface-raised: #2c2c2e;
-  --jp-surface-subtle: #1c1c1e;
+  --jp-bg: #121214;
+  --jp-surface: #1a1a1e;
+  --jp-surface-raised: #232328;
+  --jp-surface-subtle: #1a1a1e;
   --jp-border: rgba(255, 255, 255, 0.08);
   --jp-border-strong: rgba(255, 255, 255, 0.12);
   --jp-border-glass: rgba(255, 255, 255, 0.1);
-  --jp-text: #f5f5f7;
-  --jp-text-secondary: #a1a1a6;
-  --jp-text-tertiary: #98989d;
-  --jp-accent: #0a84ff;
-  --jp-accent-hover: #409cff;
-  --jp-accent-text: #409cff;
-  /* Dark accent (#0a84ff) is too light behind white text (3.6:1) */
-  --jp-accent-solid: #0071e3;
-  --jp-accent-solid-hover: #0062c4;
-  --jp-accent-subtle: rgba(10, 132, 255, 0.15);
+  --jp-text: #f3f0ea;
+  --jp-text-secondary: #b3ada4;
+  --jp-text-tertiary: #a39d94;
+  --jp-accent: #8fabe8;
+  --jp-accent-hover: #a9bdf0;
+  --jp-accent-text: #a9bdf0;
+  /* Dark accent (#8fabe8) is too light behind white text: the solid fill is a deeper indigo (6.5:1) */
+  --jp-accent-solid: #2f5bb0;
+  --jp-accent-solid-hover: #2a53a3;
+  --jp-accent-subtle: rgba(143, 171, 232, 0.15);
   --jp-success: #30d158;
   --jp-success-subtle: rgba(48, 209, 88, 0.14);
   --jp-danger: #ff6961;
@@ -317,6 +330,9 @@ body {
 [hidden] {
   display: none !important;
 }
+
+/* Tabular figures keep times, prices and counters from jittering. The display face is applied with
+   font-family: var(--jp-font-display) on big headings only (regular weight, it has no bold). */
 
 /* ============================================
    Layout
