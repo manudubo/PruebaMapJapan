@@ -16,12 +16,22 @@ html:not([data-theme="dark"]) .leaflet-container .leaflet-tile-pane {
   box-shadow: 0 0 0 1px var(--jp-white);
 }
 
+/* Above any latitude-based z-index Leaflet writes inline (a few thousand at most). */
+.leaflet-container {
+  --map-marker-front: 10000;
+}
+
 /* The one under the finger or the focus ring comes to the front and is drawn at full size. Leaflet writes
    z-index inline (by latitude), hence !important. */
 .leaflet-container .leaflet-marker-icon.is-highlighted,
-.leaflet-container .leaflet-marker-icon:focus-visible,
-.leaflet-container .leaflet-marker-icon:hover {
-  z-index: 10000 !important;
+.leaflet-container .leaflet-marker-icon:focus-visible {
+  z-index: var(--map-marker-front) !important;
+}
+
+@media (hover: hover) {
+  .leaflet-container .leaflet-marker-icon:hover {
+    z-index: var(--map-marker-front) !important;
+  }
 }
 
 .leaflet-container .leaflet-marker-icon.is-highlighted .numbered-marker,

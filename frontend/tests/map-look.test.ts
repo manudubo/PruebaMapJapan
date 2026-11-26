@@ -52,7 +52,7 @@ describe('map.css look rules', () => {
     expect(css).toMatch(/html:not\(\[data-theme="dark"\]\) \.leaflet-container \.leaflet-tile-pane\s*\{\s*filter:[^}]*saturate\(/);
   });
   it('brings highlighted and focused markers to the front', () => {
-    expect(css).toMatch(/\.is-highlighted,[^{]*:focus-visible[^{]*\{\s*z-index: 10000 !important/);
+    expect(css).toMatch(/\.is-highlighted,[^{]*:focus-visible[^{]*\{\s*z-index: var\(--map-marker-front\) !important/);
   });
   it('separates markers with a 1px square edge and no radius', () => {
     expect(css).toMatch(/box-shadow: 0 0 0 1px var\(--jp-white\)/);
