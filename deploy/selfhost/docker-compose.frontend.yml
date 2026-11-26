@@ -37,6 +37,8 @@ services:
         VITE_FEATURE_AI_REMEMBER: ${FEATURE_AI_REMEMBER:-true}
         # Reorder mode for places (docs/design/mobile-ux-v2/WP-14-reorder.md): false turns it off at build time.
         VITE_FEATURE_REORDER_MODE: ${FEATURE_REORDER_MODE:-true}
+        # Anchored day list over the map on a phone, only with ?layout=sheet in the address (docs/design/mobile-ux-v2/WP-15-anchored-sheet.md): false removes the code path at build time.
+        VITE_FEATURE_MAP_SHEET: ${FEATURE_MAP_SHEET:-true}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
     environment:
       FRONTEND_MODE: selfhost

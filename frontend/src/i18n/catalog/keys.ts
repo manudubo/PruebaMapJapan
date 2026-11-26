@@ -19,6 +19,7 @@ import type { en as savedTrip } from './en/savedTrip';
 import type { en as queue } from './en/queue';
 import type { en as addplace } from './en/addplace';
 import type { en as reorder } from './en/reorder';
+import type { en as mapsheet } from './en/mapsheet';
 
 export type English = typeof core &
   typeof trips &
@@ -39,4 +40,5 @@ export type English = typeof core &
   typeof savedTrip &
   typeof queue &
   typeof addplace &
-  typeof reorder;
+  typeof reorder &
+  typeof mapsheet;
