@@ -290,9 +290,13 @@ export function mountMapSheet(host: SheetHost): MapSheet {
     revealMap: () => { if (pos === 'full') set('half'); },
     hideForPick() {
       if (prePick === null && pos !== 'closed') prePick = pos;
+      // While the sheet slides down it still covers the map and the attribution it lifted rides along: a tap on the map during the slide must
+      // reach the map (neither the sheet nor the attribution link), so the sheet ignores touches and the attribution jumps to its place.
+      previewPane.classList.add('is-sheet-picking');
       set('closed', true);
     },
     restoreAfterPick() {
+      previewPane.classList.remove('is-sheet-picking');
       const back = prePick;
       prePick = null;
       if (back && pos === 'closed') set(back, true);
@@ -320,6 +324,7 @@ export function mountMapSheet(host: SheetHost): MapSheet {
       getMapGestures(map.map)?.setFullInteraction(false);
       map.setBottomInset(0);
       html.classList.remove('te-sheet-on');
+      previewPane.classList.remove('is-sheet-picking');
       previewPane.style.removeProperty('--te-stage-top');
       previewPane.style.removeProperty('--te-sheet-h');
       if (parent) parent.insertBefore(planHost, nextSibling && nextSibling.parentNode === parent ? nextSibling : null);

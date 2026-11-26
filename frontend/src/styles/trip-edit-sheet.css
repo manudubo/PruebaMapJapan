@@ -120,6 +120,9 @@
     padding: 0 16px 16px;
   }
   .te-sheet[data-pos="full"] .te-sheet-body { overflow-y: auto; touch-action: pan-y; }
+  /* "Drop a pin": the sheet goes down, but the whole map is the target from the first frame: the sheet ignores touches while a pin is
+     being dropped (Cancel is on the map's own banner) and the attribution does not glide under the finger. */
+  .te-preview.is-sheet-picking .te-sheet { pointer-events: none; }
   .te-sheet.is-dragging { user-select: none; -webkit-user-select: none; }
   .te-sheet.is-dragging .te-sheet-handle { cursor: grabbing; }
 
@@ -137,5 +140,6 @@
   @media (prefers-reduced-motion: no-preference) {
     .te-sheet:not(.is-dragging):not(.is-resizing) { transition: height var(--jp-dur) var(--jp-ease); }
     html.te-sheet-on .te-preview .leaflet-bottom { transition: bottom var(--jp-dur) var(--jp-ease); }
+    html.te-sheet-on .te-preview.is-sheet-picking .leaflet-bottom { transition: none; }
   }
 }

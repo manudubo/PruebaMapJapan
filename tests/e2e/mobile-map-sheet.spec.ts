@@ -407,6 +407,22 @@ test.describe('the map and the list work together', () => {
     await expectPos(page, 'full');
   });
 
+  test('Drop a pin: a tap on the map during the sheet slide still lands on the map (the slide is slowed to make the race certain)', async ({ page }) => {
+    await open(page);
+    await toPos(page, 'full');
+    await page.locator('#pick-pin').scrollIntoViewIfNeeded();
+    await sheet(page).evaluate((e) => { (e as HTMLElement).style.transitionDuration = '4s'; }); // CSSOM, not a style attribute (CSP)
+    await page.locator('#pick-pin').click();
+    await expectPos(page, 'closed');
+    const sh = await boxOf(sheet(page));
+    const map = await boxOf(page.locator('#map'));
+    const y = map.y + map.height * 0.4;
+    expect(sh.y, 'the sheet is still sliding over the point that is tapped').toBeLessThan(y);
+    await page.touchscreen.tap(map.x + map.width * 0.6, y);
+    await expect(page.locator('#activity-list .te-act')).toHaveCount(4);
+    await expectPos(page, 'full');
+  });
+
   test('cancelling the pin restores the position it had', async ({ page }) => {
     await open(page);
     await toPos(page, 'full');
