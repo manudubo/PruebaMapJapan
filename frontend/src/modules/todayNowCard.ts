@@ -135,8 +135,15 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (()
       } else {
         meta.append(t('todayNow.position', { n: next.index + 1, total: next.total }));
       }
-      if (a.optional) meta.append(` · ${t('tripPage.option', { option: a.optional })}`);
-      if (doneCount > 0) meta.append(` · ${t('todayNow.progress', { done: doneCount, total: next.total })}`);
+      const extras: string[] = [];
+      if (a.optional) extras.push(t('tripPage.option', { option: a.optional }));
+      if (doneCount > 0) extras.push(t('todayNow.progress', { done: doneCount, total: next.total }));
+      if (a.time && extras.length > 0) {
+        // The time is the large figure of the card; what goes with it sits on its own line, without a dangling separator.
+        meta.appendChild(el('span', 'today-now-extra', extras.join(' · ')));
+      } else if (extras.length > 0) {
+        meta.append(` · ${extras.join(' · ')}`);
+      }
       panel.appendChild(meta);
       const waitingNote = waiting && a.id !== undefined ? waiting.notes[a.id] : undefined;
       if (waitingNote !== undefined) {
