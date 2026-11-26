@@ -26,6 +26,8 @@ import { formatHash, parseHash } from './nav';
 import { routeStops, tripSummary, type ETrip } from './model';
 import { cityPreview, visibleGroups } from './previewModel';
 import { PreviewMap } from './ui/previewMap';
+import { isMapSheetEnabled, sessionStore, sheetLayoutRequested } from '@/modules/mapSheetFlag';
+import type { MapSheet } from './ui/mapSheet';
 import { renderCityCards, renderRouteCards } from './ui/previewCards';
 import { h, announce } from './ui/h';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
@@ -66,6 +68,8 @@ const BLANK_TRIP: ApiTrip = {
 
 /** Tabs mode (Plan | Map): under 640px. From 640px the map is on screen with the plan (see trip-edit.css, Layout). */
 const NARROW = '(max-width: 639px)';
+/** The anchored list + map sheet (WP-15) is for a portrait phone only: where the bottom bar shows and the tabs are the layout. */
+const SHEET_QUERY = [NARROW, '(not ('.concat(['(max-height: 500px)', '(orientation: landscape)'].join(' and '), '))')].join(' and ');
 /** How long typing must pause before the preview redraws (ms). */
 const TYPING_PAUSE_MS = 250;
 
@@ -115,6 +119,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   /** True once the trip was deleted and the page is on its way out: no unsaved-changes prompt, no flush into a trip that is gone. */
   let leaving = false;
   const unsubs: Array<() => void> = [];
+  // WP-15: with the build switch on AND `?layout=sheet` (or the choice kept for this session) the city view's list becomes a sheet over the map.
+  const sheetOptIn = isMapSheetEnabled() && sheetLayoutRequested(location.search, sessionStore());
+  let sheet: MapSheet | null = null;
+  let sheetLoading = false;
 
   // ---- navigation -------------------------------------------------------------------
   function viewFromHash(hash: string): View {
@@ -142,7 +150,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     view = next;
     const hash = hashFor(next);
     if (sameScreen) {
-      if (location.hash !== hash) history.replaceState(null, '', hash);
+      if (location.hash !== hash) history.replaceState(history.state, '', hash);
       if (next.step === 'city' && prev.step === 'city' && prev.date !== next.date) {
         showAll = false;
         mounted?.setDate?.(next.date);
@@ -152,7 +160,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       return;
     }
     store.flush();
-    if (!isNew && location.hash !== hash) history.pushState(null, '', hash);
+    if (!isNew && location.hash !== hash) { history.pushState(null, '', hash); sheet?.resetHistory(); }
     mountView();
     window.scrollTo?.({ top: 0 });
     renderChrome();
@@ -170,10 +178,12 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   function onPopState(): void {
     if (isNew) return;
+    if (sheet?.onPopState(hashFor(view))) return; // Back or Forward between positions of the sheet: no view changed
     view = viewFromHash(location.hash);
     setTab('plan');
     mountView();
     renderChrome();
+    sheet?.adopt();
     schedulePreview();
   }
 
@@ -197,6 +207,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       map.setPickMode(cb !== null);
       pickBanner.hidden = cb === null;
       if (cb) pickBannerText.textContent = pickHintText();
+      if (sheet) { if (cb) sheet.hideForPick(); else sheet.restoreAfterPick(); }
       if (cb && window.matchMedia(NARROW).matches) {
         setTab('preview'); pickSwitchedTab = true;
         // setTab measured and drew the map (it was a hidden tab) in this task, so the first tap on it lands where the
@@ -208,6 +219,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     isPicking: () => map.isPicking(),
     focusOnMap(key) {
       if (window.matchMedia(NARROW).matches) setTab('preview'); // draws the preview (it was a hidden tab) before the marker opens
+      sheet?.revealMap();
       map.openItem(key);
     },
     get isNew() { return isNew; },
@@ -279,6 +291,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const map = new PreviewMap(mapEl, {
     onSelectStop: (destKey) => go({ step: 'city', destKey, date: null }),
     onSelectItem: (key) => {
+      sheet?.atLeastHalf();
       const row = byKey($('te-view').querySelector<HTMLElement>('.te-acts') ?? planHost, key);
       row?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
       row?.classList.add('is-new');
@@ -367,6 +380,32 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       // The budget is the owner's private data (COLLAB-01): collaborators do not get the tab.
       if (s === 'budget') btn.hidden = !ctx.access.can('owner_data');
     });
+    syncSheet();
+  }
+
+  /** WP-15: the sheet exists while the opt-in, a phone portrait and a city view all hold; its code is fetched the first time. */
+  function syncSheet(): void {
+    if (!sheetOptIn) return;
+    const want = !isNew && view.step === 'city' && !!mounted && window.matchMedia(SHEET_QUERY).matches;
+    if (!want) {
+      if (sheet) { sheet.destroy(); sheet = null; setTab('plan'); schedulePreview(); }
+      return;
+    }
+    if (sheet || sheetLoading) return;
+    sheetLoading = true;
+    void import('./ui/mapSheet').then((m) => {
+      sheetLoading = false;
+      if (sheet || isNew || view.step !== 'city' || !window.matchMedia(SHEET_QUERY).matches) return;
+      const asked = (history.state as { teSheet?: unknown } | null)?.teSheet;
+      sheet = m.mountMapSheet({
+        planPane, previewPane, planHost, stepsNav, map,
+        above: [$('te-banners'), statusEl.closest<HTMLElement>('.te-bar') ?? stepsNav],
+        initial: typeof asked === 'number' ? 'closed' : 'half',
+      });
+      map.invalidate();
+      map.refit();
+      renderPreview();
+    }, () => { sheetLoading = false; /* the chunk did not load: the tabs stay, nothing is lost */ });
   }
 
   function renderSave(): void {
@@ -465,7 +504,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   function relocateHash(): void {
     if (isNew) return;
     const hash = hashFor(view);
-    if (location.hash !== hash) history.replaceState(null, '', hash);
+    if (location.hash !== hash) history.replaceState(history.state, '', hash);
   }
 
   function swapStore(trip: ApiTrip): void {
@@ -478,6 +517,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   // ---- tabs (narrow screens) --------------------------------------------------------------------------
   function setTab(tab: 'plan' | 'preview'): void {
+    // The sheet layout shows both panes at once (the list over the map): there is no tab to switch.
+    if (sheet) { planPane.classList.add('is-active'); previewPane.classList.add('is-active'); return; }
     const preview = tab === 'preview';
     planPane.classList.toggle('is-active', !preview);
     previewPane.classList.toggle('is-active', preview);
@@ -527,6 +568,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     }
   });
   window.matchMedia?.(NARROW).addEventListener?.('change', () => { map.invalidate(); schedulePreview(); });
+  if (sheetOptIn) window.matchMedia?.(SHEET_QUERY).addEventListener?.('change', () => syncSheet());
   // A phone turned on its side moves the map between layouts (tabs, stacked, side by side): let Leaflet measure again.
   window.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => { map.invalidate(); });
   window.addEventListener('resize', () => map.invalidate());
@@ -600,7 +642,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   renderPreview();
   if (!isNew) {
     const hash = hashFor(view);
-    if (location.hash !== hash) history.replaceState(null, '', hash);
+    if (location.hash !== hash) history.replaceState(history.state, '', hash);
   }
 
   offerDraft();

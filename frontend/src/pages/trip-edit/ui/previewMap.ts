@@ -91,6 +91,7 @@ export class PreviewMap {
   private fitToken = '';
   private picking = false;
   private framed = false;
+  private inset = 0;
 
   constructor(container: HTMLElement, private readonly handlers: MapHandlers) {
     const { map, tileLayer } = createBaseMap(container, WORLD, 2);
@@ -122,10 +123,27 @@ export class PreviewMap {
     for (const [k, m] of this.markersByKey) m.getElement()?.classList.toggle('is-highlighted', k === key);
   }
 
+  /**
+   * Px at the bottom of the map that something else covers (the anchored day list of WP-15). A marker that is brought into view
+   * is centred in the part that is left, and its popup is kept clear of the covered part.
+   */
+  setBottomInset(px: number): void {
+    this.inset = Math.max(0, Math.round(px));
+  }
+
+  /** Draw the next render's view again (the covered part of the map changed). */
+  refit(): void {
+    this.fitToken = '';
+  }
+
   openItem(key: string): void {
     const m = this.markersByKey.get(key);
     if (!m) return;
-    this.map.panTo(m.getLatLng(), { animate: !reducedMotion() });
+    const at = m.getLatLng();
+    const target = this.inset > 0 ? this.map.unproject(this.map.project(at).add([0, this.inset / 2])) : at;
+    this.map.panTo(target, { animate: !reducedMotion() });
+    const popup = m.getPopup();
+    if (popup) popup.options.autoPanPaddingBottomRight = [5, 5 + this.inset];
     m.openPopup();
   }
 
@@ -245,9 +263,11 @@ export class PreviewMap {
     if (points.length === 0) {
       this.map.setView(WORLD, 2, { animate });
     } else if (points.length === 1) {
-      this.map.setView(points[0]!, Math.min(zoom, 15), { animate });
+      const z = Math.min(zoom, 15);
+      const centre = this.inset > 0 ? this.map.unproject(this.map.project(points[0]!, z).add([0, this.inset / 2]), z) : points[0]!;
+      this.map.setView(centre, z, { animate });
     } else {
-      this.map.fitBounds(L.latLngBounds(points).pad(0.25), { maxZoom: 15, animate });
+      this.map.fitBounds(L.latLngBounds(points).pad(0.25), { maxZoom: 15, animate, paddingBottomRight: [0, this.inset] });
     }
   }
 }

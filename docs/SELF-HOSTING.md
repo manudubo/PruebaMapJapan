@@ -474,6 +474,11 @@ frontend-only change. The switch is `FEATURE_REORDER_MODE` in `deploy/selfhost/.
 the "Reorder" mode and the animated moves at the next frontend build, which `update.sh` runs; unset or anything else leaves
 it on). Off, the place rows behave exactly as before.
 
+**Frontend note, anchored day list over the map (mobile UX WP-15, `docs/design/mobile-ux-v2/WP-15-anchored-sheet.md`).** No server
+step: a frontend-only prototype that is off for everybody unless the address has `?layout=sheet` (`?layout=tabs` turns it off
+again). The switch is `FEATURE_MAP_SHEET` in `deploy/selfhost/.env` (`false` removes the code path at the next frontend build,
+which `update.sh` runs, and the parameter is then ignored; unset or anything else honours the parameter).
+
 **Frontend note, trip documents (mobile UX WP-19, `docs/design/mobile-ux-v2/WP-19-trip-documents.md`).** No server step and no
 migration: the tickets, QR codes and PDFs a person attaches to a trip are kept in the browser of that phone (IndexedDB) and
 never reach the server. The switch is `FEATURE_TRIP_DOCS` in `deploy/selfhost/.env` (`false` removes the Documents section,
