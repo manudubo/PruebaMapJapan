@@ -1,7 +1,7 @@
 # Auditoría UX/UI y propuesta de rediseño
 
 Alcance: lo que ve el usuario en desktop y mobile (landing, demo, vista de ciudad, dashboard "My Trips", editor, navegación). Base: capturas del repo en `docs/design/` (trip-view-screens, mobile-screens), tokens de `frontend/src/styles/core.css` y `docs/practices/ui-standards.md`.
-Limitación: las capturas son de entorno de test (tiles placeholder violeta, noticias "Headline 1..."). Los problemas del mapa vacío y los widgets falsos NO se cuentan como bug de producción, pero sí revelan que el diseño no se validó con contenido real.
+Versión 2 (validada): la primera versión se basó en capturas del repo (entorno de test). Esta versión se contrastó con la instancia real (`legion-server.tailad4a36.ts.net`, capturas con Playwright en 1280x800 y 390x844 @2x, 2026-11-26). Ver sección 0b: qué se confirmó, qué se corrigió y qué NO se pudo verificar (dashboard y editor requieren login).
 
 ---
 
@@ -10,6 +10,30 @@ Limitación: las capturas son de entorno de test (tiles placeholder violeta, not
 Es un producto **técnicamente muy bien cuidado** (accesibilidad, CLS, i18n, PWA, offline) con una **capa visual que parece un wireframe de alta fidelidad**: correcto, limpio, pero sin voz, sin jerarquía emocional y sin la imagen del destino. Para un producto cuyo tema es *viajar a Japón* la web no transmite deseo de viajar.
 
 Diagnóstico de fondo: se optimizó "que no falle" y "que cumpla reglas" (contraste, esquinas, sin emojis) antes de decidir **qué sensación debe dar**. El minimalismo actual es *ausencia de diseño*, no *diseño minimalista*. Minimalismo de verdad = pocas cosas, muy bien elegidas (tipografía, escala, espacio, una imagen potente, un acento).
+
+---
+
+## 0b. Validación sobre la instancia real
+
+Páginas revisadas en vivo: landing (`index.html?home`), sección demo y ciudad `tokyo.html`, en desktop y mobile, tema claro. Dark mode capturado pero no revisado visualmente.
+
+**Corregido (la primera versión estaba mal o desactualizada):**
+- *Landing mobile "vacía hasta 1500 px"*: era un artefacto de captura full-page. En vivo el título aparece a ~300 px de 844 (hero centrado). Sigue siendo un hero sin imagen visible y con mucho aire muerto, pero no es el defecto grave que describí.
+- *Doble barra superior en desktop*: ya no existe. En vivo hay una sola barra con buscador, Sign in, Sign up y tema. Se retira ese hallazgo.
+- *Cuerpo de 14 px*: el `body` en vivo es 16 px y el texto de filas y botones en mobile se lee bien. Se retira como problema general (la jerarquía débil sigue en pie).
+- *Acciones por fila*: en mobile son botones con texto ("Map", "Directions"), no solo iconos; en desktop son solo iconos. El ruido repetido existe, pero en mobile ya tiene etiqueta.
+- *Mapa violeta/placeholder*: era del entorno de test. En vivo hay tiles reales.
+
+**Confirmado en vivo:**
+- Hero sin foto perceptible (fondo gris casi liso en ambos tamaños) y CTA doble "Sign up" (barra y hero), con "View demo" como link subrayado.
+- Mobile: barra superior con el texto "Travel Planner" sin marca, y toggle de tema ocupando el header.
+- **Mapa: el hallazgo más fuerte de la validación.** Se usa el estilo estándar de OpenStreetMap (saturado, rutas rojas y naranjas, etiquetas en japonés densas). Choca con una UI minimalista y compite con los marcadores. En Tokyo, unos 40 marcadores cuadrados de 8 colores se solapan en el centro (sin agrupación) y tapan los nombres de barrios. Sube a prioridad alta el mapa con estilo propio y el color por ciudad.
+- Ciudad en mobile: cabecera, chips de días y mapa de ~380 px consumen todo el primer pantallazo; la lista de actividades queda bajo el pliegue y el mapa captura el scroll táctil.
+- Ciudad en desktop: cabecera con mucho espacio vacío, contenedor blanco flotando sobre gris, lista en una sola columna. Altura total ~4060 px.
+- Demo en la landing: el mapa de ruta funciona y el contador (87 días) está operativo, pero la demo queda enterrada debajo del hero.
+- Selector "Language / Idioma" en el footer.
+
+**No verificado (requiere cuenta):** dashboard "My Trips", editor, compartir, presupuesto, planner con IA, estados vacíos y de error reales. Esos hallazgos siguen basados solo en capturas del repo: tratarlos como hipótesis hasta verlos en vivo. En mobile se revisaron landing, demo y ciudad; el análisis mobile del editor es el menos sólido.
 
 ---
 
@@ -38,10 +62,10 @@ La paleta (`#0071e3`, `#f5f5f7`, `#1d1d1f`, iconografía y botones) es literalme
 ## 2. Nivel de sistema visual
 
 ### 2.1 Tipografía (mayor palanca de mejora)
-Hoy: Inter en todo, pesos 400-700, escala 12-32 px (`--jp-text-3xl: 32px` es el máximo; el hero usa clamp hasta 56).
+Hoy: Inter en todo, pesos 400-700 (cuerpo 16 px en vivo), escala 12-32 px (`--jp-text-3xl: 32px` es el máximo; el hero usa clamp hasta 56).
 Problemas:
 - Un solo typeface y escala tímida = todo pesa igual. En la vista de ciudad, título "Tokyo" 28 px vs. actividad 14 px vs. etiqueta: jerarquía débil.
-- Texto base 14 px (`--jp-text-base`) en gran parte de la UI. En mobile es pequeño; el estándar actual es 16 px para cuerpo.
+- Metadatos y etiquetas en 12-13 px; subir el mínimo a 13-14 px.
 - Textos secundarios `#6e6e73` sobre blanco: pasan AA por poco, pero muchos metadatos (12 px) se ven débiles.
 Propuesta:
 - Par tipográfico: **display** (nombres de ciudad, hero, números grandes) + **texto**. Opciones sobrias: Instrument Serif / Fraunces (editorial, cálido) con Inter o Geist para UI; o una grotesca con personalidad (Space Grotesk, Satoshi) si se prefiere tech. Incluir fuente CJK (Noto Sans JP) para los nombres en kanji: 東京 grande como elemento gráfico es el recurso visual más barato y más potente del proyecto.
@@ -80,7 +104,7 @@ Casi inexistente (transición de fondo 0.4 s, parallax leve en el hero). Un sist
 ### 3.1 Landing
 Observado:
 - Desktop: ~700 px de vacío gris antes del título; la imagen no se ve; el CTA es un botón azul pequeño. Debajo, demo con contador + mapa + cards de ciudades.
-- Mobile: en la captura, el título aparece recién a ~1500 px del top (hero con `min-height: 100dvh` y contenido centrado, pero el layout lo empuja abajo; el espacio superior es un lienzo vacío). Primer pantallazo = barra + vacío. Es crítico: **above the fold no dice nada**.
+- Mobile: (corregido) en vivo el título aparece a ~300 px; el hero es solo texto sobre gris, sin imagen ni producto a la vista: above the fold no muestra qué hace la app.
 - Doble CTA "Sign up" azul en navbar y en hero, más "Sign in" y "View demo" (la acción de menor fricción está relegada a link subrayado).
 - Contador "136 días" aparece sin contexto ni lugar en la jerarquía.
 Propuesta:
@@ -89,7 +113,7 @@ Propuesta:
 - Lo que el usuario debe entender en 5 segundos: qué es, para quién, qué hago ahora.
 
 ### 3.2 Navegación y cabecera
-- Desktop: dos barras apiladas (navbar + fila con solo un icono de búsqueda), la segunda casi vacía = ~110 px de chrome para nada. Fusionar en una barra: logo, links, buscador expandible con `Cmd/Ctrl+K`, tema, cuenta.
+- Desktop: (corregido, ver 0b) ya hay una sola barra. Pendiente: buscador expandible con `Cmd/Ctrl+K` y el tema fuera de la barra principal.
 - El logo es un icono de casa + "Home": no hay marca. Necesita wordmark.
 - Mobile: barra superior con solo el título + toggle de tema, y bottom nav de 4 pestañas. Bien el patrón; mejorar: el toggle de tema no debe ocupar la barra principal (mover a ajustes/cuenta), el título debería ser contextual (nombre del viaje/ciudad), y el item activo con indicador más claro que un fondo azul tenue.
 - "Dark" como botón con texto en desktop: pasar a icono/segmentado en ajustes.
@@ -198,7 +222,7 @@ Cada fase se entrega en CLs pequeños, con capturas antes/después en `docs/desi
 ### Fase 2 — Landing y navegación (1-2 semanas) [mayor impacto/costo]
 - Hero fotográfico, un CTA primario, demo destacada, secciones de valor.
 - Navbar única, wordmark, buscador `Cmd/Ctrl+K`, tema a ajustes.
-- Mobile: hero que llene el primer pantallazo (corregir el vacío superior), nav inferior pulida.
+- Mobile: hero con imagen y producto visibles en el primer pantallazo, nav inferior pulida.
 - Medir: conversión landing -> demo/signup.
 
 ### Fase 3 — Vista de ciudad/itinerario (2-3 semanas)
@@ -225,9 +249,9 @@ Cada fase se entrega en CLs pequeños, con capturas antes/después en `docs/desi
 Estimación total: 8-12 semanas con una persona full-time (menos si se limita a Fases 1-3, que concentran ~80% del efecto percibido).
 
 ### Quick wins (se pueden hacer ya, 1-3 días)
-1. Hero mobile: eliminar el vacío superior y mostrar la foto sin el velo del 82%.
-2. Fusionar las dos barras superiores desktop en una.
-3. Cuerpo a 16 px y escala tipográfica mayor para títulos.
+1. Hero: mostrar la foto real (hoy casi invisible por el velo) y un único CTA primario.
+2. Mapa con estilo base sobrio (tiles claros desaturados) y agrupación de marcadores.
+3. Escala tipográfica mayor para títulos (el cuerpo ya es 16 px).
 4. Quitar los dos icon-buttons por fila (menú o hover) en la lista de actividades.
 5. Ocultar widgets de clima/noticias/eventos cuando no hay datos; eliminar noticias/eventos de la vista principal.
 6. Card "En viaje" destacada en el dashboard.
