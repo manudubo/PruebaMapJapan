@@ -45,7 +45,7 @@ Regla para lo que venga: toda funcion nueva se agrega a esta tabla en el mismo c
 | U55 | Borrar un lugar y deshacer | D-05: menu bajo la barra inferior; D-08: deshacer 7 s sin pausa | WP-04 (hecho): el menu sube con scroll sobre la barra y Delete queda a 8 px de Move down; deshacer de 8 s con pausa por foco o toque y sin Dismiss; WP-08 (hecho): borrar a 20 filas y 6x pasa de 227 a 141 ms |
 | U56 | Titulo y color del dia | Sin hallazgos | Sin cambio |
 | U57 | Poner o quitar hotel | F9: resultados bajo el teclado | Hecho en WP-06: los resultados del hotel terminan sobre un teclado de 336 px (fondo 716 antes, 500 ahora a 390x844; stand-in, no teclado real) |
-| U58 | Ver el mapa mientras se edita | F7: mapa y lista nunca juntos en vertical | WP-15 |
+| U58 | Ver el mapa mientras se edita | F7: mapa y lista nunca juntos en vertical | WP-15 (prototipo con puerta, apagado por defecto): con `?layout=sheet` la lista del dia es una hoja de tres posiciones sobre el mapa (0 toques para ver las dos a la vez; antes nunca; medido en Chromium). La puerta en iPhone, Android y Samsung reales esta sin probar (`DEVICE-CHECKLIST.md`); mientras no pase, el defecto sigue siendo Plan \| Map (1 toque para cambiar; mantiene la vista del mapa y pierde el scroll de la lista, ver el doc). `WP-15-anchored-sheet.md` |
 | U59 | Moverse entre pasos Trip, Route, Share, Budget | F7: barra de pasos no fija | Hecho en WP-06: la barra de pasos es fija bajo la fila del titulo; un toque cambia de paso desde cualquier punto (`mobile-editor-first-screen.spec.ts`) |
 | U60 | Deshacer y rehacer | D-08 | WP-04 (hecho): ventana de 8 s (10 s para una ciudad) que se pausa mientras haya foco, cursor o dedo en la barra y se reinicia completa al soltar |
 | U61 | Guardado automatico y su estado | F6: estado no fijo, fuera de pantalla en 9 de 13 tareas | Hecho en WP-06: el estado de guardado esta en la fila fija de arriba; "Saved" visible tras 13 de 13 tareas (antes 5 y 3 de 13 a 390x844 y 360x740) |
@@ -115,3 +115,4 @@ Resumen: 89 casos; 25 sin cambio tras examinarlos; 64 con paquete de trabajo, pr
 | N11 | Cerrar sesion desde la pagina de la cuenta (movil) | WP-18 |
 | N12 | Cabecera movil con marca (sin enlace) y tema, sin repetir la barra inferior | WP-18 |
 | N13 | Escribir en un lugar de un dia con 200 lugares sin retraso (una tecla repinta solo su fila) | WP-08 |
+| N14 | Ver la lista del dia y el mapa a la vez, y subir o bajar la lista con el pulgar | WP-15 (prototipo, `?layout=sheet`): `tests/e2e/mobile-map-sheet.spec.ts` (Chromium con toques CDP; la puerta en dispositivo real esta sin probar) |

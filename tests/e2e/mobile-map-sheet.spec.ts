@@ -86,6 +86,29 @@ test.describe('the opt-in', () => {
     expect(await page.evaluate(() => sessionStorage.getItem('travelmap.editor.layout'))).toBeNull();
   });
 
+  test('the Plan | Map tabs (the fallback) are two 44 px buttons, mark the chosen one, and keep the map view', async ({ page }) => {
+    await open(page, { query: '', wait: false });
+    await expect(page.locator('.te-act').first()).toBeVisible();
+    for (const id of ['#te-tab-plan', '#te-tab-preview']) {
+      const b = await boxOf(page.locator(id));
+      expect(b.height).toBeGreaterThanOrEqual(MIN_TARGET);
+      expect(b.width).toBeGreaterThanOrEqual(MIN_TARGET);
+    }
+    await expect(page.locator('#te-tab-plan')).toHaveAttribute('aria-selected', 'true');
+    await page.locator('#te-tab-preview').click();
+    await expect(page.locator('#te-tab-preview')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#te-tab-plan')).toHaveAttribute('aria-selected', 'false');
+    await expect(page.locator('#map')).toHaveAttribute('data-ready', 'true'); // drawn when the tab opens
+    const view = { c: await centre(page), z: await zoom(page) };
+    await page.locator('#te-tab-plan').click();
+    await expect(page.locator('#te-tab-plan')).toHaveAttribute('aria-selected', 'true');
+    await page.locator('#te-tab-preview').click();
+    expect(await zoom(page)).toBe(view.z);
+    const c = await centre(page);
+    expect(c.lat).toBeCloseTo(view.c.lat, 3);
+    expect(c.lng).toBeCloseTo(view.c.lng, 3);
+  });
+
   test('layout=sheet is kept for the session; layout=tabs clears it', async ({ page }) => {
     await open(page);
     await expect(page.locator('html')).toHaveClass(/te-sheet-on/);
@@ -210,6 +233,7 @@ test.describe('browser Back', () => {
   });
 
   test('closing by the UI pops its entries: opening and closing many times does not make Back harder', async ({ page }) => {
+    test.slow(); // WebKit takes a moment per history.go()
     await page.goto('privacy.html');
     await open(page);
     for (let i = 0; i < 4; i++) {
@@ -235,7 +259,7 @@ test.describe('browser Back', () => {
 
 test.describe('gestures (the gate, as far as CDP touches can show it)', () => {
   test.beforeEach(async ({ browserName }) => {
-    test.skip(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol; real iOS is the device gate');
+    test.fixme(browserName !== 'chromium', 'raw touch events need the Chromium DevTools protocol; real iOS is the device gate');
   });
 
   test('a vertical swipe on the list at half moves neither the page nor the sheet nor the list', async ({ page }) => {
@@ -442,6 +466,9 @@ test.describe('the on-screen keyboard', () => {
     const sh = await boxOf(sheet(page));
     expect(sh.y + sh.height).toBeLessThanOrEqual(vh - 336 + 1);
     await setKeyboard(page, 0);
+    // The bottom bar hides while the keyboard is up and comes back with it closing: measure it once it is back.
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--jp-bottomnav-h'))).not.toMatch(/^0px$/);
+    await expect(page.locator('bottom-nav')).toBeVisible();
     const nav = await boxOf(page.locator('bottom-nav'));
     await expect.poll(async () => { const b = await boxOf(sheet(page)); return Math.round(b.y + b.height); }).toBeLessThanOrEqual(Math.round(nav.y) + 1);
   });

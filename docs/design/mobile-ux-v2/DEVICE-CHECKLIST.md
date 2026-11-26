@@ -68,7 +68,7 @@ Con el telefono en datos moviles reales (no wifi) y, una vez, en modo avion.
 |---|---|---|---|---|
 | Anadir lugar | Buscar, elegir un resultado, "Cambiar dia", "Deshacer" | 3 toques o menos tras la busqueda | WP-13 | 1, 3 |
 | Reordenar con arrastre | Arrastrar una fila con el dedo; modo "Reordenar" | El arrastre no roba el scroll de la pagina; el boton alternativo funciona; mover 5 posiciones en un gesto | WP-14 | 1, 3, 4, 5 |
-| Hoja anclable (puerta del prototipo) | Arrastrar la hoja entre cerrada, mitad y completa sobre el mapa | No roba el scroll de la pagina ni choca con los gestos de Leaflet en iPhone Safari, Android Chrome y Samsung Internet. Si falla en uno, se entrega Lista \| Mapa | WP-15 | 1, 3, 4 |
+| Hoja anclable (puerta del prototipo, WP-15) | Abrir el editor con `?layout=sheet` (guion exacto y criterios en `WP-15-anchored-sheet.md`, seccion "Guion en dispositivo"): arrastrar el asa entre cerrada, mitad y completa; deslizar la lista con el dedo a mitad y a completa; mover, acercar con dos dedos y tocar +/- en el mapa en cada posicion; boton Atras; teclado con un campo de la lista | No roba el scroll de la pagina ni choca con los gestos de Leaflet en iPhone Safari, Android Chrome y Samsung Internet. **Una falla en uno solo = no pasa**: el defecto sigue siendo Plan \| Map (ya existe, es la opcion de menor riesgo). Volver: `?layout=tabs` | WP-15 | 1, 3, 4 |
 | Compartir y colaboracion | Hoja de compartir con un companero real; "Anadido por X" | Tres estados claros; el companero ve el cambio | WP-16 | 1, 3 |
 | Planificador con IA | Clave guardada en este dispositivo con opt-in; primer paso reducido | La clave no se guarda sin aceptar; el teclado no tapa el boton | WP-17 | 1, 3 |
 
