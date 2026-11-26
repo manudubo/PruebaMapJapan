@@ -2,6 +2,8 @@ import { t } from '@/i18n';
 import * as L from 'leaflet';
 import { TILE_PROVIDER } from '@/data/tiles';
 import { getThemeConfig } from './theme';
+import '@/styles/map.css';
+import { installMarkerScale } from './markerScale';
 import { getMapGestures, installMapGestures, zoomTitles } from './mapGestures';
 
 /**
@@ -77,6 +79,8 @@ export function createBaseMap(
   if (options.zoomControl !== false) L.control.zoom(zoomTitles()).addTo(map);
   // Page scroll wins; Ctrl/Cmd + wheel and two fingers drive the map (docs/design/MAP-INTERACTION.md).
   installMapGestures(map, { manageDragging: options.dragging === undefined });
+  // Squares shrink when the map is far out (dense cities); the size is a CSS variable on the container.
+  installMarkerScale(map);
   // Keep the Leaflet credit but drop its decorative flag SVG; the OSM credit comes from the layer.
   map.attributionControl?.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   const tileLayer = createTileLayer();
