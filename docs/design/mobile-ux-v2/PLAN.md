@@ -175,6 +175,16 @@ Reglas de entrega: un PR por paquete; `npm run typecheck && npm run test:run`, l
 
 Respuesta del dueno (2026-11-14): confia en todas las recomendaciones de esta tabla; agrega la decision 11. Quedan aprobadas las decisiones 1 a 10 tal como se recomiendan. Las decisiones 3 (mapa sin red, opcion A), 5 (clave de IA en el dispositivo con opt-in) y 6 (prototipo con puerta) se ejecutan en sus paquetes; la 9 (dispositivos reales) sigue necesitando que el dueno tenga acceso a los telefonos en cada pasada.
 
+**Delegacion del dueno (2026-11-24):** "Confio en tu criterio para todo lo que sea UX/UI o lo que sea. Toma las decisiones que hagan falta." Con las olas A a D mergeadas (WP-15 en prototipo), estas son las decisiones tomadas por delegacion; cada una se puede revertir diciendolo:
+
+| # | decision | resolucion | por que |
+|---|---|---|---|
+| 12 | Hoja anclable (WP-15): valor por defecto | Queda **apagada por defecto**. Se prueba con `layout=sheet` en la URL del editor. Solo pasa a ser el defecto si el dueno reporta que no roba el scroll ni choca con Leaflet en iPhone, Android y Samsung; si falla, se queda el conmutador Plan \| Map que ya existe | La puerta mide gestos en dispositivos reales: ni un agente ni CI puede decidirla; apagada no cambia nada para nadie |
+| 13 | Mapa sin red, opcion B (PMTiles propio, WP-12) | **No ahora.** Se mantiene la opcion A | ~40 MB por ciudad no verificado, atribucion de OSM y cambios de CSP; su valor depende de que viajeros reales lo pidan tras usar el modo sin red |
+| 14 | Adjuntos locales (entradas, QR, PDF) | **Si: WP-19**, solo en el dispositivo (IndexedDB), sin subir nada al servidor; cerrar sesion pregunta antes de borrarlos porque no hay otra copia | La investigacion lo marca como critico en el mostrador (`research/05` 5.4); subirlos exige un diseno de cifrado, retencion y borrado que no se justifica todavia |
+| 15 | Notificaciones push | **Fuera de esta fase** (sin cambio) | En iOS exigen instalacion y un gesto; no son necesarias para lo esencial |
+
+
 ## 8. Practica propuesta: la lupa mobile (para `docs/practices/`)
 
 Se anade como archivo propio (`docs/practices/mobile-lens.md`, con su linea en el indice) porque las reglas de `docs/practices/` son vinculantes. **El dueno la aprobo (decision 10, 2026-11-14) y WP-00 la entrega.** Contenido propuesto: antes de dar por terminada cualquier funcion o cambio de UI, responder y dejar por escrito en el PR:
