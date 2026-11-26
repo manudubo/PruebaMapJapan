@@ -198,10 +198,14 @@ if (OFF) {
       const page = await ownerPage(context);
       await ready(page);
       await attach(page, pdf('ticket.pdf'));
+      // A window opens from the tap and goes to the PDF's blob URL. A headless browser has no PDF viewer: there the same navigation
+      // becomes a download and the window stays on about:blank (CI's headless shell), so either outcome proves the PDF was opened.
+      let downloaded = false;
+      context.on('page', (p) => p.on('download', () => { downloaded = true; }));
       const popup = context.waitForEvent('page');
       await rows(page).first().locator('.trip-docs-open').click();
       const win = await popup;
-      await expect.poll(() => win.url(), { timeout: 10_000 }).toMatch(/^blob:/);
+      await expect.poll(() => downloaded || /^blob:/.test(win.url()), { timeout: 10_000 }).toBe(true);
     });
 
     test('Details: rename, tag a day; Remove has no confirmation and Undo brings it back', async ({ context }) => {
@@ -243,11 +247,14 @@ if (OFF) {
       await expect(rows(page)).toHaveCount(1);
     });
 
-    test('a viewer of someone else\'s trip keeps its own documents; the public link has no section', async ({ context }) => {
+    test('a viewer of someone else\'s trip keeps its own documents; the public link has no section', async ({ context, browser }, info) => {
       const page = await ownerPage(context, 390, 'viewer');
       await ready(page);
       await attach(page, png('mine.png'));
-      const pub = await context.newPage();
+      // A signed-out visitor is another browser, not another tab of this one: in the same context the owner page's service worker
+      // controls the new tab and Playwright's routes do not apply to a page a worker controls (the mocked API never answered).
+      const pubContext = await browser.newContext({ ...info.project.use, storageState: undefined, serviceWorkers: 'block' });
+      const pub = await pubContext.newPage();
       await mockKeycloakLoggedOut(pub);
       await mockApi(pub);
       await stubMapThirdParty(pub);
@@ -257,6 +264,7 @@ if (OFF) {
       await expect(pub.locator('#trip-title')).toBeVisible({ timeout: 15_000 });
       await expect(pub.locator('#trip-docs')).toBeHidden();
       await expect(pub.locator('.td-today-entry')).toHaveCount(0);
+      await pubContext.close();
     });
 
     test('Spanish, dark mode and reduced motion: words, no overflow at 390, 320 and 195 px, 44 px targets', async ({ browser }, info) => {
