@@ -4,6 +4,8 @@
    Flat, square, hairline borders: the same language as the demo.
    ============================================ */
 
+@import './itinerary-rows.css';
+
 /* ---- Header ------------------------------------------------------------ */
 .trip-header {
   display: flex;
@@ -1149,8 +1151,8 @@ main:has(.trips-notice) > .auth-pending {
 /* ---- A city of a saved trip: the map is a share of the screen, never more than the screen (same rule as the demo
    city pages, city.css; the parity spec compares the two) ---- */
 #view-city #map {
-  height: clamp(240px, 45vh, 480px);
-  height: clamp(240px, 45svh, 480px);
+  height: clamp(200px, 40vh, 360px);
+  height: clamp(200px, 40svh, 360px);
 }
 @media (orientation: landscape) and (max-height: 520px) {
   #view-city #map {
@@ -1162,4 +1164,159 @@ main:has(.trips-notice) > .auth-pending {
 /* WP-16: "Added by X" under a place of a shared trip: words, never colour alone. */
 .legend-content small.legend-added-by {
   color: var(--jp-text-secondary);
+}
+
+/* ---- City view: the day bar stays under the thumb, the map is a share of the screen, and on a desktop the page is
+   two panes (UX redesign v2, docs/design/ux-redesign-v2/03-city-view.md). Same rules as the demo city pages (city.css). ---- */
+
+/* overflow: clip (not hidden) so the day bar below can be sticky inside the card. */
+.trip-page {
+  overflow: clip;
+}
+
+#view-city #day-selector {
+  position: sticky;
+  top: 0;
+  z-index: var(--jp-z-popover);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  align-items: center;
+  min-height: calc(var(--jp-target) + 24px);
+}
+
+#view-city #day-selector .day-btn {
+  flex: none;
+  white-space: nowrap;
+  min-width: var(--jp-target);
+  padding-inline: 14px;
+  font-size: var(--jp-text-base);
+}
+
+#view-city #day-selector .day-btn.active {
+  box-shadow: inset 0 -3px 0 var(--jp-white);
+}
+
+/* Leaflet's own z-indexes stay under the sticky day bar; full screen lifts the isolation (map.css does the same for the demo). */
+#view-city .map-container {
+  isolation: isolate;
+  scroll-margin-top: calc(var(--jp-target) + 24px);
+}
+
+#view-city .map-container.is-expanded {
+  isolation: auto;
+}
+
+#view-city .legend-item,
+#view-city .day-group {
+  scroll-margin-top: calc(var(--jp-target) + 32px);
+  scroll-margin-bottom: calc(var(--jp-bottomnav-h, 0px) + 16px);
+}
+
+@media (min-width: 1024px) {
+  #view-city {
+    --pane-w: clamp(380px, 36%, 460px);
+    --days-h: calc(var(--jp-target) + 24px);
+    display: grid;
+    grid-template-columns: var(--pane-w) minmax(0, 1fr);
+    /* tabs, getting here, day bar, list (the day bar spans the list's row so it can stay stuck), map note, weather, news */
+    grid-template-rows: auto auto var(--days-h) auto auto auto auto;
+    align-items: start;
+  }
+
+  #view-city > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+
+  #view-city > .dest-tabs {
+    grid-row: 1;
+  }
+
+  #view-city > .trip-transits--city {
+    grid-row: 2;
+  }
+
+  #view-city > #day-selector {
+    grid-row: 3 / 5;
+    height: var(--days-h);
+    box-sizing: border-box;
+  }
+
+  #view-city > .legend {
+    grid-row: 4;
+  }
+
+  #view-city > .trip-map-note {
+    grid-row: 5;
+  }
+
+  #view-city > .map-container {
+    grid-column: 2;
+    grid-row: 1 / 6;
+    position: sticky;
+    top: var(--jp-space-4);
+    height: calc(100vh - 96px);
+    height: calc(100dvh - 96px);
+    min-height: 420px;
+    border-left: 1px solid var(--jp-border);
+  }
+
+  #view-city > .map-container.is-expanded {
+    position: relative;
+  }
+
+  #view-city > .map-container #map {
+    height: 100%;
+  }
+
+  #view-city > .trip-weather {
+    grid-column: 1 / -1;
+    grid-row: 6;
+  }
+
+  #view-city > .trip-feed {
+    grid-column: 1 / -1;
+    grid-row: 7;
+  }
+
+  #view-city .dest-tabs {
+    padding: 12px 20px 8px;
+  }
+
+  #view-city #day-selector {
+    padding: 8px 20px;
+    gap: 6px;
+  }
+
+  #view-city .legend {
+    padding: 16px 20px 24px;
+  }
+
+  #view-city .legend h2 {
+    margin-bottom: 12px;
+  }
+
+  #view-city .legend-grid {
+    gap: 12px;
+  }
+
+  #view-city .hotel-info {
+    margin-bottom: 16px;
+    padding: 10px 12px;
+  }
+
+  #view-city .trip-transits--city {
+    margin-inline: 20px;
+  }
+
+  #view-city .trip-map-note {
+    padding-inline: 20px;
+  }
+
+  #view-city .widgets-section.trip-weather,
+  #view-city .widgets-section.trip-feed {
+    padding: 16px 20px;
+  }
 }

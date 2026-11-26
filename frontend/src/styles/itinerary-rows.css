@@ -1,0 +1,87 @@
+/* The itinerary rows, shared by the demo city pages (city.css) and the saved-trip city view (trip-view.css).
+   Each stop is: time (when it has one) | marker | name and note | Map and Directions, or a worded "No location".
+   Consecutive stops of a day are joined by a thin vertical line that runs behind the markers (CSS only).
+   Alternatives (the A / B options) are not a sequence, so they get no line. */
+.day-activities > .legend-item {
+  --lg-pad-x: 16px;
+  --lg-gap: 12px;
+  --lg-time-w: 3.25rem;
+  --lg-line-x: calc(var(--lg-pad-x) + 14px);
+  padding-inline: var(--lg-pad-x);
+  gap: var(--lg-gap);
+}
+
+.day-activities > .legend-item.has-times {
+  --lg-line-x: calc(var(--lg-pad-x) + var(--lg-time-w) + var(--lg-gap) + 14px);
+}
+
+@media (max-width: 600px) {
+  .day-activities > .legend-item {
+    --lg-pad-x: 12px;
+    --lg-gap: 10px;
+    --lg-time-w: 2.9rem;
+  }
+}
+
+/* ---- Time: a leading column, digits the same width so a day reads as a timetable ---- */
+.legend-item > .legend-time {
+  flex: 0 0 var(--lg-time-w);
+  width: var(--lg-time-w);
+  margin: 0;
+  text-align: end;
+  font-size: var(--jp-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--jp-text);
+}
+
+/* A stop without a time keeps the column empty so the markers of one day stay in a line. */
+.legend-item > .legend-time--none {
+  visibility: hidden;
+}
+
+/* ---- Connector between consecutive stops ---- */
+.legend-marker {
+  position: relative;
+  z-index: 1;
+}
+
+.legend-item:not(.is-optional)::before,
+.legend-item:not(.is-optional)::after {
+  content: '';
+  display: none;
+  position: absolute;
+  left: var(--lg-line-x);
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--jp-border-strong);
+  pointer-events: none;
+}
+
+/* Upper half: the stop before is also a stop. */
+.legend-item:not(.is-optional) + .legend-item:not(.is-optional)::before {
+  display: block;
+  top: -1px;
+  bottom: 50%;
+}
+
+/* Lower half: the stop after is also a stop. */
+.legend-item:not(.is-optional):has(+ .legend-item:not(.is-optional))::after {
+  display: block;
+  top: 50%;
+  bottom: -1px;
+}
+
+/* ---- A stop with no pin: a quiet word where the buttons would be ---- */
+.legend-nolocation {
+  flex: 0 1 auto;
+  margin-left: auto;
+  max-width: 40%;
+  padding-inline: 4px;
+  font-size: var(--jp-text-sm);
+  font-style: normal;
+  line-height: 1.3;
+  text-align: end;
+  color: var(--jp-text-secondary);
+}
