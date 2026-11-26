@@ -197,6 +197,7 @@ export const es: CatalogOf<typeof en> = {
   'editor.route.reviewShare': 'Revisar y compartir',
   'editor.route.editDays': 'Editar días',
   'editor.route.deleteDestination': 'Eliminar destino',
+  'editor.route.deletedCity': 'Se eliminó {name} con sus días y {places}. Podés deshacerlo durante 10 segundos.',
   'editor.route.deleted': 'Se eliminó {name}. Podés deshacerlo.',
   'editor.route.movedPosition': '{name} pasó a la posición {n} de {total}',
   'editor.route.added': 'Se agregó {name} como parada {n}',
