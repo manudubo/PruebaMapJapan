@@ -37,6 +37,8 @@ export const en = {
   'map.action.directions': 'Directions',
   'map.action.mapFor': 'Map – {name}',
   'map.action.directionsFor': 'Directions – {name}',
+  'map.noLocation': 'No location',
+  'map.areaOnly': 'Area only',
   'landing.overview.return': '(return)',
   'weather.condition.0': 'Clear',
   'weather.condition.1': 'Mostly clear',

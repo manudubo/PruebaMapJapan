@@ -98,9 +98,14 @@ describe('buildLegendItem shows time and the stored link (BIZ-03/04)', () => {
   it('renders the time before the name', () => {
     const li = buildLegendItem(view({ time: '09:30' }), 0, day);
     const strong = li.querySelector('strong')!;
-    expect(strong.querySelector('time.legend-time')?.textContent).toBe('09:30');
-    expect(strong.querySelector('time')?.getAttribute('datetime')).toBe('09:30');
-    expect(strong.textContent).toBe('09:30My custom place');
+    // The time is the leading cell of the row, before the marker and the name (not inside the name).
+    const cell = li.querySelector('time.legend-time')!;
+    expect(cell.textContent).toBe('09:30');
+    expect(cell.getAttribute('datetime')).toBe('09:30');
+    expect(li.firstElementChild).toBe(cell);
+    expect(li.classList.contains('has-times')).toBe(true);
+    expect(strong.querySelector('time')).toBeNull();
+    expect(strong.textContent).toBe('My custom place');
   });
 
   it('renders the name as text, never as markup', () => {
@@ -167,5 +172,33 @@ describe('API row → view (combined)', () => {
     expect(items[1].querySelector('.legend-time')?.textContent).toBe('10:00');
     expect(items[1].querySelector('a')).toBeNull(); // generic: no pin link
     expect(items[2].querySelector('a.legend-action-btn')?.getAttribute('href')).toBe('https://example.com/alt');
+  });
+});
+
+// City view redesign: a stop without a pin says so in words; the time column keeps a day's markers in line.
+describe('buildLegendItem: no location and the time column', () => {
+  it('says "No location" in words where the buttons would be when the stop has no coordinates', () => {
+    const li = buildLegendItem(view({ coords: undefined }), 0, day);
+    expect(li.querySelector('.legend-actions')).toBeNull();
+    expect(li.querySelector('.legend-nolocation')?.textContent).toBe('No location');
+  });
+
+  it('says "Area only" for a generic stop, and shows no note when the buttons are there', () => {
+    expect(buildLegendItem(view({ isGeneric: true }), 0, day).querySelector('.legend-nolocation')?.textContent).toBe('Area only');
+    const withPin = buildLegendItem(view(), 0, day);
+    expect(withPin.querySelector('.legend-nolocation')).toBeNull();
+    expect(withPin.querySelector('.legend-actions')).not.toBeNull();
+  });
+
+  it('keeps an empty, hidden time cell for the stops of a day that has times, and none in a day without', () => {
+    const timed: Day = { ...day, activities: [view({ time: '09:00' }), view({ name: 'No time' })] };
+    const second = buildLegendItem(timed.activities[1]!, 1, timed);
+    const cell = second.firstElementChild!;
+    expect(cell.className).toContain('legend-time--none');
+    expect(cell.getAttribute('aria-hidden')).toBe('true');
+    expect(cell.textContent).toBe('');
+    const plain = buildLegendItem(view(), 0, { ...day, activities: [view()] });
+    expect(plain.querySelector('.legend-time')).toBeNull();
+    expect(plain.classList.contains('has-times')).toBe(false);
   });
 });

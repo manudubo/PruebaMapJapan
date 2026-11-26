@@ -103,6 +103,32 @@ function createActions(name: string, mapsUrl: string, coords: [number, number]):
   return actions;
 }
 
+/**
+ * The leading time column. A day where at least one stop has a time keeps the column for all of its stops (an empty,
+ * hidden cell for the others) so the markers stay in one line; a day without any time has no column.
+ */
+function appendTimeColumn(item: HTMLElement, activity: Activity, day: Day): void {
+  if (!activity.time && !day.activities.some((a) => a.time)) return;
+  item.classList.add('has-times');
+  const cell = document.createElement(activity.time ? 'time' : 'span');
+  cell.className = 'legend-time' + (activity.time ? '' : ' legend-time--none');
+  if (activity.time) {
+    (cell as HTMLTimeElement).dateTime = activity.time;
+    setText(cell, activity.time);
+  } else {
+    cell.setAttribute('aria-hidden', 'true');
+  }
+  item.appendChild(cell);
+}
+
+/** Where the buttons would be: a stop without a pin says so in words, never only by the missing buttons. */
+function noLocationNote(activity: Activity): HTMLElement {
+  const note = document.createElement('span');
+  note.className = 'legend-nolocation';
+  note.textContent = t(activity.coords ? 'map.areaOnly' : 'map.noLocation');
+  return note;
+}
+
 function createLegendItem(activity: Activity, idx: number, day: Day): HTMLElement {
   const isOptional = !!activity.optional;
   const markerLabel = isOptional ? activity.optional! : idx + 1;
@@ -112,6 +138,7 @@ function createLegendItem(activity: Activity, idx: number, day: Day): HTMLElemen
   item.className = 'legend-item' + (isOptional ? ' is-optional' : '');
   if (isOptional) item.dataset['optionalLabel'] = t('common.optional');
   item.dataset['activityIndex'] = String(idx);
+  appendTimeColumn(item, activity, day);
   const noteText = activity.notes ? (activity.notes.length > 50 ? activity.notes.substring(0, 50) + '...' : activity.notes) : '';
 
   const markerDiv = document.createElement('div');
@@ -134,6 +161,8 @@ function createLegendItem(activity: Activity, idx: number, day: Day): HTMLElemen
 
   if (!activity.isGeneric && mapsUrl && activity.coords) {
     item.appendChild(createActions(activity.name, mapsUrl, activity.coords));
+  } else {
+    item.appendChild(noLocationNote(activity));
   }
   return item;
 }

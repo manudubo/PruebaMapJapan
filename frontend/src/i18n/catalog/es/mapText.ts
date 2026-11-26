@@ -34,6 +34,8 @@ export const es: CatalogOf<typeof en> = {
   'map.action.directions': 'Cómo llegar',
   'map.action.mapFor': 'Mapa – {name}',
   'map.action.directionsFor': 'Cómo llegar – {name}',
+  'map.noLocation': 'Sin ubicación',
+  'map.areaOnly': 'Solo la zona',
   'landing.overview.return': '(regreso)',
   'weather.condition.0': 'Despejado',
   'weather.condition.1': 'Mayormente despejado',
