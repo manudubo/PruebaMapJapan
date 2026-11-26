@@ -14,10 +14,13 @@ import { phoneViewport, LANDSCAPE, TABLETS, frames, layoutQuiet, KEYBOARD_INIT, 
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
+// A row is two lines (title; handle, number, time, Details, More) = 94px, plus a third line for its chips when it has any (UX redesign v2,
+// docs/design/ux-redesign-v2/06-editor.md): the title no longer shares its line with the controls and has the whole card width.
 const MAX_ROW = 96;
+const MAX_ROW_WITH_CHIPS = 124;
 
 test.describe('compact place row', () => {
-  test('a place row is at most 96px high at 390px, with tags and a long name', async ({ page }, testInfo) => {
+  test('a place row is at most 96px high at 390px (124px when it carries chips on a third line), with a long name', async ({ page }, testInfo) => {
     await page.setViewportSize(phoneViewport(390));
     await openEditorAt(page, '#city/11');
     const rows = page.locator('.te-act');
@@ -26,7 +29,8 @@ test.describe('compact place row', () => {
     const heights: number[] = [];
     for (let i = 0; i < 3; i++) heights.push(Math.round((await rows.nth(i).boundingBox())!.height));
     testInfo.annotations.push({ type: 'row-heights', description: heights.join(', ') });
-    for (const h of heights) expect(h).toBeLessThanOrEqual(MAX_ROW);
+    const chips = await rows.evaluateAll((els) => els.map((e) => e.querySelectorAll('.te-tag').length));
+    heights.forEach((h, i) => expect(h, `row ${i}`).toBeLessThanOrEqual(chips[i]! > 0 ? MAX_ROW_WITH_CHIPS : MAX_ROW));
   });
 
   test('every action of a row is a button reachable with a finger: More opens up, down, move to day and delete', async ({ page }) => {
