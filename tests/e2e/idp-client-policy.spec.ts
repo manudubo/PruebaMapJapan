@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { probe, probeReport } from './fixtures/probe';
 import { KEYCLOAK_URL, OIDC, REALM, REDIRECT_URI, REQUIRE_KC, masterToken, pkce } from './fixtures/realStack';
 import crypto from 'node:crypto';
 
@@ -24,10 +25,10 @@ import crypto from 'node:crypto';
 test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async ({ request }) => {
-  const realm = await request.get(`${KEYCLOAK_URL}/realms/${REALM}`, { timeout: 5000 }).catch(() => null);
+  const realm = await probe(request, `${KEYCLOAK_URL}/realms/${REALM}`);
   const up = !!realm?.ok() && !!process.env.KC_MASTER_ADMIN_PASSWORD_FILE;
   test.fixme(!up && !REQUIRE_KC, 'needs Keycloak (realm japan-trip) and KC_MASTER_ADMIN_PASSWORD_FILE (keycloak-flow.yml)');
-  expect(realm?.ok(), `realm ${REALM} at ${KEYCLOAK_URL}`).toBe(true);
+  expect(realm?.ok(), `realm ${REALM}: ${probeReport(`${KEYCLOAK_URL}/realms/${REALM}`)}`).toBe(true);
 });
 
 const ADMIN = `${KEYCLOAK_URL}/admin/realms/${REALM}`;

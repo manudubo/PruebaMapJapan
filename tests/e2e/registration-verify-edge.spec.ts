@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { probe, probeReport } from './fixtures/probe';
 import type { CDPSession, Page } from '@playwright/test';
 import crypto from 'node:crypto';
 
@@ -86,13 +87,14 @@ const verifyScreen = (page: Page) => ({
 test.describe('Sign-up code edge cases (real Keycloak, backend, Postgres, Mailpit)', () => {
   test.beforeEach(async ({ request, browserName }) => {
     test.fixme(browserName !== 'chromium', 'CDP virtual authenticator is Chromium-only');
-    const health = API_URL ? await request.get(`${API_URL}/api/health`, { timeout: 5000 }).catch(() => null) : null;
-    const app = await request.get(`${APP_URL}/PruebaMapJapan/dashboard.html`, { timeout: 5000 }).catch(() => null);
+    // The shared probe (3 tries of 5 s): the one-shot request this used to be failed once with `undefined` on a loaded host.
+    const health = API_URL ? await probe(request, `${API_URL}/api/health`) : null;
+    const app = await probe(request, `${APP_URL}/PruebaMapJapan/dashboard.html`);
     const up = !!health?.ok() && !!app?.ok();
     test.fixme(!up && !REQUIRE_BACKEND, 'needs the backend (E2E_API_URL) and the built frontend (scripts/ci/registration-stack.sh)');
     test.fixme(!process.env.POSTGRES_URL && !REQUIRE_BACKEND, 'needs POSTGRES_URL (written by scripts/ci/registration-stack.sh) to back-date the code');
-    expect(health?.ok(), `backend at ${API_URL || '(E2E_API_URL unset)'}`).toBe(true);
-    expect(app?.ok(), `frontend preview on ${APP_URL}/PruebaMapJapan/`).toBe(true);
+    expect(health?.ok(), `backend: ${API_URL ? probeReport(`${API_URL}/api/health`) : '(E2E_API_URL unset)'}`).toBe(true);
+    expect(app?.ok(), `frontend preview: ${probeReport(`${APP_URL}/PruebaMapJapan/dashboard.html`)}`).toBe(true);
     expect(process.env.POSTGRES_URL, 'POSTGRES_URL').toBeTruthy();
   });
 

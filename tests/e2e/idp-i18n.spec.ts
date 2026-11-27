@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { probe, probeReport } from './fixtures/probe';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import crypto from 'node:crypto';
 
@@ -129,12 +130,12 @@ test.describe('Keycloak language follows the browser (real Keycloak + Mailpit)',
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test.beforeEach(async ({ request, page }) => {
-    const realm = await request.get(`${KEYCLOAK_URL}/realms/${REALM}`, { timeout: 5000 }).catch(() => null);
-    const mail = await request.get(`${MAILPIT_URL}/api/v1/messages?limit=1`, { timeout: 5000 }).catch(() => null);
+    const realm = await probe(request, `${KEYCLOAK_URL}/realms/${REALM}`);
+    const mail = await probe(request, `${MAILPIT_URL}/api/v1/messages?limit=1`);
     const up = !!realm?.ok() && !!mail?.ok() && HAS_ADMIN;
     test.fixme(!up && !REQUIRE_KC, 'needs Keycloak, Mailpit and KC_ADMIN_CLIENT_ID/SECRET (throwaway Keycloak); CI runs it in keycloak-flow.yml');
-    expect(realm?.ok(), `realm ${REALM} at ${KEYCLOAK_URL}`).toBe(true);
-    expect(mail?.ok(), `Mailpit at ${MAILPIT_URL}`).toBe(true);
+    expect(realm?.ok(), `realm ${REALM}: ${probeReport(`${KEYCLOAK_URL}/realms/${REALM}`)}`).toBe(true);
+    expect(mail?.ok(), `Mailpit: ${probeReport(`${MAILPIT_URL}/api/v1/messages?limit=1`)}`).toBe(true);
     expect(HAS_ADMIN, 'KC_ADMIN_CLIENT_ID/SECRET').toBe(true);
     await page.route(`${APP_ORIGIN}/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'app' }));
   });

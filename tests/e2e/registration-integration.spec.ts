@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
-import { probe } from './fixtures/probe';
+import { probe, probeReport } from './fixtures/probe';
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
 import crypto from 'node:crypto';
 
@@ -91,8 +91,8 @@ test.describe('Registration through the built frontend (real Keycloak, backend, 
     const app = await probe(request, 'http://localhost:5173/PruebaMapJapan/dashboard.html');
     const up = !!health?.ok() && !!app?.ok();
     test.fixme(!up && !REQUIRE_BACKEND, 'needs the backend (E2E_API_URL) and the built frontend on :5173 (scripts/ci/registration-stack.sh)');
-    expect(health?.ok(), `backend at ${API_URL || '(E2E_API_URL unset)'}`).toBe(true);
-    expect(app?.ok(), 'frontend preview on http://localhost:5173/PruebaMapJapan/').toBe(true);
+    expect(health?.ok(), `backend: ${API_URL ? probeReport(`${API_URL}/api/health`) : '(E2E_API_URL unset)'}`).toBe(true);
+    expect(app?.ok(), `frontend preview: ${probeReport('http://localhost:5173/PruebaMapJapan/dashboard.html')}`).toBe(true);
     expect(await app!.text(), 'frontend must be built with the Keycloak URL (Sign up is hidden otherwise)').toContain('data-signup');
   });
 
