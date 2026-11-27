@@ -672,9 +672,12 @@ if (OFF) {
         for (const name of ['Add a place here', 'Add an expense', 'Edit note', 'Share this place']) {
           const button = tools(page).getByRole('button', { name });
           await expect(button).toHaveCount(1);
-          const box = (await button.boundingBox())!;
-          expect(box.height, `${name} at ${width}`).toBeGreaterThanOrEqual(MIN_TARGET);
-          expect(box.width, `${name} at ${width}`).toBeGreaterThanOrEqual(MIN_TARGET);
+          // The Today card redraws while the page settles (WebKit under load: the button was detached between the count and the
+          // box, a null box): wait until a box can be read, then check it.
+          let box = null as { width: number; height: number } | null;
+          await expect.poll(async () => { box = await button.boundingBox(); return box !== null; }, { message: `${name} has a box at ${width}` }).toBe(true);
+          expect(box!.height, `${name} at ${width}`).toBeGreaterThanOrEqual(MIN_TARGET);
+          expect(box!.width, `${name} at ${width}`).toBeGreaterThanOrEqual(MIN_TARGET);
           await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1); // once on the whole page
         }
         await addPlaceByName(page, `Wide ${width}`);
@@ -721,9 +724,14 @@ if (OFF) {
       s.act()['notes'] = 'Nos vemos a las 10';
       s.act()['version'] = 5;
       s.mode = 'ok';
-      await page.getByRole('button', { name: 'Enviar ahora' }).tap();
       const card = page.locator('#change-queue .change-queue-conflict');
-      await expect(card.getByRole('heading', { name: 'Cambio en conflicto' })).toBeVisible({ timeout: 15_000 });
+      // The queue also retries by itself on its backoff timer, which can fire between the server coming back and this tap (under load
+      // the steps above take longer than the 2 s first backoff): the card then appears before the tap and "Send now" leaves the page.
+      // Either way is the send being triggered, so tap while the button is there and require the card, as before.
+      await expect(async () => {
+        if (!(await card.isVisible())) await page.getByRole('button', { name: 'Enviar ahora' }).tap({ timeout: 2_000 });
+        await expect(card.getByRole('heading', { name: 'Cambio en conflicto' })).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 20_000 });
       await expect(card.getByRole('button')).toHaveText(['Quedarme con la mía', 'Quedarme con la suya', 'Conservar las dos']);
       await page.screenshot({ path: test.info().outputPath('conflict-es-dark.png') });
     });
