@@ -6,6 +6,8 @@ import {
   createIdbPort,
   DB_NAME,
   DB_VERSION,
+  DOCS_STORE,
+  DOC_BLOBS_STORE,
   isSavedTrip,
   MAX_SAVED,
   SAVED_RECORD_VERSION,
@@ -156,9 +158,9 @@ describe('saved trip store', () => {
 });
 
 describe('database versions', () => {
-  it('has one upgrade step per version: v1 creates the saved store, v2 the outbox with its index on the account', () => {
+  it('has one upgrade step per version: v1 creates the saved store, v2 the outbox with its index on the account, v3 the document stores', () => {
     expect(DB_VERSION).toBe(UPGRADES.length);
-    expect(DB_VERSION).toBe(2);
+    expect(DB_VERSION).toBe(3);
     const created: Array<[string, unknown]> = [];
     const indexes: Array<[string, string, unknown]> = [];
     const db = {
@@ -168,11 +170,16 @@ describe('database versions', () => {
       },
     } as unknown as IDBDatabase;
     upgradeDb(db, 0);
-    expect(created).toEqual([[SAVED_STORE, { keyPath: 'key' }], [OUTBOX_STORE, { keyPath: 'id' }]]);
+    expect(created).toEqual([
+      [SAVED_STORE, { keyPath: 'key' }],
+      [OUTBOX_STORE, { keyPath: 'id' }],
+      [DOCS_STORE, { keyPath: 'key' }],
+      [DOC_BLOBS_STORE, { keyPath: 'key' }],
+    ]);
     expect(indexes).toEqual([[OUTBOX_STORE, OUTBOX_SUB_INDEX, 'sub']]);
   });
 
-  it('upgrading a v1 database adds the outbox and leaves the saved store alone (the saved trip is kept)', () => {
+  it('upgrading a v1 database adds the outbox and the document stores and leaves the saved store alone (the saved trip is kept)', () => {
     const created: string[] = [];
     const db = {
       createObjectStore: (name: string) => {
@@ -181,7 +188,14 @@ describe('database versions', () => {
       },
     } as unknown as IDBDatabase;
     upgradeDb(db, 1);
-    expect(created).toEqual([OUTBOX_STORE]);
+    expect(created).toEqual([OUTBOX_STORE, DOCS_STORE, DOC_BLOBS_STORE]);
+  });
+
+  it('upgrading a v2 database adds only the document stores: the saved trip and the outbox are kept (WP-19)', () => {
+    const created: string[] = [];
+    const db = { createObjectStore: (name: string) => void created.push(name) } as unknown as IDBDatabase;
+    upgradeDb(db, 2);
+    expect(created).toEqual([DOCS_STORE, DOC_BLOBS_STORE]);
   });
 
   it('runs only the steps a stored version still needs', () => {

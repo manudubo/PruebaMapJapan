@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { probe, probeReport } from './fixtures/probe';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { CLIENT_ID, KEYCLOAK_URL, REALM, REDIRECT_URI, REQUIRE_KC, authorizeUrl, pkce } from './fixtures/realStack';
@@ -29,9 +30,9 @@ function idsOf(html: string): string[] {
 test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async ({ request }) => {
-  const realm = await request.get(`${KEYCLOAK_URL}/realms/${REALM}`, { timeout: 5000 }).catch(() => null);
+  const realm = await probe(request, `${KEYCLOAK_URL}/realms/${REALM}`);
   test.fixme(!realm?.ok() && !REQUIRE_KC, 'needs Keycloak with realm japan-trip and the japan-trip theme (keycloak-flow.yml)');
-  expect(realm?.ok(), `realm ${REALM} at ${KEYCLOAK_URL}`).toBe(true);
+  expect(realm?.ok(), `realm ${REALM}: ${probeReport(`${KEYCLOAK_URL}/realms/${REALM}`)}`).toBe(true);
 });
 
 const cases: Array<{ name: string; url: () => string }> = [

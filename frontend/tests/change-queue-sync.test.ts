@@ -5,14 +5,27 @@ import { createOutbox, isOutboxEntry, type Outbox, type OutboxEntry, type Outbox
 import { BACKOFF_FIRST_MS, BACKOFF_MAX_MS, backoffMs, createSyncEngine, rowKey, type SendResult, type SyncDeps, type TheirRow } from '@/modules/changeQueue/sync';
 import { SavedStoreError } from '@/modules/offlineTrip/store';
 
-function memoryPort(): OutboxPort & { rows: Map<string, unknown> } {
+function memoryPort(): OutboxPort & { rows: Map<string, unknown>; afterRead: (() => void) | null } {
   const rows = new Map<string, unknown>();
-  return {
+  const port = {
     rows,
-    async getAll() { return [...rows.values()].map((r) => structuredClone(r)); },
-    async put(entry) { rows.set(entry.id, structuredClone(entry)); },
-    async remove(ids) { ids.forEach((id) => rows.delete(id)); },
+    /** Runs once, right after the next read: what happens to the database between a read and the write that follows it. */
+    afterRead: null as (() => void) | null,
+    async getAll() {
+      const out = [...rows.values()].map((r) => structuredClone(r));
+      const hook = port.afterRead;
+      port.afterRead = null;
+      hook?.();
+      return out;
+    },
+    async put(entry: OutboxEntry, opts?: { onlyIfExists?: boolean }) {
+      if (opts?.onlyIfExists && !rows.has(entry.id)) return false;
+      rows.set(entry.id, structuredClone(entry));
+      return true;
+    },
+    async remove(ids: string[]) { ids.forEach((id) => rows.delete(id)); },
   };
+  return port;
 }
 
 type NewEntry = Parameters<Outbox['add']>[0];
@@ -136,6 +149,15 @@ describe('the outbox', () => {
     expect((await outbox.list('u1'))[0]!.attempts).toBe(2);
   });
 
+  it('an update never brings back an entry the browser removed between its read and its write', async () => {
+    const { outbox, port } = setup();
+    const e = await outbox.add(create({ id: 'key-gone-001' }));
+    port.afterRead = () => port.rows.clear(); // the database is deleted and a new, empty one takes its place
+    expect(await outbox.update(e.id, (c) => ({ ...c, attempts: c.attempts + 1 }))).toBeNull();
+    expect(port.rows.size).toBe(0);
+    expect(await outbox.count('u1')).toBe(0);
+  });
+
   it('a full or blocked storage rejects with a typed error and keeps what it had', async () => {
     const port = memoryPort();
     const outbox = createOutbox(port);
@@ -148,6 +170,19 @@ describe('the outbox', () => {
 });
 
 describe('sending', () => {
+  it('a retry that was in flight when the browser removed the database does not write the entry back', async () => {
+    // The send fails: its answer is written onto the entry (attempts, backoff).
+    const { outbox, port, engine } = setup(fakeServer(), { send: async () => ({ kind: 'retry', status: 0, code: 'network' }) });
+    await outbox.add(create({ id: 'key-flight-01' }));
+    await outbox.add(create({ id: 'key-flight-02' }));
+    await engine.start('u1');
+    expect(engine.snapshot().entries).toHaveLength(2);
+    port.afterRead = () => port.rows.clear(); // the next read is the one of that write
+    await engine.flush();
+    expect(port.rows.size).toBe(0);
+    expect(engine.snapshot().entries).toHaveLength(0);
+  });
+
   it('sends oldest first and removes what was accepted', async () => {
     const t = setup();
     for (let i = 0; i < 3; i++) await t.outbox.add(create({ id: `key-order-0${i}` }));

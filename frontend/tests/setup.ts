@@ -19,6 +19,7 @@ import { es as es_quick } from '@/i18n/catalog/es/quick';
 import { es as es_savedTrip } from '@/i18n/catalog/es/savedTrip';
 import { es as es_queue } from '@/i18n/catalog/es/queue';
 import { es as es_addplace } from '@/i18n/catalog/es/addplace';
+import { es as es_tripDocs } from '@/i18n/catalog/es/tripDocs';
 import '@/i18n/areas/core';
 import '@/i18n/areas/trips';
 import '@/i18n/areas/dashboard';
@@ -38,6 +39,7 @@ import '@/i18n/areas/quick';
 import '@/i18n/areas/savedTrip';
 import '@/i18n/areas/queue';
 import '@/i18n/areas/addplace';
+import '@/i18n/areas/tripDocs';
 import { __resetLocaleForTests } from '@/i18n/locale';
 
 // Production loads, per page, only the text areas the page shows, and Spanish only for a Spanish page. Tests switch language
@@ -61,6 +63,7 @@ registerCatalog('es', es_quick);
 registerCatalog('es', es_savedTrip);
 registerCatalog('es', es_queue);
 registerCatalog('es', es_addplace);
+registerCatalog('es', es_tripDocs);
 
 
 // The language is deterministic in tests: English (jsdom's navigator is en-US) unless a test sets another.

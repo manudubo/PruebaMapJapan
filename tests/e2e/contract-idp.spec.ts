@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { probe, probeReport } from './fixtures/probe';
 import {
   APP_ORIGIN, CLIENT_ID, KEYCLOAK_URL, LOGOUT_REDIRECT_URI, OIDC, REALM, REDIRECT_URI, REQUIRE_KC, THROWAWAY_PASSWORD,
   authorizeUrl, claimsOf, logoutUrl, pkce, refreshRequest, signIn, uniqueUser,
@@ -22,10 +23,10 @@ const C = idpContract;
 test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async ({ request }) => {
-  const realm = await request.get(`${KEYCLOAK_URL}/realms/${REALM}`, { timeout: 5000 }).catch(() => null);
+  const realm = await probe(request, `${KEYCLOAK_URL}/realms/${REALM}`);
   const up = !!realm?.ok() && !!process.env.KC_ADMIN_CLIENT_ID && !!process.env.KC_ADMIN_CLIENT_SECRET;
   test.fixme(!up && !REQUIRE_KC, 'needs Keycloak with realm japan-trip and KC_ADMIN_CLIENT_ID/SECRET (keycloak-flow.yml)');
-  expect(realm?.ok(), `realm ${REALM} at ${KEYCLOAK_URL}`).toBe(true);
+  expect(realm?.ok(), `realm ${REALM}: ${probeReport(`${KEYCLOAK_URL}/realms/${REALM}`)}`).toBe(true);
 });
 
 /** Fragment of a 302 Location, as the app's silent iframe / redirect handler sees it. */

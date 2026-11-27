@@ -5,6 +5,8 @@
  * Database `travelmap-offline` (deleted on sign-out by auth/clientState.ts):
  *   v1  store `saved`   keyPath `key` = `<keycloak sub>/<tripId>`   one SavedTrip per saved trip
  *   v2  store `outbox`  keyPath `id`, index `sub`  (WP-11)          pending changes: modules/changeQueue/outbox.ts
+ *   v3  stores `documents` (metadata) and `docblobs` (the bytes), keyPath `key` = `<sub>/<tripId>/<docId>` (WP-19)
+ *       the person's own tickets, QR codes and PDFs, only on this phone: modules/tripDocs/store.ts
  *
  * Rules, all pinned by tests/offline-trip-store.test.ts:
  * - One owner at a time: `put` for a subject first drops every other subject's records, so a user switch on a shared
@@ -164,13 +166,19 @@ export function createSavedStore(port: SavedPort, max: number = MAX_SAVED): Save
  *   v1  `saved`: one SavedTrip per saved trip (WP-10)
  *   v2  `outbox`: the changes made on the phone that are not yet on the server, keyPath `id` (the Idempotency-Key), an index
  *       on `sub` (the account). WP-11, modules/changeQueue/outbox.ts. An existing v1 database keeps `saved` untouched.
+ *   v3  `documents` + `docblobs`: files the person attached to a trip on this phone (WP-19, modules/tripDocs/). The list reads
+ *       only `documents` (small records); the bytes are read from `docblobs` one file at a time. A v1 or v2 database keeps
+ *       `saved` and `outbox` untouched.
  */
 export const OUTBOX_STORE = 'outbox';
 export const OUTBOX_SUB_INDEX = 'sub';
+export const DOCS_STORE = 'documents';
+export const DOC_BLOBS_STORE = 'docblobs';
 
 export const UPGRADES: ReadonlyArray<(db: IDBDatabase) => void> = [
   (db) => { db.createObjectStore(SAVED_STORE, { keyPath: 'key' }); }, // v1
   (db) => { db.createObjectStore(OUTBOX_STORE, { keyPath: 'id' }).createIndex(OUTBOX_SUB_INDEX, 'sub'); }, // v2
+  (db) => { db.createObjectStore(DOCS_STORE, { keyPath: 'key' }); db.createObjectStore(DOC_BLOBS_STORE, { keyPath: 'key' }); }, // v3
 ];
 
 export const DB_VERSION = UPGRADES.length;
@@ -180,7 +188,7 @@ export function upgradeDb(db: IDBDatabase, oldVersion: number): void {
   for (let v = oldVersion; v < UPGRADES.length; v++) UPGRADES[v]!(db);
 }
 
-function toStoreError(err: unknown): SavedStoreError {
+export function toStoreError(err: unknown): SavedStoreError {
   const name = (err as { name?: unknown } | null)?.name;
   if (name === 'QuotaExceededError') return new SavedStoreError('quota', 'storage is full');
   const message = err instanceof Error ? err.message : 'IndexedDB failed';

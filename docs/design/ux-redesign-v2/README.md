@@ -16,7 +16,7 @@ Origin: `docs/design/UX-AUDIT-CONSULTORIA.md` (audit and plan, validated against
 | 09 | Editor navigation: Route is the home, Trip details card, Share and Budget in the header, Plan or Map as one switch | `09-editor-ia.md` |
 | 10 | Map focus: pick a day, the other days dim, "All days" to go back | `10-map-focus.md` |
 
-Integration changes (not in a module): the display face also drives the shared page headers (`.header h1`, city titles) and the landing title (weight 400, because the face has one weight); "Travel Planner" is replaced by "Japan Trip" in the remaining meta strings; the `PENDING_TOKENS` allowance in `css-tokens.test.ts` is removed; bundle ceilings raised (see below); `COVERAGE.md` rows N14 to N18.
+Integration changes (not in a module): the display face also drives the shared page headers (`.header h1`, city titles) and the landing title (weight 400, because the face has one weight); "Travel Planner" is replaced by "Japan Trip" in the remaining meta strings; the `PENDING_TOKENS` allowance in `css-tokens.test.ts` is removed; bundle ceilings raised (see below); `COVERAGE.md` rows N24 to N32 (renumbered after merging main, which took N14 and N20 to N23).
 
 ## Decisions taken
 - Accent is indigo, not the vermilion of the audit: red is the danger colour and state must not rely on colour alone.

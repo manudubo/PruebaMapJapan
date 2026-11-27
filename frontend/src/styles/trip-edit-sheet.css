@@ -1,0 +1,145 @@
+/* WP-15, the anchored day list over the map (docs/design/mobile-ux-v2/WP-15-anchored-sheet.md), loaded with the lazy chunk
+   pages/trip-edit/ui/mapSheet.ts. Everything is under `html.te-sheet-on`, a class only that chunk adds (opt-in `?layout=sheet`,
+   phone portrait, a city view), so without it no rule here matches. Square corners, tokens only, no glyph for state.
+   Rollback: delete this file and its import, or leave the URL parameter out. */
+
+@media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
+  /* The page does not scroll in this layout: the stage and the sheet fill the screen between the pinned bars. */
+  html.te-sheet-on { overflow: hidden; overscroll-behavior: none; }
+  html.te-sheet-on travel-nav { display: none; }
+  html.te-sheet-on .te-container { padding-top: 0; padding-bottom: 0; }
+  html.te-sheet-on .te { padding-bottom: 0; }
+  html.te-sheet-on .te-tabs { display: none; }
+  html.te-sheet-on .te-steps ol { margin-bottom: 0; }
+
+  /* The stage: the map pane, from under the steps to the top of the bottom bar (or the keyboard). */
+  html.te-sheet-on .te-preview {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--te-stage-top, 96px);
+    bottom: max(var(--jp-bottomnav-h, 0px), var(--jp-kb, 0px));
+    z-index: var(--jp-z-popover);
+    border: 0;
+    background: var(--jp-bg);
+    overflow: hidden;
+  }
+  html.te-sheet-on .te-cards { display: none; }
+  html.te-sheet-on .te-map-wrap { height: 100%; }
+  html.te-sheet-on .te-preview #map { height: 100%; min-height: 0; }
+  /* Attribution and any bottom control sit on the sheet's top edge, never under it. */
+  html.te-sheet-on .te-preview .leaflet-bottom { bottom: var(--te-sheet-h, 56px); }
+  /* The empty-map hint is centred in the part of the map that shows. */
+  html.te-sheet-on .te-map-empty { top: calc((100% - var(--te-sheet-h, 56px)) / 2); max-width: 70%; }
+  html.te-sheet-on .map-gesture-hint { display: none; }
+
+  .te-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--jp-z-nav); /* inside the stage: over Leaflet's panes and controls (up to 1000) */
+    height: var(--te-sheet-h, 56px);
+    display: flex;
+    flex-direction: column;
+    background: var(--jp-surface);
+    border-top: 1px solid var(--jp-border-strong);
+    box-shadow: var(--jp-shadow-lg);
+    min-height: 0;
+  }
+
+  /* The handle row: the only part that takes a drag. */
+  .te-sheet-head {
+    position: relative;
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .te-sheet-head::before {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    background: var(--jp-border-strong);
+    pointer-events: none;
+  }
+  .te-sheet-handle {
+    flex: 1 1 9rem;
+    min-width: 0;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 6px 8px 0;
+    background: transparent;
+    border: 0;
+    color: var(--jp-text);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: grab;
+  }
+  .te-sheet-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .te-sheet-step {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 10px;
+    background: var(--jp-surface);
+    border: 1px solid var(--jp-border-strong);
+    color: var(--jp-text);
+    font: inherit;
+    font-size: var(--jp-text-sm);
+    cursor: pointer;
+  }
+  .te-sheet-step[aria-disabled="true"] { color: var(--jp-text-tertiary); border-style: dashed; cursor: default; }
+  .te-sheet-step svg { flex: none; }
+  .te-sheet-handle:focus-visible, .te-sheet-step:focus-visible { outline: 2px solid var(--jp-accent); outline-offset: -2px; }
+
+  /* The list: scrolls only at full. At half and closed a vertical swipe on it does nothing (the page is locked, the sheet only
+     moves from its handle); sideways swipes stay for the day chips. */
+  .te-sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    touch-action: pan-x;
+    padding: 0 16px 16px;
+  }
+  .te-sheet[data-pos="full"] .te-sheet-body { overflow-y: auto; touch-action: pan-y; }
+  /* "Drop a pin": the sheet goes down, but the whole map is the target from the first frame: the sheet ignores touches while a pin is
+     being dropped (Cancel is on the map's own banner) and the attribution does not glide under the finger. */
+  .te-preview.is-sheet-picking .te-sheet { pointer-events: none; }
+  .te-sheet.is-dragging { user-select: none; -webkit-user-select: none; }
+  .te-sheet.is-dragging .te-sheet-handle { cursor: grabbing; }
+
+  /* What matters for the day comes first in the sheet: the city row, the day chips, the places. The dates, the city details
+     and the hotel follow the list (their order in the page source is unchanged). */
+  html.te-sheet-on .te-city > .te-dates,
+  html.te-sheet-on .te-city > #city-details { order: 5; }
+  html.te-sheet-on .te-city > #hotel-section { order: 6; }
+
+  /* WP-14's bar is sticky to the bottom of its scroller; here the scroller already ends above the bottom bar. */
+  .te-sheet-body .te-reorder-bar,
+  body:has(#te-snackbar:not([hidden])) .te-sheet-body .te-reorder-bar { bottom: 8px; }
+
+  /* Motion: the snap is a short slide, never while the finger is on it, never with reduced motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    .te-sheet:not(.is-dragging):not(.is-resizing) { transition: height var(--jp-dur) var(--jp-ease); }
+    html.te-sheet-on .te-preview .leaflet-bottom { transition: bottom var(--jp-dur) var(--jp-ease); }
+    html.te-sheet-on .te-preview.is-sheet-picking .leaflet-bottom { transition: none; }
+  }
+}

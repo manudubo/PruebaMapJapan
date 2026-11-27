@@ -59,7 +59,11 @@ export interface OutboxEntry {
 /** The storage seam: IndexedDB in the browser, a map in tests. */
 export interface OutboxPort {
   getAll(): Promise<unknown[]>;
-  put(entry: OutboxEntry): Promise<void>;
+  /**
+   * Write one entry. With `onlyIfExists` the write happens only if a record with this id is still there, checked in the same
+   * transaction, and the result says whether it was written: an update must never bring back an entry that is gone.
+   */
+  put(entry: OutboxEntry, opts?: { onlyIfExists?: boolean }): Promise<boolean | void>;
   remove(ids: string[]): Promise<void>;
 }
 
@@ -131,8 +135,10 @@ export function createOutbox(port: OutboxPort): Outbox {
         const current = (await readAll()).find((e) => e.id === id);
         const next = current ? change(current) : null;
         if (!next) return null;
-        await port.put(next);
-        return next;
+        // The read and this write are two transactions. The browser can replace the database between them (the page's connection
+        // is closed by the deletion and the next call opens a new, empty one): without `onlyIfExists` the write would put the
+        // entry that was just read from the old database into the new one, and the loss would go unreported.
+        return (await port.put(next, { onlyIfExists: true })) === false ? null : next;
       }),
     remove: (id) => enqueue(() => port.remove([id])),
   };
@@ -145,8 +151,15 @@ export function createIdbOutboxPort(opener: DbOpener = appDbOpener()): OutboxPor
       const rows = await runInStore<unknown[]>(opener, OUTBOX_STORE, 'readonly', (s) => s.getAll());
       return Array.isArray(rows) ? rows : [];
     },
-    async put(entry) {
-      await runInStore(opener, OUTBOX_STORE, 'readwrite', (s) => s.put(entry));
+    async put(entry, opts) {
+      let wrote = true;
+      await runInStore(opener, OUTBOX_STORE, 'readwrite', (s) => {
+        if (!opts?.onlyIfExists) { s.put(entry); return; }
+        wrote = false;
+        const found = s.getKey(entry.id);
+        found.onsuccess = () => { if (found.result !== undefined) { s.put(entry); wrote = true; } };
+      });
+      return wrote;
     },
     async remove(ids) {
       await runInStore(opener, OUTBOX_STORE, 'readwrite', (s) => { for (const id of ids) s.delete(id); });

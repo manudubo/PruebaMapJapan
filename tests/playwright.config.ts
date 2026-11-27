@@ -45,11 +45,12 @@ const WEBKIT_SPECS = [
 // (MOBILE_ENGINE=webkit, --repeat-each=5, 3 workers) with no failure. Left out on purpose, with the reason:
 //  - mobile-offline-trip, mobile-offline-cold (offline half), mobile-offline: need the real worker plus mocks or setOffline, which
 //    Playwright's WebKit cannot do (skipped inside the specs, DEVICE-CHECKLIST "Lo que WebKit local ya cubre y lo que no").
-//  - mobile-change-queue: one test failed about 1 run in 30 on WebKit (Chromium 0 in 60): a retry in flight rewrites the entry
-//    the test just deleted from IndexedDB. Not stable enough for CI yet.
+// mobile-change-queue (WP-11) and mobile-trip-docs (WP-19) run here too; their offline acceptance test and the PDF window's URL are
+// `test.fixme` on WebKit (reasons in the specs and in DEVICE-CHECKLIST).
 const WEBKIT_MOBILE_PHASE2_SPECS = [
   '**/mobile-add-place.spec.ts', '**/mobile-ai-planner.spec.ts', '**/mobile-reorder.spec.ts', '**/mobile-collab-visible.spec.ts',
   '**/mobile-today-view.spec.ts', '**/mobile-unified-errors.spec.ts', '**/mobile-lens-guards.spec.ts', '**/mobile-bottom-nav.spec.ts',
+  '**/mobile-trip-docs.spec.ts', '**/mobile-change-queue.spec.ts',
 ];
 
 // Engine for the iPhone project. The device descriptor (viewport, DPR, touch, user agent) is the

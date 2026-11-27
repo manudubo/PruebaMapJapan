@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { probe, probeReport } from './fixtures/probe';
 import { signedInMarker, signInControl, signUpControl } from './fixtures/sessionControls';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -239,14 +240,14 @@ async function createTripViaApi(request: APIRequestContext, token: string, name:
 test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built frontend)', () => {
   test.beforeEach(async ({ request, browserName, baseURL, page }) => {
     test.fixme(browserName !== 'chromium', 'CDP virtual authenticator is Chromium-only');
-    const realm = await request.get(`${KEYCLOAK_URL}/realms/${REALM}`, { timeout: 5000 }).catch(() => null);
-    const health = API_URL ? await request.get(`${API_URL}/api/health`, { timeout: 5000 }).catch(() => null) : null;
-    const app = await request.get(`${baseURL}dashboard.html`, { timeout: 5000 }).catch(() => null);
+    const realm = await probe(request, `${KEYCLOAK_URL}/realms/${REALM}`);
+    const health = API_URL ? await probe(request, `${API_URL}/api/health`) : null;
+    const app = await probe(request, `${baseURL}dashboard.html`);
     const up = !!realm?.ok() && !!health?.ok() && !!app?.ok() && HAS_ADMIN;
     test.fixme(!up && !(REQUIRE_KC && REQUIRE_BACKEND), 'needs Keycloak, the backend (E2E_API_URL), KC_ADMIN_CLIENT_ID/SECRET and the built frontend on :5173 (scripts/ci/keycloak-flow.sh + registration-stack.sh)');
-    expect(realm?.ok(), `realm ${REALM} at ${KEYCLOAK_URL}`).toBe(true);
-    expect(health?.ok(), `backend at ${API_URL || '(E2E_API_URL unset)'}`).toBe(true);
-    expect(app?.ok(), `frontend at ${baseURL}`).toBe(true);
+    expect(realm?.ok(), `realm ${REALM}: ${probeReport(`${KEYCLOAK_URL}/realms/${REALM}`)}`).toBe(true);
+    expect(health?.ok(), `backend: ${API_URL ? probeReport(`${API_URL}/api/health`) : '(E2E_API_URL unset)'}`).toBe(true);
+    expect(app?.ok(), `frontend: ${probeReport(`${baseURL}dashboard.html`)}`).toBe(true);
     expect(HAS_ADMIN, 'KC_ADMIN_CLIENT_ID/SECRET').toBe(true);
     expect(await app!.text(), 'frontend must be built with the Keycloak URL (Sign up is hidden otherwise)').toContain('data-signup');
     await stubMapThirdParty(page);
@@ -604,19 +605,27 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       // A returning user's device: the once-per-device passkey nudge (which redirects to Keycloak by design
       // when /users/me cannot be read) already ran, as the fake-IdP specs assume too (pnk_<sub> cookie).
       await page.context().addCookies([{ name: `pnk_${subOf(await bearerOf(page, bearer))}`, value: '1', url: page.url() }]);
+      // The sign-up dashboard may still be starting requests of its own ("Shared with me" waits for the first
+      // frame, the trips answer may still be on its way): let it go quiet first, so none of its traffic can be
+      // mistaken for the reloaded page's. Without this, a slow host showed 10 calls where the page makes 7.
+      await page.waitForLoadState('networkidle');
       // From now on every API request carries a token the real backend rejects (bad signature).
-      const apiCalls: Array<{ method: string; path: string; status: number }> = [];
-      // Only requests sent after the swap count: a response to a call that was already in flight
-      // (sent with the good token before the route existed) would otherwise show up as a 200.
+      const apiCalls: Array<{ method: string; path: string; status: number; atMs: number }> = [];
+      // Only requests sent by the reloaded document count: from the moment its navigation request starts. A call
+      // that was already in flight (sent with the good token before the route existed) would otherwise show up as a 200.
+      let countingFrom = 0;
+      page.on('request', (r) => {
+        if (countingFrom === 0 && r.isNavigationRequest() && r.frame() === page.mainFrame()) countingFrom = Date.now();
+      });
       const swapped = new Set<unknown>();
       await page.route(`${API_URL}/api/**`, (route) => {
         const req = route.request();
         if (req.method() === 'OPTIONS') return route.fallback();
-        swapped.add(req);
+        if (countingFrom > 0) swapped.add(req);
         return route.continue({ headers: { ...req.headers(), authorization: 'Bearer eyJhbGciOiJSUzI1NiJ9.e30.AAAA' } });
       });
       page.on('response', (r) => {
-        if (swapped.has(r.request()) && r.url().startsWith(`${API_URL}/api/`) && r.request().method() !== 'OPTIONS') apiCalls.push({ method: r.request().method(), path: new URL(r.url()).pathname, status: r.status() });
+        if (swapped.has(r.request()) && r.url().startsWith(`${API_URL}/api/`) && r.request().method() !== 'OPTIONS') apiCalls.push({ method: r.request().method(), path: new URL(r.url()).pathname, status: r.status(), atMs: Date.now() - countingFrom });
       });
       await page.reload();
       const notice = page.locator(NOTICE);
@@ -633,8 +642,17 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       expect(apiCalls.every((c) => c.status === 401), JSON.stringify(apiCalls)).toBe(true);
       expect(refreshes.length).toBeGreaterThanOrEqual(1);
       expect(refreshes.every((status) => status === 200)).toBe(true);
-      // Bounded: no retry storm. Waiting changes nothing.
-      expect(apiCalls.length).toBeLessThanOrEqual(8);
+      // Bounded: no retry storm. Waiting changes nothing (the stays() window above saw the count stand still).
+      // The page's own rule (api/client.ts request()): a refused request is revalidated once and retried once, and
+      // after a retry that is refused too the page stops retrying (rejectionPersists), so no request is attempted more
+      // than twice and every other request is attempted once. The bound is derived from that rule, not from a count of
+      // today's requests: a page that adds an endpoint does not break it, a retry loop does. A listing of every call
+      // and its offset from the reload goes in the message, so a failure explains itself.
+      const attempts = new Map<string, number>();
+      for (const c of apiCalls) attempts.set(`${c.method} ${c.path}`, (attempts.get(`${c.method} ${c.path}`) ?? 0) + 1);
+      const timeline = apiCalls.map((c) => `+${c.atMs}ms ${c.method} ${c.path} ${c.status}`).join(' | ');
+      expect(Math.max(...attempts.values()), `a request was attempted more than twice (first try + one retry). Calls: ${timeline}`).toBeLessThanOrEqual(2);
+      expect(apiCalls.length, `more than two attempts per distinct request (${attempts.size} requests). Calls: ${timeline}`).toBeLessThanOrEqual(2 * attempts.size);
       // Keycloak never ended the session; only the backend refused the token.
       expect(await ssoSessions(kcAdmin, email)).toBeGreaterThanOrEqual(1);
 
