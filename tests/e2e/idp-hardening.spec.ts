@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { probe, probeReport } from './fixtures/probe';
 import type { Page } from '@playwright/test';
 import crypto from 'node:crypto';
 import { FailurePacer } from './fixtures/kc-pacing';
@@ -94,10 +95,10 @@ test.describe('Keycloak internet-exposure hardening', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test.beforeEach(async ({ request }) => {
-    const r = await request.get(`${KEYCLOAK_URL}/realms/japan-trip`, { timeout: 5000 }).catch(() => null);
+    const r = await probe(request, `${KEYCLOAK_URL}/realms/japan-trip`);
     const up = !!r?.ok();
     test.fixme(!up && !REQUIRE_KC, 'needs Keycloak with the japan-trip realm at KEYCLOAK_URL (keycloak/README.md)');
-    expect(up, `realm japan-trip not reachable at ${KEYCLOAK_URL}`).toBe(true);
+    expect(up, `realm japan-trip: ${probeReport(`${KEYCLOAK_URL}/realms/japan-trip`)}`).toBe(true);
   });
 
   test('issuer in discovery matches KEYCLOAK_URL (incl. a relative path such as /auth)', async ({ request }) => {
