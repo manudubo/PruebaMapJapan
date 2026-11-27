@@ -3,8 +3,8 @@ import type { en } from '../en/site';
 
 /** Spanish (voseo), area `site`. Typed against the English area: a missing key is a compile error. */
 export const es: CatalogOf<typeof en> = {
-  'site.brand': 'Japan Trip',
-  'landing.metaDescription': 'Japan Trip — Planificá tu próximo viaje con mapas interactivos, días y actividades.',
+  'site.brand': 'TPlan',
+  'landing.metaDescription': 'TPlan — Planificá tu próximo viaje con mapas interactivos, días y actividades.',
   'landing.hero.label': 'Bienvenida',
   'landing.title1': 'Tu próximo viaje,',
   'landing.title2': 'perfectamente planificado.',
@@ -12,7 +12,7 @@ export const es: CatalogOf<typeof en> = {
   'landing.signUp': 'Crear cuenta',
   'landing.signIn': 'Iniciar sesión',
   'landing.viewDemo': 'Ver un itinerario de ejemplo',
-  'landing.points.label': 'Por qué Japan Trip',
+  'landing.points.label': 'Por qué TPlan',
   'landing.points.map.title': 'Cada día en un mapa',
   'landing.points.map.body': 'Lugares, rutas y días juntos, en el orden en que los vas a visitar.',
   'landing.points.offline.title': 'Listo sin señal',

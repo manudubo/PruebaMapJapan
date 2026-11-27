@@ -14,8 +14,13 @@ export interface NavDestination {
   index?: number;
 }
 
-/** The brand mark (map pin, 24 viewBox): the same pin the sign-in page shows, drawn with currentColor. */
-export const BRAND_MARK = '<svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+/** URL of the TPlan logo (public/brand/tplan-logo.svg, one colour, viewBox 1657x638). It is a file, not inline markup, so its
+ *  ~5 KB stay out of every page's JavaScript (bundle budget); the service worker precaches it. */
+export const BRAND_LOGO_URL = `${import.meta.env.BASE_URL}brand/tplan-logo.svg`;
+
+/** The logo as a box painted with the text colour through a CSS mask: it follows light/dark and the accent and stays
+ *  vector-crisp. Decorative: the link (aria-label) or the visually hidden `.brand-name` carries the accessible name. */
+export const BRAND_LOGO = '<span class="brand-logo" aria-hidden="true"></span>';
 
 const MY_TRIPS_ICON = '<svg class="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v13H3z"/><path d="M9 7V4h6v3"/><path d="M3 13h18"/></svg>';
 
@@ -182,17 +187,36 @@ class TravelNav extends HTMLElement {
           background: var(--jp-accent-subtle);
         }
 
-        /* Brand lockup: the map-pin mark plus the product name, the same pair on every width. */
-        .nav-brand svg,
-        .nav-brand-text svg {
-          width: 22px;
-          height: 22px;
+        /* Brand lockup: the TPlan logo (a one-colour SVG file used as a mask over the text colour) at a fixed height, so
+           the wordmark reads at the top bar height without distortion (viewBox 1657x638, about 2.6:1). The box keeps its
+           size while the file loads (no layout shift). The name is visually hidden text. */
+        .brand-logo {
+          display: block;
+          height: 30px;
+          aspect-ratio: 1657 / 638;
           flex-shrink: 0;
-          color: var(--jp-accent-text, var(--jp-accent));
+          background-color: var(--jp-text);
+          -webkit-mask: url("${BRAND_LOGO_URL}") center / contain no-repeat;
+          mask: url("${BRAND_LOGO_URL}") center / contain no-repeat;
         }
 
-        .nav-brand span {
-          letter-spacing: -0.01em;
+        .nav-brand:hover .brand-logo {
+          background-color: var(--jp-accent-text);
+        }
+
+        .nav-brand,
+        .nav-brand-text { position: relative; }
+
+        .brand-name {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          margin: -1px;
+          padding: 0;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          white-space: nowrap;
+          border: 0;
         }
 
         /* Phones only (media block below): the lockup as plain content, not a control (the bottom bar has Home). */
@@ -453,10 +477,10 @@ class TravelNav extends HTMLElement {
       <nav aria-label="${t('nav.main')}">
         <div class="nav-inner">
           <a href="${HOME_HREF}" class="nav-brand" aria-label="${t('nav.goHome')}">
-            ${BRAND_MARK}
-            <span>${t('nav.brand')}</span>
+            ${BRAND_LOGO}
+            <span class="brand-name">${t('nav.brand')}</span>
           </a>
-          <span class="nav-brand-text">${BRAND_MARK}<span>${t('nav.brand')}</span></span>
+          <span class="nav-brand-text">${BRAND_LOGO}<span class="brand-name">${t('nav.brand')}</span></span>
           <ul class="top-nav">${this.renderNavLinks(currentPage)}</ul>
           <slot name="search"></slot>
           <div class="nav-auth">

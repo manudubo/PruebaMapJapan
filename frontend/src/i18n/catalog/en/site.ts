@@ -6,8 +6,8 @@ import type { CatalogValue } from '../types';
  * Add a key here first, then its Spanish in `../es/site.ts` (the compiler insists).
  */
 export const en = {
-  'site.brand': 'Japan Trip',
-  'landing.metaDescription': 'Japan Trip — Plan your next trip with interactive maps, days, and activities.',
+  'site.brand': 'TPlan',
+  'landing.metaDescription': 'TPlan — Plan your next trip with interactive maps, days, and activities.',
   'landing.hero.label': 'Welcome',
   'landing.title1': 'Your next trip,',
   'landing.title2': 'perfectly planned.',
@@ -15,7 +15,7 @@ export const en = {
   'landing.signUp': 'Sign up',
   'landing.signIn': 'Sign in',
   'landing.viewDemo': 'See a sample itinerary',
-  'landing.points.label': 'Why Japan Trip',
+  'landing.points.label': 'Why TPlan',
   'landing.points.map.title': 'Every day on a map',
   'landing.points.map.body': 'Places, routes and days side by side, in the order you will visit them.',
   'landing.points.offline.title': 'Ready without signal',

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="Japan Trip — Plan your next trip with interactive maps, days, and activities." data-i18n-attr="content:landing.metaDescription">
+  <meta name="description" content="TPlan — Plan your next trip with interactive maps, days, and activities." data-i18n-attr="content:landing.metaDescription">
 
 
 
@@ -18,9 +18,10 @@
   <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-400.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-600.woff2" crossorigin>
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
-  <title data-i18n="site.brand">Japan Trip</title>
+  <title data-i18n="site.brand">TPlan</title>
 
   <!-- Critical CSS to prevent FOUC -->
   <style>
@@ -152,7 +153,7 @@
       will-change: transform, opacity;
     }
 
-    /* Brand lockup (same mark and name as the navbar and the sign-in page). */
+    /* Brand name above the headline (the logo itself sits in the navbar). */
     .landing-eyebrow {
       display: inline-flex;
       align-items: center;
@@ -160,15 +161,9 @@
       font-size: 13px;
       font-weight: 600;
       letter-spacing: 0.08em;
-      text-transform: uppercase;
+      text-transform: none;
       color: var(--jp-text-secondary);
       margin-bottom: 16px;
-    }
-
-    .landing-eyebrow svg {
-      width: 20px;
-      height: 20px;
-      color: var(--jp-accent-text, var(--jp-accent));
     }
 
     .landing-title {
@@ -395,7 +390,7 @@
     <main id="main-content">
       <!-- Hero: rendered immediately; the auth check never gates it (src/pages/landing.ts) -->
       <section class="landing-hero" id="landing-hero" aria-label="Welcome" data-i18n-attr="aria-label:landing.hero.label">
-        <p class="landing-eyebrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span data-i18n="site.brand">Japan Trip</span></p>
+        <p class="landing-eyebrow"><span data-i18n="site.brand">TPlan</span></p>
         <h1 class="landing-title"><span data-i18n="landing.title1">Your next trip,</span> <span data-i18n="landing.title2">perfectly planned.</span></h1>
         <p class="landing-tagline" data-i18n="landing.tagline">Plan your next trip. Days, destinations, and activities, all on an interactive map.</p>
         <div class="landing-actions">
@@ -405,7 +400,7 @@
         </div>
       </section>
 
-      <ul class="landing-points" aria-label="Why Japan Trip" data-i18n-attr="aria-label:landing.points.label">
+      <ul class="landing-points" aria-label="Why TPlan" data-i18n-attr="aria-label:landing.points.label">
         <li><strong data-i18n="landing.points.map.title">Every day on a map</strong><span data-i18n="landing.points.map.body">Places, routes and days side by side, in the order you will visit them.</span></li>
         <li><strong data-i18n="landing.points.offline.title">Ready without signal</strong><span data-i18n="landing.points.offline.body">Open your trip offline once it is saved on your phone.</span></li>
         <li><strong data-i18n="landing.points.share.title">Plan it together</strong><span data-i18n="landing.points.share.body">Share a trip with the people you travel with.</span></li>

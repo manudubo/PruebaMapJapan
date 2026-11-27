@@ -195,7 +195,7 @@ describe('bottom-nav', () => {
     const root = nav.shadowRoot!;
     // The Home link and its plain-text twin are both in the DOM; CSS shows one of them.
     expect(root.querySelector('a.nav-brand')).not.toBeNull();
-    expect(root.querySelector('.nav-brand-text')?.textContent).toBe('Japan Trip');
+    expect(root.querySelector('.nav-brand-text')?.textContent).toBe('TPlan');
     expect(root.querySelector('.nav-brand-text')?.closest('a')).toBeNull();
     expect(root.querySelector('li.nav-dup a.nav-link')).not.toBeNull();
     const css = root.querySelector('style')!.textContent!;
