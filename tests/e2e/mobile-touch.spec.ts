@@ -171,7 +171,7 @@ test.describe('search by touch', () => {
 // ---------------------------------------------------------------------------------------------
 
 test.describe('trip editor by touch', () => {
-  test('Plan / Map & preview tabs and the three steps respond to taps', async ({ page }) => {
+  test('Plan / Map switch, the trip card, Share and the way back respond to taps', async ({ page }) => {
     await openEditorAt(page, '#route');
     await page.locator('#te-tab-preview').tap();
     await expect(page.locator('#te-preview')).toBeVisible();
@@ -179,8 +179,8 @@ test.describe('trip editor by touch', () => {
     await expect(page.locator('#map .leaflet-marker-icon').first()).toBeVisible();
     await page.locator('#te-tab-plan').tap();
     await expect(page.locator('#te-plan')).toBeVisible();
-    for (const [step, marker] of [['trip', '#metadata-form'], ['share', '#view-trip'], ['route', '#dest-search']] as const) {
-      await page.locator(`.te-step[data-step="${step}"]`).tap();
+    for (const [control, marker] of [['#trip-details-toggle', '#metadata-form'], ['#te-tool-share', '#view-trip'], ['#te-back-route', '#dest-search']] as const) {
+      await page.locator(control).tap();
       await expect(page.locator(marker)).toBeVisible();
     }
   });

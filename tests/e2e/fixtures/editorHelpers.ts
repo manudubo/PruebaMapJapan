@@ -58,3 +58,27 @@ export async function addPlace(page: Page, query: string): Promise<void> {
 
 export const saved = (page: Page) => expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved');
 
+
+/**
+ * Go to a part of the editor the way a person does since the numbered steps were removed (docs/design/ux-redesign-v2/09-editor-ia.md):
+ * Share and Budget are the two buttons of the header, the trip details are the card at the top of the Route, and the Route is
+ * reached by the "Back to route" / "All destinations" button of the tool or city that is open.
+ */
+export async function goStep(page: Page, step: 'route' | 'trip' | 'share' | 'budget'): Promise<void> {
+  if (step === 'share' || step === 'budget') {
+    await page.locator(`#te-tool-${step}`).click();
+    return;
+  }
+  for (const back of ['#te-back-route', '#city-back']) {
+    const b = page.locator(back);
+    if (await b.count() && await b.isVisible()) { await b.click(); break; }
+  }
+  if (step === 'trip') {
+    const toggle = page.locator('#trip-details-toggle');
+    await expect(toggle).toBeVisible();
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await expect(page.locator('#metadata-form')).toBeVisible();
+  } else {
+    await expect(page.locator('#dest-search')).toBeVisible();
+  }
+}
