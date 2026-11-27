@@ -13,6 +13,11 @@ locals {
   # deploy/selfhost/scripts/keycloak-apply.sh and scripts/ci/keycloak-flow.sh).
   realm_name = "japan-trip"
 
+  # The ONE place the theme pointer lives (docs/practices/keycloak-theme-flow-versioning.md): the
+  # login and e-mail themes both follow it. Switching theme is a one-line change here; rollback is
+  # setting the previous value back and running keycloak-apply.sh.
+  active_login_theme = "japan-trip"
+
   deploy_defaults = jsondecode(file("${path.module}/../../config/deploy-defaults.json"))
   production      = var.profile == "production"
   # Plain http to the admin API is only acceptable when it never leaves the machine
@@ -109,10 +114,10 @@ resource "keycloak_realm" "japan_trip" {
   realm        = local.realm_name
   enabled      = true
   display_name = "Japan Trip"
-  login_theme  = "japan-trip"
+  login_theme  = local.active_login_theme
   # MAIL-02: every Keycloak e-mail (reset password, required actions, security notices) in the
   # web's look; the theme ships in the image (keycloak/Dockerfile copies themes/).
-  email_theme = "japan-trip"
+  email_theme = local.active_login_theme
 
   # KC-I18N-01: the language follows the browser (Accept-Language), English when the browser
   # asks for neither language. Precedence in Keycloak: kc_locale / ui_locales on the request,
