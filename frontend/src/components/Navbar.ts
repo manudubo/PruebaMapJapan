@@ -137,8 +137,8 @@ class TravelNav extends HTMLElement {
         nav {
           background: var(--jp-surface);
           border-bottom: 1px solid var(--jp-border);
-          /* Static in the page flow (a sticky inside this shadow root could never leave the 57px host);
-             the bottom bar keeps navigation in reach while scrolling. Relative so z-index applies. */
+          /* Full-bleed bar: the host (travel-nav) is a direct child of body and is made sticky by core.css where
+             the bottom bar is not shown. */
           position: relative;
           /* Above Leaflet's panes (400) and controls (1000): the open search results hang below the
              bar over the map. Below dialogs (--jp-z-overlay) and toasts. */
@@ -149,9 +149,9 @@ class TravelNav extends HTMLElement {
            Positioned so the search field can overlay the whole row when it opens on a phone. */
         .nav-inner {
           position: relative;
-          max-width: 1200px;
+          max-width: var(--jp-page-w, 1200px);
           margin: 0 auto;
-          padding: 0 16px;
+          padding: 0 var(--jp-gutter, 16px);
           display: flex;
           align-items: center;
           gap: 8px;

@@ -138,6 +138,10 @@
   --jp-space-6: 24px;
   --jp-space-7: 32px;
   --jp-target-min: 24px;
+  /* Page shell: content max width, fluid side gutter (16 phone, ~24 tablet, 40-48 desktop), height of the sticky bar */
+  --jp-page-w: 1200px;
+  --jp-gutter: clamp(16px, 3.2vw - 2px, 48px);
+  --jp-nav-h: 0px;
   --jp-target: 44px;
   /* Device cut-outs (need viewport-fit=cover to be non-zero), the on-screen keyboard and the bottom bar:
      0px until the shell, viewportKeyboard and BottomNav publish a value. Read them with a fallback. */
@@ -312,7 +316,7 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   /* in-page jumps (anchors, scrollIntoView) stop short of the edge */
-  scroll-padding-top: var(--jp-space-4);
+  scroll-padding-top: calc(var(--jp-space-4) + var(--jp-nav-h));
 }
 
 body {
@@ -344,12 +348,22 @@ body {
 .container {
   width: 100%;
   flex: 1 0 auto;
-  max-width: 1200px;
+  max-width: var(--jp-page-w);
   margin: 0 auto;
-  padding: var(--jp-space-6);
-  padding-left: max(var(--jp-space-6), var(--jp-safe-left, 0px));
-  padding-right: max(var(--jp-space-6), var(--jp-safe-right, 0px));
+  padding: var(--jp-space-6) var(--jp-gutter);
+  padding-left: max(var(--jp-gutter), var(--jp-safe-left, 0px));
+  padding-right: max(var(--jp-gutter), var(--jp-safe-right, 0px));
 }
+
+/* Top bar: full-bleed, sticky where the bottom bar is not (phones keep it in flow), one hairline under it. */
+travel-nav { position: relative; z-index: var(--jp-z-nav); }
+@media (min-width: 641px) and (min-height: 501px) {
+  :root { --jp-nav-h: 57px; }
+  travel-nav { position: sticky; top: 0; }
+  :root:has(.te-container) { --jp-nav-h: 0px; --jp-page-w: 1440px; }
+  body:has(.te-container) travel-nav { position: relative; }
+}
+@media (min-width: 641px) { .te-container { max-width: none; } }
 
 /* Focus layout (src/modules/focusBar.ts): recover, privacy, account-deleted and the verify screen show the brand and
    one way back instead of the app navbar and search. */
@@ -731,30 +745,14 @@ body {
    Page Card
    ============================================ */
 .page-card {
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-border);
-  border-radius: var(--jp-radius);
-  box-shadow: none;
-  overflow: hidden;
   position: relative;
-}
-
-.page-card::before {
-  content: none;
 }
 
 /* ============================================
    Header
    ============================================ */
 .header {
-  padding: 48px 40px;
-  border-bottom: 1px solid var(--jp-border);
-  background: var(--jp-surface);
-  position: relative;
-}
-
-.header::after {
-  content: none;
+  padding: 40px 0 24px;
 }
 
 .header h1 {
@@ -780,9 +778,9 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 16px 24px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--jp-border);
-  background: var(--jp-surface);
+  background: var(--jp-bg);
 }
 
 .day-btn {
@@ -879,8 +877,7 @@ body {
    Legend
    ============================================ */
 .legend {
-  padding: 32px;
-  background: var(--jp-surface);
+  padding: 24px 0 32px;
   display: flex;
   flex-direction: column;
 }
@@ -896,33 +893,20 @@ body {
 .legend-grid {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 32px;
 }
 
-/* Day Groups */
-.day-group {
-  background: var(--jp-surface-subtle);
-  border: 1px solid var(--jp-border);
-  overflow: hidden;
-}
-
-.day-group.has-options {
-  border-style: dashed;
-  border-color: var(--jp-optional);
+/* Day Groups: a section heading (swatch + name) over rows split by hairlines, no box */
+.day-group.has-options .day-group-header {
+  border-bottom: 1px dashed var(--jp-optional);
 }
 
 .day-group-header {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 16px;
-  background: var(--jp-surface);
-  border-bottom: 1px solid var(--jp-border);
-}
-
-.day-group.has-options .day-group-header {
-  border-bottom-style: dashed;
-  border-bottom-color: var(--jp-optional);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--jp-text);
 }
 
 .day-group-color {
@@ -958,8 +942,7 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 16px;
-  background: transparent;
+  padding: 14px 0;
   border-bottom: 1px solid var(--jp-border);
   transition: background 0.2s ease, box-shadow 0.2s ease;
   position: relative;
@@ -971,12 +954,8 @@ body {
 
 @media (hover: hover) {
   .legend-item:hover {
-    background: var(--jp-surface);
+    background: var(--jp-accent-subtle);
   }
-}
-
-.legend-item.is-optional {
-  background: var(--jp-optional-bg);
 }
 
 /* The activity a search deep link opened (see modules/activityFocus.ts). */
@@ -1107,9 +1086,9 @@ body {
 .hotel-info {
   margin-bottom: 30px;
   margin-top: 0;
-  padding: 16px;
-  background: var(--jp-hotel-subtle);
-  border: 1px solid var(--jp-hotel-border);
+  padding: 12px 0;
+  border-top: 2px solid var(--jp-hotel);
+  border-bottom: 1px solid var(--jp-border);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1146,9 +1125,8 @@ body {
    ============================================ */
 .widgets-section {
   margin-top: 40px;
-  padding: 30px 40px 40px;
-  border-top: 1px solid var(--jp-border);
-  background: var(--jp-surface-subtle);
+  padding: 24px 0 40px;
+  border-top: 1px solid var(--jp-text);
 }
 
 .widgets-title {
@@ -1165,9 +1143,8 @@ body {
 }
 
 .widget-card {
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-border);
-  padding: 24px;
+  border-top: 1px solid var(--jp-border-strong);
+  padding: 16px 0 0;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1179,8 +1156,6 @@ body {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--jp-border);
 }
 
 .widget-header h4 {
@@ -1582,6 +1557,13 @@ html[data-theme="dark"] .leaflet-tile-pane {
   margin: 16px 0 24px;
 }
 
+/* Today in <city>: a section (accent rule, no box); the Up next card inside it is the one raised element of the page */
+.today-card--now {
+  padding: 16px 0 0;
+  background: none;
+  border-width: 2px 0 0;
+}
+
 .today-card-icon {
   flex: none;
   color: var(--jp-accent-text);
@@ -1620,15 +1602,8 @@ html[data-theme="dark"] .leaflet-tile-pane {
   margin-top: 8px;
 }
 
-/* Aligned with the trip grid below it (same 32px gutter). */
 #today-widget:not([hidden]) {
-  padding: 8px 32px 0;
-}
-
-@media (max-width: 768px) {
-  #today-widget:not([hidden]) {
-    padding: 8px 20px 0;
-  }
+  padding: 8px 0 0;
 }
 
 .today-activities {
@@ -1723,18 +1698,8 @@ html[data-theme="dark"] .leaflet-tile-pane {
    Responsive Design
    ============================================ */
 @media (max-width: 768px) {
-  .container {
-    padding: var(--jp-space-4);
-    padding-left: max(var(--jp-space-4), var(--jp-safe-left, 0px));
-    padding-right: max(var(--jp-space-4), var(--jp-safe-right, 0px));
-  }
-
-  .widgets-section {
-    padding: 24px;
-  }
-
   .header {
-    padding: 32px 24px;
+    padding-block: 24px 16px;
   }
 
   .header h1 {
@@ -1753,11 +1718,10 @@ html[data-theme="dark"] .leaflet-tile-pane {
   }
 
   .legend {
-    padding: 24px 20px;
+    padding-block: 16px 24px;
   }
 
   .day-selector {
-    padding: 12px 16px;
     gap: 6px;
   }
 
@@ -1793,11 +1757,11 @@ html[data-theme="dark"] .leaflet-tile-pane {
 
 @media (max-width: 480px) {
   .container {
-    padding: 12px;
+    padding-block: 0 12px;
   }
 
   .header {
-    padding: 24px 20px;
+    padding-block: 16px 12px;
   }
 
   .header h1 {
@@ -1811,12 +1775,8 @@ html[data-theme="dark"] .leaflet-tile-pane {
     height: 350px;
   }
 
-  .legend {
-    padding: 20px 16px;
-  }
-
   .legend-item {
-    padding: 12px 14px;
+    padding-block: 12px;
   }
 
   .hotel-btn {
@@ -1834,15 +1794,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
     animation: fadeIn 0.4s ease;
   }
 
-  .day-group {
-    animation: fadeInUp 0.3s ease backwards;
-  }
-
-  .day-group:nth-child(1) { animation-delay: 0.05s; }
-  .day-group:nth-child(2) { animation-delay: 0.1s; }
-  .day-group:nth-child(3) { animation-delay: 0.15s; }
-  .day-group:nth-child(n+4) { animation-delay: 0.2s; }
-
   .widgets-section {
     animation: fadeIn 0.6s ease 0.4s backwards;
   }
@@ -1851,17 +1802,6 @@ html[data-theme="dark"] .leaflet-tile-pane {
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 /* ============================================

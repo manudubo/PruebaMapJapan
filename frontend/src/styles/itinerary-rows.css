@@ -3,7 +3,7 @@
    Consecutive stops of a day are joined by a thin vertical line that runs behind the markers (CSS only).
    Alternatives (the A / B options) are not a sequence, so they get no line. */
 .day-activities > .legend-item {
-  --lg-pad-x: 16px;
+  --lg-pad-x: 0px;
   --lg-gap: 12px;
   --lg-time-w: 3.25rem;
   --lg-z: 1;
@@ -18,7 +18,6 @@
 
 @media (max-width: 600px) {
   .day-activities > .legend-item {
-    --lg-pad-x: 12px;
     --lg-gap: 10px;
     --lg-time-w: 2.9rem;
   }
@@ -93,7 +92,7 @@
 .city-page .day-selector,
 #view-city #day-selector {
   position: sticky;
-  top: 0;
+  top: var(--jp-nav-h);
   z-index: var(--jp-z-popover);
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -123,7 +122,7 @@
 .city-page .map-container,
 #view-city .map-container {
   isolation: isolate;
-  scroll-margin-top: calc(var(--jp-target) + 24px);
+  scroll-margin-top: calc(var(--jp-target) + 24px + var(--jp-nav-h));
 }
 
 .city-page .map-container.is-expanded,
@@ -135,7 +134,7 @@
 .city-page .day-group,
 #view-city .legend-item,
 #view-city .day-group {
-  scroll-margin-top: calc(var(--jp-target) + 32px);
+  scroll-margin-top: calc(var(--jp-target) + 32px + var(--jp-nav-h));
   scroll-margin-bottom: calc(var(--jp-bottomnav-h, 0px) + 16px);
 }
 
@@ -170,7 +169,7 @@
   #view-city > #day-selector {
     height: var(--days-h);
     box-sizing: border-box;
-    padding: 8px 20px;
+    padding-block: 8px;
     gap: 6px;
   }
 
@@ -178,9 +177,9 @@
   #view-city > .map-container {
     grid-column: 2;
     position: sticky;
-    top: var(--jp-space-4);
-    height: calc(100vh - 96px);
-    height: calc(100dvh - 96px);
+    top: calc(var(--jp-nav-h) + var(--jp-space-4));
+    height: calc(100vh - 96px - var(--jp-nav-h));
+    height: calc(100dvh - 96px - var(--jp-nav-h));
     min-height: 420px;
     border-left: 1px solid var(--jp-border);
   }
@@ -197,7 +196,7 @@
 
   .city-page .legend,
   #view-city .legend {
-    padding: 16px 20px 24px;
+    padding-block: 16px 24px;
   }
 
   .city-page .legend h2,
@@ -213,6 +212,5 @@
   .city-page .hotel-info,
   #view-city .hotel-info {
     margin-bottom: 16px;
-    padding: 10px 12px;
   }
 }
