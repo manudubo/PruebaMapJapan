@@ -74,31 +74,31 @@
 /* jp-tokens:begin account (generated from config/design-tokens.json by scripts/gen-idp-tokens.mjs: do not edit) */
 :root {
   --jp-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
-  --jp-bg: #f5f5f7;
-  --jp-surface: #ffffff;
-  --jp-text: #1d1d1f;
-  --jp-text-secondary: #515154;
-  --jp-text-tertiary: #86868b;
-  --jp-border: rgba(0, 0, 0, 0.1);
-  --jp-border-strong: #d0d0d5;
-  --jp-accent: #0071e3;
-  --jp-accent-hover: #0077ed;
+  --jp-bg: #f6f3ee;
+  --jp-surface: #fffdf9;
+  --jp-text: #14110f;
+  --jp-text-secondary: #4f4a44;
+  --jp-text-tertiary: #857d74;
+  --jp-border: rgba(20, 17, 15, 0.1);
+  --jp-border-strong: #d3cdc4;
+  --jp-accent: #234a8f;
+  --jp-accent-hover: #2c5aa8;
   --jp-danger: #c70013;
-  --jp-accent-subtle: rgba(0, 113, 227, 0.08);
+  --jp-accent-subtle: rgba(35, 74, 143, 0.08);
   --jp-white: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --jp-bg: #000000;
-    --jp-surface: #1c1c1e;
-    --jp-text: #f5f5f7;
-    --jp-text-secondary: #a1a1a6;
-    --jp-text-tertiary: #6e6e73;
+    --jp-bg: #121214;
+    --jp-surface: #1a1a1e;
+    --jp-text: #f3f0ea;
+    --jp-text-secondary: #b3ada4;
+    --jp-text-tertiary: #6b665f;
     --jp-border: rgba(255, 255, 255, 0.08);
     --jp-border-strong: rgba(255, 255, 255, 0.18);
-    --jp-accent: #0a84ff;
-    --jp-accent-hover: #409cff;
+    --jp-accent: #8fabe8;
+    --jp-accent-hover: #a9bdf0;
     --jp-danger: #ff6961;
   }
 }
