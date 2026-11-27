@@ -1,5 +1,5 @@
 import { expect, request as pwRequest, test } from '@playwright/test';
-import { probe } from './probe';
+import { probe, probeReport } from './probe';
 import type { APIRequestContext, APIResponse, Browser, BrowserContext, CDPSession, Page, Request } from '@playwright/test';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -67,9 +67,9 @@ export async function requireRealStack(request: APIRequestContext, browserName: 
   const app = await probe(request, `${baseURL}dashboard.html`);
   const up = !!realm?.ok() && !!health?.ok() && !!app?.ok() && HAS_ADMIN && !!MASTER_PW_FILE;
   test.fixme(!up && !(REQUIRE_KC && REQUIRE_BACKEND), 'needs Keycloak, the backend (E2E_API_URL), KC_ADMIN_CLIENT_ID/SECRET, KC_MASTER_ADMIN_PASSWORD_FILE and the built frontend on :5173 (scripts/ci/keycloak-flow.sh + registration-stack.sh, or scripts/ci/local-real-stack.sh)');
-  expect(realm?.ok(), `realm ${REALM} at ${KEYCLOAK_URL}`).toBe(true);
-  expect(health?.ok(), `backend at ${API_URL || '(E2E_API_URL unset)'}`).toBe(true);
-  expect(app?.ok(), `frontend at ${baseURL}`).toBe(true);
+  expect(realm?.ok(), `realm ${REALM}: ${probeReport(`${KEYCLOAK_URL}/realms/${REALM}`)}`).toBe(true);
+  expect(health?.ok(), `backend: ${API_URL ? probeReport(`${API_URL}/api/health`) : '(E2E_API_URL unset)'}`).toBe(true);
+  expect(app?.ok(), `frontend: ${probeReport(`${baseURL}dashboard.html`)}`).toBe(true);
   expect(HAS_ADMIN, 'KC_ADMIN_CLIENT_ID/SECRET').toBe(true);
   expect(MASTER_PW_FILE, 'KC_MASTER_ADMIN_PASSWORD_FILE').not.toBe('');
   expect(await app!.text(), 'frontend must be built with the Keycloak URL (Sign up is hidden otherwise)').toContain('data-signup');
@@ -131,9 +131,59 @@ export async function signUp(page: Page, email: string, beforePasskey?: () => Pr
  * budget) is not spent. real-stack-journeys.spec.ts journey 1 covers the real verification.
  */
 export async function signUpVerified(page: Page, email: string, setEmailVerified: (u: string, v: boolean) => Promise<void>): Promise<void> {
+  const trouble = watchPageTrouble(page);
   await signUp(page, email, () => setEmailVerified(email, true));
-  await expect(page.locator('#dashboard-greeting')).toContainText('Hello', { timeout: 20_000 });
+  try {
+    await expect(page.locator('#dashboard-greeting')).toContainText('Hello', { timeout: 20_000 });
+  } catch (err) {
+    // One failure here (a page that stayed on its skeleton, "My Trips" for the whole 20 s, with the "taking longer"
+    // block over it) could not be told apart from the log alone: say whether the app's module ever started, what
+    // the page shows, and which requests or scripts failed.
+    const report = await describeDashboard(page, trouble);
+    await test.info().attach('sign-up-diagnostics', { body: report, contentType: 'text/plain' }).catch(() => {});
+    throw new Error(`${err instanceof Error ? err.message : String(err)}\n\nsignUpVerified diagnostics (the sign-up itself was not the subject of the test):\n${report}`);
+  }
   await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
+}
+
+/** Failed requests, uncaught errors and console errors of a page, with the time since the watch began. Paths only: no query, no token. */
+function watchPageTrouble(page: Page): () => string {
+  const started = Date.now();
+  const seen: string[] = [];
+  const note = (what: string): void => {
+    if (seen.length < 20) seen.push(`+${Date.now() - started} ms ${what}`);
+  };
+  const pathOf = (url: string): string => {
+    try {
+      const u = new URL(url);
+      return `${u.origin}${u.pathname}`;
+    } catch {
+      return url.slice(0, 80);
+    }
+  };
+  page.on('requestfailed', (r) => note(`request failed: ${r.method()} ${pathOf(r.url())} (${r.failure()?.errorText ?? 'no reason'})`));
+  page.on('pageerror', (e) => note(`uncaught error: ${e.message.slice(0, 200)}`));
+  page.on('console', (m) => { if (m.type() === 'error') note(`console.error: ${m.text().slice(0, 200)}`); });
+  return () => (seen.length > 0 ? seen.join('\n  ') : 'none seen');
+}
+
+/** One block of text about where a dashboard stands: enough to tell "never started" from "started and wrong". */
+async function describeDashboard(page: Page, trouble: () => string): Promise<string> {
+  const state = await page
+    .evaluate(() => ({
+      path: location.pathname,
+      readyState: document.readyState,
+      bodyReady: document.body.classList.contains('ready'),
+      navPresent: customElements.get('travel-nav') !== undefined,
+      verifyScreen: document.querySelector('#verify-email') !== null,
+      sessionNotice: document.querySelector('#session-ended-notice') !== null,
+      scriptEntriesDone: performance.getEntriesByType('resource').filter((e) => (e as PerformanceResourceTiming).initiatorType === 'script').length,
+      scriptTags: document.querySelectorAll('script[type="module"]').length,
+      text: (document.querySelector('main')?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
+    }))
+    .then((s) => JSON.stringify(s))
+    .catch((e: unknown) => `page not readable: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`);
+  return `page: ${state}\ntrouble:\n  ${trouble()}`;
 }
 
 /**
