@@ -804,21 +804,30 @@
 }
 
 /* Skeleton card while the list loads (WP-01: also static in dashboard.html). min-height is the height of the first
-   real card (phone: 88 px cover, a description, the facts line and the Edit row = 244 px; wider: taller cover and body). */
+   real card, measured at 390 px with the e2e mocks (tests/e2e/mobile-stable-load.spec.ts pins it): phone 254 px (88 px
+   cover, a one-line description, dates, counts and the 44 px Edit/More row), 481 px and wider 294 px (120 px cover).
+   The card grew 10 px with the container pass (docs/design/ux-redesign-v2/08-containers.md); the placeholder follows. */
 .trip-card--skeleton {
-  min-height: 244px;
+  min-height: 254px;
   pointer-events: none;
 }
 
 @media (min-width: 481px) {
   .trip-card--skeleton {
-    min-height: 284px;
+    min-height: 294px;
   }
 }
 
-/* The room of the "Upcoming" / "In progress" card (#today-widget): 8 px container padding + the 191 px card. */
+/* The room of the "Upcoming" / "In progress" card (#today-widget): 8 px container padding + the card, 190 px on a phone
+   (measured 320 to 480 px) and 195 px from 481 px (196 at 700). */
 .skeleton-today {
-  height: 191px;
+  height: 190px;
+}
+
+@media (min-width: 481px) {
+  .skeleton-today {
+    height: 195px;
+  }
 }
 
 /* ...unless the last list in this browser had no such card (inline script in dashboard.html, todayRoom.ts). Only the
