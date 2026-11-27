@@ -38,13 +38,29 @@ describe('landing hero', () => {
     expect(heroCss).toMatch(/\[data-signup\]\[hidden\]\) #landing-login-btn,\s*#landing-login-btn\[data-signed-in\] \{\s*display: inline-flex;/);
   });
 
-  it('shows the photo: no heavy blur, near full opacity, about 82dvh, scrim only under the copy', () => {
+  it('shows the photo at full strength with nothing written over it: a side panel on wide screens, a top band on phones', () => {
     expect(heroCss).toMatch(/--landing-image-opacity: 1;/);
-    expect(heroCss).toMatch(/--landing-image-blur: 0px;/);
+    expect(heroCss).not.toMatch(/blur\(/);
+    expect(heroCss).not.toMatch(/--landing-scrim/);
     expect(heroCss).toMatch(/min-height: calc\(82dvh - 56px\)/);
     expect(heroCss).not.toMatch(/100dvh/);
-    // The scrim fades to clear; it is not a flat veil over the whole photo.
-    expect(heroCss).toMatch(/transparent 100%\)/);
+    // Wide: the photo is the right-hand panel and its left edge fades into the page background.
+    expect(heroCss).toMatch(/\.landing-hero::before \{[^}]*inset: 0 0 0 auto;[^}]*width: min\(48%, 780px\)/);
+    expect(heroCss).toMatch(/linear-gradient\(90deg, var\(--jp-bg\) 0%/);
+    // Phones: a band at the top, the copy starts under it on the plain background.
+    expect(heroCss).toMatch(/padding: calc\(38svh \+ 16px\) 20px 32px/);
+    expect(heroCss).toMatch(/height: 38svh/);
+    // No parallax on the photo: scale or shift would pull it out from under its fade mask.
+    expect(heroCss).not.toMatch(/\.landing-hero::before \{[^}]*transform:/);
+  });
+
+  it('the hero photo files exist, fit the LCP budgets and the credit is on record', () => {
+    for (const f of ['demo-hero-640.avif', 'demo-hero-1280.avif', 'demo-hero-1920.avif', 'demo-hero.jpg']) {
+      expect(() => readFileSync(resolve(root, 'public', f))).not.toThrow();
+    }
+    const credits = readFileSync(resolve(root, '..', 'docs/design/ux-redesign-v2/brand/CREDITS.md'), 'utf8');
+    expect(credits).toContain('Unsplash License');
+    expect(credits).toContain('UBeu6RQueB4');
   });
 
   it('keeps the LCP image discovery: AVIF preloads and the image-set with WebP and JPEG fallbacks', () => {
@@ -57,7 +73,7 @@ describe('landing hero', () => {
     expect(heroCss).not.toMatch(/rgba?\(/);
     expect(heroCss).not.toMatch(/border-radius:\s*[1-9]/);
     expect(heroCss).toMatch(/font-family: var\(--jp-font-display, var\(--jp-font\)\)/);
-    expect(heroCss).toMatch(/font-size: clamp\(40px, 8\.4vw, 80px\)/);
+    expect(heroCss).toMatch(/font-size: clamp\(40px, 6\.4vw, 72px\)/);
   });
 
   it('adds three value points between the hero and the demo as static HTML', () => {
