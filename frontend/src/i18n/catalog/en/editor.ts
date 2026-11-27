@@ -200,6 +200,7 @@ export const en = {
   'editor.route.reviewShare': 'Review and share',
   'editor.route.editDays': 'Edit days',
   'editor.route.deleteDestination': 'Delete destination',
+  'editor.route.deletedCity': 'Deleted {name} with its days and {places}. Undo is available for 10 seconds.',
   'editor.route.deleted': 'Deleted {name}. Undo is available.',
   'editor.route.movedPosition': '{name} moved to position {n} of {total}',
   'editor.route.added': 'Added {name} as stop {n}',

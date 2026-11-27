@@ -34,7 +34,7 @@
 .te-day-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
 .te-reorder-btn { display: inline-flex; align-items: center; gap: 6px; }
 .te-reorder-btn[hidden] { display: none; }
-@media (pointer: coarse) { .te-reorder-btn { min-height: 44px; } }
+@media (pointer: coarse), (max-width: 639px) { .te-reorder-btn { min-height: 44px; } }
 
 .te-num {
   width: 32px;
@@ -227,7 +227,8 @@ button.te-num-btn:disabled { cursor: default; }
   font-weight: 500;
 }
 
-@media (pointer: coarse) {
+/* Touch screens and every phone-width window: 44px targets (a narrow desktop window reports a fine pointer and used to keep 32-36px). */
+@media (pointer: coarse), (max-width: 639px) {
   .te-back-btn,
   .te-day { display: inline-flex; align-items: center; min-height: 44px; }
   .te-grip { width: 44px; height: 44px; }
@@ -239,11 +240,12 @@ button.te-num-btn:disabled { cursor: default; }
   .te-swatches { gap: 6px; }
   .te-row-actions { gap: 2px; }
   .te-act-main { gap: 2px; }
+  .te-details-btn { min-height: 44px; min-width: 44px; }
 }
 
 /* 44px controls need more room than a 320-430px card has on one line: let the destination's
    actions drop under its name. */
-@media (pointer: coarse) and (max-width: 479px) {
+@media (max-width: 479px) {
   .te-dest { flex-wrap: wrap; }
   .te-dest-open { flex: 1 1 0; min-width: 120px; }
   .te-row-actions { margin-left: auto; }
@@ -254,7 +256,7 @@ button.te-num-btn:disabled { cursor: default; }
 .te-more-btn { display: none; align-items: center; gap: 6px; }
 .te-more-btn[aria-expanded="true"] svg { transform: rotate(90deg); }
 .te-btn-text { display: none; }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 639px) {
   .te-more-btn { min-height: 44px; }
 }
 @media (max-width: 420px) { /* a phone: the sub line has no 38px indent to spare */
@@ -262,12 +264,14 @@ button.te-num-btn:disabled { cursor: default; }
   .te-act .field-error { padding-left: 0; }
 }
 
-/* A place, narrow list (under 480px): one compact grid.
-     line 1   [grip] [number] [name ...................]
-     line 2   [time ....... ] [tags .....] [Details] [More]
-   Up, down, move-to-day and delete open as a menu from More (up and down are the button alternative to dragging,
+/* A place, narrow list (under 480px): one compact grid, the title on a line of its own.
+     line 1   [name ..............................................]
+     line 2   [grip] [number] [time ........] [Details] [More]
+     line 3   [tags ......................]            (only when the place has any)
+   The name used to share line 1 with the handle and the number and ended at "teamLab Planets with a ra...": it now has the whole
+   width of the card. Up, down, move-to-day and delete open as a menu from More (up and down are the button alternative to dragging,
    WCAG 2.5.7, so they stay reachable; every button in the menu has its words next to the icon). The wrappers use
-   display: contents so the grid can place their children. 390px: 94px high, was ~165px. */
+   display: contents so the grid can place their children. */
 @container te-acts (max-width: 479px) {
   .te-act {
     display: grid;
@@ -278,16 +282,18 @@ button.te-num-btn:disabled { cursor: default; }
     padding: 1px 4px;
   }
   .te-act-main, .te-act-sub, .te-row-actions { display: contents; }
-  .te-grip { grid-area: 1 / 1; }
-  .te-num { grid-area: 1 / 2; }
-  /* The name spans to the right edge (More moves to line 2): the most width the row can give it; what still does not fit ends in an ellipsis and the full text is in its title. */
-  .te-act-name { grid-area: 1 / 3 / 2 / 6; font-size: 16px; text-overflow: ellipsis; }
-  .te-more-btn { grid-area: 2 / 5; display: inline-flex; justify-self: end; padding: 0 8px; min-height: 44px; }
-  .te-act-time { grid-area: 2 / 1 / 3 / 3; width: auto; min-width: 0; }
-  .te-tags { grid-area: 2 / 3; flex-wrap: nowrap; overflow: hidden; margin: 0; padding-left: 4px; }
-  /* Chips shrink with an ellipsis instead of being cut mid-letter by the row's overflow (the text is also in the title). */
-  .te-tag { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .te-act-name { grid-area: 1 / 1 / 2 / -1; font-size: 16px; text-overflow: ellipsis; }
+  .te-grip { grid-area: 2 / 1; }
+  .te-num { grid-area: 2 / 2; }
+  .te-act-time { grid-area: 2 / 3; width: auto; min-width: 0; }
   .te-details-btn { grid-area: 2 / 4; justify-self: end; min-height: 44px; }
+  .te-more-btn { grid-area: 2 / 5; display: inline-flex; justify-self: end; padding: 0 8px; min-height: 44px; }
+  /* The chips take a line of their own under the row (they ended as "Opti..." beside Details and More); an empty list draws no line. */
+  .te-tags { grid-area: 3 / 1 / 4 / -1; flex-wrap: wrap; gap: 2px 4px; margin: 0; padding: 0 4px 2px; }
+  .te-tags:empty { display: none; }
+  /* Chips shrink with an ellipsis instead of being cut mid-letter by the row's overflow (the text is also in the title). */
+  .te-tag { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 1px 6px; }
+  .te-act-by { grid-column: 1 / -1; padding: 0 4px 2px; }
   .te-act > .field-error { grid-column: 1 / -1; padding: 0 4px; }
   .te-act-details { grid-column: 1 / -1; }
   /* The menu: under the first line, at the right edge of the row. */
@@ -323,12 +329,6 @@ button.te-num-btn:disabled { cursor: default; }
   .te-act { grid-template-columns: auto auto minmax(0, 1fr) auto auto; padding-inline: 0; }
   .te-act .te-more-btn, .te-act .te-details-btn { padding-inline: 4px; min-width: 0; }
 }
-/* A phone up to 375px wide: the column left of Details and More is too narrow for the chips (they ended as "Opti..." and lost the letter that tells the options apart), so they take a line of their own under the row. */
-@container te-acts (max-width: 359px) {
-  .te-tags { grid-area: 3 / 1 / 4 / -1; flex-wrap: wrap; gap: 2px 4px; padding: 0 4px 2px; }
-  .te-tag { padding: 1px 6px; }
-}
-
 /* ---- Suggestions (F5) -------------------------------------------------------- */
 .te-suggestions { margin-top: 1.5rem; }
 .te-suggestions-title { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; color: var(--jp-text-tertiary); }

@@ -225,8 +225,10 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     up.addEventListener('click', () => move(dest._key, -1));
     down.addEventListener('click', () => move(dest._key, 1));
     del.addEventListener('click', () => {
+      // Undoable (the Undo bar holds the city, its days and its places for 10 s), so no dialog; the announcement says what went with it.
+      const places = placesIn(dest);
       store.removeDestination(dest._key);
-      announce(tr('editor.route.deleted', { name: dest.city_name }));
+      announce(places > 0 ? tr('editor.route.deletedCity', { name: dest.city_name, places: plural('editor.count.places', places) }) : tr('editor.route.deleted', { name: dest.city_name }));
       box.focus();
     });
     return li;
