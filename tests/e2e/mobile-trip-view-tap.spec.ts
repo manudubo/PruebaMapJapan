@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
-import { japanTrip, routeOwnerTrip } from './fixtures/mockTripView';
+import { japanTrip, routeOwnerTrip, trip } from './fixtures/mockTripView';
 import { CLS_INIT, CLS_BUDGET, MIN_TARGET, readCls, layoutQuiet, frames } from './fixtures/mobile';
 
 /**
@@ -28,7 +28,9 @@ test.describe('dashboard trip card', () => {
   test('at 360x640 the first card and its Edit row are on screen without scrolling, and tapping the card opens the trip', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await mockKeycloakLoggedIn(page);
-    await mockApi(page, { trips: [japanTrip()] });
+    // The soonest upcoming trip is the banner's (its card is left out), so an earlier one takes the banner and Japan 2027 is the card.
+    const earlier = trip({ id: 40, name: 'Earlier trip', description: null, start_date: '2026-12-20', end_date: '2026-12-22', is_public: false, public_slug: null }, []);
+    await mockApi(page, { trips: [earlier, japanTrip()] });
     await page.goto('dashboard.html');
 
     const card = page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first();

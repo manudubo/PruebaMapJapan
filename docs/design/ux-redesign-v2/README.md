@@ -11,6 +11,10 @@ Origin: `docs/design/UX-AUDIT-CONSULTORIA.md` (audit and plan, validated against
 | 04 | Map: muted light tiles, zoom-scaled markers, 44 px controls on touch | `04-map.md` |
 | 05 | Dashboard and profile: whole-card link, banner without duplicate, calmer cover, profile fixes | `05-dashboard-profile.md` |
 | 06 | Editor (conservative): 44 px targets, own-line title, delete apart from edit, bottom-edge room | `06-editor.md` |
+| 07 | Brand: the owner's TPlan logo (SVG, one colour), strings, manifest, PWA icons, cloned Keycloak theme `japan-trip-v3` | `07-brand-tplan.md` |
+| 08 | Containers: full-bleed sticky bar, three surface tiers, day groups as headings, banner replaces its card | `08-containers.md` |
+| 09 | Editor navigation: Route is the home, Trip details card, Share and Budget in the header, Plan or Map as one switch | `09-editor-ia.md` |
+| 10 | Map focus: pick a day, the other days dim, "All days" to go back | `10-map-focus.md` |
 
 Integration changes (not in a module): the display face also drives the shared page headers (`.header h1`, city titles) and the landing title (weight 400, because the face has one weight); "Travel Planner" is replaced by "Japan Trip" in the remaining meta strings; the `PENDING_TOKENS` allowance in `css-tokens.test.ts` is removed; bundle ceilings raised (see below); `COVERAGE.md` rows N14 to N18.
 
@@ -33,8 +37,13 @@ The owner delegated these to the integrator ("trust your judgement, take the bes
 1. **Real photography.** `demo-hero*` is an app screenshot (cropped in CSS); a licensed photo would be stronger. The TPlan logo does not replace it.
 2. **Keycloak theme switch.** The TPlan login lives in a cloned theme (`japan-trip-vN`, see module 07). Switching the Terraform pointer is the owner's deploy step; until then the sign-in page still shows the old brand.
 
+## Verification (final integrated state)
+- `tsc` clean; Vitest 282 files / 7913 tests; bundle budget green in strict mode (`BUNDLE_BUDGET_REQUIRE=1`).
+- Playwright with the hermetic mocks (build with the CI `VITE_KEYCLOAK_URL`/`VITE_API_URL` variables, otherwise "Sign up" is not built in): desktop landing, landing-es, session-lifecycle and dashboard-trips pass (39); the phone project ran 253 tests with 12 failures, all from the banner rule (the trip under test became the banner, so there was no card): `mobile-collab-visible` and `mobile-trip-view-tap` now put an earlier trip in the banner, and their 21 tests pass.
+- Screenshots of the signed-in screens (mocked data) and the logged-out pages are in `final/`.
+
 ## Not verified
-- Signed-in pages (dashboard, trip, editor, profile) were rendered only with the e2e mocks; the real stack was not available in this environment.
-- Playwright e2e specs edited by the agents (`landing*`, `session-lifecycle`, `mobile-trip-view-tap`, `mobile-collab-visible`) were not run here (they need Keycloak and the API); two specs that need the place-search network (`mobile-touch` city search, `editor-no-overflow`) fail offline. Run the e2e suite in CI before merging.
-- No real-device check (iOS Safari, installed PWA, low-end CPU); add to `DEVICE-CHECKLIST.md`.
-- Deploy: the live site is built from `main`; nothing here is visible there until it is merged and deployed.
+- The real stack (Keycloak, API) and real devices (iOS Safari, installed PWA, a hardware keyboard on the editor's Plan/Map switch).
+- Specs that need the place-search network (`trip-edit` journeys, `trip-edit-es`, `-resilience`, `-scope`, `-focus`, `-destination-dates`, `demo-parity`, `mobile-add-place`, `mobile-a11y-polish`, `mobile-touch` city search, `editor-no-overflow`) fail offline on the base code too (31 failures compared by the editor agent); their updated navigation after the search is unverified here. Run them in CI.
+- The `perf` project (`perf-cls-signed-in`).
+- Deploy: the live site is built from `main`; nothing here is visible there until it is merged and deployed. The TPlan login also needs the Terraform pointer switched to `japan-trip-v3` (`login_theme` and `email_theme` in `terraform/keycloak/main.tf`, its own commit; rollback = repoint).
