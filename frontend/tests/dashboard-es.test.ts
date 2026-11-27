@@ -116,7 +116,7 @@ describe('trip cards in Spanish', () => {
   it('a card for a trip in progress: dates, counts, phase and the edit link', () => {
     const card = renderTripCard(trip({ is_public: true }, ['Tokio', 'Kioto']), NOW);
     expect(text(card.querySelector('.trip-card-dates'))).toMatch(/^1 mar 2027 – 8 mar 2027$/);
-    expect([...card.querySelectorAll('.trip-card-meta li')].map(text)).toEqual(['2 ciudades', '8 días', '0 lugares']);
+    expect([...card.querySelectorAll('.trip-card-meta li')].map(text)).toEqual(['2 ciudades', '8 días']);
     expect(text(card.querySelector('.trip-card-badge--phase'))).toBe('Día 3 de 8');
     expect(text(card.querySelector('.trip-card-badge--public'))).toBe('Público');
     expect(text(card.querySelector('.trip-card-edit'))).toBe('Editar');

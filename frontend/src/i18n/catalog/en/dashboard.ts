@@ -47,7 +47,7 @@ export const en = {
   'cards.editNamed': 'Edit {name}',
   'cards.loading': 'Loading your trips',
   'cards.loaded': { one: '{n} trip loaded', other: '{n} trips loaded' },
-  'cards.slow': 'Still loading your trips. The server is taking longer than usual.',
+  'cards.slow': 'Still loading your trips. The server is taking longer than usual. You can wait, or try again.',
   'cards.empty.title': 'Plan your first trip',
   'cards.empty.body':
     "You don't have any trips saved yet. Add the cities you will visit and see them on a map, day by day, just like the demo.",

@@ -81,3 +81,109 @@
   html[style*="--jp-kb"]:not([style*="--jp-kb: 0px"]) #new-trip-btn { display: none; }
   .site-footer { margin-bottom: 72px; }
 }
+
+/* ---------------------------------------------------------------------------
+   Trip cards (UX redesign v2). Loaded after trip-view.css, so these rules refine its card.
+   The whole card is the link to the trip (the title link is stretched over it); Edit and More are quiet words
+   below, never a row of three buttons. One calm cover for every trip: tokens only, no random gradient.
+   --------------------------------------------------------------------------- */
+
+/* Each group of trips is its own grid: a lone card is not left in one third of a row shared with the next group. */
+.trips-group {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.trips-group-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 20px;
+}
+
+/* One tidy line: "1 Mar - 8 Mar 2027 · 5 cities · 14 days"; it wraps at narrow widths instead of cutting. */
+.trip-card-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin: auto 0 0;
+  padding-top: 4px;
+  color: var(--jp-text-secondary);
+  font-size: var(--jp-text-sm);
+}
+
+.trip-card-line .trip-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+}
+
+.trip-card-line .trip-card-meta li::before {
+  content: '\00b7';
+  margin: 0 6px;
+}
+
+/* Progress is information, not decoration: the accent, never the success green. The phase is also written
+   (badge on the cover, aria-valuetext). */
+.trip-card .trip-card-progress > span {
+  background: var(--jp-accent);
+}
+
+/* Edit and More: quiet, 44 px, one row at the card's foot (More at the right edge). */
+.trip-card-actions {
+  align-items: center;
+  gap: 0;
+  padding: 0 4px;
+}
+
+.trip-card-edit,
+.trip-card-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--jp-target, 44px);
+  min-width: var(--jp-target, 44px);
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--jp-accent-text);
+  font: inherit;
+  font-size: var(--jp-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.trip-card-more { margin-left: auto; }
+
+/* A lone card in its group (one trip in progress, one upcoming) does not sit in a third of the row: on a wide screen
+   it spreads as a horizontal card, cover on the left, capped so the text lines stay readable. */
+@media (min-width: 720px) {
+  .trips-group-cards > .trip-card:only-of-type {
+    display: grid;
+    grid-template-columns: minmax(200px, 30%) 1fr;
+    grid-template-rows: 1fr auto;
+    max-width: 820px;
+  }
+
+  .trips-group-cards > .trip-card:only-of-type > .trip-card-cover {
+    grid-row: 1 / span 2;
+    height: auto;
+    min-height: 140px;
+    border-bottom: 0;
+    border-right: 1px solid var(--jp-border);
+  }
+}
+
+/* "Happening now" banner: Open is the main action, Edit and More sit beside it as quiet words (the banner stands in
+   for the trip's card, so it keeps that card's actions). Same row as Open: the banner keeps its height. */
+.today-widget-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+
+.today-widget-actions .today-widget-cta { margin-top: 0; }

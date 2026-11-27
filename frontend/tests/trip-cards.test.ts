@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { cityInitial, coverColors, renderEmptyState, renderLoadError, renderSkeletonCards, renderTripCard, renderTripGroups, showSlowNotice } from '@/pages/tripCards';
+import { cityInitial, renderEmptyState, renderLoadError, renderSkeletonCards, renderTripCard, renderTripGroups, showSlowNotice } from '@/pages/tripCards';
 import type { ApiTrip } from '@/types';
 
 const NOW = new Date(2027, 1, 10, 12);
@@ -28,7 +28,7 @@ describe('renderTripCard', () => {
   it('shows dates, counts, countdown badge and a route strip', () => {
     const card = renderTripCard(trip({ is_public: true }, ['Tokyo', 'Kyoto']), NOW);
     expect(card.querySelector('.trip-card-dates')?.textContent).toBe('1 Mar 2027 – 8 Mar 2027');
-    expect([...card.querySelectorAll('.trip-card-meta li')].map((l) => l.textContent)).toEqual(['2 cities', '8 days', '0 places']);
+    expect([...card.querySelectorAll('.trip-card-meta li')].map((l) => l.textContent)).toEqual(['2 cities', '8 days']);
     expect(card.querySelector('.trip-card-badge--phase')?.textContent).toBe('In 19 days');
     expect(card.querySelector('.trip-card-badge--public')?.textContent).toBe('Public');
     expect([...card.querySelectorAll('.trip-card-route li')].map((l) => l.textContent)).toEqual(['T', 'K']);
@@ -42,13 +42,30 @@ describe('renderTripCard', () => {
   });
 
   it('active trips get an accessible progress bar; past trips are full', () => {
-    const active = renderTripCard(trip({ start_date: '2027-02-08', end_date: '2027-02-17' }), NOW);
+    const active = renderTripCard(trip({ start_date: '2027-02-08', end_date: '2027-02-17' }, ['Tokyo']), NOW);
     const bar = active.querySelector('[role="progressbar"]')!;
     expect(bar.getAttribute('aria-valuenow')).toBe('30');
     expect(bar.getAttribute('aria-valuetext')).toBe('Day 3 of 10');
     expect(bar.getAttribute('aria-label')).toBe('Progress of Japan');
-    const past = renderTripCard(trip({ start_date: '2020-02-08', end_date: '2020-02-17' }), NOW);
+    const past = renderTripCard(trip({ start_date: '2020-02-08', end_date: '2020-02-17' }, ['Tokyo']), NOW);
     expect(past.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100');
+  });
+
+  it('an empty trip shows no meaningless counts and no progress bar, and says what to do next in words', () => {
+    for (const [start, end] of [['2020-02-08', '2020-02-17'], ['2027-02-08', '2027-02-17'], ['2027-03-01', '2027-03-08']] as const) {
+      const card = renderTripCard(trip({ start_date: start, end_date: end }), NOW);
+      expect(card.querySelector('.trip-card-meta')).toBeNull();
+      expect(card.querySelector('[role="progressbar"]')).toBeNull();
+      expect(card.querySelector('.trip-card-hint')?.textContent).toBe('No stops yet. Use Edit to add a city.');
+    }
+    expect(renderTripCard(trip({}, ['Tokyo']), NOW).querySelector('.trip-card-hint')).toBeNull();
+  });
+
+  it('the whole card is one link to the trip: no View button, Edit is the only other link', () => {
+    const card = renderTripCard(trip({}, ['Tokyo']), NOW);
+    expect([...card.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['trip.html?tripId=5', 'trip-edit.html?tripId=5']);
+    expect(card.querySelector('.trip-card-view')).toBeNull();
+    expect(card.querySelector('.btn')).toBeNull();
   });
 
   it('an undated trip says so and has no phase badge', () => {
@@ -74,10 +91,10 @@ describe('renderTripCard', () => {
   });
 
   describe('cover', () => {
-    it('is a generated gradient by default (no background-image of its own)', () => {
+    it('is the one calm token cover by default (no per-trip colours, no background-image of its own)', () => {
       const cover = renderTripCard(trip(), NOW).querySelector<HTMLElement>('.trip-card-cover')!;
       expect(cover.classList.contains('trip-card-cover--generated')).toBe(true);
-      expect(cover.style.getPropertyValue('--cover-a')).toMatch(/^hsl\(/);
+      expect(cover.getAttribute('style') ?? '').not.toMatch(/hsl|--cover/);
       expect(cover.style.backgroundImage).toBe('');
     });
 
@@ -95,11 +112,6 @@ describe('renderTripCard', () => {
 });
 
 describe('cover helpers', () => {
-  it('gradient colours are stable per seed and differ between seeds', () => {
-    expect(coverColors('a')).toEqual(coverColors('a'));
-    expect(coverColors('a')).not.toEqual(coverColors('b'));
-  });
-
   it('initials skip punctuation and handle non-Latin names', () => {
     expect(cityInitial('tokyo')).toBe('T');
     expect(cityInitial('  "Ōsaka"')).toBe('Ō');
@@ -118,6 +130,15 @@ describe('renderTripGroups', () => {
 
     renderTripGroups(grid, [trip({ id: '1' }), trip({ id: '2', start_date: '2020-01-01', end_date: '2020-01-02' })], NOW);
     expect([...grid.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Upcoming', 'Past trips']);
+    expect(grid.querySelectorAll('section.trips-group')).toHaveLength(2);
+  });
+
+  it('leaves out the trip the banner already shows, and a group that empties with it', () => {
+    const grid = document.createElement('div');
+    const live = trip({ id: '1', start_date: '2027-02-08', end_date: '2027-02-17' });
+    renderTripGroups(grid, [live, trip({ id: '2' })], NOW, { omitTripId: 1 });
+    expect([...grid.querySelectorAll('.trip-card-link')].map((a) => a.getAttribute('href'))).toEqual(['trip.html?tripId=2']);
+    expect(grid.querySelectorAll('h2')).toHaveLength(0);
   });
 });
 

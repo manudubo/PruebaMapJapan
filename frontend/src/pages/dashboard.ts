@@ -42,6 +42,7 @@ import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/ot
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
 import { daysBetween, toIsoDate } from '@/modules/dates';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
+import { cleanPersonName } from '@/modules/personName';
 import { isTodayEnabled } from '@/modules/todayFlag';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { rememberTodayRoom } from '@/modules/todayRoom';
@@ -64,9 +65,9 @@ import {
  * countdown (next upcoming trip) above the trips grid.
  */
 // Exported for dashboard-es.test.ts.
-export function renderTodayWidget(trips: ApiTrip[]): void {
+export function renderTodayWidget(trips: ApiTrip[], onManage?: (trip: ApiTrip, opener: HTMLElement) => void): ApiTrip | null {
   const el = document.getElementById('today-widget');
-  if (!el) return;
+  if (!el) return null;
 
   const today = toIsoDate(new Date()); // local calendar day, YYYY-MM-DD (BIZ-11)
 
@@ -103,11 +104,12 @@ export function renderTodayWidget(trips: ApiTrip[]): void {
         // overview link when today falls in no stop or the feature is off.
         isTodayEnabled() && currentIndex >= 0 ? todayHref(active.id, currentIndex, today) : tripHref(active.id),
         'btn-primary',
+        tripSecondaryActions(active, onManage),
       ),
     );
     el.removeAttribute('hidden');
     rememberTodayRoom(true);
-    return;
+    return active; // the list below leaves this trip's card out: the banner is its one place (no duplicate)
   }
 
   // 2. No active trip: find the next upcoming trip (soonest start_date > today)
@@ -132,13 +134,14 @@ export function renderTodayWidget(trips: ApiTrip[]): void {
     );
     el.removeAttribute('hidden');
     rememberTodayRoom(true);
-    return;
+    return null;
   }
 
   // 3. No active or upcoming trip: hide the widget (and the room dashboard.html holds for it, from the next visit on)
   el.setAttribute('hidden', '');
   el.replaceChildren();
   rememberTodayRoom(false);
+  return null;
 }
 
 const tripHref = (tripId: string | number): string => `trip.html?tripId=${encodeURIComponent(String(tripId))}`;
@@ -169,6 +172,7 @@ function todaySection(
   cta: 'today.open' | 'today.view',
   href: string,
   ctaClass: 'btn-primary' | 'btn-secondary',
+  extra: HTMLElement | null = null,
 ): HTMLElement {
   const section = document.createElement('section');
   section.className = 'today-widget';
@@ -184,8 +188,41 @@ function todaySection(
   link.href = href;
   link.className = `btn ${ctaClass} today-widget-cta`;
   link.textContent = t(cta);
-  section.append(eyebrowEl, heading, line, link);
+  if (extra) {
+    // Same row as the main link, so the card keeps the height the static room in dashboard.html holds for it.
+    const row = document.createElement('div');
+    row.className = 'today-widget-actions';
+    row.append(link, ...Array.from(extra.children));
+    section.append(eyebrowEl, heading, line, row);
+  } else {
+    section.append(eyebrowEl, heading, line, link);
+  }
   return section;
+}
+
+/**
+ * The quiet actions a trip card has (Edit, and More when sharing is on), for the trip the banner stands in for:
+ * leaving its card out of the list must not take them away.
+ */
+function tripSecondaryActions(trip: ApiTrip, onManage?: (trip: ApiTrip, opener: HTMLElement) => void): HTMLElement {
+  const row = document.createElement('div');
+  const edit = document.createElement('a');
+  edit.className = 'trip-card-edit';
+  edit.href = `trip-edit.html?tripId=${encodeURIComponent(String(trip.id))}`;
+  edit.textContent = t('cards.edit');
+  edit.setAttribute('aria-label', t('cards.editNamed', { name: trip.name }));
+  row.appendChild(edit);
+  if (onManage) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'trip-card-more';
+    more.textContent = t('cards.more');
+    more.setAttribute('aria-label', t('cards.moreNamed', { name: trip.name }));
+    more.setAttribute('aria-haspopup', 'dialog');
+    more.addEventListener('click', () => onManage(trip, more));
+    row.appendChild(more);
+  }
+  return row;
 }
 
 // ---------------------------------------------------------------------------
@@ -260,10 +297,11 @@ function showTripsLoaded(trips: ApiTrip[]): void {
   endLoading();
   tripsShown = true;
   grid.removeAttribute('aria-busy');
-  renderTodayWidget(trips);
+  const onManage = isCollabVisibleEnabled() ? openTripActions : undefined;
+  const banner = renderTodayWidget(trips, onManage);
   focusTodayFromShortcut();
   if (trips.length === 0) renderEmptyState(grid, openCreateForm);
-  else renderTripGroups(grid, trips, new Date(), isCollabVisibleEnabled() ? { onManage: openTripActions } : {});
+  else renderTripGroups(grid, trips, new Date(), { ...(onManage ? { onManage } : {}), omitTripId: banner?.id ?? null });
   announceTrips(trips.length === 0 ? t('cards.empty.title') : plural('cards.loaded', trips.length));
 }
 
@@ -351,7 +389,7 @@ function openTripActions(trip: ApiTrip, opener: HTMLElement): void {
 function renderUserGreeting(user: ApiUser | null): void {
   const greeting = document.getElementById('dashboard-greeting');
   if (!greeting) return;
-  const name = user?.name ?? getUserInfo()?.name ?? null;
+  const name = cleanPersonName(user?.name ?? getUserInfo()?.name) || null;
   greeting.textContent = name ? t('dashboard.greeting', { name: name.split(' ')[0] ?? name }) : t('dashboard.title');
   if (name) greeting.title = name;
   else greeting.removeAttribute('title');
