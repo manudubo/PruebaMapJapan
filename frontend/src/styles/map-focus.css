@@ -64,3 +64,22 @@
   }
 }
 
+/* A 320px phone: the icon goes (the words stay) so the button clears "Expand map" on the same row. */
+@media (max-width: 400px) {
+  .map-focus-reset {
+    padding: 0 10px;
+  }
+
+  .map-focus-reset svg {
+    display: none;
+  }
+}
+
+/* 200% zoom (195px): no room beside the zoom bar, so it drops under it. */
+@media (max-width: 260px) {
+  .map-focus-reset {
+    left: 12px;
+    top: 108px;
+  }
+}
+
