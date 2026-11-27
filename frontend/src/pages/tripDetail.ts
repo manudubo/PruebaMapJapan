@@ -120,6 +120,7 @@ interface MapKit {
   L: typeof L;
   baseMap: typeof import('@/modules/baseMap');
   declutter: typeof import('@/modules/declutter');
+  dayFocus: typeof import('@/modules/dayFocus');
 }
 
 let mapKitPromise: Promise<MapKit> | null = null;
@@ -131,7 +132,8 @@ function loadMapKit(): Promise<MapKit> {
       import('leaflet/dist/leaflet.css'),
       import('@/modules/baseMap'),
       import('@/modules/declutter'),
-    ]).then(([leaflet, , baseMap, declutter]) => ({ L: leaflet, baseMap, declutter }));
+      import('@/modules/dayFocus'),
+    ]).then(([leaflet, , baseMap, declutter, dayFocus]) => ({ L: leaflet, baseMap, declutter, dayFocus }));
     mapKitPromise.catch(() => { mapKitPromise = null; });
   }
   return mapKitPromise;
@@ -855,7 +857,7 @@ function buildCityMap(kit: MapKit, c: CityMapInput): void {
   };
   declutter();
   map.on('zoomend', declutter);
-  setupDayFilter(kit.L, daySelector, map, data, markersByDay, allMarkers, declutter);
+  setupDayFilter(kit, daySelector, map, data, markersByDay, declutter);
 
   const hotelCoords = hotelInfo?.hotel.coords;
   hotelBtn.onclick = hotelCoords ? () => map.setView(hotelCoords, 15) : null;
@@ -929,12 +931,11 @@ function buildCityTabs(activeIndex: number): void {
 }
 
 function setupDayFilter(
-  lf: typeof L,
+  kit: MapKit,
   daySelector: HTMLElement,
   map: L.Map,
   data: CityData,
   markersByDay: Record<string, L.Marker[]>,
-  allMarkers: L.Marker[],
   onMarkersChanged: () => void,
 ): void {
   let activeDay: string | null = null;
@@ -945,6 +946,13 @@ function setupDayFilter(
       b.setAttribute('aria-pressed', 'false');
     });
   };
+  // The other days are dimmed, not removed (modules/dayFocus.ts); its "All days" button clicks the pressed chip.
+  const focus = kit.dayFocus.createDayFocus(kit.L, map, markersByDay, {
+    center: data.center,
+    zoom: data.zoom,
+    onChange: onMarkersChanged,
+    onReset: () => daySelector.querySelector<HTMLElement>('.day-btn.active')?.click(),
+  });
 
   // onclick (not addEventListener): the selector element is reused across city switches.
   daySelector.onclick = (e) => {
@@ -956,9 +964,7 @@ function setupDayFilter(
     if (activeDay === selectedDay) {
       activeDay = null;
       clearPressed();
-      allMarkers.forEach((m) => m.addTo(map));
-      map.setView(data.center, data.zoom);
-      onMarkersChanged();
+      focus.focus(null);
       groups().forEach((g) => { g.hidden = false; });
       announceToScreenReader(t('tripPage.showingAll'));
       return;
@@ -968,11 +974,8 @@ function setupDayFilter(
     clearPressed();
     target.classList.add('active');
     target.setAttribute('aria-pressed', 'true');
-    allMarkers.forEach((m) => map.removeLayer(m));
     const dayMarkers = markersByDay[selectedDay] ?? [];
-    dayMarkers.forEach((m) => m.addTo(map));
-    onMarkersChanged();
-    if (dayMarkers.length > 0) map.fitBounds(lf.featureGroup(dayMarkers).getBounds().pad(0.3));
+    focus.focus(selectedDay);
     groups().forEach((g) => { g.hidden = g.dataset['day'] !== selectedDay; });
     announceToScreenReader(t('tripPage.showingDay', { day: data.days[selectedDay]?.label ?? t('tripPage.dayFallback'), n: dayMarkers.length }));
   };
