@@ -94,10 +94,12 @@ la puerta de WP-15 en iPhone, Android y Samsung sigue pendiente de reporte.
 
 - Hoja anclable (WP-15): apagada por defecto. Se activa por defecto solo si pasa la puerta (iPhone Safari, Android Chrome,
   Samsung Internet); si falla en alguno queda el conmutador Plan | Map que ya existe.
-- Pruebas intermitentes del CI con Keycloak real (tres fallos distintos que pasaron al reintentar): rama
-  `test/stabilize-real-stack`, nota `CI-FLAKES-REAL-STACK.md`.
-- Cobertura de WebKit de `mobile-trip-docs` y `mobile-change-queue` (esta ultima tuvo una intermitencia en WebKit sin
-  diagnosticar): rama `test/webkit-docs-queue`.
+- Pruebas intermitentes del CI con Keycloak real: resueltas (`CI-FLAKES-REAL-STACK.md`, #199).
+- Cobertura de WebKit de `mobile-trip-docs` y `mobile-change-queue`: hecha (#200, 2026-11-27). La intermitencia era una carrera
+  real de la cola de cambios (la actualizacion de una entrada podia reescribirla en una base recreada) y el contador de
+  cambios pendientes quedaba desactualizado; ambos corregidos. Quedan dos `test.fixme` solo en WebKit (URL del PDF y la
+  aceptacion sin conexion de documentos) y una intermitencia residual de ~1 en 300 corridas en el ultimo paso de la prueba de
+  borrado de la cola, sin diagnosticar.
 - Los textos de autenticacion en espanol (unos 2,2 KB gzip, estimado) viajan en el chunk `toast` a todas las paginas; sacarlos
   exige migrar `authMessages.ts` a los catalogos y arriesga el comportamiento de los mensajes de acceso. Decision: no tocarlo.
 - Fuera de la fase por decision: mapa propio sin red (WP-12 B), notificaciones push.
