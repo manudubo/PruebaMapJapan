@@ -7,7 +7,7 @@ import type { CatalogValue } from '../types';
  */
 export const en = {
   'privacy.title': 'Privacy',
-  'privacy.metaDescription': 'What the Travel Planner stores about you, what it does not collect, how to download your data and how deleting your account works.',
+  'privacy.metaDescription': 'What the Japan Trip stores about you, what it does not collect, how to download your data and how deleting your account works.',
   'privacy.heading': 'Privacy',
   'privacy.toc': 'On this page',
   'privacy.updated': 'Last updated 7 November 2026. This is a private trip planner run by one person for friends and family, not a company.',

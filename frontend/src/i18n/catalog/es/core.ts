@@ -104,5 +104,5 @@ export const es: CatalogOf<typeof en> = {
   'editor.scope.theCity': 'la ciudad',
   'editor.scope.thisCity': 'esta ciudad',
   'recover.title': 'Recuperar tu cuenta',
-  'recover.metaDescription': 'Recuperá el acceso a tu cuenta de Travel Planner con un código enviado por correo.',
+  'recover.metaDescription': 'Recuperá el acceso a tu cuenta de Japan Trip con un código enviado por correo.',
 };

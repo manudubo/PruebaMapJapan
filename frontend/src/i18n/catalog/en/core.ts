@@ -107,5 +107,5 @@ export const en = {
   'editor.scope.theCity': 'the city',
   'editor.scope.thisCity': 'this city',
   'recover.title': 'Recover your account',
-  'recover.metaDescription': 'Recover access to your Travel Planner account with a code sent by email.',
+  'recover.metaDescription': 'Recover access to your Japan Trip account with a code sent by email.',
 } as const satisfies Record<string, CatalogValue>;
