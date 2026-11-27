@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
+import { probe, probeReport } from './fixtures/probe';
 import type { APIRequestContext, APIResponse, Browser } from '@playwright/test';
 import {
   API_URL, KEYCLOAK_URL, MASTER_PW_FILE, REALM, REQUIRE_BACKEND, REQUIRE_KC, THROWAWAY_PASSWORD,
@@ -25,12 +26,12 @@ const C = apiContract;
 test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async ({ request }) => {
-  const realm = await request.get(`${KEYCLOAK_URL}/realms/${REALM}`, { timeout: 5000 }).catch(() => null);
-  const health = API_URL ? await request.get(`${API_URL}/api/health`, { timeout: 5000 }).catch(() => null) : null;
+  const realm = await probe(request, `${KEYCLOAK_URL}/realms/${REALM}`);
+  const health = API_URL ? await probe(request, `${API_URL}/api/health`) : null;
   const up = !!realm?.ok() && !!health?.ok() && !!process.env.KC_ADMIN_CLIENT_ID;
   test.fixme(!up && !(REQUIRE_KC && REQUIRE_BACKEND), 'needs Keycloak (realm japan-trip), KC_ADMIN_CLIENT_ID/SECRET and the backend at E2E_API_URL (keycloak-flow.yml + registration-stack.sh)');
-  expect(realm?.ok(), `realm ${REALM} at ${KEYCLOAK_URL}`).toBe(true);
-  expect(health?.ok(), `backend at ${API_URL || '(E2E_API_URL unset)'}`).toBe(true);
+  expect(realm?.ok(), `realm ${REALM}: ${probeReport(`${KEYCLOAK_URL}/realms/${REALM}`)}`).toBe(true);
+  expect(health?.ok(), `backend: ${API_URL ? probeReport(`${API_URL}/api/health`) : '(E2E_API_URL unset)'}`).toBe(true);
 });
 
 type KcAdmin = {

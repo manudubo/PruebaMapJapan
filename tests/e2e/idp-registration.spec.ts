@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures/kc-admin';
-import { probe } from './fixtures/probe';
+import { probe, probeReport } from './fixtures/probe';
 import type { APIRequestContext, BrowserContext, CDPSession, Page } from '@playwright/test';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -428,7 +428,7 @@ test.describe('Self-registration (REG-01..07)', () => {
       const health = API_URL ? await probe(request, `${API_URL}/api/health`) : null;
       const up = !!health?.ok();
       test.fixme(!up && !REQUIRE_BACKEND, 'needs the backend with /api/auth/email-verify and /api/auth/recovery (E2E_API_URL); keycloak-flow.yml runs Keycloak only');
-      expect(up, `backend at ${API_URL || '(E2E_API_URL unset)'}`).toBe(true);
+      expect(up, `backend: ${API_URL ? probeReport(`${API_URL}/api/health`) : '(E2E_API_URL unset)'}`).toBe(true);
     });
 
     test('sign-up → API refuses (403 email_not_verified) → 6-digit code by e-mail → API unlocked', async ({ page, request, kcAdmin, browserName }) => {

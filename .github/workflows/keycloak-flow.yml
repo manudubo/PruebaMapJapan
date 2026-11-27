@@ -257,6 +257,11 @@ jobs:
           # The backend log holds request ids and event names only (log-hygiene tests): no codes,
           # passwords, tokens or addresses.
           tail -n 200 "$RUNNER_TEMP/keycloak-flow/backend.log" || true
+          # The tails above only reach back to the last test or two (a failure at minute 4 of a 6-minute spec was
+          # out of reach): keep the whole logs next to the Playwright report, which is uploaded below.
+          mkdir -p tests/playwright-report/server-logs
+          docker logs kc-flow > tests/playwright-report/server-logs/keycloak.log 2>&1 || true
+          cp "$RUNNER_TEMP/keycloak-flow/backend.log" "$RUNNER_TEMP/keycloak-flow/preview.log" tests/playwright-report/server-logs/ 2>/dev/null || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
