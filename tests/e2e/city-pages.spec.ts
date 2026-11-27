@@ -88,7 +88,9 @@ test.describe('City pages – static itinerary pages', () => {
         'data-day',
         (await buttons.nth(1).getAttribute('data-day')) ?? '',
       );
-      await expect.poll(() => page.locator('#map .leaflet-marker-icon').count()).toBeLessThan(allMarkers);
+      // The other days are dimmed, not removed: every marker stays, some are faded.
+      await expect(page.locator('#map .leaflet-marker-icon')).toHaveCount(allMarkers);
+      await expect.poll(() => page.locator('#map .leaflet-marker-icon.is-dimmed').count()).toBeGreaterThan(0);
     });
 
     test('clicking the active day again restores every day and marker', async ({ page }) => {
@@ -102,7 +104,8 @@ test.describe('City pages – static itinerary pages', () => {
 
       await expect(page.locator('#day-selector .day-btn.active')).toHaveCount(0);
       await expect(page.locator('#legend-grid .day-group:visible')).toHaveCount(total);
-      await expect.poll(() => page.locator('#map .leaflet-marker-icon').count()).toBe(allMarkers);
+      await expect(page.locator('#map .leaflet-marker-icon')).toHaveCount(allMarkers);
+      await expect(page.locator('#map .leaflet-marker-icon.is-dimmed')).toHaveCount(0);
     });
 
     test('rapidly clicking every day button leaves exactly one (or zero) selected', async ({ page }) => {

@@ -241,7 +241,8 @@ test.describe('light and dark', () => {
           caption: get('#trip-weather .weather-period', 'color'),
         };
       });
-      expect(c.card).toBe(scheme === 'dark' ? 'rgb(28, 28, 30)' : 'rgb(255, 255, 255)');
+      // Flat section (rule + no box): the card paints no surface of its own, text sits on the page.
+      expect(c.card).toBe('rgba(0, 0, 0, 0)');
       expect(c.temp).not.toBe(c.card);
       expect(c.caption).not.toBe(c.card);
     });

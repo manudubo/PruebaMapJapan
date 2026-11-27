@@ -96,7 +96,7 @@ for (const vp of VIEWPORTS) {
         await expectNoSideScroll(page, testInfo, 'dashboard with today widget');
       });
 
-      test('trip page: today card is square, centered, and the map chrome is square too', async ({ page }, testInfo) => {
+      test('trip page: today card is square, left-aligned, and the map chrome is square too', async ({ page }, testInfo) => {
         await mockKeycloakLoggedIn(page);
         await mockApi(page);
         await stubMapThirdParty(page);
@@ -105,7 +105,7 @@ for (const vp of VIEWPORTS) {
         const card = page.locator('#today-section .today-card');
         await expect(card).toBeVisible();
         expect(await page.locator('#today-section [style]').count()).toBe(0);
-        expect(await card.evaluate((el) => getComputedStyle(el).textAlign)).toBe('center');
+        expect(await card.evaluate((el) => getComputedStyle(el).textAlign)).toBe('start');
         await expect(page.locator('#map .leaflet-control-zoom')).toBeVisible();
         await expect(page.locator('#map .leaflet-control-attribution')).toBeVisible();
         expect(await roundedElements(page)).toEqual([]);

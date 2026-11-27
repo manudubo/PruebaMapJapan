@@ -303,7 +303,7 @@ button.te-num-btn:disabled { cursor: default; }
 @container te-acts (max-width: 479px) {
   .te-act {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto auto minmax(64px, 1fr) auto auto;
     column-gap: 2px;
     row-gap: 2px;
     align-items: center;
@@ -354,7 +354,7 @@ button.te-num-btn:disabled { cursor: default; }
 /* 200 % zoom of a phone (about 195 px): grip, number, Details and More alone take more than the card has, so they give up
    side padding (the 44 px height stays) and the name may shrink to nothing instead of widening the page (WP-05, D-10). */
 @container te-acts (max-width: 239px) {
-  .te-act { grid-template-columns: auto auto minmax(0, 1fr) auto auto; padding-inline: 0; }
+  .te-act { grid-template-columns: auto auto minmax(64px, 1fr) auto auto; padding-inline: 0; }
   .te-act .te-more-btn, .te-act .te-details-btn { padding-inline: 4px; min-width: 0; }
 }
 /* ---- Suggestions (F5) -------------------------------------------------------- */
