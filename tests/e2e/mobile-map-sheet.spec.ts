@@ -136,7 +136,7 @@ test.describe('the opt-in', () => {
 
   test('only the city view has a sheet: another step gives the page back', async ({ page }) => {
     await open(page);
-    await page.locator('#te-steps [data-step="share"]').click();
+    await page.locator('#te-tool-share').click(); // Share is a header button now (the numbered steps are gone)
     await expect(page.locator('#te-sheet')).toHaveCount(0);
     await expect(page.locator('html')).not.toHaveClass(/te-sheet-on/);
     await expect(page.locator('#te-tab-plan')).toBeVisible();
@@ -151,8 +151,8 @@ test.describe('the three positions', () => {
     const sh = await boxOf(sheet(page));
     expect(Math.abs(sh.height - stage.height / 2)).toBeLessThanOrEqual(2);
     expect(Math.round(sh.y + sh.height)).toBe(Math.round(stage.y + stage.height));
-    // the stage sits between the pinned steps and the bottom bar
-    const steps = await boxOf(page.locator('#te-steps'));
+    // the stage sits between the pinned header (the sheet's anchor: .te-bar) and the bottom bar
+    const steps = await boxOf(page.locator('.te-bar'));
     const nav = await boxOf(page.locator('bottom-nav'));
     expect(stage.y).toBeGreaterThanOrEqual(Math.floor(steps.y + steps.height) - 1);
     expect(Math.round(stage.y + stage.height)).toBeLessThanOrEqual(Math.round(nav.y) + 1);
@@ -493,7 +493,7 @@ test.describe('the on-screen keyboard', () => {
     await open(page);
     await page.evaluate(() => { const b = document.createElement('div'); b.id = 'probe-banner'; b.style.height = '60px'; document.getElementById('te-banners')!.append(b); });
     const stageTop = async () => (await boxOf(page.locator('.te-preview'))).y;
-    const steps = await boxOf(page.locator('#te-steps'));
+    const steps = await boxOf(page.locator('.te-bar'));
     await expect.poll(stageTop).toBeGreaterThanOrEqual(Math.floor(steps.y + steps.height) - 1);
     await page.evaluate(() => document.getElementById('probe-banner')!.remove());
   });
