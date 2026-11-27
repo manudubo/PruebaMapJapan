@@ -73,6 +73,8 @@ export const es: CatalogOf<typeof en> = {
   'tripPage.directions': 'Cómo llegar',
   'tripPage.viewSubject': 'Ver {subject} en Google Maps',
   'tripPage.directionsTo': 'Cómo llegar a {subject}',
+  'tripPage.stopNoLocation': 'Sin ubicación',
+  'tripPage.stopAreaOnly': 'Solo la zona',
   'tripPage.showingAll': 'Mostrando todos los días',
   'tripPage.showingDay': 'Mostrando {day}: {n} ubicaciones',
   'tripPage.dayFallback': 'día',

@@ -24,6 +24,8 @@ import '@/styles/landing.css';
 import '@/styles/auth-ui.css';
 import '@/styles/print.css';
 import '@/styles/trip-view.css';
+import '@/styles/trip-city.css';
+import { loadWidgetStyles } from '@/modules/itineraryStyles';
 import '@/styles/trip-save.css';
 import '@/styles/today-now.css';
 import '@/components/Navbar';
@@ -98,6 +100,7 @@ import { observeOverviewMap } from '@/modules/overviewLazy';
 import { setText, setStyle } from '@/modules/dom';
 import { paintMarker } from '@/modules/markerColors';
 import { installGlobalErrorHandler } from '@/modules/toast';
+import { foldOnPhone } from '@/modules/widgetFold';
 
 /** After this long without an answer the page says so and offers "Try again" (the request keeps going). */
 export const SLOW_LOAD_MS = 3000;
@@ -267,6 +270,20 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
       ? activity.notes.substring(0, 50) + '...'
       : activity.notes
     : '';
+  // The time is the leading column of the row (the same cell the demo's rows use): a day where any stop has a time keeps
+  // the column for all of its stops so the markers stay in a line.
+  if (activity.time || day.activities.some((a) => a.time)) {
+    item.classList.add('has-times');
+    const cell = document.createElement(activity.time ? 'time' : 'span');
+    cell.className = 'legend-time' + (activity.time ? '' : ' legend-time--none');
+    if (activity.time) {
+      (cell as HTMLTimeElement).dateTime = activity.time;
+      setText(cell, activity.time);
+    } else {
+      cell.setAttribute('aria-hidden', 'true');
+    }
+    item.appendChild(cell);
+  }
   const markerDiv = document.createElement('div');
   markerDiv.className = 'legend-marker';
   paintMarker(markerDiv, String(markerColor));
@@ -276,13 +293,6 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
   const contentDiv = document.createElement('div');
   contentDiv.className = 'legend-content';
   const nameEl = document.createElement('strong');
-  if (activity.time) {
-    const timeEl = document.createElement('time');
-    timeEl.className = 'legend-time';
-    timeEl.dateTime = activity.time;
-    setText(timeEl, activity.time);
-    nameEl.appendChild(timeEl);
-  }
   nameEl.appendChild(document.createTextNode(activity.name));
   contentDiv.appendChild(nameEl);
   if (noteText) {
@@ -301,6 +311,12 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
 
   if (!activity.isGeneric && mapsUrl && activity.coords) {
     item.appendChild(buildActions(mapsUrl, activity.coords, activity.name));
+  } else if (!activity.coords || activity.isGeneric) {
+    // No pin: say so in words where the buttons would be, instead of a row that just looks unfinished.
+    const note = document.createElement('span');
+    note.className = 'legend-nolocation';
+    note.textContent = t(activity.coords ? 'tripPage.stopAreaOnly' : 'tripPage.stopNoLocation');
+    item.appendChild(note);
   }
   return item;
 }
@@ -1625,6 +1641,8 @@ function init(): void {
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();
+  loadWidgetStyles();
+  foldOnPhone(document.getElementById('trip-feed') ?? document);
 
   window.addEventListener('theme-changed', () => {
     if (cityTileLayer && mapKit) {

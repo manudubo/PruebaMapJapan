@@ -1135,8 +1135,8 @@ main:has(.trips-notice) > .auth-pending {
 /* ---- A city of a saved trip: the map is a share of the screen, never more than the screen (same rule as the demo
    city pages, city.css; the parity spec compares the two) ---- */
 #view-city #map {
-  height: clamp(240px, 45vh, 480px);
-  height: clamp(240px, 45svh, 480px);
+  height: clamp(200px, 40vh, 360px);
+  height: clamp(200px, 40svh, 360px);
 }
 @media (orientation: landscape) and (max-height: 520px) {
   #view-city #map {

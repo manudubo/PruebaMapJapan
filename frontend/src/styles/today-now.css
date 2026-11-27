@@ -26,3 +26,33 @@
   .today-now-actions .btn { flex-basis: 100%; }
   .today-place-status { flex-basis: 100%; }
 }
+
+/* ---- UX redesign v2: the Today card as the focal point of the page. "Up next" leads with the time at a large size, then the
+   place as the heading, then Directions as the one primary action beside two quieter ones; the rest of the day is a compact
+   list (plain names, a chevron on the row says it opens Maps, times right-aligned). Order is visual only: the markup still
+   reads eyebrow, heading, time, notes, actions. ---- */
+.today-card--now { align-items: stretch; gap: 12px; padding: 16px 20px 20px; text-align: start; }
+.today-card--now h2 { font-size: var(--jp-text-md); font-weight: 600; color: var(--jp-text-secondary); }
+.today-card--now .today-clock { font-size: var(--jp-text-sm); }
+.today-now { display: flex; flex-direction: column; padding: 16px; border-color: var(--jp-accent-border); background: var(--jp-accent-subtle); }
+.today-now > * { order: 5; }
+.today-now > .today-widget-eyebrow { order: 0; margin-bottom: 0; }
+.today-now > .today-now-meta { order: 1; margin: 2px 0 0; font-size: var(--jp-text-base); }
+.today-now > .today-now-title { order: 2; margin-top: 2px; font-size: var(--jp-text-xl); line-height: 1.25; }
+.today-now > .today-now-notes { order: 3; }
+.today-now > .today-now-actions { order: 4; }
+.today-now-time { display: block; font-size: var(--jp-text-3xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.today-now-actions .btn-primary { flex: 1 1 100%; min-height: 48px; font-size: var(--jp-text-md); }
+.today-now-actions .btn-secondary { flex: 1 1 8em; }
+.today-places { margin-top: 0; }
+.today-place { gap: 0 12px; flex-wrap: nowrap; }
+.today-place-link, .today-place-name { flex: 1 1 auto; }
+.today-place-link { color: var(--jp-text); text-decoration: none; justify-content: space-between; gap: 8px; }
+.today-place-link::after { content: ''; flex: none; width: 7px; height: 7px; margin-inline-end: 2px; border: solid var(--jp-text-secondary); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.today-place-link:focus-visible { outline: var(--jp-focus-ring); outline-offset: -2px; }
+@media (hover: hover) { .today-place-link:hover { text-decoration: underline; } }
+.today-place-time { flex: none; margin-inline-start: auto; font-weight: 600; color: var(--jp-text); }
+.today-place-status { flex: none; }
+.today-place.is-done .today-place-time { color: var(--jp-text-secondary); font-weight: 400; }
+@media (max-width: 380px) { .today-place { flex-wrap: wrap; } }
+.today-now-extra { display: block; margin-top: 2px; font-size: var(--jp-text-sm); font-weight: 600; color: var(--jp-text-secondary); }
