@@ -107,7 +107,7 @@ test('the last element of the page is not covered by the bar', async ({ page }) 
 
 // Where the bar shows, the header repeats nothing it offers: the brand is plain text (no Home link), My Trips,
 // the search field and the account area (name, Sign in, Sign up, Sign out) are gone and out of the accessibility
-// tree; only the theme button stays. Where there is no bar the header is complete. The generic guard of this is
+// tree; the theme button goes too (its choice is the labelled selector in the footer and the profile). Where there is no bar the header is complete. The generic guard of this is
 // mobile-no-duplicate-controls.spec.ts; these cases keep the layout facts (fits, 44px, nothing overlapped).
 const HEADER_CASES = [
   { label: '320', width: 320, height: 656, bar: true },
@@ -120,12 +120,12 @@ const HEADER_CASES = [
 
 for (const c of HEADER_CASES) {
   for (const [signedIn, theme] of [[true, 'light'], [false, 'light'], [true, 'dark'], [false, 'dark']] as const) {
-    test(`header at ${c.label} (${signedIn ? 'signed in' : 'anonymous'}, ${theme}): ${c.bar ? 'brand as text, theme only' : 'complete'}, fits, 44px`, async ({ page }) => {
+    test(`header at ${c.label} (${signedIn ? 'signed in' : 'anonymous'}, ${theme}): ${c.bar ? 'brand as text only' : 'complete'}, fits, 44px`, async ({ page }) => {
       await page.setViewportSize({ width: c.width, height: c.height });
       if (signedIn) await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
-      await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
+      await expect(page.locator('travel-nav .theme-toggle:visible, travel-nav .nav-brand-text:visible').first()).toBeVisible();
       await page.evaluate((th) => document.documentElement.setAttribute('data-theme', th), theme);
       const home = page.locator('travel-nav a.nav-brand');
       const brandText = page.locator('travel-nav .nav-brand-text');
@@ -146,6 +146,7 @@ for (const c of HEADER_CASES) {
         await expect(searchField).toBeVisible();
         await expect(bar(page)).toBeHidden();
       }
+      if (c.bar) await expect(page.locator('travel-nav .theme-toggle'), 'no glyph-only theme button on a phone').toBeHidden();
       const boxes = await page.evaluate(() => {
         const root = document.querySelector('travel-nav')!.shadowRoot!;
         const search = document.querySelector('search-bar')!.shadowRoot!.querySelector('.search-input-wrapper')!;
@@ -164,7 +165,11 @@ for (const c of HEADER_CASES) {
       }
       for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.l, boxes[i]!.cls).toBeGreaterThanOrEqual(boxes[i - 1]!.rt - 1);
       const height = await page.locator('travel-nav nav').evaluate((e) => e.getBoundingClientRect().height);
-      if (c.bar) expect(height, 'phone header is 48px plus its border').toBeLessThanOrEqual(49);
+      if (c.bar) {
+        expect(height, 'phone header is a 44px brand strip (43px plus its border)').toBeLessThanOrEqual(44);
+        const logoLeft = await page.locator('travel-nav .nav-brand-text').evaluate((e) => e.getBoundingClientRect().left);
+        expect(logoLeft, 'the logo sits on the 16px page gutter').toBe(16);
+      }
     });
   }
 }
@@ -175,26 +180,16 @@ for (const width of [320, 360, 430]) {
     await mockKeycloakLoggedIn(page);
     await mockApi(page, { trips: [] });
     await page.goto('dashboard.html');
-    await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
-    await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
     await expect(page.locator('travel-nav .nav-brand-text')).toBeVisible();
-    const boxes = await page.evaluate(() => {
-      const root = document.querySelector('travel-nav')!.shadowRoot!;
-      return [...root.querySelectorAll('.nav-brand-text, .theme-toggle')]
-        .map((e) => ({ r: e.getBoundingClientRect(), text: e.classList.contains('nav-brand-text') }))
-        .filter((b) => b.r.width > 0)
-        .map((b) => ({ l: b.r.left, rt: b.r.right, h: b.r.height, text: b.text }))
-        .sort((a, b) => a.l - b.l);
+    await expect(page.locator('travel-nav .theme-toggle')).toBeHidden();
+    await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
+    const box = await page.locator('travel-nav .nav-brand-text').evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return { l: r.left, rt: r.right };
     });
-    expect(boxes).toHaveLength(2);
-    for (const b of boxes) {
-      expect(b.l).toBeGreaterThanOrEqual(0);
-      expect(b.rt).toBeLessThanOrEqual(width);
-      if (!b.text) expect(b.h).toBeGreaterThanOrEqual(44);
-    }
-    for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.l).toBeGreaterThanOrEqual(boxes[i - 1]!.rt - 1);
-    // Mirrored: the theme button sits at the left edge, the brand text at the right.
-    expect(boxes[0]!.text).toBe(false);
+    expect(box.l).toBeGreaterThanOrEqual(0);
+    // Mirrored: the logo sits on the right gutter.
+    expect(box.rt).toBe(width - 16);
   });
 }
 

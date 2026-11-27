@@ -106,7 +106,7 @@ async function open(page: Page, width: number, height: number, signedIn: boolean
   else await mockKeycloakLoggedOut(page);
   await mockApi(page, { trips: [] });
   await page.goto('dashboard.html');
-  await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
+  await expect(page.locator('travel-nav .theme-toggle:visible, travel-nav .nav-brand-text:visible').first()).toBeVisible();
   await page.evaluate((th) => document.documentElement.setAttribute('data-theme', th), theme);
   // The session check settled: the header's account area was filled in (signed in) / the bar's fourth slot
   // answered for a visitor. Without waiting, a duplicate that appears late would be missed.
@@ -148,12 +148,12 @@ for (const vp of PHONES) {
         }
 
         expect(s.bar.map((c) => c.fn), 'the bar offers these functions').toEqual(['home', 'trips', 'search', signedIn ? 'account' : 'signin']);
-        // What is left in the header: the theme button, and the brand as text, never as a link.
-        expect(s.header.map((c) => c.fn)).toEqual(['theme']);
+        // What is left in the header: only the brand as text, never as a link (the theme choice is the footer's labelled selector).
+        expect(s.header.map((c) => c.fn)).toEqual([]);
         expect(s.brandIsLink, 'the brand is visible text, not a link').toBe(false);
-        // Lower row: 48px and its 1px border.
-        expect(s.headerHeight).toBeLessThanOrEqual(49);
-        await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
+        // A 44px brand strip: 43px and its 1px border.
+        expect(s.headerHeight).toBeLessThanOrEqual(44);
+        await expect(page.locator('travel-nav .theme-toggle')).toBeHidden();
       });
     }
   }

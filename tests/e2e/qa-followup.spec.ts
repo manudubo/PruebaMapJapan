@@ -124,12 +124,11 @@ test.describe('@qa-noauth search button layout', () => {
         headerMyTrips: nav?.querySelector('.nav-link')?.getBoundingClientRect().width,
         home: mid(bottom?.querySelector('a.item')),
         barSearch: mid(bottom?.querySelector('.search-btn')),
-        theme: mid(nav?.querySelector('.theme-toggle')),
       };
     });
     expect(row.headerMyTrips).toBe(0);
     expect(row.headerHomeLink).toBe(0);
-    expect(row.headerBrandText).toBeGreaterThan(row.theme);
+    expect(row.headerBrandText).toBeGreaterThan(375 / 2); // the brand text sits on the right in RTL; there is no theme button on a phone
     expect(row.home).toBeGreaterThan(row.barSearch);
     const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
     expect(sw).toBeLessThanOrEqual(iw);

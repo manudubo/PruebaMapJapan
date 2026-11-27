@@ -438,24 +438,27 @@ class TravelNav extends HTMLElement {
           .nav-auth-btn { padding: 6px 4px; }
         }
 
-        /* Where the bottom bar shows (same condition as <bottom-nav>: up to 640px, not a short landscape)
-           the top row never repeats what the bar offers (WP-18): My Trips, the Home link (the brand becomes plain
-           text), the search field (search-bar's own styles hide it) and the account area (the name link, Sign in,
-           Sign up, Sign out). Sign in is the bar's fourth item for a visitor and Sign out sits at the top of the
-           account page. Only the theme button is left, so the row is 48px. display:none also takes them out of
-           the accessibility tree. Keep this condition identical to <bottom-nav> and search-bar. */
+        /* Where the bottom bar shows (same condition as <bottom-nav>: up to 640px, not a short landscape) the top bar
+           is a slim brand strip: the TPlan logo as plain text (not the Home link, the bar has Home), at the page gutter,
+           43px plus its hairline = 44px, under the top safe-area inset. It never repeats what the bar offers (WP-18):
+           My Trips, Home, the search field (search-bar's own styles hide it) and the account area. The theme choice is
+           not a glyph here: it is a labelled System / Light / Dark selector in the footer and the profile
+           (src/modules/themeSwitch.ts), so .theme-toggle goes too. display:none also takes them out of the accessibility
+           tree. Keep this condition identical to <bottom-nav> and search-bar. */
         @media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
+          nav { padding-top: var(--jp-safe-top, 0px); }
           .nav-inner .nav-dup { display: none; }
-          .nav-inner { padding-inline: 8px; height: 48px; }
+          .nav-inner { padding-inline: var(--jp-gutter, 16px); height: 43px; }
           .nav-inner .nav-brand,
-          .nav-inner .nav-auth { display: none; }
+          .nav-inner .nav-auth,
+          .nav-inner .theme-toggle { display: none; }
           .nav-inner .nav-brand-text {
             display: inline-flex;
             align-items: center;
             gap: 8px;
             flex: 0 1 auto;
             min-width: 0;
-            padding-inline: 8px;
+            padding-inline: 0;
             font-weight: 600;
             font-size: 15px;
             color: var(--jp-text);
@@ -463,6 +466,7 @@ class TravelNav extends HTMLElement {
             text-overflow: ellipsis;
             white-space: nowrap;
           }
+          .nav-inner .brand-logo { height: 26px; }
         }
 
         /* Landscape phone (~375px tall): a 56px bar is 15% of the screen. Slim it;
