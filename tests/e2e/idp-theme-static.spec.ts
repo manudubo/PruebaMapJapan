@@ -585,13 +585,13 @@ test.describe('theme CSS', () => {
   const frozen = ['japan-trip', 'japan-trip-v2'].includes(THEME_NAME);
 
   test('design tokens are the app\'s tokens (light)', () => {
-    test.skip(frozen, 'frozen theme');
+    test.fixme(frozen, 'frozen theme keeps its shipped palette');
     for (const t of shared) expect(themeLight[t], `${t} (light)`).toBe(appLight[t]);
     expect(themeLight['--jp-font']).toBe(appLight['--jp-font']);
   });
 
   test('design tokens are the app\'s tokens (dark, by prefers-color-scheme)', () => {
-    test.skip(frozen, 'frozen theme');
+    test.fixme(frozen, 'frozen theme keeps its shipped palette');
     for (const t of shared.filter((x) => x in appDark)) expect(themeDark[t], `${t} (dark)`).toBe(appDark[t]);
   });
 
