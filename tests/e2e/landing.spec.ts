@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
+import { signInControl } from './fixtures/sessionControls';
 
 const CITY_LINKS = [
   ['Tokyo', 'tokyo.html'],
@@ -85,8 +86,8 @@ test.describe('Landing page', () => {
     await expect(page.locator('search-bar')).toBeVisible();
   });
 
-  test('sign-in button on the hero starts a login that returns to the dashboard', async ({ page }) => {
-    await page.locator('#landing-login-btn').click();
+  test('sign-in (top bar, or the bottom bar on a phone) starts a login that returns to the dashboard', async ({ page }) => {
+    await signInControl(page).click();
     await page.waitForURL(/\/protocol\/openid-connect\/auth\?/);
     expect(new URL(page.url()).searchParams.get('redirect_uri')).toContain('dashboard.html');
   });

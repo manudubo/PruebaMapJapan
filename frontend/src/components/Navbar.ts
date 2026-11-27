@@ -14,6 +14,9 @@ export interface NavDestination {
   index?: number;
 }
 
+/** The brand mark (map pin, 24 viewBox): the same pin the sign-in page shows, drawn with currentColor. */
+export const BRAND_MARK = '<svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+
 const MY_TRIPS_ICON = '<svg class="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v13H3z"/><path d="M9 7V4h6v3"/><path d="M3 13h18"/></svg>';
 
 /** One <bottom-nav> per page, added by the first top bar so every page that has the bar gets it. */
@@ -87,7 +90,8 @@ class TravelNav extends HTMLElement {
       loginBtn.hidden = authed;
     }
     if (signupBtn) {
-      signupBtn.hidden = authed || !registrationEnabled();
+      // The landing hero owns Sign up (one primary action; nothing repeated between header and page).
+      signupBtn.hidden = authed || !registrationEnabled() || this.getCurrentPage() === 'index';
     }
     if (logoutBtn) {
       logoutBtn.hidden = !authed;
@@ -178,25 +182,22 @@ class TravelNav extends HTMLElement {
           background: var(--jp-accent-subtle);
         }
 
-        .nav-brand svg {
-          width: 18px;
-          height: 18px;
+        /* Brand lockup: the map-pin mark plus the product name, the same pair on every width. */
+        .nav-brand svg,
+        .nav-brand-text svg {
+          width: 22px;
+          height: 22px;
           flex-shrink: 0;
+          color: var(--jp-accent-text, var(--jp-accent));
         }
 
         .nav-brand span {
-          display: none;
+          letter-spacing: -0.01em;
         }
 
-        /* Phones only (media block below): the product name as plain text, not a control. */
+        /* Phones only (media block below): the lockup as plain content, not a control (the bottom bar has Home). */
         .nav-brand-text {
           display: none;
-        }
-
-        @media (min-width: 640px) {
-          .nav-brand span {
-            display: inline;
-          }
         }
 
         .top-nav {
@@ -425,7 +426,9 @@ class TravelNav extends HTMLElement {
           .nav-inner .nav-brand,
           .nav-inner .nav-auth { display: none; }
           .nav-inner .nav-brand-text {
-            display: block;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
             flex: 0 1 auto;
             min-width: 0;
             padding-inline: 8px;
@@ -450,13 +453,10 @@ class TravelNav extends HTMLElement {
       <nav aria-label="${t('nav.main')}">
         <div class="nav-inner">
           <a href="${HOME_HREF}" class="nav-brand" aria-label="${t('nav.goHome')}">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-              <polyline points="9 22 9 12 15 12 15 22"/>
-            </svg>
-            <span>${t('nav.home')}</span>
+            ${BRAND_MARK}
+            <span>${t('nav.brand')}</span>
           </a>
-          <span class="nav-brand-text">${t('nav.brand')}</span>
+          <span class="nav-brand-text">${BRAND_MARK}<span>${t('nav.brand')}</span></span>
           <ul class="top-nav">${this.renderNavLinks(currentPage)}</ul>
           <slot name="search"></slot>
           <div class="nav-auth">

@@ -2,6 +2,7 @@ import { test, expect, type BrowserContext, type Page, type Request } from '@pla
 import { mockApi } from './fixtures/mockApi';
 import { mockTrip } from './fixtures/mockTrip';
 import { mockSessionIdp, type SessionIdp } from './fixtures/mockSessionIdp';
+import { signInControl } from './fixtures/sessionControls';
 
 /**
  * @qa-noauth: session lifecycle (docs/design/SESSION-MANAGEMENT.md) against a stateful fake
@@ -210,12 +211,12 @@ for (const transport of ['BroadcastChannel', 'localStorage'] as const) {
       const idp = await mockSessionIdp(context, { alive: false, webkitNeedsServer: true });
       const [a, b] = await twoTabs(context);
       await b.goto('index.html?home');
-      await expect(b.locator('#landing-login-btn')).toBeVisible();
+      await expect(signInControl(b)).toBeVisible();
       await expect(b.locator('#landing-login-btn')).not.toHaveAttribute('data-signed-in', /.*/);
 
       await a.goto('index.html?home');
       const authorize = a.waitForRequest(isAuthorizeNavigation);
-      await a.locator('#landing-login-btn').click();
+      await signInControl(a).click();
       await idp.completeLogin(a, new URL((await authorize).url()));
 
       await expect(b.locator('#landing-login-btn')).toHaveAttribute('data-signed-in', '', { timeout: 15_000 });
@@ -284,7 +285,7 @@ test.describe('@qa-noauth Sign up when the browser may already hold an SSO sessi
     const idp = await mockSessionIdp(context, { alive: true, silentCheckBlind: true, webkitNeedsServer: true });
     await prepare(page);
     await page.goto('index.html?home');
-    await page.locator('#landing-login-btn').click();
+    await signInControl(page).click();
     await expect(page).toHaveURL(/\/PruebaMapJapan\/dashboard\.html/, { timeout: 15_000 });
     await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
     expect(idp.navigations).toEqual(['auth']);

@@ -31,12 +31,12 @@ describe('index.html', () => {
     document.documentElement.innerHTML = page('index.html');
     initI18n();
     expect(document.documentElement.lang).toBe('es');
-    expect(document.title).toBe('Travel Planner');
+    expect(document.title).toBe('Japan Trip');
     expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toContain('Planificá');
-    expect(text(document.querySelector('.landing-title'))).toBe('Tu próximo viaje,perfectamente planificado.');
+    expect(text(document.querySelector('.landing-title'))).toBe('Tu próximo viaje, perfectamente planificado.');
     expect(text(document.getElementById('landing-signup-btn'))).toBe('Crear cuenta');
     expect(text(document.getElementById('landing-login-btn'))).toBe('Iniciar sesión');
-    expect(text(document.querySelector('.landing-btn--link'))).toBe('Ver la demo');
+    expect(text(document.getElementById('landing-demo-link'))).toBe('Ver un itinerario de ejemplo');
     expect(text(document.querySelector('.demo-section-title'))).toBe('Demo — Japan 2026');
     expect(document.getElementById('demo')?.getAttribute('aria-label')).toBe('Demo: Japan 2026');
     expect(text(document.getElementById('demo-countdown-title'))).toBe('Hasta el viaje');

@@ -35,8 +35,8 @@ export const en = {
   // Navigation bar (components/Navbar.ts, modules/theme.ts)
   'nav.main': 'Main navigation',
   'nav.home': 'Home',
-  'nav.brand': 'Travel Planner',
-  'nav.goHome': 'Go to home',
+  'nav.brand': 'Japan Trip',
+  'nav.goHome': 'Japan Trip, go to home',
   'nav.toggleTheme': 'Toggle theme',
   'nav.themeLight': 'Light',
   'nav.themeDark': 'Dark',
