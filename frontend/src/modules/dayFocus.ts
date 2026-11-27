@@ -1,6 +1,7 @@
 import type * as Leaflet from 'leaflet';
 import { t } from '@/i18n';
 import { prefersReducedMotion } from './motion';
+import '@/styles/map-focus.css';
 
 /**
  * Day focus on a city map (docs/design/ux-redesign-v2/10-map-focus.md).

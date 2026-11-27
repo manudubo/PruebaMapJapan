@@ -4,7 +4,9 @@ import { resolve } from 'node:path';
 import * as L from 'leaflet';
 import { createDayFocus } from '../src/modules/dayFocus';
 
-const css = readFileSync(resolve(__dirname, '../src/styles/map.css'), 'utf8');
+// Its own file, imported by dayFocus.ts, so the editor's preview map (which loads map.css) does not pay for it.
+const css = readFileSync(resolve(__dirname, '../src/styles/map-focus.css'), 'utf8');
+const mapCss = readFileSync(resolve(__dirname, '../src/styles/map.css'), 'utf8');
 
 const DAYS: Record<string, Array<[number, number]>> = {
   d1: [[35.68, 139.76], [35.69, 139.77]],
@@ -139,6 +141,9 @@ describe('map.css day focus rules', () => {
   });
   it('puts the picked day in front with the existing front token, no new z-index literal', () => {
     expect(css).toMatch(/\.is-day-focus\s*\{\s*z-index: var\(--map-marker-front\) !important/);
+  });
+  it('reuses the front token that map.css defines', () => {
+    expect(mapCss).toMatch(/--map-marker-front: \d+/);
   });
   it('animates the fade only without reduced motion', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\)\s*\{[^@]*\.is-dimmed[^{]*\{\s*transition: opacity/);
