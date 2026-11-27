@@ -467,6 +467,15 @@ class TravelNav extends HTMLElement {
             white-space: nowrap;
           }
           .nav-inner .brand-logo { height: 26px; }
+
+          /* Inside the app (everything but the landing, which sets data-phone-brand) the strip would be a whole row for
+             a logo: each screen already has its own title and the bottom bar navigates. The strip collapses to nothing but
+             stays in the DOM, because the slotted search-bar and its fixed sheet live in it (display:none would take the
+             search with it). The safe-area inset stays so nothing sits under a notch. Owner decision, 2026-11-27: "a top
+             bar that only holds a theme button takes too much room"; the theme moved to the footer and the profile. */
+          :host(:not([data-phone-brand])) nav { border-bottom: 0; background: transparent; }
+          :host(:not([data-phone-brand])) .nav-inner { height: 0; min-height: 0; padding-block: 0; overflow: visible; }
+          :host(:not([data-phone-brand])) .nav-brand-text { display: none; }
         }
 
         /* Landscape phone (~375px tall): a 56px bar is 15% of the screen. Slim it;

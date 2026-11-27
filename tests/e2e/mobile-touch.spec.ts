@@ -68,7 +68,7 @@ test.describe('navbar by touch', () => {
       await page.setViewportSize(phoneViewport(width));
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
-      await page.goto('dashboard.html');
+      await page.goto('index.html?home'); // the landing is the one phone page that keeps the brand strip (data-phone-brand)
       await expect(page.locator('travel-nav .nav-brand-text')).toBeVisible();
       const m = await page.evaluate(() => {
         const root = document.querySelector('travel-nav')!.shadowRoot!;
@@ -95,10 +95,10 @@ test.describe('navbar by touch', () => {
     const { routeOwnerTrip, japanTrip } = await import('./fixtures/mockTripView');
     await routeOwnerTrip(page, japanTrip());
     await page.goto('trip.html?tripId=11');
-    await expect(page.locator('travel-nav .nav-brand-text')).toBeVisible();
+    await expect(page.locator('travel-nav .nav-brand-text')).toBeHidden(); // inside the app the phone strip collapses
     await expect(page.locator('travel-nav .top-nav .nav-link')).toHaveCount(1);
     const height = await page.locator('travel-nav nav').evaluate((e) => e.getBoundingClientRect().height);
-    expect(height).toBeLessThanOrEqual(44);
+    expect(height).toBeLessThanOrEqual(1);
   });
 });
 

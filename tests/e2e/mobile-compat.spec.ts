@@ -79,7 +79,7 @@ test.describe('in-app browser user agents', () => {
           await stubMapThirdParty(page);
           await stubWidgetApis(page);
           await page.goto(page_);
-          await expect(page.locator('travel-nav')).toBeVisible();
+          await expect(page.locator('travel-nav')).toBeAttached(); // inside the app the phone strip has no height, so it is never "visible"
           await expect(page.locator('main, #map').first()).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
           expect(errors).toEqual([]);

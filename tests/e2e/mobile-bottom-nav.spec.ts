@@ -124,7 +124,8 @@ for (const c of HEADER_CASES) {
       await page.setViewportSize({ width: c.width, height: c.height });
       if (signedIn) await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
-      await page.goto('dashboard.html');
+      // The brand strip is the landing's (data-phone-brand); inside the app the strip collapses (tested below).
+      await page.goto(c.bar ? 'index.html?home' : 'dashboard.html');
       await expect(page.locator('travel-nav .theme-toggle:visible, travel-nav .nav-brand-text:visible').first()).toBeVisible();
       await page.evaluate((th) => document.documentElement.setAttribute('data-theme', th), theme);
       const home = page.locator('travel-nav a.nav-brand');
@@ -174,12 +175,30 @@ for (const c of HEADER_CASES) {
   }
 }
 
+// Inside the app a phone has no top strip: each screen has its own title and the bottom bar navigates, so a row holding
+// only the logo was wasted room (owner decision). The strip collapses to no height but stays in the DOM, because the
+// slotted search lives in it; the Search tab still opens it.
+for (const width of [320, 390, 430]) {
+  test(`inside the app the top strip takes no room at ${width}, and Search still opens`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockKeycloakLoggedIn(page);
+    await mockApi(page, { trips: [] });
+    await page.goto('dashboard.html');
+    await expect(bar(page)).toBeVisible();
+    await expect(page.locator('travel-nav .nav-brand-text')).toBeHidden();
+    const h = await page.locator('travel-nav nav').evaluate((e) => e.getBoundingClientRect().height);
+    expect(h, 'no strip: the bar takes no height').toBeLessThanOrEqual(1);
+    await bar(page).getByRole('button', { name: /search/i }).first().click();
+    await expect(page.locator('search-bar input.search-input').first()).toBeVisible();
+  });
+}
+
 for (const width of [320, 360, 430]) {
   test(`header in rtl at ${width} (signed in): nothing cut or overlapped`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
     await mockKeycloakLoggedIn(page);
     await mockApi(page, { trips: [] });
-    await page.goto('dashboard.html');
+    await page.goto('index.html?home'); // the landing keeps the brand strip on a phone
     await expect(page.locator('travel-nav .nav-brand-text')).toBeVisible();
     await expect(page.locator('travel-nav .theme-toggle')).toBeHidden();
     await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));

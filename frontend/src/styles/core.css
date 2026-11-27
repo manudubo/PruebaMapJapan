@@ -2141,6 +2141,10 @@ travel-nav:not(:defined) {
   travel-nav:not(:defined) {
     min-height: calc(44px + var(--jp-safe-top, 0px));
   }
+  /* Inside the app the strip collapses (Navbar.ts): reserve only the inset, or the page would jump 44px up on upgrade. */
+  travel-nav:not(:defined):not([data-phone-brand]) {
+    min-height: var(--jp-safe-top, 0px);
+  }
 }
 
 /* Sign-up outcome notice (src/auth/authStatusUI.ts showSignUpNotice): text + dismiss only */

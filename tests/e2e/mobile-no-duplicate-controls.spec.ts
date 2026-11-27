@@ -99,13 +99,15 @@ async function snapshot(page: Page): Promise<Snapshot> {
   });
 }
 
-async function open(page: Page, width: number, height: number, signedIn: boolean, theme: 'light' | 'dark'): Promise<void> {
+// path: the phone cases use the landing, the only phone page that keeps the brand strip (data-phone-brand); inside the app the strip
+// collapses (mobile-bottom-nav.spec.ts). The no-bar cases keep the dashboard, whose header is complete.
+async function open(page: Page, width: number, height: number, signedIn: boolean, theme: 'light' | 'dark', path = 'dashboard.html'): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ colorScheme: theme });
   if (signedIn) await mockKeycloakLoggedIn(page);
   else await mockKeycloakLoggedOut(page);
   await mockApi(page, { trips: [] });
-  await page.goto('dashboard.html');
+  await page.goto(path);
   await expect(page.locator('travel-nav .theme-toggle:visible, travel-nav .nav-brand-text:visible').first()).toBeVisible();
   await page.evaluate((th) => document.documentElement.setAttribute('data-theme', th), theme);
   // The session check settled: the header's account area was filled in (signed in) / the bar's fourth slot
@@ -133,7 +135,7 @@ for (const vp of PHONES) {
   for (const signedIn of [true, false]) {
     for (const theme of ['light', 'dark'] as const) {
       test(`${vp.width}px, ${signedIn ? 'signed in' : 'anonymous'}, ${theme}: no header control repeats the bottom bar`, async ({ page }) => {
-        await open(page, vp.width, vp.height, signedIn, theme);
+        await open(page, vp.width, vp.height, signedIn, theme, 'index.html?home');
         const s = await snapshot(page);
         expect(s.barVisible, 'the bottom bar shows').toBe(true);
         expect(s.header.filter((c) => c.fn.startsWith('unknown')), 'every header control is classified').toEqual([]);
@@ -203,7 +205,8 @@ for (const vp of PHONES) {
     expect(s.barVisible).toBe(true);
     expect(s.bar.map((c) => c.fn)).toEqual(['home', 'trips', 'search', 'signin']);
     await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(1);
-    expect(s.header.map((c) => c.fn)).toEqual(['theme']);
+    // The phone header holds no control at all now (the theme choice is the footer's selector; inside the app the strip is collapsed).
+    expect(s.header.map((c) => c.fn)).toEqual([]);
   });
 }
 
