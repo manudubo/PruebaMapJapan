@@ -15,10 +15,14 @@ Origin: `docs/design/UX-AUDIT-CONSULTORIA.md` (audit and plan, validated against
 | 08 | Containers: full-bleed sticky bar, three surface tiers, day groups as headings, banner replaces its card | `08-containers.md` |
 | 09 | Editor navigation: Route is the home, Trip details card, Share and Budget in the header, Plan or Map as one switch | `09-editor-ia.md` |
 | 10 | Map focus: pick a day, the other days dim, "All days" to go back | `10-map-focus.md` |
+| 11 | Phone shell: theme as a System/Light/Dark select in the footer and profile, dashboard skeleton sized to the real card | `11-phone-shell.md` |
+| 12 | Editor phone chrome: header band, city band and chips band; City details and Day options as toggles; 437 to 193 px above the first row | `12-editor-phone-chrome.md` |
 
-Integration changes (not in a module): the display face also drives the shared page headers (`.header h1`, city titles) and the landing title (weight 400, because the face has one weight); "Travel Planner" is replaced by "Japan Trip" in the remaining meta strings; the `PENDING_TOKENS` allowance in `css-tokens.test.ts` is removed; bundle ceilings raised (see below); `COVERAGE.md` rows N24 to N32 (renumbered after merging main, which took N14 and N20 to N23).
+Integration changes (not in a module): the display face also drives the shared page headers (`.header h1`, city titles) and the landing title (weight 400, because the face has one weight); "Travel Planner" is replaced by "Japan Trip" in the remaining meta strings; the `PENDING_TOKENS` allowance in `css-tokens.test.ts` is removed; bundle ceilings raised (see below); `COVERAGE.md` rows N24 to N32 (modules 11 and 12 add their journeys to those rows) (renumbered after merging main, which took N14 and N20 to N23).
 
 ## Decisions taken
+- Phone top strip: inside the app it is collapsed to zero height (the bottom bar is the navigation and the theme choice moved to the footer and profile); it stays in the DOM because the search field and its sheet are slotted in it. The landing keeps the 44 px brand strip (`data-phone-brand`). The not-yet-upgraded `<travel-nav>` reserves no height there either, so nothing shifts.
+- Specs follow the redesign where behaviour changed on purpose (flat cards, photo hero, banner trip owns its card, dimmed instead of removed markers, muted light tiles, hero Sign up, collapsed strip); the frozen Keycloak themes v1 and v2 are exempt from the shared-token checks (`test.fixme`).
 - Accent is indigo, not the vermilion of the audit: red is the danger colour and state must not rely on colour alone.
 - Bundle ceilings raised, owner approved (2026-11-27): about +1 KB gzip CSS per page. Numbers and reason are in the `note` of `frontend/build/bundle-budget.json`.
 - Marker palette untouched (owner decision in `DESIGN-TOKENS.md`); square corners, no emoji and static skeletons kept.
@@ -34,8 +38,7 @@ The owner delegated these to the integrator ("trust your judgement, take the bes
 7. **Containers modernised** (module 08): full-bleed shell, three surface tiers, no boxes in boxes.
 
 ## Open (needs the owner)
-1. **Real photography.** `demo-hero*` is an app screenshot (cropped in CSS); a licensed photo would be stronger. The TPlan logo does not replace it.
-2. **Keycloak theme switch.** The TPlan login lives in a cloned theme (`japan-trip-vN`, see module 07). Switching the Terraform pointer is the owner's deploy step; until then the sign-in page still shows the old brand.
+1. **Keycloak theme switch.** The TPlan login lives in a cloned theme (`japan-trip-vN`, see module 07). Switching the Terraform pointer is the owner's deploy step; until then the sign-in page still shows the old brand.
 
 ## Verification (final integrated state)
 - `tsc` clean; Vitest 282 files / 7913 tests; bundle budget green in strict mode (`BUNDLE_BUDGET_REQUIRE=1`).
