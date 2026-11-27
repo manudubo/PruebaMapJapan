@@ -100,7 +100,8 @@
   gap: 20px;
 }
 
-/* One tidy line: "1 Mar - 8 Mar 2027 · 5 cities · 14 days"; it wraps at narrow widths instead of cutting. */
+/* Dates on one line, the counts under them ("5 cities · 14 days · 12 places"): a separator only BETWEEN counts, so a
+   wrapped line never starts or ends with a dot. */
 .trip-card-line {
   display: flex;
   flex-wrap: wrap;
@@ -119,7 +120,9 @@
   gap: 0;
 }
 
-.trip-card-line .trip-card-meta li::before {
+.trip-card-line .trip-card-meta { flex: 1 0 100%; }
+
+.trip-card-line .trip-card-meta li + li::before {
   content: '\00b7';
   margin: 0 6px;
 }

@@ -4,8 +4,7 @@
 .widget-card:has(.widget-empty) {
   height: auto;
   min-height: 0;
-  padding: 10px 16px;
-  background: transparent;
+  padding: 10px 0;
 }
 
 .widget-card:has(.widget-empty) .widget-header {

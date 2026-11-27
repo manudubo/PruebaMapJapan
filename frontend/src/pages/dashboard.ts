@@ -130,11 +130,11 @@ export function renderTodayWidget(trips: ApiTrip[], onManage?: (trip: ApiTrip, o
       }),
     );
     el.replaceChildren(
-      todaySection('today.upcoming', t('today.nextTrip', { name: upcoming.name }), line, 'today.view', tripHref(upcoming.id), 'btn-secondary'),
+      todaySection('today.upcoming', t('today.nextTrip', { name: upcoming.name }), line, 'today.view', tripHref(upcoming.id), 'btn-secondary', tripSecondaryActions(upcoming, onManage)),
     );
     el.removeAttribute('hidden');
     rememberTodayRoom(true);
-    return null;
+    return upcoming; // like the active trip: the banner is its one place, its card is left out of the list below
   }
 
   // 3. No active or upcoming trip: hide the widget (and the room dashboard.html holds for it, from the next visit on)

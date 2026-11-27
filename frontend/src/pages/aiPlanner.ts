@@ -1600,7 +1600,7 @@ export function openAiPlanner(): HTMLElement {
     modal: root,
     // Short form: the heading (the keyboard stays closed until a field is tapped); before WP-17: the provider picker.
     initialFocus: () => document.getElementById(mobile ? 'ai-title' : 'ai-provider'),
-    inertTargets: () => [document.querySelector('.container')],
+    inertTargets: () => [document.querySelector('travel-nav'), document.querySelector('.container')],
     // Escape never throws a draft away or drops a save in flight; while waiting it cancels the request.
     canClose: () => state !== null && !state.saving && state.pane !== 'preview',
     requestClose: () => {
