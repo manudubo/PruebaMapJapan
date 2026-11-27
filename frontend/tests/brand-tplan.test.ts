@@ -85,7 +85,13 @@ describe('Keycloak clone japan-trip-v3', () => {
   it('v1 and v2 are untouched by the rename (rollback targets)', () => {
     expect(readFileSync(resolve(repo, 'keycloak/themes/japan-trip-v2/login/template.ftl'), 'utf8')).toContain("realm.displayName!'Japan Trip'");
   });
-  it('the Terraform pointer is not moved by this change', () => {
-    expect(readFileSync(resolve(repo, 'terraform/keycloak/main.tf'), 'utf8')).toMatch(/login_theme\s*=\s*"japan-trip"/);
+  it('the realm points at the TPlan theme through ONE local (rollback = one line), for login and e-mail', () => {
+    const tf = readFileSync(resolve(repo, 'terraform/keycloak/main.tf'), 'utf8');
+    expect(tf).toMatch(/active_login_theme\s*=\s*"japan-trip-v3"/);
+    expect(tf).toMatch(/login_theme\s*=\s*local\.active_login_theme/);
+    expect(tf).toMatch(/email_theme\s*=\s*local\.active_login_theme/);
+    expect(tf).toMatch(/display_name\s*=\s*"TPlan"/);
+    // v1 and v2 stay in the image and selectable (the pointer is the only thing that moves).
+    for (const v of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3']) expect(() => readFileSync(resolve(repo, 'keycloak/themes', v, 'login/template.ftl'))).not.toThrow();
   });
 });
