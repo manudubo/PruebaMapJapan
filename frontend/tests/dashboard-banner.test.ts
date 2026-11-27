@@ -1,5 +1,5 @@
-// UX redesign v2: the "happening now" banner stands in for its trip: the list leaves that card out and the banner keeps
-// the card's quiet actions (Edit, More).
+// UX redesign v2: the banner ("happening now" or "next trip") stands in for its trip: the list leaves that card out and
+// the banner keeps the card's quiet actions (Edit, More).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/auth/keycloak', () => ({
@@ -53,8 +53,18 @@ describe('the banner and the list', () => {
   it('returns the trip it shows, so the list can leave its card out', () => {
     const live = trip();
     expect(renderTodayWidget([trip({ id: '9', start_date: '2027-04-01', end_date: '2027-04-05' }), live])).toBe(live);
-    expect(renderTodayWidget([trip({ start_date: '2027-04-01', end_date: '2027-04-05' })])).toBeNull();
     expect(renderTodayWidget([])).toBeNull();
+  });
+
+  it('the next trip is also its banner\'s: returned, with Edit and More, and its card is left out of the list', () => {
+    const next = trip({ start_date: '2027-04-01', end_date: '2027-04-05' });
+    const shown = renderTodayWidget([next], () => {});
+    expect(shown).toBe(next);
+    const row = document.querySelector('.today-widget-actions')!;
+    expect([...row.children].map((x) => x.textContent)).toEqual(['View itinerary', 'Edit', 'More']);
+    const grid = document.createElement('div');
+    renderTripGroups(grid, [next], NOW, { omitTripId: shown?.id ?? null });
+    expect(grid.querySelectorAll('.trip-card')).toHaveLength(0);
   });
 
   it('keeps Open, Edit and More in one row, and no second card for the trip', () => {
