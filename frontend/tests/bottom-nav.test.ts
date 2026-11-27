@@ -204,9 +204,9 @@ describe('bottom-nav', () => {
     expect(phone, 'the phone block uses the bottom bar condition').not.toBeNull();
     const block = phone![1]!;
     expect(block).toMatch(/\.nav-inner \.nav-dup \{ display: none; \}/);
-    expect(block).toMatch(/\.nav-inner \.nav-brand,\s*\.nav-inner \.nav-auth \{ display: none; \}/);
+    expect(block).toMatch(/\.nav-inner \.nav-brand,\s*\.nav-inner \.nav-auth,\s*\.nav-inner \.theme-toggle \{ display: none; \}/);
     expect(block).toMatch(/\.nav-inner \.nav-brand-text \{\s*display: inline-flex;/);
-    expect(block).toMatch(/height: 48px/);
+    expect(block).toMatch(/height: 43px/);
     // Outside that block the plain-text brand stays hidden (wide screens and a short landscape keep the Home link).
     expect(css).toMatch(/\.nav-brand-text \{\s*display: none;/);
   });

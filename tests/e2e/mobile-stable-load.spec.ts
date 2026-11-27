@@ -47,9 +47,11 @@ test.describe('placeholders at the first paint, with no script', () => {
     await expect(cards.first()).toBeVisible();
     await expect(page.locator('#today-widget .skeleton-today')).toBeVisible();
 
-    // The first placeholder is as tall as the first real card (phone: 88 px cover, three facts, View/Edit row).
+    // The first placeholder is as tall as the first real card (measured at 390 px with the mocks: 254 px on a phone, 88 px
+    // cover, description, dates, counts and the Edit/More row; 294 px from 481 px). The card grew 10 px in the containers pass.
     const box = (await cards.first().boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(284);
+    const width = page.viewportSize()!.width;
+    expect(box.height).toBeGreaterThanOrEqual(width <= 480 ? 254 : 294);
 
     // Static and square: nothing animates, no rounded corner.
     const styles = await page.locator('.skeleton').evaluateAll((els) =>

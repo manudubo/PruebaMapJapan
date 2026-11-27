@@ -2135,10 +2135,11 @@ travel-nav:not(:defined) {
   min-height: 57px;
 }
 
-/* Where the bottom bar shows, the row is 48px (Navbar.ts, WP-18): reserve that, so nothing shifts when it upgrades. */
+/* Where the bottom bar shows, the bar is a 44px brand strip (Navbar.ts, phone shell): reserve that and the top inset, so
+   nothing shifts when it upgrades. */
 @media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
   travel-nav:not(:defined) {
-    min-height: 49px;
+    min-height: calc(44px + var(--jp-safe-top, 0px));
   }
 }
 
@@ -2325,6 +2326,23 @@ body:has(#te-workspace[hidden]) .site-footer {
   background: var(--jp-surface);
   color: var(--jp-text);
   font: inherit;
+}
+
+/* Phones: the footer's selectors (language, theme) are rows of one column: label left, field right, the same width, on the
+   page gutter, instead of two ragged inline groups (phone shell, docs/design/ux-redesign-v2/11-phone-shell.md). */
+@media (max-width: 640px) {
+  .site-footer .language-switch {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    width: min(100%, 320px);
+    margin: 0 auto;
+    text-align: start;
+  }
+
+  .site-footer .language-switch-select {
+    flex: 0 1 160px;
+  }
 }
 
 /* The editor's day-count chip on the active day: the 28% white wash left white text at 3.0:1; a dark wash keeps the

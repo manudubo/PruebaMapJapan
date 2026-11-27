@@ -69,6 +69,12 @@
           <p class="profile-note" data-i18n="profile.language.note">Choose the language of the app. The page reloads to apply it.</p>
         </div>
 
+        <!-- Appearance: the phone top bar is only the logo, so the theme choice (System / Light / Dark) lives here and in the footer. Mounted by src/modules/themeSwitch.ts. -->
+        <div class="profile-section profile-appearance" data-theme-slot>
+          <h2 class="profile-section-title" id="section-appearance-title" data-i18n="profile.appearance.title">Appearance</h2>
+          <p class="profile-note" data-i18n="profile.appearance.note">Choose light, dark, or follow your device. It applies at once.</p>
+        </div>
+
         <!-- Passkeys -->
         <section class="profile-section" aria-labelledby="section-passkeys-title">
           <h2 class="profile-section-title" id="section-passkeys-title" data-i18n="profile.passkeys.title">Passkeys</h2>

@@ -55,6 +55,30 @@ function applyTheme(theme: Theme): void {
   updateMetaThemeColor(theme);
 }
 
+/** What the person chose: a fixed theme, or "system" (nothing saved: the OS decides and the page follows it live). */
+export type ThemePreference = 'system' | Theme;
+
+export function getThemePreference(): ThemePreference {
+  return readSavedTheme() ?? 'system';
+}
+
+/**
+ * The labelled selector (footer, profile) sets the preference. "system" forgets the saved choice and goes back to the
+ * OS scheme, which is what a first visit does; a fixed theme is saved like the navbar toggle does.
+ */
+export function setThemePreference(pref: ThemePreference): void {
+  if (pref === 'system') {
+    try {
+      localStorage.removeItem(THEME_KEY);
+    } catch { /* nothing saved either way */ }
+    applyTheme(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } else {
+    saveTheme(pref);
+    applyTheme(pref);
+  }
+  window.dispatchEvent(new CustomEvent('theme-changed', { detail: { theme: getTheme() } }));
+}
+
 export function toggleTheme(): void {
   const current = getTheme();
   const next: Theme = current === 'dark' ? 'light' : 'dark';

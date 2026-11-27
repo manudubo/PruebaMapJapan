@@ -125,7 +125,7 @@ test.describe('color scheme and forced colors', () => {
     const errors = collectErrors(page);
     await mockKeycloakLoggedOut(page);
     await page.goto('index.html');
-    await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
+    await expect(page.locator('.site-footer #theme-select')).toBeVisible();
     // The inline theme bootstrap in every page used to throw one uncaught SecurityError here (a localStorage read outside try/catch;
     // now guarded). Blocked storage is real (Safari private mode, WebViews), so it is tracked
     // here and asserted by default (MOBILE_STRICT=0 only annotates); the page itself renders and the toggle is visible either way.
