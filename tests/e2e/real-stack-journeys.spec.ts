@@ -322,6 +322,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
     await check('Route step, empty trip');
     if (sideScroll) {
       // The map is created while the trip is empty; the city and place added next move it (fitBounds).
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // close the keyboard: the Plan/Map switch hides while a field has focus
       await page.locator('#te-tab-preview').click();
       await expect(page.locator('#map.leaflet-container')).toBeVisible();
       await settleMap(page);
@@ -347,6 +348,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
     await expect(page.locator('#save-status')).toHaveAttribute('data-state', 'saved');
     await check('place added');
     if (sideScroll) {
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // close the keyboard: the Plan/Map switch hides while a field has focus
       await page.locator('#te-tab-preview').click();
       await expect(page.locator('#map.leaflet-container')).toBeVisible();
       await settleMap(page);
@@ -355,6 +357,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       await expect(page.locator('#act-search')).toBeVisible();
       await check('back on the Route step');
       // Rotate to a wide window and back with the map open: Leaflet re-measures the container.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // close the keyboard: the Plan/Map switch hides while a field has focus
       await page.locator('#te-tab-preview').click();
       await settleMap(page);
       const size = page.viewportSize()!;
@@ -771,7 +774,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       // The realm theme (not Keycloak's default): its stylesheet is loaded and the card is laid out.
       await expect(page.locator('main.jp-card')).toBeVisible();
       expect(await page.locator('link[rel="stylesheet"]').evaluateAll((ls) => ls.map((l) => (l as HTMLLinkElement).href))).toEqual(
-        expect.arrayContaining([expect.stringContaining('/login/japan-trip/css/login.css')]),
+        expect.arrayContaining([expect.stringMatching(/\/login\/japan-trip(-v\d+)?\/css\/login\.css/)]), // the active theme (v1, v2 or v3)
       );
       // Continue leads to the app's own address (client-less page: the theme's configured app URL).
       const continueHref = await page.locator('#jp-already-continue').getAttribute('href');
