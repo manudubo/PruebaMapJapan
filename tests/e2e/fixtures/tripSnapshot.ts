@@ -147,7 +147,8 @@ function citySnapshotInPage(): CitySnapshot {
     badge: txt(g.querySelector('.day-group-badge')),
     items: [...g.querySelectorAll('.legend-item')].map((li) => {
       const strong = li.querySelector('strong');
-      const time = txt(strong?.querySelector('time'));
+      // The time is the row's leading cell (`time.legend-time`, city view redesign), no longer inside the <strong>.
+      const time = txt(li.querySelector('time'));
       const clone = strong?.cloneNode(true) as HTMLElement | undefined;
       clone?.querySelectorAll('time').forEach((n) => n.remove());
       return {
