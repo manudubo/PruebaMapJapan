@@ -64,6 +64,20 @@ export const saved = (page: Page) => expect(page.locator('#save-status')).toHave
  * Share and Budget are the two buttons of the header, the trip details are the card at the top of the Route, and the Route is
  * reached by the "Back to route" / "All destinations" button of the tool or city that is open.
  */
+/** Open City details (the dates, name, zoom and pin of the city) under the city band; it starts closed. */
+export async function openCityDetails(page: Page): Promise<void> {
+  const toggle = page.locator('#city-details-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(page.locator('#city-details')).toBeVisible();
+}
+
+/** Open Day options (the day's title and colour) under the day row; it starts closed. */
+export async function openDayOptions(page: Page): Promise<void> {
+  const toggle = page.locator('#day-options-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(page.locator('#day-options')).toBeVisible();
+}
+
 export async function goStep(page: Page, step: 'route' | 'trip' | 'share' | 'budget'): Promise<void> {
   if (step === 'share' || step === 'budget') {
     await page.locator(`#te-tool-${step}`).click();

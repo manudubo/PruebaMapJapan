@@ -315,7 +315,7 @@ describe('with the switch off (VITE_FEATURE_REORDER_MODE=false)', () => {
     vi.stubEnv('VITE_FEATURE_REORDER_MODE', 'false');
     setup();
     expect(toggle()).toBeNull();
-    expect(document.querySelector('.te-day-head')).toBeNull();
+    expect(document.querySelector('.te-day-head #reorder-toggle')).toBeNull();
     const grip = role(rows()[1]!, 'grip');
     expect(grip.className).toBe('te-grip');
     expect(grip.querySelector('.te-grip-text')).toBeNull();

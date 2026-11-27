@@ -40,13 +40,16 @@ describe('buttons and fields of the editor forms', () => {
 
 describe('header', () => {
   const phone = shell.slice(shell.indexOf('@media (max-width: 639px) and (not'));
-  it('the title takes its own line and may use two lines; the save status sits under it', () => {
-    expect(rule(phone, '.te-bar {')).toContain('flex-wrap: wrap'); // title, Share and Budget on one row; the status takes a full row under them
-    expect(rule(phone, '.te-bar-right {')).toContain('flex: 1 0 100%');
-    const title = rule(phone, '.te-title {');
-    expect(title).toContain('white-space: normal');
-    expect(title).toContain('-webkit-line-clamp: 2');
-    expect(title).not.toContain('nowrap');
+  it('one band: the title (one line) with the save status under it, Share and Budget as 44px icon buttons on the right', () => {
+    const bar = rule(phone, '.te-bar {');
+    expect(bar).toContain('display: grid');
+    expect(bar).toContain('"title tools" "state tools"');
+    expect(rule(phone, '.te-bar-right {')).toContain('grid-area: state');
+    expect(rule(phone, '.te-title {')).not.toContain('normal'); // the base rule keeps it on one line with an ellipsis
+    expect(rule(shell, '.te-title {')).toContain('text-overflow: ellipsis');
+    const tool = rule(phone, '.te-tool {');
+    expect(tool).toContain('width: 44px');
+    expect(rule(phone, '.te-tool.is-current {')).toContain('inset 0 -3px 0'); // the open one has a bar, not only a tone
   });
   it('the save status keeps its words (never colour alone)', () => {
     expect(rule(phone, '.save-text')).not.toContain('display: none');

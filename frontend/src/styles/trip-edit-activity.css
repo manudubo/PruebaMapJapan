@@ -31,7 +31,7 @@
   .te-grip--bar { width: auto; padding: 0 10px; }
   .te-grip--bar .te-grip-text { display: inline; }
 }
-.te-day-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.te-day-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 44px; }
 .te-reorder-btn { display: inline-flex; align-items: center; gap: 6px; }
 .te-reorder-btn[hidden] { display: none; }
 @media (pointer: coarse), (max-width: 639px) { .te-reorder-btn { min-height: 44px; } }
@@ -68,7 +68,7 @@ button.te-num-btn:disabled { cursor: default; }
   padding: 8px 8px 8px 4px;
 }
 /* A stop with dates has no drag handle: keep its number aligned with the stops that do. */
-.te-dest--fixed { padding-left: 12px; }
+.te-dest--fixed { padding-left: 16px; padding-right: 16px; }
 .te-order-hint { margin: 8px 0 0; }
 .te-order-hint[hidden] { display: none; }
 .te-dest-open {
@@ -174,10 +174,39 @@ button.te-num-btn:disabled { cursor: default; }
   font-weight: 500;
   cursor: pointer;
 }
-.te-city-top { display: contents; }
-.te-city-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: -8px; }
-.te-city-title { overflow-wrap: anywhere; }
-.te-city-sub { margin: 0; color: var(--jp-text-tertiary); font-size: 14px; }
+/* The city band: one row, "< Tokyo, Japan" and the City details toggle. The chevron IS the "All destinations" link (its text is read,
+   not drawn), 44px square with its glyph on the 16px gutter; the name and country share a baseline. */
+.te-city-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-height: 44px; }
+.te-city-top .te-back-btn { flex: none; justify-content: flex-start; width: 44px; min-height: 44px; margin-left: -9px; padding: 0; }
+.te-city-head { display: flex; align-items: baseline; flex: 1 1 auto; min-width: 0; margin: 0 0 0 -2px; }
+.te-city-top .te-city-title { margin: 0; flex: 0 1 auto; min-width: 0; font-size: 20px; line-height: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.te-city-sub { margin: 0; flex: 0 100 auto; min-width: 0; color: var(--jp-text-secondary); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.te-city-sub:not(:empty)::before { content: ', '; white-space: pre; }
+.te-city-top .te-disc { flex: 0 1 auto; min-width: 0; margin-left: auto; }
+/* A disclosure (City details, Day options): a 44px toggle that opens a panel under its band. The chevron is a shape, never colour alone. */
+.te-disc {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--jp-text);
+  font: inherit;
+  font-size: var(--jp-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.te-disc-label { font-weight: 700; }
+.te-disc-sum { color: var(--jp-text-secondary); }
+.te-disc::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 2px 0; border-right: 2px solid var(--jp-text-secondary); border-bottom: 2px solid var(--jp-text-secondary); transform: rotate(45deg); }
+.te-disc[aria-expanded="true"]::after { margin-top: 4px; transform: rotate(-135deg); }
+.te-disc:focus-visible { outline: 2px solid var(--jp-accent); outline-offset: -2px; }
+.te-disc[hidden], .te-disc-body[hidden] { display: none; }
+.te-disc-body { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 8px; }
+.te-city-top .te-disc-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 640px) { .te-city-top .te-disc-label { position: static; width: auto; height: auto; clip-path: none; } }
 .te-view .te-dates, .te-form .form-row { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
 .te-date input { min-height: 44px; }
 .range-row { display: flex; align-items: center; gap: 12px; }
@@ -200,7 +229,6 @@ button.te-num-btn:disabled { cursor: default; }
 .te-day.active .te-day-count { background: color-mix(in srgb, var(--jp-white) 28%, transparent); color: var(--jp-white); }
 .te-day-panel { display: flex; flex-direction: column; gap: 12px; }
 .te-day-panel[hidden] { display: none; }
-.te-day-title { margin: 0; font-size: 16px; font-weight: 600; }
 
 .te-composer { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
 .te-composer-or { display: flex; align-items: center; gap: 10px; color: var(--jp-text-tertiary); font-size: 12px; }
@@ -411,11 +439,9 @@ button.te-num-btn:disabled { cursor: default; }
 /* WP-06, phone portrait: "All destinations" and the city name share one row, and the day chips are one swipeable row
    instead of two or three wrapped ones (the active chip is scrolled into view by the view). */
 @media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
-  .te-city-top { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
-  .te-city-top .te-city-head { margin-top: 0; }
-  .te-city-top .te-h2 { font-size: 20px; }
-  .te-days { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+  .te-days { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
   .te-days .te-day { flex: none; }
+  .te-day-panel { gap: 4px; }
 }
 
 /* WP-08: on a long day (cityView sets .is-long from 30 places) the rows below the screen are not laid out or painted

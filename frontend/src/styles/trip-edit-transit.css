@@ -3,7 +3,7 @@
    query), not the viewport: in the two-pane layout the plan column is ~440px wide on a 1280px screen. */
 
 /* TRANSIT-01: the legs that leave a stop sit under its row, full width. */
-.te-transit-zone { flex: 0 0 100%; display: flex; flex-direction: column; gap: 8px; padding: 4px 4px 4px 8px; border-top: 1px dashed var(--jp-border); }
+.te-transit-zone { flex: 0 0 100%; display: flex; flex-direction: column; gap: 8px; padding: 4px 0; border-top: 1px dashed var(--jp-border); }
 .te-transit-zone[hidden], .te-transit-list[hidden], .te-transit-body[hidden] { display: none; }
 .te-transit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .te-transit { container-type: inline-size; border: 1px solid var(--jp-border); border-left-width: 4px; background: var(--jp-surface); padding: 8px; display: flex; flex-direction: column; gap: 6px; }

@@ -97,7 +97,7 @@ const TASKS: Task[] = [
     await row.locator('[data-role="down"]').tap();
   } },
   { name: 'pick the day colour', run: async (p) => {
-    await p.locator('#day-options > summary').tap();
+    await p.locator('#day-options-toggle').tap();
     await p.locator('.te-swatch').nth(3).check();
   } },
   { name: 'mark a place as an alternative', run: async (p) => {
@@ -114,12 +114,12 @@ const TASKS: Task[] = [
     await p.locator('#hotel-name').blur();
   } },
   { name: 'title the day', run: async (p) => {
-    await p.locator('#day-options > summary').tap();
+    await p.locator('#day-options-toggle').tap();
     await p.locator('#day-label').fill('Temples');
   } },
-  { name: 'change the departure date', run: async (p) => { await p.locator('#dest-end').fill('2026-02-25'); } },
+  { name: 'change the departure date', run: async (p) => { await p.locator('#city-details-toggle').tap(); await p.locator('#dest-end').fill('2026-02-25'); } },
   { name: 'rename the city', run: async (p) => {
-    await p.locator('#city-details > summary').tap();
+    await p.locator('#city-details-toggle').tap();
     await p.locator('#dest-city').fill('Tokyo Metropolis');
   } },
 ];
@@ -187,7 +187,8 @@ test.describe('drop a pin', () => {
   for (const vp of VIEWPORTS) {
     test(`${vp.width}x${vp.height}: the map and its hint are on screen once the pin mode starts, even from low on the page`, async ({ page }) => {
       await open(page, vp);
-      await page.locator('#pick-pin').scrollIntoViewIfNeeded();
+      // The slimmer chrome (12-editor-phone-chrome.md) brings the button into the first screen, so "low on the page" is now made by scrolling to the end.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
       await page.locator('#pick-pin').tap();
       await expect(page.locator('#te-tab-preview')).toHaveAttribute('aria-selected', 'true');

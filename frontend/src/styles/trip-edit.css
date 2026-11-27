@@ -4,6 +4,8 @@
    square markers, hairline borders, no shadows; colours only from the site's --jp-* tokens. */
 
 .te-container { max-width: 1440px; }
+/* One left edge: the 16px gutter of the shell (core.css gave the editor 12px under 480px). Cards inside keep 16px of padding. */
+.container.te-container { padding-inline: max(var(--jp-gutter), var(--jp-safe-left, 0px)) max(var(--jp-gutter), var(--jp-safe-right, 0px)); }
 .te { padding-bottom: 96px; }
 /* The last row must scroll clear of whatever is fixed to the bottom edge: the bottom bar (--jp-bottomnav-h), the home indicator
    (--jp-safe-bottom) and the on-screen keyboard (--jp-kb, published by viewportKeyboard); 96px is the air below it. */
@@ -257,6 +259,8 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 /* ---- Trip tools (Share, Budget) in the header ------------------------------------------------- */
 .te-tools { display: flex; gap: 8px; flex: none; }
 .te-tools[hidden] { display: none; }
+.te-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.te-tool-ic { width: 18px; height: 18px; flex: none; }
 .te-tool.is-current { border-color: var(--jp-accent); color: var(--jp-accent-text); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 
 /* ---- The trip card at the top of the Route: one line closed, the details form open ---------------- */
@@ -268,7 +272,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   gap: 12px;
   width: 100%;
   min-height: 44px;
-  padding: 8px 12px;
+  padding: 8px 16px;
   background: transparent;
   border: 0;
   color: inherit;
@@ -279,7 +283,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 .te-card-head { display: flex; flex-direction: column; min-width: 0; }
 .te-card-sum { color: var(--jp-text-secondary); font-size: var(--jp-text-sm); overflow-wrap: anywhere; }
 .te-card-act { flex: none; color: var(--jp-accent-text); font-size: var(--jp-text-base); font-weight: 600; }
-.te-card-body { padding: 12px; }
+.te-card-body { padding: 0 16px 16px; }
 
 /* ---- Common view bits -------------------------------------------------------------------- */
 .te-view { display: flex; flex-direction: column; gap: 16px; }
@@ -505,48 +509,44 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   .te input[type="range"] { min-height: 44px; }
 }
 
-/* ---- Phone, portrait (WP-06, docs/design/mobile-ux-v2/WP-06-editor-first.md): the important things first --------------
-   Under 640px, where the bottom bar shows (not a short landscape, handled below): one pinned row with the title and the save
-   status with the Share and Budget buttons, and less air between blocks so the first place row sits in the first screen.
-   Nothing here repeats the bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn,
-   because My Trips is in the bar and the Share step has View trip. Rollback: delete this block. */
+/* ---- Phone, portrait (docs/design/ux-redesign-v2/12-editor-phone-chrome.md): ONE pinned header band ------------------------------
+   Under 640px, where the bottom bar shows (not a short landscape, handled below): the title (one line, the full name is in Trip
+   details) with the save state under it on the left, Share and Budget as 44px icon buttons on the right. Nothing here repeats the
+   bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn. The save state is always a dot
+   AND words. Rollback: delete this block. */
 @media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
-  .te { --te-bar-h: 64px; } /* a fallback: app.ts measures the pinned bar (a two-line title makes it taller) and overwrites it */
+  .te { --te-bar-h: 52px; } /* a fallback: app.ts measures the pinned bar and overwrites it */
   .te-bar {
     position: sticky;
     top: 0;
     top: var(--jp-safe-top, 0px);
     z-index: var(--jp-z-nav); /* over the banners (60) */
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title tools" "state tools";
     align-items: center;
-    flex-wrap: wrap;
-    gap: 0 8px;
+    column-gap: 8px;
+    row-gap: 0;
     min-height: 44px;
-    padding: 4px 0;
+    padding: 2px 0;
     background: var(--jp-bg);
     border-bottom: 1px solid var(--jp-border);
   }
   .te-bar .te-back, .te-bar #te-view-link { display: none; }
-  /* The title has a line of its own, up to two lines (a trip called "Madrid, Barcelona, Lisbon..." no longer ends in an ellipsis
-     next to the status); the save status is a compact row under it. Its words are always there: state is never colour alone. */
-  .te-title {
-    flex: 1 1 8rem;
-    order: 1;
-    font-size: 17px;
-    line-height: 1.25;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-  .te-tools { order: 2; }
-  .te-bar-right { order: 3; flex: 1 0 100%; min-width: 0; flex-wrap: nowrap; gap: 0; }
-  .save-status { min-width: 0; max-width: 100%; font-size: var(--jp-text-xs); min-height: 20px; }
+  .te-title { grid-area: title; font-size: 17px; line-height: 22px; }
+  .te-bar-right { grid-area: state; min-width: 0; }
+  .te-tools { grid-area: tools; }
+  .save-status { min-width: 0; max-width: 100%; font-size: var(--jp-text-xs); line-height: 16px; min-height: 16px; align-items: baseline; }
+  .save-dot { align-self: center; }
   .save-text { overflow-wrap: anywhere; }
+  /* Icon buttons: 44px squares; the name is read from the (visually hidden) text and the title. */
+  .te-tool { width: 44px; min-width: 44px; padding: 0; }
+  .te-tool-ic { width: 24px; height: 24px; }
+  .te-tool-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* The open one: filled tone, thick underline bar and aria-current; never colour alone. */
+  .te-tool.is-current { text-decoration: none; background: var(--jp-accent-subtle); box-shadow: inset 0 -3px 0 var(--jp-accent); }
   .te-banners { top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h)); }
-  .te-view { gap: 12px; }
+  .te-view { gap: 4px; }
   .te-preview { scroll-margin-top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h)); }
 }
 

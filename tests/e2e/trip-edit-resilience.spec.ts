@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { emptyTrip } from './fixtures/mockTripStore';
-import { openEditor, openNew, addPlace, saved, confirmDestDates, goStep } from './fixtures/editorHelpers';
+import { openEditor, openNew, addPlace, saved, confirmDestDates, goStep, openCityDetails } from './fixtures/editorHelpers';
 
 /** Press a row action. In a narrow plan column (under 480px, the desktop split view included) move/delete sit behind "More"; open it first when it is shown. */
 async function rowAction(row: Locator, role: 'up' | 'down' | 'delete'): Promise<void> {
@@ -84,6 +84,7 @@ test.describe('Hostile and extreme input', () => {
 
   test('departure before arrival in a city is refused too', async ({ page }) => {
     const store = await openEditor(page, tripWith(kyoto()), {}, '#city/12');
+    await openCityDetails(page);
     await page.locator('#dest-end').fill('2026-02-01');
     await expect(page.locator('#dest-end')).toHaveAttribute('aria-invalid', 'true');
     expect(store.writes()).toEqual([]);
@@ -93,6 +94,7 @@ test.describe('Hostile and extreme input', () => {
     await openEditor(page, tripWith(kyoto([], { start_date: null, end_date: null })), {}, '#city/12');
     await expect(page.locator('#no-dates')).toBeVisible();
     await expect(page.locator('#composer')).toBeHidden();
+    await openCityDetails(page);
     await page.locator('#dest-start').fill('2026-02-24');
     await expect(page.locator('#day-chips .day-btn')).toHaveCount(1);
     await expect(page.locator('#composer')).toBeVisible();
