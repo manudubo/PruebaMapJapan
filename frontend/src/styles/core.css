@@ -364,6 +364,7 @@ travel-nav { position: relative; z-index: var(--jp-z-nav); }
   body:has(.te-container) travel-nav { position: relative; }
 }
 @media (min-width: 641px) { .te-container { max-width: none; } }
+@media (max-width: 480px) { .te-container { padding-inline: max(12px, var(--jp-safe-left, 0px)) max(12px, var(--jp-safe-right, 0px)); } } /* the editor's rows need the room */
 
 /* Focus layout (src/modules/focusBar.ts): recover, privacy, account-deleted and the verify screen show the brand and
    one way back instead of the app navbar and search. */
@@ -1092,13 +1093,7 @@ travel-nav { position: relative; z-index: var(--jp-z-nav); }
   display: flex;
   align-items: center;
   gap: 12px;
-  position: relative;
-  overflow: visible;
   flex-wrap: nowrap;
-}
-
-.hotel-info::before {
-  content: none;
 }
 
 .hotel-info .marker {
@@ -1556,6 +1551,8 @@ html[data-theme="dark"] .leaflet-tile-pane {
 .today-card {
   margin: 16px 0 24px;
 }
+
+.focus-layout .page-card { overflow: clip; } /* auth screens: the code digits are wider than a 195 px card */
 
 /* Today in <city>: a section (accent rule, no box); the Up next card inside it is the one raised element of the page */
 .today-card--now {

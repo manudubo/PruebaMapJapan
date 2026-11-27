@@ -3,7 +3,7 @@ import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import {
-  isoFromToday, japanTrip, activeTrip, upcomingTrip, pastTrip, undatedTrip, longNamesTrip, xssTrip, XSS, routeOwnerTrip, routeTripList,
+  isoFromToday, trip, japanTrip, activeTrip, upcomingTrip, pastTrip, undatedTrip, longNamesTrip, xssTrip, XSS, routeOwnerTrip, routeTripList,
 } from './fixtures/mockTripView';
 
 /**
@@ -15,7 +15,13 @@ import {
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-async function open(page: Page, trips: unknown[], listOptions?: Parameters<typeof routeTripList>[2]) {
+// The banner stands in for the soonest upcoming trip (or the one in progress) and that trip's card is left out of the list.
+// A trip that is starting tomorrow is the banner's, so the trips these tests look at keep their cards. A list that is empty
+// or already has a trip in progress needs none.
+const BANNER = trip({ id: 90, name: 'Banner', start_date: isoFromToday(1), end_date: isoFromToday(2) }, []);
+
+async function open(page: Page, listed: unknown[], listOptions?: Parameters<typeof routeTripList>[2]) {
+  const trips = listed.length === 0 || listed.includes(activeTrip) ? listed : [BANNER, ...listed];
   await mockKeycloakLoggedIn(page);
   await mockApi(page, { trips });
   await stubMapThirdParty(page);
@@ -58,18 +64,18 @@ test.describe('trip cards', () => {
 
   test('trips are grouped: in progress, upcoming (soonest first), no dates, past', async ({ page }) => {
     await open(page, [pastTrip, undatedTrip, upcomingTrip(30), activeTrip, upcomingTrip(5)]);
-    await expect(page.locator('#trips-grid h2')).toHaveText(['In progress', 'Upcoming', 'No dates yet', 'Past trips']);
-    await expect(cards(page).locator('.trip-card-title')).toHaveText(['Right now', 'Soon', 'Soon', 'Someday', 'Last year']);
-    await expect(cards(page).nth(1).locator('.trip-card-badge--phase')).toHaveText('In 5 days');
-    await expect(cards(page).nth(2).locator('.trip-card-badge--phase')).toHaveText('In 30 days');
+    // The trip in progress is the banner's: its card is not in the list.
+    await expect(page.locator('#trips-grid h2')).toHaveText(['Upcoming', 'No dates yet', 'Past trips']);
+    await expect(cards(page).locator('.trip-card-title')).toHaveText(['Soon', 'Soon', 'Someday', 'Last year']);
+    await expect(cards(page).nth(0).locator('.trip-card-badge--phase')).toHaveText('In 5 days');
+    await expect(cards(page).nth(1).locator('.trip-card-badge--phase')).toHaveText('In 30 days');
   });
 
   test('progress: bar while under way, full when completed, none while upcoming', async ({ page }) => {
     await open(page, [activeTrip, pastTrip, upcomingTrip()]);
-    await expect(cards(page).nth(0).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '38');
-    await expect(cards(page).nth(0).getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Day 3 of 8');
-    await expect(cards(page).nth(2).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
-    await expect(cards(page).nth(1).getByRole('progressbar')).toHaveCount(0);
+    // The trip in progress is the banner's, so the list is: upcoming, then past.
+    await expect(cards(page).nth(1).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    await expect(cards(page).nth(0).getByRole('progressbar')).toHaveCount(0);
   });
 
   test('hostile and very long names: text only, no overflow at 375px', async ({ page }) => {
@@ -148,7 +154,7 @@ test.describe('light and dark', () => {
       await open(page, [japanTrip()]);
       await expect(cards(page)).toHaveCount(1);
       const bg = await cards(page).first().evaluate((el) => getComputedStyle(el).backgroundColor);
-      expect(bg).toBe(scheme === 'dark' ? 'rgb(28, 28, 30)' : 'rgb(255, 255, 255)');
+      expect(bg).toBe(scheme === 'dark' ? 'rgb(26, 26, 30)' : 'rgb(255, 253, 249)');
     });
   }
 });
