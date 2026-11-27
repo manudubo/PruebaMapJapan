@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
+import { LOGIN_DIR, THEME_NAME } from './fixtures/idp-theme/theme-dir.cjs';
 
 /**
  * Keycloak login theme, rendered: real Keycloak 26.6.1 HTML of the main screens
@@ -171,8 +171,10 @@ for (const scheme of ['light', 'dark'] as const) {
             expect(s.radius).toBe('0px');
             expect(s.title).toBe('700');
             // frontend/src/styles/core.css: --jp-bg / --jp-surface, light and [data-theme="dark"]
-            expect(s.bg).toBe(scheme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(245, 245, 247)');
-            expect(s.card).toBe(scheme === 'dark' ? 'rgb(28, 28, 30)' : 'rgb(255, 255, 255)');
+            // The original theme keeps the first palette; the clones (v2, v3) carry the warm paper one.
+            const original = THEME_NAME === 'japan-trip';
+            expect(s.bg).toBe(scheme === 'dark' ? (original ? 'rgb(0, 0, 0)' : 'rgb(18, 18, 20)') : (original ? 'rgb(245, 245, 247)' : 'rgb(246, 243, 238)'));
+            expect(s.card).toBe(scheme === 'dark' ? (original ? 'rgb(28, 28, 30)' : 'rgb(26, 26, 30)') : (original ? 'rgb(255, 255, 255)' : 'rgb(255, 253, 249)'));
           });
 
           test('text has AA contrast (4.5:1)', async ({ page }) => {
