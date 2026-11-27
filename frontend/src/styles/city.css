@@ -1,8 +1,7 @@
 /* City pages only (tokyo.html and the other seven; <body> pages whose .page-card carries .city-page).
    Loaded by a <link> in those pages, after core.css, so these rules refine the shared ones without touching the
-   trip page, which shares the legend and widget markup. */
-
-@import './itinerary-rows.css';
+   trip page, which shares the legend and widget markup. The frame shared with the trip view (sticky day bar, map height,
+   two panes) and the rows are in itinerary-rows.css, widgets in city-widgets.css (both loaded through modules/itineraryStyles.ts). */
 
 /* overflow: clip (not hidden) so the day bar below can be sticky inside the card. */
 .city-page {
@@ -26,18 +25,9 @@
   min-height: 340px;
 }
 
-/* ---- Day bar: one row that scrolls sideways and stays under the thumb while the list scrolls ---- */
 .city-page .day-selector {
-  position: sticky;
-  top: 0;
-  z-index: var(--jp-z-popover);
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
-  min-height: calc(var(--jp-target) + 24px);
-  align-items: center;
 }
 
 .city-page .day-selector::-webkit-scrollbar {
@@ -45,35 +35,7 @@
 }
 
 .city-page .day-btn {
-  flex: none;
-  min-height: var(--jp-target);
-  min-width: var(--jp-target);
-  padding-inline: 14px;
-  font-size: var(--jp-text-base);
   scroll-snap-align: center;
-}
-
-/* The active day is shown by shape as well as colour: an underline bar. */
-.city-page .day-btn.active {
-  box-shadow: inset 0 -3px 0 var(--jp-white);
-}
-
-.city-page .map-container {
-  isolation: isolate;
-  scroll-margin-top: calc(var(--jp-target) + 24px);
-}
-
-.city-page .legend-item,
-.city-page .day-group {
-  scroll-margin-top: calc(var(--jp-target) + 32px);
-  scroll-margin-bottom: calc(var(--jp-bottomnav-h, 0px) + 16px);
-}
-
-/* ---- Map: a share of the screen, never more than the screen. On a phone it is about 40% of the height so the list
-   starts above the fold; "Expand map" (modules/mapExpand.ts) gives the whole screen when the person wants it. ---- */
-.city-page #map {
-  height: clamp(200px, 40vh, 360px);
-  height: clamp(200px, 40svh, 360px);
 }
 
 /* ---- Phones ---- */
@@ -177,87 +139,58 @@
     width: auto;
   }
 
-  /* Widgets: one row you swipe through instead of three stacked cards. */
+  /* Widgets: stacked and short. Weather is one card, news and events are closed disclosures, so the section is about the
+     height of three rows instead of a swipe strip of tall cards. */
   .city-page .widgets-section {
-    padding: 12px 0 12px 12px;
+    padding: 12px;
     margin-top: 8px;
-    min-height: 200px;
+    min-height: 0;
   }
 
   .city-page .widgets-title {
-    margin-bottom: 12px;
+    margin-bottom: 8px;
   }
 
   .city-page .widgets-grid {
-    display: flex;
-    gap: 12px;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    padding-right: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 
   .city-page .widget-card {
-    flex: 0 0 min(300px, 85%);
-    min-height: 180px;
-    padding: 16px;
-    scroll-snap-align: start;
+    min-height: 0;
+    padding: 8px 16px;
+  }
+
+  .city-page .widget-card:not(:has(.widget-fold)) {
+    padding-block: 16px;
   }
 }
 
-/* ---- Desktop (1024px and up): two panes. The itinerary is a column on the left (header, day bar, list); the map is stuck
-   on the right and fills the height of the window while the list scrolls past it; the local-information widgets run
-   full width under both. The map stays before the list in the source (Tab order and reading order are unchanged); the
-   grid only moves it aside. The day bar spans the list's rows so it has the whole column to stay stuck in (a sticky
-   element is bounded by its grid area), which is why its row is a fixed height. ---- */
+/* ---- Desktop: where each block sits in the two panes (the frame itself is in itinerary-rows.css) ---- */
 @media (min-width: 1024px) {
   .city-page {
-    --pane-w: clamp(380px, 36%, 460px);
-    --days-h: calc(var(--jp-target) + 24px);
-    display: grid;
-    grid-template-columns: var(--pane-w) minmax(0, 1fr);
     grid-template-rows: auto var(--days-h) auto auto;
-    align-items: start;
-  }
-
-  .city-page > .header {
-    grid-column: 1;
-    grid-row: 1;
   }
 
   .city-page > .day-selector {
-    grid-column: 1;
     grid-row: 2 / 4;
-    height: var(--days-h);
-    box-sizing: border-box;
   }
 
   .city-page > .legend {
-    grid-column: 1;
     grid-row: 3;
   }
 
   .city-page > .map-container {
-    grid-column: 2;
     grid-row: 1 / 4;
-    position: sticky;
-    top: var(--jp-space-4);
-    height: calc(100vh - 96px);
-    height: calc(100dvh - 96px);
-    min-height: 420px;
-    border-left: 1px solid var(--jp-border);
-  }
-
-  .city-page > .map-container.is-expanded {
-    position: relative;
-  }
-
-  .city-page > .map-container #map {
-    height: 100%;
   }
 
   .city-page > .widgets-section {
     grid-column: 1 / -1;
     grid-row: 4;
+    margin-top: 0;
+    padding: 24px 20px;
+    min-height: 0;
+    border-top: 1px solid var(--jp-border);
   }
 
   .city-page .header {
@@ -266,40 +199,6 @@
 
   .city-page .header h1 {
     font-size: var(--jp-text-2xl);
-  }
-
-  .city-page .day-selector {
-    padding: 8px 20px;
-    gap: 6px;
-    scrollbar-width: thin;
-  }
-
-  .city-page .legend {
-    padding: 16px 20px 24px;
-  }
-
-  .city-page .legend h2 {
-    margin-bottom: 12px;
-  }
-
-  .city-page .legend-grid {
-    gap: 12px;
-  }
-
-  .city-page .hotel-info {
-    margin-bottom: 16px;
-    padding: 10px 12px;
-  }
-
-  .city-page .widgets-section {
-    margin-top: 0;
-    padding: 24px 20px;
-    min-height: 0;
-    border-top: 1px solid var(--jp-border);
-  }
-
-  .city-page .legend-grid:empty {
-    min-height: 100vh;
   }
 }
 

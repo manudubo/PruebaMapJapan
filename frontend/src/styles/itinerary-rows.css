@@ -6,6 +6,7 @@
   --lg-pad-x: 16px;
   --lg-gap: 12px;
   --lg-time-w: 3.25rem;
+  --lg-z: 1;
   --lg-line-x: calc(var(--lg-pad-x) + 14px);
   padding-inline: var(--lg-pad-x);
   gap: var(--lg-gap);
@@ -44,7 +45,7 @@
 /* ---- Connector between consecutive stops ---- */
 .legend-marker {
   position: relative;
-  z-index: 1;
+  z-index: var(--lg-z);
 }
 
 .legend-item:not(.is-optional)::before,
@@ -84,4 +85,134 @@
   line-height: 1.3;
   text-align: end;
   color: var(--jp-text-secondary);
+}
+
+/* ==== The city view's frame, the same for the demo city pages (.city-page) and a saved trip (#view-city) ==== */
+
+/* Day bar: one row that scrolls sideways and stays under the thumb while the list scrolls. */
+.city-page .day-selector,
+#view-city #day-selector {
+  position: sticky;
+  top: 0;
+  z-index: var(--jp-z-popover);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  align-items: center;
+  min-height: calc(var(--jp-target) + 24px);
+  scrollbar-width: thin;
+}
+
+.city-page .day-btn,
+#view-city .day-btn {
+  flex: none;
+  min-height: var(--jp-target);
+  min-width: var(--jp-target);
+  padding-inline: 14px;
+  font-size: var(--jp-text-base);
+  white-space: nowrap;
+}
+
+/* The active day is shown by shape as well as colour: an underline bar. */
+.city-page .day-btn.active,
+#view-city .day-btn.active {
+  box-shadow: inset 0 -3px 0 var(--jp-white);
+}
+
+/* Leaflet's own z-indexes stay under the sticky day bar; full screen lifts the isolation. */
+.city-page .map-container,
+#view-city .map-container {
+  isolation: isolate;
+  scroll-margin-top: calc(var(--jp-target) + 24px);
+}
+
+.city-page .map-container.is-expanded,
+#view-city .map-container.is-expanded {
+  isolation: auto;
+}
+
+.city-page .legend-item,
+.city-page .day-group,
+#view-city .legend-item,
+#view-city .day-group {
+  scroll-margin-top: calc(var(--jp-target) + 32px);
+  scroll-margin-bottom: calc(var(--jp-bottomnav-h, 0px) + 16px);
+}
+
+/* Map: about 40% of the screen on a phone so the list starts above the fold ("Expand map" gives the whole screen). */
+.city-page #map,
+#view-city #map {
+  height: clamp(200px, 40vh, 360px);
+  height: clamp(200px, 40svh, 360px);
+}
+
+/* Desktop (1024px and up): two panes. The itinerary is a column on the left; the map is stuck on the right and fills the
+   window while the list scrolls past it; weather and news run full width under both. The map stays before the list in the
+   source (Tab and reading order unchanged), the grid only moves it aside. The day bar spans the list's rows so it has the
+   whole column to stay stuck in (a sticky element is bounded by its grid area), which is why its row has a fixed height. */
+@media (min-width: 1024px) {
+  .city-page,
+  #view-city {
+    --pane-w: clamp(380px, 36%, 460px);
+    --days-h: calc(var(--jp-target) + 24px);
+    display: grid;
+    grid-template-columns: var(--pane-w) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .city-page > *,
+  #view-city > * {
+    grid-column: 1;
+    min-width: 0;
+  }
+
+  .city-page > .day-selector,
+  #view-city > #day-selector {
+    height: var(--days-h);
+    box-sizing: border-box;
+    padding: 8px 20px;
+    gap: 6px;
+  }
+
+  .city-page > .map-container,
+  #view-city > .map-container {
+    grid-column: 2;
+    position: sticky;
+    top: var(--jp-space-4);
+    height: calc(100vh - 96px);
+    height: calc(100dvh - 96px);
+    min-height: 420px;
+    border-left: 1px solid var(--jp-border);
+  }
+
+  .city-page > .map-container.is-expanded,
+  #view-city > .map-container.is-expanded {
+    position: relative;
+  }
+
+  .city-page > .map-container #map,
+  #view-city > .map-container #map {
+    height: 100%;
+  }
+
+  .city-page .legend,
+  #view-city .legend {
+    padding: 16px 20px 24px;
+  }
+
+  .city-page .legend h2,
+  #view-city .legend h2 {
+    margin-bottom: 12px;
+  }
+
+  .city-page .legend-grid,
+  #view-city .legend-grid {
+    gap: 12px;
+  }
+
+  .city-page .hotel-info,
+  #view-city .hotel-info {
+    margin-bottom: 16px;
+    padding: 10px 12px;
+  }
 }

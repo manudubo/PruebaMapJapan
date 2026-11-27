@@ -24,6 +24,8 @@ import '@/styles/landing.css';
 import '@/styles/auth-ui.css';
 import '@/styles/print.css';
 import '@/styles/trip-view.css';
+import '@/styles/trip-city.css';
+import { loadWidgetStyles } from '@/modules/itineraryStyles';
 import '@/styles/trip-save.css';
 import '@/styles/today-now.css';
 import '@/components/Navbar';
@@ -98,6 +100,7 @@ import { observeOverviewMap } from '@/modules/overviewLazy';
 import { setText, setStyle } from '@/modules/dom';
 import { paintMarker } from '@/modules/markerColors';
 import { installGlobalErrorHandler } from '@/modules/toast';
+import { foldOnPhone } from '@/modules/widgetFold';
 
 /** After this long without an answer the page says so and offers "Try again" (the request keeps going). */
 export const SLOW_LOAD_MS = 3000;
@@ -1638,6 +1641,8 @@ function init(): void {
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();
+  loadWidgetStyles();
+  foldOnPhone(document.getElementById('trip-feed') ?? document);
 
   window.addEventListener('theme-changed', () => {
     if (cityTileLayer && mapKit) {
