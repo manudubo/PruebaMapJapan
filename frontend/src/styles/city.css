@@ -45,7 +45,7 @@
   }
 
   .city-page .header h1 {
-    font-size: var(--jp-text-2xl);
+    font-size: var(--jp-h1-md);
     margin-bottom: 2px;
   }
 
@@ -198,7 +198,7 @@
   }
 
   .city-page .header h1 {
-    font-size: var(--jp-text-2xl);
+    font-size: var(--jp-h1-md);
   }
 }
 
@@ -214,7 +214,7 @@
   }
 
   .city-page .header h1 {
-    font-size: var(--jp-text-xl);
+    font-size: var(--jp-h1-sm);
   }
 
   .city-page .header p {

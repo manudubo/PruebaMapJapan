@@ -103,6 +103,10 @@
 :root {
   /* Typography */
   --jp-font-display: 'Instrument Serif', Georgia, serif;
+  /* Page headings in the display face (one weight, so a touch larger than Inter's 2xl/3xl to match its x-height) */
+  --jp-h1-lg: calc(var(--jp-text-3xl) * 1.2);
+  --jp-h1-md: calc(var(--jp-text-2xl) * 1.25);
+  --jp-h1-sm: calc(var(--jp-text-xl) * 1.25);
   --jp-font: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
 
   /* Scales (docs/design/DESIGN-TOKENS.md): type, spacing, motion, layers. The z-index values stay above
@@ -754,9 +758,12 @@ body {
 }
 
 .header h1 {
-  font-size: var(--jp-text-3xl);
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  /* Display face: one weight (400), so no bold request, and a lighter tracking than Inter's. */
+  font-family: var(--jp-font-display);
+  font-size: var(--jp-h1-lg);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
   margin-bottom: 8px;
 }
 
@@ -1731,7 +1738,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   }
 
   .header h1 {
-    font-size: var(--jp-text-2xl);
+    font-size: var(--jp-h1-md);
   }
 
   .header p {
@@ -1794,7 +1801,7 @@ html[data-theme="dark"] .leaflet-tile-pane {
   }
 
   .header h1 {
-    font-size: 22px;
+    font-size: var(--jp-h1-md);
   }
 
 

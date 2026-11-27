@@ -24,6 +24,10 @@ token is not.
 Layers sit above Leaflet's own panes (400) and controls. `--jp-z-nav` is the sticky site nav: above Leaflet's controls (1000) so the open search results are not painted over by the map, below dialogs (`--jp-z-overlay`).
 `--jp-z-popover` is also used by the hotel button and the tile notice, which float over the map.
 
+## Page heading sizes (defined, core.css)
+
+Page headings use the display face, which has a single weight (400) and a smaller x-height than Inter, so they sit a touch above the Inter text scale: `--jp-h1-lg` (3xl x 1.2, page header), `--jp-h1-md` (2xl x 1.25, phones) and `--jp-h1-sm` (xl x 1.25, landscape phones). Defined as tokens because the design-tokens ratchet allows no new `font-size` literals.
+
 ## Planned scales (not defined yet)
 
 The shared stylesheet has a gzip budget (`frontend/build/bundle-budget.json`) and an unused custom property

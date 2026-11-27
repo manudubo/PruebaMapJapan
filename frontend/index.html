@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="Travel Planner — Plan your next trip with interactive maps, days, and activities." data-i18n-attr="content:landing.metaDescription">
+  <meta name="description" content="Japan Trip — Plan your next trip with interactive maps, days, and activities." data-i18n-attr="content:landing.metaDescription">
 
 
 
@@ -174,10 +174,11 @@
     .landing-title {
       font-family: var(--jp-font-display, var(--jp-font));
       font-size: clamp(40px, 8.4vw, 80px);
-      font-weight: 700;
+      /* Instrument Serif ships one weight (400): asking for 700 would make the browser fake a bold. */
+      font-weight: 400;
       color: var(--jp-text, #1d1d1f);
-      letter-spacing: -0.03em;
-      line-height: 1.02;
+      letter-spacing: -0.01em;
+      line-height: 1.04;
       margin: 0 0 20px;
       max-width: 14ch;
     }
