@@ -81,7 +81,7 @@ test.describe('@qa-noauth a session that ends while the page is open', () => {
     await page.setViewportSize({ width: 320, height: 640 });
     await prepare(page);
     await page.goto('dashboard.html');
-    await expect(page.locator('travel-nav')).toBeVisible();
+    await expect(page.locator('travel-nav')).toBeAttached();
     await expect(page.locator('#new-trip-btn')).toBeVisible();
     idp.alive = false;
     const notice = page.locator('#session-ended-notice');

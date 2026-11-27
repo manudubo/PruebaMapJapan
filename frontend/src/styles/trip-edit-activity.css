@@ -448,3 +448,8 @@ button.te-num-btn:disabled { cursor: default; }
    until they scroll near. The open menu hangs outside its row, and paint containment would cut it off. */
 .te-acts.is-long > .te-act { content-visibility: auto; contain-intrinsic-size: auto 96px; }
 .te-acts.is-long > .te-act.is-menu-open { content-visibility: visible; }
+
+/* Under 260px (a split-screen sliver, not a phone) the time field gives way before the row overflows. */
+@container te-acts (max-width: 259px) {
+  .te-act { grid-template-columns: auto auto minmax(0, 1fr) auto auto; }
+}
