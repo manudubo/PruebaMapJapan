@@ -32,8 +32,8 @@ export const es: CatalogOf<typeof en> = {
   // Navigation bar
   'nav.main': 'Navegación principal',
   'nav.home': 'Inicio',
-  'nav.brand': 'Japan Trip',
-  'nav.goHome': 'Japan Trip, ir al inicio',
+  'nav.brand': 'TPlan',
+  'nav.goHome': 'TPlan, ir al inicio',
   'nav.toggleTheme': 'Cambiar de tema',
   'nav.themeLight': 'Claro',
   'nav.themeDark': 'Oscuro',
@@ -104,5 +104,5 @@ export const es: CatalogOf<typeof en> = {
   'editor.scope.theCity': 'la ciudad',
   'editor.scope.thisCity': 'esta ciudad',
   'recover.title': 'Recuperar tu cuenta',
-  'recover.metaDescription': 'Recuperá el acceso a tu cuenta de Japan Trip con un código enviado por correo.',
+  'recover.metaDescription': 'Recuperá el acceso a tu cuenta de TPlan con un código enviado por correo.',
 };

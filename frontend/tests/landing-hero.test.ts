@@ -8,7 +8,7 @@ import { en as enCore } from '@/i18n/catalog/en/core';
 
 const root = resolve(__dirname, '..');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
-const keycloakTemplate = readFileSync(resolve(root, '..', 'keycloak/themes/japan-trip-v2/login/template.ftl'), 'utf8');
+const keycloakTemplate = readFileSync(resolve(root, '..', 'keycloak/themes/japan-trip-v3/login/template.ftl'), 'utf8');
 const heroCss = html.slice(html.indexOf('/* Landing page hero.'), html.indexOf('@media (prefers-reduced-motion'));
 
 function body(): string {
@@ -84,21 +84,21 @@ describe('landing hero', () => {
 
 describe('brand', () => {
   it('the app brand string is the one the sign-in page shows', () => {
-    expect(keycloakTemplate).toContain("realm.displayName!'Japan Trip'");
-    expect(enCore['nav.brand']).toBe('Japan Trip');
-    expect(en['site.brand']).toBe('Japan Trip');
-    expect(html).toContain('<title data-i18n="site.brand">Japan Trip</title>');
+    expect(keycloakTemplate).toContain('>TPlan</div>');
+    expect(enCore['nav.brand']).toBe('TPlan');
+    expect(en['site.brand']).toBe('TPlan');
+    expect(html).toContain('<title data-i18n="site.brand">TPlan</title>');
   });
 
-  it('the landing eyebrow is the lockup: map pin plus the brand name', () => {
+  it('the landing eyebrow is the brand name in its own case (the logo sits in the navbar)', () => {
     document.body.innerHTML = body();
     const eyebrow = document.querySelector('.landing-eyebrow')!;
-    expect(eyebrow.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 24 24');
-    expect(eyebrow.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
-    expect(eyebrow.textContent?.trim()).toBe('Japan Trip');
+    expect(eyebrow.querySelector('svg')).toBeNull();
+    expect(eyebrow.textContent?.trim()).toBe('TPlan');
+    expect(heroCss).toMatch(/\.landing-eyebrow \{[^}]*text-transform: none;/);
   });
 
-  it('the navbar lockup is the same pin plus name, on the Home link (desktop) and as plain content (phones)', async () => {
+  it('the navbar lockup is the TPlan logo with a visually hidden name, on the Home link (desktop) and as plain content (phones)', async () => {
     await import('@/components/Navbar');
     const nav = document.createElement('travel-nav');
     document.body.append(nav);
@@ -106,11 +106,11 @@ describe('brand', () => {
     const link = root.querySelector('a.nav-brand')!;
     expect(link.getAttribute('href')).toMatch(/index\.html/);
     expect(link.getAttribute('aria-label')).toContain('go to home');
-    expect(link.getAttribute('aria-label')).toContain(link.querySelector('span')!.textContent!);
-    expect(link.querySelector('svg.brand-mark path')!.getAttribute('d')).toContain('M12 21');
+    expect(link.getAttribute('aria-label')).toContain(link.querySelector('.brand-name')!.textContent!);
+    expect(link.querySelector('.brand-logo')!.getAttribute('aria-hidden')).toBe('true');
     const plain = root.querySelector('.nav-brand-text')!;
     expect(plain.closest('a')).toBeNull();
-    expect(plain.querySelector('svg.brand-mark')).not.toBeNull();
-    expect(plain.textContent).toContain('Japan Trip');
+    expect(plain.querySelector('.brand-logo')).not.toBeNull();
+    expect(plain.textContent).toContain('TPlan');
   });
 });

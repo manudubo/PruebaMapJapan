@@ -31,7 +31,7 @@ describe('index.html', () => {
     document.documentElement.innerHTML = page('index.html');
     initI18n();
     expect(document.documentElement.lang).toBe('es');
-    expect(document.title).toBe('Japan Trip');
+    expect(document.title).toBe('TPlan');
     expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toContain('Planificá');
     expect(text(document.querySelector('.landing-title'))).toBe('Tu próximo viaje, perfectamente planificado.');
     expect(text(document.getElementById('landing-signup-btn'))).toBe('Crear cuenta');

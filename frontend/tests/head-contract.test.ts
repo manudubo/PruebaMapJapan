@@ -17,7 +17,7 @@ const manifest = JSON.parse(readFileSync(resolve(root, 'public/manifest.json'), 
   shortcuts: Array<{ name: string; url: string }>;
 };
 
-/** Decode the RGB PNGs the generator writes (filter 0, 8-bit truecolour). */
+/** Decode the 8-bit RGB PNGs of public/icons (any row filter). */
 function decode(file: string): { size: number; px: (x: number, y: number) => [number, number, number] } {
   const buf = readFileSync(file);
   const size = buf.readUInt32BE(16);
@@ -28,12 +28,30 @@ function decode(file: string): { size: number; px: (x: number, y: number) => [nu
     if (buf.toString('ascii', off + 4, off + 8) === 'IDAT') idat.push(buf.subarray(off + 8, off + 8 + len));
     off += 12 + len;
   }
-  const raw = inflateSync(Buffer.concat(idat));
-  const stride = 1 + size * 3;
+  const filtered = inflateSync(Buffer.concat(idat));
+  const bpp = 3;
+  const stride = size * bpp;
+  const raw = Buffer.alloc(size * stride);
+  // Undo PNG row filters 0..4 (the icons are rendered by Chromium, which filters rows).
+  for (let y = 0; y < size; y++) {
+    const type = filtered[y * (stride + 1)]!;
+    for (let i = 0; i < stride; i++) {
+      const x = filtered[y * (stride + 1) + 1 + i]!;
+      const left = i >= bpp ? raw[y * stride + i - bpp]! : 0;
+      const up = y > 0 ? raw[(y - 1) * stride + i]! : 0;
+      const ul = y > 0 && i >= bpp ? raw[(y - 1) * stride + i - bpp]! : 0;
+      const pa = Math.abs(up - ul);
+      const pb = Math.abs(left - ul);
+      const pc = Math.abs(left + up - 2 * ul);
+      const paeth = pa <= pb && pa <= pc ? left : pb <= pc ? up : ul;
+      const add = [0, left, up, (left + up) >> 1, paeth][type]!;
+      raw[y * stride + i] = (x + add) & 0xff;
+    }
+  }
   return {
     size,
     px: (x, y) => {
-      const i = y * stride + 1 + x * 3;
+      const i = y * stride + x * bpp;
       return [raw[i]!, raw[i + 1]!, raw[i + 2]!];
     },
   };
@@ -70,12 +88,14 @@ describe('manifest shell', () => {
     const img = decode(resolve(root, 'public', mask.src));
     const c = (img.size - 1) / 2;
     const safe = img.size * 0.4;
-    expect(img.px(0, 0)).toEqual([255, 255, 255]);
-    expect(img.px(img.size - 1, img.size - 1)).toEqual([255, 255, 255]);
+    // Warm paper #f6f3ee (the TPlan icons sit on the app background, not on white).
+    const paper = [246, 243, 238];
+    expect(img.px(0, 0)).toEqual(paper);
+    expect(img.px(img.size - 1, img.size - 1)).toEqual(paper);
     let drawn = 0;
     for (let y = 0; y < img.size; y++) {
       for (let x = 0; x < img.size; x++) {
-        if (img.px(x, y).join() === '255,255,255') continue;
+        if (img.px(x, y).join() === paper.join()) continue;
         drawn++;
         expect(Math.hypot(x - c, y - c)).toBeLessThanOrEqual(safe);
       }

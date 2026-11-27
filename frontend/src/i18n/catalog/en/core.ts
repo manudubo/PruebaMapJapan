@@ -35,8 +35,8 @@ export const en = {
   // Navigation bar (components/Navbar.ts, modules/theme.ts)
   'nav.main': 'Main navigation',
   'nav.home': 'Home',
-  'nav.brand': 'Japan Trip',
-  'nav.goHome': 'Japan Trip, go to home',
+  'nav.brand': 'TPlan',
+  'nav.goHome': 'TPlan, go to home',
   'nav.toggleTheme': 'Toggle theme',
   'nav.themeLight': 'Light',
   'nav.themeDark': 'Dark',
@@ -107,5 +107,5 @@ export const en = {
   'editor.scope.theCity': 'the city',
   'editor.scope.thisCity': 'this city',
   'recover.title': 'Recover your account',
-  'recover.metaDescription': 'Recover access to your Japan Trip account with a code sent by email.',
+  'recover.metaDescription': 'Recover access to your TPlan account with a code sent by email.',
 } as const satisfies Record<string, CatalogValue>;

@@ -27,7 +27,8 @@ const PRECACHE_ASSETS = [
   './silent-check-sso.html',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/apple-touch-icon.png',
+  './brand/tplan-logo.svg'
 ];
 
 // Startup JS/CSS and the latin 400 font of the public city pages (stamped by the

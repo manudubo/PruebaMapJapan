@@ -42,7 +42,7 @@ test.describe('Keycloak theme', () => {
     await page.waitForLoadState('domcontentloaded');
 
     // Keycloak's own header is gone; the brand above the card replaces it.
-    await expect(page.locator('#kc-header-wrapper')).toHaveText('Japan Trip');
+    await expect(page.locator('#kc-header-wrapper')).toHaveText(/^(Japan Trip|TPlan)$/);
     await expect(page.locator('main.jp-card')).toHaveCount(1);
     await expect(page.locator('.jp-card .jp-card')).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
@@ -113,7 +113,7 @@ test.describe('Keycloak theme', () => {
     await page.locator('#username').fill('traveler@example.test');
     await page.locator('#kc-login').click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('This link has expired');
-    await expect(page.locator('#jp-error-action')).toHaveText('Back to Japan Trip');
+    await expect(page.locator('#jp-error-action')).toHaveText(/^Back to (Japan Trip|TPlan)$/);
     await expect(page.locator('#jp-error-action')).toHaveAttribute('href', /\/PruebaMapJapan\/?$/);
     await expect(page.locator('.jp-idp-exit')).toHaveCount(0);
   });

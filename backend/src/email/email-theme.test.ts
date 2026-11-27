@@ -17,7 +17,7 @@ import { TOKENS } from './layout';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 // Clone-and-version policy: the shared layout must stay identical in EVERY theme version (v1 as in main, v2 the clone).
-const THEMES = ['japan-trip', 'japan-trip-v2'] as const;
+const THEMES = ['japan-trip', 'japan-trip-v2', 'japan-trip-v3'] as const;
 const shared = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/email-theme.json'), 'utf8')) as Record<string, unknown>;
 
 /** Every template Keycloak 26.6.1 ships in theme/base/email/{html,text} (minus the layout). */

@@ -12,7 +12,7 @@ export const en = {
 
   // Profile page (profile.html, pages/profile.ts, modules/passkeyList.ts, modules/passkeyDelete.ts)
   'profile.title': 'My Profile',
-  'profile.metaDescription': 'My Profile – Japan Trip',
+  'profile.metaDescription': 'My Profile – TPlan',
   'profile.info.title': 'Account Information',
   'profile.info.name': 'Name',
   'profile.info.email': 'Email',

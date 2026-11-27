@@ -1,8 +1,8 @@
 {
   "id": "./index.html",
-  "name": "Japan 2026 Itinerary",
-  "short_name": "Japan 2026",
-  "description": "Interactive Japan travel itinerary - 30 days, 8 cities",
+  "name": "TPlan",
+  "short_name": "TPlan",
+  "description": "TPlan: plan your trips with interactive maps, days and activities",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
