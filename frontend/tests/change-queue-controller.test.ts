@@ -145,6 +145,29 @@ describe('a database the browser threw away', () => {
     q.dispose();
   });
 
+  it('a tab that has not seen another tab\'s change does not erase the count when it starts a run', async () => {
+    // Two tabs of one account share the database and the marker. Tab 1 never saw the change tab 2 queued; the browser closes it
+    // right after a trigger started a run, before that run read the database again. The marker must still say 1, or a database the
+    // browser removes afterwards is never reported (this made the e2e "the browser throws the database away" fail about 1 run in 90).
+    const rows = new Map<string, unknown>();
+    const o1 = createOutbox(memoryPort(rows));
+    const o2 = createOutbox(memoryPort(rows));
+    const q1 = await createQueue({ sub: 'u1', outbox: o1, deps: deps(o1), persist: async () => null, triggers: false, createdFresh: () => false });
+    const q2 = await createQueue({ sub: 'u1', outbox: o2, deps: deps(o2), persist: async () => null, triggers: false, createdFresh: () => false });
+    await q2.enqueue(change);
+    await idle(q2);
+    expect(readCountMarker('u1')).toBe(1);
+    expect(q1.snapshot().entries).toHaveLength(0); // tab 1 is stale
+    void q1.engine.flush({ force: true }); // the run's first step announces itself with tab 1's stale snapshot
+    expect(q1.snapshot().running).toBe(true);
+    expect(readCountMarker('u1')).toBe(1);
+    await idle(q1);
+    expect(readCountMarker('u1')).toBe(1); // the run's own read of the database agrees
+    expect(q1.snapshot().entries).toHaveLength(1);
+    q1.dispose();
+    q2.dispose();
+  });
+
   it('a corrupt count reads as none', () => {
     for (const bad of ['abc', '-2', '1.5', '', 'NaN']) {
       localStorage.setItem(`${COUNT_KEY_PREFIX}u1`, bad);

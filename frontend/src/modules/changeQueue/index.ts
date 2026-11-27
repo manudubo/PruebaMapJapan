@@ -92,7 +92,11 @@ export interface CreateQueueOptions {
 export async function createQueue(options: CreateQueueOptions): Promise<QueueController> {
   const { sub } = options;
   const store = options.outbox ?? sharedOutbox();
-  const deps: SyncDeps = options.deps ?? { ...defaultSyncDeps(), outbox: store };
+  const base: SyncDeps = options.deps ?? { ...defaultSyncDeps(), outbox: store };
+  // The count marker follows what was just READ from the database, never a tab's remembered snapshot: a tab that has not seen
+  // another tab's change would otherwise erase the marker when it starts a run, and a database the browser then removes would
+  // go unreported (the "removed" notice reads this marker).
+  const deps: SyncDeps = { ...base, outbox: { ...base.outbox, list: async (who) => { const rows = await base.outbox.list(who); writeCountMarker(who, rows.length); return rows; } } };
   const engine = createSyncEngine(deps);
   const persist = options.persist ?? requestPersistentStorage;
   const fresh = options.createdFresh ?? (() => appDbOpener().createdFresh());
@@ -100,13 +104,11 @@ export async function createQueue(options: CreateQueueOptions): Promise<QueueCon
 
   // The count the last visit left, read BEFORE anything writes it again.
   const marker = readCountMarker(sub);
-  const unsubscribe = engine.subscribe((s) => { writeCountMarker(sub, s.entries.length); });
 
   await engine.start(sub);
   // The browser can delete a site's storage (a user clearing data, Safari after 7 days away, pressure on a low-end phone).
   // A database created new while the last known count was above zero is exactly that: say so, never pretend.
   if (marker > 0 && engine.snapshot().entries.length === 0 && engine.snapshot().storage === 'ok' && fresh()) lostCount = marker;
-  writeCountMarker(sub, engine.snapshot().entries.length);
   // The database going away under an open page (the browser cleared the storage, or something deleted the database): reload,
   // and if the new database is empty and was just created while entries were known, those entries are gone: say so.
   appDbOpener().onDropped(() => {
@@ -163,7 +165,6 @@ export async function createQueue(options: CreateQueueOptions): Promise<QueueCon
     acknowledgeLost() { lostCount = 0; },
     snapshot: () => engine.snapshot(),
     dispose() {
-      unsubscribe();
       engine.stop();
       if (options.triggers !== false) {
         window.removeEventListener('online', trigger);

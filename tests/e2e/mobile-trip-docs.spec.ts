@@ -194,7 +194,7 @@ if (OFF) {
       info.annotations.push({ type: 'taps', description: 'open an image: 1 tap, close: 1 tap' });
     });
 
-    test('a PDF opens in a window (blob URL) from one tap', async ({ context }) => {
+    test('a PDF opens in a window (blob URL) from one tap', async ({ context, browserName }) => {
       const page = await ownerPage(context);
       await ready(page);
       await attach(page, pdf('ticket.pdf'));
@@ -205,6 +205,14 @@ if (OFF) {
       const popup = context.waitForEvent('page');
       await rows(page).first().locator('.trip-docs-open').click();
       const win = await popup;
+      // WebKit engine (Playwright, Linux): the window opens from the tap and the app takes the success path (no "blocked" fallback sheet,
+      // the window is not closed), but that build has no PDF viewer and never reports a download, so the window stays on about:blank.
+      // The URL itself is asserted on the other engines; on a phone it is the DEVICE-CHECKLIST row "PDF en Safari".
+      if (browserName === 'webkit') {
+        await expect(page.locator('.td-sheet')).toHaveCount(0);
+        expect(win.isClosed()).toBe(false);
+      }
+      test.fixme(browserName === 'webkit', 'Playwright WebKit on Linux has no PDF viewer: the popup stays on about:blank and no download is reported (DEVICE-CHECKLIST: PDF en Safari)');
       await expect.poll(() => downloaded || /^blob:/.test(win.url()), { timeout: 10_000 }).toBe(true);
     });
 
@@ -312,7 +320,8 @@ if (OFF) {
       }, { timeout: 15_000 }).toBe(false);
     });
 
-    test('ACCEPTANCE: a ticket opens from a cold start without a connection (real worker, saved trip): 1 tap to open', async ({ page, context }, info) => {
+    test('ACCEPTANCE: a ticket opens from a cold start without a connection (real worker, saved trip): 1 tap to open', async ({ page, context, browserName }, info) => {
+      test.fixme(browserName === 'webkit', 'Playwright WebKit cannot mock the network of a page a service worker controls and fails every offline navigation of it; device-only (DEVICE-CHECKLIST: Sin red, arranque en frio)');
       const prod = await (await page.request.get('sw.js')).text();
       test.fixme(prod.includes('__BUILD_VERSION__') && !process.env.CI, 'needs a production build (vite build && vite preview)');
       await mockApi(page);
