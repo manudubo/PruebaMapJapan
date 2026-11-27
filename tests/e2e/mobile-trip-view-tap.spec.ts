@@ -6,7 +6,7 @@ import { japanTrip, routeOwnerTrip } from './fixtures/mockTripView';
 import { CLS_INIT, CLS_BUDGET, MIN_TARGET, readCls, layoutQuiet, frames } from './fixtures/mobile';
 
 /**
- * WP-08 / P5 on a phone: the dashboard card's View/Edit row is reachable with the thumb without scrolling,
+ * WP-08 / P5 on a phone: the dashboard card's Edit row is reachable with the thumb without scrolling,
  * the trip page works by touch while its map code is still loading (the day filter and the city cards), and
  * the page does not jump while the trip arrives.
  *
@@ -25,7 +25,7 @@ async function openTrip(page: Page, url: string): Promise<void> {
 }
 
 test.describe('dashboard trip card', () => {
-  test('at 360x640 the first card and its View / Edit row are on screen without scrolling, and View opens the trip', async ({ page }) => {
+  test('at 360x640 the first card and its Edit row are on screen without scrolling, and tapping the card opens the trip', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await mockKeycloakLoggedIn(page);
     await mockApi(page, { trips: [japanTrip()] });
@@ -33,11 +33,10 @@ test.describe('dashboard trip card', () => {
 
     const card = page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first();
     await expect(card).toBeVisible();
-    const view = card.locator('.trip-card-view');
     const edit = card.locator('.trip-card-edit');
-    await expect(view).toHaveText('View');
+    await expect(edit).toHaveText('Edit');
     await frames(page);
-    for (const button of [view, edit]) {
+    for (const button of [edit]) {
       const box = (await button.boundingBox())!;
       expect(box.height, 'target height').toBeGreaterThanOrEqual(MIN_TARGET);
       expect(box.width, 'target width').toBeGreaterThanOrEqual(MIN_TARGET);
@@ -45,7 +44,7 @@ test.describe('dashboard trip card', () => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-    await view.tap();
+    await card.locator('.trip-card-cover').tap();
     await page.waitForURL(/trip\.html\?tripId=11$/);
   });
 });

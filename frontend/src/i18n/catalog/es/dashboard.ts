@@ -44,7 +44,7 @@ export const es: CatalogOf<typeof en> = {
   'cards.editNamed': 'Editar {name}',
   'cards.loading': 'Cargando tus viajes',
   'cards.loaded': { one: '{n} viaje cargado', other: '{n} viajes cargados' },
-  'cards.slow': 'Tus viajes siguen cargando. El servidor está tardando más de lo habitual.',
+  'cards.slow': 'Tus viajes siguen cargando. El servidor está tardando más de lo habitual. Podés esperar o volver a intentar.',
   'cards.empty.title': 'Planificá tu primer viaje',
   'cards.empty.body':
     'Todavía no tenés viajes guardados. Agregá las ciudades que vas a visitar y miralas en un mapa, día por día, igual que en la demo.',

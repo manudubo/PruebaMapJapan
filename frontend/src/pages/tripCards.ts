@@ -17,18 +17,6 @@ import { buildTripStops, describeCounts, groupTrips, summarizeTrip, tripHref } f
 // Cover
 // ---------------------------------------------------------------------------
 
-function hashString(text: string): number {
-  let h = 0;
-  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
-  return h;
-}
-
-/** Two dark gradient stops derived from the trip, so each card without a cover image is distinct but stable. */
-export function coverColors(seed: string): [string, string] {
-  const hue = hashString(seed) % 360;
-  return [`hsl(${hue} 55% 36%)`, `hsl(${(hue + 45) % 360} 60% 26%)`];
-}
-
 /** Initial of a city name, for the little route strip on the cover (first letter or digit, upper-cased). */
 export function cityInitial(name: string): string {
   const match = /[\p{L}\p{N}]/u.exec(name);
@@ -38,17 +26,15 @@ export function cityInitial(name: string): string {
 const MAX_ROUTE_CHIPS = 5;
 
 function buildCover(trip: ApiTrip, phaseLabel: string, phase: string): HTMLElement {
-  const [a, b] = coverColors(trip.id + trip.name);
+  // One calm cover for every trip (a token colour, set in dashboard.css); an uploaded image sits on top of it, so a
+  // blocked or broken image still looks intentional.
   const cover = document.createElement('div');
   cover.className = 'trip-card-cover trip-card-cover--generated';
-  setStyle(cover, '--cover-a', a);
-  setStyle(cover, '--cover-b', b);
 
-  // Uploaded cover: kept under the generated gradient so a blocked/broken image still looks intentional.
   const image = safeHttpUrl(trip.cover_image_url);
   if (image) {
     cover.classList.add('trip-card-cover--image');
-    setStyle(cover, 'background-image', `url("${new URL(image).href}"), linear-gradient(135deg, ${a}, ${b})`);
+    setStyle(cover, 'background-image', `url("${new URL(image).href}")`);
   }
 
   if (trip.is_public) {
@@ -95,6 +81,11 @@ export interface TripCardOptions {
    * list passes it; a card of "Shared with me" never has it (nothing there to share, copy or delete).
    */
   onManage?: (trip: ApiTrip, opener: HTMLElement) => void;
+  /**
+   * The trip the "happening now" banner already shows in full: its card is left out of the list, so the same trip
+   * is not drawn twice one under the other. The banner carries its Open, Edit and More actions.
+   */
+  omitTripId?: string | number | null;
 }
 
 export function renderTripCard(trip: ApiTrip, now: Date = new Date(), options: TripCardOptions = {}): HTMLElement {
@@ -124,22 +115,38 @@ export function renderTripCard(trip: ApiTrip, now: Date = new Date(), options: T
     body.appendChild(desc);
   }
 
+  // One tidy line: dates, then the counts that mean something (a zero is left out). A trip with no stop at all says
+  // so in words and names the next step, instead of "0 cities, 0 days, 0 places".
+  const line = document.createElement('div');
+  line.className = 'trip-card-line';
   const dates = document.createElement('p');
   dates.className = 'trip-card-dates';
   setText(dates, sum.dateRange || t('cards.noDates'));
-  body.appendChild(dates);
-
-  const meta = document.createElement('ul');
-  meta.className = 'trip-card-meta';
-  meta.setAttribute('aria-label', t('cards.glance'));
-  for (const text of describeCounts(sum)) {
-    const li = document.createElement('li');
-    li.textContent = text;
-    meta.appendChild(li);
+  line.appendChild(dates);
+  if (sum.cityCount > 0) {
+    const meta = document.createElement('ul');
+    meta.className = 'trip-card-meta';
+    meta.setAttribute('aria-label', t('cards.glance'));
+    const counts = [sum.cityCount, sum.dayCount, sum.placeCount];
+    for (const text of describeCounts(sum).filter((_, i) => (counts[i] ?? 0) > 0)) {
+      const li = document.createElement('li');
+      li.textContent = text;
+      meta.appendChild(li);
+    }
+    line.appendChild(meta);
   }
-  body.appendChild(meta);
+  body.appendChild(line);
+  if (sum.cityCount === 0) {
+    const hint = document.createElement('p');
+    hint.className = 'trip-card-desc trip-card-hint';
+    setText(hint, t('cards.noStops'));
+    body.appendChild(hint);
+  }
 
-  if (sum.phase === 'active' || sum.phase === 'past') {
+  // Progress only where it says something: a trip with stops that is under way or finished. Never for an
+  // empty trip. The phase badge on the cover says the same in words.
+  const hasContent = sum.cityCount > 0;
+  if ((sum.phase === 'active' || sum.phase === 'past') && hasContent) {
     const bar = document.createElement('div');
     bar.className = 'trip-card-progress';
     bar.setAttribute('role', 'progressbar');
@@ -155,28 +162,22 @@ export function renderTripCard(trip: ApiTrip, now: Date = new Date(), options: T
   }
   card.appendChild(body);
 
-  // Primary actions at the bottom of the card, where the thumb rests: View (the main one) and Edit
-  // (TRIP-01). Both are siblings of the title link, not nested in it, and above its stretched hit area.
+  // The whole card is the link to the trip (the title link is stretched over it), so there is no "View" button.
+  // Edit and More are the quiet secondary actions: siblings of the title link, above its hit area, 44 px tall.
   const actions = document.createElement('div');
   actions.className = 'trip-card-actions';
-  const view = document.createElement('a');
-  view.href = tripHref({ tripId: trip.id });
-  view.className = 'btn btn-primary btn-small trip-card-view';
-  view.textContent = t('cards.view');
-  view.setAttribute('aria-label', t('cards.viewNamed', { name: trip.name }));
-  actions.appendChild(view);
   const edit = document.createElement('a');
   edit.href = `trip-edit.html?tripId=${encodeURIComponent(trip.id)}`;
-  edit.className = 'btn btn-secondary btn-small trip-card-edit';
+  edit.className = 'trip-card-edit';
   edit.textContent = t('cards.edit');
   edit.setAttribute('aria-label', t('cards.editNamed', { name: trip.name }));
   actions.appendChild(edit);
   const { onManage } = options;
   if (onManage) {
-    // One more control, not three: Share, Duplicate and Delete open from it as a sheet at the thumb, two taps each.
+    // Share, Duplicate and Delete open from this one control as a sheet at the thumb, two taps each.
     const more = document.createElement('button');
     more.type = 'button';
-    more.className = 'btn btn-secondary btn-small trip-card-more';
+    more.className = 'trip-card-more';
     more.textContent = t('cards.more');
     more.setAttribute('aria-label', t('cards.moreNamed', { name: trip.name }));
     more.setAttribute('aria-haspopup', 'dialog');
@@ -190,16 +191,27 @@ export function renderTripCard(trip: ApiTrip, now: Date = new Date(), options: T
 
 /** The trips as dashboard sections (titles only when there is more than one group). */
 export function renderTripGroups(grid: HTMLElement, trips: ApiTrip[], now: Date = new Date(), options: TripCardOptions = {}): void {
-  const groups = groupTrips(trips, now);
+  const omit = options.omitTripId == null ? null : String(options.omitTripId);
+  const groups = groupTrips(trips, now)
+    .map((g) => ({ ...g, trips: g.trips.filter((x) => String(x.id) !== omit) }))
+    .filter((g) => g.trips.length > 0);
   grid.innerHTML = '';
   for (const group of groups) {
+    // Each group is its own grid, so a lone card in "Upcoming" is not left in one column of a grid shared with "Past".
+    const section = document.createElement('section');
+    section.className = 'trips-group';
     if (groups.length > 1) {
       const heading = document.createElement('h2');
       heading.className = 'trips-section-title';
       heading.textContent = group.title;
-      grid.appendChild(heading);
+      section.appendChild(heading);
     }
-    group.trips.forEach((t) => grid.appendChild(renderTripCard(t, now, options)));
+    // The heading sits outside the cards' grid: a heading that spans every column would keep auto-fit from collapsing.
+    const cards = document.createElement('div');
+    cards.className = 'trips-group-cards';
+    group.trips.forEach((trip) => cards.appendChild(renderTripCard(trip, now, options)));
+    section.appendChild(cards);
+    grid.appendChild(section);
   }
 }
 

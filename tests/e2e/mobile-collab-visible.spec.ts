@@ -76,9 +76,9 @@ const status = (page: Page) => page.locator('#share-status');
 
 describeIf(!OFF)('dashboard card actions', () => {
 
-  test('View and Edit stay, More is the third control, and Share, Duplicate, Delete are not repeated on the card', async ({ page }) => {
+  test('Edit stays, More is the second control (the card itself opens the trip), and Share, Duplicate, Delete are not repeated on the card', async ({ page }) => {
     await setup(page);
-    await expect(card(page).locator('.trip-card-actions > *')).toHaveText(['View', 'Edit', 'More']);
+    await expect(card(page).locator('.trip-card-actions > *')).toHaveText(['Edit', 'More']);
     await expect(card(page).locator('.trip-card-more')).toHaveAttribute('aria-label', 'More actions for Spring in Kyoto');
     for (const word of ['Share', 'Duplicate', 'Delete']) await expect(card(page).getByRole('button', { name: word })).toHaveCount(0);
     const box = (await card(page).locator('.trip-card-more').boundingBox())!;
@@ -235,9 +235,9 @@ test.describe('dashboard states: one primary action each', () => {
 });
 
 describeIf(OFF)('the switch off', () => {
-  test('the card is View and Edit only', async ({ page }) => {
+  test('the card is Edit only', async ({ page }) => {
     await setup(page);
-    await expect(card(page).locator('.trip-card-actions > *')).toHaveText(['View', 'Edit']);
+    await expect(card(page).locator('.trip-card-actions > *')).toHaveText(['Edit']);
   });
 });
 

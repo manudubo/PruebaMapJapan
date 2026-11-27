@@ -158,16 +158,16 @@ const trip = (over: Partial<ApiTrip> = {}): ApiTrip => ({
 });
 
 describe('the dashboard card', () => {
-  it('has View and Edit only, as before, when nothing manages it', () => {
+  it('has Edit only (the card itself opens the trip) when nothing manages it', () => {
     const card = renderTripCard(trip());
-    expect([...card.querySelectorAll('.trip-card-actions > *')].map((x) => x.textContent)).toEqual(['View', 'Edit']);
+    expect([...card.querySelectorAll('.trip-card-actions > *')].map((x) => x.textContent)).toEqual(['Edit']);
     expect(card.querySelector('.trip-card-more')).toBeNull();
   });
 
   it('gets one "More" button, named for its trip, that tells the caller which trip and which button', () => {
     const calls: Array<[ApiTrip, HTMLElement]> = [];
     const card = renderTripCard(trip({ name: 'Japan 2027' }), new Date(2027, 1, 10), { onManage: (tr, opener) => calls.push([tr, opener]) });
-    expect([...card.querySelectorAll('.trip-card-actions > *')].map((x) => x.textContent)).toEqual(['View', 'Edit', 'More']);
+    expect([...card.querySelectorAll('.trip-card-actions > *')].map((x) => x.textContent)).toEqual(['Edit', 'More']);
     const more = card.querySelector<HTMLButtonElement>('.trip-card-more')!;
     expect(more.getAttribute('aria-label')).toBe('More actions for Japan 2027');
     expect(more.getAttribute('aria-haspopup')).toBe('dialog');

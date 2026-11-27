@@ -27,6 +27,7 @@ import { installGlobalErrorHandler, showToast } from '@/modules/toast';
 import { createPrefsStore } from '@/modules/passkeyCampaign';
 import { PASSWORD_BACKUP_FIELD, renderPasswordBackupCard, shouldShowPasswordBackup } from '@/modules/passwordBackup';
 import { showEmailVerification } from '@/auth/verifyEmail';
+import { cleanPersonName } from '@/modules/personName';
 import {
   accountDeletedUrl,
   isFreshSignIn,
@@ -436,10 +437,11 @@ async function loadProfile(): Promise<void> {
   // Fill header info from token (fast)
   const info = getUserInfo();
   if (info) {
-    setText('profile-name', info.name || info.preferredUsername || t('profile.title'));
+    const shown = cleanPersonName(info.name) || info.preferredUsername || '';
+    setText('profile-name', shown || t('profile.title'));
     setText('profile-email', info.email);
     accountEmail = info.email ?? '';
-    setText('info-name', info.name || '—');
+    setText('info-name', shown || '—');
     setText('info-email', info.email || '—');
     setText('info-username', info.preferredUsername || '—');
   }
@@ -457,9 +459,10 @@ async function loadProfile(): Promise<void> {
     if (user.email_verified === false && info) {
       await showEmailVerification({ email: user.email || info.email || null, userKey: info.id });
     }
-    if (user.name) {
-      setText('profile-name', user.name.split(' ')[0] ?? user.name);
-      setText('info-name', user.name);
+    const apiName = cleanPersonName(user.name);
+    if (apiName) {
+      setText('profile-name', apiName.split(' ')[0] ?? apiName);
+      setText('info-name', apiName);
     }
     if (user.email) {
       accountEmail = user.email;

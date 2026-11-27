@@ -108,7 +108,7 @@ describe('dashboard trip list states', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(SLOW_TRIPS_MS).toBeLessThanOrEqual(3000);
     expect(grid().querySelector('#trips-slow')).not.toBeNull();
-    expect(status()).toBe('Still loading your trips. The server is taking longer than usual.');
+    expect(status()).toBe('Still loading your trips. The server is taking longer than usual. You can wait, or try again.');
     expect(grid().querySelector('#trips-slow-retry')).not.toBeNull();
 
     d.resolve([trip('1')]);
