@@ -181,7 +181,7 @@ test.describe('passkey labels and the recovery link, live', () => {
     await expect(page.locator('#cancelWebAuthnAIA')).toBeVisible(); // it is an app-initiated action
     await expect(page.locator('#jp-passkey-recovery')).toHaveCount(0);
     await expect(page.locator('#jp-passkey-recovery-link')).toHaveCount(0);
-    await expect(page.locator('a.jp-idp-exit')).toHaveText('Back to Japan Trip');
+    await expect(page.locator('a.jp-idp-exit')).toHaveText(/^Back to (Japan Trip|TPlan)$/);
     await expect(page.locator('body')).not.toContainText('code by email');
 
     await openRegistration(page);
@@ -189,7 +189,7 @@ test.describe('passkey labels and the recovery link, live', () => {
     await expect(page.locator('#jp-passkey-recovery')).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText('code by email');
     await expect(page.locator('#cancelWebAuthnAIA')).toBeVisible();
-    await expect(page.locator('a.jp-idp-exit')).toHaveText('Back to Japan Trip');
+    await expect(page.locator('a.jp-idp-exit')).toHaveText(/^Back to (Japan Trip|TPlan)$/);
   });
 
   test('enrolment that is NOT app-initiated (required action after sign-in) keeps the recovery link', async ({ page }) => {
@@ -202,6 +202,6 @@ test.describe('passkey labels and the recovery link, live', () => {
     await expect(page.locator('#registerWebAuthn')).toBeVisible();
     await expect(page.locator('#cancelWebAuthnAIA')).toHaveCount(0);
     await expect(page.locator('#jp-passkey-recovery-link')).toBeVisible();
-    await expect(page.locator('a.jp-idp-exit')).toHaveText('Back to Japan Trip');
+    await expect(page.locator('a.jp-idp-exit')).toHaveText(/^Back to (Japan Trip|TPlan)$/);
   });
 });

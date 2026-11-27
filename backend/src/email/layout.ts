@@ -17,7 +17,7 @@ export type EmailLang = 'es' | 'en';
 
 /** Mirror of config/email-theme.json (checked by email-theme.test.ts). */
 export const TOKENS = {
-  brand: 'Japan Trip',
+  brand: 'TPlan',
   maxWidth: 600,
   font: {
     sans: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif",

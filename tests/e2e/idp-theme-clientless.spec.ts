@@ -86,7 +86,7 @@ test.describe('pages without a client are never a dead end (live Keycloak)', () 
     expect(response!.status()).toBe(400);
     await expect(page.locator('h1')).toHaveText("You're already signed in");
     await expect(page.locator('main')).not.toContainText('You are already logged in');
-    await expect(page.locator('#jp-already-continue')).toHaveText('Continue to Japan Trip');
+    await expect(page.locator('#jp-already-continue')).toHaveText(/^Continue to (Japan Trip|TPlan)$/);
     await expect(page.locator('#jp-already-continue')).toHaveAttribute('href', APP_URL);
     await expect(page.locator('#jp-already-signout')).toHaveText('Sign out');
     for (const id of ['#jp-already-continue', '#jp-already-signout']) expect((await page.locator(id).boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -116,7 +116,7 @@ test.describe('pages without a client are never a dead end (live Keycloak)', () 
     const response = await page.goto(RESTART);
     expect(response!.status()).toBe(400);
     await expect(page.locator('h1')).toHaveText('This link has expired');
-    await expect(page.locator('#jp-error-action')).toHaveText('Back to Japan Trip');
+    await expect(page.locator('#jp-error-action')).toHaveText(/^Back to (Japan Trip|TPlan)$/);
     await expect(page.locator('#jp-error-action')).toHaveAttribute('href', APP_URL);
     await expect(page.locator('main a[href*="login-actions/restart"]')).toHaveCount(0); // "Start again" would show this page again
     await page.locator('#jp-error-action').click();

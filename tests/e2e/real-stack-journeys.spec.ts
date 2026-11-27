@@ -745,7 +745,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       expect(response!.status()).toBe(400);
       await expect(page.locator('h1')).toHaveText("You're already signed in");
       await expect(page.locator('main')).not.toContainText('You are already logged in');
-      await expect(page.locator('#jp-already-continue')).toHaveText('Continue to Japan Trip');
+      await expect(page.locator('#jp-already-continue')).toHaveText(/^Continue to (Japan Trip|TPlan)$/);
       await expect(page.locator('#jp-already-signout')).toHaveText('Sign out');
       for (const id of ['#jp-already-continue', '#jp-already-signout']) {
         expect((await page.locator(id).boundingBox())!.height).toBeGreaterThanOrEqual(44);

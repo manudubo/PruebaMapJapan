@@ -1,6 +1,6 @@
 {
   "$comment": "MAIL-02: the look of every e-mail (Keycloak + backend). GENERATED from config/design-tokens.json (email section) by scripts/gen-idp-tokens.mjs: do not edit by hand. The Keycloak template.ftl (jp-tokens markers) is generated from it too; backend/src/email/layout.ts (TOKENS) is still a hand-kept mirror and backend/src/email/email-theme.test.ts fails when it drifts. Colours are the web's tokens (frontend/src/styles/main.css :root and [data-theme=dark]) flattened to opaque hex because e-mail clients mishandle rgba().",
-  "brand": "Japan Trip",
+  "brand": "TPlan",
   "maxWidth": 600,
   "font": {
     "sans": "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
