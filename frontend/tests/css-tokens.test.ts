@@ -35,10 +35,6 @@ for (const { text } of all) {
   for (const m of text.matchAll(/setProperty\(\s*['"](--[a-zA-Z0-9-]+)['"]/g)) defined.add(m[1]!);
 }
 
-// Tokens the design foundation adds in core.css; index.html reads them with a font-stack fallback
-// (`var(--jp-font-display, var(--jp-font))`), so it is safe before they land. Remove the entry when defined.
-const PENDING_TOKENS = new Set(['--jp-font-display']);
-
 describe('CSS custom properties', () => {
   it('scans the shared sheets, every page and every component', () => {
     expect(pages.length).toBeGreaterThanOrEqual(13);
@@ -49,7 +45,7 @@ describe('CSS custom properties', () => {
     const text = read(file);
     const undefinedVars = [...text.matchAll(/var\(\s*(--[a-zA-Z0-9-]+)/g)]
       .map((m) => m[1]!)
-      .filter((v) => !defined.has(v) && !(file === 'index.html' && PENDING_TOKENS.has(v)));
+      .filter((v) => !defined.has(v));
     expect([...new Set(undefinedVars)]).toEqual([]);
   });
 
