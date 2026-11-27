@@ -31,7 +31,8 @@ export const MAP_SCREENS: MapScreen[] = [
     name: 'trip editor preview',
     async open(page) {
       await byName('editor-route').open(page);
-      // On a phone the map lives behind the "Map & preview" tab.
+      // On a phone the map lives behind the "Map & preview" tab. The switch hides while a field has focus: close the keyboard first.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       const tab = page.locator('#te-tab-preview');
       if (await tab.isVisible()) await tab.click();
       await expect(mapEl(page)).toBeVisible();
