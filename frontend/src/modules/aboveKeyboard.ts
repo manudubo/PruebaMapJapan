@@ -46,10 +46,10 @@ export function planFit(i: FitInput): Fit {
   return { scrollBy, maxHeight: over > 0 ? Math.max(MIN_LIST_PX, height - over) : null };
 }
 
-/** Bottom edge of what is pinned at the top of the editor (title row, step bar), 0 when nothing is sticky. */
+/** Bottom edge of what is pinned at the top of the editor (title row), 0 when nothing is sticky. */
 export function pinnedBottom(): number {
   let bottom = 0;
-  for (const el of document.querySelectorAll<HTMLElement>('.te-bar, .te-steps')) {
+  for (const el of document.querySelectorAll<HTMLElement>('.te-bar')) {
     if (getComputedStyle(el).position !== 'sticky') continue;
     bottom += el.getBoundingClientRect().height;
   }

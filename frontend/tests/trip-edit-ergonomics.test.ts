@@ -41,7 +41,8 @@ describe('buttons and fields of the editor forms', () => {
 describe('header', () => {
   const phone = shell.slice(shell.indexOf('@media (max-width: 639px) and (not'));
   it('the title takes its own line and may use two lines; the save status sits under it', () => {
-    expect(rule(phone, '.te-bar {')).toContain('flex-direction: column');
+    expect(rule(phone, '.te-bar {')).toContain('flex-wrap: wrap'); // title, Share and Budget on one row; the status takes a full row under them
+    expect(rule(phone, '.te-bar-right {')).toContain('flex: 1 0 100%');
     const title = rule(phone, '.te-title {');
     expect(title).toContain('white-space: normal');
     expect(title).toContain('-webkit-line-clamp: 2');
