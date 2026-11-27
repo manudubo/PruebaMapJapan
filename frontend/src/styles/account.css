@@ -587,6 +587,13 @@
    ============================================ */
 .profile-page .profile-section > .language-switch {
   margin-inline-start: 0;
+  width: 100%;
+  justify-content: space-between;
+}
+
+/* Language and theme fields share one width so the two cards line up. */
+.profile-page .profile-section > .language-switch .language-switch-select {
+  flex: 0 1 180px;
 }
 
 @media (max-width: 260px) {

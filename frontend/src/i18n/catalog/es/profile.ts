@@ -47,6 +47,8 @@ export const es: CatalogOf<typeof en> = {
     'No se completó el inicio de sesión, así que tu cuenta no se eliminó. Elegí «Eliminar mi cuenta» para intentarlo de nuevo.',
   'profile.language.title': 'Idioma',
   'profile.language.note': 'Elegí el idioma de la app. La página se recarga para aplicarlo.',
+  'profile.appearance.title': 'Apariencia',
+  'profile.appearance.note': 'Elegí claro, oscuro o el de tu dispositivo. Se aplica al instante.',
   'profile.session.signOutNote': 'Cierra tu sesión en este dispositivo.',
 
   // Delete-account dialogs

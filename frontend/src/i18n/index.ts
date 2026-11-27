@@ -18,6 +18,7 @@ import { CATALOGS, registerCatalog } from './registry';
 import { formatNumber } from './format';
 import { intlLocale, locale, syncHtmlLang, type Locale } from './locale';
 import { mountLanguageSwitch } from './languageSwitch';
+import { mountThemeSwitch } from '@/modules/themeSwitch';
 
 export { LOCALES, DEFAULT_LOCALE, locale, setLocale, applyLocaleClaim, intlLocale, resolveLocale, parseLocale } from './locale';
 export type { Locale } from './locale';
@@ -156,4 +157,5 @@ export function initI18n(options: { htmlLang?: boolean } = {}): void {
   if (options.htmlLang !== false) syncHtmlLang();
   applyI18n(document);
   mountLanguageSwitch(document);
+  mountThemeSwitch(document);
 }
