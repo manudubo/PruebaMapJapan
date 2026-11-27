@@ -3,7 +3,7 @@ import { ITINERARY } from '../../../frontend/src/data/itinerary';
 import { googleMapsPlaceUrl } from '../../../frontend/src/modules/mapsLink';
 import type { Activity, CityData } from '../../../frontend/src/types';
 import type { TripStore } from './mockTripStore';
-import { saved, confirmDestDates } from './editorHelpers';
+import { saved, confirmDestDates, goStep } from './editorHelpers';
 import { activityRow, dayRow, hotelRow } from './apiRows';
 
 /**
@@ -142,7 +142,7 @@ async function addActivityInEditor(page: Page, geo: GeocoderMock, city: DemoCity
 
 /** Open stop `index` of the route, fill it like a user would, return to the route. */
 export async function buildCityInEditor(page: Page, geo: GeocoderMock, city: DemoCity, index: number, options: BuildOptions = {}): Promise<void> {
-  await page.locator('.te-step[data-step="route"]').click();
+  await goStep(page, 'route');
   await page.locator('#destinations-list > li').nth(index).locator('.te-dest-open').click();
   await expect(page.locator('#city-title')).toHaveText(city.data.name);
 

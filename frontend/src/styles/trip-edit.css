@@ -130,29 +130,42 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
 }
 
 /* ---- Layout -------------------------------------------------------------------------------------------
-   under 640px: Plan | Map tabs (one pane at a time; the map would take half of a portrait phone)
+   under 640px: a Plan | Map switch (one pane at a time; the map would take half of a portrait phone)
    640-959px portrait (tablets): the map on top, sticky, and the plan scrolling under it
    640px and up in landscape, and 960px and up: two panes side by side, the map sticky beside the plan
    The same breakpoints are NARROW in app.ts (tabs mode). */
 .te-tabs {
+  /* Not a level of navigation: the switch between the plan and the map, fixed in the thumb zone above the bottom bar. */
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(var(--jp-bottomnav-h, 0px), var(--jp-safe-bottom, 0px)) + 12px);
+  transform: translateX(-50%);
+  z-index: var(--jp-z-popover);
   display: flex;
-  margin: 0 0 12px;
-  border-bottom: 1px solid var(--jp-border-strong);
+  max-width: calc(100vw - 32px);
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border-strong);
+  box-shadow: var(--jp-shadow-lg);
 }
 .te-tab {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 64px;
   min-height: 44px;
-  padding: 10px 12px;
+  padding: 10px 14px;
   background: transparent;
   border: 0;
-  border-bottom: 2px solid transparent;
   color: var(--jp-text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--jp-text-base);
   font-weight: 600;
   cursor: pointer;
 }
-.te-tab[aria-selected="true"] { color: var(--jp-accent-text); border-bottom-color: var(--jp-accent); }
+/* The selected one is filled AND underlined: never colour alone. */
+.te-tab[aria-selected="true"] { background: var(--jp-accent-solid); color: var(--jp-white); text-decoration: underline; text-underline-offset: 4px; }
+/* Out of the way of what shares the bottom edge: the undo bar, the reorder bar, and the keyboard (a field has focus). */
+body:has(#te-snackbar:not([hidden])) .te-tabs,
+body:has(.te-reorder-bar) .te-tabs,
+body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 
 .te-plan, .te-preview { display: none; min-width: 0; }
 .te-plan.is-active, .te-preview.is-active { display: block; }
@@ -241,43 +254,32 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
   .te-layout { grid-template-columns: minmax(380px, 460px) minmax(0, 1fr); gap: 24px; }
 }
 
-/* ---- Steps ----------------------------------------------------------------------------- */
-.te-steps ol { display: flex; gap: 0; list-style: none; margin: 0 0 20px; padding: 0; border-bottom: 1px solid var(--jp-border-strong); }
-.te-steps li { flex: 1 1 0; min-width: 0; }
-.te-step {
+/* ---- Trip tools (Share, Budget) in the header ------------------------------------------------- */
+.te-tools { display: flex; gap: 8px; flex: none; }
+.te-tools[hidden] { display: none; }
+.te-tool.is-current { border-color: var(--jp-accent); color: var(--jp-accent-text); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---- The trip card at the top of the Route: one line closed, the details form open ---------------- */
+.te-card { border: 1px solid var(--jp-border); background: var(--jp-surface); }
+.te-card-toggle {
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-wrap: wrap; /* four steps: with enlarged text the number sits above the label instead of widening the page */
-  gap: 2px 6px;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
   min-height: 44px;
-  padding: 8px 4px;
+  padding: 8px 12px;
   background: transparent;
   border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  color: var(--jp-text-secondary);
+  color: inherit;
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  text-align: left;
   cursor: pointer;
 }
-@media (hover: hover) { .te-step:hover:not(:disabled) { color: var(--jp-text); } }
-.te-step:disabled { opacity: 0.45; cursor: not-allowed; }
-.te-step.is-current { color: var(--jp-accent-text); border-bottom-color: var(--jp-accent); }
-.te-step span:not(.te-step-n) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.te-step-n {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  font-size: var(--jp-text-xs);
-  background: var(--jp-border-strong);
-  color: var(--jp-text);
-}
-.te-step.is-current .te-step-n { background: var(--jp-accent-solid); color: var(--jp-white); }
+.te-card-head { display: flex; flex-direction: column; min-width: 0; }
+.te-card-sum { color: var(--jp-text-secondary); font-size: var(--jp-text-sm); overflow-wrap: anywhere; }
+.te-card-act { flex: none; color: var(--jp-accent-text); font-size: var(--jp-text-base); font-weight: 600; }
+.te-card-body { padding: 12px; }
 
 /* ---- Common view bits -------------------------------------------------------------------- */
 .te-view { display: flex; flex-direction: column; gap: 16px; }
@@ -294,7 +296,6 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
 .te-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .te-actions--split { justify-content: space-between; }
 .te-primary { min-height: 44px; }
-.te-next { align-self: flex-end; }
 .te-length { margin: -8px 0 0; }
 
 .te-more { border-top: 1px solid var(--jp-border); }
@@ -506,20 +507,20 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
 
 /* ---- Phone, portrait (WP-06, docs/design/mobile-ux-v2/WP-06-editor-first.md): the important things first --------------
    Under 640px, where the bottom bar shows (not a short landscape, handled below): one pinned row with the title and the save
-   status, the step bar pinned under it, and less air between blocks so the first place row sits in the first screen.
+   status with the Share and Budget buttons, and less air between blocks so the first place row sits in the first screen.
    Nothing here repeats the bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn,
    because My Trips is in the bar and the Share step has View trip. Rollback: delete this block. */
 @media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
-  .te { --te-bar-h: 64px; --te-steps-h: 44px; } /* a fallback: app.ts measures the pinned bar (a two-line title makes it taller) and overwrites it */
+  .te { --te-bar-h: 64px; } /* a fallback: app.ts measures the pinned bar (a two-line title makes it taller) and overwrites it */
   .te-bar {
     position: sticky;
     top: 0;
     top: var(--jp-safe-top, 0px);
-    z-index: var(--jp-z-nav); /* over the banners (60) and the step bar (5) */
-    flex-direction: column;
-    align-items: stretch;
-    flex-wrap: nowrap;
-    gap: 0;
+    z-index: var(--jp-z-nav); /* over the banners (60) */
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 8px;
     min-height: 44px;
     padding: 4px 0;
     background: var(--jp-bg);
@@ -529,7 +530,8 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
   /* The title has a line of its own, up to two lines (a trip called "Madrid, Barcelona, Lisbon..." no longer ends in an ellipsis
      next to the status); the save status is a compact row under it. Its words are always there: state is never colour alone. */
   .te-title {
-    flex: none;
+    flex: 1 1 8rem;
+    order: 1;
     font-size: 17px;
     line-height: 1.25;
     white-space: normal;
@@ -539,41 +541,29 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
-  .te-bar-right { flex: none; min-width: 0; flex-wrap: nowrap; gap: 0; }
+  .te-tools { order: 2; }
+  .te-bar-right { order: 3; flex: 1 0 100%; min-width: 0; flex-wrap: nowrap; gap: 0; }
   .save-status { min-width: 0; max-width: 100%; font-size: var(--jp-text-xs); min-height: 20px; }
   .save-text { overflow-wrap: anywhere; }
   .te-banners { top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h)); }
-  .te-tabs { margin: 0; }
-  /* The step bar stays under the title row while the plan scrolls: one tap changes step from anywhere. */
-  .te-steps {
-    position: sticky;
-    top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h));
-    z-index: 5;
-    padding-bottom: 8px;
-    background: var(--jp-bg);
-  }
-  .te-steps ol { margin-bottom: 0; }
   .te-view { gap: 12px; }
   .te-preview { scroll-margin-top: calc(var(--jp-safe-top, 0px) + var(--te-bar-h)); }
 }
 
-/* Landscape phones are ~375px tall (667x375, 844x390): the page chrome (nav, back/title/status bar,
-   Plan|Map tabs, step tabs) took ~250px of it. Keep every 44px target but spend a lot less around
+/* Landscape phones are ~375px tall (667x375, 844x390): the page chrome (nav, back/title/status bar) took ~250px of it. Keep every 44px target but spend a lot less around
    them: no outer gutter, one slim bar, tabs and steps tight, and let the page scroll under the
    (non-sticky) site nav; only the save-status banner stays pinned. */
 @media (max-height: 500px) and (orientation: landscape) {
   .te-container { padding-top: 0; padding-bottom: 8px; }
   .te { padding-bottom: 24px; }
-  .te-bar { padding: 2px 0; gap: 0 12px; flex-wrap: nowrap; }
+  .te-bar { padding: 2px 0; gap: 0 12px; flex-wrap: wrap; }
   .te-title { font-size: 18px; flex: 1 1 0; }
   .te-bar-right { flex-wrap: nowrap; gap: 8px; }
-  .te-tabs { margin-bottom: 4px; }
-  .te-steps ol { margin-bottom: 8px; }
   .te-banner { margin-bottom: 6px; padding: 6px 12px; }
   .te-preview #map { height: calc(100svh - 64px - var(--jp-bottomnav-h, 0px)); min-height: 220px; }
 }
 
-/* ---- Danger zone (step 1, existing trips): delete the trip ------------------------------------ */
+/* ---- Danger zone (in the trip card, existing trips): delete the trip ------------------------------------ */
 .te-danger {
   margin-top: 16px;
   padding: 16px;

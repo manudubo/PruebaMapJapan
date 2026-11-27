@@ -3,6 +3,7 @@ import { readFileSync } from 'fs';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockTripStore, emptyTrip } from './fixtures/mockTripStore';
+import { goStep } from './fixtures/editorHelpers';
 
 /**
  * The trip editor in Spanish (I18N-01 step 6): the new-trip form, the route (search, the date sub-form, the
@@ -101,13 +102,13 @@ test.describe('trip editor in Spanish', () => {
       await place.click();
       await expect(page.locator('.te-act').first()).toBeVisible();
 
-      await page.locator('.te-step[data-step="share"]').click();
+      await goStep(page, 'share');
       await expect(page.locator('h2.te-h2')).toHaveText('Revisar y compartir');
       await expect(page.getByText('Hacer público este viaje')).toBeVisible();
       await expect(page.locator('#share-checklist')).toContainText('El viaje tiene nombre');
 
-      await page.locator('.te-step[data-step="trip"]').click();
-      await expect(page.locator('h2.te-h2')).toHaveText('Datos del viaje');
+      await goStep(page, 'trip');
+      await expect(page.locator('#trip-details-toggle')).toContainText('Datos del viaje');
       await page.locator('#delete-trip-btn').click();
       await expect(page.locator('#delete-trip-dialog')).toContainText('¿Eliminar este viaje?');
       await expect(page.locator('#delete-trip-confirm')).toHaveText('Eliminar viaje');
@@ -125,7 +126,7 @@ test.describe('trip editor in Spanish', () => {
       await expect(page.locator('#te-workspace')).toBeVisible();
       await addKyoto(page);
       for (const step of ['route', 'share', 'trip']) {
-        await page.locator(`.te-step[data-step="${step}"]`).click();
+        await goStep(page, step as 'route' | 'share' | 'trip');
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow, step).toBeLessThanOrEqual(0);
       }
@@ -143,7 +144,7 @@ test.describe('trip editor in Spanish', () => {
           await expect(page.locator('#te-workspace')).toBeVisible();
           await addKyoto(page);
           for (const step of ['route', 'share', 'trip']) {
-            await page.locator(`.te-step[data-step="${step}"]`).click();
+            await goStep(page, step as 'route' | 'share' | 'trip');
             await page.evaluate(AXE!);
             const violations = await page.evaluate(async () => {
               const axe = (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ id: string; help: string; nodes: Array<{ target: string[] }> }> }> } }).axe;

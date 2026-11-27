@@ -19,7 +19,8 @@ const KEEP = [
   '[data-role="open"]', // open a destination
   '#day-chips button',
   '#city-back',
-  '#route-next',
+  '#trip-details-toggle', // open the trip card to read it
+  '#te-back-route',
   '#copy-link',
   '#pick-hint-cancel',
 ].join(',');

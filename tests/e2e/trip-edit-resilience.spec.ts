@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { emptyTrip } from './fixtures/mockTripStore';
-import { openEditor, openNew, addPlace, saved, confirmDestDates } from './fixtures/editorHelpers';
+import { openEditor, openNew, addPlace, saved, confirmDestDates, goStep } from './fixtures/editorHelpers';
 
 /** Press a row action. In a narrow plan column (under 480px, the desktop split view included) move/delete sit behind "More"; open it first when it is shown. */
 async function rowAction(row: Locator, role: 'up' | 'down' | 'delete'): Promise<void> {
@@ -35,7 +35,7 @@ test.describe('Hostile and extreme input', () => {
     await page.locator('#trip-name-heading').waitFor();
     await page.locator('#city-back').click();
     await expect(page.locator('.te-dest-name', { hasText: '<img' })).toHaveCount(1);
-    await page.locator('.te-step[data-step="trip"]').click();
+    await goStep(page, 'trip');
     await page.locator('#trip-name').fill(evil);
     await expect(page.locator('#trip-name-heading')).toHaveText(evil);
     await expect(page.locator('#te-view img, #te-cards img, #te-preview img[src="x"]')).toHaveCount(0);
