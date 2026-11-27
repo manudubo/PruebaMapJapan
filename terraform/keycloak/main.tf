@@ -113,7 +113,7 @@ locals {
 resource "keycloak_realm" "japan_trip" {
   realm        = local.realm_name
   enabled      = true
-  display_name = "Japan Trip"
+  display_name = "TPlan"
   login_theme  = local.active_login_theme
   # MAIL-02: every Keycloak e-mail (reset password, required actions, security notices) in the
   # web's look; the theme ships in the image (keycloak/Dockerfile copies themes/).
