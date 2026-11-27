@@ -33,6 +33,7 @@ export const en = {
   'map.help': 'Numbered markers match the activities listed below the map. Use the zoom buttons or the list to move around.',
   'map.expand': 'Expand map',
   'map.collapse': 'Close map',
+  'map.allDays': 'All days',
   'map.action.map': 'Map',
   'map.action.directions': 'Directions',
   'map.action.mapFor': 'Map – {name}',
