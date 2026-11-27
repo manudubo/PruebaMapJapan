@@ -607,3 +607,22 @@
     padding-top: 4px;
   }
 }
+
+/* ============================================
+   UX redesign v2: one Sign out, one language card (docs/design/ux-redesign-v2/05-dashboard-profile.md)
+   ============================================ */
+
+/* Sign out has one place per screen (mobile lens, point 6). Where the top bar carries it (everything but the phone
+   layout of <travel-nav>), the page does not repeat it; on the phone layout the bar has no Sign out and this is the one.
+   The condition is the exact opposite of the bar's own (Navbar.ts: "max-width 640 and min-height 501, or portrait"). */
+@media (min-width: 641px), (max-width: 640px) and (max-height: 500px) and (orientation: landscape) {
+  .profile-header .profile-session {
+    display: none;
+  }
+}
+
+/* The language selector is a card with a label of its own; it is not drawn at all when the build has one language. */
+.profile-language:not(:has(.language-switch)) {
+  display: none;
+}
+

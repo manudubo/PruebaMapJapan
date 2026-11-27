@@ -63,7 +63,10 @@
         </section>
 
         <!-- Language: also in the footer, but that is five swipes away on a phone (F13, WP-05). The selector is mounted by src/i18n/languageSwitch.ts. -->
-        <div class="profile-section" data-language-slot></div>
+        <div class="profile-section profile-language" data-language-slot>
+          <h2 class="profile-section-title" id="section-language-title" data-i18n="profile.language.title">Language</h2>
+          <p class="profile-note" data-i18n="profile.language.note">Choose the language of the app. The page reloads to apply it.</p>
+        </div>
 
         <!-- Passkeys -->
         <section class="profile-section" aria-labelledby="section-passkeys-title">

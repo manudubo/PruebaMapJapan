@@ -48,6 +48,8 @@ export const en = {
   'profile.data.deleteButton': 'Delete my account…',
   'profile.data.notFresh':
     'The sign-in was not completed, so your account was not deleted. Choose Delete my account to try again.',
+  'profile.language.title': 'Language',
+  'profile.language.note': 'Choose the language of the app. The page reloads to apply it.',
   'profile.session.signOutNote': 'Signs you out on this device.',
 
   // Delete-account dialogs (modules/accountDeleteDialog.ts, accountDeleteMessages.ts)
