@@ -57,13 +57,29 @@ function props(file: string): Map<string, string> {
 const en = props('messages_en.properties');
 const es = props('messages_es.properties');
 
+// Only the theme the generator writes (scripts/gen-idp-tokens.mjs THEME) follows config/email-theme.json. japan-trip and
+// japan-trip-v2 are frozen on purpose: the e-mail theme pointer can be moved back to them (rollback,
+// docs/practices/keycloak-theme-flow-versioning.md), so they keep the palette and the name they shipped with.
+// Tests that do not apply to a theme are not registered (no skips): a run says exactly what it ran.
+const FOLLOWS_SHARED = THEME === 'japan-trip-v3';
+const sharedOnly = (FOLLOWS_SHARED ? it : (() => undefined)) as typeof it;
+
+(FOLLOWS_SHARED ? (() => undefined) : it)('a frozen rollback theme keeps its own tokens block and the name it shipped with', () => {
+  const src = read('html', 'template.ftl');
+  const m = /<#-- jp-tokens:begin -->\s*<#assign jp = ([\s\S]*?)>\s*<#-- jp-tokens:end -->/.exec(src);
+  expect(m, 'jp-tokens block').not.toBeNull();
+  const own = JSON.parse(m![1]!);
+  expect(own.brand).toBe('Japan Trip');
+  expect(/<#assign brand = "([^"]+)">/.exec(read('text', 'template.ftl'))![1]).toBe('Japan Trip');
+});
+
 describe('shared tokens (config/email-theme.json)', () => {
-  it('backend layout.ts TOKENS equals the JSON', () => {
+  sharedOnly('backend layout.ts TOKENS equals the JSON', () => {
     const { $comment: _c, ...json } = shared;
     expect(JSON.parse(JSON.stringify(TOKENS))).toEqual(json);
   });
 
-  it('html/template.ftl carries the same tokens (between the jp-tokens markers)', () => {
+  sharedOnly('html/template.ftl carries the same tokens (between the jp-tokens markers)', () => {
     const src = read('html', 'template.ftl');
     const m = /<#-- jp-tokens:begin -->\s*<#assign jp = ([\s\S]*?)>\s*<#-- jp-tokens:end -->/.exec(src);
     expect(m, 'jp-tokens block').not.toBeNull();
@@ -71,7 +87,7 @@ describe('shared tokens (config/email-theme.json)', () => {
     expect(JSON.parse(m![1]!)).toEqual(json);
   });
 
-  it('text/template.ftl uses the same brand', () => {
+  sharedOnly('text/template.ftl uses the same brand', () => {
     expect(/<#assign brand = "([^"]+)">/.exec(read('text', 'template.ftl'))![1]).toBe(shared.brand);
   });
 
