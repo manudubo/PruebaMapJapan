@@ -266,7 +266,8 @@ export function mountMapSheet(host: SheetHost): MapSheet {
     if (field instanceof HTMLElement && body.contains(field) && field.matches(FIELD) && pos === 'full') field.scrollIntoView?.({ block: 'nearest' });
     requestAnimationFrame(() => el.classList.remove('is-resizing'));
   };
-  const ro = new ResizeObserver(relayout);
+  // Relaid out on the next frame, outside the observer callback (the sheet's own move changes what is observed).
+  const ro = new ResizeObserver(() => requestAnimationFrame(relayout));
   ro.observe(previewPane);
   for (const node of [stepsNav, ...host.above]) ro.observe(node);
 

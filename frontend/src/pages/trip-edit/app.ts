@@ -652,12 +652,18 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const bar = heading.closest<HTMLElement>('.te-bar');
   const pane = bar?.closest<HTMLElement>('.te');
   if (bar && pane && typeof ResizeObserver === 'function') {
+    let last = '';
     const publish = (): void => {
       const phone = getComputedStyle(bar).position === 'sticky';
-      if (phone) pane.style.setProperty('--te-bar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+      const next = phone ? `${Math.ceil(bar.getBoundingClientRect().height)}px` : '';
+      if (next === last) return; // nothing to write: no style change, so no second layout pass inside the observer callback
+      last = next;
+      if (next) pane.style.setProperty('--te-bar-h', next);
       else pane.style.removeProperty('--te-bar-h');
     };
-    new ResizeObserver(publish).observe(bar);
+    // Written on the next frame, outside the observer callback: WebKit raises "ResizeObserver loop completed with
+    // undelivered notifications" when a callback changes layout that is itself observed.
+    new ResizeObserver(() => requestAnimationFrame(publish)).observe(bar);
     publish();
   }
 

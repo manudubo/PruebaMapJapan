@@ -173,6 +173,8 @@ export function installClientErrorReporter(win: Window = window): () => void {
 
   const onError = (event: ErrorEvent): void => {
     // "Script error." is what a cross-origin script (an extension, a CDN) becomes: nothing to act on.
+    // A ResizeObserver that changed layout it also watches: the browser says so once, nothing is broken and there is no stack.
+    if (/^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/.test(event.message)) return;
     if (event.message === 'Script error.' || (event.filename && !event.filename.startsWith(win.location.origin))) return;
     const err: unknown = event.error;
     reporter.report('error', event.message || (err instanceof Error ? err.message : ''), err instanceof Error ? err.stack : undefined);

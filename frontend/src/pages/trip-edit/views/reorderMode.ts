@@ -146,7 +146,7 @@ export function startReorderMode(host: ReorderHost): ReorderMode {
   const root = document.documentElement;
   const sizeBar = (): void => { root.style.setProperty('--te-reorder-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`); };
   sizeBar();
-  const barWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(sizeBar) : null;
+  const barWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => requestAnimationFrame(sizeBar)) : null;
   barWatch?.observe(bar);
   lock(true);
   setRowTransition(run);
