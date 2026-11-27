@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mockTripStore, emptyTrip } from './fixtures/mockTripStore';
-import { openEditor, openNew, addCity, addPlace, saved, goStep } from './fixtures/editorHelpers';
+import { openEditor, openNew, addCity, addPlace, saved, goStep, openDayOptions } from './fixtures/editorHelpers';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { mockApi } from './fixtures/mockApi';
 
@@ -122,7 +122,7 @@ test.describe('Day colour', () => {
 
   test('the demo hand-picks a colour per day: the user can too, and it is saved and shown everywhere', async ({ page }) => {
     const store = await openEditor(page, kyoto, {}, '#city/12/2026-02-25');
-    await page.locator('#day-options summary').click();
+    await openDayOptions(page);
     await expect(page.getByRole('radio', { name: 'Orange' })).toBeChecked();
 
     await page.getByRole('radio', { name: 'Purple' }).check();
@@ -136,7 +136,7 @@ test.describe('Day colour', () => {
     expect(store.writes('PATCH').filter((c) => c.path === '/trips/1/destinations/12/days/21').map((c) => c.body)).toEqual([{ color_hex: '#af52de' }]);
 
     await page.reload();
-    await page.locator('#day-options summary').click();
+    await openDayOptions(page);
     await expect(page.getByRole('radio', { name: 'Purple' })).toBeChecked();
   });
 });

@@ -162,7 +162,7 @@ test.describe('the three positions', () => {
       expect(b.width).toBeGreaterThanOrEqual(MIN_TARGET);
     }
     await expect(handle(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(handle(page)).toHaveAccessibleName(/^Day 2 · Day 2 · 3 places, day list, half open$/);
+    await expect(handle(page)).toHaveAccessibleName(/^Day 2 · 3 places, day list, half open$/);
     await expect(page.locator('#te-sheet-body')).toHaveAttribute('role', 'region');
     await expect(page.locator('#map .leaflet-control-zoom-in')).toBeVisible();
   });
