@@ -16,7 +16,7 @@ locals {
   # The ONE place the theme pointer lives (docs/practices/keycloak-theme-flow-versioning.md): the
   # login and e-mail themes both follow it. Switching theme is a one-line change here; rollback is
   # setting the previous value back and running keycloak-apply.sh.
-  active_login_theme = "japan-trip"
+  active_login_theme = "japan-trip-v3"
 
   deploy_defaults = jsondecode(file("${path.module}/../../config/deploy-defaults.json"))
   production      = var.profile == "production"
