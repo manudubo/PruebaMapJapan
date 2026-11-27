@@ -5,6 +5,7 @@ import { ITINERARY } from '@/data/itinerary';
 import { getMapsUrl } from '@/data/maps';
 import { createBaseMap, switchBaseMapTheme } from './baseMap';
 import { DeclutteredMarker, declutterMarkers } from './declutter';
+import { markerSpacingForZoom } from './markerScale';
 import { createDirectionsUrl, announceToScreenReader } from './utils';
 import DOMPurify from 'dompurify';
 import { paintMarker } from '@/modules/markerColors';
@@ -107,7 +108,7 @@ export function initCityMap(city: string): L.Map | null {
 
   allMarkers.forEach(m => m.addTo(map));
   // Overlapping markers are nudged apart (A11Y-04 target-size); redo it when the zoom or the day filter changes.
-  const declutter = (): void => { declutterMarkers(map, hotelMarker ? [hotelMarker, ...allMarkers] : allMarkers); };
+  const declutter = (): void => { declutterMarkers(map, hotelMarker ? [hotelMarker, ...allMarkers] : allMarkers, markerSpacingForZoom(map.getZoom())); };
   declutter();
   // A pinch can end several zoom steps in quick succession: lay the markers out once per frame, not once per event.
   let declutterQueued = false;
