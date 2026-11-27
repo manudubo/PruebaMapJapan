@@ -742,7 +742,7 @@ describe('security notice after a successful change (PWD-NOTIFY-01)', () => {
     expect(sink.messages).toHaveLength(2); // the code, then exactly one notice
     const mail = notices()[0]!;
     expect(mail.rcpt).toEqual(['<notice.person@example.test>']);
-    expect(subjectOf(mail.data)).toBe('Cambió la contraseña de tu cuenta de Japan Trip');
+    expect(subjectOf(mail.data)).toBe('Cambió la contraseña de tu cuenta de TPlan');
     const text = textOf(mail.data);
     expect(text).toContain('Se cambió tu contraseña');
     expect(text).toMatch(/Cuándo: \d{1,2} de \w+ de 20\d\d, \d\d:\d\d UTC \(20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ\)\./);
@@ -777,7 +777,7 @@ describe('security notice after a successful change (PWD-NOTIFY-01)', () => {
     const code = await issue(a);
     expect((await confirm(a, code, NEW_PASSWORD, { 'Accept-Language': 'en-GB,en;q=0.9' })).status).toBe(200);
     const mail = notices()[0]!;
-    expect(subjectOf(mail.data)).toBe('Your Japan Trip password was changed');
+    expect(subjectOf(mail.data)).toBe('Your TPlan password was changed');
     const text = textOf(mail.data);
     expect(text).toContain('Your password was changed');
     expect(text).toMatch(/When: \d{1,2} \w+ 20\d\d, \d\d:\d\d UTC \(/);
