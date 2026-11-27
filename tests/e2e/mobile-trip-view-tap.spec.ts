@@ -44,7 +44,8 @@ test.describe('dashboard trip card', () => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-    await card.locator('.trip-card-cover').tap();
+    // The whole card is one stretched link: the link sits over the cover, so a tap on the card lands on it.
+    await card.locator('.trip-card-link').tap();
     await page.waitForURL(/trip\.html\?tripId=11$/);
   });
 });

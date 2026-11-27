@@ -19,13 +19,19 @@ Integration changes (not in a module): the display face also drives the shared p
 - Bundle ceilings raised, owner approved (2026-11-27): about +1 KB gzip CSS per page. Numbers and reason are in the `note` of `frontend/build/bundle-budget.json`.
 - Marker palette untouched (owner decision in `DESIGN-TOKENS.md`); square corners, no emoji and static skeletons kept.
 
+## Owner answers and decisions (2026-11-27)
+The owner delegated these to the integrator ("trust your judgement, take the best-founded decision"):
+1. **Date input format: no custom picker.** The `mm/dd/yyyy` seen in the audit came from the headless test browser (en-US locale). Native `<input type="date">` follows the user's OS locale, so a Spanish-locale phone already shows `dd/mm/yyyy`, and the native picker is the best mobile control (accessible, one-handed, no code to maintain). A custom picker would add weight and accessibility risk to fix a problem real users do not have. No change.
+2. **Editor simplification: one navigation level on phones, no function removed** (module 09). Rationale in `09-editor-ia.md`: the numbered steps imply a wizard but editing is free-form with autosave; Plan vs Map is a view mode, not a section.
+3. **Brand: the owner's TPlan logo** replaces the pin and "Japan Trip" (module 07). The SVG is traced from the supplied raster and paints with `currentColor`.
+4. **Trimmed font tokens (latin-ext face, size-adjust fallback): not restored.** The owner saw no need. The one concrete case is a macron in a display title (for example a trip stop typed as "Ōsaka"), which would fall back to a system serif; it is cosmetic and rare, so it stays out unless it shows up.
+5. **Marker colour stays per day** (it links the day swatch in the list to the marker); the noise in dense cities is handled with a focus mode that dims the other days (module 10).
+6. **"Next trip" banner duplicate: fixed** with the same rule as "in progress" (module 08).
+7. **Containers modernised** (module 08): full-bleed shell, three surface tiers, no boxes in boxes.
+
 ## Open (needs the owner)
-1. **Date input format.** Browsers format `<input type="date">` from the OS locale, not from `lang`; fixing it means a custom picker.
-2. **Editor information architecture.** Plan / Map & preview plus steps 1 to 4 was left alone on purpose; collapsing it is a product decision.
-3. **Real photography.** `demo-hero*` is an app screenshot (cropped in CSS); a licensed photo would be stronger.
-4. **Restore trimmed tokens** (latin-ext face, size-adjust fallback, larger display token, extra spacing steps): about +140 B gzip.
-5. **One mark of colour per city** (instead of per day) was not done: it changes the documented marker palette.
-6. "Next trip" banner on the dashboard still repeats its upcoming card (only "in progress" was deduplicated).
+1. **Real photography.** `demo-hero*` is an app screenshot (cropped in CSS); a licensed photo would be stronger. The TPlan logo does not replace it.
+2. **Keycloak theme switch.** The TPlan login lives in a cloned theme (`japan-trip-vN`, see module 07). Switching the Terraform pointer is the owner's deploy step; until then the sign-in page still shows the old brand.
 
 ## Not verified
 - Signed-in pages (dashboard, trip, editor, profile) were rendered only with the e2e mocks; the real stack was not available in this environment.
