@@ -133,7 +133,7 @@ if (OFF) {
       page.on('request', (r) => { if (r.method() !== 'GET' && !/\/protocol\/openid-connect\/token$/.test(r.url())) outbound.push(`${r.method()} ${r.url()}`); });
       await ready(page);
       await expect(docs(page).getByRole('heading', { name: 'Documents' })).toBeVisible();
-      await expect(docs(page)).toContainText('Only on this phone.');
+      await expect(docs(page)).toContainText('Only on this device.');
       await expect(docs(page)).toContainText('No documents yet.');
       await expect(docs(page).getByRole('button', { name: 'Add document' })).toHaveCount(1);
       await expect(docs(page).getByRole('button', { name: 'Add document' })).toBeVisible();
@@ -141,7 +141,7 @@ if (OFF) {
       expect(box!.height).toBeGreaterThanOrEqual(MIN_TARGET);
       expect(await docs(page).locator('input[type="file"]').getAttribute('capture')).toBeNull();
       await attach(page, png('qr.png'), pdf('ticket.pdf'));
-      await expect(page.locator('#trip-docs-status')).toHaveText('Added 2 documents. They stay only on this phone.');
+      await expect(page.locator('#trip-docs-status')).toHaveText('Added 2 documents. They stay only on this device.');
       await expect(rows(page).nth(0)).toContainText('qr.png');
       await expect(rows(page).nth(1)).toContainText('PDF file');
       expect(await stored(page, 'documents')).toHaveLength(2);
@@ -225,9 +225,9 @@ if (OFF) {
       await sheet(page).getByRole('button', { name: 'Save' }).tap();
       await expect(rows(page).first()).toContainText('Flight NH 7');
       await rows(page).first().getByRole('button', { name: /^Details/ }).tap();
-      await sheet(page).getByRole('button', { name: 'Remove from this phone' }).tap();
+      await sheet(page).getByRole('button', { name: 'Remove from this device' }).tap();
       await expect(rows(page)).toHaveCount(0);
-      await expect(page.locator('#trip-docs-status')).toHaveText('Removed "Flight NH 7" from this phone.');
+      await expect(page.locator('#trip-docs-status')).toHaveText('Removed "Flight NH 7" from this device.');
       expect(await stored(page, 'docblobs')).toHaveLength(0);
       await page.getByRole('button', { name: 'Undo' }).tap();
       await expect(rows(page)).toHaveCount(1);
@@ -284,7 +284,7 @@ if (OFF) {
         await ready(page);
         await expect(docs(page).getByRole('heading', { name: 'Documentos' })).toBeVisible();
         await attach(page, png('a-rather-long-file-name-for-a-ticket-that-wraps.png'));
-        await expect(docs(page)).toContainText('Solo en este teléfono.');
+        await expect(docs(page)).toContainText('Solo en este dispositivo.');
         await docs(page).scrollIntoViewIfNeeded();
         expect(await noOverflow(page)).toBe(true);
         for (const btn of await docs(page).locator('button:visible').all()) {
@@ -303,7 +303,7 @@ if (OFF) {
       await expect(page.locator('#btn-export')).toBeEnabled({ timeout: 15_000 }); // the page wired its buttons (sign-out included)
       await page.locator('#btn-logout').tap();
       const dialog = page.getByRole('alertdialog');
-      await expect(dialog).toContainText('Signing out removes 2 documents from this phone. They are not saved anywhere else.');
+      await expect(dialog).toContainText('Signing out removes 2 documents from this device. They are not saved anywhere else.');
       await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
       await dialog.getByRole('button', { name: 'Cancel' }).tap();
       await expect(dialog).toHaveCount(0);

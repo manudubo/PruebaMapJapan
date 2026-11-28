@@ -129,21 +129,24 @@
 
           <!-- Weather for the city, same card as the demo's (filled by modules/tripWeather.ts; stays hidden without coordinates or when the API is unreachable) -->
           <section class="widgets-section trip-weather" id="trip-weather" aria-labelledby="trip-weather-title" hidden>
-            <h3 class="widgets-title" id="trip-weather-title" data-i18n="tripPage.weather">Weather</h3>
+            <h3 class="widgets-title sr-only" id="trip-weather-title" data-i18n="tripPage.weather">Weather</h3>
             <div class="widgets-grid">
-              <article class="widget-card" id="widget-weather" aria-labelledby="weather-title">
-                <div class="widget-header"><h4 id="weather-title" data-i18n="tripPage.weatherCard">Weather &amp; Forecast</h4></div>
-                <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+              <!-- Secondary information: a closed disclosure at every width (modules/widgetFold.ts), so the plan and the map lead. -->
+              <article class="widget-card widget-card--fold" id="widget-weather" aria-labelledby="weather-title">
+                <details class="widget-fold" open>
+                  <summary class="widget-header"><h4 id="weather-title" data-i18n="tripPage.weatherCard">Weather &amp; Forecast</h4></summary>
+                  <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+                </details>
               </article>
             </div>
           </section>
 
           <!-- News and events for the city, same cards as the demo's (filled by modules/cityFeed.ts; hidden for a signed-out viewer) -->
           <section class="widgets-section trip-feed" id="trip-feed" aria-labelledby="trip-feed-title" hidden>
-            <h3 class="widgets-title" id="trip-feed-title" data-i18n="tripPage.feed">News and events</h3>
+            <h3 class="widgets-title sr-only" id="trip-feed-title" data-i18n="tripPage.feed">News and events</h3>
             <p class="trip-feed-note" data-i18n="tripPage.feedNote">Headlines from Google News. Events are news items about events, festivals and concerts, not a calendar, and a small town may have none.</p>
             <div class="widgets-grid">
-              <!-- Disclosures: closed on a phone, open on a wider screen (modules/widgetFold.ts). -->
+              <!-- Disclosures, closed at every width (modules/widgetFold.ts): a quiet row each until the traveller asks. -->
               <article class="widget-card widget-card--fold" id="widget-news" aria-labelledby="news-title">
                 <details class="widget-fold" open>
                   <summary class="widget-header"><h4 id="news-title" data-i18n="tripPage.news">News</h4></summary>
@@ -165,7 +168,7 @@
              Sits at the END of the page (owner, device pass 2026-11-19): it is a once-before-the-trip action, so it must not push the countdown and the map down. -->
         <section class="offline-trip" id="offline-trip" aria-labelledby="offline-trip-title" hidden>
           <h2 id="offline-trip-title" data-i18n="tripPage.save.title">Use it without a connection</h2>
-          <p id="offline-trip-intro" data-i18n="tripPage.save.intro">Keep this trip on your phone: itinerary, notes, exchange rates and the weather forecast.</p>
+          <p id="offline-trip-intro" data-i18n="tripPage.save.intro">Keep this trip on this device: itinerary, notes, exchange rates and the weather forecast.</p>
           <p class="offline-trip-status" id="offline-trip-status" role="status"></p>
           <p class="offline-trip-error" id="offline-trip-error" role="alert"></p>
           <progress class="offline-trip-progress" id="offline-trip-progress" max="4" value="0" hidden></progress>
@@ -174,7 +177,7 @@
           </div>
         </section>
 
-        <!-- WP-19: Documents kept only on this phone (tickets, QR codes, PDFs). Filled by modules/tripDocs/ for a signed-in viewer when the
+        <!-- WP-19: Documents kept only on this device (tickets, QR codes, PDFs). Filled by modules/tripDocs/ for a signed-in viewer when the
              switch is on; hidden otherwise. At the end of the page, next to the section above: it is used at the counter, not on arrival. -->
         <section class="trip-docs" id="trip-docs" hidden></section>
       </div>

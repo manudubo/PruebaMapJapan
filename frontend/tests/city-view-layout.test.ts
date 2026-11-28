@@ -22,7 +22,7 @@ describe('itinerary frame (shared by the demo pages and the trip view)', () => {
     expect(desktop).toMatch(/\.map-container\s*\{[^}]*position:\s*sticky/);
     expect(desktop).toMatch(/\.map-container\s*\{[^}]*height:\s*calc\(100dvh/);
     expect(city).toMatch(/\.city-page > \.map-container\s*\{[^}]*grid-column|grid-row:\s*1 \/ 4/);
-    expect(tripCity).toMatch(/#view-city > \.map-container\s*\{[^}]*grid-row:\s*1 \/ 6/);
+    expect(tripCity).toMatch(/#view-city > \.map-container\s*\{[^}]*grid-row:\s*2 \/ 6/);
   });
 
   it('keeps the day bar sticky and the phone map at about 40% of the screen', () => {
@@ -56,7 +56,7 @@ describe('weather, news and events', () => {
 
   it('makes news and events disclosures in the trip page and in the demo widgets source', () => {
     const trip = read('trip.html');
-    expect(trip.match(/<details class="widget-fold" open>/g)).toHaveLength(2);
+    expect(trip.match(/<details class="widget-fold" open>/g)).toHaveLength(3); // weather, news, events: closed by foldAll() at every width
     expect(read('src/modules/widgets.ts').match(/<details class="widget-fold" open>/g)).toHaveLength(2);
   });
 

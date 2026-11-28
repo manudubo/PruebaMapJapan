@@ -54,8 +54,8 @@ describe('the status line', () => {
   });
 
   it('a storage the browser removed is said, honestly', () => {
-    expect(statusText({ snapshot: snap(), online: true, lost: 2 })).toBe('This phone removed 2 unsent changes before they were sent. Add them again.');
-    expect(statusText({ snapshot: snap({ storage: 'failed' }), online: true, lost: 0 })).toContain('cannot keep changes on the phone');
+    expect(statusText({ snapshot: snap(), online: true, lost: 2 })).toBe('This device removed 2 unsent changes before they were sent. Add them again.');
+    expect(statusText({ snapshot: snap({ storage: 'failed' }), online: true, lost: 0 })).toContain('cannot keep changes on the device');
   });
 
   it('nothing to say is an empty line', () => {
@@ -451,7 +451,7 @@ describe('where today is', () => {
     expect(whereToday(stop, '2026-03-09', 'x')).toBeNull();
   });
 
-  it('shares the Apple Maps link where it is the phone\'s app, else Google, and none for a generic place', () => {
+  it('shares the Apple Maps link where it is the device\'s app, else Google, and none for a generic place', () => {
     const place = { id: '9', name: 'Fushimi Inari', coords: [34.967, 135.773] as [number, number], notes: null };
     expect(shareLinkFor(place, 'Kyoto', false)).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//);
     expect(shareLinkFor(place, 'Kyoto', true)).toMatch(/^https:\/\/maps\.apple\.com\//);
@@ -494,6 +494,31 @@ describe('the Today card with the queue', () => {
     const editor = host();
     renderTodayNow(editor, { trip: { ...trip, role: 'editor' } as unknown as ApiTrip, stop, now: NOW, appleMaps: false, extras })();
     expect([...editor.querySelectorAll('button.cq-tool')].map((b) => b.textContent)).toEqual(['Add a place here', 'Edit note', 'Share this place']);
+  });
+
+  describe('Keep the screen on: Wake Lock and a touch-first device', () => {
+    afterEach(() => { vi.unstubAllGlobals(); delete (navigator as unknown as { wakeLock?: unknown }).wakeLock; });
+    const withDevice = (coarse: boolean, wakeLock: boolean): HTMLElement => {
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: coarse && q === '(pointer: coarse)', addEventListener: () => undefined, removeEventListener: () => undefined }));
+      if (wakeLock) Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => ({ released: false, release: async () => undefined, addEventListener: () => undefined }) } });
+      const h = host();
+      const extras = createTodayExtras({ controller: fakeQueue([]), sub: 'u1', now: NOW });
+      renderTodayNow(h, { trip, stop, now: NOW, appleMaps: false, extras })();
+      return h;
+    };
+    it('a phone with the API gets the switch, with a one-line help linked to it', () => {
+      const h = withDevice(true, true);
+      const box = h.querySelector('input[role="switch"]')!;
+      expect(box).not.toBeNull();
+      expect(h.querySelector('.cq-switch-help')!.textContent).toBe('Stops the screen from turning off while you use the trip.');
+      expect(box.getAttribute('aria-describedby')).toBe(h.querySelector('.cq-switch-help')!.id);
+    });
+    it('a desktop (fine pointer) never gets it, even with the API', () => {
+      expect(withDevice(false, true).querySelector('input[role="switch"]')).toBeNull();
+    });
+    it('a touch device without the API does not get it either', () => {
+      expect(withDevice(true, false).querySelector('input[role="switch"]')).toBeNull();
+    });
   });
 
   it('Keep the screen on is offered only where the browser has the Wake Lock', () => {

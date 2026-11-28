@@ -1,7 +1,7 @@
 import type { CatalogValue } from '../types';
 
 /**
- * English, area `savedTrip`: "Save for the trip" (the whole trip kept on the phone), its status line, the install
+ * English, area `savedTrip`: "Save for the trip" (the whole trip kept on the device), its status line, the install
  * prompt and the "Map not available offline" state of WP-10 (modules/offlineTrip/). Keys are flat,
  * `savedTrip.element.detail`; `{name}` placeholders, plural messages `{ one, other }`. The panel's heading, intro and
  * Save button are in the always-loaded `trip` area (`tripPage.save.*`) because they are in trip.html from the first paint.
@@ -30,8 +30,8 @@ export const en = {
     other: 'This copy is {n} days old. Connect to refresh it.',
   },
   'savedTrip.remove': 'Remove saved copy',
-  'savedTrip.removeNote': 'Removes the copy kept on this phone: itinerary, notes, exchange rates and forecast. The trip stays in your account.',
-  'savedTrip.removed': 'Saved copy removed from this phone. The trip is still in your account.',
+  'savedTrip.removeNote': 'Removes the copy kept on this device: itinerary, notes, exchange rates and forecast. The trip stays in your account.',
+  'savedTrip.removed': 'Saved copy removed from this device. The trip is still in your account.',
   'savedTrip.undo': 'Undo',
   'savedTrip.restored': 'Saved copy restored.',
   'savedTrip.offline': 'You are offline. Connect to save or update the copy.',
@@ -41,7 +41,7 @@ export const en = {
   'savedTrip.error.offline': 'No connection, so nothing was saved. Connect and try again.',
   'savedTrip.error.server': 'The server did not answer, so nothing was saved. Try again in a moment.',
   'savedTrip.error.session': 'Your session ended, so nothing was saved. Sign in and try again.',
-  'savedTrip.error.quota': 'This phone has no space left for the copy. Free some space, then try again.',
+  'savedTrip.error.quota': 'This device has no space left for the copy. Free some space, then try again.',
   'savedTrip.error.unavailable': 'This browser does not let the app keep data (a private window or blocked site data). Open the trip in a normal window and try again.',
   'savedTrip.error.failed': 'The copy could not be saved. Try again.',
   'savedTrip.install.title': 'Add the app to your home screen',
@@ -55,8 +55,8 @@ export const en = {
   'savedTrip.install.done': 'Got it',
   'savedTrip.install.installed': 'App installed.',
   'savedTrip.map.title': 'Map not available offline',
-  'savedTrip.map.body': 'The base map needs a connection. The places are listed below, and each one opens in your phone\'s maps app, which works offline if you downloaded the area there.',
-  'savedTrip.map.bodyOverview': 'The base map needs a connection. Open each city in your phone\'s maps app, which works offline if you downloaded the area there.',
+  'savedTrip.map.body': 'The base map needs a connection. The places are listed below, and each one opens in your device\'s maps app, which works offline if you downloaded the area there.',
+  'savedTrip.map.bodyOverview': 'The base map needs a connection. Open each city in your device\'s maps app, which works offline if you downloaded the area there.',
   'savedTrip.map.open': 'Open in Maps: {name}',
   'savedTrip.map.openApple': 'Open in Apple Maps: {name}',
   'savedTrip.weather.caption': 'Forecast saved {when}. It may be out of date.',

@@ -171,7 +171,7 @@ describe('the Save panel', () => {
     q('offline-trip-remove')!.click();
     await settle();
     expect(rows.size).toBe(0);
-    expect(text('offline-trip-status')).toBe('Saved copy removed from this phone. The trip is still in your account.');
+    expect(text('offline-trip-status')).toBe('Saved copy removed from this device. The trip is still in your account.');
     expect(q('offline-trip-undo')!.hidden).toBe(false);
     expect(document.activeElement).toBe(q('offline-trip-undo'));
     expect(text('offline-trip-save')).toBe('Save for the trip');

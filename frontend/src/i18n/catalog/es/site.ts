@@ -16,7 +16,7 @@ export const es: CatalogOf<typeof en> = {
   'landing.points.map.title': 'Cada día en un mapa',
   'landing.points.map.body': 'Lugares, rutas y días juntos, en el orden en que los vas a visitar.',
   'landing.points.offline.title': 'Listo sin señal',
-  'landing.points.offline.body': 'Abrí tu viaje sin conexión una vez guardado en tu teléfono.',
+  'landing.points.offline.body': 'Abrí tu viaje sin conexión una vez guardado en tu dispositivo.',
   'landing.points.share.title': 'Planificalo en grupo',
   'landing.points.share.body': 'Compartí un viaje con quienes viajan con vos.',
   'landing.goDashboard': 'Ir a mis viajes',

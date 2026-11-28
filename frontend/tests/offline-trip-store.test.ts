@@ -1,4 +1,4 @@
-// The trip saved on this phone (WP-10): per-account, one owner at a time, bounded, tolerant of bad records, versioned.
+// The trip saved on this device (WP-10): per-account, one owner at a time, bounded, tolerant of bad records, versioned.
 // Tested with an in-memory port; the real IndexedDB path is exercised by tests/e2e/mobile-offline-trip.spec.ts.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {

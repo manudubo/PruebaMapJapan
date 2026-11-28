@@ -19,7 +19,7 @@ export const en = {
   'landing.points.map.title': 'Every day on a map',
   'landing.points.map.body': 'Places, routes and days side by side, in the order you will visit them.',
   'landing.points.offline.title': 'Ready without signal',
-  'landing.points.offline.body': 'Open your trip offline once it is saved on your phone.',
+  'landing.points.offline.body': 'Open your trip offline once it is saved on your device.',
   'landing.points.share.title': 'Plan it together',
   'landing.points.share.body': 'Share a trip with the people you travel with.',
   'landing.goDashboard': 'Go to dashboard',

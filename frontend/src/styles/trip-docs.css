@@ -2,10 +2,9 @@
    sheet, the viewer and the sign-out question. Loaded with the lazy chunk, never in a page's entry. Square corners, words for
    every state, targets of 44px, light and dark through the tokens, no animation of its own, and at 195px (200% zoom) every
    row and button stacks. The viewer is the one place with fixed colours: a QR code is scanned off a white page. ---- */
-.trip-docs { margin: 12px 24px; padding: 12px 16px; border: 1px solid var(--jp-border); background: var(--jp-surface); }
-@media (max-width: 768px) { .trip-docs { margin: 12px 16px; } }
+.trip-docs { margin: 0; padding: 20px 0; border-top: 1px solid var(--jp-border-strong); background: none; }
 .trip-docs[hidden], .trip-docs [hidden] { display: none; }
-.trip-docs h2 { margin: 0 0 4px; font-size: var(--jp-text-lg); }
+.trip-docs h2 { margin: 0 0 4px; font-size: var(--jp-text-md); }
 .trip-docs p { margin: 4px 0; font-size: var(--jp-text-base); line-height: 1.5; overflow-wrap: anywhere; color: var(--jp-text-secondary); }
 .trip-docs p:empty { margin: 0; }
 .trip-docs-privacy { color: var(--jp-text); font-weight: 600; }
@@ -20,7 +19,7 @@
 .trip-docs-meta { color: var(--jp-text-secondary); font-size: var(--jp-text-sm); font-weight: 400; overflow-wrap: anywhere; }
 .trip-docs-details { flex: 0 1 auto; }
 .trip-docs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.trip-docs-actions .btn { flex: 1 1 140px; }
+.trip-docs-actions .btn { flex: 0 1 auto; }
 .trip-docs-usage, .trip-docs-keep { font-size: var(--jp-text-sm); }
 
 /* Today card entry (joins the quick-action row of the change queue, or makes its own) */
