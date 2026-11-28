@@ -203,6 +203,14 @@
     position: relative;
   }
 
+  /* The sticky map may only travel within the container of the page, which includes the rows below the list: those blocks sit
+     above it with their own background, so the map slides under them and never paints over the weather, news or offline rows. */
+  #view-city > .widgets-section {
+    position: relative;
+    z-index: var(--jp-z-raised);
+    background: var(--jp-bg);
+  }
+
   .city-page > .map-container #map,
   #view-city > .map-container #map {
     height: 100%;

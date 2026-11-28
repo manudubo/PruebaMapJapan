@@ -121,6 +121,7 @@
   --jp-text-3xl: 32px;
   /* Fluid display size, only for hero/page headings in --jp-font-display */
   --jp-text-display: clamp(44px, 9vw, 88px);
+  --jp-z-raised: 2; /* a block that must paint above a sticky sibling (the city map slides under the weather and news rows) */
   --jp-z-popover: 1000;
   --jp-z-nav: 1500;
   --jp-z-overlay: 2000;
@@ -2034,7 +2035,7 @@ input.sr-only { font-size: var(--jp-text-md); }
      (ai-vt), where a named nav would paint over the dialog. */
   /* A named element is a stacking context with z-index auto, so the nav's own z-index would not escape it and
      the open search results would paint under the hero and the map. Give the host the nav layer. */
-  html:not(.ai-vt) travel-nav { view-transition-name: site-nav; position: relative; z-index: var(--jp-z-nav); }
+  html:not(.ai-vt) travel-nav { view-transition-name: site-nav; z-index: var(--jp-z-nav); }
   html:not(.ai-vt) #map { view-transition-name: site-map; }
   ::view-transition-group(site-nav), ::view-transition-group(site-map) { animation-duration: var(--jp-dur-fast); }
   .overlay, .modal, .toast { transition: opacity var(--jp-dur) var(--jp-ease), translate var(--jp-dur) var(--jp-ease); }
