@@ -83,10 +83,11 @@ export async function goStep(page: Page, step: 'route' | 'trip' | 'share' | 'bud
     await page.locator(`#te-tool-${step}`).click();
     return;
   }
-  for (const back of ['#te-back-route', '#city-back']) {
-    const b = page.locator(back);
-    if (await b.count() && await b.isVisible()) { await b.click(); break; }
-  }
+  // The hash says where the person is: in a tool (Share, Budget) or a city the way back is that view's own button, which
+  // is clicked with the usual wait (a tool loads lazily after its button is tapped, so it may not be drawn yet).
+  const hash = await page.evaluate(() => location.hash);
+  if (hash.startsWith('#share') || hash.startsWith('#budget')) await page.locator('#te-back-route').click();
+  else if (hash.startsWith('#city')) await page.locator('#city-back').click();
   if (step === 'trip') {
     const toggle = page.locator('#trip-details-toggle');
     await expect(toggle).toBeVisible();
