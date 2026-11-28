@@ -105,7 +105,7 @@ class TravelNav extends HTMLElement {
       if (authed) {
         const info = getUserInfo();
         const name = info?.name?.split(' ')[0] ?? info?.preferredUsername ?? '';
-        userLabel.textContent = name ? `${name} ▾` : '';
+        userLabel.textContent = name;
         userLabel.title = name;
         userLabel.href = new URL('profile.html', window.location.href).href;
         userLabel.hidden = !name;
@@ -178,13 +178,13 @@ class TravelNav extends HTMLElement {
           align-items: center;
           gap: 8px;
           flex-shrink: 0;
-          padding: 8px 12px;
-          transition: color 0.15s ease, background 0.15s ease;
+          min-height: var(--jp-control-h);
+          padding: 0 12px;
+          transition: color 0.15s ease;
         }
 
         .nav-brand:hover {
           color: var(--jp-accent-text);
-          background: var(--jp-accent-subtle);
         }
 
         /* Brand lockup: the TPlan logo (a one-colour SVG file used as a mask over the text colour) at a fixed height, so
@@ -242,28 +242,51 @@ class TravelNav extends HTMLElement {
           flex-shrink: 0;
         }
 
-        .nav-link {
+        /* The control criterion (docs/practices/controls.md): every control of the bar is var(--jp-control-h) tall and sits on
+           the row's centre line. Links, the account name and Sign out are quiet text controls: no box at rest, a tone
+           change and an underline on hover, a heavier tone and a permanent underline for the current page (state is
+           never colour alone). Icon buttons are squares of the same height. Only Sign up is filled; Sign in is the one
+           outlined style. */
+        .nav-link,
+        .nav-auth-user,
+        .nav-auth-btn,
+        .theme-toggle {
+          box-sizing: border-box;
           display: inline-flex;
           align-items: center;
+          justify-content: center;
           gap: 6px;
-          padding: 8px 12px;
+          height: var(--jp-control-h);
+          min-height: var(--jp-control-h);
+          padding: 0 12px;
+          border: 1px solid transparent;
+          background: transparent;
+          font-family: inherit;
           font-size: var(--jp-text-sm);
           font-weight: 500;
+          line-height: 1;
           color: var(--jp-text-secondary);
           text-decoration: none;
           white-space: nowrap;
-          transition: color 0.15s ease, background 0.15s ease;
           flex-shrink: 0;
+          cursor: pointer;
+          transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
         }
 
-        .nav-link:hover {
+        .nav-link:hover,
+        .nav-auth-user:hover,
+        .nav-auth-logout:hover,
+        .theme-toggle:hover {
           color: var(--jp-text);
-          background: var(--jp-border);
+          text-decoration: underline;
+          text-underline-offset: 6px;
         }
 
         .nav-link.is-active {
           color: var(--jp-accent-text);
-          background: var(--jp-accent-subtle);
+          text-decoration: underline;
+          text-decoration-thickness: 2px;
+          text-underline-offset: 6px;
         }
 
         /* My Trips: the icon takes the label's place on phones (the label stays for screen readers). */
@@ -292,106 +315,61 @@ class TravelNav extends HTMLElement {
         }
 
         .nav-auth-user {
-          font-size: var(--jp-text-sm);
-          font-weight: 500;
-          color: var(--jp-text-secondary);
-          padding: 0 4px;
-          text-decoration: none;
           /* Long names / e-mail addresses: one line, ellipsis. The full text stays in the DOM
              (screen readers read it) and in the title tooltip. */
+          display: inline-block;
+          line-height: calc(var(--jp-control-h) - 2px);
           min-width: 0;
           max-width: 18ch;
           overflow: hidden;
           text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-
-        .nav-auth-user:hover {
-          color: var(--jp-text);
-        }
-
-        .nav-auth-btn {
-          min-height: 44px;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          padding: 6px 14px;
-          font-size: var(--jp-text-sm);
-          font-weight: 500;
-          font-family: inherit;
-          border-radius: 0;
-          cursor: pointer;
-          transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-          white-space: nowrap;
-          flex-shrink: 0;
         }
 
         .nav-auth-primary {
           background: var(--jp-accent-solid);
           color: var(--jp-white);
-          border: 1px solid var(--jp-accent-solid);
+          border-color: var(--jp-accent-solid);
         }
 
         .nav-auth-primary:hover {
           background: var(--jp-accent-solid-hover);
           border-color: var(--jp-accent-solid-hover);
+          color: var(--jp-white);
+          text-decoration: none;
         }
 
         .nav-auth-outline {
-          background: transparent;
           color: var(--jp-text);
-          border: 1px solid var(--jp-border-strong);
+          border-color: var(--jp-border-strong);
         }
 
         .nav-auth-outline:hover {
           border-color: var(--jp-text-secondary);
         }
 
-        .nav-auth-logout {
-          background: transparent;
-          color: var(--jp-text-secondary);
-          border: 1px solid var(--jp-border);
-        }
-
-        .nav-auth-logout:hover {
-          color: var(--jp-text);
-          border-color: var(--jp-text-secondary);
-        }
-
+        /* Icon button: a square of the control height, no label on screen (the aria-label names it). */
         .theme-toggle {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          padding: 8px 12px;
-          font-size: var(--jp-text-sm);
-          font-weight: 500;
-          color: var(--jp-text-secondary);
-          background: transparent;
-          border: 1px solid var(--jp-border);
-          cursor: pointer;
-          transition: color 0.15s ease, border-color 0.15s ease;
-          flex-shrink: 0;
-          font-family: inherit;
+          width: var(--jp-control-h);
+          padding: 0;
         }
 
         .theme-toggle:hover {
-          color: var(--jp-text);
-          border-color: var(--jp-text-secondary);
+          text-decoration: none;
+          background: var(--jp-border);
         }
 
         .theme-toggle svg {
-          width: 16px;
-          height: 16px;
+          width: 18px;
+          height: 18px;
         }
 
-        .theme-toggle span {
-          display: none;
-        }
-
-        @media (min-width: 480px) {
-          .theme-toggle span {
-            display: inline;
-          }
+        .sr-label {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          white-space: nowrap;
         }
 
         /* Phones: everything fits one 56px row down to 320px. */
@@ -412,30 +390,21 @@ class TravelNav extends HTMLElement {
         @media (max-width: 400px) {
           .nav-inner { gap: 2px; }
           .nav-auth { gap: 2px; }
-          .nav-auth-btn { padding: 6px 8px; }
+          .nav-auth-btn { padding: 0 8px; }
         }
 
-        /* Touch screens: 44px targets (this lives in a shadow root, so main.css cannot reach it). */
+        /* Touch screens: --jp-control-h is 44px there (core.css), so every control above already has the 44px target.
+           Only the brand link and the icon-only My Trips link need their square minimum. */
         @media (pointer: coarse) {
           .nav-brand,
-          .nav-link,
-          .nav-auth-user,
-          .theme-toggle {
-            min-height: 44px;
-            min-width: 44px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-          }
-          /* A block box (not inline-flex) so text-overflow: ellipsis applies. */
-          .nav-auth-user { padding: 0 8px; display: block; line-height: 44px; }
+          .nav-link { min-width: 44px; }
         }
 
         /* 320px: every pixel counts for the single row (kept after the touch rules it overrides). */
         @media (max-width: 360px) {
           .nav-inner { padding: 0; }
           .nav-auth-user { padding: 0; }
-          .nav-auth-btn { padding: 6px 4px; }
+          .nav-auth-btn { padding: 0 4px; }
         }
 
         /* Where the bottom bar shows (same condition as <bottom-nav>: up to 640px, not a short landscape) the top bar
@@ -482,7 +451,6 @@ class TravelNav extends HTMLElement {
            the page's own sticky parts (save-status banner) stay. 44px targets stay. */
         @media (max-height: 500px) and (orientation: landscape) {
           .nav-inner { height: auto; min-height: 48px; padding-block: 2px; }
-          .nav-brand, .nav-link, .theme-toggle { padding-block: 0; }
           .top-nav { padding: 0 4px; scrollbar-width: none; }
           .top-nav::-webkit-scrollbar { display: none; }
         }
@@ -502,7 +470,7 @@ class TravelNav extends HTMLElement {
             <button type="button" class="nav-auth-btn nav-auth-signup nav-auth-primary" hidden>${t('nav.signUp')}</button>
             <button type="button" class="nav-auth-btn nav-auth-logout" hidden>${t('nav.signOut')}</button>
           </div>
-          <button class="theme-toggle" type="button" aria-label="${t('nav.toggleTheme')}">${this.getThemeIcon(theme)}<span>${theme === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}</span></button>
+          <button class="theme-toggle" type="button" aria-label="${t('nav.toggleTheme')}">${this.getThemeIcon(theme)}<span class="sr-label">${theme === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}</span></button>
         </div>
       </nav>`;
   }
@@ -554,7 +522,7 @@ class TravelNav extends HTMLElement {
       themeBtn.addEventListener('click', () => {
         toggleTheme();
         const currentTheme = getTheme();
-        themeBtn.innerHTML = `${this.getThemeIcon(currentTheme)}<span>${currentTheme === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}</span>`;
+        themeBtn.innerHTML = `${this.getThemeIcon(currentTheme)}<span class="sr-label">${currentTheme === 'dark' ? t('nav.themeLight') : t('nav.themeDark')}</span>`;
       });
     }
 

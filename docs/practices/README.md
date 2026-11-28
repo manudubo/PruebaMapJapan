@@ -12,6 +12,7 @@ area they cover, for every contributor, human or AI (Claude, Codex, Gemini, Copi
 | Keycloak themes and flows | Non-trivial change: clone as `-vN`, edit the clone, repoint; rollback = repoint back | [keycloak-theme-flow-versioning.md](keycloak-theme-flow-versioning.md) |
 | Engineering process | Small focused CLs, WHY in the description, self-review, must-fix / suggestion / nit | [engineering-process.md](engineering-process.md) |
 | UI | Square corners, no emojis, state never by glyph or colour alone; guarded by tests | [ui-standards.md](ui-standards.md) |
+| Controls | One control height token (`--jp-control-h`), one shape language: text links, borderless icon buttons, one filled primary, one outlined secondary, selects with a CSS chevron | [controls.md](controls.md) |
 | Mobile lens | Seven questions answered in the PR for every feature or UI change (thumb zone, states, reflow, nothing repeated on screen, coverage row) | [mobile-lens.md](mobile-lens.md) |
 
 ## Adding a practice
