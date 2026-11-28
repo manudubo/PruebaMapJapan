@@ -182,7 +182,7 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
     submit.disabled = true;
     submit.textContent = tr('editor.trip.creating');
     const chosen = picker.get();
-    ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover_image_url, cover: coverField.takePending(), ...(chosen.length ? { countries: chosen } : {}) })
+    ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover_image_url, ...(coverField.takePending() ? { cover: coverField.takePending() } : {}), ...(chosen.length ? { countries: chosen } : {}) })
       .catch((err: unknown) => {
         const e2 = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
         if (e2?.status === 422 && showServerIssues(e2.issues)) return;

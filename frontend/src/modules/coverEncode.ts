@@ -16,7 +16,7 @@ import {
 
 export class CoverDecodeError extends Error {
   constructor() {
-    super('The browser could not read this picture');
+    super('cover-decode'); // a code, never shown: the editor says it in the person's language
     this.name = 'CoverDecodeError';
   }
 }

@@ -5,7 +5,7 @@
     "transitionAll": 0
   },
   "ai-planner.css": {
-    "fontSizes": 2,
+    "fontSizes": 0,
     "zIndexes": 2,
     "transitionAll": 0
   },
@@ -59,14 +59,14 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
-  "map.css": {
-    "fontSizes": 0,
-    "zIndexes": 1,
-    "transitionAll": 0
-  },
   "map-focus.css": {
     "fontSizes": 0,
     "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "map.css": {
+    "fontSizes": 0,
+    "zIndexes": 1,
     "transitionAll": 0
   },
   "offline-trip.css": {
@@ -104,12 +104,22 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "trip-docs.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "trip-edit-activity.css": {
     "fontSizes": 10,
     "zIndexes": 0,
     "transitionAll": 0
   },
   "trip-edit-addplace.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "trip-edit-cover.css": {
     "fontSizes": 0,
     "zIndexes": 0,
     "transitionAll": 0
@@ -121,6 +131,11 @@
   },
   "trip-edit-share.css": {
     "fontSizes": 3,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "trip-edit-sheet.css": {
+    "fontSizes": 0,
     "zIndexes": 0,
     "transitionAll": 0
   },
@@ -140,18 +155,8 @@
     "transitionAll": 0
   },
   "trip-view.css": {
-    "fontSizes": 3,
+    "fontSizes": 2,
     "zIndexes": 1,
-    "transitionAll": 0
-  },
-  "trip-docs.css": {
-    "fontSizes": 0,
-    "zIndexes": 0,
-    "transitionAll": 0
-  },
-  "trip-edit-sheet.css": {
-    "fontSizes": 0,
-    "zIndexes": 0,
     "transitionAll": 0
   }
 }
