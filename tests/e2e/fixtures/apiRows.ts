@@ -15,7 +15,7 @@ export interface ActivityRow extends Row { id: number; day_id: number; name: str
 export interface DayRow extends Row { id: number; destination_id: number; date: string; label: string | null; color_hex: string | null; order_index: number; version: number }
 export interface HotelRow extends Row { id: number; destination_id: number; name: string; lat: string | null; lng: string | null; check_in_date: string | null; check_out_date: string | null; url: string | null; version: number }
 export interface DestinationRow extends Row { id: number; trip_id: number; city_name: string; country: string; start_date: string | null; end_date: string | null; lat: string | null; lng: string | null; zoom_level: number | null; order_index: number; version: number; created_at: string }
-export interface TripRow extends Row { id: number; user_id: number; name: string; description: string | null; start_date: string | null; end_date: string | null; cover_image_url: string | null; countries: string[]; is_public: boolean; public_slug: string; created_at: string; updated_at: string }
+export interface TripRow extends Row { id: number; user_id: number; name: string; description: string | null; start_date: string | null; end_date: string | null; cover_image_url: string | null; cover_version: string | null; countries: string[]; is_public: boolean; public_slug: string; created_at: string; updated_at: string }
 export interface TripDetail extends TripRow {
   destinations: Array<DestinationRow & { hotel: HotelRow | null; days: Array<DayRow & { activities: ActivityRow[] }> }>;
   /** Legs between stops (none by default). */
@@ -86,7 +86,7 @@ export function destinationRow(over: Row = {}): DestinationRow {
 export function tripRow(over: Row = {}): TripRow {
   const id = typeof over['id'] === 'number' ? over['id'] : 1;
   return {
-    id, user_id: 1, name: 'Test Trip', description: null, start_date: null, end_date: null, cover_image_url: null, countries: [],
+    id, user_id: 1, name: 'Test Trip', description: null, start_date: null, end_date: null, cover_image_url: null, cover_version: null, countries: [],
     is_public: false, public_slug: slugFor(id), created_at: FIXED_TIMESTAMP, updated_at: FIXED_TIMESTAMP, ...over,
   } as TripRow;
 }

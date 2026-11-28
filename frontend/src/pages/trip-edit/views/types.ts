@@ -21,6 +21,8 @@ export interface TripFieldsInput {
   cover_image_url: string | null;
   /** Countries chosen in the Trip tab; omitted when none. */
   countries?: string[];
+  /** The re-encoded photo picked before the trip existed: uploaded by the shell once the trip is created, never part of the JSON body. */
+  cover?: Blob | null;
 }
 
 /** The collaborator calls the owner's panel needs (injectable so tests never touch the network). */
@@ -36,6 +38,8 @@ export interface CollaboratorsApi {
 
 /** What the views may ask of the app shell. */
 export interface ViewCtx {
+  /** The cover picture calls (injectable so tests never touch the network); the real ones when absent. */
+  coverApi?: import('../ui/coverField').CoverApi;
   store: EditorStore;
   /** What the signed-in person may do on this trip (COLLAB-01). Owner when the server sent no role. */
   access: Access;

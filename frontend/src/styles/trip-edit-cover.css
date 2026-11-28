@@ -1,0 +1,107 @@
+/* Trip editor: the Cover block of the trip form (docs/design/ux-redesign-v3/02-cover-image.md).
+   Scoped to .te-cover; nothing here touches the global control rules. Square corners, tokens only, 44 px targets. */
+
+.te-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.te-cover-title { margin: 0; font-size: var(--jp-text-md); font-weight: 600; }
+
+/* The preview is the drop zone: a 16:9 frame, a calm tint when empty, never a broken-image icon (it is a background). */
+.te-cover-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  background: var(--jp-accent-subtle);
+  border: 1px solid var(--jp-border-strong);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.te-cover-frame[data-has-image='false'] { border-style: dashed; }
+.te-cover-img {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.te-cover-img[hidden], .te-cover-empty[hidden] { display: none; }
+.te-cover-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  text-align: center;
+  color: var(--jp-text-secondary);
+  font-size: var(--jp-text-base);
+}
+.te-cover-empty strong { color: var(--jp-text); font-weight: 600; }
+.te-cover-help { font-size: var(--jp-text-sm); }
+.te-cover-frame.is-busy .te-cover-img { opacity: 0.55; }
+
+/* "Drag a photo here" is for a mouse; a finger has the button. It sits on the picture with its own backing, so it reads on any photo. */
+.te-cover-droptext {
+  display: none;
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px 8px;
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  border: 1px solid var(--jp-border-strong);
+  font-size: var(--jp-text-sm);
+}
+@media (hover: hover) and (pointer: fine) {
+  .te-cover-droptext:not([hidden]) { display: block; }
+}
+.te-cover-frame.is-readonly .te-cover-droptext { display: none; }
+/* Over a picture the hint would only cover it; it comes back while a photo is being dragged in. */
+.te-cover-frame[data-has-image='true']:not(.is-dragging) .te-cover-droptext { display: none; }
+.te-cover-frame.is-dragging {
+  border: 2px solid var(--jp-accent);
+  background: var(--jp-accent-subtle);
+}
+.te-cover-frame.is-dragging .te-cover-droptext { display: block; background: var(--jp-accent-solid); color: #fff; border-color: var(--jp-accent-solid); }
+
+.te-cover-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.te-cover-btn { min-height: var(--jp-target); }
+.te-cover-btn[hidden] { display: none; }
+.te-cover-btn[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
+@media (max-width: 480px) {
+  /* One hand, one column: the main action first and full width, the others share a row under it. */
+  .te-cover-actions .btn-primary { flex: 1 1 100%; }
+  .te-cover-actions .btn-secondary { flex: 1 1 0; }
+}
+
+.te-cover-position { display: flex; flex-direction: column; gap: 4px; }
+.te-cover-position[hidden], .te-cover-range[hidden] { display: none; }
+.te-cover-range { display: flex; flex-direction: column; gap: 2px; font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
+.te-cover-range input[type='range'] { width: 100%; min-height: var(--jp-target); margin: 0; accent-color: var(--jp-accent); }
+
+/* One live line says what is happening or what went wrong, with a word, not only a colour. */
+.te-cover-status { margin: 0; font-size: var(--jp-text-base); color: var(--jp-text-secondary); min-height: 1.4em; }
+.te-cover-status:empty { display: none; }
+.te-cover-status[data-tone='error'] { color: var(--jp-danger); font-weight: 600; }
+.te-cover-status[data-tone='ok'] { color: var(--jp-success-text); }
+.te-cover-note { margin: 0; }
+.te-cover-note:empty { display: none; }
+
+/* The old link field, folded away. */
+.te-cover-link { border-top: 1px solid var(--jp-border); }
+.te-cover-link > summary {
+  cursor: pointer;
+  min-height: var(--jp-target);
+  display: flex;
+  align-items: center;
+  font-size: var(--jp-text-base);
+  color: var(--jp-text-secondary);
+}
+.te-cover-link > summary:focus-visible { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
+.te-cover-link > :not(summary) { margin: 0 0 12px; }
+.te-cover-blocked[hidden] { display: none; }

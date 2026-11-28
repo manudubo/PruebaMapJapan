@@ -1,6 +1,6 @@
 /**
- * Step 1 — the trip itself: name and (optional) dates up front; description and
- * cover link tucked under "More options". In new-trip mode it creates the trip;
+ * Step 1 — the trip itself: name, the cover (a photo from the device, or a link) and (optional) dates up front;
+ * the description tucked under "More options". In new-trip mode it creates the trip;
  * for an existing trip every valid edit autosaves.
  */
 
@@ -12,12 +12,16 @@ import type { TripPayload } from '../model';
 import { ownerOnlyDetails } from '@/modules/collaboration';
 import { h } from '../ui/h';
 import { createCountryPicker } from '../ui/countryPicker';
+import { createCoverField, type CoverApi } from '../ui/coverField';
+import { deleteTripCover, putTripCover } from '@/api/client';
 import { field } from '../ui/fields';
 import type { MountedView, ViewCtx } from './types';
 import { withFieldAttrs } from '@/modules/formAttrs';
 
 /** `embedded`: the form lives inside the Route's trip card (no heading of its own; its button closes the card). */
 export interface TripViewOptions { embedded?: boolean; onDone?: () => void }
+
+const realCoverApi: CoverApi = { put: putTripCover, remove: deleteTripCover };
 
 export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): MountedView {
   const { store } = ctx;
@@ -34,6 +38,15 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
   const fEnd = field(tr('editor.trip.ends'), end, { className: 'te-date' });
   const fDesc = field(tr('editor.trip.description'), desc);
   const fCover = field(tr('editor.trip.cover'), cover, { hint: tr('editor.trip.coverHint') });
+  // The cover: a photo from the device (re-encoded small and kept with the trip) or, folded away, the link field above.
+  const coverField = createCoverField({
+    getTrip: () => store.trip,
+    api: ctx.coverApi ?? realCoverApi,
+    canEdit: ctx.isNew || ctx.access.can('edit_trip'),
+    isNew: ctx.isNew,
+    linkField: fCover,
+    onCover: (change) => store.adoptCover(change),
+  });
   const formError = h('p', { class: 'field-error', id: 'metadata-error', hidden: true, attrs: { role: 'alert' } });
   const length = h('p', { class: 'te-length form-hint', id: 'trip-length' });
 
@@ -74,6 +87,7 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
 
   const form = h('form', { id: 'metadata-form', class: 'te-form', noValidate: true },
     fName.el,
+    coverField.el,
     // WP-07: shortcuts while there are no dates to protect (a new trip, or one that never had any); a dated trip keeps
     // its pickers only, so a stray tap cannot move it.
     ctx.isNew || (!t.start_date && !t.end_date) ? dateShortcuts({ start, end }) : null,
@@ -84,7 +98,6 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
     h('details', { class: 'te-more' },
       h('summary', { text: tr('editor.trip.moreOptions') }),
       fDesc.el,
-      fCover.el,
     ),
     formError,
     h('div', { class: 'te-actions' }, submit),
@@ -109,7 +122,8 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
     fDesc.setError(mapped.description ?? null);
     const first = [fName, fStart, fEnd, fDesc, fCover].find((f) => f.control.getAttribute('aria-invalid') === 'true');
     if (first) {
-      if (first === fDesc || first === fCover) form.querySelector('details')?.setAttribute('open', '');
+      if (first === fDesc) form.querySelector('.te-more')?.setAttribute('open', '');
+      if (first === fCover) coverField.el.querySelector('details')?.setAttribute('open', '');
       first.control.focus();
     }
     return first !== undefined;
@@ -147,6 +161,9 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
       description: v.description,
       cover_image_url: v.cover_image_url,
     });
+    // A link replaces an uploaded photo on the server in the same save; mirror it so the preview and the cards agree.
+    if (v.cover_image_url && store.trip.cover_version) store.adoptCover({ cover_image_url: v.cover_image_url, cover_version: null });
+    coverField.sync();
   };
   for (const el of [name, start, end, desc, cover]) el.addEventListener('input', autosave);
   name.addEventListener('blur', () => {
@@ -165,7 +182,7 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
     submit.disabled = true;
     submit.textContent = tr('editor.trip.creating');
     const chosen = picker.get();
-    ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover_image_url, ...(chosen.length ? { countries: chosen } : {}) })
+    ctx.createTrip({ name: v.name, description: v.description, start_date: v.start_date, end_date: v.end_date, cover_image_url: v.cover_image_url, cover: coverField.takePending(), ...(chosen.length ? { countries: chosen } : {}) })
       .catch((err: unknown) => {
         const e2 = err as { status?: number; issues?: Array<{ path: string; message: string }> } | null;
         if (e2?.status === 422 && showServerIssues(e2.issues)) return;
@@ -182,6 +199,8 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
   syncBounds();
   validate();
   renderDerived();
+  // `#cover` (an "Edit cover" link from the trip page): the details card opens (see nav.ts) and the first control is ready.
+  if (location.hash === '#cover') requestAnimationFrame(() => coverField.focusChoose());
 
   // COLLAB-01: deleting is the owner's; an editor never sees the control (the API answers 403 anyway).
   // An editor also cannot change the trip's own facts, so those fields are locked with the reason in words.
@@ -226,7 +245,8 @@ export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): Mounted
       if (active !== end) end.value = store.trip.end_date ?? '';
       if (!active || !picker.el.contains(active)) picker.setSelected(store.trip.countries ?? []);
       renderDerived();
+      coverField.sync();
     },
-    destroy() { /* listeners die with the nodes */ },
+    destroy() { coverField.destroy(); },
   };
 }
