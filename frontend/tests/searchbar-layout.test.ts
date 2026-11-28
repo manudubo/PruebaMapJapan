@@ -1,4 +1,4 @@
-// The search field sits inside the nav row (a slotted <search-bar>), as a 46px icon square. It used
+// The search field sits inside the nav row (a slotted <search-bar>), as an icon square of --jp-control-h. It used
 // to be a second row under the nav (and, before that, a fixed overlay that covered page content on
 // phones). Layout is only measurable in a real browser (tests/e2e/qa-followup.spec.ts, mobile-layout);
 // these checks pin the CSS contract in jsdom.
@@ -42,10 +42,11 @@ describe('SearchBar layout contract', () => {
     expect(withoutMedia(css)).toMatch(/\.search-container\.expanded\s*\{[^}]*position:\s*absolute/);
   });
 
-  it('keeps a fixed 46px square in the row, so opening the field does not move its neighbours', () => {
+  it('keeps a fixed square of the control height in the row, so opening the field does not move its neighbours', () => {
+    // docs/practices/controls.md: the icon button is --jp-control-h square (40px, 44px on touch), no border at rest.
     const host = /:host\s*\{([^}]*)\}/.exec(withoutMedia(css))?.[1] ?? '';
-    expect(host).toMatch(/width:\s*46px/);
-    expect(host).toMatch(/height:\s*46px/);
+    expect(host).toMatch(/width:\s*var\(--jp-control-h\)/);
+    expect(host).toMatch(/height:\s*var\(--jp-control-h\)/);
   });
 
   it('the wide layout starts at 1000px; the max-width queries are the phone sheet (below 600px) and the bottom-bar condition that hides the collapsed field (up to 640px)', () => {
@@ -75,9 +76,10 @@ describe('SearchBar layout contract', () => {
   });
 
   it('keeps the tap target at least 44x44', () => {
-    expect(css).toMatch(/\.search-input\s*\{[^}]*height:\s*44px/);
-    const w = /\.search-container\s*\{[^}]*width:\s*(\d+)px/.exec(css);
-    expect(Number(w?.[1])).toBeGreaterThanOrEqual(46); // 44px + 1px border each side
+    // --jp-control-h is 44px under (pointer: coarse) in core.css; the field fills its wrapper, which has that height.
+    expect(css).toMatch(/\.search-input-wrapper\s*\{[^}]*height:\s*var\(--jp-control-h\)/);
+    expect(css).toMatch(/\.search-input\s*\{[^}]*height:\s*100%/);
+    expect(css).toMatch(/\.search-container\s*\{[^}]*width:\s*var\(--jp-control-h\)/);
   });
 
   it('shows a visible focus ring on the field (the input itself has no outline)', () => {

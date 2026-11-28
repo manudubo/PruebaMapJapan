@@ -7,7 +7,7 @@
 export const SEARCH_BAR_CSS = `
 /*
  * The search-bar element sits in the nav element's single row (slot="search"), so the collapsed field is
- * a 46px square (44px target plus its 1px border). Expanded it overlays that row: across the
+ * a square of the control height (--jp-control-h, 44px on touch) with no border at rest. Expanded it overlays that row: across the
  * whole row below 1000px (the nearest positioned ancestor is the nav row, so :host stays
  * static there), and from 1000px up a 380px field that opens leftwards from its own button
  * into the empty space of the row.
@@ -15,14 +15,14 @@ export const SEARCH_BAR_CSS = `
 :host {
   display: block;
   flex: 0 0 auto;
-  width: 46px;
-  height: 46px;
+  width: var(--jp-control-h);
+  height: var(--jp-control-h);
   font-family: var(--jp-font);
 }
 
 .search-container {
   position: relative;
-  width: 46px;
+  width: var(--jp-control-h);
   max-width: 100%;
 }
 
@@ -39,6 +39,7 @@ export const SEARCH_BAR_CSS = `
 
 .search-container.expanded .search-input-wrapper {
   width: 100%;
+  background: var(--jp-surface);
   border-color: var(--jp-border-strong);
 }
 
@@ -77,8 +78,10 @@ export const SEARCH_BAR_CSS = `
   position: relative;
   display: flex;
   align-items: center;
-  background: var(--jp-surface);
-  border: 1px solid var(--jp-border);
+  box-sizing: border-box;
+  height: var(--jp-control-h);
+  background: transparent;
+  border: 1px solid transparent;
   overflow: hidden;
   transition: border-color 0.15s ease;
 }
@@ -96,7 +99,7 @@ export const SEARCH_BAR_CSS = `
 
 .search-icon {
   position: absolute;
-  inset-inline-start: 12px;
+  inset-inline-start: calc((var(--jp-control-h) - 2px - 18px) / 2);
   width: 18px;
   height: 18px;
   color: var(--jp-text-secondary);
@@ -106,9 +109,9 @@ export const SEARCH_BAR_CSS = `
 
 .search-input {
   width: 100%;
-  height: 44px;
+  height: 100%;
   padding-block: 0;
-  padding-inline: 42px 12px;
+  padding-inline: 40px 12px;
   border: none;
   background: transparent;
   font-family: inherit;
