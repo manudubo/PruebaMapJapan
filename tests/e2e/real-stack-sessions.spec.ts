@@ -439,6 +439,8 @@ test.describe('Real-stack session states (admin-produced; real Keycloak, backend
         await page.waitForURL(new RegExp(`/PruebaMapJapan/trip-edit\\.html\\?tripId=${tripId}`));
         await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign out' })).toBeVisible();
         await expect(page.locator(NOTICE)).toHaveCount(0);
+        // Back from the sign-in the editor is on #route with the trip details card folded (09-editor-ia.md): unfold it.
+        if (!(await page.locator('#trip-name').isVisible())) await page.locator('#trip-details-toggle').click();
         await expect(page.locator('#trip-name')).toBeVisible();
         // F2: the change typed before the sign-in is offered back (UNRUN: written without a real stack).
         await expect(page.locator('#trip-name')).toHaveValue('Before the dead session');

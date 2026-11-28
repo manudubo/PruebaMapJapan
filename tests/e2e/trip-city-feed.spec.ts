@@ -1,3 +1,4 @@
+import { unfoldWidgets } from './fixtures/widgetFold';
 import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
@@ -39,7 +40,7 @@ async function open(page: Page, feed: CityFeedMock, dest = KYOTO) {
 const section = (page: Page) => page.locator('#trip-feed');
 const news = (page: Page) => page.locator('#trip-feed #widget-news');
 const events = (page: Page) => page.locator('#trip-feed #widget-events');
-const reveal = async (page: Page) => { await section(page).scrollIntoViewIfNeeded(); };
+const reveal = async (page: Page) => { await section(page).scrollIntoViewIfNeeded(); await unfoldWidgets(page); };
 
 test.describe('the cards', () => {
   test('News and Events, same markup as the demo, 5 items each, below the weather card', async ({ page }) => {
@@ -226,7 +227,11 @@ test.describe('layout', () => {
         // Light or dark: text is not the card's own colour.
         const { bg, fg } = await news(page).locator('a.widget-link').first().evaluate((a) => {
           const card = a.closest('.widget-card')!;
-          return { bg: getComputedStyle(card).backgroundColor, fg: getComputedStyle(a.querySelector('.widget-link-title')!).color };
+          // The card is flat (no surface of its own): the colour behind the text is the first painted ancestor.
+          let el: Element | null = card;
+          let bg = getComputedStyle(card).backgroundColor;
+          while (el && /rgba\(.*,\s*0\)$/.test(bg)) { el = el.parentElement; bg = el ? getComputedStyle(el).backgroundColor : 'rgb(255, 255, 255)'; }
+          return { bg, fg: getComputedStyle(a.querySelector('.widget-link-title')!).color };
         });
         const lum = (css: string): number => {
           const m = css.match(/[\d.]+/g)!.slice(0, 3).map(Number);

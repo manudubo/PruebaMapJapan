@@ -6,7 +6,7 @@
 import { test, expect, Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
-import { confirmDestDates } from './fixtures/editorHelpers';
+import { confirmDestDates, goStep } from './fixtures/editorHelpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -94,7 +94,7 @@ test('P2-V1: trip-edit page loads; metadata form pre-fills from API @integration
   const endVal = await page.inputValue('#trip-end-date');
   expect(endVal).toBe('2026-08-15');
 
-  await page.click('.te-step[data-step="share"]');
+  await goStep(page, 'share');
   const isPublicChecked = await page.isChecked('#trip-public');
   expect(isPublicChecked).toBe(false);
 });

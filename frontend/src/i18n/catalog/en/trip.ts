@@ -76,6 +76,8 @@ export const en = {
   'tripPage.directions': 'Directions',
   'tripPage.viewSubject': 'View {subject} on Google Maps',
   'tripPage.directionsTo': 'Directions to {subject}',
+  'tripPage.stopNoLocation': 'No location',
+  'tripPage.stopAreaOnly': 'Area only',
   'tripPage.showingAll': 'Showing all days',
   'tripPage.showingDay': 'Showing {day}: {n} locations',
   'tripPage.dayFallback': 'day',

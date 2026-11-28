@@ -344,8 +344,8 @@ test.describe('light and dark', () => {
         return { bg, fg };
       });
       expect(colors).toEqual(scheme === 'dark'
-        ? { bg: 'rgb(28, 28, 30)', fg: 'rgb(245, 245, 247)' }
-        : { bg: 'rgb(255, 255, 255)', fg: 'rgb(29, 29, 31)' });
+        ? { bg: 'rgba(0, 0, 0, 0)', fg: 'rgb(243, 240, 234)' }
+        : { bg: 'rgba(0, 0, 0, 0)', fg: 'rgb(20, 17, 15)' });
     });
   }
 });

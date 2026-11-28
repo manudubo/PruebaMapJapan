@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { LOGIN_DIR } from './fixtures/idp-theme/theme-dir.cjs';
+import { LOGIN_DIR, THEME_NAME } from './fixtures/idp-theme/theme-dir.cjs';
 // The label generator is a plain ES module shipped as a theme resource (also loaded by the
 // browser on the passkey page); Playwright's loader transpiles it for these tests.
 const { MAX_LABEL_LENGTH, buildPasskeyLabel, detectDevice, formatLabelDate, formatLabelStamp, installDeviceLabel } = require(`${LOGIN_DIR}/resources/js/passkey-label.js`); // eslint-disable-line @typescript-eslint/no-require-imports
@@ -581,12 +581,17 @@ test.describe('theme CSS', () => {
     '--jp-danger', '--jp-danger-subtle', '--jp-success-subtle', '--jp-radius', '--jp-white',
   ];
 
+  // The frozen themes (v1, v2) keep the palette they shipped with; only the active clone follows the app's tokens.
+  const frozen = ['japan-trip', 'japan-trip-v2'].includes(THEME_NAME);
+
   test('design tokens are the app\'s tokens (light)', () => {
+    test.fixme(frozen, 'frozen theme keeps its shipped palette');
     for (const t of shared) expect(themeLight[t], `${t} (light)`).toBe(appLight[t]);
     expect(themeLight['--jp-font']).toBe(appLight['--jp-font']);
   });
 
   test('design tokens are the app\'s tokens (dark, by prefers-color-scheme)', () => {
+    test.fixme(frozen, 'frozen theme keeps its shipped palette');
     for (const t of shared.filter((x) => x in appDark)) expect(themeDark[t], `${t} (dark)`).toBe(appDark[t]);
   });
 

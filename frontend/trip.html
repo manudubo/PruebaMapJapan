@@ -8,6 +8,7 @@
 
 
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
   <title data-i18n="tripPage.title">Trip – Itinerary</title>
@@ -32,8 +33,8 @@
 <body>
   <a href="#main-content" class="skip-link" data-i18n="common.skipToMain">Skip to main content</a>
 
+  <travel-nav><search-bar slot="search"></search-bar></travel-nav>
   <div class="container">
-    <travel-nav><search-bar slot="search"></search-bar></travel-nav>
 
     <main id="main-content">
       <!-- F7: Today section — filled by tripDetail.ts: "Today in city" while a stop is active, "Trip starts in N days" before the start -->
@@ -142,13 +143,18 @@
             <h3 class="widgets-title" id="trip-feed-title" data-i18n="tripPage.feed">News and events</h3>
             <p class="trip-feed-note" data-i18n="tripPage.feedNote">Headlines from Google News. Events are news items about events, festivals and concerts, not a calendar, and a small town may have none.</p>
             <div class="widgets-grid">
-              <article class="widget-card" id="widget-news" aria-labelledby="news-title">
-                <div class="widget-header"><h4 id="news-title" data-i18n="tripPage.news">News</h4></div>
-                <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+              <!-- Disclosures: closed on a phone, open on a wider screen (modules/widgetFold.ts). -->
+              <article class="widget-card widget-card--fold" id="widget-news" aria-labelledby="news-title">
+                <details class="widget-fold" open>
+                  <summary class="widget-header"><h4 id="news-title" data-i18n="tripPage.news">News</h4></summary>
+                  <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+                </details>
               </article>
-              <article class="widget-card" id="widget-events" aria-labelledby="events-title">
-                <div class="widget-header"><h4 id="events-title" data-i18n="tripPage.events">Events</h4></div>
-                <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+              <article class="widget-card widget-card--fold" id="widget-events" aria-labelledby="events-title">
+                <details class="widget-fold" open>
+                  <summary class="widget-header"><h4 id="events-title" data-i18n="tripPage.events">Events</h4></summary>
+                  <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+                </details>
               </article>
             </div>
           </section>

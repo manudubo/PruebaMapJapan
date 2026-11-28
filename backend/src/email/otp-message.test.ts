@@ -18,7 +18,7 @@ describe('buildOtpMessage', () => {
         it('subject names the product; the code leads it only for login / sign-up (never recovery / password change)', () => {
           if (CODE_IN_SUBJECT.includes(purpose)) expect(m.subject.startsWith(`${CODE} `)).toBe(true);
           else expect(m.subject).not.toContain(CODE);
-          expect(m.subject).toContain('Japan Trip');
+          expect(m.subject).toContain('TPlan');
           expect(m.subject.length).toBeLessThanOrEqual(80);
           // eslint-disable-next-line no-control-regex
           expect(m.subject).not.toMatch(/[\u0000-\u001f]/);
@@ -58,11 +58,11 @@ describe('buildOtpMessage', () => {
   }
 
   it('defaults to Spanish, like the realm', () => {
-    expect(buildOtpMessage('login', CODE).subject).toBe(`${CODE} es tu código de Japan Trip`);
+    expect(buildOtpMessage('login', CODE).subject).toBe(`${CODE} es tu código de TPlan`);
   });
 
-  it('English login subject is "<code> is your Japan Trip code"', () => {
-    expect(buildOtpMessage('login', CODE, 'en').subject).toBe(`${CODE} is your Japan Trip code`);
+  it('English login subject is "<code> is your TPlan code"', () => {
+    expect(buildOtpMessage('login', CODE, 'en').subject).toBe(`${CODE} is your TPlan code`);
   });
 
   it('password change and recovery subjects carry no digits at all (lock-screen exposure)', () => {
@@ -71,8 +71,8 @@ describe('buildOtpMessage', () => {
         expect(buildOtpMessage(purpose, CODE, lang).subject).not.toMatch(/\d/);
       }
     }
-    expect(buildOtpMessage('password_change', CODE, 'en').subject).toBe('Your Japan Trip password change code');
-    expect(buildOtpMessage('password_change', CODE, 'es').subject).toBe('Tu código para cambiar la contraseña de Japan Trip');
+    expect(buildOtpMessage('password_change', CODE, 'en').subject).toBe('Your TPlan password change code');
+    expect(buildOtpMessage('password_change', CODE, 'es').subject).toBe('Tu código para cambiar la contraseña de TPlan');
   });
 
   it('the expiry shown follows the argument', () => {

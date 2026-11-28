@@ -157,6 +157,9 @@ describe('the Now / Next card', () => {
     expect(rows[1]).toContain('Next');
     expect(document.activeElement?.classList.contains('today-done')).toBe(true);
     expect(host.querySelector('.today-now-meta')?.textContent).toContain('1 of 3 done');
+    // With a time, the time is the large figure and progress sits in its own span with no leading separator.
+    expect(host.querySelector('.today-now-time')).toBeNull();
+    expect(host.querySelector('.today-now-meta')?.textContent?.startsWith(' ·')).toBe(false);
 
     click('.today-undo');
     expect(heading()).toBe('Kinkaku-ji');

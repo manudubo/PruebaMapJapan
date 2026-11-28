@@ -53,7 +53,7 @@ test.describe('document contracts', () => {
       }
       return out.join('\n');
     });
-    expect(css).toMatch(/min-height:\s*calc\([^)]*100dvh/); // landing hero (Chromium may reorder the calc terms)
+    expect(css).toMatch(/min-height:\s*calc\([^)]*\d+dvh/); // landing hero: a dynamic-viewport share of the screen (82dvh, Chromium may reorder the calc terms)
     expect(css).toMatch(/min-height:\s*100dvh/); // body
   });
 

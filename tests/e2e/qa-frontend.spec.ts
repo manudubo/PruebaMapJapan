@@ -122,7 +122,10 @@ test.describe('@qa-noauth theme', () => {
     await expect.poll(() => tiles.length).toBeGreaterThan(0);
     await page.waitForLoadState('networkidle');
     const pane = page.locator('#map .leaflet-tile-pane');
-    expect(await pane.evaluate((el) => getComputedStyle(el).filter)).toBe('none');
+    // Light: the tiles are only muted (desaturated) so the markers carry the colour; never inverted.
+    const light = await pane.evaluate((el) => getComputedStyle(el).filter);
+    expect(light).toContain('saturate');
+    expect(light).not.toContain('invert');
     const before = tiles.length;
     await page.locator('travel-nav .theme-toggle').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

@@ -44,7 +44,7 @@ test.describe('dashboard in Spanish', () => {
       await open(page, [japanTrip(), activeTrip, upcomingTrip(5), undatedTrip, pastTrip]);
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
       await expect(page).toHaveTitle('Mis viajes');
-      await expect(page.locator('#trips-grid h2')).toHaveText(['En curso', 'Próximos', 'Sin fechas', 'Viajes pasados']);
+      await expect(page.locator('#trips-grid h2')).toHaveText(['Próximos', 'Sin fechas', 'Viajes pasados']); // the in-progress trip lives in the banner only
       const japan = page.locator('#trips-grid .trip-card', { hasText: 'Japan 2027' }).first();
       await expect(japan.locator('.trip-card-meta li')).toHaveText(['5 ciudades', '14 días', '12 lugares']);
       await expect(japan.locator('.trip-card-badge--phase')).toHaveText('En 40 días');
@@ -133,7 +133,7 @@ test.describe('dashboard keeps English by default', () => {
       await open(page, [activeTrip, upcomingTrip(5)]);
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect(page).toHaveTitle('My Trips');
-      await expect(page.locator('#trips-grid h2')).toHaveText(['In progress', 'Upcoming']);
+      await expect(page.locator('#trips-grid h2')).toHaveCount(0); // banner holds the active trip; one group left needs no heading
     } finally {
       await close();
     }

@@ -5,6 +5,8 @@ import { formatIsoDate } from './dates';
 import { fetchBounded } from './boundedFetch';
 import { getWeatherCondition, getWeatherIcon } from './weatherIcons';
 import { dateLocale, t } from '@/i18n';
+import { foldOnPhone } from './widgetFold';
+import { loadWidgetStyles } from './itineraryStyles';
 
 const MAX_ITEMS = 4;
 
@@ -15,8 +17,10 @@ export function initWidgets(cityKey: string): void {
   const pageCard = document.querySelector('.page-card');
   if (!pageCard || pageCard.querySelector('.widgets-section')) return;
 
+  loadWidgetStyles();
   const section = createWidgetsSection(cityData.name);
   pageCard.appendChild(section);
+  foldOnPhone(section);
 
   const observer = new IntersectionObserver(
     (entries) => {
@@ -42,13 +46,17 @@ function createWidgetsSection(cityName: string): HTMLElement {
         <div class="widget-header"><h4 id="weather-title">${t('widgets.weather')}</h4></div>
         <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">${t('widgets.loadingWeather')}</span></div></div>
       </article>
-      <article class="widget-card" id="widget-news" aria-labelledby="news-title">
-        <div class="widget-header"><h4 id="news-title">${t('widgets.news')}</h4></div>
-        <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">${t('widgets.loadingNews')}</span></div></div>
+      <article class="widget-card widget-card--fold" id="widget-news" aria-labelledby="news-title">
+        <details class="widget-fold" open>
+          <summary class="widget-header"><h4 id="news-title">${t('widgets.news')}</h4></summary>
+          <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">${t('widgets.loadingNews')}</span></div></div>
+        </details>
       </article>
-      <article class="widget-card" id="widget-events" aria-labelledby="events-title">
-        <div class="widget-header"><h4 id="events-title">${t('widgets.events')}</h4></div>
-        <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">${t('widgets.loadingEvents')}</span></div></div>
+      <article class="widget-card widget-card--fold" id="widget-events" aria-labelledby="events-title">
+        <details class="widget-fold" open>
+          <summary class="widget-header"><h4 id="events-title">${t('widgets.events')}</h4></summary>
+          <div class="widget-content" aria-busy="true"><div class="loader" role="status"><span class="sr-only">${t('widgets.loadingEvents')}</span></div></div>
+        </details>
       </article>
     </div>`;
   return section;
@@ -88,8 +96,16 @@ async function fetchWeather(lat: number, lon: number): Promise<void> {
     setCache(cacheKey, data);
     renderWeather(container, data);
   } catch {
-    renderError(container, t('widgets.weatherUnavailable'));
+    renderError(container, t('widgets.weatherUnavailable'), () => {
+      renderLoadingWeather(container);
+      void fetchWeather(lat, lon);
+    });
   }
+}
+
+function renderLoadingWeather(container: HTMLElement): void {
+  container.setAttribute('aria-busy', 'true');
+  container.innerHTML = `<div class="loader" role="status"><span class="sr-only">${t('widgets.loadingWeather')}</span></div>`;
 }
 
 function isWeatherData(d: unknown): d is WeatherData {
@@ -305,7 +321,16 @@ function renderEmptyState(container: HTMLElement, type: 'news' | 'events'): void
   container.innerHTML = `<p class="widget-empty" role="status">${type === 'news' ? t('widgets.emptyNews') : t('widgets.emptyEvents')}</p>`;
 }
 
-function renderError(container: HTMLElement, message: string): void {
+/** A failed card is one quiet line (words, plus Try again): city.css collapses the card around it. */
+function renderError(container: HTMLElement, message: string, onRetry?: () => void): void {
   container.setAttribute('aria-busy', 'false');
-  container.innerHTML = `<p class="widget-empty widget-error" role="alert">${message}</p>`;
+  container.innerHTML = `<p class="widget-empty widget-error" role="status">${message}</p>`;
+  if (!onRetry) return;
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'btn btn-secondary weather-retry';
+  retry.id = 'widget-weather-retry';
+  retry.textContent = t('common.tryAgain');
+  retry.addEventListener('click', onRetry);
+  container.appendChild(retry);
 }

@@ -141,6 +141,13 @@ export function startReorderMode(host: ReorderHost): ReorderMode {
   list.classList.add('is-reordering');
   panel.classList.add('is-reordering');
   list.after(bar);
+  // The bar is sticky over the list: publish its height so the page keeps scroll room for it (trip-edit-reorder.css), and the row a
+  // person is acting on is never left under it.
+  const root = document.documentElement;
+  const sizeBar = (): void => { root.style.setProperty('--te-reorder-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`); };
+  sizeBar();
+  const barWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => requestAnimationFrame(sizeBar)) : null;
+  barWatch?.observe(bar);
   lock(true);
   setRowTransition(run);
   announce(tr('reorder.on'));
@@ -171,6 +178,8 @@ export function startReorderMode(host: ReorderHost): ReorderMode {
     lock(false);
     list.classList.remove('is-reordering');
     panel.classList.remove('is-reordering');
+    barWatch?.disconnect();
+    root.style.removeProperty('--te-reorder-h');
     bar.remove();
   };
   done.addEventListener('click', () => {

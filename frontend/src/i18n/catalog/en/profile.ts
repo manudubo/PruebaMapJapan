@@ -12,7 +12,7 @@ export const en = {
 
   // Profile page (profile.html, pages/profile.ts, modules/passkeyList.ts, modules/passkeyDelete.ts)
   'profile.title': 'My Profile',
-  'profile.metaDescription': 'My Profile – Travel Planner',
+  'profile.metaDescription': 'My Profile – TPlan',
   'profile.info.title': 'Account Information',
   'profile.info.name': 'Name',
   'profile.info.email': 'Email',
@@ -48,6 +48,10 @@ export const en = {
   'profile.data.deleteButton': 'Delete my account…',
   'profile.data.notFresh':
     'The sign-in was not completed, so your account was not deleted. Choose Delete my account to try again.',
+  'profile.language.title': 'Language',
+  'profile.language.note': 'Choose the language of the app. The page reloads to apply it.',
+  'profile.appearance.title': 'Appearance',
+  'profile.appearance.note': 'Choose light, dark, or follow your device. It applies at once.',
   'profile.session.signOutNote': 'Signs you out on this device.',
 
   // Delete-account dialogs (modules/accountDeleteDialog.ts, accountDeleteMessages.ts)

@@ -100,20 +100,20 @@
   --jp-font: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   --jp-radius: 0;
 
-  --jp-bg: #f5f5f7;
-  --jp-surface: #ffffff;
-  --jp-surface-raised: #ffffff;
-  --jp-border: rgba(0, 0, 0, 0.06);
-  --jp-border-strong: rgba(0, 0, 0, 0.1);
-  --jp-field-border: #86868b; /* 3.6:1 on white: a field edge must be visible (WCAG 1.4.11) */
-  --jp-text: #1d1d1f;
-  --jp-text-secondary: #515154;
-  --jp-text-tertiary: #6e6e73;
-  --jp-accent: #0071e3;
-  --jp-accent-text: #0062c4;
-  --jp-accent-solid: #0071e3;
-  --jp-accent-solid-hover: #0066cc;
-  --jp-accent-subtle: rgba(0, 113, 227, 0.08);
+  --jp-bg: #f6f3ee;
+  --jp-surface: #fffdf9;
+  --jp-surface-raised: #fffdf9;
+  --jp-border: rgba(20, 17, 15, 0.08);
+  --jp-border-strong: rgba(20, 17, 15, 0.14);
+  --jp-field-border: #857d74; /* 3.9:1 on the warm white: a field edge must be visible (WCAG 1.4.11) */
+  --jp-text: #14110f;
+  --jp-text-secondary: #4f4a44;
+  --jp-text-tertiary: #675f57;
+  --jp-accent: #234a8f;
+  --jp-accent-text: #234a8f;
+  --jp-accent-solid: #234a8f;
+  --jp-accent-solid-hover: #1b3b75;
+  --jp-accent-subtle: rgba(35, 74, 143, 0.08);
   --jp-success: #1c8a3a;
   --jp-success-subtle: rgba(52, 199, 89, 0.1);
   --jp-danger: #c70013;
@@ -125,20 +125,20 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --jp-bg: #000000;
-    --jp-surface: #1c1c1e;
-    --jp-surface-raised: #2c2c2e;
+    --jp-bg: #121214;
+    --jp-surface: #1a1a1e;
+    --jp-surface-raised: #232328;
     --jp-border: rgba(255, 255, 255, 0.08);
     --jp-border-strong: rgba(255, 255, 255, 0.12);
-    --jp-field-border: #8e8e93;
-    --jp-text: #f5f5f7;
-    --jp-text-secondary: #a1a1a6;
-    --jp-text-tertiary: #98989d;
-    --jp-accent: #0a84ff;
-    --jp-accent-text: #409cff;
-    --jp-accent-solid: #0071e3;
-    --jp-accent-solid-hover: #0062c4;
-    --jp-accent-subtle: rgba(10, 132, 255, 0.15);
+    --jp-field-border: #8e8880;
+    --jp-text: #f3f0ea;
+    --jp-text-secondary: #b3ada4;
+    --jp-text-tertiary: #a39d94;
+    --jp-accent: #8fabe8;
+    --jp-accent-text: #a9bdf0;
+    --jp-accent-solid: #2f5bb0;
+    --jp-accent-solid-hover: #2a53a3;
+    --jp-accent-subtle: rgba(143, 171, 232, 0.15);
     --jp-success: #30d158;
     --jp-success-subtle: rgba(48, 209, 88, 0.14);
     --jp-danger: #ff6961;

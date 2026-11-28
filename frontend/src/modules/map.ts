@@ -5,6 +5,7 @@ import { ITINERARY } from '@/data/itinerary';
 import { getMapsUrl } from '@/data/maps';
 import { createBaseMap, switchBaseMapTheme } from './baseMap';
 import { DeclutteredMarker, declutterMarkers } from './declutter';
+import { markerSpacingForZoom } from './markerScale';
 import { createDirectionsUrl, announceToScreenReader } from './utils';
 import DOMPurify from 'dompurify';
 import { paintMarker } from '@/modules/markerColors';
@@ -12,6 +13,7 @@ import { selectDayAndFocusActivity } from './activityFocus';
 import { t } from '@/i18n';
 import { demoDayLabel } from './demoLabels';
 import { attachMapExpand } from './mapExpand';
+import { createDayFocus } from './dayFocus';
 import { renderCityShell, moveHotelInfo, type CityShell } from './cityPage';
 
 export { selectDayAndFocusActivity, legendItemFor, type FocusOptions, type FocusResult } from './activityFocus';
@@ -107,7 +109,7 @@ export function initCityMap(city: string): L.Map | null {
 
   allMarkers.forEach(m => m.addTo(map));
   // Overlapping markers are nudged apart (A11Y-04 target-size); redo it when the zoom or the day filter changes.
-  const declutter = (): void => { declutterMarkers(map, hotelMarker ? [hotelMarker, ...allMarkers] : allMarkers); };
+  const declutter = (): void => { declutterMarkers(map, hotelMarker ? [hotelMarker, ...allMarkers] : allMarkers, markerSpacingForZoom(map.getZoom())); };
   declutter();
   // A pinch can end several zoom steps in quick succession: lay the markers out once per frame, not once per event.
   let declutterQueued = false;
@@ -116,7 +118,7 @@ export function initCityMap(city: string): L.Map | null {
     declutterQueued = true;
     requestAnimationFrame(() => { declutterQueued = false; declutter(); });
   });
-  if (shell) bindDayFilter(shell, map, markersByDay, allMarkers, declutter);
+  if (shell) bindDayFilter(shell, map, markersByDay, declutter);
 
   const hotelBtn = document.getElementById('hotel-btn');
   const hotelCoords = data.hotel?.coords;
@@ -146,29 +148,20 @@ export function initCityMap(city: string): L.Map | null {
 
 /**
  * The map side of the day filter: the buttons and the list are already updated by cityPage.ts, so this only swaps the
- * markers and the view. A day picked before the map finished loading is applied at once.
+ * other days' markers and moves the view (modules/dayFocus.ts). A day picked before the map loaded is applied at once.
  */
 function bindDayFilter(
-  shell: CityShell, map: L.Map, markersByDay: Record<string, L.Marker[]>, allMarkers: L.Marker[], onMarkersChanged: () => void,
+  shell: CityShell, map: L.Map, markersByDay: Record<string, L.Marker[]>, onMarkersChanged: () => void,
 ): void {
-  const apply = (dayKey: string | null): void => {
-    if (dayKey === null) {
-      allMarkers.forEach(m => m.addTo(map));
-      map.setView(shell.data.center, shell.data.zoom);
-      onMarkersChanged();
-      return;
-    }
-    allMarkers.forEach(m => map.removeLayer(m));
-    markersByDay[dayKey]?.forEach(m => m.addTo(map));
-    onMarkersChanged();
-    if (markersByDay[dayKey] && markersByDay[dayKey].length > 0) {
-      const bounds = L.featureGroup(markersByDay[dayKey]).getBounds();
-      map.fitBounds(bounds.pad(0.3));
-    }
-  };
-  shell.onDayChange(apply);
+  const focus = createDayFocus(L, map, markersByDay, {
+    center: shell.data.center,
+    zoom: shell.data.zoom,
+    onChange: onMarkersChanged,
+    onReset: () => shell.daySelector?.querySelector<HTMLElement>('.day-btn.active')?.click(),
+  });
+  shell.onDayChange((dayKey) => focus.focus(dayKey));
   const already = shell.activeDay();
-  if (already !== null) apply(already);
+  if (already !== null) focus.focus(already);
 }
 
 export function updateMapTheme(): void {

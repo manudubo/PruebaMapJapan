@@ -44,7 +44,8 @@ describe('trip card from the list summary', () => {
 
   it('no destinations: zero counts and no route strip', () => {
     const card = renderTripCard(listRow([]), NOW);
-    expect(meta(card)).toEqual(['0 cities', '8 days', '0 places']);
+    expect(meta(card)).toEqual([]);
+    expect(card.querySelector('.trip-card-hint')?.textContent).toBe('No stops yet. Use Edit to add a city.');
     expect(card.querySelector('.trip-card-route')).toBeNull();
   });
 
@@ -83,7 +84,7 @@ describe('trip card from the list summary', () => {
       cover_image_url: null, is_public: false, public_slug: null,
     } as unknown as ApiTrip;
     const card = renderTripCard(bare, NOW);
-    expect(meta(card)).toEqual(['0 cities', '0 days', '0 places']);
+    expect(meta(card)).toEqual([]);
     expect(card.querySelector('.trip-card-route')).toBeNull();
   });
 

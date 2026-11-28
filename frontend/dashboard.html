@@ -8,6 +8,7 @@
 
 
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
   <title data-i18n="dashboard.title">My Trips</title>
@@ -37,11 +38,11 @@
 
   <style>
     .page-card > .dashboard-header {
-      padding: 28px 32px 16px;
+      padding: 16px 0;
     }
 
     .login-prompt {
-      padding: 32px;
+      padding: 32px 0;
       text-align: center;
     }
 
@@ -74,20 +75,13 @@
       color: var(--jp-white);
     }
 
-    @media (max-width: 768px) {
-      .page-card > .dashboard-header,
-      .login-prompt {
-        padding-left: 20px;
-        padding-right: 20px;
-      }
-    }
   </style>
 </head>
 <body>
   <a href="#main-content" class="skip-link" data-i18n="common.skipToMain">Skip to main content</a>
 
+  <travel-nav><search-bar slot="search"></search-bar></travel-nav>
   <div class="container">
-    <travel-nav><search-bar slot="search"></search-bar></travel-nav>
 
     <main id="main-content">
       <div class="page-card">

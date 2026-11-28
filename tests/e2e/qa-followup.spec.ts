@@ -102,7 +102,7 @@ test.describe('@qa-noauth search button layout', () => {
   // On a phone the bottom bar carries Home, My Trips, Search and Account, and the header only the product name as
   // text and the theme button (WP-18). "Mirrors" means both rows mirror: in RTL Home is to the right of Search in the
   // bar, and in the header the brand text is to the right of the theme button.
-  test('RTL at 375px: the rows mirror (bottom bar: Home right of Search; header: brand text right of the theme button) and nothing is repeated', async ({ page }) => {
+  test('RTL at 375px: the bottom bar mirrors (Home right of Search), the header strip is collapsed and nothing is repeated', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 740 });
     await offlineIdp(page);
     await blockExternal(page);
@@ -119,17 +119,16 @@ test.describe('@qa-noauth search button layout', () => {
       const nav = document.querySelector('travel-nav')?.shadowRoot;
       const bottom = document.querySelector('bottom-nav')?.shadowRoot;
       return {
-        headerBrandText: mid(nav?.querySelector('.nav-brand-text')),
+        headerBrandVisible: (nav?.querySelector('.nav-brand-text')?.getBoundingClientRect().width ?? 0) > 0,
         headerHomeLink: nav?.querySelector('a.nav-brand')?.getBoundingClientRect().width,
         headerMyTrips: nav?.querySelector('.nav-link')?.getBoundingClientRect().width,
         home: mid(bottom?.querySelector('a.item')),
         barSearch: mid(bottom?.querySelector('.search-btn')),
-        theme: mid(nav?.querySelector('.theme-toggle')),
       };
     });
     expect(row.headerMyTrips).toBe(0);
     expect(row.headerHomeLink).toBe(0);
-    expect(row.headerBrandText).toBeGreaterThan(row.theme);
+    expect(row.headerBrandVisible).toBe(false); // inside the app the phone header strip is collapsed: the bottom bar is the navigation
     expect(row.home).toBeGreaterThan(row.barSearch);
     const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
     expect(sw).toBeLessThanOrEqual(iw);

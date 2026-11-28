@@ -60,7 +60,7 @@ describe.each([['es' as const], ['en' as const]])('buildPasswordChangedMessage (
 
   it('has a short plain subject that names the product, carries no digits and differs per kind', () => {
     for (const m of [change, recovery]) {
-      expect(m.subject).toContain('Japan Trip');
+      expect(m.subject).toContain('TPlan');
       expect(m.subject.length).toBeLessThanOrEqual(80);
       expect(m.subject).not.toMatch(/\d/);
     }
@@ -80,7 +80,7 @@ describe.each([['es' as const], ['en' as const]])('buildPasswordChangedMessage (
   });
 
   it('has a plain-text part without markup, and the footer lines', () => {
-    expect(change.text.startsWith('Japan Trip\n\n')).toBe(true);
+    expect(change.text.startsWith('TPlan\n\n')).toBe(true);
     expect(change.text).not.toMatch(/<[a-z/!]/i);
     expect(change.text).toContain('\n--\n');
   });
@@ -156,7 +156,7 @@ describe('buildPasskeyRemovedMessage (ID-D05)', () => {
 
   it('English: what happened, when, what is left, what to do, and the recover link', () => {
     const m = buildPasskeyRemovedMessage({ ...base, lang: 'en' });
-    expect(m.subject).toBe('A passkey was removed from your Japan Trip account');
+    expect(m.subject).toBe('A passkey was removed from your TPlan account');
     for (const part of [m.text, m.html]) {
       expect(part).toContain('A passkey was just removed');
       expect(part).toContain('15 October 2026, 14:03 UTC');
@@ -170,7 +170,7 @@ describe('buildPasskeyRemovedMessage (ID-D05)', () => {
 
   it('Spanish, with the vos', () => {
     const m = buildPasskeyRemovedMessage({ ...base, lang: 'es', remaining: 0 });
-    expect(m.subject).toBe('Se quitó una passkey de tu cuenta de Japan Trip');
+    expect(m.subject).toBe('Se quitó una passkey de tu cuenta de TPlan');
     expect(m.text).toContain('15 de octubre de 2026, 14:03 UTC');
     expect(m.text).toContain('No quedan passkeys en la cuenta.');
     expect(m.text).toContain('Si no fuiste vos, actuá ahora:');

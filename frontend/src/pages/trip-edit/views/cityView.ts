@@ -6,8 +6,9 @@
 
 import { plural, t as tr } from '@/i18n';
 import { toCoords } from '@/modules/tripAdapter';
+import { daysBetween } from '@/modules/dates';
 import {
-  cleanText, dayChips, findDestinationOverlap, dayColor, DAY_COLORS, dayColorName, pinnedPlaceName, isValid, validateDestinationFields, placeNameFromMapsUrl, validateHttpUrl,
+  cleanText, dayChips, findDestinationOverlap, shortRange, dayColor, DAY_COLORS, dayColorName, pinnedPlaceName, isValid, validateDestinationFields, placeNameFromMapsUrl, validateHttpUrl,
   LIMITS, type DayChip, type EActivity, type EDest,
 } from '../model';
 import { markerLabels } from '../previewModel';
@@ -31,6 +32,33 @@ import { recallLastDay, rememberLastDay } from '../lastDay';
 import type { AddHow, AddPlaceUi } from '../addPlace';
 import { isReorderModeEnabled } from '@/modules/reorderModeFlag';
 import type { ReorderMode } from './reorderMode';
+
+/**
+ * A disclosure: a 44px toggle (`aria-expanded`, `aria-controls`) and the panel it shows or hides. Unlike <details> the toggle can
+ * sit on a band of its own next to other controls while the panel opens under the band.
+ */
+function disclosure(id: string, controls: string, label: string, summary?: HTMLElement): HTMLButtonElement {
+  return h('button', { type: 'button', class: 'te-disc', id, attrs: { 'aria-expanded': 'false', 'aria-controls': controls } },
+    h('span', { class: 'te-disc-label', text: label }), summary ?? null);
+}
+function setDisclosure(toggle: HTMLElement, panel: HTMLElement, open: boolean): void {
+  panel.hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+}
+
+/** The day's name: its label, plus "Day n" unless the label already says it (a label of "Day 2" on day 2 read "Day 2 · Day 2"). */
+export function dayHeading(chip: Pick<DayChip, 'label' | 'number'>): string {
+  const says = new RegExp(`(^|\\D)${chip.number}(\\D|$)`).test(chip.label) && /\b(day|d[ií]a)\b/i.test(chip.label);
+  return says ? chip.label : tr('editor.city.dayHeading', { label: chip.label, n: chip.number });
+}
+
+/** "22 Feb - 26 Feb, 5 days", or the not-set-yet line: what City details shows while closed. */
+export function cityDetailsSummary(start: string | null, end: string | null): string {
+  const range = shortRange(start, end);
+  if (!range) return tr('editor.trip.cardNoDates');
+  const span = start && end ? daysBetween(start, end) : null;
+  return span !== null && span >= 0 ? `${range}, ${plural('common.days', span + 1)}` : range;
+}
 
 /** From this many places a day is "long": rows off screen are not laid out (content-visibility, trip-edit-activity.css). */
 const LONG_DAY = 30;
@@ -65,7 +93,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   };
 
   // ---- header + details ---------------------------------------------------------
-  const back = h('button', { type: 'button', class: 'te-back-btn', id: 'city-back', on: { click: () => { ctx.pickOnMap(null); ctx.go({ step: 'route' }); } } }, icon('back', 18), tr('editor.city.allDestinations'));
+  const back = h('button', { type: 'button', class: 'te-back-btn', id: 'city-back', title: tr('editor.city.allDestinations'), on: { click: () => { ctx.pickOnMap(null); ctx.go({ step: 'route' }); } } }, icon('back', 24), h('span', { class: 'sr-only', text: tr('editor.city.allDestinations') }));
   const title = h('h2', { class: 'te-h2 te-city-title', id: 'city-title' });
   const subtitle = h('p', { class: 'te-city-sub', id: 'city-subtitle' });
 
@@ -80,24 +108,27 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     onPlace: (p) => { store.patchDestination(destKey, { lat: p.lat, lng: p.lng }, true); announce(tr('editor.city.locationUpdated')); },
     onLink: (pt) => { store.patchDestination(destKey, { lat: pt.lat, lng: pt.lng }, true); announce(tr('editor.city.locationUpdated')); },
   });
-  const cityDetails = h('details', { class: 'te-more', id: 'city-details' },
-    h('summary', { text: tr('editor.city.details') }),
+  const startInput = h('input', { type: 'date', id: 'dest-start' });
+  const endInput = h('input', { type: 'date', id: 'dest-end' });
+  const fStart = field(tr('editor.city.arrival'), startInput, { className: 'te-date' });
+  const fEnd = field(tr('editor.city.departure'), endInput, { className: 'te-date' });
+  const datesRow = h('div', { class: 'form-row te-dates' }, fStart.el, fEnd.el);
+  // City details: a toggle on the city band (its line says the dates and the length) that opens the form under the band.
+  const detailsSum = h('span', { class: 'te-disc-sum', id: 'city-details-summary' });
+  const cityToggle = disclosure('city-details-toggle', 'city-details', tr('editor.city.details'), detailsSum);
+  const cityDetails = h('div', { class: 'te-disc-body', id: 'city-details', hidden: true },
+    datesRow,
     h('div', { class: 'form-row' }, fCity.el, fCountry.el),
     h('div', { class: 'form-group' }, h('label', { htmlFor: 'dest-zoom', text: tr('editor.city.zoom') }), h('div', { class: 'range-row' }, zoomInput, zoomOut),
       h('p', { class: 'form-hint', text: tr('editor.city.zoomHint') })),
     moveCity.el,
   );
 
-  const startInput = h('input', { type: 'date', id: 'dest-start' });
-  const endInput = h('input', { type: 'date', id: 'dest-end' });
-  const fStart = field(tr('editor.city.arrival'), startInput, { className: 'te-date' });
-  const fEnd = field(tr('editor.city.departure'), endInput, { className: 'te-date' });
-  const datesRow = h('div', { class: 'form-row te-dates' }, fStart.el, fEnd.el);
-
   // ---- days ------------------------------------------------------------------------
   const chipsHost = h('div', { class: 'day-selector te-days', id: 'day-chips', attrs: { role: 'tablist', 'aria-label': tr('editor.city.daysLabel') } });
   const noDates = h('p', { class: 'te-empty te-empty--inline', id: 'no-dates', hidden: true, text: tr('editor.city.noDates') });
-  const dayTitle = h('h3', { class: 'te-day-title', id: 'day-title' });
+  // The day is named once, by its chip; this heading stays for the panel's name and the sheet's title, read but not drawn.
+  const dayTitle = h('h3', { class: 'te-day-title sr-only', id: 'day-title' });
   const dayLabelInput = withFieldAttrs(h('input', { type: 'text', id: 'day-label', maxLength: 255, placeholder: tr('editor.city.dayTitlePlaceholder') }), 'title');
   const fDayLabel = field(tr('editor.city.dayTitle'), dayLabelInput);
   // The day's colour: its numbered markers on the map, the dot of its chip and its group in the list.
@@ -108,7 +139,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   }));
   const colorGroup = h('fieldset', { class: 'te-day-colors', id: 'day-color' },
     h('legend', { text: tr('editor.city.dayColour') }), h('div', { class: 'te-swatches' }, ...colorRadios));
-  const dayOptions = h('details', { class: 'te-more', id: 'day-options', hidden: true }, h('summary', { text: tr('editor.city.dayOptions') }), fDayLabel.el, colorGroup);
+  const dayOptionsToggle = disclosure('day-options-toggle', 'day-options', tr('editor.city.dayOptions'));
+  dayOptionsToggle.hidden = true;
+  const dayOptions = h('div', { class: 'te-disc-body', id: 'day-options', hidden: true }, fDayLabel.el, colorGroup);
   const list = h('ul', { class: 'te-acts', id: 'activity-list', attrs: { 'aria-label': tr('editor.city.placesLabel') } });
   const emptyDay = h('div', { class: 'te-empty', id: 'activities-empty' },
     h('h3', { text: tr('editor.city.emptyTitle') }),
@@ -160,12 +193,11 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const reorderBtn = reorderOn
     ? h('button', { type: 'button', class: 'btn btn-secondary btn-small te-reorder-btn', id: 'reorder-toggle', hidden: true, attrs: { 'aria-pressed': 'false' } }, icon('grip', 16), tr('editor.reorder.mode'))
     : null;
-  const dayHead = reorderBtn ? h('div', { class: 'te-day-head' }, dayTitle, reorderBtn) : dayTitle;
+  const dayHead = h('div', { class: 'te-day-head' }, dayTitle, dayOptionsToggle, reorderBtn);
   const dayPanel = h('section', { class: 'te-day-panel', id: 'day-panel', attrs: { role: 'tabpanel', 'aria-labelledby': 'day-title' } }, dayHead, dayOptions, emptyDay, list, timeSwitch, composer);
 
   const el = h('div', { class: 'te-view te-city' },
-    h('div', { class: 'te-city-top' }, back, h('header', { class: 'te-city-head' }, title, subtitle)),
-    datesRow,
+    h('div', { class: 'te-city-top' }, back, h('header', { class: 'te-city-head' }, title, subtitle), cityToggle),
     cityDetails,
     chipsHost,
     noDates,
@@ -175,6 +207,8 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   );
 
   // ---- behaviour ---------------------------------------------------------------------------
+  cityToggle.addEventListener('click', () => setDisclosure(cityToggle, cityDetails, cityDetails.hidden));
+  dayOptionsToggle.addEventListener('click', () => setDisclosure(dayOptionsToggle, dayOptions, dayOptions.hidden));
   function curChips(): DayChip[] { return dest ? dayChips(dest) : []; }
   function chipOf(d: string | null): DayChip | undefined { return curChips().find((c) => c.date === d); }
 
@@ -321,6 +355,8 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
 
     fStart.setError(errors.start_date ?? null);
     fEnd.setError(errors.end_date ?? null);
+    // A problem with the dates is never left inside a closed panel.
+    if (errors.start_date || errors.end_date || errors.city_name || errors.country) setDisclosure(cityToggle, cityDetails, true);
     if (!isValid(errors)) return;
     store.patchDestination(destKey, { city_name: v.city_name, country: v.country, start_date: v.start_date, end_date: v.end_date });
   };
@@ -471,6 +507,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     const d = dest;
 
     title.textContent = d.city_name;
+    detailsSum.textContent = cityDetailsSummary(d.start_date, d.end_date);
     subtitle.textContent = d.country;
     const active = document.activeElement;
     if (active !== cityInput) cityInput.value = d.city_name;
@@ -515,14 +552,15 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     centreActiveChip();
 
     const chip = chips.find((c) => c.date === date);
-    dayTitle.textContent = chip ? tr('editor.city.dayHeading', { label: chip.label, n: chip.number }) : '';
+    dayTitle.textContent = chip ? dayHeading(chip) : '';
     const day = date ? d.days.find((x) => x.date === date) : undefined;
     const acts = day?.activities ?? [];
     emptyDay.hidden = acts.length > 0;
     timeSwitch.hidden = acts.length === 0;
     list.hidden = acts.length === 0;
     syncReorderBtn();
-    dayOptions.hidden = !day;
+    dayOptionsToggle.hidden = !day;
+    if (!day) setDisclosure(dayOptionsToggle, dayOptions, false);
     if (day && document.activeElement !== dayLabelInput) dayLabelInput.value = day.label ?? '';
     for (const r of colorRadios) r.checked = !!chip && r.value.toLowerCase() === chip.color.toLowerCase();
 

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mockTripStore, emptyTrip } from './fixtures/mockTripStore';
-import { openEditor, openNew, addCity, addPlace, saved } from './fixtures/editorHelpers';
+import { openEditor, openNew, addCity, addPlace, saved, goStep, openDayOptions } from './fixtures/editorHelpers';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { mockApi } from './fixtures/mockApi';
 
@@ -42,7 +42,7 @@ test.describe('The journey: create -> cities -> days -> places -> preview -> sha
 
     // 1. Create
     await expect(page.locator('#trip-name-heading')).toHaveText('New trip');
-    await expect(page.locator('.te-step[data-step="route"]')).toBeDisabled();
+    await expect(page.locator('#te-tools')).toBeHidden(); // nothing to share or budget until the trip exists
     await page.locator('#trip-name').fill('Japan 2026');
     await page.locator('#trip-start-date').fill('2026-02-22');
     await page.locator('#trip-end-date').fill('2026-03-02');
@@ -85,7 +85,7 @@ test.describe('The journey: create -> cities -> days -> places -> preview -> sha
     await expect(page.locator('#map .hotel-marker')).toHaveCount(1);
 
     // 4. Share
-    await page.locator('.te-step[data-step="share"]').click();
+    await goStep(page, 'share');
     await expect(page.locator('#share-stats')).toContainText('2 destinations');
     await expect(page.locator('#share-stats')).toContainText('2 places');
     await page.locator('#trip-public').check();
@@ -98,7 +98,7 @@ test.describe('The journey: create -> cities -> days -> places -> preview -> sha
     await page.reload();
     await expect(page.locator('#te-workspace')).toBeVisible();
     await expect(page.locator('#trip-public')).toBeChecked();
-    await page.locator('.te-step[data-step="route"]').click();
+    await goStep(page, 'route');
     await expect(page.locator('#destinations-list .te-dest-name')).toHaveText(['Tokyo', 'Kyoto']);
     await page.locator('.te-dest-open', { hasText: 'Kyoto' }).click();
     await expect(page.locator('#activity-list > li')).toHaveCount(2);
@@ -122,7 +122,7 @@ test.describe('Day colour', () => {
 
   test('the demo hand-picks a colour per day: the user can too, and it is saved and shown everywhere', async ({ page }) => {
     const store = await openEditor(page, kyoto, {}, '#city/12/2026-02-25');
-    await page.locator('#day-options summary').click();
+    await openDayOptions(page);
     await expect(page.getByRole('radio', { name: 'Orange' })).toBeChecked();
 
     await page.getByRole('radio', { name: 'Purple' }).check();
@@ -136,7 +136,7 @@ test.describe('Day colour', () => {
     expect(store.writes('PATCH').filter((c) => c.path === '/trips/1/destinations/12/days/21').map((c) => c.body)).toEqual([{ color_hex: '#af52de' }]);
 
     await page.reload();
-    await page.locator('#day-options summary').click();
+    await openDayOptions(page);
     await expect(page.getByRole('radio', { name: 'Purple' })).toBeChecked();
   });
 });

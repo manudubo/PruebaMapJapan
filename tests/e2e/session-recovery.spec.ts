@@ -178,7 +178,7 @@ for (const viewport of VIEWPORTS) {
       await withHint(page);
       await page.goto('tokyo.html');
       await expect(page.locator('#map')).toBeVisible();
-      await expect(page.locator('travel-nav')).toBeVisible(); // app bootstrap done (networkidle never settles with live tiles)
+      await expect(page.locator('travel-nav')).toBeAttached(); // app bootstrap done (networkidle never settles with live tiles)
       expect(idp.navigations).toEqual([]);
       expect(new URL(page.url()).pathname).toBe('/PruebaMapJapan/tokyo.html');
     });

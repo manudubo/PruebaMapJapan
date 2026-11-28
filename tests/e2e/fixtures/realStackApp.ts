@@ -115,7 +115,8 @@ export async function mailedCode(request: APIRequestContext, email: string, subj
 /** Landing -> Sign up -> registration form -> passkey enrolment -> back in the app. */
 export async function signUp(page: Page, email: string, beforePasskey?: () => Promise<void>): Promise<void> {
   await page.goto('');
-  await page.locator('travel-nav').getByRole('button', { name: 'Sign up' }).click();
+  // The landing has ONE primary action, in the hero (the top bar no longer repeats Sign up).
+  await page.locator('#landing-signup-btn').click();
   await expect(page.locator('#kc-register-form')).toBeVisible();
   await page.locator('input[name="email"]').fill(email);
   await page.locator('#kc-register-form [type="submit"]').click();

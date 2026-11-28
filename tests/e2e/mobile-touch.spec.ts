@@ -27,16 +27,20 @@ const searchInput = (page: Page) => page.locator('search-bar input.search-input'
 // ---------------------------------------------------------------------------------------------
 
 test.describe('navbar by touch', () => {
-  test('tapping the theme toggle switches and remembers the theme', async ({ page }) => {
+  test('choosing Dark in the footer selector switches and remembers the theme (the top bar has no theme button on a phone)', async ({ page }) => {
     await mockKeycloakLoggedOut(page);
     await page.goto('index.html');
-    const toggle = page.locator('travel-nav .theme-toggle');
-    const before = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-    await toggle.tap();
-    await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).not.toBe(before);
-    const after = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    await expect(page.locator('travel-nav .theme-toggle')).toBeHidden();
+    const select = page.locator('.site-footer #theme-select');
+    await expect(select).toBeVisible();
+    await expect(page.locator('.site-footer label[for="theme-select"]')).toHaveText('Theme');
+    await select.selectOption('dark');
+    await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
     await page.reload();
-    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(after);
+    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+    await expect(page.locator('.site-footer #theme-select')).toHaveValue('dark');
+    await page.locator('.site-footer #theme-select').selectOption('system');
+    expect(await page.evaluate(() => window.localStorage.getItem('theme'))).toBeNull();
   });
 
   test('a guest taps Sign in (the bottom bar\'s fourth item; the header no longer repeats it) and is sent to Keycloak', async ({ page }) => {
@@ -60,47 +64,27 @@ test.describe('navbar by touch', () => {
   });
 
   for (const width of [320, 360, 390]) {
-    test(`signed in at ${width}px the theme button is not cut off and the city row does not scroll`, async ({ page }) => {
+    test(`at ${width}px the header is a 44px brand strip: the logo as text on the 16px gutter; everything else lives in the bottom bar`, async ({ page }) => {
       await page.setViewportSize(phoneViewport(width));
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
-      await page.goto('dashboard.html');
-      await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
-      const clipped = await page.locator('travel-nav .top-nav').evaluate((e) => e.scrollWidth > e.clientWidth + 1);
-      expect(clipped).toBe(false);
-      const right = await page.locator('travel-nav .theme-toggle').evaluate((e) => e.getBoundingClientRect().right);
-      expect(right).toBeLessThanOrEqual(width);
-    });
-  }
-
-  for (const width of [320, 360, 390]) {
-    test(`at ${width}px the header is one 48px row: the brand as text and the theme button; everything else lives in the bottom bar`, async ({ page }) => {
-      await page.setViewportSize(phoneViewport(width));
-      await mockKeycloakLoggedIn(page);
-      await mockApi(page, { trips: [] });
-      await page.goto('dashboard.html');
-      await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
-      const tops = await page.evaluate(() => {
-        const root = document.querySelector('travel-nav')!.shadowRoot!;
-        const els = [root.querySelector('.nav-brand-text')!, root.querySelector('.theme-toggle')!];
-        return {
-          navHeight: root.querySelector('nav')!.getBoundingClientRect().height,
-          rows: els.map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)),
-        };
-      });
-      expect(tops.navHeight).toBeLessThanOrEqual(49);
-      // Home, My Trips, Search and Account are in the bar, so the header drops them (out of the accessibility tree too).
+      await page.goto('index.html?home'); // the landing is the one phone page that keeps the brand strip (data-phone-brand)
       await expect(page.locator('travel-nav .nav-brand-text')).toBeVisible();
-      for (const dropped of ['.nav-brand', '.nav-link', '.nav-auth-user', '.nav-auth-login', '.nav-auth-signup', '.nav-auth-logout']) {
+      const m = await page.evaluate(() => {
+        const root = document.querySelector('travel-nav')!.shadowRoot!;
+        const logo = root.querySelector('.nav-brand-text')!.getBoundingClientRect();
+        return { navHeight: root.querySelector('nav')!.getBoundingClientRect().height, left: logo.left };
+      });
+      expect(m.navHeight).toBeLessThanOrEqual(44);
+      expect(m.left).toBe(16);
+      // Home, My Trips, Search, Account and the theme button are gone from the header (out of the accessibility tree too).
+      for (const dropped of ['.nav-brand', '.nav-link', '.nav-auth-user', '.nav-auth-login', '.nav-auth-signup', '.nav-auth-logout', '.theme-toggle']) {
         await expect(page.locator(`travel-nav ${dropped}`).first(), dropped).toBeHidden();
       }
       await expect(page.locator('search-bar input.search-input')).toBeHidden();
       await expect(page.locator('bottom-nav .item')).toHaveCount(4);
       await expect(page.locator('bottom-nav a.item', { hasText: /my trips/i })).toBeVisible();
       await expect(page.locator('bottom-nav a.item').first()).toBeVisible();
-      const gap = await page.locator('travel-nav .theme-toggle').evaluate((e) => window.innerWidth - e.getBoundingClientRect().right);
-      expect(gap).toBeGreaterThanOrEqual(1);
-      expect(Math.max(...tops.rows) - Math.min(...tops.rows)).toBeLessThanOrEqual(1);
     });
   }
 
@@ -111,10 +95,10 @@ test.describe('navbar by touch', () => {
     const { routeOwnerTrip, japanTrip } = await import('./fixtures/mockTripView');
     await routeOwnerTrip(page, japanTrip());
     await page.goto('trip.html?tripId=11');
-    await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
+    await expect(page.locator('travel-nav .nav-brand-text')).toBeHidden(); // inside the app the phone strip collapses
     await expect(page.locator('travel-nav .top-nav .nav-link')).toHaveCount(1);
     const height = await page.locator('travel-nav nav').evaluate((e) => e.getBoundingClientRect().height);
-    expect(height).toBeLessThanOrEqual(49);
+    expect(height).toBeLessThanOrEqual(1);
   });
 });
 
@@ -171,7 +155,7 @@ test.describe('search by touch', () => {
 // ---------------------------------------------------------------------------------------------
 
 test.describe('trip editor by touch', () => {
-  test('Plan / Map & preview tabs and the three steps respond to taps', async ({ page }) => {
+  test('Plan / Map switch, the trip card, Share and the way back respond to taps', async ({ page }) => {
     await openEditorAt(page, '#route');
     await page.locator('#te-tab-preview').tap();
     await expect(page.locator('#te-preview')).toBeVisible();
@@ -179,8 +163,8 @@ test.describe('trip editor by touch', () => {
     await expect(page.locator('#map .leaflet-marker-icon').first()).toBeVisible();
     await page.locator('#te-tab-plan').tap();
     await expect(page.locator('#te-plan')).toBeVisible();
-    for (const [step, marker] of [['trip', '#metadata-form'], ['share', '#view-trip'], ['route', '#dest-search']] as const) {
-      await page.locator(`.te-step[data-step="${step}"]`).tap();
+    for (const [control, marker] of [['#trip-details-toggle', '#metadata-form'], ['#te-tool-share', '#view-trip'], ['#te-back-route', '#dest-search']] as const) {
+      await page.locator(control).tap();
       await expect(page.locator(marker)).toBeVisible();
     }
   });

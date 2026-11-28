@@ -1,3 +1,85 @@
+/* Map look (docs/design/ux-redesign-v2/04-map.md), loaded by every map through src/modules/baseMap.ts.
+   core.css is loaded first; the .leaflet-container prefix keeps these rules ahead of it and of leaflet.css. */
+
+/* Tiles, light mode: the stock OSM style is saturated (red roads, dense labels) and fights the UI. Mute it in
+   place (same idea as the dark filter in core.css) so the markers and the route read first; road names stay
+   legible because contrast is only trimmed a little. Only the tile pane: markers, lines and popups keep colour. */
+html:not([data-theme="dark"]) .leaflet-container .leaflet-tile-pane {
+  filter: saturate(0.22) contrast(0.9) brightness(1.05) sepia(0.12);
+}
+
+/* Markers: size follows the zoom (--jp-marker-scale, src/modules/markerScale.ts); a 1px light edge separates
+   neighbours without a radius. The number colour pairs (--jp-marker-N-fg) are untouched. */
+.leaflet-container .numbered-marker,
+.leaflet-container .hotel-marker {
+  transform: scale(var(--jp-marker-scale, 1));
+  box-shadow: 0 0 0 1px var(--jp-white);
+}
+
+/* Above any latitude-based z-index Leaflet writes inline (a few thousand at most). */
+.leaflet-container {
+  --map-marker-front: 10000;
+}
+
+/* The one under the finger or the focus ring comes to the front and is drawn at full size. Leaflet writes
+   z-index inline (by latitude), hence !important. */
+.leaflet-container .leaflet-marker-icon.is-highlighted,
+.leaflet-container .leaflet-marker-icon:focus-visible {
+  z-index: var(--map-marker-front) !important;
+}
+
+@media (hover: hover) {
+  .leaflet-container .leaflet-marker-icon:hover {
+    z-index: var(--map-marker-front) !important;
+  }
+}
+
+.leaflet-container .leaflet-marker-icon.is-highlighted .numbered-marker,
+.leaflet-container .leaflet-marker-icon:focus-visible .numbered-marker,
+.leaflet-container .leaflet-marker-icon.is-highlighted .hotel-marker,
+.leaflet-container .leaflet-marker-icon:focus-visible .hotel-marker {
+  transform: scale(max(1, var(--jp-marker-scale, 1)));
+}
+
+/* Route lines: ink instead of a fixed blue (the blue read as the day-6 marker colour). Leaflet writes stroke as
+   an attribute, which a CSS declaration wins over; the dash pattern selects the route, not the leader lines. */
+.leaflet-container .leaflet-overlay-pane path[stroke-dasharray="8, 8"] {
+  stroke: var(--jp-text);
+  stroke-opacity: 0.55;
+}
+
+/* Zoom buttons: light, square, token border, same height as the expand button. */
+.leaflet-container .leaflet-control-zoom.leaflet-bar {
+  margin: 12px 0 0 12px;
+  border: 1px solid var(--jp-border-strong);
+  box-shadow: none;
+  background: var(--jp-surface);
+}
+
+.leaflet-container .leaflet-control-zoom.leaflet-bar a {
+  width: 32px;
+  height: 32px;
+  line-height: 32px;
+  font-size: var(--jp-text-md);
+  font-weight: 500;
+  background-color: var(--jp-surface);
+  color: var(--jp-text);
+  border-bottom: 1px solid var(--jp-border-strong);
+}
+
+.leaflet-container .leaflet-control-zoom.leaflet-bar a:last-child {
+  border-bottom: 0;
+}
+
+/* Touch: 44px targets (WCAG 2.5.5 / mobile lens 4). Same specificity as core.css's touch block, later in order. */
+@media (pointer: coarse) {
+  html .leaflet-container .leaflet-control-zoom.leaflet-bar a {
+    width: var(--jp-target);
+    height: var(--jp-target);
+    line-height: var(--jp-target);
+  }
+}
+
 /* Expand-map control (src/modules/mapExpand.ts), loaded with the map code. */
 .map-expand-btn {
   position: absolute;
@@ -7,15 +89,22 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: var(--jp-target);
-  padding: 0 14px;
-  background: var(--jp-surface-raised);
+  min-height: 32px;
+  padding: 0 10px;
+  background: var(--jp-surface);
   color: var(--jp-text);
   border: 1px solid var(--jp-border-strong);
   font: inherit;
-  font-size: var(--jp-text-base);
-  font-weight: 600;
+  font-size: var(--jp-text-sm);
+  font-weight: 500;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .map-expand-btn {
+    min-height: var(--jp-target);
+    padding: 0 14px;
+  }
 }
 
 .map-expand-btn svg {
@@ -76,4 +165,3 @@ html.map-expanded {
   overflow: hidden;
   overscroll-behavior: none;
 }
-

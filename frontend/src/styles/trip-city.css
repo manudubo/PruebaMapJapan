@@ -1,0 +1,57 @@
+/* The saved-trip city view (trip.html #view-city) only; the dashboard, which also loads trip-view.css, does not carry it.
+   The frame it shares with the demo city pages (sticky day bar, map height, two panes) and the rows are in
+   itinerary-rows.css, the weather and news cards in city-widgets.css (loaded through modules/itineraryStyles.ts). */
+
+/* overflow: clip (not hidden) so the day bar can be sticky inside the card. */
+.trip-page {
+  overflow: clip;
+}
+
+/* Desktop: where each block sits in the two panes. Optional blocks (getting here, map note) take no row when hidden. */
+@media (min-width: 1024px) {
+  #view-city {
+    /* tabs, getting here, day bar, list (the day bar spans the list's row so it can stay stuck), map note, weather, news */
+    grid-template-rows: auto auto var(--days-h) auto auto auto auto;
+  }
+
+  #view-city > .dest-tabs {
+    grid-row: 1;
+    padding: 12px 20px 8px;
+  }
+
+  #view-city > .trip-transits--city {
+    grid-row: 2;
+    margin-inline: 20px;
+  }
+
+  #view-city > #day-selector {
+    grid-row: 3 / 5;
+  }
+
+  #view-city > .legend {
+    grid-row: 4;
+  }
+
+  #view-city > .trip-map-note {
+    grid-row: 5;
+    padding-inline: 20px;
+  }
+
+  #view-city > .map-container {
+    grid-row: 1 / 6;
+  }
+
+  #view-city > .trip-weather,
+  #view-city > .trip-feed {
+    grid-column: 1 / -1;
+    padding: 16px 20px;
+  }
+
+  #view-city > .trip-weather {
+    grid-row: 6;
+  }
+
+  #view-city > .trip-feed {
+    grid-row: 7;
+  }
+}

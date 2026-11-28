@@ -1,0 +1,125 @@
+/* Weather, news and events under a city, shared by the demo city pages (city.css) and the saved-trip view (trip-view.css).
+   A card with nothing to show (empty, offline, failed) is one quiet line with its reason in words and Try again, not a tall
+   bordered box and not red text. News and events are disclosures: closed on a phone, open on a wide screen (widgetFold.ts). */
+.widget-card:has(.widget-empty) {
+  height: auto;
+  min-height: 0;
+  padding: 10px 0;
+}
+
+.widget-card:has(.widget-empty) .widget-header {
+  margin: 0 0 2px;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.widget-card .widget-empty {
+  margin: 0;
+  text-align: start;
+  font-size: var(--jp-text-sm);
+  color: var(--jp-text-secondary);
+}
+
+/* The words say it failed; the colour no longer has to shout. */
+.widget-card .widget-empty.widget-error {
+  color: var(--jp-text-secondary);
+}
+
+.widget-card .weather-retry,
+.widget-card .feed-retry,
+.widget-card .failure .btn {
+  align-self: flex-start;
+  min-height: var(--jp-target);
+  margin-top: 4px;
+}
+
+.widgets-section.widgets-section:has(.widget-empty) {
+  min-height: 0;
+}
+
+/* ---- Disclosure ---- */
+.widget-card--fold {
+  min-height: 0;
+}
+
+.widget-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--jp-target);
+  cursor: pointer;
+  list-style: none;
+}
+
+.widget-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.widget-fold > summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 4px;
+  border: solid var(--jp-text-secondary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.widget-fold[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.widget-fold > summary:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
+.widget-fold:not([open]) > summary.widget-header {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.widget-fold > summary.widget-header {
+  margin-bottom: 8px;
+  padding-bottom: 0;
+}
+
+/* The shared failure piece (failure.ts) inside a card: title and sentence are small text, Try again is the quiet
+   secondary button, not the loud primary one. */
+.widgets-grid {
+  align-items: start;
+}
+
+.widget-card .failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  text-align: start;
+}
+
+.widget-card .failure-title,
+.widget-card .failure-body,
+.widget-card .failure-note {
+  margin: 0;
+  font-size: var(--jp-text-sm);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--jp-text-secondary);
+}
+
+.widget-card .failure-title {
+  font-weight: 600;
+  color: var(--jp-text);
+}
+
+.widget-card .failure .failure-retry {
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border-strong);
+  color: var(--jp-text);
+}

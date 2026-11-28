@@ -1,0 +1,85 @@
+/* Day focus (src/modules/dayFocus.ts, docs/design/ux-redesign-v2/10-map-focus.md). With a day picked, the other days
+   fade and stop taking the pointer, but stay in the DOM: still in the tab order and still named by their alt text, so
+   a keyboard or screen-reader user loses nothing. A focused dimmed marker is drawn at full strength so the ring is seen. */
+.leaflet-marker-icon.is-dimmed {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.leaflet-marker-icon.is-dimmed:focus-visible {
+  opacity: 1;
+}
+
+.leaflet-marker-icon.is-day-focus {
+  z-index: var(--map-marker-front) !important;
+}
+
+/* The picked day's route: the ink of the overview route, but solid and heavier, so it reads as "this day". */
+.leaflet-overlay-pane path.day-focus-route {
+  stroke: var(--jp-text);
+  stroke-width: 3px;
+  stroke-opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .leaflet-marker-icon.is-dimmed,
+  .leaflet-marker-icon.is-day-focus {
+    transition: opacity 0.15s;
+  }
+}
+
+/* "All days": the way back, in words and with a 44px target, right of the zoom bar (32px bar + 12px margin + gap;
+   the bar is 44px wide on touch). */
+.map-focus-reset {
+  position: absolute;
+  top: 12px;
+  left: 56px;
+  z-index: var(--jp-z-popover);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--jp-target);
+  padding: 0 14px;
+  background: var(--jp-surface);
+  color: var(--jp-text);
+  border: 1px solid var(--jp-border-strong);
+  font: inherit;
+  font-size: var(--jp-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.map-focus-reset[hidden] {
+  display: none;
+}
+
+.map-focus-reset svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (pointer: coarse) {
+  .map-focus-reset {
+    left: 64px;
+  }
+}
+
+/* A 320px phone: the icon goes (the words stay) so the button clears "Expand map" on the same row. */
+@media (max-width: 400px) {
+  .map-focus-reset {
+    padding: 0 10px;
+  }
+
+  .map-focus-reset svg {
+    display: none;
+  }
+}
+
+/* 200% zoom (195px): no room beside the zoom bar, so it drops under it. */
+@media (max-width: 260px) {
+  .map-focus-reset {
+    left: 12px;
+    top: 108px;
+  }
+}
+

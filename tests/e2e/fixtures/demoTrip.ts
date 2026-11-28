@@ -3,7 +3,7 @@ import { ITINERARY } from '../../../frontend/src/data/itinerary';
 import { googleMapsPlaceUrl } from '../../../frontend/src/modules/mapsLink';
 import type { Activity, CityData } from '../../../frontend/src/types';
 import type { TripStore } from './mockTripStore';
-import { saved, confirmDestDates } from './editorHelpers';
+import { saved, confirmDestDates, goStep, openCityDetails, openDayOptions } from './editorHelpers';
 import { activityRow, dayRow, hotelRow } from './apiRows';
 
 /**
@@ -142,11 +142,12 @@ async function addActivityInEditor(page: Page, geo: GeocoderMock, city: DemoCity
 
 /** Open stop `index` of the route, fill it like a user would, return to the route. */
 export async function buildCityInEditor(page: Page, geo: GeocoderMock, city: DemoCity, index: number, options: BuildOptions = {}): Promise<void> {
-  await page.locator('.te-step[data-step="route"]').click();
+  await goStep(page, 'route');
   await page.locator('#destinations-list > li').nth(index).locator('.te-dest-open').click();
   await expect(page.locator('#city-title')).toHaveText(city.data.name);
 
   // dates, then zoom
+  await openCityDetails(page);
   await page.locator('#dest-start').fill(city.start);
   await page.locator('#dest-end').fill(city.end);
   await expect(page.locator('#day-chips .day-btn')).toHaveCount(Object.keys(city.data.days).length);
@@ -176,8 +177,7 @@ export async function buildCityInEditor(page: Page, geo: GeocoderMock, city: Dem
 
 /** Pick the colour of the selected day: Day options -> Day colour. */
 export async function chooseDayColor(page: Page, color: string): Promise<void> {
-  const options = page.locator('#day-options');
-  if (!(await options.evaluate((el: HTMLDetailsElement) => el.open))) await options.locator('summary').click();
+  await openDayOptions(page);
   await page.locator(`#day-color input[value="${color}"]`).check();
   await expect(page.locator('#day-chips .day-btn.active .te-day-dot')).toHaveCSS('background-color', hexToRgb(color));
 }

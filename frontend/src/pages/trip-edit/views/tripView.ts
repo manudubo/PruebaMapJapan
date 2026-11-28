@@ -16,7 +16,10 @@ import { field } from '../ui/fields';
 import type { MountedView, ViewCtx } from './types';
 import { withFieldAttrs } from '@/modules/formAttrs';
 
-export function mountTripView(ctx: ViewCtx): MountedView {
+/** `embedded`: the form lives inside the Route's trip card (no heading of its own; its button closes the card). */
+export interface TripViewOptions { embedded?: boolean; onDone?: () => void }
+
+export function mountTripView(ctx: ViewCtx, opts: TripViewOptions = {}): MountedView {
   const { store } = ctx;
   const t = store.trip;
 
@@ -66,7 +69,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
     );
   }
 
-  const submitLabel = ctx.isNew ? tr('editor.trip.create') : tr('editor.trip.continue');
+  const submitLabel = ctx.isNew ? tr('editor.trip.create') : opts.embedded ? tr('editor.trip.done') : tr('editor.trip.continue');
   const submit = h('button', { type: 'submit', class: 'btn btn-primary te-primary', id: 'metadata-save-btn', text: submitLabel });
 
   const form = h('form', { id: 'metadata-form', class: 'te-form', noValidate: true },
@@ -157,7 +160,7 @@ export function mountTripView(ctx: ViewCtx): MountedView {
       (form.querySelector('[aria-invalid="true"]') as HTMLElement | null)?.focus();
       return;
     }
-    if (!ctx.isNew) { ctx.go({ step: 'route' }); return; }
+    if (!ctx.isNew) { if (opts.embedded) opts.onDone?.(); else ctx.go({ step: 'route' }); return; }
     const v = read();
     submit.disabled = true;
     submit.textContent = tr('editor.trip.creating');
@@ -202,8 +205,8 @@ export function mountTripView(ctx: ViewCtx): MountedView {
   }
 
   const el = h('div', { class: 'te-view te-trip' },
-    h('h2', { class: 'te-h2', text: ctx.isNew ? tr('editor.trip.nameTitle') : tr('editor.trip.detailsTitle') }),
-    h('p', { class: 'te-lead', text: ctx.isNew ? tr('editor.trip.leadNew') : tr('editor.trip.leadSaved') }),
+    opts.embedded ? null : h('h2', { class: 'te-h2', text: ctx.isNew ? tr('editor.trip.nameTitle') : tr('editor.trip.detailsTitle') }),
+    opts.embedded ? null : h('p', { class: 'te-lead', text: ctx.isNew ? tr('editor.trip.leadNew') : tr('editor.trip.leadSaved') }),
     form,
     dangerZone,
   );

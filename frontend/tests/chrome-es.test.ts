@@ -41,8 +41,8 @@ describe('travel-nav in Spanish', () => {
     const root = nav.shadowRoot!;
     expect(nav.lang).toBe('es');
     expect(root.querySelector('nav')?.getAttribute('aria-label')).toBe('Navegación principal');
-    expect(text(root.querySelector('.nav-brand span'))).toBe('Inicio');
-    expect(root.querySelector('.nav-brand')?.getAttribute('aria-label')).toBe('Ir al inicio');
+    expect(text(root.querySelector('.nav-brand .brand-name'))).toBe('TPlan');
+    expect(root.querySelector('.nav-brand')?.getAttribute('aria-label')).toBe('TPlan, ir al inicio');
     expect(text(root.querySelector('.nav-auth-login'))).toBe('Iniciar sesión');
     expect(text(root.querySelector('.nav-auth-signup'))).toBe('Crear cuenta');
     expect(text(root.querySelector('.nav-auth-logout'))).toBe('Cerrar sesión');

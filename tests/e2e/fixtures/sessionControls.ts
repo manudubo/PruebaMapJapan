@@ -19,6 +19,5 @@ export const signInControl = (page: Page): Locator =>
     ? page.locator('bottom-nav').getByRole('button', { name: 'Sign in' })
     : page.locator('travel-nav').getByRole('button', { name: 'Sign in' });
 
-/** Sign up from the landing page: the hero button on a phone (the top bar no longer carries it), the top bar otherwise. */
-export const signUpControl = (page: Page): Locator =>
-  isPhone(page) ? page.locator('#landing-signup-btn') : page.locator('travel-nav').getByRole('button', { name: 'Sign up' });
+/** Sign up from the landing page: the hero button on every width (the landing's top bar does not repeat it). */
+export const signUpControl = (page: Page): Locator => page.locator('#landing-signup-btn');

@@ -24,6 +24,8 @@ import '@/styles/landing.css';
 import '@/styles/auth-ui.css';
 import '@/styles/print.css';
 import '@/styles/trip-view.css';
+import '@/styles/trip-city.css';
+import { loadWidgetStyles } from '@/modules/itineraryStyles';
 import '@/styles/trip-save.css';
 import '@/styles/today-now.css';
 import '@/components/Navbar';
@@ -100,6 +102,7 @@ import { observeOverviewMap } from '@/modules/overviewLazy';
 import { setText, setStyle } from '@/modules/dom';
 import { paintMarker } from '@/modules/markerColors';
 import { installGlobalErrorHandler } from '@/modules/toast';
+import { foldOnPhone } from '@/modules/widgetFold';
 
 /** After this long without an answer the page says so and offers "Try again" (the request keeps going). */
 export const SLOW_LOAD_MS = 3000;
@@ -121,6 +124,7 @@ interface MapKit {
   L: typeof L;
   baseMap: typeof import('@/modules/baseMap');
   declutter: typeof import('@/modules/declutter');
+  dayFocus: typeof import('@/modules/dayFocus');
 }
 
 let mapKitPromise: Promise<MapKit> | null = null;
@@ -132,7 +136,8 @@ function loadMapKit(): Promise<MapKit> {
       import('leaflet/dist/leaflet.css'),
       import('@/modules/baseMap'),
       import('@/modules/declutter'),
-    ]).then(([leaflet, , baseMap, declutter]) => ({ L: leaflet, baseMap, declutter }));
+      import('@/modules/dayFocus'),
+    ]).then(([leaflet, , baseMap, declutter, dayFocus]) => ({ L: leaflet, baseMap, declutter, dayFocus }));
     mapKitPromise.catch(() => { mapKitPromise = null; });
   }
   return mapKitPromise;
@@ -271,6 +276,20 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
       ? activity.notes.substring(0, 50) + '...'
       : activity.notes
     : '';
+  // The time is the leading column of the row (the same cell the demo's rows use): a day where any stop has a time keeps
+  // the column for all of its stops so the markers stay in a line.
+  if (activity.time || day.activities.some((a) => a.time)) {
+    item.classList.add('has-times');
+    const cell = document.createElement(activity.time ? 'time' : 'span');
+    cell.className = 'legend-time' + (activity.time ? '' : ' legend-time--none');
+    if (activity.time) {
+      (cell as HTMLTimeElement).dateTime = activity.time;
+      setText(cell, activity.time);
+    } else {
+      cell.setAttribute('aria-hidden', 'true');
+    }
+    item.appendChild(cell);
+  }
   const markerDiv = document.createElement('div');
   markerDiv.className = 'legend-marker';
   paintMarker(markerDiv, String(markerColor));
@@ -280,13 +299,6 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
   const contentDiv = document.createElement('div');
   contentDiv.className = 'legend-content';
   const nameEl = document.createElement('strong');
-  if (activity.time) {
-    const timeEl = document.createElement('time');
-    timeEl.className = 'legend-time';
-    timeEl.dateTime = activity.time;
-    setText(timeEl, activity.time);
-    nameEl.appendChild(timeEl);
-  }
   nameEl.appendChild(document.createTextNode(activity.name));
   contentDiv.appendChild(nameEl);
   if (noteText) {
@@ -305,6 +317,12 @@ export function buildLegendItem(activity: Activity, idx: number, day: Day, city?
 
   if (!activity.isGeneric && mapsUrl && activity.coords) {
     item.appendChild(buildActions(mapsUrl, activity.coords, activity.name));
+  } else if (!activity.coords || activity.isGeneric) {
+    // No pin: say so in words where the buttons would be, instead of a row that just looks unfinished.
+    const note = document.createElement('span');
+    note.className = 'legend-nolocation';
+    note.textContent = t(activity.coords ? 'tripPage.stopAreaOnly' : 'tripPage.stopNoLocation');
+    item.appendChild(note);
   }
   return item;
 }
@@ -843,7 +861,7 @@ function buildCityMap(kit: MapKit, c: CityMapInput): void {
   };
   declutter();
   map.on('zoomend', declutter);
-  setupDayFilter(kit.L, daySelector, map, data, markersByDay, allMarkers, declutter);
+  setupDayFilter(kit, daySelector, map, data, markersByDay, declutter);
 
   const hotelCoords = hotelInfo?.hotel.coords;
   hotelBtn.onclick = hotelCoords ? () => map.setView(hotelCoords, 15) : null;
@@ -917,12 +935,11 @@ function buildCityTabs(activeIndex: number): void {
 }
 
 function setupDayFilter(
-  lf: typeof L,
+  kit: MapKit,
   daySelector: HTMLElement,
   map: L.Map,
   data: CityData,
   markersByDay: Record<string, L.Marker[]>,
-  allMarkers: L.Marker[],
   onMarkersChanged: () => void,
 ): void {
   let activeDay: string | null = null;
@@ -933,6 +950,13 @@ function setupDayFilter(
       b.setAttribute('aria-pressed', 'false');
     });
   };
+  // The other days are dimmed, not removed (modules/dayFocus.ts); its "All days" button clicks the pressed chip.
+  const focus = kit.dayFocus.createDayFocus(kit.L, map, markersByDay, {
+    center: data.center,
+    zoom: data.zoom,
+    onChange: onMarkersChanged,
+    onReset: () => daySelector.querySelector<HTMLElement>('.day-btn.active')?.click(),
+  });
 
   // onclick (not addEventListener): the selector element is reused across city switches.
   daySelector.onclick = (e) => {
@@ -944,9 +968,7 @@ function setupDayFilter(
     if (activeDay === selectedDay) {
       activeDay = null;
       clearPressed();
-      allMarkers.forEach((m) => m.addTo(map));
-      map.setView(data.center, data.zoom);
-      onMarkersChanged();
+      focus.focus(null);
       groups().forEach((g) => { g.hidden = false; });
       announceToScreenReader(t('tripPage.showingAll'));
       return;
@@ -956,11 +978,8 @@ function setupDayFilter(
     clearPressed();
     target.classList.add('active');
     target.setAttribute('aria-pressed', 'true');
-    allMarkers.forEach((m) => map.removeLayer(m));
     const dayMarkers = markersByDay[selectedDay] ?? [];
-    dayMarkers.forEach((m) => m.addTo(map));
-    onMarkersChanged();
-    if (dayMarkers.length > 0) map.fitBounds(lf.featureGroup(dayMarkers).getBounds().pad(0.3));
+    focus.focus(selectedDay);
     groups().forEach((g) => { g.hidden = g.dataset['day'] !== selectedDay; });
     announceToScreenReader(t('tripPage.showingDay', { day: data.days[selectedDay]?.label ?? t('tripPage.dayFallback'), n: dayMarkers.length }));
   };
@@ -1650,6 +1669,8 @@ function init(): void {
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();
+  loadWidgetStyles();
+  foldOnPhone(document.getElementById('trip-feed') ?? document);
 
   window.addEventListener('theme-changed', () => {
     if (cityTileLayer && mapKit) {

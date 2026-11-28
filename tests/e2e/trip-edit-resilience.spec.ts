@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { emptyTrip } from './fixtures/mockTripStore';
-import { openEditor, openNew, addPlace, saved, confirmDestDates } from './fixtures/editorHelpers';
+import { openEditor, openNew, addPlace, saved, confirmDestDates, goStep, openCityDetails } from './fixtures/editorHelpers';
 
 /** Press a row action. In a narrow plan column (under 480px, the desktop split view included) move/delete sit behind "More"; open it first when it is shown. */
 async function rowAction(row: Locator, role: 'up' | 'down' | 'delete'): Promise<void> {
@@ -35,7 +35,7 @@ test.describe('Hostile and extreme input', () => {
     await page.locator('#trip-name-heading').waitFor();
     await page.locator('#city-back').click();
     await expect(page.locator('.te-dest-name', { hasText: '<img' })).toHaveCount(1);
-    await page.locator('.te-step[data-step="trip"]').click();
+    await goStep(page, 'trip');
     await page.locator('#trip-name').fill(evil);
     await expect(page.locator('#trip-name-heading')).toHaveText(evil);
     await expect(page.locator('#te-view img, #te-cards img, #te-preview img[src="x"]')).toHaveCount(0);
@@ -84,6 +84,7 @@ test.describe('Hostile and extreme input', () => {
 
   test('departure before arrival in a city is refused too', async ({ page }) => {
     const store = await openEditor(page, tripWith(kyoto()), {}, '#city/12');
+    await openCityDetails(page);
     await page.locator('#dest-end').fill('2026-02-01');
     await expect(page.locator('#dest-end')).toHaveAttribute('aria-invalid', 'true');
     expect(store.writes()).toEqual([]);
@@ -93,6 +94,7 @@ test.describe('Hostile and extreme input', () => {
     await openEditor(page, tripWith(kyoto([], { start_date: null, end_date: null })), {}, '#city/12');
     await expect(page.locator('#no-dates')).toBeVisible();
     await expect(page.locator('#composer')).toBeHidden();
+    await openCityDetails(page);
     await page.locator('#dest-start').fill('2026-02-24');
     await expect(page.locator('#day-chips .day-btn')).toHaveCount(1);
     await expect(page.locator('#composer')).toBeVisible();

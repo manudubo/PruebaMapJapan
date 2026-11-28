@@ -4,6 +4,7 @@ import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeyc
 import { mockSessionIdp } from './fixtures/mockSessionIdp';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockOpenMeteo } from './fixtures/mockOpenMeteo';
+import { unfoldWidgets } from './fixtures/widgetFold';
 import { japanTrip } from './fixtures/mockTripView';
 import { mockTripStore } from './fixtures/mockTripStore';
 import { mobileTrip } from './fixtures/mobileScreens';
@@ -292,6 +293,7 @@ test.describe('news and events', () => {
     await page.route(/api\.allorigins\.win|corsproxy\.io/, (route) => answer(route));
     await page.goto('tokyo.html');
     await page.locator('.widgets-section').scrollIntoViewIfNeeded();
+    await unfoldWidgets(page); // news and events start closed on a phone
     return { setAnswer: (next: (route: Route) => Promise<void>) => { answer = next; } };
   }
 

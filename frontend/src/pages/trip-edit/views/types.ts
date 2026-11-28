@@ -68,5 +68,7 @@ export interface MountedView {
   update(event: StoreEvent): void;
   /** City view only: the preview pane selected another day. */
   setDate?(date: string | null): void;
+  /** Route view only: open the trip details card (a `#trip` link, or the checklist asking for the name or dates). */
+  openDetails?(): void;
   destroy(): void;
 }

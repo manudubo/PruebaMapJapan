@@ -4,13 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f5f5f7">
-  <meta name="description" content="Recover access to your Travel Planner account with a code sent by email." data-i18n-attr="content:recover.metaDescription">
+  <meta name="description" content="Recover access to your TPlan account with a code sent by email." data-i18n-attr="content:recover.metaDescription">
   <!-- The page carries an email address in its query string at most; keep it out of referrers. -->
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
 
 
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
   <title data-i18n="recover.title">Recover your account</title>
@@ -34,9 +35,9 @@
 <body class="focus-layout">
   <a href="#main-content" class="skip-link" data-i18n="common.skipToMain">Skip to main content</a>
 
+  <travel-nav><search-bar slot="search"></search-bar></travel-nav>
   <div class="container">
     <!-- Mounted but hidden by body.focus-layout: the navbar still starts the sign-in client that "Sign in" after recovery needs. -->
-    <travel-nav><search-bar slot="search"></search-bar></travel-nav>
     <header class="focus-bar">
       <a class="focus-brand" href="index.html?home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span data-i18n="nav.home">Home</span></a>
       <a class="focus-back" href="index.html" data-i18n="common.back">Back</a>

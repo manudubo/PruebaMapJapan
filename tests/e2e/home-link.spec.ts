@@ -81,7 +81,7 @@ test.describe('@qa-noauth Home link with a signed-in session', () => {
       (r) =>
         r.isNavigationRequest() && r.url().includes('/protocol/openid-connect/auth') && !r.url().includes('prompt=none'),
     );
-    await page.locator('#landing-login-btn').click();
+    await page.locator('travel-nav').getByRole('button', { name: 'Sign in' }).click();
     const authorizeUrl = new URL((await authorize).url());
     await completeMockLogin(page, authorizeUrl);
     await expect(page).toHaveURL(/dashboard\.html/);

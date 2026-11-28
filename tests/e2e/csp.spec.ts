@@ -4,6 +4,7 @@ import { mockApi, type ApiCall } from './fixtures/mockApi';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
 import { createHash } from 'node:crypto';
 import { mockTrip } from './fixtures/mockTrip';
+import { unfoldWidgets } from './fixtures/widgetFold';
 
 // SEC-04 follow-up (20-CSP-FOLLOWUP.md). The build injects a CSP <meta> into every page.
 // It used to omit the API origin from connect-src, so an enforcing browser blocked every
@@ -100,6 +101,7 @@ test.describe('Content-Security-Policy is enforced without violations', () => {
       // load lazily once scrolled into view.
       await page.locator('.widgets-section').scrollIntoViewIfNeeded();
       await expect(page.locator('#widget-weather .weather-temp')).toHaveText('12°');
+      await unfoldWidgets(page); // closed on a phone: tap the summary like a person
       await expect(page.locator('#widget-news .widget-link').first()).toBeVisible();
       await page.waitForLoadState('networkidle');
       expect(await probe.violations()).toEqual([]);

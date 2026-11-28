@@ -31,12 +31,14 @@ const twoCities = trip({ id: 21, name: 'Kansai loop', start_date: start, end_dat
     ],
   }),
 ]);
+// The soonest upcoming trip lives in the banner only (no duplicate card), so one earlier trip takes it.
+const banner = trip({ id: 20, name: 'Banner trip', start_date: isoFromToday(10), end_date: isoFromToday(12) });
 const empty = trip({ id: 22, name: 'Someday', start_date: null, end_date: null });
 const unlocated = trip({ id: 23, name: 'Unpinned', start_date: null, end_date: null }, [city({ name: 'Nara', lat: null, lng: null })]);
 
 async function open(page: Page): Promise<void> {
   await mockKeycloakLoggedIn(page);
-  await mockApi(page, { trips: [twoCities, empty, unlocated] });
+  await mockApi(page, { trips: [banner, twoCities, empty, unlocated] });
   await stubMapThirdParty(page);
   await page.goto('dashboard.html');
 }
@@ -59,10 +61,12 @@ for (const viewport of [
       await expect(c.locator('.trip-card-route li')).toHaveText(['K', 'O']);
     });
 
-    test('a trip with no destinations says so: 0 cities, 0 places, no route strip', async ({ page }) => {
+    test('a trip with no destinations says so in words: no counts, no route strip', async ({ page }) => {
       await open(page);
       const c = card(page, 'Someday');
-      await expect(c.locator('.trip-card-meta li')).toHaveText(['0 cities', '0 days', '0 places']);
+      // Zero counts are left out: no meta list, the hint names the next step instead.
+      await expect(c.locator('.trip-card-meta')).toHaveCount(0);
+      await expect(c.locator('.trip-card-hint')).toHaveText('No stops yet. Use Edit to add a city.');
       await expect(c.locator('.trip-card-route')).toHaveCount(0);
     });
 

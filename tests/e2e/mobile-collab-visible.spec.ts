@@ -34,9 +34,12 @@ const SPRING = trip({ id: 41, name: 'Spring in Kyoto', description: null, start_
   }),
 ]);
 
+/** The soonest upcoming trip is the banner's (its card is left out of the list), so the trip under test needs an earlier one to be a card. */
+const EARLIER = trip({ id: 40, name: 'Earlier trip', description: null, start_date: '2027-01-10', end_date: '2027-01-12', is_public: false, public_slug: null }, []);
+
 interface Sent { patch: unknown[]; imports: unknown[]; deletes: number }
 
-async function setup(page: Page, trips: unknown[] = [SPRING], width = 390): Promise<Sent> {
+async function setup(page: Page, trips: unknown[] = [EARLIER, SPRING], width = 390): Promise<Sent> {
   await page.setViewportSize({ width, height: width < 300 ? 700 : 844 });
   await mockKeycloakLoggedIn(page);
   await mockApi(page, { trips });
@@ -76,9 +79,9 @@ const status = (page: Page) => page.locator('#share-status');
 
 describeIf(!OFF)('dashboard card actions', () => {
 
-  test('View and Edit stay, More is the third control, and Share, Duplicate, Delete are not repeated on the card', async ({ page }) => {
+  test('Edit stays, More is the second control (the card itself opens the trip), and Share, Duplicate, Delete are not repeated on the card', async ({ page }) => {
     await setup(page);
-    await expect(card(page).locator('.trip-card-actions > *')).toHaveText(['View', 'Edit', 'More']);
+    await expect(card(page).locator('.trip-card-actions > *')).toHaveText(['Edit', 'More']);
     await expect(card(page).locator('.trip-card-more')).toHaveAttribute('aria-label', 'More actions for Spring in Kyoto');
     for (const word of ['Share', 'Duplicate', 'Delete']) await expect(card(page).getByRole('button', { name: word })).toHaveCount(0);
     const box = (await card(page).locator('.trip-card-more').boundingBox())!;
@@ -190,7 +193,7 @@ describeIf(!OFF)('dashboard card actions', () => {
 
   for (const width of [320, 195]) {
     test(`reflow at ${width} px: the card, the manage sheet and the share sheet do not scroll sideways`, async ({ page }, testInfo) => {
-      await setup(page, [SPRING], width);
+      await setup(page, [EARLIER, SPRING], width);
       await expectNoSideScroll(page, testInfo, `card at ${width}`);
       await card(page).locator('.trip-card-more').click();
       await expectNoSideScroll(page, testInfo, `manage sheet at ${width}`);
@@ -235,9 +238,9 @@ test.describe('dashboard states: one primary action each', () => {
 });
 
 describeIf(OFF)('the switch off', () => {
-  test('the card is View and Edit only', async ({ page }) => {
+  test('the card is Edit only', async ({ page }) => {
     await setup(page);
-    await expect(card(page).locator('.trip-card-actions > *')).toHaveText(['View', 'Edit']);
+    await expect(card(page).locator('.trip-card-actions > *')).toHaveText(['Edit']);
   });
 });
 

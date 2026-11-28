@@ -12,6 +12,7 @@ import type { ApiTrip } from '@/types';
 const root = resolve(__dirname, '..');
 const read = (p: string): string => readFileSync(resolve(root, p), 'utf8');
 const tripCss = read('src/styles/trip-view.css');
+const dashCss = read('src/styles/dashboard.css');
 const mainCss = read('src/styles/core.css');
 
 const NOW = new Date(2027, 1, 10, 12);
@@ -74,25 +75,23 @@ const decl = (body: string, prop: string): string | undefined =>
   new RegExp(`(?:^|[;\\s])${prop}\\s*:\\s*([^;]+);?`).exec(body)?.[1]?.trim();
 
 describe('trip card actions', () => {
-  it('View (primary) and Edit sit together at the bottom of the card, both real links, no nesting', () => {
+  it('the title link opens the trip over the whole card; Edit is a quiet real link at the bottom, no nesting', () => {
     const card = renderTripCard(trip(), NOW);
     const actions = card.querySelector('.trip-card-actions')!;
     const links = [...actions.querySelectorAll('a')];
-    expect(links.map((a) => a.className.includes('trip-card-view') ? 'view' : 'edit')).toEqual(['view', 'edit']);
-    expect(links[0]!.getAttribute('href')).toBe('trip.html?tripId=5');
-    expect(links[0]!.className).toContain('btn-primary');
-    expect(links[0]!.textContent).toBe('View');
-    expect(links[0]!.getAttribute('aria-label')).toBe('View Japan');
-    expect(links[1]!.getAttribute('href')).toBe('trip-edit.html?tripId=5');
+    expect(links.map((a) => a.className)).toEqual(['trip-card-edit']);
+    expect(card.querySelector('h3 > a.trip-card-link')?.getAttribute('href')).toBe('trip.html?tripId=5');
+    expect(links[0]!.getAttribute('href')).toBe('trip-edit.html?tripId=5');
+    expect(links[0]!.getAttribute('aria-label')).toBe('Edit Japan');
     expect(card.querySelectorAll('a a')).toHaveLength(0);
     // The card body is before the actions, so the actions are the last thing in the card.
     expect(card.lastElementChild).toBe(actions);
   });
 
-  it('the action buttons keep a 44px target and share the row', () => {
-    const body = ruleBody(tripCss, '.trip-card-actions .btn');
-    expect(decl(body, 'min-height')).toBe('44px');
-    expect(decl(body, 'flex')).toBeDefined();
+  it('Edit and More keep a 44px target', () => {
+    const body = ruleBody(dashCss, '.trip-card-edit,\n.trip-card-more');
+    expect(decl(body, 'min-height')).toBe('var(--jp-target, 44px)');
+    expect(decl(body, 'min-width')).toBe('var(--jp-target, 44px)');
   });
 });
 

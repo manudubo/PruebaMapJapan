@@ -2,8 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-// @ts-expect-error plain ES module with no type declarations (a script, not application code)
-import { renderBackend, renderKeycloak, styleBlock } from '../../../scripts/email-preview.mjs';
+
+// The script is a plain ES module with no type declarations (a script, not application code). It reads IDP_THEME
+// when it is imported, so it is loaded in beforeAll, after the theme is chosen.
+let renderBackend: (o: { out: string }) => Promise<Item[]>;
+let renderKeycloak: (o: { out: string; hostile?: boolean }) => Promise<Item[]>;
+let styleBlock: (html: string) => string;
 
 /**
  * MAIL-02: the Keycloak e-mail templates RENDERED with FreeMarker (the engine Keycloak uses;
@@ -27,6 +31,12 @@ let backend: Item[];
 const file = (dir: string, i: Item, ext: 'html' | 'txt') => fs.readFileSync(path.join(out, dir, `${i.name}.${i.lang}.${ext}`), 'utf8');
 
 beforeAll(async () => {
+  // This test pins "one look for both sources": the backend mails and the Keycloak theme that FOLLOWS the shared tokens.
+  // That is the active theme (japan-trip-v3); japan-trip and japan-trip-v2 are frozen rollback targets with their own
+  // look. An explicit IDP_THEME still wins.
+  process.env['IDP_THEME'] ||= 'japan-trip-v3';
+  // @ts-expect-error plain ES module with no type declarations
+  ({ renderBackend, renderKeycloak, styleBlock } = await import('../../../scripts/email-preview.mjs'));
   kc = await renderKeycloak({ out });
   hostile = await renderKeycloak({ out, hostile: true });
   backend = await renderBackend({ out });
@@ -67,7 +77,7 @@ describe('Keycloak e-mails, rendered', () => {
     for (const i of kc) {
       const txt = file('keycloak', i, 'txt');
       const id = `${i.name}.${i.lang}`;
-      expect(txt.startsWith('Japan Trip\n\n'), id).toBe(true);
+      expect(txt.startsWith('TPlan\n\n'), id).toBe(true);
       expect(txt, id).not.toMatch(/<[a-z/!]|<#|\$\{|!\w+!/i);
       expect(txt, id).toContain('\n--\n');
     }

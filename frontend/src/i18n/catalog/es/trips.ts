@@ -16,8 +16,7 @@ export const es: CatalogOf<typeof en> = {
   'validation.descriptionNul': 'La descripción tiene un carácter que no se puede guardar.',
   'cards.noDates': 'Fechas sin definir',
   'cards.glance': 'Resumen del viaje',
-  'cards.view': 'Ver',
-  'cards.viewNamed': 'Ver {name}',
+  'cards.noStops': 'Aún no hay paradas. Usá Editar para agregar una ciudad.',
 
   // Trip summaries
   'trip.phase.undated': 'Aún sin fechas',

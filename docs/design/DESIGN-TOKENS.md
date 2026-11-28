@@ -9,6 +9,8 @@ token is not.
 | Group | Tokens | Values |
 |-------|--------|--------|
 | Type | `--jp-text-xs / sm / base / md / lg / xl / 2xl / 3xl` | 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32 px |
+| Display type | `--jp-font-display`, `--jp-text-display` | Instrument Serif (regular only) then Georgia, serif; `clamp(44px, 9vw, 88px)`. Big headings only, never body text |
+| Numerals | `.jp-tabular` | `font-variant-numeric: tabular-nums` for times, prices and counters |
 | Layers | `--jp-z-popover / nav / overlay / toast / skip` | 1000 / 1500 / 2000 / 3000 / 9999 |
 | Focus | `--jp-focus-ring`, `--jp-focus-offset` | `2px solid var(--jp-accent)`, 2px |
 | Motion | `--jp-dur-fast / dur`, `--jp-ease` | 120 ms / 200 ms, `cubic-bezier(.2, 0, 0, 1)` |
@@ -22,12 +24,17 @@ token is not.
 Layers sit above Leaflet's own panes (400) and controls. `--jp-z-nav` is the sticky site nav: above Leaflet's controls (1000) so the open search results are not painted over by the map, below dialogs (`--jp-z-overlay`).
 `--jp-z-popover` is also used by the hotel button and the tile notice, which float over the map.
 
+## Page heading sizes (defined, core.css)
+
+Page headings use the display face, which has a single weight (400) and a smaller x-height than Inter, so they sit a touch above the Inter text scale: `--jp-h1-lg` (3xl x 1.2, page header), `--jp-h1-md` (2xl x 1.25, phones) and `--jp-h1-sm` (xl x 1.25, landscape phones). Defined as tokens because the design-tokens ratchet allows no new `font-size` literals.
+
 ## Planned scales (not defined yet)
 
 The shared stylesheet has a gzip budget (`frontend/build/bundle-budget.json`) and an unused custom property
 still costs bytes, so these are added in the change that first uses them, with exactly these values:
 
-- Spacing `--jp-space-5` (20 px) and `--jp-space-8` (40 px): the rest of the scale is defined above.
+- Spacing `--jp-space-5` (20 px), `--jp-space-8` (40 px) and larger steps (48 / 64 / 96 px): the rest of the scale is defined above.
+- Fluid `--jp-text-4xl: clamp(36px, 6vw, 48px)` for page headings (left out of the foundation: it was unused and the shared CSS is at its budget).
 - Target `--jp-target-lg` 48 px (bottom bar actions).
 - Motion `--jp-dur-slow` 320ms (the other three motion tokens are defined, see above). The blanket
   `prefers-reduced-motion` rule in `main.css` forces `transition-duration` and `animation-duration` to 0.01ms
@@ -36,9 +43,45 @@ still costs bytes, so these are added in the change that first uses them, with e
 - `--jp-measure: 68ch` for reading width.
 - Layers `--jp-z-sticky` 10, `--jp-z-map-controls` 400.
 
+## Editorial Minimal palette (core.css, 2026-11)
+
+Warm paper neutrals and one brand accent. Radius stays 0 and the 8 marker colours (and their `-fg` pairs) are untouched.
+`config/design-tokens.json` holds the same values for the IdP (`node scripts/gen-idp-tokens.mjs --write`).
+
+| Token | Light | Dark | Contrast (light / dark) |
+|---|---|---|---|
+| `--jp-bg` | `#f6f3ee` | `#121214` | page background |
+| `--jp-surface`, `-raised`, `-subtle` | `#fffdf9` | `#1a1a1e`, raised `#232328` | cards and panels |
+| `--jp-text` | `#14110f` | `#f3f0ea` | 17.0 on bg / 16.5 |
+| `--jp-text-secondary` | `#4f4a44` | `#b3ada4` | 7.9 / 8.4 |
+| `--jp-text-tertiary` | `#675f57` | `#a39d94` | 5.7 / 5.8 on raised |
+| `--jp-accent`, `--jp-accent-text` | `#234a8f` | `#8fabe8`, text `#a9bdf0` | 7.8 on bg / 8.2 |
+| `--jp-accent-solid` (white text) | `#234a8f` | `#2f5bb0` | 8.6 / 6.5 |
+| `--jp-accent-solid-hover` | `#1b3b75` | `#2a53a3` | 10.9 / 7.3 with white |
+| `--jp-accent-hover` | `#2c5aa8` | `#a9bdf0` | link and outline hover |
+| `--jp-accent-subtle`, `--jp-accent-border` | 8 % / 20 % of the accent | 15 % of `#8fabe8`; border = same mix as light | tints |
+| Borders | ink at 8 % and 14 % | white at 8 % and 12 % | decorative |
+
+Danger (`#c70013`, 5.5 on bg), success text and hotel/optional text keep their values and still pass on the warm background.
+
+### Decision record: indigo, not vermilion
+- Vermilion/red is how this app says "danger" (`--jp-danger`, delete, errors). A red brand colour would make a primary button and a
+  destructive one look alike, and state must never rely on colour alone.
+- Indigo (`#234a8f`) is far from every marker hue (red, orange, yellow, green, cyan, blue `#0071ed`, purple, pink) in lightness: it is
+  darker than all of them, so route lines and links do not blur with markers, yet it reads as blue ink on warm paper.
+- Keeps contrast cheap: solid accent with white text is 8.6:1 in light; in dark the deep `#2f5bb0` fill carries white at 6.5:1 and
+  the light `#8fabe8` is used for text and outlines.
+- Dark mode is near-black `#121214`, not pure `#000`: less halation with the warm ink text and room for a lighter surface step.
+
+### Display face
+Instrument Serif regular (SIL OFL 1.1), self-hosted in `src/assets/fonts/instrument-serif/` (latin only, 21 KB, `font-display: swap`),
+obtained from the devDependency `@fontsource/instrument-serif` (copied, not imported at runtime). Because the shared stylesheet is at
+its gzip budget the foundation ships no latin-ext face (a macron such as O-macron falls back to Georgia) and no size-adjust fallback
+face; use it for short, large headings only so a swap cannot move much. Add either back with a budget decision.
+
 ## Marker colours and their foregrounds (defined, core.css)
 
-Owner decision: the markers stay aligned with the rest of the web (Apple system palette, ink `#1d1d1f` text). The hues are
+Owner decision: the markers keep the Apple system palette and ink `#1d1d1f` number colour, whatever the page skin. The hues are
 kept; each marker gets a fixed foreground (`--jp-marker-N-fg`, the same in light and dark because the fills do not
 change with the theme), picked as the one of ink or white that reaches 4.5:1. Two fills were too light for white
 (4.0-4.1:1) and too dark for ink, so they were darkened in the same hue, by the minimum that reaches 4.5:1.

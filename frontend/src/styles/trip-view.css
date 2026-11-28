@@ -10,7 +10,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  padding: 32px 40px 28px;
+  padding: 32px 0 24px;
 }
 
 .trip-header h1 {
@@ -64,7 +64,8 @@
 .trip-back:focus-visible,
 .dest-tab:focus-visible,
 .trip-card:focus-visible,
-.trip-card-edit:focus-visible {
+.trip-card-edit:focus-visible,
+.trip-card-more:focus-visible {
   outline: var(--jp-focus-ring);
   outline-offset: var(--jp-focus-offset);
 }
@@ -238,14 +239,14 @@
 
 .trip-map-note {
   margin: 0;
-  padding: 10px 40px;
+  padding: 10px 0;
   border-top: 1px solid var(--jp-border);
   color: var(--jp-text-secondary);
   font-size: var(--jp-text-sm);
 }
 
 .trip-countdown-wrap {
-  padding: 28px 24px 8px;
+  padding: 28px 0 8px;
 }
 
 .trip-countdown-title {
@@ -290,7 +291,7 @@
 }
 
 .trip-progress {
-  padding: 24px 40px 8px;
+  padding: 24px 0 8px;
 }
 
 .trip-progress p {
@@ -412,7 +413,7 @@
   display: flex;
   gap: 4px;
   overflow-x: auto;
-  padding: 12px 24px 8px;
+  padding: 12px 0 8px;
   border-bottom: 1px solid var(--jp-border);
   scrollbar-width: thin;
   scrollbar-color: var(--jp-text-tertiary) transparent;
@@ -535,7 +536,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
   gap: 16px;
-  padding: 24px 40px 32px;
+  padding: 24px 0 32px;
 }
 
 .skeleton-card {
@@ -547,7 +548,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 16px 40px;
+  padding: 16px 0;
   border-top: 1px solid var(--jp-border);
   color: var(--jp-text-secondary);
   font-size: var(--jp-text-base);
@@ -591,12 +592,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 20px;
-  padding: 16px 32px 32px;
+  padding: 16px 0 32px;
 }
 
 .trips-section-title {
   grid-column: 1 / -1;
-  margin: 8px 0 -4px;
+  margin: 8px 0 12px;
   color: var(--jp-text-secondary);
   font-size: var(--jp-text-xs);
   font-weight: 600;
@@ -658,9 +659,10 @@
   background: var(--jp-accent-subtle);
 }
 
-/* Generated cover (no uploaded image): the trip's colours with its first cities' initials */
+/* Cover (no uploaded image, or under it): one calm accent tint for every trip, with its first cities' initials */
 .trip-card-cover--generated {
-  background-image: linear-gradient(135deg, var(--cover-a), var(--cover-b));
+  background-color: var(--jp-accent-subtle);
+  border-bottom: 1px solid var(--jp-border);
 }
 
 .trip-card-cover--image {
@@ -798,41 +800,34 @@
   z-index: 1;
   display: flex;
   gap: 8px;
-  padding: 8px 16px 12px;
   border-top: 1px solid var(--jp-border);
 }
 
-/* View and Edit share the row at thumb height: equal halves, the primary one first. */
-.trip-card-actions .btn {
-  flex: 1 1 0;
-  justify-content: center;
-  min-height: 44px;
-  align-items: center;
-  text-decoration: none;
-}
-
-/* WP-16: "More" (Share, Duplicate, Delete) keeps its own width so View and Edit stay the two big halves. */
-.trip-card-actions .trip-card-more {
-  flex: 0 0 auto;
-  min-width: 64px;
-}
-
 /* Skeleton card while the list loads (WP-01: also static in dashboard.html). min-height is the height of the first
-   real card (phone: 88 px cover, a description, three facts, the View/Edit row = 284 px; wider: taller cover and body). */
+   real card, measured at 390 px with the e2e mocks (tests/e2e/mobile-stable-load.spec.ts pins it): phone 254 px (88 px
+   cover, a one-line description, dates, counts and the 44 px Edit/More row), 481 px and wider 294 px (120 px cover).
+   The card grew 10 px with the container pass (docs/design/ux-redesign-v2/08-containers.md); the placeholder follows. */
 .trip-card--skeleton {
-  min-height: 284px;
+  min-height: 254px;
   pointer-events: none;
 }
 
 @media (min-width: 481px) {
   .trip-card--skeleton {
-    min-height: 324px;
+    min-height: 294px;
   }
 }
 
-/* The room of the "Upcoming" / "In progress" card (#today-widget): 8 px container padding + the 191 px card. */
+/* The room of the "Upcoming" / "In progress" card (#today-widget): 8 px container padding + the card, 190 px on a phone
+   (measured 320 to 480 px) and 195 px from 481 px (196 at 700). */
 .skeleton-today {
-  height: 191px;
+  height: 190px;
+}
+
+@media (min-width: 481px) {
+  .skeleton-today {
+    height: 195px;
+  }
 }
 
 /* ...unless the last list in this browser had no such card (inline script in dashboard.html, todayRoom.ts). Only the
@@ -957,26 +952,19 @@ main:has(.trips-notice) > .auth-pending {
 /* ---- Small screens ---------------------------------------------------------- */
 @media (max-width: 768px) {
   .trip-header {
-    padding: 20px 20px 24px;
-  }
-
-  .trip-map-note,
-  .trip-progress,
-  .trip-slow {
-    padding-left: 20px;
-    padding-right: 20px;
+    padding-block: 16px 20px;
   }
 
   .trip-view .quick-links {
-    padding: 24px 20px;
+    padding-block: 24px;
   }
 
   .skeleton-row {
-    padding: 20px;
+    padding-inline: 0;
   }
 
   .dest-tabs {
-    padding: 8px 16px;
+    padding-block: 8px;
   }
 
   /* Many days: one scrolling row instead of a wall of buttons above the map */
@@ -992,7 +980,7 @@ main:has(.trips-notice) > .auth-pending {
   }
 
   .trips-grid {
-    padding: 12px 20px 24px;
+    padding-block: 12px 24px;
     gap: 16px;
   }
 
@@ -1149,8 +1137,8 @@ main:has(.trips-notice) > .auth-pending {
 /* ---- A city of a saved trip: the map is a share of the screen, never more than the screen (same rule as the demo
    city pages, city.css; the parity spec compares the two) ---- */
 #view-city #map {
-  height: clamp(240px, 45vh, 480px);
-  height: clamp(240px, 45svh, 480px);
+  height: clamp(200px, 40vh, 360px);
+  height: clamp(200px, 40svh, 360px);
 }
 @media (orientation: landscape) and (max-height: 520px) {
   #view-city #map {

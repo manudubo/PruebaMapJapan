@@ -27,6 +27,7 @@ for (const width of WIDTHS) {
       await addPlace(page, 'Fushimi');
       await expectNoSideScroll(page, testInfo, 'plan, place added');
 
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // close the keyboard: the Plan/Map switch hides while a field has focus
       await page.locator('#te-tab-preview').click();
       await expect(page.locator('#map.leaflet-container')).toBeVisible();
       await expect(page.locator('#map .leaflet-tile-loaded').first()).toBeAttached();

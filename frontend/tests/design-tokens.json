@@ -24,6 +24,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "city-widgets.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "city.css": {
     "fontSizes": 0,
     "zIndexes": 0,
@@ -44,6 +49,11 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
+  "itinerary-rows.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "landing.css": {
     "fontSizes": 1,
     "zIndexes": 0,
@@ -52,6 +62,11 @@
   "map.css": {
     "fontSizes": 0,
     "zIndexes": 1,
+    "transitionAll": 0
+  },
+  "map-focus.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
     "transitionAll": 0
   },
   "offline-trip.css": {
@@ -84,7 +99,7 @@
     "zIndexes": 0,
     "transitionAll": 0
   },
-  "trip-docs.css": {
+  "trip-city.css": {
     "fontSizes": 0,
     "zIndexes": 0,
     "transitionAll": 0
@@ -100,11 +115,6 @@
     "transitionAll": 0
   },
   "trip-edit-reorder.css": {
-    "fontSizes": 0,
-    "zIndexes": 0,
-    "transitionAll": 0
-  },
-  "trip-edit-sheet.css": {
     "fontSizes": 0,
     "zIndexes": 0,
     "transitionAll": 0
@@ -132,6 +142,16 @@
   "trip-view.css": {
     "fontSizes": 3,
     "zIndexes": 1,
+    "transitionAll": 0
+  },
+  "trip-docs.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "trip-edit-sheet.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
     "transitionAll": 0
   }
 }

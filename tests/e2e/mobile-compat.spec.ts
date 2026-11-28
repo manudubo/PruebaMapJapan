@@ -79,7 +79,7 @@ test.describe('in-app browser user agents', () => {
           await stubMapThirdParty(page);
           await stubWidgetApis(page);
           await page.goto(page_);
-          await expect(page.locator('travel-nav')).toBeVisible();
+          await expect(page.locator('travel-nav')).toBeAttached(); // inside the app the phone strip has no height, so it is never "visible"
           await expect(page.locator('main, #map').first()).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
           expect(errors).toEqual([]);
@@ -125,7 +125,7 @@ test.describe('color scheme and forced colors', () => {
     const errors = collectErrors(page);
     await mockKeycloakLoggedOut(page);
     await page.goto('index.html');
-    await expect(page.locator('travel-nav .theme-toggle')).toBeVisible();
+    await expect(page.locator('.site-footer #theme-select')).toBeVisible();
     // The inline theme bootstrap in every page used to throw one uncaught SecurityError here (a localStorage read outside try/catch;
     // now guarded). Blocked storage is real (Safari private mode, WebViews), so it is tracked
     // here and asserted by default (MOBILE_STRICT=0 only annotates); the page itself renders and the toggle is visible either way.

@@ -1,5 +1,5 @@
 /**
- * The editor shell: wires the store, the save queue, the three steps, the live
+ * The editor shell: wires the store, the save queue, the views (route with its trip card, city, share, budget), the live
  * preview (map + demo-style cards), navigation (URL hash + Back button), the
  * save indicator, recovery banners and the undo snackbar.
  */
@@ -29,7 +29,7 @@ import { PreviewMap } from './ui/previewMap';
 import { isMapSheetEnabled, sessionStore, sheetLayoutRequested } from '@/modules/mapSheetFlag';
 import type { MapSheet } from './ui/mapSheet';
 import { renderCityCards, renderRouteCards } from './ui/previewCards';
-import { h, announce } from './ui/h';
+import { h, icon, announce } from './ui/h';
 import { showSessionEndedNotice } from '@/auth/authStatusUI';
 import { getAuthStatus, onAuthStatusChange } from '@/auth/keycloak';
 import { byKey } from './ui/reconcile';
@@ -90,7 +90,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   let store = new EditorStore(initial.trip ?? BLANK_TRIP, deps.api, queue);
 
   const planHost = $('te-view');
-  const stepsNav = $('te-steps');
+  const tools = $('te-tools');
   const banners = $('te-banners');
   const statusEl = $('save-status');
   const heading = $('trip-name-heading');
@@ -110,6 +110,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   let view: View = isNew ? { step: 'trip' } : viewFromHash(location.hash);
   let showAll = false;
+  /** The trip card of the Route: undefined until the first Route is drawn (then an empty trip opens it), after that the person's choice. */
+  let detailsOpen: boolean | undefined;
   let mounted: MountedView | null = null;
   let stopReadOnly: (() => void) | null = null;
   let pickCb: ((lat: number, lng: number) => void) | null = null;
@@ -145,6 +147,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   function go(next: View): void {
     if (isNew && next.step !== 'trip') return;
+    // An existing trip has no separate "Trip" screen: its details are the card at the top of the Route.
+    if (next.step === 'trip' && !isNew) { detailsOpen = true; next = { step: 'route' }; if (mounted && view.step === 'route') { mounted.openDetails?.(); return; } }
     const sameScreen = viewKey(next) === viewKey(view) && mounted;
     const prev = view;
     view = next;
@@ -228,6 +232,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       const next: ApiTrip = { ...BLANK_TRIP, ...created, destinations: created.destinations ?? [] };
       swapStore(next);
       isNew = false;
+      detailsOpen = false; // the person has just filled the details in
       history.replaceState(null, '', `${location.pathname}?tripId=${encodeURIComponent(String(created.id))}#route`);
       announce(tr('editor.announce.created'));
       go({ step: 'route' });
@@ -258,12 +263,17 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   let mountSeq = 0;
   function mountView(): void {
     if (view.step === 'budget' && !ctx.access.can('owner_data')) view = { step: 'route' };
+    if (view.step === 'trip' && !isNew) { detailsOpen = true; view = { step: 'route' }; } // a `#trip` link
     const seq = ++mountSeq;
     const step = view.step;
     if (step === 'budget') void import('./views/budgetView').then((v) => { if (seq === mountSeq) place(v.mountBudgetView(ctx)); });
     else if (step === 'share') void import('./views/shareView').then((v) => { if (seq === mountSeq) place(v.mountShareView(ctx)); });
     else if (step === 'trip') place(mountTripView(ctx));
-    else if (step === 'route') place(mountRouteView(ctx));
+    else if (step === 'route') {
+      const t = store.trip;
+      detailsOpen ??= !t.start_date && !t.end_date && t.destinations.length === 0;
+      place(mountRouteView(ctx, { detailsOpen, onDetailsToggle: (open) => { detailsOpen = open; } }));
+    }
     else place(mountCityView(ctx, view.destKey, view.date));
   }
 
@@ -283,6 +293,11 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       // WP-16: the access in words (an Editor, or the Owner of a trip somebody else is on).
       const note = accessNote(store.trip);
       if (note) planHost.prepend(note);
+    }
+    if (view.step === 'share' || view.step === 'budget') {
+      // Share and Budget are tools, not steps: the way back to the itinerary is at the top of the tool, as in a city.
+      const back = h('button', { type: 'button', class: 'te-back-btn', id: 'te-back-route', on: { click: () => go({ step: 'route' }) } }, icon('back', 18), tr('editor.tools.backToRoute'));
+      planHost.prepend(back);
     }
     if (view.step === 'city' && !store.dest(view.destKey)) { view = { step: 'route' }; mountView(); }
   }
@@ -370,15 +385,13 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     viewLink.hidden = isNew;
     if (!isNew) viewLink.href = ctx.tripPageUrl(t.id);
 
-    const stepOf = view.step === 'city' ? 'route' : view.step;
-    stepsNav.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((btn) => {
-      const s = btn.dataset['step'];
-      const current = s === stepOf;
-      if (current) btn.setAttribute('aria-current', 'step'); else btn.removeAttribute('aria-current');
+    tools.hidden = isNew;
+    tools.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
+      const current = btn.dataset['tool'] === view.step;
+      if (current) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
       btn.classList.toggle('is-current', current);
-      btn.disabled = isNew && s !== 'trip';
-      // The budget is the owner's private data (COLLAB-01): collaborators do not get the tab.
-      if (s === 'budget') btn.hidden = !ctx.access.can('owner_data');
+      // The budget is the owner's private data (COLLAB-01): collaborators do not get the button.
+      if (btn.dataset['tool'] === 'budget') btn.hidden = !ctx.access.can('owner_data');
     });
     syncSheet();
   }
@@ -397,9 +410,12 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       sheetLoading = false;
       if (sheet || isNew || view.step !== 'city' || !window.matchMedia(SHEET_QUERY).matches) return;
       const asked = (history.state as { teSheet?: unknown } | null)?.teSheet;
+      // The sheet starts below the pinned header (title, save state, Share and Budget). The numbered steps it used to
+      // measure were replaced by that header (editor navigation, docs/design/ux-redesign-v2/09-editor-ia.md).
+      const bar = statusEl.closest<HTMLElement>('.te-bar') ?? tools;
       sheet = m.mountMapSheet({
-        planPane, previewPane, planHost, stepsNav, map,
-        above: [$('te-banners'), statusEl.closest<HTMLElement>('.te-bar') ?? stepsNav],
+        planPane, previewPane, planHost, stepsNav: bar, map,
+        above: [$('te-banners'), bar],
         initial: typeof asked === 'number' ? 'closed' : 'half',
       });
       map.invalidate();
@@ -539,11 +555,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   }
   $('te-pick-cancel').addEventListener('click', () => { ctx.pickOnMap(null); (mounted && planHost.querySelector<HTMLElement>('#pick-pin'))?.focus(); });
 
-  stepsNav.addEventListener('click', (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-step]');
-    if (!btn || btn.disabled) return;
-    const s = btn.dataset['step'];
-    if (s === 'trip' || s === 'route' || s === 'share' || s === 'budget') go({ step: s });
+  tools.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tool]');
+    const s = btn?.dataset['tool'];
+    if (s === 'share' || s === 'budget') go({ step: s });
   });
 
   // ---- page lifecycle ------------------------------------------------------------------------------------
@@ -630,6 +645,26 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
         } } }),
         h('button', { type: 'button', class: 'btn btn-secondary btn-small', id: 'draft-discard', text: tr('editor.draft.discard'), on: { click: () => close(tr('editor.draft.discarded')) } }),
       )));
+  }
+
+  // The pinned header (title up to two lines + save status) is not a fixed height on a phone, and the step bar and the banners
+  // stick right under it: publish its measured height as --te-bar-h (the CSS value is only the first-paint fallback).
+  const bar = heading.closest<HTMLElement>('.te-bar');
+  const pane = bar?.closest<HTMLElement>('.te');
+  if (bar && pane && typeof ResizeObserver === 'function') {
+    let last = '';
+    const publish = (): void => {
+      const phone = getComputedStyle(bar).position === 'sticky';
+      const next = phone ? `${Math.ceil(bar.getBoundingClientRect().height)}px` : '';
+      if (next === last) return; // nothing to write: no style change, so no second layout pass inside the observer callback
+      last = next;
+      if (next) pane.style.setProperty('--te-bar-h', next);
+      else pane.style.removeProperty('--te-bar-h');
+    };
+    // Written on the next frame, outside the observer callback: WebKit raises "ResizeObserver loop completed with
+    // undelivered notifications" when a callback changes layout that is itself observed.
+    new ResizeObserver(() => requestAnimationFrame(publish)).observe(bar);
+    publish();
   }
 
   // ---- go ----------------------------------------------------------------------------------------------------

@@ -2,11 +2,11 @@ import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty, stubWidgetApis } from './fixtures/mockThirdParty';
-import { japanTrip, routeOwnerTrip } from './fixtures/mockTripView';
+import { japanTrip, routeOwnerTrip, trip } from './fixtures/mockTripView';
 import { CLS_INIT, CLS_BUDGET, MIN_TARGET, readCls, layoutQuiet, frames } from './fixtures/mobile';
 
 /**
- * WP-08 / P5 on a phone: the dashboard card's View/Edit row is reachable with the thumb without scrolling,
+ * WP-08 / P5 on a phone: the dashboard card's Edit row is reachable with the thumb without scrolling,
  * the trip page works by touch while its map code is still loading (the day filter and the city cards), and
  * the page does not jump while the trip arrives.
  *
@@ -25,19 +25,20 @@ async function openTrip(page: Page, url: string): Promise<void> {
 }
 
 test.describe('dashboard trip card', () => {
-  test('at 360x640 the first card and its View / Edit row are on screen without scrolling, and View opens the trip', async ({ page }) => {
+  test('at 360x640 the first card and its Edit row are on screen without scrolling, and tapping the card opens the trip', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await mockKeycloakLoggedIn(page);
-    await mockApi(page, { trips: [japanTrip()] });
+    // The soonest upcoming trip is the banner's (its card is left out), so an earlier one takes the banner and Japan 2027 is the card.
+    const earlier = trip({ id: 40, name: 'Earlier trip', description: null, start_date: '2026-12-20', end_date: '2026-12-22', is_public: false, public_slug: null }, []);
+    await mockApi(page, { trips: [earlier, japanTrip()] });
     await page.goto('dashboard.html');
 
     const card = page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first();
     await expect(card).toBeVisible();
-    const view = card.locator('.trip-card-view');
     const edit = card.locator('.trip-card-edit');
-    await expect(view).toHaveText('View');
+    await expect(edit).toHaveText('Edit');
     await frames(page);
-    for (const button of [view, edit]) {
+    for (const button of [edit]) {
       const box = (await button.boundingBox())!;
       expect(box.height, 'target height').toBeGreaterThanOrEqual(MIN_TARGET);
       expect(box.width, 'target width').toBeGreaterThanOrEqual(MIN_TARGET);
@@ -45,7 +46,8 @@ test.describe('dashboard trip card', () => {
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-    await view.tap();
+    // The whole card is one stretched link: the link sits over the cover, so a tap on the card lands on it.
+    await card.locator('.trip-card-link').tap();
     await page.waitForURL(/trip\.html\?tripId=11$/);
   });
 });

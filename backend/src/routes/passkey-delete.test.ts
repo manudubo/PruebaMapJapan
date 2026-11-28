@@ -290,7 +290,7 @@ describe('DELETE /api/users/me/passkeys/:id: the "passkey removed" notice', () =
     const sent = await sentTo();
     expect(sent).toHaveLength(1);
     expect(sent[0]!.to).toBe('ana@example.com');
-    expect(sent[0]!.subject).toBe('Se quitó una passkey de tu cuenta de Japan Trip');
+    expect(sent[0]!.subject).toBe('Se quitó una passkey de tu cuenta de TPlan');
     expect(sent[0]!.text).toContain('Queda 1 passkey en la cuenta.');
     expect(sent[0]!.text).toContain('Si no fuiste vos');
   });
@@ -302,7 +302,7 @@ describe('DELETE /api/users/me/passkeys/:id: the "passkey removed" notice', () =
     const res = await call('DELETE', `/api/users/me/passkeys/${a}`, { sub: u.sub, headers: { ...ME, ...fresh(), 'accept-language': 'en-US,en;q=0.9' }, env: kc.env });
     expect(res.status).toBe(200);
     const [m] = await sentTo();
-    expect(m!.subject).toBe('A passkey was removed from your Japan Trip account');
+    expect(m!.subject).toBe('A passkey was removed from your TPlan account');
     const everything = `${m!.subject}${m!.text}${m!.html}`;
     for (const secret of [a, u.sub, 'secret-label', 'fake-service-token']) expect(everything).not.toContain(secret);
   });

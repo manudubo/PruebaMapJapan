@@ -82,10 +82,11 @@ test.describe('Flat demo style consistency', () => {
         opacity: Number(styles.opacity),
       };
     });
-    expect(heroImageStyles.filter).toContain('blur');
-    expect(heroImageStyles.opacity).toBeLessThan(0.35);
+    // The hero is a real photo now: sharp, not a blurred washed-out screenshot.
+    expect(heroImageStyles.filter).toBe('none');
+    expect(heroImageStyles.opacity).toBeGreaterThan(0.7);
 
-    await expect(page.locator('travel-nav .nav-brand')).toContainText('Home');
+    await expect(page.locator('travel-nav .nav-brand')).toContainText('TPlan');
     await expect(page.locator('travel-nav .nav-link', { hasText: 'Home' })).toHaveCount(0);
     await expect(page.locator('travel-nav .nav-auth-logout')).toBeHidden();
     await expect(page.locator('travel-nav .nav-auth-user')).toBeHidden();

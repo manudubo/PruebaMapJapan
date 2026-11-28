@@ -97,7 +97,7 @@ const TASKS: Task[] = [
     await row.locator('[data-role="down"]').tap();
   } },
   { name: 'pick the day colour', run: async (p) => {
-    await p.locator('#day-options > summary').tap();
+    await p.locator('#day-options-toggle').tap();
     await p.locator('.te-swatch').nth(3).check();
   } },
   { name: 'mark a place as an alternative', run: async (p) => {
@@ -114,12 +114,12 @@ const TASKS: Task[] = [
     await p.locator('#hotel-name').blur();
   } },
   { name: 'title the day', run: async (p) => {
-    await p.locator('#day-options > summary').tap();
+    await p.locator('#day-options-toggle').tap();
     await p.locator('#day-label').fill('Temples');
   } },
-  { name: 'change the departure date', run: async (p) => { await p.locator('#dest-end').fill('2026-02-25'); } },
+  { name: 'change the departure date', run: async (p) => { await p.locator('#city-details-toggle').tap(); await p.locator('#dest-end').fill('2026-02-25'); } },
   { name: 'rename the city', run: async (p) => {
-    await p.locator('#city-details > summary').tap();
+    await p.locator('#city-details-toggle').tap();
     await p.locator('#dest-city').fill('Tokyo Metropolis');
   } },
 ];
@@ -165,20 +165,21 @@ test.describe('save status', () => {
     await frames(page);
     expect(await savedVisible(page)).toBe(true);
     await expect(page.locator('#save-status .save-text')).not.toBeEmpty();
-    await expect(page.locator('.te-step').first()).toBeInViewport();
+    await expect(page.locator('#te-tool-share')).toBeInViewport();
   });
 
-  test('the step bar stays reachable after working low on the page: one tap changes step', async ({ page }) => {
+  test('the Share and Budget buttons stay reachable after working low on the page: one tap opens the tool', async ({ page }) => {
     await open(page, VIEWPORTS[0]);
     await page.locator('#hotel-section').scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await frames(page);
-    const step = page.locator('.te-step[data-step="share"]');
+    const step = page.locator('#te-tool-share');
     await expect(step).toBeInViewport();
     const box = (await step.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
     await step.tap();
-    await expect(page.locator('.te-step[data-step="share"]')).toHaveClass(/is-current/);
+    await expect(page.locator('#te-tool-share')).toHaveClass(/is-current/);
+    await expect(page.locator('#te-tool-share')).toHaveAttribute('aria-current', 'page');
   });
 });
 
@@ -186,7 +187,8 @@ test.describe('drop a pin', () => {
   for (const vp of VIEWPORTS) {
     test(`${vp.width}x${vp.height}: the map and its hint are on screen once the pin mode starts, even from low on the page`, async ({ page }) => {
       await open(page, vp);
-      await page.locator('#pick-pin').scrollIntoViewIfNeeded();
+      // The slimmer chrome (12-editor-phone-chrome.md) brings the button into the first screen, so "low on the page" is now made by scrolling to the end.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
       await page.locator('#pick-pin').tap();
       await expect(page.locator('#te-tab-preview')).toHaveAttribute('aria-selected', 'true');
@@ -240,7 +242,7 @@ test.describe('above the on-screen keyboard', () => {
         const fit = async () => page.evaluate(({ i, l }) => {
           const li = document.querySelector(l)!.getBoundingClientRect();
           const inp = document.querySelector(i)!.getBoundingClientRect();
-          const bar = document.querySelector('.te-steps')!.getBoundingClientRect();
+          const bar = document.querySelector('.te-bar')!.getBoundingClientRect();
           return { listBottom: li.bottom, listTop: li.top, inputTop: inp.top, inputBottom: inp.bottom, stickyBottom: bar.bottom, limit: window.innerHeight - 336 };
         }, { i: input, l: list });
         let m = await fit();

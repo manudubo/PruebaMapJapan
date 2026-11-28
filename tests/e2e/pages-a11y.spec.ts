@@ -4,7 +4,7 @@ import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { mockAccountCredentials, mockAuthFlows } from './fixtures/mockAuthFlows';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
-import { japanTrip, routeOwnerTrip } from './fixtures/mockTripView';
+import { japanTrip, routeOwnerTrip, trip } from './fixtures/mockTripView';
 
 /**
  * @qa-noauth Safety net for the UI modernization: axe-core (wcag2a, wcag2aa, wcag21aa, wcag22aa) on
@@ -56,10 +56,11 @@ const STATES: State[] = [
     name: 'dashboard',
     open: async (page) => {
       await mockKeycloakLoggedIn(page);
-      await mockApi(page, { trips: [japanTrip()] });
+      // An undated trip is always a card; the dated one may be the banner (it stands in for its card), so both are covered.
+      await mockApi(page, { trips: [japanTrip(), trip({ id: 77, name: 'Someday', start_date: null, end_date: null })] });
       await stubMapThirdParty(page);
       await page.goto('dashboard.html');
-      await expect(page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)')).toHaveCount(1);
+      await expect(page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first()).toBeVisible();
     },
   },
   {

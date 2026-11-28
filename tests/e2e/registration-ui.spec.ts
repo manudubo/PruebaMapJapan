@@ -67,20 +67,18 @@ async function signedInDashboard(
 test.describe('@qa-noauth sign-up entry points', () => {
   test.use({ storageState: LOGGED_OUT });
 
-  test('landing: Sign up and Sign in sit side by side in the navbar', async ({ page }) => {
+  test('landing: Sign up is the hero call to action and Sign in sits in the navbar', async ({ page }) => {
     await mockKeycloakLoggedOut(page);
     await page.goto('');
-    const nav = page.locator('travel-nav');
-    await expect(nav.getByRole('button', { name: 'Sign up' })).toBeVisible();
-    await expect(nav.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    await expect(page.locator('#landing-signup-btn')).toBeVisible();
+    await expect(page.locator('travel-nav').getByRole('button', { name: 'Sign in' })).toBeVisible();
   });
 
   test('Sign up goes to the registration endpoint with a registered redirect_uri and no query string', async ({ page }) => {
     await mockKeycloakLoggedOut(page);
     await page.goto('');
-    const nav = page.locator('travel-nav');
     const registration = page.waitForRequest(isKeycloakNavigation('/protocol/openid-connect/registrations'));
-    await nav.getByRole('button', { name: 'Sign up' }).click();
+    await page.locator('#landing-signup-btn').click();
     const url = new URL((await registration).url());
     const redirectUri = new URL(url.searchParams.get('redirect_uri')!);
     expect(redirectUri.search, 'redirect_uri must not carry a query string').toBe('');

@@ -79,7 +79,7 @@ const leaderGroups = new WeakMap<L.Map, L.LayerGroup>();
  * Returns the layer group holding the leader lines (re-created on every call).
  * Call after the markers are added, after the day filter changes and on `zoomend`.
  */
-export function declutterMarkers(map: L.Map, markers: DeclutteredMarker[]): L.LayerGroup {
+export function declutterMarkers(map: L.Map, markers: DeclutteredMarker[], spacing: number = MARKER_SPACING): L.LayerGroup {
   let group = leaderGroups.get(map);
   if (!group) {
     group = L.layerGroup().addTo(map);
@@ -93,7 +93,7 @@ export function declutterMarkers(map: L.Map, markers: DeclutteredMarker[]): L.La
   });
 
   const real = visible.map((m) => map.latLngToLayerPoint(m.getLatLng()));
-  const spread = spreadPoints(real);
+  const spread = spreadPoints(real, spacing);
   visible.forEach((m, i) => {
     m.declutterOffset = L.point(spread[i].x - real[i].x, spread[i].y - real[i].y);
     m.setLatLng(m.getLatLng()); // re-run layout so _setPos picks up the offset

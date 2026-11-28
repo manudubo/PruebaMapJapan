@@ -79,7 +79,7 @@ test('Expand map fills the screen, closes with the button and Escape, and keeps 
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
   const button = page.locator('.map-expand-btn');
-  await page.evaluate(() => window.scrollTo(0, 120));
+  await page.evaluate(() => window.scrollTo(0, 60));
   await button.scrollIntoViewIfNeeded();
   await frames(page);
   const before = await page.evaluate(() => window.scrollY);

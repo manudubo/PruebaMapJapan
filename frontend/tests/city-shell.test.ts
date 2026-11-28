@@ -69,6 +69,19 @@ describe('renderCityShell', () => {
     expect(link.querySelector('svg')).not.toBeNull();
   });
 
+  it('gives every stop either its buttons or a worded "No location" / "Area only", never an unfinished row', () => {
+    renderCityShell('tokyo');
+    const rows = [...document.querySelectorAll<HTMLElement>('.legend-item')];
+    expect(rows.length).toBeGreaterThan(10);
+    for (const row of rows) {
+      const hasActions = row.querySelector('.legend-actions') !== null;
+      const note = row.querySelector('.legend-nolocation');
+      expect(hasActions !== (note !== null)).toBe(true);
+      if (note) expect(['No location', 'Area only']).toContain(note.textContent);
+    }
+    expect(document.querySelectorAll('.legend-nolocation').length).toBeGreaterThan(0);
+  });
+
   it('filters the list by day on click and tells the map through onDayChange', () => {
     const shell = renderCityShell('kyoto')!;
     const seen: Array<string | null> = [];

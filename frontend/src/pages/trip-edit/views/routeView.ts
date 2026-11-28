@@ -4,6 +4,7 @@
  */
 
 import { plural, t as tr, tNodes } from '@/i18n';
+import { mountTripView } from './tripView';
 import { cleanText, dayColor, isUndatedDestination, isValid, placeNameFromMapsUrl, routeStops, shortRange, suggestDestinationDates, validateNewDestinationDates, type EDest } from '../model';
 import { daysBetween } from '@/modules/dates';
 import { describeCountries, tripCountryCodes } from '@/modules/countries';
@@ -36,8 +37,44 @@ type PendingPlace =
   | { kind: 'link'; pt: { lat: number; lng: number }; url: string }
   | { kind: 'text'; text: string };
 
-export function mountRouteView(ctx: ViewCtx): MountedView {
+export interface RouteViewOptions {
+  /** Whether the trip card starts open (app.ts decides: an empty trip or a `#trip` link); it reports every change. */
+  detailsOpen: boolean;
+  onDetailsToggle(open: boolean): void;
+}
+
+export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsOpen: false, onDetailsToggle() {} }): MountedView {
   const { store } = ctx;
+
+  // ---- The trip card: name, dates, countries, description (was step 1). One line when closed, the form when open. ----
+  const tripForm = mountTripView(ctx, { embedded: true, onDone: () => setDetails(false, true) });
+  const cardSummary = h('small', { class: 'te-card-sum', id: 'trip-details-summary' });
+  const cardAction = h('span', { class: 'te-card-act' });
+  const cardToggle = h('button', { type: 'button', class: 'te-card-toggle', id: 'trip-details-toggle', attrs: { 'aria-expanded': 'false', 'aria-controls': 'trip-details-body' } },
+    h('span', { class: 'te-card-head' }, h('strong', { text: tr('editor.trip.detailsTitle') }), cardSummary), cardAction);
+  const cardBody = h('div', { class: 'te-card-body', id: 'trip-details-body', hidden: true }, tripForm.el);
+  const card = h('section', { class: 'te-card', id: 'trip-details-card', attrs: { 'aria-label': tr('editor.trip.detailsTitle') } }, cardToggle, cardBody);
+
+  function setDetails(open: boolean, focusToggle = false): void {
+    cardBody.hidden = !open;
+    cardToggle.setAttribute('aria-expanded', String(open));
+    card.classList.toggle('is-open', open);
+    cardAction.textContent = open ? tr('editor.trip.cardDone') : tr('editor.trip.cardEdit');
+    opts.onDetailsToggle(open);
+    if (focusToggle) cardToggle.focus();
+  }
+  function renderSummary(): void {
+    const t = store.trip;
+    const { codes } = tripCountryCodes(t);
+    const span = t.start_date && t.end_date ? daysBetween(t.start_date, t.end_date) : null;
+    const parts = [
+      shortRange(t.start_date, t.end_date) || tr('editor.trip.cardNoDates'),
+      span !== null && span >= 0 ? plural('common.days', span + 1) : '',
+      codes.length ? describeCountries(codes) : '',
+    ];
+    cardSummary.textContent = parts.filter(Boolean).join(' · ');
+  }
+  cardToggle.addEventListener('click', () => setDetails(cardBody.hidden));
 
   // --- U2: inline date sub-form state ---
   let pendingPlace: PendingPlace | null = null;
@@ -196,7 +233,6 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     h('h3', { text: tr('editor.route.emptyTitle') }),
     h('p', { text: tr('editor.route.emptyBody') }),
   );
-  const next = h('button', { type: 'button', class: 'btn btn-secondary te-next', id: 'route-next', on: { click: () => ctx.go({ step: 'share' }) } }, tr('editor.route.reviewShare'));
 
   function build(dest: EDest): HTMLElement {
     const grip = h('button', { type: 'button', class: 'te-grip', attrs: { 'data-role': 'grip' } }, icon('grip', 18));
@@ -225,8 +261,10 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     up.addEventListener('click', () => move(dest._key, -1));
     down.addEventListener('click', () => move(dest._key, 1));
     del.addEventListener('click', () => {
+      // Undoable (the Undo bar holds the city, its days and its places for 10 s), so no dialog; the announcement says what went with it.
+      const places = placesIn(dest);
       store.removeDestination(dest._key);
-      announce(tr('editor.route.deleted', { name: dest.city_name }));
+      announce(places > 0 ? tr('editor.route.deletedCity', { name: dest.city_name, places: plural('editor.count.places', places) }) : tr('editor.route.deleted', { name: dest.city_name }));
       box.focus();
     });
     return li;
@@ -262,7 +300,6 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
     const stops = routeStops({ destinations: dests });
     empty.hidden = dests.length > 0;
     list.hidden = dests.length === 0;
-    next.hidden = dests.length === 0;
     reconcile(list, dests, (d) => d._key, build, undefined, true);
     const firstUndated = dests.findIndex(isUndatedDestination);
     const undated = firstUndated < 0 ? 0 : dests.length - firstUndated;
@@ -318,20 +355,30 @@ export function mountRouteView(ctx: ViewCtx): MountedView {
 
   const el = h('div', { class: 'te-view te-route' },
     h('h2', { class: 'te-h2', text: tr('editor.route.title') }),
+    card,
     box.el,
     scopeHint,
     dateSubForm,
     empty,
     list,
     orderHint,
-    next,
   );
   render();
+  renderSummary();
+  setDetails(opts.detailsOpen);
   const stopTransits = store.transitEditor.subscribe(render);
 
   return {
     el,
-    update(event) { if (event.kind !== 'trip') render(); },
-    destroy() { stopSort(); stopTransits(); },
+    update(event) {
+      tripForm.update(event);
+      if (event.kind === 'trip' || event.kind === 'structure') renderSummary();
+      if (event.kind !== 'trip') render(); else renderScopeHint();
+    },
+    openDetails() {
+      setDetails(true);
+      requestAnimationFrame(() => cardBody.querySelector<HTMLElement>('#trip-name')?.focus());
+    },
+    destroy() { stopSort(); stopTransits(); tripForm.destroy(); },
   };
 }

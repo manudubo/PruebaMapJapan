@@ -61,6 +61,8 @@ const STATES: State[] = [
       await openEditor(page, undefined, {}, '#route');
       await addCity(page, 'Kyoto');
       // On a phone the map is behind a tab; on a wide screen it sits next to the plan (no tab).
+      // The Plan/Map switch hides while a field has focus (it never covers the keyboard): close the keyboard first, as a person does.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       const tab = page.locator('#te-tab-preview');
       if (await tab.isVisible()) await tab.click();
       await expect(page.locator('#map.leaflet-container')).toBeVisible();
