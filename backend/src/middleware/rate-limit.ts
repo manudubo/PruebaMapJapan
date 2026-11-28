@@ -259,6 +259,8 @@ export const POLICIES = {
   accountExportPerUser: { name: 'account-export-user', limit: 5, windowMs: HOUR, key: byUser },
   tripCreatePerIp: { name: 'trip-create-ip', limit: 60, windowMs: HOUR, key: byIp },
   tripCreatePerUser: { name: 'trip-create-user', limit: 30, windowMs: HOUR, key: byUser },
+  // Cover uploads (0033): a person picks a photo, maybe adjusts it a few times; 120 KB each at most.
+  coverWritePerUser: { name: 'cover-write-user', limit: 40, windowMs: HOUR, key: byUser },
   // Budget writes (expenses, rates, base currency): a busy session adds a few dozen entries.
   budgetWritePerUser: { name: 'budget-write-user', limit: 300, windowMs: HOUR, key: byUser },
   // Calendar link (EXPORT-02): turning it on, resetting and turning it off are rare owner actions.

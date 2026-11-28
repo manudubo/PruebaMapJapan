@@ -8,6 +8,7 @@
 import { getToken, isAuthenticated, revalidateSession, expireSession, getAuthStatus } from '@/auth/keycloak';
 import { showSessionEndedNotice, showSessionDoubtNotice } from '@/auth/authStatusUI';
 import { clearTripCache } from '@/modules/tripCache';
+import { clearCoverCache } from '@/modules/coverCache';
 import { EMAIL_NOT_VERIFIED_EVENT } from '@/auth/emailEvent';
 import { notifyTripsChanged } from '@/modules/tripsChanged';
 import { reportApiFailure, reportApiStatus } from '@/modules/offlineBanner';
@@ -61,11 +62,13 @@ interface RequestOptions {
   ifMatch?: number | undefined;
   /** `Idempotency-Key` of a create the change queue may send twice (WP-11): the second one creates nothing. */
   idempotencyKey?: string | undefined;
+  /** A file sent as it is (the trip cover): its own type is the Content-Type, and `body` is not used. */
+  rawBody?: Blob;
 }
 
-async function buildHeaders(auth: boolean, ifMatch?: number, idempotencyKey?: string): Promise<HeadersInit> {
+async function buildHeaders(auth: boolean, ifMatch?: number, idempotencyKey?: string, contentType = 'application/json'): Promise<HeadersInit> {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    'Content-Type': contentType,
   };
   if (ifMatch !== undefined) headers['If-Match'] = `"${ifMatch}"`;
   if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey;
@@ -152,6 +155,7 @@ function revalidateOnce(): Promise<boolean> {
  */
 function endSession(expire: boolean): never {
   clearTripCache(); // the offline trip copy belongs to a session that is over (OFFLINE-02)
+  clearCoverCache(); // and so do the cover pictures kept on this device
   if (expire) {
     // The server refuses this session for good, so the page is a guest's from here on: the header and the bottom bar
     // stop saying "signed in" (D-06), and watchAuth shows the one notice.
@@ -168,14 +172,14 @@ function endSession(expire: boolean): never {
 export async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, auth = true, signal, parse = 'json' } = options;
 
-  const headers = await buildHeaders(auth, options.ifMatch, options.idempotencyKey);
+  const headers = await buildHeaders(auth, options.ifMatch, options.idempotencyKey, options.rawBody?.type || undefined);
 
   let response: Response;
   try {
     response = await fetch(apiUrl(path), {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: options.rawBody ?? (body !== undefined ? JSON.stringify(body) : undefined),
       signal,
     });
   } catch (err) {
@@ -273,6 +277,38 @@ export async function updateTrip(
   data: Partial<Omit<ApiTrip, 'id' | 'user_id' | 'destinations'>>
 ): Promise<ApiTrip> {
   return request<ApiTrip>(`/trips/${tripId}`, { method: 'PATCH', body: data, auth: true });
+}
+
+// ---------------------------------------------------------------------------
+// Trip cover picture (docs/design/ux-redesign-v3/02-cover-image.md)
+// ---------------------------------------------------------------------------
+
+/**
+ * Store the picture the browser re-encoded (WebP or JPEG, about 100 KB) as the trip's cover. Rejects with ApiError:
+ * 413 `cover_too_large` / `cover_quota_exceeded`, 415 or 422 for a file the server will not keep, 403 for a collaborator.
+ */
+export async function putTripCover(tripId: string, picture: Blob): Promise<{ cover_version: string }> {
+  return request<{ cover_version: string }>(`/trips/${encodeURIComponent(tripId)}/cover`, { method: 'PUT', rawBody: picture, auth: true });
+}
+
+/** Remove the uploaded cover (the trip keeps any link it had before it was uploaded: none, an upload replaces it). */
+export async function deleteTripCover(tripId: string): Promise<void> {
+  return request<void>(`/trips/${encodeURIComponent(tripId)}/cover`, { method: 'DELETE', auth: true });
+}
+
+/** The cover picture of a trip the caller can open. `version` makes the URL name those exact bytes (immutable for the browser). */
+export async function getTripCoverBlob(tripId: string, version: string): Promise<Blob> {
+  return request<Blob>(`/trips/${encodeURIComponent(tripId)}/cover?v=${encodeURIComponent(version)}`, { auth: true, parse: 'blob' });
+}
+
+/** The cover of a public trip, no sign-in. Null when it is gone (404) or the network failed. */
+export async function getPublicCoverBlob(slug: string, version: string): Promise<Blob | null> {
+  try {
+    const res = await fetch(apiUrl(`/public/trips/${encodeURIComponent(slug)}/cover?v=${encodeURIComponent(version)}`));
+    return res.ok ? await res.blob() : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

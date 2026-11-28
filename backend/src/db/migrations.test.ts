@@ -1076,3 +1076,58 @@ describe('0032 activity authors (WP-16)', () => {
     expect(journal.entries[i]!.when).toBeGreaterThan(journal.entries[i - 1]!.when);
   });
 });
+
+describe('0033 trip covers (cover image)', () => {
+  const bytes = (n: number) => Buffer.alloc(n, 1);
+  async function aTrip(owner: number) {
+    const [trip] = await q(`INSERT INTO trips (user_id, name) VALUES ($1, 'Trip') RETURNING id`, [owner]);
+    return trip.id as number;
+  }
+
+  it('is additive: a populated 0032 database keeps every trip, with no cover, and gains an empty table', async () => {
+    db = await scratchDbAt('0032_activity_authors');
+    const owner = await seedUser('owner@example.com');
+    await q(`INSERT INTO trips (user_id, name, cover_image_url) VALUES ($1, 'Old trip', 'https://upload.wikimedia.org/a.jpg')`, [owner]);
+    await db.migrateToLatest();
+    expect(await q('SELECT name, cover_image_url, cover_version FROM trips')).toEqual([
+      { name: 'Old trip', cover_image_url: 'https://upload.wikimedia.org/a.jpg', cover_version: null },
+    ]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_covers')).toEqual([{ n: 0 }]);
+  });
+
+  it('the database itself refuses a bad cover: wrong type, empty, over 128 KiB, bad version, absurd size', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const trip = await aTrip(await seedUser('owner@example.com'));
+    const insert = (type: string, data: Buffer, version = 'a'.repeat(16), w = 640) =>
+      q(`INSERT INTO trip_covers (trip_id, content_type, data, width, height, version) VALUES ($1, $2, $3, $4, 360, $5)`, [trip, type, data, w, version]);
+    await expect(insert('image/svg+xml', bytes(100))).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('image/webp', bytes(0))).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('image/webp', bytes(131073))).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('image/webp', bytes(100), 'XYZ')).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('image/webp', bytes(100), 'a'.repeat(16), 9000)).rejects.toMatchObject({ code: '23514' });
+    await insert('image/webp', bytes(131072));
+    expect(await q('SELECT count(*)::int AS n FROM trip_covers')).toEqual([{ n: 1 }]);
+  });
+
+  it('is one row per trip and goes with the trip', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const trip = await aTrip(await seedUser('owner@example.com'));
+    const insert = () =>
+      q(`INSERT INTO trip_covers (trip_id, content_type, data, width, height, version) VALUES ($1, 'image/jpeg', $2, 640, 360, $3)`, [trip, bytes(10), 'c'.repeat(16)]);
+    await insert();
+    await expect(insert()).rejects.toMatchObject({ code: '23505' });
+    await q('DELETE FROM trips WHERE id = $1', [trip]);
+    expect(await q('SELECT count(*)::int AS n FROM trip_covers')).toEqual([{ n: 0 }]);
+  });
+
+  it('is idempotent: the file can run again and keeps the rows', async () => {
+    db = await scratchDbAt(journalTags().at(-1)!);
+    const trip = await aTrip(await seedUser('owner@example.com'));
+    await q(`INSERT INTO trip_covers (trip_id, content_type, data, width, height, version) VALUES ($1, 'image/jpeg', $2, 640, 360, $3)`, [trip, bytes(10), 'c'.repeat(16)]);
+    await q(`UPDATE trips SET cover_version = $1 WHERE id = $2`, ['c'.repeat(16), trip]);
+    const file = readFileSync(new URL('./migrations/0033_trip_covers.sql', import.meta.url).pathname, 'utf8');
+    await q(file.replaceAll('--> statement-breakpoint', ''));
+    expect(await q('SELECT trip_id FROM trip_covers')).toEqual([{ trip_id: trip }]);
+    expect(await q('SELECT cover_version FROM trips')).toEqual([{ cover_version: 'c'.repeat(16) }]);
+  });
+});

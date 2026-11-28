@@ -3,6 +3,7 @@
  * reload both land in the same place:
  *
  *   #trip              step 1
+ *   #cover             the same, with the cover's first control focused (a link from the trip page)
  *   #route             step 2, the destinations list
  *   #city/<id>/<date>  a destination (server id), optionally a day
  *   #share             step 3
@@ -20,7 +21,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function parseHash(hash: string): NavState | null {
   const h = hash.replace(/^#/, '');
-  if (h === 'trip') return { step: 'trip' };
+  if (h === 'trip' || h === 'cover') return { step: 'trip' };
   if (h === 'route') return { step: 'route' };
   if (h === 'share') return { step: 'share' };
   if (h === 'budget') return { step: 'budget' };

@@ -20,6 +20,7 @@ import {
   char,
   bigint,
   primaryKey,
+  customType,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
@@ -100,6 +101,8 @@ export const trips = pgTable(
     start_date: date('start_date'),
     end_date: date('end_date'),
     cover_image_url: text('cover_image_url'),
+    // Version (SHA-256 prefix) of the picture the owner uploaded, NULL = none; the bytes are in trip_covers (0033).
+    cover_version: text('cover_version'),
     is_public: boolean('is_public').notNull().default(false),
     // ISO 3166-1 alpha-2 codes chosen by the owner (0014); empty = derive from the destinations.
     countries: text('countries').array().notNull().default(sql`'{}'::text[]`),
@@ -121,6 +124,34 @@ export const tripsRelations = relations(trips, ({ one, many }) => ({
   transits: many(transits),
   collaborators: many(tripCollaborators),
 }));
+
+// ---------------------------------------------------------------------------
+// trip_covers (0033) — the uploaded cover picture of a trip: one small re-encoded WebP/JPEG per trip
+// ---------------------------------------------------------------------------
+// Its own table so no whole-row `trips` select ever carries the bytes. Read and written ONLY by
+// db/queries/covers.ts with raw SQL (base64 in and out, so the pg and the Neon HTTP drivers behave the same);
+// the type below exists so drizzle-kit knows the table, not for selects.
+const bytea = customType<{ data: Uint8Array; driverData: string }>({ dataType: () => 'bytea' });
+
+export const tripCovers = pgTable(
+  'trip_covers',
+  {
+    trip_id: integer('trip_id')
+      .primaryKey()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    content_type: text('content_type').notNull(),
+    data: bytea('data').notNull(),
+    width: smallint('width').notNull(),
+    height: smallint('height').notNull(),
+    version: text('version').notNull(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updated_at: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    typeCheck: check('trip_covers_content_type_check', sql`${table.content_type} IN ('image/webp', 'image/jpeg')`),
+    sizeCheck: check('trip_covers_data_check', sql`octet_length(${table.data}) BETWEEN 1 AND 131072`),
+  }),
+);
 
 // ---------------------------------------------------------------------------
 // trip_collaborators (0020) — people other than the owner who work on a trip

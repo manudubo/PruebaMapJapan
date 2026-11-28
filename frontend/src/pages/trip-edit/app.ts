@@ -6,7 +6,8 @@
 
 import { dateLocale } from '@/i18n';
 import { plural, t as tr } from '@/i18n';
-import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit } from '@/api/client';
+import { getTrip, getCollaborators, inviteCollaborator, updateCollaboratorRole, resendInvitation, offerTransfer, cancelTransfer, removeCollaborator, createTrip, updateTrip, revokeTripShare, createDestination, updateDestination, deleteDestination, createDay, updateDay, deleteDay, upsertHotel, deleteHotel, createActivity, updateActivity, deleteActivity, reorderActivities, moveActivityToDay, createTransit, updateTransit, deleteTransit, putTripCover, deleteTripCover } from '@/api/client';
+import type { CoverApi } from './ui/coverField';
 import { setText } from '@/modules/dom';
 import { copyText } from '@/modules/share';
 import { accessOf, readOnlyReason } from '@/modules/collaboration';
@@ -48,6 +49,8 @@ export const realApi: EditorApi = {
 
 export interface EditorDeps {
   api: EditorApi;
+  /** The cover picture calls; the real ones when absent. */
+  coverApi?: CoverApi;
   fetchTrip: (id: string) => Promise<ApiTrip>;
   makeTrip: (fields: TripFieldsInput) => Promise<ApiTrip>;
   /** `scope` (optional) limits what the search may return, see modules/placeScope.ts. */
@@ -56,6 +59,7 @@ export interface EditorDeps {
 
 export const realDeps: EditorDeps = {
   api: realApi,
+  coverApi: { put: putTripCover, remove: deleteTripCover },
   fetchTrip: getTrip,
   makeTrip: (f) => createTrip(f),
   createSearch: (scope) => scopedPlaceSearch(scope),
@@ -227,12 +231,25 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       map.openItem(key);
     },
     get isNew() { return isNew; },
+    coverApi: deps.coverApi,
     createTrip: async (fields) => {
-      const created = await deps.makeTrip(fields);
+      const { cover, ...body } = fields; // the photo is a file, not part of the JSON body
+      const created = await deps.makeTrip(body);
       const next: ApiTrip = { ...BLANK_TRIP, ...created, destinations: created.destinations ?? [] };
+      let coverFailed = false;
+      if (cover && deps.coverApi) {
+        try {
+          const saved = await deps.coverApi.put(String(created.id), cover);
+          next.cover_version = saved.cover_version;
+          next.cover_image_url = null;
+        } catch {
+          coverFailed = true; // the trip exists; the cover can be chosen again from its card
+        }
+      }
       swapStore(next);
       isNew = false;
-      detailsOpen = false; // the person has just filled the details in
+      detailsOpen = coverFailed; // the person has just filled the details in (open again only to retry a cover that was not saved)
+      if (coverFailed) announce(tr('editor.cover.failed'));
       history.replaceState(null, '', `${location.pathname}?tripId=${encodeURIComponent(String(created.id))}#route`);
       announce(tr('editor.announce.created'));
       go({ step: 'route' });

@@ -98,6 +98,7 @@ import { notifyAccepted, notifyInvited } from '../auth/collab-notice';
 import { checkPrecondition, setEtag, staleTripResponse } from './preconditions';
 import { invalidKeyResponse, readIdempotencyKey, respondIdempotent } from './idempotency';
 import budgetRoute from './budget';
+import coverRoute from './cover';
 import calendarLinkRoute from './calendar-link';
 import { recordEvent } from '../observability/app-events';
 
@@ -115,6 +116,9 @@ tripsRoute.use('*', authMiddleware, dbMiddleware, ensureUserProvisioned, require
 // Budget and expenses (BUDGET-01): /:tripId/budget[/rates/:currency] and /:tripId/expenses[/:id].
 // Mounted here so the auth chain above applies; owner only.
 tripsRoute.route('/:tripId', budgetRoute);
+
+// The uploaded cover picture (0033): /:tripId/cover. Reading is for everyone on the trip, writing for the owner.
+tripsRoute.route('/:tripId', coverRoute);
 
 // The calendar subscription link (EXPORT-02): /:tripId/calendar[/reset]. Owner only. The public feed itself
 // is routes/calendar.ts, mounted outside this router because its credential is the token in the path.

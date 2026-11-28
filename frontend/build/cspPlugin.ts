@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 import { aiProviderCspSources } from '../src/data/aiProviders';
+import { coverLinkCspSources } from '../src/data/coverHosts';
 import { tileCspSources } from '../src/data/tiles';
 import { speculationRuleBodies } from './speculationRules';
 
@@ -41,12 +42,16 @@ export function apiConfigured(apiUrl: string | undefined): boolean {
 const IMG_SRC_STATIC = [
   // data: carries Leaflet's control/marker images, which Vite inlines from leaflet.css.
   'data:',
+  // Trip covers uploaded from a device: the page fetches the picture with its sign-in token and shows a blob: URL it
+  // made itself (modules/tripCover.ts). A blob: URL can only be created by script of this origin, so it opens no new
+  // host to an image beacon; the covers themselves never come from a third-party address.
+  'blob:',
   // Map tiles (src/data/tiles.ts is the single source, so the policy follows the provider).
   ...tileCspSources(),
   // Wikipedia thumbnails and Wikidata/Commons photos in the city view (the backend only passes
-  // https URLs on these two hosts; Commons' FilePath answers with a redirect to the upload host).
-  'https://upload.wikimedia.org',
-  'https://commons.wikimedia.org',
+  // https URLs on these two hosts; Commons' FilePath answers with a redirect to the upload host). The same two
+  // hosts are the only ones a cover LINK can load from (src/data/coverHosts.ts, which the editor's hint also reads).
+  ...coverLinkCspSources(),
 ];
 
 /**
