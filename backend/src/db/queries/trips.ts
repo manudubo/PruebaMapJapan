@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../index';
 import { withConcurrencyRetry } from '../retry';
-import { activities, days, destinations, transits, tripCollaborators, trips, users } from '../schema';
+import { activities, days, destinations, transits, tripCollaborators, tripCovers, trips, users } from '../schema';
 import { can, type Role } from './access';
 import { PUBLIC_TRANSIT_COLUMNS, withoutOwnerFields } from './transits';
 import { WITHOUT_VERSION } from './versioning';
@@ -291,13 +291,21 @@ export async function updateTrip(
           public_slug: sql`CASE WHEN ${trips.is_public} IS DISTINCT FROM ${data.is_public}::boolean
             THEN gen_random_uuid() ELSE ${trips.public_slug} END`,
         };
+  // A link and an uploaded picture are two ways to set ONE cover (0033): choosing a link drops the picture, in the
+  // same statement as the link. Clearing the link (null) leaves an uploaded picture alone.
+  const dropPicture = typeof data.cover_image_url === 'string' ? { cover_version: null } : {};
   const [updated] = await withConcurrencyRetry('updateTrip', () =>
     db
       .update(trips)
-      .set({ ...data, ...rotateSlug, updated_at: new Date() })
+      .set({ ...data, ...rotateSlug, ...dropPicture, updated_at: new Date() })
       .where(and(eq(trips.id, tripId), eq(trips.user_id, userId)))
       .returning(),
   );
+  // The bytes of a replaced picture are removed after: a failure here leaves an unreferenced row, which the next upload
+  // or the trip's deletion overwrites or removes, and which no read can reach (reads go through trips.cover_version).
+  if (updated && typeof data.cover_image_url === 'string') {
+    await db.delete(tripCovers).where(eq(tripCovers.trip_id, tripId));
+  }
 
   return updated;
 }
