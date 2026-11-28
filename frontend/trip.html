@@ -129,21 +129,24 @@
 
           <!-- Weather for the city, same card as the demo's (filled by modules/tripWeather.ts; stays hidden without coordinates or when the API is unreachable) -->
           <section class="widgets-section trip-weather" id="trip-weather" aria-labelledby="trip-weather-title" hidden>
-            <h3 class="widgets-title" id="trip-weather-title" data-i18n="tripPage.weather">Weather</h3>
+            <h3 class="widgets-title sr-only" id="trip-weather-title" data-i18n="tripPage.weather">Weather</h3>
             <div class="widgets-grid">
-              <article class="widget-card" id="widget-weather" aria-labelledby="weather-title">
-                <div class="widget-header"><h4 id="weather-title" data-i18n="tripPage.weatherCard">Weather &amp; Forecast</h4></div>
-                <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+              <!-- Secondary information: a closed disclosure at every width (modules/widgetFold.ts), so the plan and the map lead. -->
+              <article class="widget-card widget-card--fold" id="widget-weather" aria-labelledby="weather-title">
+                <details class="widget-fold" open>
+                  <summary class="widget-header"><h4 id="weather-title" data-i18n="tripPage.weatherCard">Weather &amp; Forecast</h4></summary>
+                  <div class="widget-content" aria-busy="true" aria-live="polite"></div>
+                </details>
               </article>
             </div>
           </section>
 
           <!-- News and events for the city, same cards as the demo's (filled by modules/cityFeed.ts; hidden for a signed-out viewer) -->
           <section class="widgets-section trip-feed" id="trip-feed" aria-labelledby="trip-feed-title" hidden>
-            <h3 class="widgets-title" id="trip-feed-title" data-i18n="tripPage.feed">News and events</h3>
+            <h3 class="widgets-title sr-only" id="trip-feed-title" data-i18n="tripPage.feed">News and events</h3>
             <p class="trip-feed-note" data-i18n="tripPage.feedNote">Headlines from Google News. Events are news items about events, festivals and concerts, not a calendar, and a small town may have none.</p>
             <div class="widgets-grid">
-              <!-- Disclosures: closed on a phone, open on a wider screen (modules/widgetFold.ts). -->
+              <!-- Disclosures, closed at every width (modules/widgetFold.ts): a quiet row each until the traveller asks. -->
               <article class="widget-card widget-card--fold" id="widget-news" aria-labelledby="news-title">
                 <details class="widget-fold" open>
                   <summary class="widget-header"><h4 id="news-title" data-i18n="tripPage.news">News</h4></summary>

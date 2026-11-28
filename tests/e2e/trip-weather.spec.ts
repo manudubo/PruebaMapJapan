@@ -3,6 +3,7 @@ import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockOpenMeteo, type MeteoBehaviour } from './fixtures/mockOpenMeteo';
+import { unfoldWidgets } from './fixtures/widgetFold';
 import { trip, city, day, isoFromToday, routeOwnerTrip } from './fixtures/mockTripView';
 
 /**
@@ -43,8 +44,8 @@ async function open(page: Page, behaviour: MeteoBehaviour, url: string) {
 const section = (page: Page) => page.locator('#trip-weather');
 const card = (page: Page) => page.locator('#trip-weather #widget-weather');
 const content = (page: Page) => page.locator('#trip-weather .widget-content');
-/** The card loads when it is near the viewport, like the demo's. */
-const reveal = async (page: Page) => { await section(page).scrollIntoViewIfNeeded(); };
+/** The card loads when it is near the viewport, like the demo's. It is a closed disclosure (secondary information): open it like a person. */
+const reveal = async (page: Page) => { await section(page).scrollIntoViewIfNeeded(); await unfoldWidgets(page); };
 
 test.describe('forecast for the destination', () => {
   test('a stay inside the forecast horizon: its days, same card as the demo', async ({ page }) => {
@@ -172,7 +173,7 @@ test.describe('when Open-Meteo misbehaves', () => {
 
   test('unreachable (connection fails): the card hides itself, and returns when the browser is back online', async ({ page }) => {
     const { meteo, errors } = await open(page, 'abort', `trip.html?tripId=41&destIndex=${at('Kyoto')}`);
-    await reveal(page);
+    await section(page).scrollIntoViewIfNeeded(); // near the viewport it loads; no unfold here: the card is going away
     await expect.poll(() => section(page).getAttribute('data-state')).toBe('hidden');
     await expect(section(page)).toBeHidden();
     await expect(page.locator('#map .leaflet-marker-icon').first()).toBeVisible();
@@ -180,6 +181,7 @@ test.describe('when Open-Meteo misbehaves', () => {
     meteo.set('ok');
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect(section(page)).toBeVisible();
+    await unfoldWidgets(page); // it was hidden when first opened, so it comes back as a closed row
     await expect(content(page).locator('.weather-temp')).toBeVisible();
     expect(errors).toEqual([]);
   });

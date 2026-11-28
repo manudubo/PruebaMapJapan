@@ -11,3 +11,10 @@ export function foldOnPhone(root: ParentNode = document): void {
     d.open = false;
   });
 }
+
+/** The trip page: secondary cards (weather, news, events) start closed at every width, so the itinerary and the map lead. */
+export function foldAll(root: ParentNode = document): void {
+  root.querySelectorAll<HTMLDetailsElement>('details.widget-fold').forEach((d) => {
+    d.open = false;
+  });
+}

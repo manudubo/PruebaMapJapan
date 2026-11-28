@@ -1007,7 +1007,11 @@ main:has(.trips-notice) > .auth-pending {
 
 /* One card: as wide as a demo widget, not stretched across the page */
 .trip-weather .widgets-grid {
-  grid-template-columns: minmax(0, 420px);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.trip-weather .widget-content {
+  max-width: 420px;
 }
 
 .trip-weather .widget-card {
@@ -1036,11 +1040,6 @@ main:has(.trips-notice) > .auth-pending {
   margin-top: 12px;
 }
 
-@media (max-width: 768px) {
-  .trip-weather.widgets-section {
-    padding: 24px 16px;
-  }
-}
 
 /* ---- News and events on the city view (the demo's cards, below the weather) ---- */
 .trip-feed .widgets-title {
@@ -1088,11 +1087,6 @@ main:has(.trips-notice) > .auth-pending {
   margin-top: 12px;
 }
 
-@media (max-width: 768px) {
-  .trip-feed.widgets-section {
-    padding: 24px 16px;
-  }
-}
 
 /* ---- Offline copy banner (OFFLINE-02) ------------------------------------ */
 .trip-offline-banner {
@@ -1114,8 +1108,7 @@ main:has(.trips-notice) > .auth-pending {
 
 /* TRANSIT-01: legs between stops. The kind of transport is always written out; colour is only a cue. */
 .trip-transits[hidden] { display: none; }
-.trip-transits--city { margin: 12px 24px; }
-@media (max-width: 768px) { .trip-transits--city { margin: 12px 16px; } }
+.trip-transits--city { margin: 12px 0; }
 .trip-transits h2 { font-size: var(--jp-text-lg); margin: 0 0 8px; }
 .transit-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .transit-item { border: 1px solid var(--jp-border); border-left-width: 4px; background: var(--jp-surface); padding: 10px 12px; }
@@ -1150,4 +1143,77 @@ main:has(.trips-notice) > .auth-pending {
 /* WP-16: "Added by X" under a place of a shared trip: words, never colour alone. */
 .legend-content small.legend-added-by {
   color: var(--jp-text-secondary);
+}
+
+/* ---- One container, one gutter (docs/design/ux-redesign-v3/01-trip-page.md) ----
+   Every block of the trip page (header, tabs, itinerary, weather, news, offline, documents, footer) sits on the edges of the
+   page container's gutter: no block adds a margin or padding of its own on the sides, and none is a box. Sections are told
+   apart by a rule line above them, never by a frame inside the page. */
+.trip-page > *,
+.trip-page #view-city > *,
+.trip-page #view-overview > * {
+  margin-inline: 0;
+}
+
+.trip-feed.widgets-section,
+.trip-weather.widgets-section {
+  padding-inline: 0;
+}
+
+/* The footer shares the container's edges (width minus the same gutter on each side). */
+body:has(#trip-card) .site-footer {
+  max-width: none;
+  width: calc(min(100%, var(--jp-page-w)) - 2 * var(--jp-gutter));
+  padding-inline: 0;
+}
+
+/* ---- Quiet secondary blocks: weather, news and events are closed rows until asked ---- */
+.trip-weather.widgets-section,
+.trip-feed.widgets-section {
+  margin-top: 0;
+  padding-block: 0;
+  min-height: 0;
+}
+
+.trip-weather.widgets-section {
+  margin-top: 16px;
+}
+
+.trip-weather .widgets-grid,
+.trip-feed .widgets-grid {
+  gap: 0 24px;
+}
+
+.trip-view .widget-fold > summary.widget-header {
+  min-height: var(--jp-target);
+  margin-bottom: 0;
+}
+
+.trip-view .widget-fold[open] > summary.widget-header {
+  margin-bottom: 8px;
+}
+
+.trip-view .widget-card--fold {
+  padding-top: 0;
+  border-top: 1px solid var(--jp-border);
+}
+
+.trip-view .widget-header h4 {
+  font-size: var(--jp-text-md);
+  font-weight: 500;
+  color: var(--jp-text-secondary);
+}
+
+.trip-view .widget-fold[open] > summary .widget-header h4,
+.trip-view .widget-fold[open] > summary h4 {
+  color: var(--jp-text);
+}
+
+/* The explanation of what "events" are is only needed once a card is open. */
+.trip-feed:not(:has(details[open])) .trip-feed-note {
+  display: none;
+}
+
+.trip-feed-note {
+  margin: 8px 0 12px;
 }

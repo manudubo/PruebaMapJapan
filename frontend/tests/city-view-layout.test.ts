@@ -56,7 +56,7 @@ describe('weather, news and events', () => {
 
   it('makes news and events disclosures in the trip page and in the demo widgets source', () => {
     const trip = read('trip.html');
-    expect(trip.match(/<details class="widget-fold" open>/g)).toHaveLength(2);
+    expect(trip.match(/<details class="widget-fold" open>/g)).toHaveLength(3); // weather, news, events: closed by foldAll() at every width
     expect(read('src/modules/widgets.ts').match(/<details class="widget-fold" open>/g)).toHaveLength(2);
   });
 
