@@ -10,18 +10,23 @@
 /* Desktop: where each block sits in the two panes. Optional blocks (getting here, map note) take no row when hidden. */
 @media (min-width: 1024px) {
   #view-city {
-    /* tabs, getting here, day bar, list (the day bar spans the list's row so it can stay stuck), map note, weather, news */
-    grid-template-rows: auto auto var(--days-h) auto auto auto auto;
+    /* (the map spans rows 2-5; the list row is the flexible one, so it takes the map's extra height and the empty optional rows stay 0)
+       tabs, getting here, day bar, list (the day bar spans the list's row so it can stay stuck), map note, weather, news */
+    grid-template-rows: auto auto var(--days-h) minmax(min-content, 1fr) auto auto auto;
   }
 
+  /* The city tabs run across both panes (a long list wraps instead of scrolling under the map). */
   #view-city > .dest-tabs {
+    grid-column: 1 / -1;
     grid-row: 1;
-    padding: 12px 20px 8px;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding: 12px 0 8px;
   }
 
   #view-city > .trip-transits--city {
     grid-row: 2;
-    margin-inline: 20px;
+    margin-inline: 0;
   }
 
   #view-city > #day-selector {
@@ -34,17 +39,17 @@
 
   #view-city > .trip-map-note {
     grid-row: 5;
-    padding-inline: 20px;
+    padding-inline: 0;
   }
 
+  /* The map starts under the tabs, never beside them. */
   #view-city > .map-container {
-    grid-row: 1 / 6;
+    grid-row: 2 / 6;
   }
 
   #view-city > .trip-weather,
   #view-city > .trip-feed {
     grid-column: 1 / -1;
-    padding: 16px 20px;
   }
 
   #view-city > .trip-weather {
