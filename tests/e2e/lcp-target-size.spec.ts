@@ -19,8 +19,8 @@ test.describe('@qa-noauth LCP and target size', () => {
     expect(opacity).toBe('1');
     await expect(page.locator('#landing-hero h1')).toBeVisible();
     await page.waitForLoadState('load');
-    expect(requests.some((p) => p.endsWith('/demo-hero-640.avif'))).toBe(true);
-    expect(requests.some((p) => p.endsWith('/demo-hero.jpg'))).toBe(false);
+    expect(requests.some((p) => p.endsWith('/landing-photo-640.avif'))).toBe(true);
+    expect(requests.some((p) => p.endsWith('/landing-photo.jpg'))).toBe(false);
     // the lazy overview map (below the fold) must not pull Leaflet in during the first load
     expect(requests.filter((p) => /\/assets\/leaflet-/.test(p))).toEqual([]);
   });

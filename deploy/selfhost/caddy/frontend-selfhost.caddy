@@ -25,7 +25,7 @@
 
 		@frame_self path /silent-check-sso.html
 		@hashed path /assets/*
-		@media_files path /icons/* /demo-hero*
+		@media_files path /icons/* /landing-photo*
 
 		# The specific rules set their value; the general block below only DEFAULTS (the "?" prefix:
 		# set when not already set), so the result does not depend on the order Caddy runs them in.
