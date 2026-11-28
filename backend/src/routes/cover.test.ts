@@ -16,7 +16,7 @@ afterAll(async () => {
   await closeTestPool();
 });
 
-const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../test-utils/fixtures/${name}`, import.meta.url)));
+const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../test-utils/fixtures/${name}`, import.meta.url).pathname));
 const WEBP = fixture('cover.webp');
 const JPEG = fixture('cover.jpg');
 

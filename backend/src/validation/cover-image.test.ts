@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { COVER_MAX_BYTES, COVER_MAX_SIDE, coverVersion, inspectCover } from './cover-image';
 
-const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../test-utils/fixtures/${name}`, import.meta.url)));
+const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../test-utils/fixtures/${name}`, import.meta.url).pathname));
 const WEBP = fixture('cover.webp'); // 640x360, a real encode of a photo
 const JPEG = fixture('cover.jpg'); // 640x360
 

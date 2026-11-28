@@ -30,8 +30,12 @@ export async function call(
 ): Promise<CallResult> {
   const headers: Record<string, string> = { ...opts.headers };
   if (opts.sub !== undefined) headers['x-test-sub'] = opts.sub;
-  let body: string | undefined;
-  if (opts.rawBody !== undefined) {
+  let body: string | Uint8Array | undefined;
+  if (opts.body instanceof Uint8Array) {
+    // A file (the trip cover): sent as it is, as a WebP unless the caller says otherwise.
+    body = opts.body;
+    headers['Content-Type'] ??= 'image/webp';
+  } else if (opts.rawBody !== undefined) {
     body = opts.rawBody;
     headers['Content-Type'] = 'application/json';
   } else if (opts.body !== undefined) {
