@@ -31,8 +31,16 @@
 /* Quick actions under the Today card */
 .cq-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; text-align: start; }
 .cq-tool { flex: 1 1 140px; }
-.cq-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; flex: 1 1 100%; cursor: pointer; color: var(--jp-text); }
-.cq-switch input { width: 24px; height: 24px; margin: 0; flex: none; }
+/* "Keep the screen on": text and one line of help on the left, a real switch (track and square thumb) on the right. */
+.cq-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; flex: 1 1 100%; padding-top: 8px; border-top: 1px solid var(--jp-border); cursor: pointer; color: var(--jp-text); }
+.cq-switch-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cq-switch-label { font-weight: 600; }
+.cq-switch-help { font-size: var(--jp-text-sm); line-height: 1.4; color: var(--jp-text-secondary); overflow-wrap: anywhere; }
+.cq-switch input[role='switch'] { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 48px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--jp-border-strong); border-radius: 0; background: var(--jp-surface-subtle); cursor: pointer; }
+.cq-switch input[role='switch']::before { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; background: var(--jp-text-secondary); }
+.cq-switch input[role='switch']:checked { background: var(--jp-accent-solid); border-color: var(--jp-accent-solid); }
+.cq-switch input[role='switch']:checked::before { left: 23px; background: var(--jp-white); }
+.cq-switch input[role='switch']:focus-visible { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
 .cq-wake-note { flex: 1 1 100%; margin: 0; }
 .cq-wake-note:empty { display: none; }
 .today-place.is-waiting .today-place-name { flex: 1 1 8em; }

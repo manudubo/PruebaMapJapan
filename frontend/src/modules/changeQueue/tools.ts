@@ -72,6 +72,11 @@ export function overlayFor(controller: Pick<QueueController, 'snapshot'>, draw: 
   return { waitingLabel: t('queue.place.waiting'), places, notes };
 }
 
+/** A touch-first device (phone, tablet): the primary pointer is coarse. */
+function touchFirst(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+}
+
 export interface ToolsDeps {
   controller: QueueController;
   sub: string;
@@ -93,7 +98,9 @@ export function createTodayExtras(deps: ToolsDeps): TodayExtras & { dispose(): v
     }
     if (wakeBox) wakeBox.checked = status === 'on';
   };
-  const wake = deps.wake !== undefined ? deps.wake : wakeLockSupported() ? createWakeKeeper(showWake) : null;
+  // Offered only where it can work and means something: the Wake Lock API exists and the device is touch-first (a phone or
+  // tablet followed on the move). A desktop screen is not left unattended on a trip, so the switch would only be noise there.
+  const wake = deps.wake !== undefined ? deps.wake : wakeLockSupported() && touchFirst() ? createWakeKeeper(showWake) : null;
 
   return {
     overlay: (draw) => overlayFor(controller, draw),
@@ -154,13 +161,19 @@ export function createTodayExtras(deps: ToolsDeps): TodayExtras & { dispose(): v
         const label = el('label', 'cq-switch');
         const box = el('input');
         box.type = 'checkbox';
+        box.id = 'cq-wake-switch';
         box.setAttribute('role', 'switch');
+        box.setAttribute('aria-describedby', 'cq-wake-help');
         wakeBox = box;
         box.checked = wakeStatus === 'on';
         box.addEventListener('change', () => {
           void (box.checked ? wake.enable() : wake.disable());
         });
-        label.append(box, el('span', undefined, t('queue.tools.wake')));
+        const text = el('span', 'cq-switch-text');
+        const help = el('small', 'cq-switch-help', t('queue.tools.wakeHelp'));
+        help.id = 'cq-wake-help';
+        text.append(el('span', 'cq-switch-label', t('queue.tools.wake')), help);
+        label.append(text, box);
         wakeNote = el('p', 'form-hint cq-wake-note');
         wakeNote.setAttribute('role', 'status');
         group.append(label, wakeNote);
