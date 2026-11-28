@@ -98,7 +98,7 @@ describe('the sign-out warning', () => {
     localStorage.setItem(`${QUEUE_COUNT_KEY_PREFIX}u1`, '2');
     const ask = vi.fn(() => false);
     await expect(confirmSignOut('u1', ask)).resolves.toBe(false);
-    expect(ask).toHaveBeenCalledWith('2 changes have not been sent yet. If you sign out now they are deleted from this phone. Sign out anyway?');
+    expect(ask).toHaveBeenCalledWith('2 changes have not been sent yet. If you sign out now they are deleted from this device. Sign out anyway?');
     await expect(confirmSignOut('u1', () => true)).resolves.toBe(true);
   });
 

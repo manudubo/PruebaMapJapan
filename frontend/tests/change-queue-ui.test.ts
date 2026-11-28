@@ -54,8 +54,8 @@ describe('the status line', () => {
   });
 
   it('a storage the browser removed is said, honestly', () => {
-    expect(statusText({ snapshot: snap(), online: true, lost: 2 })).toBe('This phone removed 2 unsent changes before they were sent. Add them again.');
-    expect(statusText({ snapshot: snap({ storage: 'failed' }), online: true, lost: 0 })).toContain('cannot keep changes on the phone');
+    expect(statusText({ snapshot: snap(), online: true, lost: 2 })).toBe('This device removed 2 unsent changes before they were sent. Add them again.');
+    expect(statusText({ snapshot: snap({ storage: 'failed' }), online: true, lost: 0 })).toContain('cannot keep changes on the device');
   });
 
   it('nothing to say is an empty line', () => {
@@ -451,7 +451,7 @@ describe('where today is', () => {
     expect(whereToday(stop, '2026-03-09', 'x')).toBeNull();
   });
 
-  it('shares the Apple Maps link where it is the phone\'s app, else Google, and none for a generic place', () => {
+  it('shares the Apple Maps link where it is the device\'s app, else Google, and none for a generic place', () => {
     const place = { id: '9', name: 'Fushimi Inari', coords: [34.967, 135.773] as [number, number], notes: null };
     expect(shareLinkFor(place, 'Kyoto', false)).toMatch(/^https:\/\/www\.google\.com\/maps\/search\//);
     expect(shareLinkFor(place, 'Kyoto', true)).toMatch(/^https:\/\/maps\.apple\.com\//);

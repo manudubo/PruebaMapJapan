@@ -1,5 +1,5 @@
 // WP-19: the build switch VITE_FEATURE_TRIP_DOCS and how it is wired, that none of it is in a page's entry chunk, and the privacy
-// guards: the documents are only on this phone (no request, no log, no export, not in the saved trip copy).
+// guards: the documents are only on this device (no request, no log, no export, not in the saved trip copy).
 import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -56,7 +56,7 @@ describe('where it shows', () => {
   });
 });
 
-describe('documents live only on this phone', () => {
+describe('documents live only on this device', () => {
   const dir = resolve(root, 'frontend/src/modules/tripDocs');
   const files = readdirSync(dir).filter((f) => f.endsWith('.ts'));
   const code = (f: string): string => stripComments(readFileSync(join(dir, f), 'utf8'));
