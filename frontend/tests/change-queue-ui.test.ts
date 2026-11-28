@@ -496,6 +496,31 @@ describe('the Today card with the queue', () => {
     expect([...editor.querySelectorAll('button.cq-tool')].map((b) => b.textContent)).toEqual(['Add a place here', 'Edit note', 'Share this place']);
   });
 
+  describe('Keep the screen on: Wake Lock and a touch-first device', () => {
+    afterEach(() => { vi.unstubAllGlobals(); delete (navigator as unknown as { wakeLock?: unknown }).wakeLock; });
+    const withDevice = (coarse: boolean, wakeLock: boolean): HTMLElement => {
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: coarse && q === '(pointer: coarse)', addEventListener: () => undefined, removeEventListener: () => undefined }));
+      if (wakeLock) Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => ({ released: false, release: async () => undefined, addEventListener: () => undefined }) } });
+      const h = host();
+      const extras = createTodayExtras({ controller: fakeQueue([]), sub: 'u1', now: NOW });
+      renderTodayNow(h, { trip, stop, now: NOW, appleMaps: false, extras })();
+      return h;
+    };
+    it('a phone with the API gets the switch, with a one-line help linked to it', () => {
+      const h = withDevice(true, true);
+      const box = h.querySelector('input[role="switch"]')!;
+      expect(box).not.toBeNull();
+      expect(h.querySelector('.cq-switch-help')!.textContent).toBe('Stops the screen from turning off while you use the trip.');
+      expect(box.getAttribute('aria-describedby')).toBe(h.querySelector('.cq-switch-help')!.id);
+    });
+    it('a desktop (fine pointer) never gets it, even with the API', () => {
+      expect(withDevice(false, true).querySelector('input[role="switch"]')).toBeNull();
+    });
+    it('a touch device without the API does not get it either', () => {
+      expect(withDevice(true, false).querySelector('input[role="switch"]')).toBeNull();
+    });
+  });
+
   it('Keep the screen on is offered only where the browser has the Wake Lock', () => {
     const h = host();
     const extras = createTodayExtras({ controller: fakeQueue([]), sub: 'u1', now: NOW, wake: null });
