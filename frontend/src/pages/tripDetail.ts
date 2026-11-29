@@ -126,6 +126,7 @@ interface MapKit {
   baseMap: typeof import('@/modules/baseMap');
   declutter: typeof import('@/modules/declutter');
   dayFocus: typeof import('@/modules/dayFocus');
+  markerScale: typeof import('@/modules/markerScale');
 }
 
 let mapKitPromise: Promise<MapKit> | null = null;
@@ -138,7 +139,8 @@ function loadMapKit(): Promise<MapKit> {
       import('@/modules/baseMap'),
       import('@/modules/declutter'),
       import('@/modules/dayFocus'),
-    ]).then(([leaflet, , baseMap, declutter, dayFocus]) => ({ L: leaflet, baseMap, declutter, dayFocus }));
+      import('@/modules/markerScale'),
+    ]).then(([leaflet, , baseMap, declutter, dayFocus, markerScale]) => ({ L: leaflet, baseMap, declutter, dayFocus, markerScale }));
     mapKitPromise.catch(() => { mapKitPromise = null; });
   }
   return mapKitPromise;
@@ -913,10 +915,20 @@ function buildCityMap(kit: MapKit, c: CityMapInput): void {
   allMarkers.forEach((m) => m.addTo(map));
   // Overlapping markers are nudged apart (A11Y-04 target size); redone on zoom and day changes.
   const declutter = (): void => {
-    declutterMarkers(map, hotelMarker ? [hotelMarker, ...allMarkers] : allMarkers);
+    declutterMarkers(map, hotelMarker ? [hotelMarker, ...allMarkers] : allMarkers, kit.markerScale.markerSpacingForZoom(map.getZoom()));
   };
   declutter();
-  map.on('zoomend', declutter);
+  // The same passes as the demo city pages (modules/map.ts), so both draw the same map: one per frame on zoom, and
+  // again when the map's size or the attribution's font changes where the controls sit (markers stay out from under them).
+  let declutterQueued = false;
+  const queueDeclutter = (): void => {
+    if (declutterQueued) return;
+    declutterQueued = true;
+    requestAnimationFrame(() => { declutterQueued = false; declutter(); });
+  };
+  map.on('zoomend', queueDeclutter);
+  map.on('resize', queueDeclutter);
+  void document.fonts?.ready.then(queueDeclutter);
   setupDayFilter(kit, daySelector, map, data, markersByDay, declutter);
 
   const hotelCoords = hotelInfo?.hotel.coords;
