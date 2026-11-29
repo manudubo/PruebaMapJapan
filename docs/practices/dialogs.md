@@ -22,8 +22,8 @@ dialog adds content only, never its own width, padding, header or footer.
 | Toast | Opaque tint (the status colour mixed into `--jp-surface-raised`), starts under the top bar, 44 px close button, logical edges | `core.css` `.toast` |
 
 Documented exceptions, each with its reason: the document viewer (`td-viewer`, a full-screen sheet on purpose, black on white
-for glare), and the "Plan with AI" wizard (`.modal.ai-modal`, a card with eight panes of its own; owner decision whether it moves
-onto the Sheet frame, see the note of the round that wrote this file).
+for glare), and the "Plan with AI" wizard (`.modal.ai-modal`, a card with eight panes of its own; its action bar already follows the footer rule;
+whether the whole wizard moves onto the Sheet frame is an open owner decision).
 
 ## Procedure
 1. Open the dialog through the real UI and add it to `tests/e2e/fixtures/layoutDialogs.ts` (`DIALOGS`): it is then measured at
