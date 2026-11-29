@@ -17,6 +17,8 @@ area they cover, for every contributor, human or AI (Claude, Codex, Gemini, Copi
 | Desktop lens | Five questions answered in the PR for every feature or UI change at 1280 and 1920 px (eighth lens, next to the mobile one) | [desktop-lens.md](desktop-lens.md) |
 | Mobile lens | Seven questions answered in the PR for every feature or UI change (thumb zone, states, reflow, nothing repeated on screen, coverage row) | [mobile-lens.md](mobile-lens.md) |
 
+The repo skill `.claude/skills/ui-review/SKILL.md` (tracked; the one copy) runs the UI review procedure step by step.
+
 ## Adding a practice
 
 1. One topic per file, `kebab-case.md`, in this folder.

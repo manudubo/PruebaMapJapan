@@ -4,9 +4,8 @@ description: Review a UI change visually and geometrically before calling it don
 ---
 
 <!--
-Install (the repo ignores `.claude/`, so this copy is the committed source):
-  mkdir -p .claude/skills && cp -r docs/practices/skills/ui-review .claude/skills/
-Claude Code then loads it as a project skill. Other tools: read this file as a checklist.
+Single source: this file is tracked (`.gitignore` keeps the rest of `.claude/` ignored) and Claude Code loads it as a
+project skill. Other tools: read it as a checklist (pointers in AGENTS.md and docs/practices/README.md).
 -->
 
 # UI review

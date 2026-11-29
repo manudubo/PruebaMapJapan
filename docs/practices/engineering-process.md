@@ -23,7 +23,7 @@ Numbers do not replace looking (`ui-layout-review.md` rule 8). Before declaring 
   `cd frontend && npm run typecheck && npm run test:run`. A failing lint is fixed in the page, not in the check.
 - A change to `frontend/public/` never edits a file in place: rename it and run `npm run lock:public`.
 - Answer the desktop lens (`desktop-lens.md`) next to the mobile lens.
-The repo skill `docs/practices/skills/ui-review/SKILL.md` runs this procedure.
+The repo skill `.claude/skills/ui-review/SKILL.md` runs this procedure.
 
 ## Enforcement
 Review, plus CI (`.github/workflows/ci.yml`).

@@ -68,7 +68,7 @@ profile and editor at 390, 768, 1280 and 1920 px, light and dark.
    Rule: open the real page (never a stale `dist/`) and look at screenshots at 390, 768, 1280 and 1920 px, light and dark, at scroll
    0 and after scrolling to the middle and the bottom, signed in and signed out where the page differs. Write down what is on
    screen per picture, then the defects. No horizontal scroll, no clipped label, no content under a bar. Procedure and shots in
-   `docs/practices/engineering-process.md` (visual verification); the repo skill `docs/practices/skills/ui-review/SKILL.md`
+   `docs/practices/engineering-process.md` (visual verification); the repo skill `.claude/skills/ui-review/SKILL.md`
    does it step by step.
    Enforced: review. The numbers by `ui-layout-lint` checks OVERFLOW and CLIPPED.
 

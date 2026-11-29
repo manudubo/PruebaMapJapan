@@ -12,4 +12,4 @@ This file is the tool-neutral entry point (Claude, Codex, Gemini, Copilot, Curso
 
 ## Practices today
 Keycloak theme/flow versioning (clone as `-vN`, never edit in place), engineering process, UI standards, controls, UI layout review (nine rules, guarded by `ui-layout-lint`; screenshots at 390/768/1280/1920 before a UI change is done), mobile lens (seven questions per UI change) and desktop lens (five questions at 1280/1920).
-Index and details: `docs/practices/README.md`.
+Index and details: `docs/practices/README.md`. UI review skill (one copy, tracked): `.claude/skills/ui-review/SKILL.md`.

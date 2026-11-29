@@ -26,8 +26,11 @@ tests/playwright-report/
 tests/.auth/
 tests/.env.test
 
-# Claude Code
-.claude/
+# Claude Code: everything local stays ignored (worktrees, scratch, settings.local.json);
+# the shared project settings and skills are tracked on purpose.
+.claude/*
+!.claude/settings.json
+!.claude/skills/
 
 # Environment
 .env
