@@ -1923,8 +1923,9 @@ input.sr-only { font-size: var(--jp-text-md); }
 /* ---- Toast notifications (Phase 11) ---- */
 #toast-container {
   position: fixed;
-  top: max(var(--jp-space-4), var(--jp-safe-top, 0px));
-  right: max(var(--jp-space-4), var(--jp-safe-right, 0px));
+  /* Below the sticky top bar, not over its Search / account / Sign out controls (--jp-nav-h is 0 where there is no bar). */
+  top: max(calc(var(--jp-nav-h) + var(--jp-space-3)), var(--jp-safe-top, 0px));
+  inset-inline-end: max(var(--jp-space-4), var(--jp-safe-right, 0px));
   z-index: var(--jp-z-toast);
   display: flex;
   flex-direction: column;
@@ -1936,8 +1937,7 @@ input.sr-only { font-size: var(--jp-text-md); }
 
 @media (max-width: 479px) {
   #toast-container {
-    right: 16px;
-    left: 16px;
+    inset-inline: 16px;
     width: auto;
     /* On a phone the toast sits where the thumb is, above whatever covers the bottom edge: the bottom bar, the
        on-screen keyboard or the home indicator (WP-03; the same rule as the editor's snackbar). */
@@ -1980,16 +1980,23 @@ input.sr-only { font-size: var(--jp-text-md); }
   border-inline-start-width: 4px;
 }
 
-.status-msg--success,
-.toast--success {
+.status-msg--success {
   background: var(--jp-success-subtle);
   border-color: color-mix(in srgb, var(--jp-success) 35%, transparent);
   color: var(--jp-success-text);
 }
 
+/* Toasts float over content: an opaque tint (the wash mixed into the raised surface), like the error toast, so the
+   text under a success or info toast no longer shows through it on a phone. */
+.toast--success {
+  background: color-mix(in srgb, var(--jp-success) 10%, var(--jp-surface-raised));
+  border-color: color-mix(in srgb, var(--jp-success) 35%, var(--jp-surface-raised));
+  color: var(--jp-success-text);
+}
+
 .toast--info {
-  background: var(--jp-accent-subtle);
-  border-color: color-mix(in srgb, var(--jp-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--jp-accent) 10%, var(--jp-surface-raised));
+  border-color: color-mix(in srgb, var(--jp-accent) 35%, var(--jp-surface-raised));
   color: var(--jp-info-text);
 }
 
@@ -2005,7 +2012,8 @@ input.sr-only { font-size: var(--jp-text-md); }
   font-size: var(--jp-text-md);
   line-height: 1;
   padding: 0;
-  margin: -4px -4px -4px 4px;
+  margin-block: -4px;
+  margin-inline: 4px -4px;
   min-width: var(--jp-target);
   min-height: var(--jp-target);
   display: flex;

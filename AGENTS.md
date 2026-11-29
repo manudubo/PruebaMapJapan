@@ -11,5 +11,5 @@ This file is the tool-neutral entry point (Claude, Codex, Gemini, Copilot, Curso
 4. When the owner agrees a new standing rule, add it to `docs/practices/` (file plus index row) in the same commit.
 
 ## Practices today
-Keycloak theme/flow versioning (clone as `-vN`, never edit in place), engineering process, UI standards, controls, UI layout review (nine rules, guarded by `ui-layout-lint`; screenshots at 390/768/1280/1920 before a UI change is done), mobile lens (seven questions per UI change) and desktop lens (five questions at 1280/1920).
-Index and details: `docs/practices/README.md`.
+Keycloak theme/flow versioning (clone as `-vN`, never edit in place), engineering process, UI standards, controls, dialogs and sheets (one rhythm, `dialogs.md`), UI layout review (twelve rules, guarded by `ui-layout-lint`; screenshots at 390/768/1280/1920 before a UI change is done), mobile lens (seven questions per UI change), desktop lens (five questions at 1280/1920), styleguide page and visual baselines (picture baselines come only from the CI workflow).
+Index and details: `docs/practices/README.md`. UI review skill (one copy, tracked): `.claude/skills/ui-review/SKILL.md`.

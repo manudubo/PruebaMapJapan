@@ -3,6 +3,7 @@ import type { Db } from '../db';
 import { activities, days, destinations, tripBudgets, tripCalendarFeeds, tripCollaborators, tripExpenses, tripFxRates, transits, trips } from '../db/schema';
 import type { User } from '../db/queries/users';
 import { getInvitationBlocks } from '../db/queries/invitation-blocks';
+import { getCoversForExport } from '../db/queries/covers';
 
 /**
  * The data export of one account (ACC-01, docs/design/ACCOUNT-DELETION.md section 8; owner decision 4:
@@ -30,12 +31,23 @@ import { getInvitationBlocks } from '../db/queries/invitation-blocks';
  * `price_currency`) and, on each budget expense, `transit`: the index of the leg it pays for in the same trip's
  * `transits` (null when none), the same convention as `from_stop`.
  *
+ * Version 5 adds, per trip that has an uploaded cover picture, `cover`: its `content_type` (image/webp or image/jpeg),
+ * `version` (the 16 hex digits the app uses as cache key), `size` in bytes and `data_base64` (the picture itself,
+ * standard base64 on one line, at most about 160 KB of text each). A trip without an uploaded cover has no `cover` key
+ * at all (not null), so a reader can tell "none" from "not exported". Only trips the person owns are listed, so a cover
+ * of a trip shared with them never appears. Size: a cover is at most 120 000 bytes and the owner's covers at most
+ * 20 MiB in total (COVER_QUOTA_BYTES), so the base64 of all of them is at most 20 MiB * 4/3 = 26.7 MiB; MAX_EXPORT_BYTES
+ * leaves room for the text on top. The unrelated `cover_image_url` link stays as it was.
+ *
  * `version` is bumped on any change to this shape that a reader of old files would notice.
  */
 export const EXPORT_FORMAT = 'travelmap-export';
-export const EXPORT_VERSION = 4;
-/** Above this the export is refused (413): it is a safeguard against an unbounded response, not a limit anyone meets. */
-export const MAX_EXPORT_BYTES = 20 * 1024 * 1024;
+export const EXPORT_VERSION = 5;
+/**
+ * Above this the export is refused (413): a safeguard against an unbounded response, not a limit anyone meets.
+ * 32 MiB = the worst case of the cover pictures (20 MiB quota as base64, 26.7 MiB) plus about 5 MiB for the trip text.
+ */
+export const MAX_EXPORT_BYTES = 32 * 1024 * 1024;
 
 const num = (v: string | null): number | null => (v === null ? null : Number(v));
 const iso = (d: Date | string | null): string | null => (d === null ? null : new Date(d).toISOString());
@@ -95,6 +107,12 @@ export interface ExportedCollaborator {
   invited_at: string;
   accepted_at: string | null;
 }
+export interface ExportedCover {
+  content_type: string;
+  version: string;
+  size: number;
+  data_base64: string;
+}
 export interface ExportedTrip {
   name: string;
   description: string | null;
@@ -102,6 +120,8 @@ export interface ExportedTrip {
   end_date: string | null;
   countries: string[];
   cover_image_url: string | null;
+  /** Present only when the trip has an uploaded cover picture (version 5). */
+  cover?: ExportedCover;
   is_public: boolean;
   created_at: string;
   updated_at: string;
@@ -150,6 +170,9 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
     },
   });
 
+  // Only the caller's own trips are in `rows`, so a cover of a trip shared with them cannot be selected here.
+  const coverRows = await getCoversForExport(db, rows.map((t) => t.id));
+
   const blocks = await getInvitationBlocks(db, user.id);
 
   const tripIds = rows.map((t) => t.id);
@@ -186,6 +209,9 @@ export async function buildAccountExport(db: Db, user: Pick<User, 'id' | 'email'
       end_date: t.end_date,
       countries: t.countries,
       cover_image_url: t.cover_image_url,
+      ...((c) => (c ? { cover: { content_type: c.content_type, version: c.version, size: c.size, data_base64: c.data_base64 } } : {}))(
+        coverRows.find((r) => r.trip_id === t.id),
+      ),
       is_public: t.is_public,
       created_at: iso(t.created_at) as string,
       updated_at: iso(t.updated_at) as string,

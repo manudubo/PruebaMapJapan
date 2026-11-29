@@ -22,7 +22,8 @@ for n in backend keycloak; do
   python3 -I "$REPO/deploy/selfhost/tests/frontend-fake-upstream.py" "$n" "$WORK/$n.port" "$WORK/gate.log" &
   pids+=("$!")
 done
-for _ in $(seq 50); do [ -s "$WORK/backend.port" ] && [ -s "$WORK/keycloak.port" ] && break; sleep 0.1; done
+for _ in $(seq 300); do [ -s "$WORK/backend.port" ] && [ -s "$WORK/keycloak.port" ] && break; sleep 0.1; done
+if ! { [ -s "$WORK/backend.port" ] && [ -s "$WORK/keycloak.port" ]; }; then echo "fake upstreams did not start within 30 s" >&2; exit 1; fi
 mkdir -p "$WORK/caddy"
 sed -e "s#backend:8787#127.0.0.1:$(cat "$WORK/backend.port")#g" -e "s#keycloak:8080#127.0.0.1:$(cat "$WORK/keycloak.port")#g" \
   "$REPO/deploy/selfhost/caddy/snippets.caddy" > "$WORK/caddy/snippets.caddy"

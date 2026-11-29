@@ -52,7 +52,8 @@ import {
   showSignUpNotice,
   hideSessionEndedNotice,
 } from '@/auth/authStatusUI';
-import { getTrip, getPublicTrip } from '@/api/client';
+import { getTrip, getPublicTrip, getPublicCoverBlob } from '@/api/client';
+import { coverSourceOf, coverPhotoUrl, coverBandKey, coverEditHref, publicCoverDeps, type CoverSource } from '@/modules/tripCover';
 import { focusFailure, renderFailure, type Failure } from '@/modules/failure';
 import { getUserInfo } from '@/auth/keycloak';
 import { tripCache, offlineBannerText, isNetworkFailure, type TripRecord } from '@/modules/tripCache';
@@ -125,6 +126,7 @@ interface MapKit {
   baseMap: typeof import('@/modules/baseMap');
   declutter: typeof import('@/modules/declutter');
   dayFocus: typeof import('@/modules/dayFocus');
+  markerScale: typeof import('@/modules/markerScale');
 }
 
 let mapKitPromise: Promise<MapKit> | null = null;
@@ -137,7 +139,8 @@ function loadMapKit(): Promise<MapKit> {
       import('@/modules/baseMap'),
       import('@/modules/declutter'),
       import('@/modules/dayFocus'),
-    ]).then(([leaflet, , baseMap, declutter, dayFocus]) => ({ L: leaflet, baseMap, declutter, dayFocus }));
+      import('@/modules/markerScale'),
+    ]).then(([leaflet, , baseMap, declutter, dayFocus, markerScale]) => ({ L: leaflet, baseMap, declutter, dayFocus, markerScale }));
     mapKitPromise.catch(() => { mapKitPromise = null; });
   }
   return mapKitPromise;
@@ -427,6 +430,42 @@ interface HeaderContent {
   description?: string | null;
   stats?: string[];
   back?: { href: string; text: string };
+  /** The trip's cover (overview only); absent or `none` = no band, nothing reserved. */
+  cover?: CoverSource;
+  /** The owner's quiet "Edit cover" link (overview only). */
+  coverEdit?: { href: string; text: string };
+}
+
+let coverShown: string | null = null;
+
+/** Show, keep or remove the cover band. The box is sized by CSS, so the picture arriving moves nothing. */
+function renderCover(source: CoverSource | undefined): void {
+  const box = byId('trip-cover');
+  if (!box) return;
+  const key = source ? coverBandKey(source) : null;
+  if (key === coverShown && (key === null || box.querySelector('img')?.getAttribute('src'))) return; // same picture already there
+  coverShown = key;
+  box.replaceChildren();
+  box.hidden = key === null;
+  if (!source || key === null) return;
+  // Made here, not written in trip.html: the page has no <img> of its own until a cover exists.
+  const img = document.createElement('img');
+  img.alt = '';
+  img.width = 1280;
+  img.height = 720;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  box.appendChild(img);
+  const drop = (): void => { if (coverShown === key) { box.hidden = true; box.replaceChildren(); coverShown = null; } };
+  img.onerror = drop; // a link the page's CSP or the network refuses: no band, never a broken-image icon
+  if (source.kind === 'link') { img.src = source.url; return; }
+  if (source.kind !== 'photo') return;
+  const deps = mode === 'public' && ref.slug ? publicCoverDeps(ref.slug, getPublicCoverBlob) : undefined;
+  void coverPhotoUrl(source, deps).then((url) => {
+    if (coverShown !== key) return; // another trip or no cover by now
+    if (url) img.src = url;
+    else drop(); // offline and never seen on this device, or removed: the tint box would only look broken
+  });
 }
 
 function renderHeader(h: HeaderContent): void {
@@ -470,6 +509,16 @@ function renderHeader(h: HeaderContent): void {
       statsEl.appendChild(li);
     }
     statsEl.hidden = !h.stats?.length;
+  }
+
+  renderCover(h.cover);
+  const coverEdit = byId<HTMLAnchorElement>('trip-cover-edit');
+  if (coverEdit) {
+    coverEdit.hidden = !h.coverEdit;
+    if (h.coverEdit) {
+      coverEdit.href = h.coverEdit.href;
+      setText(coverEdit, h.coverEdit.text);
+    }
   }
 
   const back = byId<HTMLAnchorElement>('trip-back');
@@ -564,6 +613,11 @@ function renderOverview(): void {
   const sum = summarizeTrip(trip);
   const owner = mode === 'owner';
 
+  // Cover: the band for anyone who can open the trip; the edit link only for the owner (an editor or viewer cannot change it).
+  const cover = coverSourceOf(trip);
+  const access = accessOf(trip);
+  const canEditCover = owner && access.isOwner && !access.readOnly;
+
   const chipParts: string[] = [];
   if (mode === 'public') chipParts.push(t('tripPage.sharedChip'));
   // WP-16: what the signed-in person may do, in words, when somebody else is on the trip (nothing on a private trip of one).
@@ -579,6 +633,10 @@ function renderOverview(): void {
     description: trip.description,
     stats: stops.length ? describeCounts(sum) : [],
     back: owner ? { href: 'dashboard.html', text: t('tripPage.backToTrips') } : undefined,
+    cover,
+    coverEdit: canEditCover
+      ? { href: coverEditHref(trip.id), text: t(cover.kind === 'none' ? 'tripPage.coverAdd' : 'tripPage.coverEdit') }
+      : undefined,
   });
   document.title = t('tripPage.docTitle', { name: trip.name });
 
@@ -857,10 +915,20 @@ function buildCityMap(kit: MapKit, c: CityMapInput): void {
   allMarkers.forEach((m) => m.addTo(map));
   // Overlapping markers are nudged apart (A11Y-04 target size); redone on zoom and day changes.
   const declutter = (): void => {
-    declutterMarkers(map, hotelMarker ? [hotelMarker, ...allMarkers] : allMarkers);
+    declutterMarkers(map, hotelMarker ? [hotelMarker, ...allMarkers] : allMarkers, kit.markerScale.markerSpacingForZoom(map.getZoom()));
   };
   declutter();
-  map.on('zoomend', declutter);
+  // The same passes as the demo city pages (modules/map.ts), so both draw the same map: one per frame on zoom, and
+  // again when the map's size or the attribution's font changes where the controls sit (markers stay out from under them).
+  let declutterQueued = false;
+  const queueDeclutter = (): void => {
+    if (declutterQueued) return;
+    declutterQueued = true;
+    requestAnimationFrame(() => { declutterQueued = false; declutter(); });
+  };
+  map.on('zoomend', queueDeclutter);
+  map.on('resize', queueDeclutter);
+  void document.fonts?.ready.then(queueDeclutter);
   setupDayFilter(kit, daySelector, map, data, markersByDay, declutter);
 
   const hotelCoords = hotelInfo?.hotel.coords;

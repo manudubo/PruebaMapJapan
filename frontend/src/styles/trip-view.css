@@ -70,6 +70,56 @@
   outline-offset: var(--jp-focus-offset);
 }
 
+/* ---- Cover photo: a calm 16:9 band above the title, no text on it ----------------------------------------------
+   The box is sized here (width and 16:9, at most 20rem tall), never by the picture, so it arrives without moving the title.
+   While the photo is on its way the box is a quiet tint; a trip with no cover has no box at all (the element stays hidden). */
+.trip-cover {
+  width: 100%;
+  margin: 0 0 12px;
+  aspect-ratio: 16 / 9;
+  max-height: 20rem;
+  overflow: hidden;
+  background: var(--jp-border-strong);
+}
+
+.trip-cover[hidden] {
+  display: none;
+}
+
+.trip-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A quiet text link, the same shape as the back link: no box, accent text, a full-height target. */
+.trip-cover-edit {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--jp-control-h);
+  padding: 0 4px;
+  color: var(--jp-accent-text);
+  font-size: var(--jp-text-base);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.trip-cover-edit[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .trip-cover-edit:hover {
+    text-decoration: underline;
+  }
+}
+
+.trip-cover-edit:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
 .trip-chip {
   display: inline-block;
   margin-bottom: 8px;

@@ -48,6 +48,7 @@ OWNER DECISION are collected in section 15, each with a recommendation.
 | Keycloak events | with `store_credential_events` on: user id and IP of credential changes, with an expiry; default off | **Keep until expiry**, state it | `events_expiration` is `credential_events_retention_days`; admin events are off. If the owner enables them, deletion does not edit them. |
 | `users` row | e-mail, name, avatar, preferences, `keycloak_id`, `email_verified_at`, `tokens_valid_after` | **Anonymise in step 1, hard delete in step 4** | The row is the resumability marker between steps (section 5). |
 | `trips`, `destinations`, `hotels`, `days`, `activities` | everything the person wrote, place names, coordinates, notes, dates, countries | **Delete** | `ON DELETE CASCADE` from `users.id` already removes the whole tree (`schema.ts`); the design relies on that and a test pins it. |
+| `trip_covers` (0033), `trips.cover_version` | the cover photo the owner uploaded for a trip (a re-encoded WebP/JPEG of at most 120 000 bytes) | **Delete** (cascade from `trips`) | `trip_covers.trip_id` is `ON DELETE CASCADE`, so the one erase statement that deletes the trips removes the pictures; `routes/account-export-cover.test.ts` proves it (the person's row goes, another person's stays). Device copies (Cache Storage) are emptied on sign-out. |
 | `trips.public_slug` / `is_public` | the capability link of a shared trip | **Deleted with the trip** | The public route then answers 404 (checked in the real-stack test). Cached copies: see section 9. |
 | `trip_collaborators` (0020, 0024, 0028) | who was invited to or joined which trip, role, dates, when an invitation e-mail was sent | **Delete** the rows of the person (as invitee, step 3) and of their own trips (with the trip) | Explicit `DELETE` in the erase statement, not only the FK cascade: the placeholder `users` row outlives the data for an hour. Members invited by a former owner are re-pointed at transfer time (`invited_by`), so purging the placeholder cannot remove them. |
 | `invitation_blocks`, `users.block_all_invitations` (0025) | who the person refused invitations from, and the "refuse everyone" switch | **Delete** blocks set by the person AND blocks others set against them; reset the switch | Same erase statement. Not in the export (a settings list that names other people's display names). |
@@ -187,6 +188,8 @@ can be exported); B only if the owner wants a safety net against regret.
 > counters, not content).
 >
 > Version 4 (BUDGET-01 transit link) adds the leg's optional price (`price_minor`, `price_currency`) to each `transits` entry and `transit` to each budget expense: the index of the leg it pays for in the same trip's `transits`, or `null`. The JSON sketch below is the version 1 shape.
+>
+> Version 5 (trip cover photo) adds, to each trip that has an uploaded cover, `cover: { content_type, version, size, data_base64 }`: the picture itself as one-line standard base64 (`image/webp` or `image/jpeg`), its 16-hex `version` and its `size` in bytes. A trip with no uploaded cover has no `cover` key (not `null`); a cover given as a link stays in `cover_image_url`. Only trips the person owns are exported, so the cover of a trip shared with them never is. Size: a cover is at most 120 000 bytes and the owner's covers at most 20 MiB together (174 covers of 120 000 bytes), so the base64 adds at most 26.6 MiB (27.8 MB) to the file; `MAX_EXPORT_BYTES` is therefore 32 MiB (it was 20 MiB), the test builds the worst case and checks it passes. The whole document is built in memory and measured before it is sent (no streaming); at the worst case that is about 28 MB of text, once as the string and once as the encoded body.
 
 - `GET /api/users/me/export`, JSON, `Content-Type: application/json`, `Content-Disposition: attachment;
   filename="travelmap-export-<date>.json"`. Downloaded by the page (a button on the profile page and as a step before
@@ -217,7 +220,7 @@ can be exported); B only if the owner wants a safety net against regret.
   `keycloak_id`, OTP rows and password data are **not** included. The share slug is not exported (it is a capability,
   and the person can see the link in the app): the export says `is_public` only. OWNER DECISION: include it or not.
 - Only the signed-in user's rows (the same `user_id` filter as every trips query; a test with two users).
-- Size: streamed trip by trip, with a cap (proposal: 20 MB, then `413`) and the rate limit below.
+- Size: capped (32 MiB since version 5, then `413`; it was 20 MB) and the rate limit below.
 - Not exportable and said so on the page: passkeys and passwords (Keycloak does not release credentials).
 - Other formats (CSV, GPX, iCal) are not part of this item; the JSON is the portable one. OWNER DECISION: is JSON
   enough, or should GPX of the places also be offered (map apps)?

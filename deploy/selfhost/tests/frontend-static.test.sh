@@ -61,8 +61,11 @@ for n in backend keycloak; do
   python3 -I "$HERE/frontend-fake-upstream.py" "$n" "$WORK/$n.port" "$WORK/gate.log" &
   pids+=("$!")
 done
-for _ in $(seq 50); do [ -s "$WORK/backend.port" ] && [ -s "$WORK/keycloak.port" ] && break; sleep 0.1; done
-BP="$(cat "$WORK/backend.port" 2>/dev/null || echo 1)"; KP="$(cat "$WORK/keycloak.port" 2>/dev/null || echo 1)"
+# Wait on the condition (both port files written), not on a guess: Python can take seconds to start on a loaded runner, and
+# a 5 s guess used to fall through to port 1, which failed every proxy check at once (19 in one CI run) with no hint why.
+for _ in $(seq 300); do [ -s "$WORK/backend.port" ] && [ -s "$WORK/keycloak.port" ] && break; sleep 0.1; done
+if ! { [ -s "$WORK/backend.port" ] && [ -s "$WORK/keycloak.port" ]; }; then echo "FAIL fake upstreams did not start within 30 s"; exit 1; fi
+BP="$(cat "$WORK/backend.port")"; KP="$(cat "$WORK/keycloak.port")"
 : > "$WORK/gate.log"
 
 # --- the real Caddy files, with only addresses and paths pointed at local things
@@ -75,24 +78,41 @@ render() { # <port> -> $WORK/caddy-<port>/single-host.Caddyfile
   for f in "$REPO"/deploy/selfhost/caddy/frontend-*.caddy; do sed "s#/srv/frontend#$DIST#g" "$f" > "$d/$(basename "$f")"; done
   sed -e "s#/etc/caddy/#$d/#g" -e "s#^:80 {#:$port {#" "$REPO/deploy/selfhost/caddy/single-host.Caddyfile" > "$d/single-host.Caddyfile"
 }
-start_caddy() { # <port> <FRONTEND_MODE or empty> [admin gate login: renders the real generated gate]
-  local port="$1" mode="$2"
-  render "$port"
-  if [ -n "${3:-}" ]; then
-    mkdir -p "$WORK/caddy-$port/generated"
-    KC_ADMIN_GATE_STATE=on KC_ADMIN_TAILSCALE_LOGIN="$3" bash -c '. "$1/deploy/selfhost/scripts/lib/common.sh" && kc_admin_gate_content' _ "$REPO" > "$WORK/caddy-$port/generated/kc-admin.caddy"
-  fi
-  ( cd "$WORK" && exec env ${mode:+FRONTEND_MODE="$mode"} PUBLIC_HOST=box.example.ts.net XDG_DATA_HOME="$WORK/xdg" XDG_CONFIG_HOME="$WORK/xdgc" \
-      "$CADDY" run --config "$WORK/caddy-$port/single-host.Caddyfile" --adapter caddyfile >"$WORK/caddy-$port.log" 2>&1 ) &
-  pids+=("$!")
-  for _ in $(seq 60); do
-    [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/__ready" || true)" != 000 ] && return 0
-    sleep 0.2
+# start_caddy <FRONTEND_MODE or empty> [admin gate login: renders the real generated gate]  -> sets CPORT
+# The port is taken from the kernel and handed back before Caddy binds it, so another process can win it in between
+# (a busy runner runs many jobs). That used to leave the readiness probe answering from the OTHER listener, or Caddy dead
+# on "address already in use". Now: Caddy must still be alive and the answer must come from it; otherwise a new port.
+start_caddy() {
+  local mode="$1" attempt port pid
+  for attempt in 1 2 3 4 5; do
+    port="$(free_port)"
+    render "$port"
+    if [ -n "${2:-}" ]; then
+      mkdir -p "$WORK/caddy-$port/generated"
+      KC_ADMIN_GATE_STATE=on KC_ADMIN_TAILSCALE_LOGIN="$2" bash -c '. "$1/deploy/selfhost/scripts/lib/common.sh" && kc_admin_gate_content' _ "$REPO" > "$WORK/caddy-$port/generated/kc-admin.caddy"
+    fi
+    ( cd "$WORK" && exec env ${mode:+FRONTEND_MODE="$mode"} PUBLIC_HOST=box.example.ts.net XDG_DATA_HOME="$WORK/xdg" XDG_CONFIG_HOME="$WORK/xdgc" \
+        "$CADDY" run --config "$WORK/caddy-$port/single-host.Caddyfile" --adapter caddyfile >"$WORK/caddy-$port.log" 2>&1 ) &
+    pid="$!"
+    pids+=("$pid")
+    for _ in $(seq 150); do
+      kill -0 "$pid" 2>/dev/null || break # Caddy exited (port taken, bad config): no point probing
+      if [ "$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/__ready" || true)" != 000 ]; then
+        kill -0 "$pid" 2>/dev/null && { CPORT="$port"; return 0; }
+        break
+      fi
+      sleep 0.2
+    done
+    if kill -0 "$pid" 2>/dev/null; then # alive but never answered: a real failure, not a port race
+      cat "$WORK/caddy-$port.log"; echo "FAIL caddy did not answer on :$port within 30 s"; exit 1
+    fi
+    grep -q 'address already in use' "$WORK/caddy-$port.log" || { cat "$WORK/caddy-$port.log"; echo "FAIL caddy exited before it was ready"; exit 1; }
+    echo "note: port $port was taken before caddy bound it (attempt $attempt), trying another"
   done
-  cat "$WORK/caddy-$port.log"; echo "FAIL caddy did not start"; exit 1
+  echo "FAIL no free port for caddy after 5 attempts"; exit 1
 }
 
-PORT="$(free_port)"; start_caddy "$PORT" selfhost
+start_caddy selfhost; PORT="$CPORT"
 P="http://127.0.0.1:$PORT"
 # get <path> [curl args]: headers (lower-cased names kept as sent) in $H, body in $B, status in $S
 get() { local path="$1"; shift; S="$(curl -s --path-as-is -D "$WORK/h" -o "$WORK/b" -w '%{http_code}' "$@" "$P$path")"; H="$(tr -d '\r' < "$WORK/h")"; B="$(tr -d '\000' < "$WORK/b")"; }
@@ -245,7 +265,7 @@ expect_eq "  and nothing was asked of the gate" 1 "$(wc -l < "$WORK/gate.log" | 
 # --- OWNER-ADMIN-02 with FRONTEND_MODE=selfhost: the admin gate (the real generated fragment) still
 # decides /auth/admin* and /auth/realms/master*, the static frontend never answers them, and no
 # route forwards a Tailscale-* header (a client-sent one is dropped on /api, /auth and the gate itself).
-PORT4="$(free_port)"; start_caddy "$PORT4" selfhost owner@example.com
+start_caddy selfhost owner@example.com; PORT4="$CPORT"
 P="http://127.0.0.1:$PORT4"
 TS='Tailscale-User-Login: owner@example.com'
 get /auth/admin/
@@ -269,7 +289,7 @@ get /index.html -H "$TS"
 expect_eq "  the static frontend is unaffected by the gate" 200 "$S"
 get /dashboard.html -H 'Tailscale-User-Login: intruder@example.com'
 expect_eq "  and ignores the header" 200 "$S"
-PORT5="$(free_port)"; start_caddy "$PORT5" pages owner@example.com
+start_caddy pages owner@example.com; PORT5="$CPORT"
 P="http://127.0.0.1:$PORT5"
 get /auth/admin/
 expect_eq "gate on + pages: no header is 404" 404 "$S"
@@ -281,14 +301,15 @@ P="http://127.0.0.1:$PORT"
 
 # --- an upstream that is down is a 502, never turned into a frontend page
 kill "${pids[0]}" 2>/dev/null
-sleep 0.5
+# Wait until the backend really refuses connections (it ends when the signal is handled, not after a fixed pause).
+for _ in $(seq 100); do kill -0 "${pids[0]}" 2>/dev/null || break; sleep 0.1; done
 get /api/health
 expect_eq "backend down: /api answers 502 (not a 404 page, not a stale page)" 502 "$S"
 get /dashboard.html
 expect_eq "backend down: the static frontend keeps working" 200 "$S"
 
 # --- FRONTEND_MODE=pages (the default) and an unset mode serve nothing but /api and /auth
-PORT2="$(free_port)"; start_caddy "$PORT2" pages
+start_caddy pages; PORT2="$CPORT"
 P="http://127.0.0.1:$PORT2"
 get /
 expect_eq "mode pages: / is 404 (GitHub Pages serves the site)" 404 "$S"
@@ -299,7 +320,7 @@ get /auth/realms/japan-trip
 expect_eq "mode pages: /auth is still proxied" "keycloak" "$(hv x-upstream)"
 get /auth/admin/
 expect_eq "mode pages: the admin console is still blocked" 404 "$S"
-PORT3="$(free_port)"; start_caddy "$PORT3" ""
+start_caddy ""; PORT3="$CPORT"
 P="http://127.0.0.1:$PORT3"
 get /index.html
 expect_eq "no FRONTEND_MODE at all behaves as pages (an old compose file keeps working)" 404 "$S"

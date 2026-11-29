@@ -2,7 +2,11 @@
 // "partially obscured" targets. The map now nudges overlapping markers apart in pixel space.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as L from 'leaflet';
-import { spreadPoints, MARKER_SPACING, DeclutteredMarker, declutterMarkers } from '@/modules/declutter';
+import {
+  spreadPoints, MARKER_SPACING, MARKER_SPACING_FLOOR, MARKER_REACH, DeclutteredMarker, declutterMarkers, overlayKeepOuts,
+  type KeepOut,
+} from '@/modules/declutter';
+import { markerSpacingForZoom } from '@/modules/markerScale';
 
 const chebyshev = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -100,5 +104,67 @@ describe('declutterMarkers on a Leaflet map', () => {
     const ta = pos(a);
     const tb = pos(b);
     expect(ta).not.toBe(tb);
+  });
+});
+
+// axe `target-size` (WCAG 2.5.8) geometry, see the comment on MARKER_SPACING. A marker passes when a 24 px circle
+// centred on its 28 px box (hotel 32) touches no other target: neighbouring markers and the map controls drawn over
+// the map (zoom bar, expand button, attribution link, hotel button). The laptop failure that started this was a
+// marker under the attribution link, not two markers too close.
+describe('target-size guarantee', () => {
+  const CIRCLE_R = 12;
+  const boxesTouch = (p: { x: number; y: number }, half: number, k: KeepOut) =>
+    p.x + half > k.left && p.x - half < k.right && p.y + half > k.top && p.y - half < k.bottom;
+
+  it('spacing at every zoom keeps a neighbour (even the 32 px hotel box) outside the 24 px circle', () => {
+    for (let zoom = 0; zoom <= 20; zoom++) {
+      const spacing = markerSpacingForZoom(zoom);
+      expect(spacing, `zoom ${zoom}`).toBeGreaterThanOrEqual(MARKER_SPACING_FLOOR);
+      expect(spacing - MARKER_REACH, `zoom ${zoom}`).toBeGreaterThanOrEqual(CIRCLE_R);
+    }
+    expect(MARKER_SPACING_FLOOR).toBe(CIRCLE_R + MARKER_REACH);
+  });
+
+  it('a marker under a control leaves it, and its box ends up clear of the control', () => {
+    const attribution: KeepOut = { left: 200, top: 400, right: 330, bottom: 424 };
+    const out = spreadPoints([{ x: 250, y: 415 }], MARKER_SPACING, 300, [attribution]);
+    expect(boxesTouch(out[0], 14, attribution)).toBe(false);
+    expect(boxesTouch(out[0], MARKER_REACH, attribution)).toBe(false);
+    // it leaves by the nearest side (the top here), not across the whole control
+    expect(Math.hypot(out[0].x - 250, out[0].y - 415)).toBeLessThan(40);
+  });
+
+  it('markers away from every control do not move', () => {
+    const pts = [{ x: 50, y: 50 }, { x: 150, y: 90 }];
+    expect(spreadPoints(pts, MARKER_SPACING, 300, [{ left: 200, top: 400, right: 330, bottom: 424 }])).toEqual(pts);
+  });
+
+  it('a dense cluster squeezed against two controls ends with every pair and every control clear', () => {
+    const controls: KeepOut[] = [{ left: 0, top: 380, right: 400, bottom: 404 }, { left: 340, top: 0, right: 400, bottom: 380 }];
+    const pts = Array.from({ length: 24 }, (_, i) => ({ x: 280 + ((i * 29) % 90), y: 330 + ((i * 41) % 90) }));
+    for (const spacing of [29, 32, 34]) {
+      const out = spreadPoints(pts, spacing, 300, controls);
+      expect(minPairDistance(out)).toBeGreaterThanOrEqual(spacing - 0.01);
+      for (const p of out) for (const k of controls) expect(boxesTouch(p, MARKER_REACH, k)).toBe(false);
+    }
+  });
+
+  it('is deterministic with controls', () => {
+    const pts = [{ x: 10, y: 10 }, { x: 14, y: 12 }, { x: 60, y: 30 }];
+    const k: KeepOut[] = [{ left: 0, top: 0, right: 48, bottom: 32 }];
+    expect(spreadPoints(pts, 29, 300, k)).toEqual(spreadPoints(pts, 29, 300, k));
+  });
+
+  it('measures the controls that have a size and ignores the rest (jsdom has none)', () => {
+    document.body.innerHTML = '<div class="map-container"><div id="m2" style="width:400px;height:400px"></div></div>';
+    const m = L.map('m2', { center: [35.68, 139.76], zoom: 12 });
+    expect(overlayKeepOuts(m)).toEqual([]);
+    const btn = document.createElement('button');
+    btn.className = 'map-expand-btn';
+    btn.getBoundingClientRect = () => ({ left: 300, top: 10, width: 80, height: 40, right: 380, bottom: 50, x: 300, y: 10, toJSON() { return {}; } }) as DOMRect;
+    document.querySelector('.map-container')!.appendChild(btn);
+    const zones = overlayKeepOuts(m);
+    expect(zones).toHaveLength(1);
+    expect(zones[0].right - zones[0].left).toBe(80);
   });
 });

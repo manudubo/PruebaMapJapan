@@ -27,6 +27,8 @@ test.use({ storageState: { cookies: [], origins: [] } });
 type Pos = 'closed' | 'half' | 'full';
 interface MapWindow extends Window { currentMap?: { getZoom(): number; getCenter(): { lat: number; lng: number }; whenReady(f: () => void): void } }
 
+const BOOT = 15_000;
+
 async function open(page: Page, o: { query?: string; hash?: string; width?: number; height?: number; keyboard?: boolean; wait?: boolean } = {}): Promise<void> {
   const query = o.query ?? '&layout=sheet';
   await page.setViewportSize({ width: o.width ?? 390, height: o.height ?? 800 });
@@ -36,11 +38,15 @@ async function open(page: Page, o: { query?: string; hash?: string; width?: numb
   await stubMapThirdParty(page);
   await mockTripStore(page, { trips: [mobileTrip()] });
   await page.goto(`trip-edit.html?tripId=1${query}${o.hash ?? '#city/11'}`);
-  await expect(page.locator('#te-workspace')).toBeVisible();
-  await expect(page.locator('#te-view')).not.toBeEmpty();
+  // The editor's boot is the one wait that scales with CPU, so it gets the 15 s the other mobile specs give it (not a sleep: it ends
+  // when ready). It is NOT `toBeVisible()` on #te-workspace: once the sheet mounts, #te-view moves into the sheet and the workspace
+  // is an empty 0 px box, so Playwright calls it hidden for good. Whether the poll saw it in the short window before the sheet
+  // chunk mounted was a race (it lost about 1 run in 12 on a loaded machine). The attribute `hidden` is what boot removes.
+  await expect(page.locator('#te-workspace')).not.toHaveAttribute('hidden', /.*/, { timeout: BOOT });
+  await expect(page.locator('#te-view')).not.toBeEmpty({ timeout: BOOT });
   if (o.wait !== false) {
-    await expect(page.locator('#te-sheet')).toBeAttached();
-    await expect(page.locator('#map')).toHaveAttribute('data-ready', 'true');
+    await expect(page.locator('#te-sheet')).toBeAttached({ timeout: BOOT });
+    await expect(page.locator('#map')).toHaveAttribute('data-ready', 'true', { timeout: BOOT });
     await layoutQuiet(page, 300);
   }
 }

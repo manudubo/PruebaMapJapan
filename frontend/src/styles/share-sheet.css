@@ -76,15 +76,23 @@
 
 /* WP-16: the sheet behind a card's "More": three big actions at the thumb, each with a line that says what it does. */
 .manage-actions { display: grid; gap: 8px; min-width: 0; }
+/* A full-width button that holds two lines. `.btn` is a flex row with `justify-content: center`; on a grid that centres the
+   track, so each button's text block shifted with its longest line. One stretched column, items at the start edge, keeps
+   the title and the help of every button on the same left edge (start edge in RTL); ui-layout-lint check MULTILINE. */
 .manage-action {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
   justify-items: start;
+  align-content: center;
+  align-items: start;
+  gap: 2px;
   width: 100%;
-  min-height: 44px;
+  min-height: var(--jp-control-h);
   padding: 12px 16px;
   text-align: start;
   white-space: normal;
+  line-height: 1.3;
 }
 .manage-action-title { font-weight: 600; }
 .manage-action-help { font-size: var(--jp-text-sm); font-weight: 400; color: var(--jp-text-secondary); overflow-wrap: anywhere; }

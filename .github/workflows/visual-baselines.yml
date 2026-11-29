@@ -1,0 +1,95 @@
+name: Visual baselines
+
+# Manual only (docs/practices/visual-baselines.md). Picture baselines must be generated on the machine that compares them (fonts and
+# anti-aliasing differ per host), so nobody commits baselines made on a laptop: dispatch this workflow, download the artifact,
+# commit it under tests/e2e/visual.spec.ts-snapshots/.
+#
+#   mode = update : writes every baseline (tests/e2e/visual.spec.ts) and uploads them as the artifact `visual-baselines`.
+#   mode = compare: compares against the committed baselines and uploads the diff report as `visual-report`
+#                   (expected / actual / diff images in tests/test-results). A picture without a baseline is reported fixme.
+#
+# Never part of a pull request or a schedule, and nothing here is a required check: the owner decides later whether comparing
+# becomes blocking. It runs on the heavy runner (it binds the shared preview port 5173, serialised by scripts/ci/port-lock.sh).
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'update = write the baselines (artifact to commit); compare = diff against the committed ones (report artifact)'
+        type: choice
+        options: [update, compare]
+        default: compare
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-baselines
+  cancel-in-progress: false
+
+jobs:
+  visual:
+    runs-on: ${{ fromJSON(vars.RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '^22.12.0'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+      - run: npm ci
+      - run: npm ci
+        working-directory: tests
+      - run: npx playwright install ${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}chromium
+        working-directory: tests
+      # The same build env as the e2e job, plus the styleguide page (VITE_STYLEGUIDE=1). The preview server is started by
+      # Playwright's `webServer` (tests/playwright.config.ts).
+      - name: Build frontend (with the styleguide page)
+        run: npm run build:frontend
+        env:
+          VITE_STYLEGUIDE: '1'
+          VITE_API_URL: http://localhost:8787/api
+          VITE_KEYCLOAK_URL: http://localhost:8080
+          VITE_KEYCLOAK_REALM: japan-trip
+          VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          VITE_SPANISH_UI: 'true'
+      - name: Wait for the shared local ports
+        run: scripts/ci/port-lock.sh acquire
+      - name: Write the baselines
+        if: inputs.mode == 'update'
+        run: npx playwright test --project=visual --update-snapshots --retries=0
+        working-directory: tests
+        env:
+          VISUAL: '1'
+          VISUAL_UPDATE: '1'
+          SKIP_REAL_AUTH: 'true'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+      - name: Compare with the committed baselines
+        if: inputs.mode == 'compare'
+        run: npx playwright test --project=visual --retries=0
+        working-directory: tests
+        env:
+          VISUAL: '1'
+          SKIP_REAL_AUTH: 'true'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+      - name: Release the shared local ports
+        if: always()
+        run: scripts/ci/port-lock.sh release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.mode == 'update'
+        with:
+          name: visual-baselines
+          path: tests/e2e/visual.spec.ts-snapshots/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && inputs.mode == 'compare'
+        with:
+          name: visual-report
+          path: |
+            tests/playwright-report/
+            tests/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

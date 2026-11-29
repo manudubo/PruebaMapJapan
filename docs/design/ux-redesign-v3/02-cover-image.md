@@ -40,8 +40,7 @@ The app authenticates with a Keycloak bearer token held in memory (`src/api/clie
 - `GET /api/trips/:id/cover?v=<version>` is behind the normal auth chain: owner and accepted collaborators only, anyone else
   gets 404 exactly like a missing trip (SEC-22). The page fetches it **with the token** and shows a `blob:` URL.
 - Public trips: `GET /api/public/trips/:slug/cover` needs no token, only works while the trip is public, and dies with the
-  slug on "stop sharing". (The trip page that would show it belongs to another change; the endpoint and `getPublicCoverBlob`
-  are ready.)
+  slug on "stop sharing". The trip page shows it through `getPublicCoverBlob` (see "Where the cover shows").
 - Caching: the URL naming the *current* version answers `private, max-age=31536000, immutable` (public: 1 day); any other URL
   answers `no-cache` and revalidates by ETag (304). I did not rely on the browser HTTP cache alone: it is not guaranteed to
   keep a response to a request carrying `Authorization`, so the device copy is explicit, in Cache Storage
@@ -104,7 +103,7 @@ or smaller picture" and nothing is sent. The server's own cap is a second wall (
 Typical stored cover 30 to 90 KB, hard cap 120 KB. **100 trips with a cover: about 3 to 9 MB; worst case 12 MB.** A per-owner cap of
 20 MB bounds a runaway account. Neon free tier gives 0.5 GB: 1000 covers at 100 KB is 100 MB, 20 percent of it. Transfer:
 each device downloads a cover once per version (then it is cached), so a 100 KB cover costs 100 KB per device, not per view.
-The cover is excluded from the account export in this change (the export still lists the link); see open items.
+The cover is part of the account export since export version 5 (below); the worst case export is about 28 MB of cover text.
 
 ## UX
 
@@ -117,14 +116,13 @@ old field with its validation. One live region (`role=status`) says: preparing, 
 picture, cannot be used, too detailed, quota, too many, failed. Viewers see the preview and no control.
 
 Reach: trip editor, card "Trip details" (1), "Choose a photo" (2). New trip: on the first screen, 1 click. `#cover` in the editor
-URL opens the card with Choose focused: an "Edit cover" link on the trip page header (another agent owns that page) only needs
-`trip-edit.html?tripId=N#cover`.
+URL opens the card with Choose focused: the "Edit cover" link on the trip page header goes to `trip-edit.html?tripId=N#cover`.
 
 Screenshots: `img/cover-*.png` (390 and 1280, light and dark, empty, saved, position, error, link, dragging, touch).
 
 ## Mobile lens (seven questions)
 
-1. **Journey and cost.** Journey "put a cover on a trip" (COVERAGE N35). 2 taps editor to picker (measured 390x844 in the
+1. **Journey and cost.** Journey "put a cover on a trip" (COVERAGE N36). 2 taps editor to picker (measured 390x844 in the
    iPhone project, `mobile-trip-cover.spec.ts`); was open card, open More, paste a link (3, plus typing a URL, estimated).
 2. **Thumb zone and keyboard.** Choose is full width right under the preview, inside the first 844 px (asserted). The block has
    no text field on the main path, so the keyboard is not involved; the link field is opt-in and keeps the app's keyboard handling.
@@ -137,7 +135,7 @@ Screenshots: `img/cover-*.png` (390 and 1280, light and dark, empty, saved, posi
    re-encode. A device copy (Cache Storage) of covers viewed, cleared on sign-out. No tokens in storage. Stored cover is
    private to the trip's people unless the trip is shared publicly (stated in the Share preview).
 6. **Nothing repeated.** The block appears once; no action in the header repeats it.
-7. **Coverage row.** N35 in `docs/design/mobile-ux-v2/COVERAGE.md`.
+7. **Coverage row.** N36 (the editor) and N37 (the trip page header) in `docs/design/mobile-ux-v2/COVERAGE.md`.
 
 ## Migration (owner must run)
 
@@ -159,9 +157,89 @@ device cache). Playwright (real canvas and file chooser in Chromium): `trip-cove
 
 1. Approve `blob:` in `img-src` (see Security) or accept the alternative: convert to a `data:` URL (about 33 percent bigger in memory, no CSP change).
 2. Run migration 0033.
-3. The account export lists the cover link but not an uploaded picture; add a base64 field if portability of the picture matters.
-4. The public trip page and the trip page header do not show the cover yet (files owned by another change); use
-   `coverSourceOf` / `paintCover` (`modules/tripCover.ts`) and `getPublicCoverBlob`, and link "Edit cover" to `#cover`.
-5. "Remove cover" has no Undo (re-choosing is one step); say if you want one.
+3. Done: the account export carries the picture (version 5, "Account export" below). Owner decision to confirm: the export
+   limit went from 20 MiB to 32 MiB (the 20 MiB cover quota is 26.6 MiB as base64).
+4. Done: the trip page header and the public trip page show the cover ("Where the cover shows").
+5. "Remove cover" has no Undo: decided by the owner (re-choosing is one step).
 6. Real-device checks not possible here: iOS Safari WebP encode fallback (JPEG is used when WebP encoding is unavailable),
    HEIC decode in non-Safari browsers (a clear message is shown), camera capture on Android and iOS.
+
+## Where the cover shows
+
+| Place | Who | How |
+|---|---|---|
+| Dashboard card | the signed-in person | tint or the picture (unchanged) |
+| Trip page header (`trip.html`, overview) | owner, editor, viewer | a band above the title, picture fetched with the token and kept in the device cache |
+| Public trip page (`trip.html?slug=`) | anyone with the link | the same band, from `GET /api/public/trips/:slug/cover` (no token, no device copy) |
+| Trip page, a city of the trip | nobody | no band: the city view is about the map and the list |
+| Editor | owner (edit), others (preview) | the Cover block (unchanged) |
+
+Decisions, with the design system's reasons:
+
+- **A band above the title, not a banner behind it.** Text over a photo needs a scrim that passes 4.5:1 on any picture, and the
+  owner's photos are arbitrary; the design system's pages are text on warm paper. A band keeps the title on paper (contrast
+  never depends on the picture), keeps square corners and no shadow, and needs no scrim.
+- **16:9, capped at 20rem tall.** The box is `width: 100%; aspect-ratio: 16 / 9; max-height: 20rem`, sized by CSS alone, so
+  the picture arriving moves nothing. On a phone it is exactly 16:9 (16:9 of the page width, 201 px tall at 358 px); at 1280 px it is capped at 320 px
+  and the picture is centre-cropped (about 4:1), so the stored 16:9 frame is cropped on wide screens by design: the band stays a
+  quiet strip instead of pushing the plan below the fold.
+- **No cover, no band, no reservation.** The element is `hidden` (zero height) and holds no `<img>` until a cover exists. A
+  trip that has one reserves the box at once (a quiet tint, `--jp-border-strong`), and when the picture cannot be had (offline and
+  never seen on this device, the owner removed it, a link the CSP blocks) the band is removed again rather than left as an empty
+  box. The CLS specs (`mobile-layout.spec.ts`) stay within the 0.05 budget.
+- **Fast.** `<img loading="lazy" decoding="async" width="1280" height="720" alt="">`: the picture is decorative (the title
+  names the trip), at most 120 KB, a `blob:` URL from the device cache after the first visit.
+- **Edit cover.** A quiet text link in the header's action row (accent text, no box, a 44 px target), owner only: an editor or
+  viewer cannot change the cover (403), so they are not offered it. With a cover it reads "Edit cover" / "Editar portada"; with
+  none, "Add a cover photo" / "Agregar una foto de portada" (the one place a trip without a cover invites one). Both go to
+  `trip-edit.html?tripId=N#cover`.
+- **No Undo for "Remove cover"** (owner decision).
+
+Code: `renderCover` in `pages/tripDetail.ts`, `coverBandKey`, `coverEditHref`, `publicCoverDeps` in `modules/tripCover.ts`,
+`.trip-cover` and `.trip-cover-edit` in `styles/trip-view.css`. Evidence: `img/trip-cover-owner-{390,1280}-{light,dark}.png`,
+`img/trip-cover-none-{390,1280}-{light,dark}.png`. Tests: `e2e/trip-page-cover.spec.ts` (21), `tests/trip-cover.test.ts`.
+
+### Mobile lens for the trip page header (seven questions)
+
+1. **Journey and cost.** "See a trip's cover" costs 0 taps (it is the first thing on the page); "change it from the trip page" is
+   1 tap on "Edit cover" (then the editor's 1 more to the picker, N36), against 3 taps through the editor before.
+2. **Thumb zone and keyboard.** The band is read only; the link sits in the action row (44 px), no keyboard involved.
+3. **States.** Loading: a tint box of the final size. Offline and never seen: no band (nothing reserved, nothing broken). Removed
+   by the owner while open: the next load shows no band. Expired session: the existing 401 handling; a cover answering 401 gives no band.
+4. **Alternatives and reflow.** No gesture needed. No horizontal scroll at 390 (asserted); the band scales with the container.
+5. **User data.** A private trip's cover is fetched with the token and kept in the signed-in device's cache (cleared on sign-out);
+   the public route sends no token and keeps no device copy; the picture is public only while the trip is shared.
+6. **Nothing repeated.** One band per page; the dashboard card and the page show the same picture on different screens. "Edit cover"
+   is the only cover action on the page and does not repeat "Edit trip" (different destination: the cover card, focused).
+7. **Coverage row.** N37 in `docs/design/mobile-ux-v2/COVERAGE.md`.
+
+### Desktop lens for the trip page header (five questions)
+
+At 1280 and 1920 the band is the page container's width (same left and right edge as the header, `trip-page-edges`) and at most
+320 px tall; the link sits beside "Edit trip" in the action row; no device words ("device cache" stays out of the visible copy).
+
+## Account export (format version 5)
+
+The account data export (`GET /api/users/me/export`) now carries each trip's uploaded cover, inside that trip's entry:
+
+```json
+"cover": { "content_type": "image/webp", "version": "a1b2c3d4e5f60718", "size": 34567, "data_base64": "UklGR..." }
+```
+
+- Present only for a trip the person **owns** that has an uploaded cover; absent (no key, not `null`) otherwise. Covers of trips
+  shared with the person are never included (the export lists only `trips.user_id = the caller`).
+- `data_base64` is standard base64 on one line, `size` the byte length, `content_type` `image/webp` or `image/jpeg`, `version` the
+  16 hex digits the app uses as cache key. `cover_image_url` (a link cover) is unchanged. `EXPORT_VERSION` is 5.
+- **Worst case size.** A cover is at most 120 000 bytes (160 000 characters of base64) and the owner's covers at most 20 MiB in
+  total, so at most 174 covers: 27.84 MB of base64, 26.55 MiB. The export is built in memory, measured, and refused with 413
+  above `MAX_EXPORT_BYTES`, which went from 20 MiB to 32 MiB for this (26.6 MiB of covers plus about 5 MiB for the text). The test
+  builds the 174-cover account and checks it passes. Typical: 100 trips with a 50 KB cover add about 6.7 MB. Memory at the worst
+  case: the JSON string (about 28 MB) and its UTF-8 copy for the length check, about 56 MB: fine for the Node backend, near the
+  budget for a 128 MB Worker; the owner runs the self-hosted Node backend. Streaming trip by trip would remove the double copy;
+  not done, to keep the export one `JSON.stringify` like before.
+- Account deletion removes the covers: `trip_covers.trip_id` is `ON DELETE CASCADE` to `trips`, and the erase statement deletes the
+  trips; `routes/account-export-cover.test.ts` proves that the person's `trip_covers` rows go and another person's stay.
+- Documented in `docs/design/ACCOUNT-DELETION.md` (section 3 table and section 8, version 5) and in the privacy page (`privacy.html`,
+  `catalog/{en,es}/privacy.ts`: what is stored, what the export holds, what deletion removes; date 29 November 2026).
+- Tests: `routes/account-export-cover.test.ts` (with a cover, without, a trip shared with the person, a stale row, the worst case, the
+  account deletion cascade), `account-export-v42.test.ts` (version 5).

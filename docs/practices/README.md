@@ -13,9 +13,13 @@ area they cover, for every contributor, human or AI (Claude, Codex, Gemini, Copi
 | Engineering process | Small focused CLs, WHY in the description, self-review, must-fix / suggestion / nit | [engineering-process.md](engineering-process.md) |
 | UI | Square corners, no emojis, state never by glyph or colour alone; guarded by tests | [ui-standards.md](ui-standards.md) |
 | Controls | One control height token (`--jp-control-h`), one shape language: text links, borderless icon buttons, one filled primary, one outlined secondary, selects with a CSS chevron | [controls.md](controls.md) |
-| UI layout review | Nine rules from the v2 visual bugs: one container and edge set, nothing sticky over content, z-index tokens, uniform controls and select arrows, no device words on desktop, never change `public/` content under the same name, look at 390/768/1280/1920 shots, fixtures independent of today; guarded by `ui-layout-lint` | [ui-layout-review.md](ui-layout-review.md) |
+| UI layout review | Twelve rules from the visual bugs (v2 redesign, then the Manage sheet): text in a button starts on one edge, one dialog rhythm, one height per row; one container and edge set, nothing sticky over content, z-index tokens, uniform controls and select arrows, no device words on desktop, never change `public/` content under the same name, look at 390/768/1280/1920 shots, fixtures independent of today; guarded by `ui-layout-lint` | [ui-layout-review.md](ui-layout-review.md) |
+| Dialogs and sheets | One frame (the Sheet): 520 px card or window-wide bottom sheet, one inset, 44 px close on the title, end-aligned footer, 16 px copy; two-line buttons are stretched columns; guarded by `ui-layout-lint` DIALOG and MULTILINE | [dialogs.md](dialogs.md) |
+| Styleguide and visual baselines | One dev-only page shows every control with the real components (checked at four widths, both themes, es, axe); picture baselines are made only on the CI runner by a manual workflow, never committed from a laptop | [visual-baselines.md](visual-baselines.md) |
 | Desktop lens | Five questions answered in the PR for every feature or UI change at 1280 and 1920 px (eighth lens, next to the mobile one) | [desktop-lens.md](desktop-lens.md) |
 | Mobile lens | Seven questions answered in the PR for every feature or UI change (thumb zone, states, reflow, nothing repeated on screen, coverage row) | [mobile-lens.md](mobile-lens.md) |
+
+The repo skill `.claude/skills/ui-review/SKILL.md` (tracked; the one copy) runs the UI review procedure step by step.
 
 ## Adding a practice
 

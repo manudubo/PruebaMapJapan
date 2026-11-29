@@ -134,7 +134,7 @@ usersRoute.get('/me/trips', async (c) => {
  * GET /api/users/me/export  (ACC-01)
  * The caller's own data as one JSON file (docs/design/ACCOUNT-DELETION.md section 8). Needs a normal
  * session, not a fresh sign-in: it only hands the person what they already see. Never cached, never
- * mailed, and bounded (rate limited, 20 MB).
+ * mailed, and bounded (rate limited, MAX_EXPORT_BYTES = 32 MiB).
  */
 usersRoute.get('/me/export', rateLimit(POLICIES.accountExportPerIp, POLICIES.accountExportPerUser), async (c) => {
   const db = c.get('db');

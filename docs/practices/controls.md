@@ -24,6 +24,10 @@ square (`ui-standards.md`); no emoji, icons are inline SVG in `currentColor`. St
 Selects: `appearance: none` with a CSS-drawn chevron in `currentColor` 16 px from the right edge and a 40 px end padding so text never
 runs under it; forced-colors and `multiple`/`size` lists keep the native control; phones keep the native picker.
 
+A button that holds more than one line of text (title over help) is not a "centred block": see `dialogs.md` and
+`ui-layout-review.md` rule 10. Controls on one row share one height (the editor's dense place rows use 36 px for the whole row,
+phones 44 px): `ui-layout-lint` ROWRHYTHM.
+
 ## Review checklist
 - [ ] No control declares its own height; it uses `--jp-control-h` (or `min-height` of it).
 - [ ] Boxes only on the single secondary style, selects and the primary fill; links and icon buttons have none at rest.

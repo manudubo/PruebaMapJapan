@@ -365,6 +365,191 @@ export async function checkClippedLabels(page: Page): Promise<string[]> {
 }
 
 // --------------------------------------------------------------------------------------------------------------------
+// (viii) MULTILINE, DIALOG, ROWRHYTHM
+// --------------------------------------------------------------------------------------------------------------------
+
+/** Widths a dialog or sheet panel may have (docs/practices/dialogs.md): the whole window (phone bottom sheet) or a capped card. */
+export const DIALOG_CARD_WIDTHS = [520] as const;
+
+/**
+ * MULTILINE: in any button, link or summary that shows more than one line of text (a title above a help line, a label that wraps),
+ * every line starts on the same edge: the left edge, or the right edge when the element is right-to-left, within `tol` px.
+ * Why: `.btn` centres its content; a block of start-aligned lines inside it shifted with the width of the longest line, so three
+ * stacked buttons had three different left edges (the "Manage trip" sheet). Icon + label on one row is one line and is ignored;
+ * a single wrapped text node that is deliberately centred (`text-align: center`) is allowed.
+ */
+export async function checkMultilineEdges(page: Page, tol = 1): Promise<string[]> {
+  await install(page);
+  return page.evaluate((limit) => {
+    const P = (window as unknown as { __jpLayout: Probe }).__jpLayout;
+    const out: string[] = [];
+    const sel = 'button, [role="button"], a, summary, .btn, label.share-option, [class*="btn-"]';
+    const check = (el: Element): void => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || el.closest('.sr-only, [hidden]')) return;
+      const lines: { left: number; right: number; top: number; bottom: number }[] = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const hosts = new Set<Element>();
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const host = n.parentElement;
+        if (!host || !(n.textContent ?? '').trim() || host.closest('.sr-only, [hidden], [aria-hidden="true"], style, script')) continue;
+        const hb = host.getBoundingClientRect();
+        if (hb.width <= 2 || hb.height <= 2) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const b of Array.from(range.getClientRects())) {
+          if (b.width < 1 || b.height < 1) continue;
+          lines.push({ left: b.left, right: b.right, top: b.top, bottom: b.bottom });
+          hosts.add(host);
+        }
+      }
+      if (lines.length < 2) return;
+      // Group the rectangles into visual rows (an icon + label, or text split across inline children, is one row).
+      const rows: { top: number; bottom: number; left: number; right: number }[] = [];
+      for (const l of lines.sort((a, b) => a.top - b.top || a.left - b.left)) {
+        const mid = (l.top + l.bottom) / 2;
+        const row = rows.find((x) => mid >= x.top && mid <= x.bottom);
+        if (row) { row.left = Math.min(row.left, l.left); row.right = Math.max(row.right, l.right); row.top = Math.min(row.top, l.top); row.bottom = Math.max(row.bottom, l.bottom); }
+        else rows.push({ ...l });
+      }
+      if (rows.length < 2) return;
+      const rtl = getComputedStyle(el).direction === 'rtl';
+      // One wrapped, deliberately centred text node is a centred paragraph, not a ragged block.
+      if (hosts.size === 1 && getComputedStyle(Array.from(hosts)[0]!).textAlign === 'center') return;
+      const edges = rows.map((x) => (rtl ? x.right : x.left));
+      const spread = Math.max(...edges) - Math.min(...edges);
+      // (2) The content starts where the button's own start padding says it does. A block centred by `.btn` (justify-content:
+      // center) starts further in from the edge the shorter its longest line is, so each stacked button gets its own edge. The
+      // content is every visible descendant box and text line, so a badge or icon before the lines is the start, not a defect.
+      if (el.matches('button, .btn, [role="button"], summary')) {
+        const cs = getComputedStyle(el);
+        const boxes = Array.from(el.querySelectorAll('*')).filter((d) => !d.closest('.sr-only, [hidden]')).map((d) => d.getBoundingClientRect()).filter((b) => b.width > 1 && b.height > 1);
+        const start = rtl ? Math.max(...edges, ...boxes.map((b) => b.right)) : Math.min(...edges, ...boxes.map((b) => b.left));
+        const inset = rtl ? r.right - start : start - r.left;
+        const expected = parseFloat(rtl ? cs.paddingRight : cs.paddingLeft) + parseFloat(rtl ? cs.borderRightWidth : cs.borderLeftWidth);
+        if (Math.abs(inset - expected) > limit) {
+          out.push(`MULTILINE: ${P.describe(el)} ("${(el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 30)}") starts its ${rows.length}-line content ${inset.toFixed(1)}px from its ${rtl ? 'right' : 'left'} edge but its padding says ${expected.toFixed(1)}px: the block is centred, not at the start. Stacked buttons then start their text at different x. Make the button a stretched column (grid-template-columns: minmax(0,1fr); justify-items: start).`);
+        }
+        const parent = el.parentElement;
+        if (parent) groups.set(parent, [...(groups.get(parent) ?? []), { el, box: rtl ? r.right : r.left, start }]);
+      }
+      if (spread > limit) {
+        out.push(`MULTILINE: ${P.describe(el)} ("${(el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 30)}") has ${rows.length} text lines whose ${rtl ? 'right' : 'left'} edges differ by ${spread.toFixed(1)}px (${edges.map((e) => e.toFixed(0)).join(', ')}): the lines of one button or link start on one edge. Make the content a stretched column with items at the start (grid-template-columns: minmax(0,1fr); justify-items: start), not a block centred by .btn.`);
+      }
+    };
+    const groups = new Map<Element, { el: Element; box: number; start: number }[]>();
+    const walk = (root: ParentNode): void => {
+      for (const el of Array.from(root.querySelectorAll(sel))) check(el);
+      for (const el of Array.from(root.querySelectorAll('*'))) if (el.shadowRoot) walk(el.shadowRoot);
+    };
+    walk(document);
+    // (3) Multi-line buttons stacked in one parent (same start edge of the box) start their text on one edge too.
+    for (const [parent, items] of groups) {
+      for (const a of items) {
+        const same = items.filter((b) => Math.abs(b.box - a.box) <= limit);
+        const starts = same.map((b) => b.start);
+        if (same.length > 1 && Math.max(...starts) - Math.min(...starts) > limit) {
+          out.push(`MULTILINE: the stacked buttons of ${P.describe(parent)} (${same.map((b) => P.describe(b.el)).join(', ')}) start their text at different x (${starts.map((s) => s.toFixed(0)).join(', ')}): one start edge for all of them.`);
+          break;
+        }
+      }
+    }
+    return [...new Set(out)];
+  }, tol);
+}
+
+/**
+ * DIALOG: for every open dialog or sheet panel (`.jp-sheet__panel`):
+ *  - the close button sits on the centre line of the first line of the title (within 1 px);
+ *  - the panel is the window wide (phone bottom sheet) or one of DIALOG_CARD_WIDTHS (capped card, never wider than the window);
+ *  - padding is equal on both sides in the header, the body and the footer, and the three share one start inset (so the title,
+ *    the fields and the footer buttons line up).
+ */
+export async function checkDialogs(page: Page, tol = 1): Promise<string[]> {
+  await install(page);
+  const widths = [...DIALOG_CARD_WIDTHS] as number[];
+  return page.evaluate(({ limit, cards }) => {
+    const P = (window as unknown as { __jpLayout: Probe }).__jpLayout;
+    const out: string[] = [];
+    const vw = document.documentElement.clientWidth;
+    const panels = Array.from(document.querySelectorAll('.jp-sheet__panel')).filter((p) => { const r = p.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+    for (const panel of panels) {
+      const name = P.describe(panel);
+      const pr = panel.getBoundingClientRect();
+      const allowed = [vw, ...cards.map((w) => Math.min(w, vw - 32))];
+      if (!allowed.some((w) => Math.abs(pr.width - w) <= limit)) out.push(`DIALOG: ${name} is ${pr.width.toFixed(0)}px wide; allowed ${[...new Set(allowed.map((w) => Math.round(w)))].join(' or ')}px at a ${vw}px window (dialogs.md)`);
+      const header = panel.querySelector('.jp-sheet__header');
+      const title = header?.querySelector('.jp-sheet__title');
+      const close = header?.querySelector('.jp-sheet__close');
+      if (title && close) {
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        const first = Array.from(range.getClientRects()).sort((a, b) => a.top - b.top)[0];
+        const cb = close.getBoundingClientRect();
+        if (first) {
+          const dy = (cb.top + cb.height / 2) - (first.top + first.height / 2);
+          if (Math.abs(dy) > limit) out.push(`DIALOG: in ${name} the close button's centre is ${dy.toFixed(1)}px off the first line of the title (close ${(cb.top + cb.height / 2).toFixed(1)}, title ${(first.top + first.height / 2).toFixed(1)}); align them (dialogs.md)`);
+        }
+      }
+      const parts = (['.jp-sheet__header', '.jp-sheet__body', '.jp-sheet__footer'] as const)
+        .map((s) => panel.querySelector(s)).filter((e): e is Element => !!e);
+      const insets = parts.map((e) => { const cs = getComputedStyle(e); return { e, l: parseFloat(cs.paddingLeft), r: parseFloat(cs.paddingRight) }; });
+      for (const i of insets) if (Math.abs(i.l - i.r) > limit) out.push(`DIALOG: ${P.describe(i.e)} in ${name} has padding ${i.l}px left and ${i.r}px right; both sides are equal (dialogs.md)`);
+      if (insets.length > 1 && Math.max(...insets.map((i) => i.l)) - Math.min(...insets.map((i) => i.l)) > limit) out.push(`DIALOG: header, body and footer of ${name} do not share one inset (${insets.map((i) => `${P.describe(i.e)} ${i.l}px`).join(', ')})`);
+    }
+    return [...new Set(out)];
+  }, { limit: tol, cards: widths });
+}
+
+/**
+ * ROWRHYTHM: sibling controls that sit on one row (buttons, button-links, inputs, selects that share a parent) have one height
+ * and, from three controls up, one gap between neighbours, within `tol` px. Controls the author sized on purpose (`.btn-small`,
+ * `[data-row-free]`) are skipped.
+ */
+export async function checkRowRhythm(page: Page, tol = 1): Promise<string[]> {
+  await install(page);
+  return page.evaluate((limit) => {
+    const P = (window as unknown as { __jpLayout: Probe }).__jpLayout;
+    const out: string[] = [];
+    const CONTROL = 'button, a.btn, [role="button"], input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), select';
+    const visible = (e: Element): boolean => {
+      const r = e.getBoundingClientRect();
+      const cs = getComputedStyle(e);
+      return r.width > 1 && r.height > 1 && cs.visibility !== 'hidden' && cs.display !== 'none' && !e.closest('.sr-only, [hidden], [inert]') && cs.position !== 'absolute' && cs.position !== 'fixed';
+    };
+    const checkParent = (parent: Element): void => {
+      const kids = Array.from(parent.children).filter((c) => c.matches(CONTROL) && visible(c) && !c.matches('.btn-small, [data-row-free]'));
+      if (kids.length < 2) return;
+      const rows: { items: Element[]; top: number; bottom: number }[] = [];
+      for (const k of kids) {
+        const r = k.getBoundingClientRect();
+        const mid = r.top + r.height / 2;
+        const row = rows.find((x) => mid >= x.top && mid <= x.bottom);
+        if (row) { row.items.push(k); row.top = Math.min(row.top, r.top); row.bottom = Math.max(row.bottom, r.bottom); } else rows.push({ items: [k], top: r.top, bottom: r.bottom });
+      }
+      for (const row of rows) {
+        if (row.items.length < 2) continue;
+        const rects = row.items.map((e) => e.getBoundingClientRect());
+        const hs = rects.map((r) => r.height);
+        if (Math.max(...hs) - Math.min(...hs) > limit) out.push(`ROWRHYTHM: in ${P.describe(parent)} controls of one row have different heights: ${row.items.map((e, i) => `${P.describe(e)} ${hs[i]!.toFixed(1)}px`).join(' | ')}`);
+        if (row.items.length >= 3) {
+          const sorted = rects.map((r) => r).sort((a, b) => a.left - b.left);
+          const gaps = sorted.slice(1).map((s, i) => s.left - sorted[i]!.right);
+          if (Math.max(...gaps) - Math.min(...gaps) > limit) out.push(`ROWRHYTHM: in ${P.describe(parent)} the gaps between neighbouring controls differ: ${gaps.map((g) => g.toFixed(1)).join(', ')}px`);
+        }
+      }
+    };
+    const walk = (root: ParentNode): void => {
+      const seen = new Set<Element>();
+      for (const c of Array.from(root.querySelectorAll(CONTROL))) { const p = c.parentElement; if (p && !seen.has(p)) { seen.add(p); checkParent(p); } }
+      for (const el of Array.from(root.querySelectorAll('*'))) if (el.shadowRoot) walk(el.shadowRoot);
+    };
+    walk(document);
+    return [...new Set(out)];
+  }, tol);
+}
+
+// --------------------------------------------------------------------------------------------------------------------
 // (vi) Copy by viewport
 // --------------------------------------------------------------------------------------------------------------------
 

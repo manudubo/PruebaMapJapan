@@ -1,0 +1,22 @@
+/*
+ * Layout of the styleguide page only (dev and test). The components keep their own product styles; this file only
+ * places them: rows that wrap, labelled items, the static stand-in for the sheet host and the toast container.
+ * Tokens only (docs/practices/ui-layout-review.md): no z-index, no raw colours.
+ */
+.sg-h1 { margin: 0 0 var(--jp-space-2); font-size: var(--jp-text-2xl); }
+.sg-section { padding-block: var(--jp-space-6); border-top: 1px solid var(--jp-border-strong); }
+.sg-title { margin: 0 0 var(--jp-space-1); font-size: var(--jp-text-lg); }
+.sg-note { margin: 0 0 var(--jp-space-4); color: var(--jp-text-secondary); font-size: var(--jp-text-sm); }
+.sg-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--jp-space-4); margin-bottom: var(--jp-space-4); }
+.sg-item { display: flex; flex-direction: column; align-items: flex-start; gap: var(--jp-space-1); min-width: 0; max-width: 100%; margin-bottom: var(--jp-space-4); }
+.sg-row > .sg-item { margin-bottom: 0; }
+.sg-label { color: var(--jp-text-tertiary); font-size: var(--jp-text-xs); }
+.sg-wrap { white-space: normal; max-width: 100%; text-align: center; line-height: 1.25; }
+.sg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 0 var(--jp-space-6); }
+.sg-switches { display: flex; flex-wrap: wrap; gap: var(--jp-space-4); }
+.sg-sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--jp-space-6); align-items: start; }
+.sg-sheet-host { min-width: 0; }
+.sg-sheet-host .jp-sheet__panel { max-width: none; max-height: none; border-bottom-width: 1px; }
+.sg-toasts { display: flex; flex-direction: column; gap: var(--jp-space-2); width: min(360px, 100%); }
+.sg-state { width: 100%; }
+.sg-item > .trips-grid, .sg-item > .today-widget, .sg-item > .offline-banner, .sg-item > .sg-state { align-self: stretch; }
