@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { coverKey, coverPhotoUrl, coverSourceOf, forgetCoverUrls, paintCover, type CoverDeps } from '@/modules/tripCover';
+import { coverBandKey, coverEditHref, coverKey, coverPhotoUrl, coverSourceOf, forgetCoverUrls, paintCover, publicCoverDeps, type CoverDeps } from '@/modules/tripCover';
 import { MAX_COVERS, cacheStorageStore, type CoverStore } from '@/modules/coverCache';
 
 const VERSION = 'a1b2c3d4e5f60718';
@@ -124,5 +124,32 @@ describe('cacheStorageStore keeps only the newest covers', () => {
     await store.clear();
     expect(storage.delete).toHaveBeenCalledOnce();
     expect(cacheStorageStore(undefined)).toBeNull();
+  });
+});
+
+describe('trip page header helpers', () => {
+  it('coverBandKey names the picture, so the same one is not fetched or redrawn twice, and none has no key', () => {
+    expect(coverBandKey({ kind: 'photo', tripId: '5', version: VERSION })).toBe(`photo:5:${VERSION}`);
+    expect(coverBandKey({ kind: 'photo', tripId: '5', version: 'b'.repeat(16) })).not.toBe(coverBandKey({ kind: 'photo', tripId: '5', version: VERSION }));
+    expect(coverBandKey({ kind: 'link', url: 'https://upload.wikimedia.org/a.jpg' })).toBe('link:https://upload.wikimedia.org/a.jpg');
+    expect(coverBandKey({ kind: 'none' })).toBeNull();
+    expect(coverBandKey(coverSourceOf({ id: 1, cover_image_url: null, cover_version: null }))).toBeNull();
+  });
+
+  it('coverEditHref is the editor deep link that opens the cover card', () => {
+    expect(coverEditHref(11)).toBe('trip-edit.html?tripId=11#cover');
+    expect(coverEditHref('a b')).toBe('trip-edit.html?tripId=a%20b#cover');
+  });
+
+  it('publicCoverDeps reads the public route without a device copy, and a missing cover gives no URL (no band)', async () => {
+    const getBlob = vi.fn(async () => new Blob(['pic']));
+    const d = publicCoverDeps('slug-1', getBlob);
+    expect(d.store).toBeNull();
+    const url = await coverPhotoUrl({ kind: 'photo', tripId: '9', version: VERSION }, { ...d, createUrl: () => 'blob:x' });
+    expect(url).toBe('blob:x');
+    expect(getBlob).toHaveBeenCalledWith('slug-1', VERSION);
+    forgetCoverUrls();
+    const gone = publicCoverDeps('slug-1', async () => null);
+    expect(await coverPhotoUrl({ kind: 'photo', tripId: '9', version: VERSION }, gone)).toBeNull();
   });
 });

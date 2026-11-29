@@ -94,3 +94,27 @@ export async function getPublicCover(db: Db, slug: string): Promise<StoredCover 
      WHERE t.public_slug = ${slug} AND t.is_public = true AND t.cover_version = c.version`);
   return rows[0] ? toStored(rows[0]) : null;
 }
+
+export interface ExportedCoverRow extends Record<string, unknown> {
+  trip_id: number;
+  content_type: CoverContentType;
+  version: string;
+  size: number;
+  data_base64: string;
+}
+
+/**
+ * The covers of the given trips for the account export, with the bytes as one-line base64 (Postgres wraps its own
+ * at 76 characters). The caller passes only trips the person OWNS; a cover of a trip the trip row does not point at
+ * (`cover_version` differs) is not returned, the same rule as the cover route.
+ */
+export async function getCoversForExport(db: Db, tripIds: number[]): Promise<ExportedCoverRow[]> {
+  if (tripIds.length === 0) return [];
+  const { rows } = await db.execute<ExportedCoverRow>(sql`
+    SELECT c.trip_id, c.content_type, c.version, octet_length(c.data)::int AS size,
+           replace(encode(c.data, 'base64'), E'\n', '') AS data_base64
+      FROM trip_covers c JOIN trips t ON t.id = c.trip_id
+     WHERE c.trip_id IN (${sql.join(tripIds.map((id) => sql`${id}`), sql`, `)}) AND t.cover_version = c.version
+     ORDER BY c.trip_id`);
+  return rows.map((r) => ({ ...r, trip_id: Number(r.trip_id), size: Number(r.size) }));
+}

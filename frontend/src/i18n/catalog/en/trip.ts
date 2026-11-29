@@ -17,6 +17,8 @@ export const en = {
   'tripPage.copied': 'Copied!',
   'tripPage.copyFailed': 'Could not copy',
   'tripPage.edit': 'Edit trip',
+  'tripPage.coverEdit': 'Edit cover',
+  'tripPage.coverAdd': 'Add a cover photo',
   'tripPage.editContent': 'Edit trip content',
   'tripPage.viewOnly': 'View only: you are a Viewer on this trip.',
   'tripPage.viewOnlyBy': 'View only: you are a Viewer on this trip, shared by {owner}.',

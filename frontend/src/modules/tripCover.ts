@@ -100,3 +100,36 @@ export function paintCover(
     void coverPhotoUrl(source, opts.deps).then((url) => { if (url) apply(url); });
   }
 }
+
+// ---------------------------------------------------------------------------
+// The trip page header (trip.html): a band above the title
+// ---------------------------------------------------------------------------
+
+/** Identity of what the band shows, so a re-render with the same picture does not fetch or flicker. Null: no band. */
+export function coverBandKey(source: CoverSource): string | null {
+  if (source.kind === 'photo') return `photo:${source.tripId}:${source.version}`;
+  if (source.kind === 'link') return `link:${source.url}`;
+  return null;
+}
+
+/** The editor, opened on the cover card with "Choose a photo" focused (`#cover`, trip-edit app). */
+export function coverEditHref(tripId: string | number): string {
+  return `trip-edit.html?tripId=${encodeURIComponent(String(tripId))}#cover`;
+}
+
+/**
+ * The cover of a trip opened through its public link: no sign-in and no device copy (a visitor's browser keeps the public
+ * response in its HTTP cache for a day; the signed-in device cache is for the person's own trips). Rejects when the route
+ * answers nothing (404 after "stop sharing", offline), so `coverPhotoUrl` gives null and the band is not shown.
+ */
+export function publicCoverDeps(slug: string, getBlob: (slug: string, version: string) => Promise<Blob | null>): CoverDeps {
+  return {
+    store: null,
+    fetchBlob: async (_tripId, version) => {
+      const blob = await getBlob(slug, version);
+      if (!blob) throw new Error('public cover not available');
+      return blob;
+    },
+    createUrl: (blob) => URL.createObjectURL(blob),
+  };
+}

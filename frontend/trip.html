@@ -46,6 +46,9 @@
       <div class="page-card trip-page" id="trip-card" aria-busy="true">
         <header class="header trip-header" id="trip-header">
           <a class="trip-back" id="trip-back" href="dashboard.html" hidden></a>
+          <!-- Cover photo (docs/design/ux-redesign-v3/02-cover-image.md): a calm 16:9 band, only for a trip that has one. tripDetail.ts shows it
+               and adds the <img> only when there is a picture (the box stays empty otherwise) (device cache, token fetch or public route); the box is sized by CSS alone, so the picture arriving moves nothing. -->
+          <div class="trip-cover" id="trip-cover" hidden></div>
           <p class="trip-chip" id="trip-chip" hidden></p>
           <h1 id="trip-title" data-i18n="tripPage.loading">Loading trip…</h1>
           <p id="trip-subtitle"></p>
@@ -57,6 +60,7 @@
             <!-- EXPORT-02: filled by modules/calendarPanel.ts. Owner: private subscription link (Google, Apple, Outlook, copy). Anyone else: one-time file. -->
             <div class="calendar-panel" id="calendar-panel" hidden></div>
             <a id="trip-edit-link" href="#" class="btn btn-secondary" data-owner-only data-i18n="tripPage.edit" hidden>Edit trip</a>
+            <a id="trip-cover-edit" href="#" class="trip-cover-edit" data-owner-only hidden></a>
           </div>
         </header>
 
