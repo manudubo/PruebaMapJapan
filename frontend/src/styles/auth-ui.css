@@ -177,7 +177,8 @@
 /* Delete-trip dialog (src/modules/deleteTripDialog.ts) */
 .delete-trip-modal p {
   margin: 0 0 12px;
-  font-size: 15px;
+  font-size: var(--jp-text-md); /* dialog body copy: docs/practices/dialogs.md */
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
@@ -187,18 +188,6 @@
 
 .delete-trip-name {
   font-weight: 600;
-}
-
-.delete-trip-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.delete-trip-actions .btn {
-  min-height: 44px;
 }
 
 .delete-trip-error:empty {
@@ -219,19 +208,8 @@
   }
 }
 
-@media (max-width: 600px) {
-  .delete-trip-modal {
-    padding: 20px 16px max(20px, env(safe-area-inset-bottom));
-  }
-
-  .delete-trip-actions {
-    flex-direction: column-reverse;
-  }
-
-  .delete-trip-actions .btn {
-    width: 100%;
-  }
-}
+/* The dialog is a Sheet: its body already has the 16 px inset. A second padding on this wrapper (old card style) indented the
+   copy 16 px past the title on a phone. */
 
 /* ============================================
    New-user passkey onboarding dialog (src/modules/passkeyCampaign.ts)

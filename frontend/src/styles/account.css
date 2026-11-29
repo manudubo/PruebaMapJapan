@@ -173,7 +173,7 @@
 /* Delete-account dialogs (src/modules/accountDeleteDialog.ts): same body rhythm as the delete-trip dialog. */
 .delete-account-modal p {
   margin: 0 0 12px;
-  font-size: var(--jp-text-base);
+  font-size: var(--jp-text-md);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -185,14 +185,14 @@
 
 .delete-account-list h3 {
   margin: 0 0 4px;
-  font-size: var(--jp-text-base);
+  font-size: var(--jp-text-md);
   font-weight: 600;
 }
 
 .delete-account-list ul {
   margin: 0;
   padding-left: 20px;
-  font-size: var(--jp-text-base);
+  font-size: var(--jp-text-md);
   line-height: 1.5;
   color: var(--jp-text-secondary);
 }
@@ -205,17 +205,6 @@
   margin: 0 0 12px;
   padding-inline: 0;
   min-height: 44px;
-}
-
-/* Cancel then the destructive button, right-aligned; stacked on a phone with the destructive one last. */
-.delete-account-modal .delete-trip-actions {
-  margin-top: 16px;
-}
-
-@media (max-width: 600px) {
-  .delete-account-modal .delete-trip-actions {
-    flex-direction: column;
-  }
 }
 
 .delete-account-modal:focus {
@@ -426,6 +415,8 @@
 }
 
 .profile-dl dt {
+  display: flex;
+  align-items: center; /* a row whose value is a 44 px button keeps its label on the button's centre line */
   padding-right: 12px;
   font-weight: 500;
   color: var(--jp-text);
@@ -593,7 +584,8 @@
 
 /* Language and theme fields share one width so the two cards line up. */
 .profile-page .profile-section > .language-switch .language-switch-select {
-  flex: 0 1 180px;
+  flex: 0 0 180px; /* fixed: a label that wraps to two lines must not shrink one select below the other */
+  max-width: 60%;
 }
 
 @media (max-width: 260px) {
