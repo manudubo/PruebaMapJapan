@@ -64,7 +64,7 @@ describe('buildCsp', () => {
         "default-src 'none'",
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: https://tile.openstreetmap.org https://upload.wikimedia.org https://commons.wikimedia.org",
+        "img-src 'self' data: blob: https://tile.openstreetmap.org https://upload.wikimedia.org https://commons.wikimedia.org",
         `connect-src 'self' https://api.example.com https://auth.example.com ${STATIC_CONNECT}`,
         "font-src 'self'",
         "frame-src 'self' https://auth.example.com",
@@ -99,14 +99,19 @@ describe('buildCsp', () => {
     expect(d['connect-src']).toBe(`'self' https://x.example.com ${STATIC_CONNECT}`);
   });
 
-  it('never contains a bare wildcard source, blob:, unsafe-eval, or unpkg', () => {
+  it('never contains a bare wildcard source, unsafe-eval, or unpkg; blob: only where images are drawn', () => {
     const csp = buildCsp({ apiUrl: 'https://api.example.com', keycloakUrl: 'https://auth.example.com', target: 'build' });
     for (const sources of Object.values(directives(csp))) {
       expect(sources.split(' ')).not.toContain('*');
       expect(sources).not.toMatch(/https?:(\s|$)/);
     }
     expect(csp).not.toContain('unsafe-eval');
-    expect(csp).not.toContain('blob:');
+    // blob: is allowed for img-src ONLY (trip covers uploaded from a device are shown through a blob: URL the page makes
+    // itself, docs/design/ux-redesign-v3/02-cover-image.md). Never for scripts, workers, frames or connections.
+    for (const [name, sources] of Object.entries(directives(csp))) {
+      if (name === 'img-src') expect(sources.split(' ')).toContain('blob:');
+      else expect(sources, name).not.toContain('blob:');
+    }
     expect(csp).not.toContain('unpkg.com');
   });
 });

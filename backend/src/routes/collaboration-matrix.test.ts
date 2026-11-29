@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 
 // Real routes + real Postgres; only JWT verification is faked (ARCH-03).
@@ -103,6 +104,11 @@ async function world(): Promise<World> {
   const day2 = await insertDay(dest.id, { date: '2026-03-02' });
   const act = await insertActivity(day.id, { order_index: 0 });
   const act2 = await insertActivity(day.id, { order_index: 1 });
+  await testPool().query(
+    `INSERT INTO trip_covers (trip_id, content_type, data, width, height, version) VALUES ($1, 'image/webp', $2, 640, 360, $3)`,
+    [trip.id, Buffer.from(COVER_BYTES), '0123456789abcdef'],
+  );
+  await testPool().query(`UPDATE trips SET cover_version = '0123456789abcdef' WHERE id = $1`, [trip.id]);
   const other = await insertTrip(owner.id);
   const dest2 = await insertDestination(trip.id);
   const { rows: transitRows } = await testPool().query(
@@ -151,6 +157,8 @@ interface Row {
   /** Status when allowed. */
   ok: number;
 }
+
+const COVER_BYTES = new Uint8Array(readFileSync(new URL('../test-utils/fixtures/cover.webp', import.meta.url).pathname));
 
 const T = '/api/trips/:tripId';
 const D = `${T}/destinations/:destId`;
@@ -220,6 +228,10 @@ const ROWS: Row[] = [
   { method: 'POST', template: `${T}/calendar`, needs: 'calendar', ok: 201 },
   { method: 'POST', template: `${T}/calendar/reset`, needs: 'calendar', ok: 200 },
   { method: 'DELETE', template: `${T}/calendar`, needs: 'calendar', ok: 200 },
+  // The uploaded cover picture (0033): everyone on the trip reads it, only the owner changes it
+  { method: 'GET', template: `${T}/cover`, needs: 'read', ok: 200 },
+  { method: 'PUT', template: `${T}/cover`, needs: 'edit_trip', ok: 200, body: () => COVER_BYTES },
+  { method: 'DELETE', template: `${T}/cover`, needs: 'edit_trip', ok: 200 },
   // Collaborators
   { method: 'GET', template: `${T}/collaborators`, needs: 'read', ok: 200 },
   { method: 'POST', template: `${T}/collaborators`, needs: 'manage_collaborators', ok: 202, body: () => ({ email: 'nobody@example.com', role: 'viewer' }) },

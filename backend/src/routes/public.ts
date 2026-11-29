@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { getTripBySlug } from '../db/queries/trips';
+import { getPublicCover } from '../db/queries/covers';
+import { coverResponse, PUBLIC_COVER_CACHE } from './cover';
 import { dbMiddleware } from '../middleware/db';
 import type { Env, ContextVariables, ApiResponse } from '../types';
 import { POLICIES, rateLimit } from '../middleware/rate-limit';
@@ -40,6 +42,19 @@ publicRoute.get('/trips/:slug', async (c) => {
 
   const response: ApiResponse = { success: true, data: result };
   return c.json(response);
+});
+
+/**
+ * GET /api/public/trips/:slug/cover
+ * The uploaded cover of a public trip, for a page that is not signed in. Same rules as the trip itself: an unknown slug,
+ * a private trip and a trip without an uploaded cover all answer 404, and revoking the share (new slug) ends it.
+ */
+publicRoute.get('/trips/:slug/cover', async (c) => {
+  const slug = c.req.param('slug');
+  if (!slug || !UUID_RE.test(slug)) return c.json({ success: false, error: 'Invalid slug' } satisfies ApiResponse, 400);
+  const cover = await getPublicCover(c.get('db'), slug);
+  if (!cover) return c.json({ success: false, error: 'Trip not found' } satisfies ApiResponse, 404);
+  return coverResponse(c, cover, PUBLIC_COVER_CACHE);
 });
 
 export default publicRoute;

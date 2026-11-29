@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Page, Route } from '@playwright/test';
 import { mockUserApiResponse } from './mockTrip';
 import { apiContract, apiError, validationFailure } from './contracts';
@@ -85,6 +86,9 @@ export interface TripStore {
   setGeocode(mode: NonNullable<StoreOptions['geocode']>): void;
   writes(method?: string): ApiCall[];
   geocodeCalls(): number;
+  /** The uploaded cover pictures by trip id (what PUT /trips/:id/cover stored), and how many GETs of one the app made. */
+  covers: Map<number, { type: string; bytes: Buffer; version: string }>;
+  coverFetches(): number;
   /** Requests the fake does not model (answered 599 `mock_unmodelled`; they also fail the running test unless allowUnmodelled). */
   violations: Violation[];
 }
@@ -102,6 +106,8 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
   let always: { status: number | 'abort'; match?: RegExp } | null = null;
   let meServed = false;
   const defaultFeed = cityFeedMock();
+  const covers = new Map<number, { type: string; bytes: Buffer; version: string }>();
+  let coverFetchCount = 0;
 
   const sorted = <T extends { order_index: number }>(a: T[]): T[] => a.sort((x, y) => x.order_index - y.order_index);
 
@@ -253,10 +259,43 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
           body = { ...body, countries };
         }
         Object.assign(trip, body);
+        if (typeof body['cover_image_url'] === 'string') { trip['cover_version'] = null; covers.delete(Number(parts[1])); }
         if (trip.is_public && !trip.public_slug) trip.public_slug = slugFor(trip.id);
         return ok(bare(view(trip), 'destinations'));
       }
       if (method === 'DELETE') { trips.splice(trips.indexOf(trip), 1); return deleted('trip'); }
+    }
+
+    // The uploaded cover (backend routes/cover.ts): PUT keeps the re-encoded picture (WebP or JPEG, at most 120 000 bytes, the
+    // type must match the bytes), points the trip at it and drops any link; GET answers the bytes with the version as ETag;
+    // DELETE removes it. The version is the first 16 hex digits of the SHA-256, like the real one.
+    if (parts.length === 3 && parts[2] === 'cover') {
+      const tripNo = Number(parts[1]);
+      if (method === 'GET') {
+        coverFetchCount += 1;
+        const c = covers.get(tripNo);
+        if (!c) return route.fulfill(json(404, { success: false, error: 'This trip has no uploaded cover', code: 'no_cover' }));
+        return route.fulfill({ status: 200, contentType: c.type, headers: { etag: `"${c.version}"` }, body: c.bytes });
+      }
+      if (method === 'PUT') {
+        const bytes = req.postDataBuffer() ?? Buffer.alloc(0);
+        const type = (req.headers()['content-type'] ?? '').split(';')[0]!.trim();
+        const isWebp = bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP';
+        const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+        if (bytes.length > 120_000) return route.fulfill(json(413, { success: false, error: 'That picture is too large.', code: 'cover_too_large', max_bytes: 120_000 }));
+        if (!(isWebp && type === 'image/webp') && !(isJpeg && type === 'image/jpeg')) return route.fulfill(json(415, { success: false, error: 'Only WebP and JPEG pictures are accepted', code: 'cover_unsupported_type' }));
+        const version = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+        covers.set(tripNo, { type, bytes, version });
+        trip['cover_version'] = version;
+        trip['cover_image_url'] = null;
+        return ok({ cover_version: version, cover_image_url: null, bytes: bytes.length });
+      }
+      if (method === 'DELETE') {
+        covers.delete(tripNo);
+        trip['cover_version'] = null;
+        return route.fulfill(json(apiContract.statuses['delete']!, { success: true, message: 'Cover removed' }));
+      }
+      return unmodelled('only GET, PUT and DELETE are modelled on /trips/:id/cover');
     }
 
     // The editor's share step: collaborator panel and "Add to calendar" panel (lazily imported). The caller owns the trip,
@@ -399,6 +438,8 @@ export async function mockTripStore(page: Page, options: StoreOptions = {}): Pro
     setGeocode(mode) { geocode = mode; },
     writes: (method) => calls.filter((c) => c.method !== 'GET' && c.path !== '/geocode' && (!method || c.method === method)),
     geocodeCalls: () => geocodeCount,
+    covers,
+    coverFetches: () => coverFetchCount,
     violations,
   };
 }

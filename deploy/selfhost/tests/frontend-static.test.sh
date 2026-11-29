@@ -52,8 +52,8 @@ python3 -I -c 'print("export const y = \"" + "b" * 4000 + "\";")' > "$DIST/asset
 printf 'BR-SIDECAR' > "$DIST/assets/pre-Zz99Yy88.js.br"
 printf 'ZST-SIDECAR' > "$DIST/assets/pre-Zz99Yy88.js.zst"
 printf 'GZ-SIDECAR' > "$DIST/assets/pre-Zz99Yy88.js.gz"
-printf 'RIFFxxxxWEBPVP8 ' > "$DIST/demo-hero-640.webp"
-printf 'xxxxftypavifxxxx' > "$DIST/demo-hero-640.avif"
+printf 'RIFFxxxxWEBPVP8 ' > "$DIST/landing-photo-640.webp"
+printf 'xxxxftypavifxxxx' > "$DIST/landing-photo-640.avif"
 printf 'SECRET=1\n' > "$DIST/.env"
 
 # --- fake upstreams
@@ -166,10 +166,10 @@ expect_eq "  revalidated" "no-cache" "$(hv cache-control)"
 get /icons/icon-192.png
 expect_eq "icons: image/png" "image/png" "$(hv content-type)"
 expect_eq "  cached for a day (not hashed, so not immutable)" "public, max-age=86400" "$(hv cache-control)"
-get /demo-hero-640.webp
+get /landing-photo-640.webp
 expect_eq "hero webp: image/webp" "image/webp" "$(hv content-type)"
 expect_eq "  cached for a day" "public, max-age=86400" "$(hv cache-control)"
-get /demo-hero-640.avif
+get /landing-photo-640.avif
 expect_eq "hero avif: image/avif" "image/avif" "$(hv content-type)"
 get /assets/index-Ab12Cd34.js
 etag="$(hv etag)"

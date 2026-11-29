@@ -1,4 +1,4 @@
-// WP-19: the documents kept only on this phone. The store rules (caps in plain bytes, one owner at a time, types, a failed
+// WP-19: the documents kept only on this device. The store rules (caps in plain bytes, one owner at a time, types, a failed
 // write that never leaves half a file), the database step v3 on top of a v2 phone, and that "Remove saved copy" and the
 // account are separate things. The real stores run against tests/helpers/fakeIdb.ts.
 import { beforeEach, describe, expect, it } from 'vitest';

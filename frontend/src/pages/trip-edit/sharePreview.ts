@@ -56,6 +56,8 @@ export function publishedPreview(trip: ETrip): PublishedPreview {
   }
   const cover = clean(trip.cover_image_url);
   if (cover) links.push({ where: t('editor.share.coverImage'), kind: 'link', text: cover });
+  // An uploaded photo is published with the trip: anyone with the link can see that picture.
+  else if (trip.cover_version) links.push({ where: t('editor.share.coverImage'), kind: 'link', text: t('editor.share.coverPhoto') });
   return {
     tripName: trip.name,
     description: clean(trip.description) || null,

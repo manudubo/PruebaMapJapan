@@ -10,9 +10,9 @@
 
   <!-- LCP image (A11Y-05): the hero background is discovered by the preload scanner instead of after JS.
        One preload per size bucket (media) so only the file the CSS below will pick is fetched. -->
-  <link rel="preload" as="image" href="/demo-hero-640.avif" type="image/avif" media="(max-width: 768px)" fetchpriority="high">
-  <link rel="preload" as="image" href="/demo-hero-1280.avif" type="image/avif" media="(min-width: 769px) and (max-width: 1440px)" fetchpriority="high">
-  <link rel="preload" as="image" href="/demo-hero-1920.avif" type="image/avif" media="(min-width: 1441px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing-photo-640.avif" type="image/avif" media="(max-width: 768px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing-photo-1280.avif" type="image/avif" media="(min-width: 769px) and (max-width: 1440px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing-photo-1920.avif" type="image/avif" media="(min-width: 1441px)" fetchpriority="high">
 
   <link rel="stylesheet" href="/src/styles/landing.css">
   <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-400.woff2" crossorigin>
@@ -76,16 +76,16 @@
 
     /* Hero image: AVIF, then WebP, then the (resized) JPEG; sized by viewport width to match the preloads above. */
     .landing-hero {
-      --landing-hero-image: image-set(url('/demo-hero-640.avif') type('image/avif'), url('/demo-hero-640.webp') type('image/webp'), url('/demo-hero.jpg') type('image/jpeg'));
+      --landing-hero-image: image-set(url('/landing-photo-640.avif') type('image/avif'), url('/landing-photo-640.webp') type('image/webp'), url('/landing-photo.jpg') type('image/jpeg'));
     }
     @media (min-width: 769px) {
       .landing-hero {
-        --landing-hero-image: image-set(url('/demo-hero-1280.avif') type('image/avif'), url('/demo-hero-1280.webp') type('image/webp'), url('/demo-hero.jpg') type('image/jpeg'));
+        --landing-hero-image: image-set(url('/landing-photo-1280.avif') type('image/avif'), url('/landing-photo-1280.webp') type('image/webp'), url('/landing-photo.jpg') type('image/jpeg'));
       }
     }
     @media (min-width: 1441px) {
       .landing-hero {
-        --landing-hero-image: image-set(url('/demo-hero-1920.avif') type('image/avif'), url('/demo-hero-1920.webp') type('image/webp'), url('/demo-hero.jpg') type('image/jpeg'));
+        --landing-hero-image: image-set(url('/landing-photo-1920.avif') type('image/avif'), url('/landing-photo-1920.webp') type('image/webp'), url('/landing-photo.jpg') type('image/jpeg'));
       }
     }
 
@@ -393,7 +393,7 @@
 
       <ul class="landing-points" aria-label="Why TPlan" data-i18n-attr="aria-label:landing.points.label">
         <li><strong data-i18n="landing.points.map.title">Every day on a map</strong><span data-i18n="landing.points.map.body">Places, routes and days side by side, in the order you will visit them.</span></li>
-        <li><strong data-i18n="landing.points.offline.title">Ready without signal</strong><span data-i18n="landing.points.offline.body">Open your trip offline once it is saved on your phone.</span></li>
+        <li><strong data-i18n="landing.points.offline.title">Ready without signal</strong><span data-i18n="landing.points.offline.body">Open your trip offline once it is saved on your device.</span></li>
         <li><strong data-i18n="landing.points.share.title">Plan it together</strong><span data-i18n="landing.points.share.body">Share a trip with the people you travel with.</span></li>
       </ul>
 

@@ -303,6 +303,16 @@ export class EditorStore {
   }
 
   /**
+   * The cover changed outside the save queue (a photo upload or its removal, answered by the server, or a link that replaced
+   * the photo): mirror the server's state. Not queued, not undoable: the person already has the answer on screen.
+   */
+  adoptCover(cover: { cover_image_url: string | null; cover_version: string | null }): void {
+    this.trip.cover_image_url = cover.cover_image_url;
+    this.trip.cover_version = cover.cover_version;
+    this.emit('trip');
+  }
+
+  /**
    * Revoke the share link (F8): wait for the edits already queued, then ask the server to make the
    * trip private with a new slug. Not queued: the person is waiting for the answer and a failure must
    * be shown, not retried in the background. Rejects with the API error.

@@ -10,7 +10,7 @@ import { t } from '@/i18n';
 import { renderFailure, type Failure } from '@/modules/failure';
 import type { ApiTrip } from '@/types';
 import { setStyle, setText } from '@/modules/dom';
-import { safeHttpUrl } from '@/modules/tripAdapter';
+import { coverSourceOf, paintCover } from '@/modules/tripCover';
 import { buildTripStops, describeCounts, groupTrips, summarizeTrip, tripHref } from '@/modules/tripView';
 
 // ---------------------------------------------------------------------------
@@ -31,11 +31,8 @@ function buildCover(trip: ApiTrip, phaseLabel: string, phase: string): HTMLEleme
   const cover = document.createElement('div');
   cover.className = 'trip-card-cover trip-card-cover--generated';
 
-  const image = safeHttpUrl(trip.cover_image_url);
-  if (image) {
-    cover.classList.add('trip-card-cover--image');
-    setStyle(cover, 'background-image', `url("${new URL(image).href}")`);
-  }
+  // A photo the owner uploaded (fetched with the sign-in token, kept on this device) or a link; nothing until it is here.
+  paintCover(cover, coverSourceOf(trip), { imageClass: 'trip-card-cover--image' });
 
   if (trip.is_public) {
     const badge = document.createElement('span');

@@ -25,6 +25,7 @@ import { authLocale, authText, type AuthMessageKey } from './authMessages';
 import type { SignUpOutcome } from './registration';
 import { installEmailVerificationGate } from './verifyEmail';
 import { clearTripCache } from '@/modules/tripCache';
+import { clearCoverCache } from '@/modules/coverCache';
 
 /** What a handler may want to know about the change it is told of. */
 export interface AuthChange {
@@ -69,6 +70,7 @@ export function watchAuth(handlers: AuthHandlers): () => void {
     // refused, or signed out in another tab). Say so and offer Sign in; never redirect.
     if (sessionEnded) {
       clearTripCache(); // session over: no offline copy of the previous user's trip stays behind
+      clearCoverCache(); // nor their cover pictures
       showSessionEndedNotice();
     }
     handlers[next]?.({ sessionEnded });

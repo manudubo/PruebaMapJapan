@@ -196,7 +196,7 @@ describe('navbar', () => {
     expect(root.querySelector<HTMLButtonElement>('.nav-auth-signup')!.hidden).toBe(true);
   });
 
-  it('signed out: Sign in (outlined) and Sign up (filled), both 44px targets', async () => {
+  it('signed out: Sign in (outlined) and Sign up (filled), both the control height (44px on touch)', async () => {
     window.history.replaceState(null, '', `${BASE}tokyo.html`);
     const root = await mountNav();
     const signin = root.querySelector<HTMLButtonElement>('.nav-auth-login')!;
@@ -206,7 +206,7 @@ describe('navbar', () => {
     expect(signup.textContent).toBe('Sign up');
     expect(signup.classList.contains('nav-auth-primary')).toBe(true);
     expect(signin.classList.contains('nav-auth-outline')).toBe(true);
-    expect(root.querySelector('style')!.textContent).toMatch(/\.nav-auth-btn\s*\{\s*min-height:\s*44px/);
+    expect(root.querySelector('style')!.textContent).toMatch(/\.nav-auth-btn,[^{]*\{[^}]*min-height:\s*var\(--jp-control-h\)/); // 44px on touch (core.css)
     signup.click();
     // The nav skipped the session check (anonymous public page), so Sign up first asks Keycloak with
     // prompt=none; the form follows when it answers login_required.

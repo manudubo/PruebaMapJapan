@@ -102,7 +102,7 @@ import { observeOverviewMap } from '@/modules/overviewLazy';
 import { setText, setStyle } from '@/modules/dom';
 import { paintMarker } from '@/modules/markerColors';
 import { installGlobalErrorHandler } from '@/modules/toast';
-import { foldOnPhone } from '@/modules/widgetFold';
+import { foldAll } from '@/modules/widgetFold';
 
 /** After this long without an answer the page says so and offers "Try again" (the request keeps going). */
 export const SLOW_LOAD_MS = 3000;
@@ -1670,7 +1670,7 @@ function init(): void {
   initOfflineBanner();
   installGlobalErrorHandler();
   loadWidgetStyles();
-  foldOnPhone(document.getElementById('trip-feed') ?? document);
+  foldAll(document.getElementById('trip-card') ?? document);
 
   window.addEventListener('theme-changed', () => {
     if (cityTileLayer && mapKit) {

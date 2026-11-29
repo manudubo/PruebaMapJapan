@@ -55,7 +55,7 @@ describe('landing hero', () => {
   });
 
   it('the hero photo files exist, fit the LCP budgets and the credit is on record', () => {
-    for (const f of ['demo-hero-640.avif', 'demo-hero-1280.avif', 'demo-hero-1920.avif', 'demo-hero.jpg']) {
+    for (const f of ['landing-photo-640.avif', 'landing-photo-1280.avif', 'landing-photo-1920.avif', 'landing-photo.jpg']) {
       expect(() => readFileSync(resolve(root, 'public', f))).not.toThrow();
     }
     const credits = readFileSync(resolve(root, '..', 'docs/design/ux-redesign-v2/brand/CREDITS.md'), 'utf8');
@@ -65,7 +65,7 @@ describe('landing hero', () => {
 
   it('keeps the LCP image discovery: AVIF preloads and the image-set with WebP and JPEG fallbacks', () => {
     expect(html.match(/<link rel="preload" as="image"/g)).toHaveLength(3);
-    expect(heroCss).toContain("type('image/avif'), url('/demo-hero-640.webp') type('image/webp')");
+    expect(heroCss).toContain("type('image/avif'), url('/landing-photo-640.webp') type('image/webp')");
   });
 
   it('uses tokens only: no hex or rgb colours, square corners, the display font with a fallback', () => {

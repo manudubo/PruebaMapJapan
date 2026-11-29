@@ -238,7 +238,7 @@ if (OFF) {
       await expect(trip.locator('#offline-trip-detail')).toHaveText('Includes the itinerary and notes, 2 exchange rates, the forecasts for 5 cities and the app files to open it without a connection.');
       await expect(save(trip)).toHaveText('Update saved copy');
       await expect(trip.locator('#offline-trip-remove')).toHaveText('Remove saved copy');
-      await expect(trip.locator('#offline-trip-remove-note')).toContainText('Removes the copy kept on this phone');
+      await expect(trip.locator('#offline-trip-remove-note')).toContainText('Removes the copy kept on this device');
       await expect(trip.locator('#offline-trip-error')).toHaveText('');
 
       const record = await savedRecord(trip);
@@ -325,7 +325,7 @@ if (OFF) {
       const note = off.locator('#view-overview .offline-map-note');
       await expect(note).toBeVisible({ timeout: 15_000 });
       await expect(note.getByRole('heading', { name: 'Map not available offline' })).toBeVisible();
-      await expect(note).toContainText("phone's maps app");
+      await expect(note).toContainText("device's maps app");
       const places = note.locator('.offline-map-place');
       await expect(places).toHaveCount(5);
       await expect(places.first().locator('.offline-map-place-name')).toHaveText('Tokyo');
@@ -403,7 +403,7 @@ if (OFF) {
       await save(trip).tap();
       await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
       await trip.locator('#offline-trip-remove').tap();
-      await expect(status(trip)).toHaveText('Saved copy removed from this phone. The trip is still in your account.');
+      await expect(status(trip)).toHaveText('Saved copy removed from this device. The trip is still in your account.');
       expect(await savedRecord(trip)).toBeNull();
       await expect(save(trip)).toHaveText('Save for the trip');
       await expect(trip.locator('#offline-trip-undo')).toBeFocused();

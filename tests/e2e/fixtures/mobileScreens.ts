@@ -7,6 +7,7 @@ import { mockTripStore, emptyTrip } from './mockTripStore';
 import { activityRow, dayRow, destinationRow, hotelRow } from './apiRows';
 import { japanTrip, longNamesTrip, routeOwnerTrip } from './mockTripView';
 import { mockOpenMeteo, type MeteoBehaviour } from './mockOpenMeteo';
+import { unfoldWidgets } from './widgetFold';
 
 /**
  * Every user-facing screen, reachable hermetically (Keycloak, API, tiles and external hosts are
@@ -86,6 +87,7 @@ async function openCityWeather(page: Page, behaviour: MeteoBehaviour): Promise<v
   await page.goto('trip.html?tripId=11&destIndex=0');
   await expect(page.locator('#view-city')).toBeVisible();
   await page.locator('#trip-weather').scrollIntoViewIfNeeded();
+  await unfoldWidgets(page); // the weather is a closed row now (secondary information): a person opens it to read or retry
   await expect(page.locator('#trip-weather .widget-content')).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator(behaviour === 'ok' ? '#trip-weather .weather-temp' : '#trip-weather-retry')).toBeVisible();
 }

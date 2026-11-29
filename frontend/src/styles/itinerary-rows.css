@@ -23,6 +23,16 @@
   }
 }
 
+/* The OPTIONAL label is drawn at the top right of the row (core.css): the row gets a strip of its own for it, on every width,
+   or it lands on the buttons or on the "Area only" word. */
+.day-activities > .legend-item.is-optional {
+  padding-top: 24px;
+}
+
+.legend-item.is-optional::before {
+  right: var(--lg-pad-x, 0px);
+}
+
 /* ---- Time: a leading column, digits the same width so a day reads as a timetable ---- */
 .legend-item > .legend-time {
   flex: 0 0 var(--lg-time-w);
@@ -152,10 +162,14 @@
 @media (min-width: 1024px) {
   .city-page,
   #view-city {
-    --pane-w: clamp(380px, 36%, 460px);
+    /* The list gets the wider share (names, a time column, two buttons and the Optional label need ~440px) and a gutter
+       between it and the map: before, the map's edge touched the buttons and read as covering them. */
+    --pane-w: clamp(440px, 46%, 640px);
+    --pane-gap: var(--jp-space-6);
     --days-h: calc(var(--jp-target) + 24px);
     display: grid;
     grid-template-columns: var(--pane-w) minmax(0, 1fr);
+    column-gap: var(--pane-gap);
     align-items: start;
   }
 
@@ -181,12 +195,20 @@
     height: calc(100vh - 96px - var(--jp-nav-h));
     height: calc(100dvh - 96px - var(--jp-nav-h));
     min-height: 420px;
-    border-left: 1px solid var(--jp-border);
+    border: 1px solid var(--jp-border);
   }
 
   .city-page > .map-container.is-expanded,
   #view-city > .map-container.is-expanded {
     position: relative;
+  }
+
+  /* The sticky map may only travel within the container of the page, which includes the rows below the list: those blocks sit
+     above it with their own background, so the map slides under them and never paints over the weather, news or offline rows. */
+  #view-city > .widgets-section {
+    position: relative;
+    z-index: var(--jp-z-raised);
+    background: var(--jp-bg);
   }
 
   .city-page > .map-container #map,

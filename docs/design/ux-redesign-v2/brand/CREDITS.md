@@ -1,6 +1,6 @@
 # Image credits
 
-## Landing hero photo (`frontend/public/demo-hero*.avif|webp|jpg`)
+## Landing hero photo (`frontend/public/landing-photo*.avif|webp|jpg`)
 
 - **Photo:** "Bright orange torii gates with black Japanese calligraphy standing in a row at Fushimi Inari Shrine", Fushimi, Kyoto, Japan.
 - **Photographer:** Daniel Seßler (Unsplash: @danielsessler).

@@ -84,11 +84,11 @@ afterEach(() => {
 });
 
 describe('the Documents section', () => {
-  it('shows the empty state with ONE primary action, says "only on this phone", and picks files the iOS-friendly way', async () => {
+  it('shows the empty state with ONE primary action, says "only on this device", and picks files the iOS-friendly way', async () => {
     await mount();
     expect(root.hidden).toBe(false);
     expect(root.querySelector('h2')?.textContent).toBe('Documents');
-    expect(root.textContent).toContain('Only on this phone. Not uploaded, not synced and not part of the saved trip.');
+    expect(root.textContent).toContain('Only on this device. Not uploaded, not synced and not part of the saved trip.');
     expect(root.textContent).toContain('No documents yet.');
     const add = [...root.querySelectorAll('button')].filter((b) => b.textContent === 'Add document');
     expect(add).toHaveLength(1);
@@ -111,9 +111,9 @@ describe('the Documents section', () => {
     expect(rows[0]!.querySelector('.trip-docs-meta')?.textContent).toBe('PDF file, 2 KB');
     const status = root.querySelector('#trip-docs-status')!;
     expect(status.getAttribute('role')).toBe('status');
-    expect(status.textContent).toBe('Added 1 document. It stays only on this phone.');
+    expect(status.textContent).toBe('Added 1 document. It stays only on this device.');
     expect(persist).toHaveBeenCalledTimes(1);
-    expect(root.textContent).toContain('Your browser agreed to keep these documents on this phone.');
+    expect(root.textContent).toContain('Your browser agreed to keep these documents on this device.');
     expect(root.textContent).toContain('Remove saved copy does not remove documents.');
     expect(root.textContent).toContain('This trip uses 2 KB of 60 MB.');
     expect(localStorage.getItem('travelmap.docs.count.u1')).toBe('1');
@@ -143,7 +143,7 @@ describe('the Documents section', () => {
     await mount();
     idb.failNextWrite('QuotaExceededError');
     await pick(root, [pdf('a.pdf')]);
-    expect(root.querySelector('#trip-docs-error')?.textContent).toBe('"a.pdf" was not saved: this phone has no room left. Free some space on the phone or remove a document, then add it again.');
+    expect(root.querySelector('#trip-docs-error')?.textContent).toBe('"a.pdf" was not saved: this device has no room left. Free some space on the device or remove a document, then add it again.');
   });
 
   it('says it when the browser cannot keep files at all (no IndexedDB), and offers no Add button', async () => {
@@ -151,19 +151,19 @@ describe('the Documents section', () => {
     resetSavedStore();
     resetDocsStore();
     await mount();
-    expect(root.textContent).toContain('This browser cannot keep documents on the phone');
+    expect(root.textContent).toContain('This browser cannot keep documents on the device');
     expect(root.querySelector('#trip-docs-add')?.hasAttribute('hidden')).toBe(true);
   });
 
-  it('says "This phone removed your documents. Add them again." when the browser emptied the database', async () => {
+  it('says "This device removed your documents. Add them again." when the browser emptied the database', async () => {
     localStorage.setItem('travelmap.docs.count.u1', '2'); // what the last visit left
     await mount(); // a new database: nothing there
-    expect(root.querySelector('#trip-docs-status')?.textContent).toBe('This phone removed your documents. Add them again.');
+    expect(root.querySelector('#trip-docs-status')?.textContent).toBe('This device removed your documents. Add them again.');
     await pick(root, [pdf()]);
     expect(root.querySelector('#trip-docs-status')?.textContent).not.toContain('removed your documents');
   });
 
-  it('keeps documents per account: another account on the phone sees none of them', async () => {
+  it('keeps documents per account: another account on the device sees none of them', async () => {
     await mount();
     await pick(root, [pdf('mine.pdf')]);
     resetTripDocs();
@@ -206,10 +206,10 @@ describe('details, rename, day, Remove and Undo', () => {
     await mount();
     await pick(root, [png('qr.png', 128)]);
     root.querySelector<HTMLButtonElement>('.trip-docs-details')!.click();
-    [...document.querySelectorAll('.jp-sheet__footer button')].find((b) => b.textContent === 'Remove from this phone')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    [...document.querySelectorAll('.jp-sheet__footer button')].find((b) => b.textContent === 'Remove from this device')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await settle();
     expect(root.querySelectorAll('.trip-docs-row')).toHaveLength(0);
-    expect(root.querySelector('#trip-docs-status')?.textContent).toBe('Removed "qr.png" from this phone.');
+    expect(root.querySelector('#trip-docs-status')?.textContent).toBe('Removed "qr.png" from this device.');
     const undo = root.querySelector<HTMLButtonElement>('#trip-docs-undo')!;
     expect(undo.hidden).toBe(false);
     expect(document.activeElement).toBe(undo);
@@ -225,7 +225,7 @@ describe('details, rename, day, Remove and Undo', () => {
     await mount();
     await pick(root, [pdf()]);
     root.querySelector<HTMLButtonElement>('.trip-docs-details')!.click();
-    [...document.querySelectorAll('.jp-sheet__footer button')].find((b) => b.textContent === 'Remove from this phone')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    [...document.querySelectorAll('.jp-sheet__footer button')].find((b) => b.textContent === 'Remove from this device')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await settle();
     expect(localStorage.getItem('travelmap.docs.count.u1')).toBeNull();
   });
@@ -285,7 +285,7 @@ describe('the Today card entry', () => {
     const body = document.querySelector('.td-today-body')!;
     expect([...body.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['For today', 'Other documents']);
     expect([...body.querySelectorAll('.trip-docs-label')].map((l) => l.textContent)).toEqual(['second.pdf', 'first.pdf', 'third.pdf']);
-    expect(body.textContent).toContain('Only on this phone.');
+    expect(body.textContent).toContain('Only on this device.');
     expect(body.querySelector('button#trip-docs-add')).toBeNull();
   });
 
@@ -301,7 +301,7 @@ describe('the Today card entry', () => {
     await pick(root, [pdf()]);
     const extras = handle.extras(undefined)!;
     root.querySelector<HTMLButtonElement>('.trip-docs-details')!.click();
-    [...document.querySelectorAll('.jp-sheet__footer button')].find((b) => b.textContent === 'Remove from this phone')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    [...document.querySelectorAll('.jp-sheet__footer button')].find((b) => b.textContent === 'Remove from this device')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await settle();
     expect(extras.render(draw())).toBeNull(); // a wrapper made earlier cannot draw "Documents (0)"
     expect(handle.extras(undefined)).toBeUndefined();
@@ -382,12 +382,12 @@ describe('the viewer', () => {
     expect(revokeUrl).toHaveBeenCalledWith('blob:fake-3');
   });
 
-  it('a document that cannot be read from the phone says so and closes the blank window', async () => {
+  it('a document that cannot be read from the device says so and closes the blank window', async () => {
     const win = { closed: false, location: { href: '' }, close: vi.fn() };
     const onError = vi.fn();
     await openDocument(meta('pdf'), { getBlob: async () => null, onError, openWindow: () => win as unknown as Window });
     expect(win.close).toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith('This document could not be read from the phone. Remove it and add it again.');
+    expect(onError).toHaveBeenCalledWith('This document could not be read from the device. Remove it and add it again.');
   });
 
   it('download names keep the label and add the extension of the type once', () => {
@@ -406,7 +406,7 @@ describe('the sign-out question', () => {
     expect(askDocs).not.toHaveBeenCalled();
   });
 
-  it('with documents on the phone it asks with the counts, once, and the answer decides', async () => {
+  it('with documents on the device it asks with the counts, once, and the answer decides', async () => {
     localStorage.setItem('travelmap.docs.count.u1', '3');
     const askDocs = vi.fn(async () => false);
     await expect(confirmSignOut('u1', () => true, askDocs)).resolves.toBe(false);
@@ -431,7 +431,7 @@ describe('the sign-out question', () => {
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
-  it('the account of another person on the phone is not counted', async () => {
+  it('the account of another person on the device is not counted', async () => {
     localStorage.setItem('travelmap.docs.count.someone-else', '5');
     const askDocs = vi.fn();
     await expect(confirmSignOut('u1', () => true, askDocs)).resolves.toBe(true);
@@ -443,7 +443,7 @@ describe('the sign-out question', () => {
     const first = confirmSignOut('u1');
     await settle();
     const panel = document.querySelector('[role="alertdialog"]')!;
-    expect(panel.textContent).toContain('Signing out removes 2 documents from this phone. They are not saved anywhere else.');
+    expect(panel.textContent).toContain('Signing out removes 2 documents from this device. They are not saved anywhere else.');
     const buttons = [...panel.querySelectorAll('.jp-sheet__footer button')];
     expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Sign out and remove']);
     expect(document.activeElement).toBe(buttons[0]);
@@ -465,11 +465,11 @@ describe('the sign-out question', () => {
   });
 
   it('the words, in both languages, with one number for each part', () => {
-    expect(signOutWarning(0, 1)).toBe('Signing out removes 1 document from this phone. It is not saved anywhere else.');
-    expect(signOutWarning(3, 2)).toBe('Signing out removes 3 changes that were not sent and 2 documents from this phone. They are not saved anywhere else.');
+    expect(signOutWarning(0, 1)).toBe('Signing out removes 1 document from this device. It is not saved anywhere else.');
+    expect(signOutWarning(3, 2)).toBe('Signing out removes 3 changes that were not sent and 2 documents from this device. They are not saved anywhere else.');
     setLocale('es');
-    expect(signOutWarning(0, 2)).toBe('Al cerrar sesión se borran 2 documentos de este teléfono. No están guardados en ningún otro lugar.');
-    expect(signOutWarning(1, 1)).toBe('Al cerrar sesión se borran 1 cambio que no se envió y 1 documento de este teléfono. No están guardados en ningún otro lugar.');
+    expect(signOutWarning(0, 2)).toBe('Al cerrar sesión se borran 2 documentos de este dispositivo. No están guardados en ningún otro lugar.');
+    expect(signOutWarning(1, 1)).toBe('Al cerrar sesión se borran 1 cambio que no se envió y 1 documento de este dispositivo. No están guardados en ningún otro lugar.');
   });
 });
 
@@ -478,7 +478,7 @@ describe('Spanish', () => {
     setLocale('es');
     await mount();
     expect(root.querySelector('h2')?.textContent).toBe('Documentos');
-    expect(root.textContent).toContain('Solo en este teléfono.');
+    expect(root.textContent).toContain('Solo en este dispositivo.');
     expect([...root.querySelectorAll('button')].map((b) => b.textContent)).toContain('Agregar documento');
     await pick(root, [new File(['x'], 'a.docx', { type: 'application/msword' })]);
     expect(root.querySelector('#trip-docs-error')?.textContent).toBe('"a.docx" no es una foto, una captura ni un PDF, así que no se agregó.');

@@ -121,6 +121,7 @@
   --jp-text-3xl: 32px;
   /* Fluid display size, only for hero/page headings in --jp-font-display */
   --jp-text-display: clamp(44px, 9vw, 88px);
+  --jp-z-raised: 2; /* a block that must paint above a sticky sibling (the city map slides under the weather and news rows) */
   --jp-z-popover: 1000;
   --jp-z-nav: 1500;
   --jp-z-overlay: 2000;
@@ -128,6 +129,9 @@
   --jp-z-skip: 9999;
   --jp-focus-ring: 2px solid var(--jp-accent);
   --jp-focus-offset: 2px;
+  /* One control height for the top bar, the footer, buttons and selects (docs/practices/controls.md): 44 px for mouse and touch
+     alike, the repo's target-size rule (a search button under 44 px fails qa-followup). */
+  --jp-control-h: 44px;
   --jp-dur-fast: 120ms;
   --jp-dur: 200ms;
   --jp-ease: cubic-bezier(.2, 0, 0, 1);
@@ -473,7 +477,7 @@ travel-nav { position: relative; z-index: var(--jp-z-nav); }
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: var(--jp-control-h);
   padding: 8px 16px;
   border: 1px solid transparent;
   border-radius: var(--jp-radius);
@@ -593,6 +597,34 @@ travel-nav { position: relative; z-index: var(--jp-z-nav); }
 .input:focus,
 .textarea:focus {
   border-color: var(--jp-accent);
+}
+
+/* One select for the whole app (docs/practices/controls.md): the native arrow sits flush against the border, so it is
+   replaced by a chevron drawn in CSS (no image, no CSP change) in the text colour, 16 px from the edge, and the text
+   keeps 40 px on the right so it never runs under it. Same height as every other control. Forced colours and
+   multi-row lists get the native control back. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: var(--jp-control-h);
+  padding-block: 0;
+  padding-inline: 12px 40px;
+  border-radius: 0;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%;
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+select:not([multiple]):not([size]):focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: 1px;
+}
+select:not([multiple]):not([size]):disabled {
+  opacity: 0.6;
+}
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]) { appearance: auto; -webkit-appearance: auto; background-image: none; padding-inline-end: 12px; }
 }
 
 .form-row {
@@ -2004,7 +2036,7 @@ input.sr-only { font-size: var(--jp-text-md); }
      (ai-vt), where a named nav would paint over the dialog. */
   /* A named element is a stacking context with z-index auto, so the nav's own z-index would not escape it and
      the open search results would paint under the hero and the map. Give the host the nav layer. */
-  html:not(.ai-vt) travel-nav { view-transition-name: site-nav; position: relative; z-index: var(--jp-z-nav); }
+  html:not(.ai-vt) travel-nav { view-transition-name: site-nav; z-index: var(--jp-z-nav); }
   html:not(.ai-vt) #map { view-transition-name: site-map; }
   ::view-transition-group(site-nav), ::view-transition-group(site-map) { animation-duration: var(--jp-dur-fast); }
   .overlay, .modal, .toast { transition: opacity var(--jp-dur) var(--jp-ease), translate var(--jp-dur) var(--jp-ease); }
@@ -2227,6 +2259,8 @@ travel-nav:not(:defined) {
    an iPad in landscape gets the touch one. Must stay LAST so it wins over the component rules.
    ============================================ */
 @media (pointer: coarse) {
+  :root { --jp-control-h: 44px; }
+
   .btn,
   .btn-small {
     min-height: 44px;
@@ -2306,46 +2340,67 @@ body:has(#te-workspace[hidden]) .site-footer {
   }
 }
 
-/* Language selector (src/i18n/languageSwitch.ts): a real select, 44 px target, square like every control */
-.language-switch {
-  display: inline-flex;
+/* Footer controls share the bar's criterion (docs/practices/controls.md): links are quiet text controls of the control
+   height, and the language and theme fields are one tidy row of equal fields, label beside the select. */
+.site-footer {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 4px 8px;
+  gap: var(--jp-space-1) var(--jp-space-6);
+}
+
+.site-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--jp-control-h);
+  padding: 0 var(--jp-space-2);
+}
+
+/* Language selector (src/i18n/languageSwitch.ts) and theme selector (src/modules/themeSwitch.ts): a real select with a
+   label, square like every control. Both fields are 160 px wide so the two line up. */
+.language-switch {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--jp-space-2);
   max-width: 100%;
   min-width: 0;
-  margin-inline-start: 8px;
   color: var(--jp-text-secondary);
 }
 
 .language-switch-select {
+  flex: 0 1 160px;
+  width: 160px;
   min-width: 0;
   max-width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
   box-sizing: border-box;
   border: 1px solid var(--jp-border-strong);
   border-radius: 0;
-  background: var(--jp-surface);
+  background-color: var(--jp-surface);
   color: var(--jp-text);
   font: inherit;
 }
 
-/* Phones: the footer's selectors (language, theme) are rows of one column: label left, field right, the same width, on the
-   page gutter, instead of two ragged inline groups (phone shell, docs/design/ux-redesign-v2/11-phone-shell.md). */
+/* Phones: the footer's selectors are rows of one column: label left, field right, the same width, on the page gutter,
+   instead of two ragged inline groups (phone shell, docs/design/ux-redesign-v2/11-phone-shell.md). */
 @media (max-width: 640px) {
+  .site-footer {
+    flex-direction: column;
+    gap: 0;
+  }
+
   .site-footer .language-switch {
     display: flex;
-    flex-wrap: wrap;
     justify-content: space-between;
     width: min(100%, 320px);
     margin: 0 auto;
     text-align: start;
   }
 
-  .site-footer .language-switch-select {
-    flex: 0 1 160px;
+  .site-footer .language-switch + .language-switch {
+    margin-top: var(--jp-space-2);
   }
 }
 

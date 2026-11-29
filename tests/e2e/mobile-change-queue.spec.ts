@@ -417,7 +417,7 @@ if (OFF) {
       await expect(queueStatus(page)).toContainText('2 changes waiting to send.', { timeout: 15_000 });
       // Mid-session: the database is deleted under the open page.
       await page.evaluate(() => new Promise<void>((resolve) => { const r = indexedDB.deleteDatabase('travelmap-offline'); r.onsuccess = () => resolve(); r.onerror = () => resolve(); r.onblocked = () => resolve(); }));
-      await expect(queueStatus(page)).toHaveText('This phone removed 2 unsent changes before they were sent. Add them again.', { timeout: 15_000 });
+      await expect(queueStatus(page)).toHaveText('This device removed 2 unsent changes before they were sent. Add them again.', { timeout: 15_000 });
       expect(s.posts().length).toBeGreaterThan(0);
 
       // After a reload, a database deleted while the page was closed: the count it left says it was not empty.
@@ -433,7 +433,7 @@ if (OFF) {
       await blank.close();
       const back = await ownerPage(context, s);
       await ready(back);
-      await expect(queueStatus(back)).toHaveText('This phone removed 1 unsent change before it was sent. Add it again.', { timeout: 15_000 });
+      await expect(queueStatus(back)).toHaveText('This device removed 1 unsent change before it was sent. Add it again.', { timeout: 15_000 });
       // The queue works again from here.
       s.mode = 'ok';
       await addPlaceByName(back, 'Four');
@@ -748,7 +748,7 @@ if (OFF) {
       await page.goto('profile.html');
       await page.locator('#btn-logout').tap();
       await expect.poll(() => dialogs.length).toBe(1);
-      expect(dialogs[0]).toBe('1 change has not been sent yet. If you sign out now it is deleted from this phone. Sign out anyway?');
+      expect(dialogs[0]).toBe('1 change has not been sent yet. If you sign out now it is deleted from this device. Sign out anyway?');
       expect(await outboxEntries(page)).toHaveLength(1); // Cancel: still signed in, still queued
     });
   });

@@ -12,6 +12,9 @@ area they cover, for every contributor, human or AI (Claude, Codex, Gemini, Copi
 | Keycloak themes and flows | Non-trivial change: clone as `-vN`, edit the clone, repoint; rollback = repoint back | [keycloak-theme-flow-versioning.md](keycloak-theme-flow-versioning.md) |
 | Engineering process | Small focused CLs, WHY in the description, self-review, must-fix / suggestion / nit | [engineering-process.md](engineering-process.md) |
 | UI | Square corners, no emojis, state never by glyph or colour alone; guarded by tests | [ui-standards.md](ui-standards.md) |
+| Controls | One control height token (`--jp-control-h`), one shape language: text links, borderless icon buttons, one filled primary, one outlined secondary, selects with a CSS chevron | [controls.md](controls.md) |
+| UI layout review | Nine rules from the v2 visual bugs: one container and edge set, nothing sticky over content, z-index tokens, uniform controls and select arrows, no device words on desktop, never change `public/` content under the same name, look at 390/768/1280/1920 shots, fixtures independent of today; guarded by `ui-layout-lint` | [ui-layout-review.md](ui-layout-review.md) |
+| Desktop lens | Five questions answered in the PR for every feature or UI change at 1280 and 1920 px (eighth lens, next to the mobile one) | [desktop-lens.md](desktop-lens.md) |
 | Mobile lens | Seven questions answered in the PR for every feature or UI change (thumb zone, states, reflow, nothing repeated on screen, coverage row) | [mobile-lens.md](mobile-lens.md) |
 
 ## Adding a practice

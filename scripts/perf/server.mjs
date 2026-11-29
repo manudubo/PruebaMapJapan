@@ -14,7 +14,7 @@ http.createServer((req,res)=>{
   const ext = path.extname(f); let body = fs.readFileSync(f); const h={'Content-Type':types[ext]||'application/octet-stream'};
   const etag='"'+crypto.createHash('md5').update(body).digest('hex').slice(0,16)+'"'; h.ETag=etag;
   if(rel.startsWith('assets/')) h['Cache-Control']='public, max-age=31536000, immutable';
-  else if(/^(icons\/|demo-hero)/.test(rel)) h['Cache-Control']='public, max-age=86400';
+  else if(/^(icons\/|landing-photo)/.test(rel)) h['Cache-Control']='public, max-age=86400';
   else h['Cache-Control']='no-cache';
   if(req.headers['if-none-match']===etag){res.writeHead(304,h);return res.end();}
   if(/\.(html|js|css|json)$/.test(ext) && /gzip/.test(req.headers['accept-encoding']||'')){ if(!cache.has(f)) cache.set(f, zlib.gzipSync(body,{level:6})); body=cache.get(f); h['Content-Encoding']='gzip'; h['Vary']='Accept-Encoding'; }

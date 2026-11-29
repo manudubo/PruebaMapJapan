@@ -206,6 +206,11 @@ export interface ApiTrip {
   end_date: string | null;
   cover_image_url: string | null;
   /**
+   * Version of the picture the owner uploaded from a device (migration 0033), null or missing when there is none.
+   * The picture itself is fetched on its own (GET /trips/:id/cover?v=<version>); a list never carries its bytes.
+   */
+  cover_version?: string | null;
+  /**
    * ISO 3166-1 alpha-2 codes the owner chose for the trip (migration 0014). Missing on older backends
    * and empty on trips that never chose: readers then fall back to the countries of the destinations.
    */

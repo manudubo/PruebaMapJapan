@@ -78,6 +78,8 @@ const PATHS: Record<string, string[]> = {
   more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   download: ['M12 3v12', 'M7 10l5 5 5-5', 'M4 21h16'],
   eye: ['M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z', 'M12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z'],
+  image: ['M3 5h18v14H3z', 'M3 16l5-5 4 4 3-3 6 6', 'M9 9.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z'],
+  camera: ['M4 8h3l2-3h6l2 3h3v12H4z', 'M12 11a3.5 3.5 0 100 7 3.5 3.5 0 000-7z'],
 };
 
 export function icon(name: keyof typeof PATHS | string, size = 18): SVGSVGElement {

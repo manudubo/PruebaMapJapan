@@ -73,7 +73,7 @@ test.describe('Flat demo style consistency', () => {
     await expect(hero).toBeVisible();
 
     const backgroundImage = await hero.evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
-    expect(backgroundImage).toContain('demo-hero');
+    expect(backgroundImage).toContain('landing-photo');
 
     const heroImageStyles = await hero.evaluate((el) => {
       const styles = getComputedStyle(el, '::before');
