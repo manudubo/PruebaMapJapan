@@ -8,9 +8,10 @@ sticking, controls had different heights, select arrows touched the edge, two ca
 mistakes are not made twice. Research and the tool choice are in `docs/design/ux-redesign-v3/00-tooling-research.md`.
 
 ## Rule
-Nine rules. Each says why, what to do, and which test enforces it. A rule that a test enforces is checked by
-`tests/e2e/ui-layout-lint.spec.ts` (helper `tests/e2e/fixtures/layoutAssertions.ts`), which loads landing, dashboard, trip page,
-profile and editor at 390, 768, 1280 and 1920 px, light and dark.
+Twelve rules. Each says why, what to do, and which test enforces it. A rule that a test enforces is checked by
+`tests/e2e/ui-layout-lint.spec.ts` (helpers `tests/e2e/fixtures/layoutAssertions.ts`, pages in `layoutPages.ts`, dialogs in
+`layoutDialogs.ts`), which loads landing, dashboard, trip page, profile and editor, ten more states (empty list, editor tabs,
+collaborators, overview, recovery, a static city page) and every dialog, sheet and toast at 390, 768, 1280 and 1920 px, light and dark.
 
 1. **One container, one gutter, one set of edges.**
    Why: Weather started at x=94 and the itinerary at x=75; the offline card and Documents had different widths and sections
@@ -81,6 +82,30 @@ profile and editor at 390, 768, 1280 and 1920 px, light and dark.
    page-level lint states what it looked at, so a drifting fixture fails loudly.
    Enforced: the precondition assertions in `ui-layout-lint.spec.ts`; review for new fixtures.
 
+10. **Text inside a button or link starts on one edge.**
+   Why: the "Manage trip" sheet had three full-width buttons holding a title and a help line. `.btn` is a centring flex row; on a
+   grid, `justify-content: center` centres the track, so each button's text block started at a different x (561, 409, 441 px).
+   Rule: a button or link that shows more than one line (a title over a help line, a label that wraps) lays its content out as one
+   stretched column with items at the start (`grid-template-columns: minmax(0,1fr)`, `justify-items: start`, `text-align: start`),
+   so every line starts on the element's own start padding, and stacked buttons share one edge. Start is the right edge in rtl:
+   use logical properties, never `left`/`right`, for anything that sits at the start or end. A wrapped, deliberately centred label
+   (`text-align: center`) is allowed.
+   Enforced: `ui-layout-lint` check MULTILINE (lines of one element within 1 px; the content starts at the element's start padding;
+   stacked buttons of one parent start together; reads the start edge from the element's direction), every page, state and dialog.
+
+11. **One dialog rhythm.**
+   Why: delete-trip copy was indented past its title, three body font sizes coexisted, and success toasts were see-through.
+   Rule: `docs/practices/dialogs.md`: every dialog is the Sheet (520 px card or window-wide bottom sheet, equal side padding, one start
+   inset for header, body and footer, close button on the title's first line, end-aligned footer of one height).
+   Enforced: `ui-layout-lint` check DIALOG for every case of `layoutDialogs.ts`.
+
+12. **Controls of one row share one height and one gap.**
+   Why: an editor row mixed 36 px, 32 px and 44 px controls (grip, number, select, icon buttons).
+   Rule: sibling controls on one row (buttons, button-links, inputs, selects) have the same height, and from three controls up the
+   same gap, within 1 px. Dense rows may use 36 px (the editor's place rows) as long as the whole row does; a control sized on purpose
+   carries `.btn-small` or `data-row-free`.
+   Enforced: `ui-layout-lint` check ROWRHYTHM, every page, state and dialog.
+
 ## Review checklist
 - [ ] One container and gutter; every section on the same edges (EDGES passes at 390, 768, 1280, 1920).
 - [ ] Nothing sticky or fixed over content; bars opaque, token heights, `scroll-padding` set (OCCLUDED, GAP, ANCHOR pass).
@@ -91,9 +116,12 @@ profile and editor at 390, 768, 1280 and 1920 px, light and dark.
 - [ ] Screenshots attached at the four widths (`engineering-process.md`, visual verification).
 - [ ] New fixtures do not depend on today's date for what they show; their precondition is asserted.
 - [ ] Desktop lens answered (`desktop-lens.md`).
+- [ ] Two-line buttons are stretched columns, text on one start edge, in ltr and rtl (MULTILINE passes).
+- [ ] New dialog: Sheet frame, case added to `layoutDialogs.ts`, `dialogs.md` checklist (DIALOG passes).
+- [ ] Controls on one row share a height and a gap (ROWRHYTHM passes).
 
 ## Enforcement
-`tests/e2e/ui-layout-lint.spec.ts` (runs in the `chromium` project, hermetic, about 15 s), `tests/e2e/controls-consistency.spec.ts`,
-`tests/e2e/trip-page-edges.spec.ts`, `frontend/tests/public-assets-lock.test.ts`, `frontend/tests/design-tokens.test.ts`. A failing
-lint names the check (EDGES, OCCLUDED, GAP, ANCHOR, CONTROLS, SELECT, OVERFLOW, CLIPPED, COPY), the selectors and the width.
+`tests/e2e/ui-layout-lint.spec.ts` (runs in the `chromium` project, hermetic, about 1 minute), `tests/e2e/controls-consistency.spec.ts`,
+`tests/e2e/trip-page-edges.spec.ts`, `frontend/tests/public-assets-lock.test.ts`, `frontend/tests/design-tokens.test.ts`; the spec also holds a self-test that each of MULTILINE, DIALOG and ROWRHYTHM flags the markup of its bug. A failing
+lint names the check (EDGES, OCCLUDED, GAP, ANCHOR, CONTROLS, SELECT, OVERFLOW, CLIPPED, COPY, MULTILINE, DIALOG, ROWRHYTHM), the selectors and the width.
 Fix the page, not the check. A device word that is truly phone-only is added to the allow-list with a reason, in review.
