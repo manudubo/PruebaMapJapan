@@ -42,6 +42,12 @@ describe('profile.html in Spanish', () => {
     expect(text(document.querySelector('.passkey-list .loading-row'))).toBe('Cargando passkeys…');
   });
 
+  it('Sign out starts disabled, like the other actions: its listener is wired after sign-in, and a tap before that did nothing', () => {
+    document.documentElement.innerHTML = page('profile.html');
+    expect((document.getElementById('btn-logout') as HTMLButtonElement).disabled).toBe(true);
+    expect(readFileSync(resolve(__dirname, '../src/pages/profile.ts'), 'utf8')).toContain('logoutBtn.disabled = false');
+  });
+
   it('stays English by default', () => {
     setLocale(null);
     document.documentElement.innerHTML = page('profile.html');

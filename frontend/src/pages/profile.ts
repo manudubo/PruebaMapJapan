@@ -423,12 +423,16 @@ function wireActions(): void {
   if (exportBtn) exportBtn.disabled = false;
   if (deleteBtn) deleteBtn.disabled = false;
   change?.addEventListener('click', changePassword);
-  document.getElementById('btn-logout')?.addEventListener('click', () => {
+  // Starts disabled like the buttons above: before this runs there is no listener, so a tap on an enabled button did nothing
+  // (and the unsent-changes question below was never asked). Enabled once wired.
+  const logoutBtn = document.getElementById('btn-logout') as HTMLButtonElement | null;
+  logoutBtn?.addEventListener('click', () => {
     // Changes made on this phone and not sent yet go with a sign-out (WP-11): ask first, only when there are some.
     void confirmSignOut(getUserInfo()?.id).then((go) => {
       if (go) void logout(new URL('index.html', window.location.href).href);
     });
   });
+  if (logoutBtn) logoutBtn.disabled = false;
   if (add) add.disabled = false;
   if (change) change.disabled = false;
 }
