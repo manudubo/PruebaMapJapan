@@ -77,7 +77,7 @@ describe('GET /api/users/me/export, versions 2 and 3', () => {
     const res = await call('GET', '/api/users/me/export', { sub: owner.sub, env: kc.env, headers: owner.headers });
     expect(res.status).toBe(200);
     expect(res.body['version']).toBe(EXPORT_VERSION);
-    expect(EXPORT_VERSION).toBe(4);
+    expect(EXPORT_VERSION).toBe(5);
     const trip = (res.body['trips'] as Record<string, any>[])[0]!;
 
     expect(trip['transits']).toEqual([
