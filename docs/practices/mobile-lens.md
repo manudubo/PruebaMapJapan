@@ -7,6 +7,8 @@ Phase 1 left layout and performance in good shape; what breaks is the experience
 analysis. The owner approved making this binding (decision 10 of `docs/design/mobile-ux-v2/PLAN.md`, 2026-11-14).
 
 ## Rule
+The same feature is also judged at 1280 and 1920 px: see the desktop lens, `desktop-lens.md` (the eighth question set, answered in the same PR description).
+
 Before a feature or UI change is declared done, answer the seven points below and write the answers in the pull request
 description. A point that does not apply is answered "n/a" with the reason in a few words, never left out.
 

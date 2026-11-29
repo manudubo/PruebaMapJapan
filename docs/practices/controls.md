@@ -32,4 +32,4 @@ runs under it; forced-colors and `multiple`/`size` lists keep the native control
 
 ## Enforcement
 `tests/e2e/controls-consistency.spec.ts` (equal heights and one centre line in the top bar and footer, select end padding at 390,
-768 and 1280). Related: `ui-consistency.spec.ts`, `mobile-bottom-nav.spec.ts`.
+768 and 1280), `ui-layout-lint.spec.ts` (same checks at 390, 768, 1280 and 1920, light and dark, on five pages). Related: `ui-consistency.spec.ts`, `mobile-bottom-nav.spec.ts`.
