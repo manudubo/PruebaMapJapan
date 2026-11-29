@@ -104,6 +104,33 @@ test.describe('axe in es-ES', () => {
     ['landing', '', '#landing-hero'],
     ['city', 'kyoto.html', '#map.leaflet-container'],
   ] as const) {
+    // Which control a marker meets (attribution link, expand button, zoom bar) depends on fonts and the viewport, so a
+    // laptop and a runner disagreed on kyoto alone. Every city page, at phone, tablet and desktop widths, at its own start
+    // zoom: markers are kept out of the controls and apart from each other by the declutter pass (src/modules/declutter.ts).
+    if (name === 'city') {
+      for (const city of ['tokyo', 'nagoya', 'takayama', 'kyoto', 'osaka', 'naoshima', 'hakone', 'tokyo2']) {
+        test(`${city}: every marker passes target-size at 320, 375, 768 and 1280 px`, async ({ browser }) => {
+          const failures: string[] = [];
+          for (const [width, height] of [[320, 640], [375, 740], [768, 1024], [1280, 800]]) {
+            const { page, close } = await spanishPage(browser, { width, height });
+            try {
+              await page.emulateMedia({ reducedMotion: 'reduce' });
+              await page.goto(`${city}.html`);
+              await expect(page.locator(ready)).toBeVisible();
+              await expect(page.locator('.leaflet-marker-icon').first()).toBeVisible();
+              await page.evaluate(AXE!);
+              const nodes = await page.evaluate(async () => {
+                const axe = (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: Array<{ nodes: Array<{ target: string[] }> }> }> } }).axe;
+                const res = await axe.run(document, { runOnly: ['target-size'] });
+                return res.violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')));
+              });
+              if (nodes.length) failures.push(`${width}px: ${nodes.join(' ; ')}`);
+            } finally { await close(); }
+          }
+          expect(failures, failures.join('\n')).toEqual([]);
+        });
+      }
+    }
     for (const scheme of ['light', 'dark'] as const) {
       test(`${name} ${scheme}: 0 violations`, async ({ browser }) => {
         const { page, close } = await spanishPage(browser, { width: 375, height: 740 });
