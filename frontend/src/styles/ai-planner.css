@@ -228,7 +228,8 @@
 }
 /* Free-text fields grow with their content (Chromium 123+, Safari 26.2); rows stays the fallback height. */
 .ai-modal textarea { field-sizing: content; min-height: 3lh; max-height: 40dvh; }
-.ai-actions .btn-primary { margin-left: auto; }
+/* Actions end-aligned with one gap, like every dialog footer (docs/practices/dialogs.md): the primary used to be pushed to the far
+   edge (a physical margin-left, wrong in rtl) and left a 345 px hole between the buttons of a three-button bar. */
 .ai-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
 .ai-modal .btn-link { padding: 8px 4px; min-height: 44px; border: 0; font: inherit; font-size: var(--jp-text-sm); cursor: pointer; }
 .ai-bg { margin-top: 12px; }

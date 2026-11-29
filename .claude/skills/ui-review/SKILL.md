@@ -10,7 +10,7 @@ project skill. Other tools: read it as a checklist (pointers in AGENTS.md and do
 
 # UI review
 
-Read first: `docs/practices/ui-layout-review.md` (nine rules), `docs/practices/controls.md`, `docs/practices/ui-standards.md`,
+Read first: `docs/practices/ui-layout-review.md` (twelve rules), `docs/practices/controls.md`, `docs/practices/ui-standards.md`,
 `docs/practices/mobile-lens.md` and `docs/practices/desktop-lens.md`. Numbers first, pictures second, your own eyes last: a model
 reads gross defects (overlap, clipping, missing content) well and 1 to 3 px differences poorly, so the lint comes before the looking.
 
