@@ -4,7 +4,7 @@
 .qd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .qd-chip { min-height: 44px; padding: 0 12px; }
 .qd-chip[aria-pressed="true"] { font-weight: 700; box-shadow: inset 0 0 0 2px var(--jp-accent-solid); }
-.qd-days { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.qd-days { display: inline-flex; align-items: center; gap: 8px; font-size: var(--jp-text-sm); font-weight: 500; color: var(--jp-text-secondary); } /* same label style as every field label (core.css .form-group label) */
 .qd-days-input {
   width: 5rem; min-height: 44px; padding: 0 8px; font: inherit; font-size: var(--jp-text-md); text-align: center;
   border: 1px solid var(--jp-border-strong); border-radius: 0; background: var(--jp-surface); color: var(--jp-text);
