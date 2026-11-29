@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <!-- Dev and test only (docs/practices/visual-baselines.md): built only with VITE_STYLEGUIDE=1, never linked, never precached. -->
+  <title>Styleguide</title>
+  <style>
+    html { background: #f5f5f7; }
+    html[data-theme="dark"] { background: #000; }
+  </style>
+  <script>
+    (function() {
+      var theme = null;
+      try { theme = localStorage.getItem('theme'); } catch (e) { /* blocked storage: system preference below */ }
+      if (theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+      } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
+</head>
+<body class="styleguide-page">
+  <a href="#main-content" class="skip-link" data-i18n="common.skipToMain">Skip to main content</a>
+
+  <travel-nav><search-bar slot="search"></search-bar></travel-nav>
+  <div class="container">
+    <main id="main-content">
+      <div class="page-card" id="sg-root"></div>
+    </main>
+  </div>
+
+  <script type="module" src="/dev/styleguide.ts"></script>
+  <footer class="site-footer"></footer>
+</body>
+</html>

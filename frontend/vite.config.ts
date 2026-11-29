@@ -53,6 +53,10 @@ export default defineConfig(({ mode }) => ({
         privacy: resolve(__dirname, 'privacy.html'),
         'account-deleted': resolve(__dirname, 'account-deleted.html'),
         'trip-edit': resolve(__dirname, 'trip-edit.html'),
+        // Dev and test only: dist/dev/styleguide.html, built when VITE_STYLEGUIDE=1 (docs/practices/visual-baselines.md). It sits
+        // in a folder of its own so the tests that list the product pages (frontend/*.html) never see it, and it is not in
+        // the service worker's lists, the manifest or any link.
+        ...(process.env['VITE_STYLEGUIDE'] === '1' ? { styleguide: resolve(__dirname, 'dev/styleguide.html') } : {}),
       },
       output: {
         // Rolldown gives the app's own session module (src/auth/keycloak.ts) a chunk of its own, named after
