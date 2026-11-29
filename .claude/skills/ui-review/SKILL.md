@@ -26,9 +26,17 @@ reads gross defects (overlap, clipping, missing content) well and 1 to 3 px diff
    city view, profile and editor at 390, 768, 1280 and 1920 px, light and dark. Every failure names its check (EDGES, OCCLUDED,
    GAP, ANCHOR, CONTROLS, SELECT, OVERFLOW, CLIPPED, COPY), the selectors and the width. Fix the page, never the check or the
    allow-list, unless the word is truly phone-only (then `tests/e2e/fixtures/deviceWordAllowlist.ts` with a reason).
+3b. **Run the styleguide.** If the change touches a control, the dialog shell, a card, a banner or a state, look at the one page that
+   shows them all: build with `VITE_STYLEGUIDE=1` added to the build env of step 1, serve it and open `dev/styleguide.html`
+   (`http://localhost:5173/PruebaMapJapan/dev/styleguide.html`), then `cd tests && SKIP_REAL_AUTH=1 npx playwright test styleguide --project=chromium`
+   (layout lint, own control checks and, with `npm i --no-save axe-core@4.12.1`, axe; 390/768/1280/1920, light and dark, Spanish).
+   A new control kind or state is added to `frontend/dev/styleguide.ts` and to `EXPECTED` in the spec. Rules: `docs/practices/visual-baselines.md`.
 4. **Take the pictures.** `cd tests && UI_SHOTS_DIR=/tmp/ui-shots SKIP_REAL_AUTH=1 npx playwright test ui-review-shots --project=chromium`
    writes `<page>__<width>__<theme>__<top|mid|bottom>.png` for every page (120 files). For a page the change touches that is not
    in `tests/e2e/fixtures/layoutPages.ts`, add it there (mocks only) so lint and pictures cover it from then on.
+   Picture baselines (`tests/e2e/visual.spec.ts`) exist only when the owner committed them from the manual workflow **Visual baselines**
+   (mode update, artifact, commit under `tests/e2e/visual.spec.ts-snapshots/`); never generate or commit them on this machine. If a change is meant to
+   alter a picture, say which baselines need refreshing and why; the compare mode of the workflow produces the diff report.
 5. **Look at every picture** (Read tool), one width at a time, light then dark, top, mid and bottom. For each write down what is on
    screen, then the defects. Do not summarise across widths. For a change, take the same shots from the base branch for a
    before and after.
