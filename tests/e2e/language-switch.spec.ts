@@ -66,8 +66,8 @@ test.describe('language selector', () => {
     await page.goto('index.html');
     const select = page.getByLabel('Language / Idioma');
     const box = await select.boundingBox();
-    // --jp-control-h (docs/practices/controls.md): 40px with a mouse, 44px on touch (core.css, pointer: coarse).
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
+    // --jp-control-h (docs/practices/controls.md): 44px for mouse and touch alike.
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     expect(await select.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('0px');
     await select.focus();
     await page.keyboard.press('ArrowDown'); // native select: changes the value, and the page reloads in Spanish

@@ -5,7 +5,7 @@ The top bar mixed boxed and unboxed controls of four different heights (46, 44, 
 flush against the border. The owner asked for one modern, minimal criterion applied everywhere.
 
 ## Rule
-One height token, one shape language. `--jp-control-h` (`core.css`) is 40 px with a mouse and 44 px on touch (`pointer: coarse`),
+One height token, one shape language. `--jp-control-h` (`core.css`) is 44 px for mouse and touch alike (the repo's target-size rule: `qa-followup` fails any search button under 44 px),
 so the painted box and the hit area are the same and WCAG 2.5.8 holds. Every control of the top bar, the footer, buttons and
 selects uses it; nothing sets its own height. Controls sit on the centre line of their row (`align-items: center`). Corners are
 square (`ui-standards.md`); no emoji, icons are inline SVG in `currentColor`. State is never colour alone.

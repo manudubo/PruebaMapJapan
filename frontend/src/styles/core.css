@@ -129,8 +129,9 @@
   --jp-z-skip: 9999;
   --jp-focus-ring: 2px solid var(--jp-accent);
   --jp-focus-offset: 2px;
-  /* One control height for the top bar, the footer, buttons and selects (docs/practices/controls.md). Touch gets 44 px. */
-  --jp-control-h: 40px;
+  /* One control height for the top bar, the footer, buttons and selects (docs/practices/controls.md): 44 px for mouse and touch
+     alike, the repo's target-size rule (a search button under 44 px fails qa-followup). */
+  --jp-control-h: 44px;
   --jp-dur-fast: 120ms;
   --jp-dur: 200ms;
   --jp-ease: cubic-bezier(.2, 0, 0, 1);

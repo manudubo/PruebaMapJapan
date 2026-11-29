@@ -86,11 +86,26 @@ test.describe('@qa-noauth search button layout', () => {
           expect(box.width).toBeGreaterThanOrEqual(44);
           expect(box.height).toBeGreaterThanOrEqual(44);
 
-          // Check at the top, middle and bottom of the page (a fixed overlay moves with scroll).
+          // At the top nothing of the page sits under the button. The bar is sticky and opaque on wide screens, so once the page
+          // scrolls its content passes under the bar by design: what must hold is that the button keeps receiving the pointer
+          // (nothing paints over it) at the middle and the bottom of the page.
+          expect(await contentUnderSearch(page), 'scrollY=0').toEqual([]);
           const maxScroll = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-          for (const y of [0, Math.floor(maxScroll / 2), maxScroll]) {
+          const sticky = await page.evaluate(() => getComputedStyle(document.querySelector('travel-nav')!).position === 'sticky');
+          for (const y of [Math.floor(maxScroll / 2), maxScroll]) {
             await page.evaluate((top) => window.scrollTo(0, top), y);
-            expect(await contentUnderSearch(page), `scrollY=${y}`).toEqual([]);
+            if (!sticky) { // a short landscape screen keeps the bar in the flow: it scrolls away, and nothing may sit under it
+              expect(await contentUnderSearch(page), `scrollY=${y}`).toEqual([]);
+              continue;
+            }
+            const onTop = await page.evaluate(() => {
+              const wrap = document.querySelector('search-bar')?.shadowRoot?.querySelector('.search-input-wrapper');
+              if (!wrap) return false;
+              const r = wrap.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              return !!hit && (hit.closest('travel-nav') !== null || hit.tagName === 'SEARCH-BAR');
+            });
+            expect(onTop, `the search button is painted over at scrollY=${y}`).toBe(true);
           }
         }
         const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
