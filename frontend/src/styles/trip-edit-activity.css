@@ -37,8 +37,8 @@
 @media (pointer: coarse), (max-width: 639px) { .te-reorder-btn { min-height: 44px; } }
 
 .te-num {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px; /* same as the grip, the name and time fields and the icon buttons of its row (ui-layout-lint ROWRHYTHM) */
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -95,6 +95,7 @@ button.te-num-btn:disabled { cursor: default; }
 .te-icon-btn { width: 36px; height: 36px; min-height: 36px; padding: 0; }
 .te-icon-btn:disabled { opacity: 0.35; }
 /* "Move to day" select: the keyboard / touch way to change a place's day (dragging onto a day tab is the pointer shortcut). */
+select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px; } /* beats the global select min-height: one height per row */
 .te-move-day { height: 36px; min-height: 36px; max-width: 9rem; padding: 0 8px; font: inherit; font-size: 0.8125rem; border-radius: 0; }
 .te-move-day[hidden] { display: none; }
 /* A day tab a dragged place is over: a dashed frame (shape, not only colour). */
@@ -115,6 +116,7 @@ button.te-num-btn:disabled { cursor: default; }
   font: inherit;
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.2; /* 15 x 1.2 + 12 + 2 stays under the 36 px of min-height: the box is 36 px, not 37 */
 }
 @media (hover: hover) { .te-act-name:hover { border-color: var(--jp-border-strong); } }
 .te-act-name:focus { border-color: var(--jp-accent); outline: none; background: var(--jp-surface); }
