@@ -1,43 +1,15 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockTrip } from './fixtures/mockTrip';
+import { barBoxes, footerBoxes } from './fixtures/layoutAssertions';
 
 /**
  * One control criterion (docs/practices/controls.md): every control of the top bar has the same height and sits on one
  * centre line, the footer's links and selects share that height, and every select keeps room for its chevron.
- * Hermetic: Keycloak and the API are mocked.
+ * Hermetic: Keycloak and the API are mocked. The box collectors live in fixtures/layoutAssertions.ts (shared with ui-layout-lint.spec.ts).
  */
-
-interface Box { what: string; h: number; mid: number }
-
-async function barBoxes(page: Page): Promise<Box[]> {
-  return page.evaluate(() => {
-    const out: { what: string; h: number; mid: number }[] = [];
-    const root = document.querySelector('travel-nav')?.shadowRoot;
-    const push = (el: Element | null | undefined, what: string) => {
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) return;
-      out.push({ what, h: r.height, mid: r.top + r.height / 2 });
-    };
-    root?.querySelectorAll('.nav-link, .nav-auth-user, .nav-auth-btn, .theme-toggle').forEach((el) => push(el, el.className));
-    push(document.querySelector('search-bar'), 'search-bar');
-    return out;
-  });
-}
-
-async function footerBoxes(page: Page): Promise<Box[]> {
-  return page.evaluate(() => {
-    const out: { what: string; h: number; mid: number }[] = [];
-    document.querySelectorAll('.site-footer a, .site-footer select').forEach((el) => {
-      const r = el.getBoundingClientRect();
-      if (r.width && r.height) out.push({ what: el.tagName + (el.id ? '#' + el.id : ''), h: r.height, mid: r.top + r.height / 2 });
-    });
-    return out;
-  });
-}
 
 for (const width of [390, 768, 1280]) for (const signedIn of [true, false]) {
   test.describe(`${width}px ${signedIn ? 'signed in' : 'signed out'}`, () => {
@@ -51,7 +23,7 @@ for (const width of [390, 768, 1280]) for (const signedIn of [true, false]) {
         if (signedIn) await mockKeycloakLoggedIn(page);
         else await mockKeycloakLoggedOut(page);
         await page.goto(signedIn && path === 'index.html' ? 'index.html?home' : path);
-        await page.locator('travel-nav').waitFor();
+        await page.locator('travel-nav').waitFor({ state: 'attached' }); // hidden on purpose up to 640 px when signed in (phone shell)
         await page.locator('#theme-select').waitFor({ state: 'attached' });
 
         // The mocked sign-in settles after a redirect or two (the page may reload): measure again until the state is stable.
