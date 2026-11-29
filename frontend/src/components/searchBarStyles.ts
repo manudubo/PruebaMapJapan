@@ -40,7 +40,7 @@ export const SEARCH_BAR_CSS = `
 .search-container.expanded .search-input-wrapper {
   width: 100%;
   background: var(--jp-surface);
-  border-color: var(--jp-border-strong);
+  box-shadow: inset 0 0 0 1px var(--jp-border-strong);
 }
 
 /*
@@ -81,14 +81,16 @@ export const SEARCH_BAR_CSS = `
   box-sizing: border-box;
   height: var(--jp-control-h);
   background: transparent;
-  border: 1px solid transparent;
+  /* No border: the field inside must fill the whole control height (a 1px border made it 2px short of the 44px touch target);
+     the hover edge is an inset shadow instead. */
+  border: 0;
   overflow: hidden;
-  transition: border-color 0.15s ease;
+  transition: box-shadow 0.15s ease;
 }
 
 @media (hover: hover) {
   .search-input-wrapper:hover {
-    border-color: var(--jp-border-strong);
+    box-shadow: inset 0 0 0 1px var(--jp-border-strong);
   }
 }
 
@@ -99,7 +101,7 @@ export const SEARCH_BAR_CSS = `
 
 .search-icon {
   position: absolute;
-  inset-inline-start: calc((var(--jp-control-h) - 2px - 18px) / 2);
+  inset-inline-start: calc((var(--jp-control-h) - 18px) / 2);
   width: 18px;
   height: 18px;
   color: var(--jp-text-secondary);
