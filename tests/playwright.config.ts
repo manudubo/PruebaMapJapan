@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // Phone specs (mobile-*.spec.ts) run only in the `mobile*` projects below: they set their own
@@ -15,6 +16,14 @@ const CHROMIUM_ENGINE_SPECS = [...PHONE_AND_DESKTOP_SPECS, '**/csp.spec.ts'];
 // ONLY in the `perf` project, never in the per-PR `chromium` run (docs/CI-COST.md). Run on demand or in
 // the weekly / workflow_dispatch run:  cd tests && SKIP_REAL_AUTH=1 npx playwright test --project=perf
 // PERF_STRICT=1 turns the budgets that fail today into assertions (see perf-cls.spec.ts).
+// Visual snapshots (docs/practices/visual-baselines.md): the baselines must be born on the CI runner (fonts and anti-aliasing differ per
+// machine), so the spec runs ONLY in the `visual` project, which exists only with VISUAL=1, and no per-PR job names it. The desktop
+// projects ignore it, so a bare `playwright test --project=chromium` never compares pictures.
+//   cd tests && VISUAL=1 VISUAL_UPDATE=1 npx playwright test --project=visual --update-snapshots   (write baselines)
+//   cd tests && VISUAL=1 npx playwright test --project=visual                                      (compare)
+const VISUAL = process.env.VISUAL === '1';
+const VISUAL_SPECS = ['**/visual.spec.ts'];
+
 const PERF_SPECS = ['**/perf-cls.spec.ts', '**/perf-cls-signed-in.spec.ts', '**/perf-editor.spec.ts', '**/bfcache.spec.ts'];
 
 // WHAT THE `mobile` PROJECT DOES NOT CATCH. `mobile` is Chromium wearing an iPhone user agent, viewport
@@ -67,6 +76,18 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   // PW_WORKERS: the self-hosted runner has 12 cores (GitHub-hosted ones 2); see .github/workflows/ci.yml.
   workers: Number(process.env.PW_WORKERS) || 2,
+  // Picture comparison, used only by visual.spec.ts. A small tolerance for anti-aliasing noise on the same runner image; a layout
+  // change moves far more pixels than this. Live content is hidden by fixtures/visual.css, animations and the caret are off.
+  expect: {
+    toHaveScreenshot: {
+      threshold: 0.2,
+      maxDiffPixelRatio: 0.002,
+      animations: 'disabled',
+      caret: 'hide',
+      scale: 'css',
+      stylePath: resolve(__dirname, 'e2e/fixtures/visual.css'),
+    },
+  },
   reporter: [
     ['html'],
     ...(process.env.CI ? [['github'] as ['github']] : []),
@@ -85,7 +106,7 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         ...(process.env.SKIP_REAL_AUTH ? {} : { storageState: '.auth/user.json' }),
       },
-      testIgnore: ['**/passkeys.spec.ts', MOBILE_SPECS, ...PERF_SPECS],
+      testIgnore: ['**/passkeys.spec.ts', MOBILE_SPECS, ...PERF_SPECS, ...VISUAL_SPECS],
     },
     {
       name: 'firefox',
@@ -95,7 +116,7 @@ export default defineConfig({
       },
       // idp-config: static file checks; idp-hardening: mostly raw HTTP against Keycloak.
       // idp-session-hardening: raw token requests after a sign-in. All browser-independent, so they run once (chromium).
-      testIgnore: ['**/passkeys.spec.ts', '**/idp-config.spec.ts', '**/idp-hardening.spec.ts', '**/idp-session-hardening.spec.ts', MOBILE_SPECS, ...PERF_SPECS],
+      testIgnore: ['**/passkeys.spec.ts', '**/idp-config.spec.ts', '**/idp-hardening.spec.ts', '**/idp-session-hardening.spec.ts', MOBILE_SPECS, ...PERF_SPECS, ...VISUAL_SPECS],
     },
     {
       // Desktop Safari engine, scoped to WEBKIT_SPECS (CI job `e2e-webkit`).
@@ -181,6 +202,15 @@ export default defineConfig({
       testMatch: [MOBILE_SPECS, ...CHROMIUM_ENGINE_SPECS],
       use: { ...devices['Pixel 7'] },
     },
+    // Only with VISUAL=1 (see VISUAL above). Viewport, theme and language are set by the spec itself; baselines live in
+    // tests/e2e/visual.spec.ts-snapshots/ and are committed from the artifact of the visual-baselines workflow.
+    ...(VISUAL
+      ? [{
+          name: 'visual',
+          testMatch: VISUAL_SPECS,
+          use: { ...devices['Desktop Chrome'], serviceWorkers: 'block' as const },
+        }]
+      : []),
     {
       name: 'chromium-passkeys',
       use: { ...devices['Desktop Chrome'] },

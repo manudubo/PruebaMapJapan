@@ -93,6 +93,7 @@ profile and editor at 390, 768, 1280 and 1920 px, light and dark.
 - [ ] Desktop lens answered (`desktop-lens.md`).
 
 ## Enforcement
+The styleguide page and the picture snapshots (`docs/practices/visual-baselines.md`) cover the control system and six key screens beyond the lint.
 `tests/e2e/ui-layout-lint.spec.ts` (runs in the `chromium` project, hermetic, about 15 s), `tests/e2e/controls-consistency.spec.ts`,
 `tests/e2e/trip-page-edges.spec.ts`, `frontend/tests/public-assets-lock.test.ts`, `frontend/tests/design-tokens.test.ts`. A failing
 lint names the check (EDGES, OCCLUDED, GAP, ANCHOR, CONTROLS, SELECT, OVERFLOW, CLIPPED, COPY), the selectors and the width.

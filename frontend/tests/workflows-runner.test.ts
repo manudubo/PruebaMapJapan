@@ -11,7 +11,7 @@ const RUNS_ON_LIGHT = '${{ fromJSON(vars.RUNNER_LIGHT || vars.RUNNER || \'"ubunt
 // The jobs that bind port 5173 (preview server) and, for idp-flow, fixed `--network host` containers: they
 // must never overlap, so they all stay on the one RUNNER. Every other job uses a port of its own (5432 test-backend,
 // 4173 accessibility, 28099/39000 test-scripts) or none, so it may run at the same time on the second runner.
-const HEAVY = new Set(['ci.yml:e2e', 'ci.yml:e2e-webkit', 'ci.yml:e2e-mobile', 'ci.yml:e2e-selfhost', 'keycloak-flow.yml:idp-flow']);
+const HEAVY = new Set(['ci.yml:e2e', 'ci.yml:e2e-webkit', 'ci.yml:e2e-mobile', 'ci.yml:e2e-selfhost', 'keycloak-flow.yml:idp-flow', 'visual-baselines.yml:visual']);
 const WITH_DEPS = "${{ runner.environment == 'github-hosted' && '--with-deps ' || '' }}";
 
 interface Job {
@@ -21,7 +21,7 @@ interface Job {
 const load = (f: string) => parse(readFileSync(join(WF_DIR, f), 'utf8')) as { jobs: Record<string, Job> };
 const raw = (f: string) => readFileSync(join(WF_DIR, f), 'utf8');
 
-const SWITCHABLE = ['ci.yml', 'security.yml', 'keycloak-flow.yml'];
+const SWITCHABLE = ['ci.yml', 'security.yml', 'keycloak-flow.yml', 'visual-baselines.yml'];
 const DEPLOYS = ['deploy-frontend.yml', 'deploy-backend.yml'];
 
 describe('runner switch', () => {

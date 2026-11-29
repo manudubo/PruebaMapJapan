@@ -1,0 +1,24 @@
+/*
+ * Injected into every picture of tests/e2e/visual.spec.ts (expect.toHaveScreenshot.stylePath in playwright.config.ts).
+ * Hides what changes between two runs without the product changing: map tiles (a third party), the live clock and countdown,
+ * text carets and focus rings. Nothing here is loaded by the product.
+ */
+.leaflet-tile-pane,
+.leaflet-control-attribution,
+#countdown,
+.countdown,
+#today-clock,
+.today-now,
+.trip-card-dates,
+.trip-card-badge--phase,
+.today-widget-line,
+#trip-weather,
+#trip-feed {
+  visibility: hidden !important;
+}
+*,
+*::before,
+*::after {
+  caret-color: transparent !important;
+  scroll-behavior: auto !important;
+}
