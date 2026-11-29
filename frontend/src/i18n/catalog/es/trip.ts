@@ -14,6 +14,8 @@ export const es: CatalogOf<typeof en> = {
   'tripPage.copied': '¡Copiado!',
   'tripPage.copyFailed': 'No se pudo copiar',
   'tripPage.edit': 'Editar viaje',
+  'tripPage.coverEdit': 'Editar portada',
+  'tripPage.coverAdd': 'Agregar una foto de portada',
   'tripPage.editContent': 'Editar el contenido del viaje',
   'tripPage.viewOnly': 'Solo lectura: tenés el rol de Lector en este viaje.',
   'tripPage.viewOnlyBy': 'Solo lectura: tenés el rol de Lector en este viaje, compartido por {owner}.',
