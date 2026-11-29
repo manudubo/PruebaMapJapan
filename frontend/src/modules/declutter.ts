@@ -11,8 +11,35 @@ import * as L from 'leaflet';
  * the real spot. DOM order, tab order and keyboard focus are unchanged.
  */
 
-/** Minimum centre-to-centre distance (Chebyshev, px): hotel marker is 32px, so squares never overlap. */
+/**
+ * Minimum centre-to-centre distance (Chebyshev, px) at full marker size: hotel marker is 32px, so squares never overlap.
+ *
+ * WHY THESE NUMBERS (axe `target-size`, WCAG 2.5.8; docs/design/ux-redesign-v2/04-map.md): the hit box of a marker is
+ * its 28 px Leaflet icon box (hotel 32), whatever the painted scale (`--jp-marker-scale`). axe passes a target when
+ * a 24 px circle centred on its box touches no other target's box, so a neighbour's box must start at least 12 px
+ * from the centre: spacing - half the neighbour's box >= 12, i.e. spacing >= 12 + 16 = 28 even against a hotel.
+ * `markerSpacingForZoom` shrinks MARKER_SPACING with the scale (34 x 0.86 = 29 at the smallest) and must never go
+ * below MARKER_SPACING_FLOOR (tests/declutter.test.ts). Neighbouring markers were never the failure seen on a
+ * laptop, though: the nodes axe flagged were markers sitting under the attribution link, the expand button or the
+ * zoom bar. Those are targets too and are drawn over the markers, so the same pass also keeps every marker box out
+ * of them (`overlayKeepOuts`). Which control a marker meets depends on fonts and viewport, which is why a
+ * self-hosted runner and a laptop disagreed.
+ */
 export const MARKER_SPACING = 34;
+
+/** Lowest centre-to-centre distance that still leaves axe's 24 px circle clear of a neighbour (see above). */
+export const MARKER_SPACING_FLOOR = 28;
+
+/** Half of the largest icon box (the 32 px hotel marker): how far a marker box reaches from its centre. */
+export const MARKER_REACH = 16;
+
+/** A screen rectangle (layer-point px) that marker boxes must stay out of, e.g. a map control. */
+export interface KeepOut {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
 
 interface Pt {
   x: number;
@@ -24,8 +51,13 @@ interface Pt {
  * (Chebyshev), moving each pair apart along the axis of least penetration. Deterministic,
  * does not mutate the input; points that are already apart do not move.
  */
-export function spreadPoints(points: Pt[], spacing = MARKER_SPACING, maxIterations = 300): Pt[] {
+export function spreadPoints(points: Pt[], spacing = MARKER_SPACING, maxIterations = 300, keepOut: KeepOut[] = []): Pt[] {
   const out = points.map((p) => ({ x: p.x, y: p.y }));
+  // A marker box (centre +- MARKER_REACH) must not touch a keep-out rectangle: grow the rectangle by the reach
+  // and keep the centre outside it.
+  const zones = keepOut.map((k) => ({
+    left: k.left - MARKER_REACH, top: k.top - MARKER_REACH, right: k.right + MARKER_REACH, bottom: k.bottom + MARKER_REACH,
+  }));
   for (let iter = 0; iter < maxIterations; iter++) {
     let moved = false;
     for (let i = 0; i < out.length; i++) {
@@ -56,6 +88,20 @@ export function spreadPoints(points: Pt[], spacing = MARKER_SPACING, maxIteratio
         moved = true;
       }
     }
+    // Controls win over neighbours (they sit on top and cannot move): leave by the nearest side, 0.01 px of slack.
+    for (const p of out) {
+      for (const z of zones) {
+        if (p.x <= z.left || p.x >= z.right || p.y <= z.top || p.y >= z.bottom) continue;
+        const exits = [
+          { d: p.x - z.left, apply: () => { p.x = z.left - 0.01; } },
+          { d: z.right - p.x, apply: () => { p.x = z.right + 0.01; } },
+          { d: p.y - z.top, apply: () => { p.y = z.top - 0.01; } },
+          { d: z.bottom - p.y, apply: () => { p.y = z.bottom + 0.01; } },
+        ];
+        exits.reduce((a, b) => (b.d < a.d ? b : a)).apply();
+        moved = true;
+      }
+    }
     if (!moved) break;
   }
   return out;
@@ -72,7 +118,24 @@ export class DeclutteredMarker extends L.Marker {
   }
 }
 
-const leaderGroups = new WeakMap<L.Map, L.LayerGroup>();
+/** What is drawn over the map and is a target itself: Leaflet's controls and our three buttons. */
+const OVERLAY_TARGETS = '.leaflet-control, .map-expand-btn, .map-focus-reset, .hotel-btn';
+
+/** The visible map overlays as rectangles in layer-point space. Nothing where nothing has a size (jsdom). */
+export function overlayKeepOuts(map: L.Map): KeepOut[] {
+  const container = map.getContainer();
+  const base = container.getBoundingClientRect();
+  const out: KeepOut[] = [];
+  (container.parentElement ?? container).querySelectorAll<HTMLElement>(OVERLAY_TARGETS).forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return;
+    const tl = map.containerPointToLayerPoint(L.point(r.left - base.left, r.top - base.top));
+    out.push({ left: tl.x, top: tl.y, right: tl.x + r.width, bottom: tl.y + r.height });
+  });
+  return out;
+}
+
+const leaderGroups =new WeakMap<L.Map, L.LayerGroup>();
 
 /**
  * Spread the markers that are currently on the map; reset the ones that are not.
@@ -93,7 +156,7 @@ export function declutterMarkers(map: L.Map, markers: DeclutteredMarker[], spaci
   });
 
   const real = visible.map((m) => map.latLngToLayerPoint(m.getLatLng()));
-  const spread = spreadPoints(real, spacing);
+  const spread = spreadPoints(real, spacing, 300, overlayKeepOuts(map));
   visible.forEach((m, i) => {
     m.declutterOffset = L.point(spread[i].x - real[i].x, spread[i].y - real[i].y);
     m.setLatLng(m.getLatLng()); // re-run layout so _setPos picks up the offset

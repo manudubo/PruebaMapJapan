@@ -113,11 +113,16 @@ export function initCityMap(city: string): L.Map | null {
   declutter();
   // A pinch can end several zoom steps in quick succession: lay the markers out once per frame, not once per event.
   let declutterQueued = false;
-  map.on('zoomend', () => {
+  const queueDeclutter = (): void => {
     if (declutterQueued) return;
     declutterQueued = true;
     requestAnimationFrame(() => { declutterQueued = false; declutter(); });
-  });
+  };
+  map.on('zoomend', queueDeclutter);
+  // The pass also keeps markers out from under the map controls (declutter.ts): their place changes with the map's
+  // size (expand, rotate) and with the font that sizes the attribution once it has loaded.
+  map.on('resize', queueDeclutter);
+  void document.fonts?.ready.then(queueDeclutter);
   if (shell) bindDayFilter(shell, map, markersByDay, declutter);
 
   const hotelBtn = document.getElementById('hotel-btn');

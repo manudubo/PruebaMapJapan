@@ -15,6 +15,15 @@ Module of the UX redesign v2 (audit `docs/design/UX-AUDIT-CONSULTORIA.md`: 0b, 2
 `map.css` is now imported by `baseMap.ts`, so every map (city, landing demo, trip view, editor preview) gets the look, not only the city pages.
 `core.css` is untouched; the new rules out-rank it with a `.leaflet-container` prefix and load after it.
 
+## Touch target rule (axe `target-size`, WCAG 2.5.8)
+
+axe passes a target when a 24 px circle centred on its box touches no other target. A marker's hit box is its Leaflet icon box (28 px, hotel 32) whatever `--jp-marker-scale` paints, so two things must hold at every zoom, and `declutter.ts` guarantees both (deterministic, no dependency):
+
+1. Marker to marker: `spacing - 16 >= 12` (16 = half the hotel box), so `MARKER_SPACING_FLOOR = 28`; `markerSpacingForZoom` is 29 / 32 / 34 and a test walks zoom 0 to 20.
+2. Marker to control: the zoom bar, "Expand map", the attribution link, "All days" and the hotel button are targets drawn over the markers. The pass keeps every marker box out of their rectangles (`overlayKeepOuts`, measured from the DOM, re-run on zoom, map resize and fonts ready); a marker under one leaves by the nearest side and gets the usual leader line.
+
+History: `landing-es.spec.ts` (axe, kyoto) failed on one laptop and passed on CI. The flagged node was not close to another marker: it sat under the attribution link ("smallest space 28 x 8 px"). The link's width depends on the font, so only some machines put it over a marker. The e2e spec now checks all eight city pages at 320, 375, 768 and 1280 px. Dense cities are not noisier: only markers that sit under a control move, by at most about 30 px. Markers the user pans under a control stay where they are (no re-layout while dragging) and markers clipped by the map edge are outside the rule.
+
 ## Mobile lens (seven answers)
 
 1. Journey: browsing the itinerary map (city page and landing demo). Taps/swipes unchanged: 0 extra, measured by diff (no new control).
