@@ -96,8 +96,8 @@ The instrument already exists (`auth/sessionTiming.ts`); nothing needs deploying
 `__sessionCheckSummary()`: `answered 5, median 2612 ms, p90 2899 ms, max 2899 ms, over 700 ms: 5 of 5, other 0`.
 That is 3.7 times the threshold on every hop, so the gate is passed: go to Phase 1. (An anonymous run from a
 cloud container against the same host gave a median of 1781 ms, over 700 ms as well; it is not used for the decision.)
-The console of that session also showed two Keycloak 3rd-party-cookie iframes (`.../login-status-iframe` family:
-`step1.html`, `step2.html`) loading next to `silent-check-sso.html` on each page. Not investigated yet: worth a look in
+The console of that session also showed two Keycloak iframes, `/auth/realms/japan-t...ookies/step1.html` and `step2.html` (the
+name is cut off in the screenshot; it looks like keycloak-js's third-party-cookie check), loading next to `silent-check-sso.html` on each page. Not investigated yet: worth a look in
 Phase 2, because each extra iframe is a round trip inside the number above and the handoff removes all of them anyway.
 
 ### Phase 1 status
