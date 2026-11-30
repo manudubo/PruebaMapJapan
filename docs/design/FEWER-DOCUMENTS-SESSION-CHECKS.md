@@ -92,6 +92,23 @@ The instrument already exists (`auth/sessionTiming.ts`); nothing needs deploying
 4. Devices that matter: iPhone Safari, one Chromium browser on Android or desktop, and Brave or Firefox strict if you use them.
 5. Decision: median over 700 ms on any device you care about, or any visible "Checking session" notice during the hops, means go to Phase 1. Otherwise stop: the gain would be small.
 
+### Phase 0 result (2026-11-30, owner's Mac, Chrome, signed in, public host, trip page and dashboard hops)
+`__sessionCheckSummary()`: `answered 5, median 2612 ms, p90 2899 ms, max 2899 ms, over 700 ms: 5 of 5, other 0`.
+That is 3.7 times the threshold on every hop, so the gate is passed: go to Phase 1. (An anonymous run from a
+cloud container against the same host gave a median of 1781 ms, over 700 ms as well; it is not used for the decision.)
+The console of that session also showed two Keycloak 3rd-party-cookie iframes (`.../login-status-iframe` family:
+`step1.html`, `step2.html`) loading next to `silent-check-sso.html` on each page. Not investigated yet: worth a look in
+Phase 2, because each extra iframe is a round trip inside the number above and the handoff removes all of them anyway.
+
+### Phase 1 status
+- CL 1 (this branch): `mountEditor()` returns `dispose()`. All `window`/`document`/`MediaQueryList` listeners of
+  `trip-edit/app.ts` carry one `AbortSignal`; `PreviewMap.destroy()` (map, theme listener, `window.currentMap`) and
+  `SaveQueue.dispose()` (retry timer) are new. Guarded by `tests/trip-edit-dispose.test.ts`, which mounts the real editor
+  on the real `trip-edit.html` body and fails on any page-level listener left after dispose (checked by planting a leak).
+  Estimate revised: the inventory is about 20 listener sites across the editor tree, but only the ones above sit
+  outside views that already have `destroy()`, so Phase 1 is nearer 1 week than the 3 to 4 days first written.
+- CL 2 (next): trip page `pause()`/`resume()` (its `popstate` and `online` handlers behind an `active` flag).
+
 ## 5. What does not change
 Keycloak client, redirect URIs, token storage (memory only), DPoP/step-up, the recovery markers, the
 anonymous demo pages and their skipped check, the CSP, URLs and hashes the person sees, all copy and layout.

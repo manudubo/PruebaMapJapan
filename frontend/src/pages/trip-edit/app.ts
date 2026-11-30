@@ -86,6 +86,13 @@ function $(id: string): HTMLElement {
 export interface EditorApp {
   store: EditorStore;
   go(view: View): void;
+  /**
+   * Unmount the editor from a document that goes on living (the trip <-> editor handoff). Sends what is waiting
+   * (store.flush, the draft copy), then removes every window/document/matchMedia listener, timer, observer and the
+   * preview map this mount added. Idempotent. The caller decides BEFORE calling whether leaving is allowed: unsynced
+   * work or a refused save must be answered first (the beforeunload question moves to the router).
+   */
+  dispose(): void;
 }
 
 export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps = realDeps): EditorApp {
@@ -125,6 +132,11 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   /** True once the trip was deleted and the page is on its way out: no unsaved-changes prompt, no flush into a trip that is gone. */
   let leaving = false;
   const unsubs: Array<() => void> = [];
+  /** Aborted by dispose(): every listener on window, document or a MediaQueryList below carries `life.signal`. */
+  const life = new AbortController();
+  const lifeOpt = { signal: life.signal } as const;
+  let barObserver: ResizeObserver | null = null;
+  let disposed = false;
   // WP-15: with the build switch on AND `?layout=sheet` (or the choice kept for this session) the city view's list becomes a sheet over the map.
   const sheetOptIn = isMapSheetEnabled() && sheetLayoutRequested(location.search, sessionStore());
   let sheet: MapSheet | null = null;
@@ -579,9 +591,9 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   });
 
   // ---- page lifecycle ------------------------------------------------------------------------------------
-  window.addEventListener('popstate', onPopState);
-  window.addEventListener('online', () => queue.setOnline(true));
-  window.addEventListener('offline', () => queue.setOnline(false));
+  window.addEventListener('popstate', onPopState, lifeOpt);
+  window.addEventListener('online', () => queue.setOnline(true), lifeOpt);
+  window.addEventListener('offline', () => queue.setOnline(false), lifeOpt);
   window.addEventListener('beforeunload', (e) => {
     if (leaving) return;
     const s = queue.snapshot();
@@ -589,21 +601,21 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       e.preventDefault();
       e.returnValue = '';
     }
-  });
-  window.addEventListener('pagehide', () => { if (!leaving) { store.flush(); persistDraft(); } });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !leaving) { store.flush(); persistDraft(); } });
+  }, lifeOpt);
+  window.addEventListener('pagehide', () => { if (!leaving) { store.flush(); persistDraft(); } }, lifeOpt);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !leaving) { store.flush(); persistDraft(); } }, lifeOpt);
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return; // keep native text undo
       if (store.undoDelete()) { e.preventDefault(); announce(tr('editor.announce.restored')); }
     }
-  });
-  window.matchMedia?.(NARROW).addEventListener?.('change', () => { map.invalidate(); schedulePreview(); });
-  if (sheetOptIn) window.matchMedia?.(SHEET_QUERY).addEventListener?.('change', () => syncSheet());
+  }, lifeOpt);
+  window.matchMedia?.(NARROW).addEventListener?.('change', () => { map.invalidate(); schedulePreview(); }, lifeOpt);
+  if (sheetOptIn) window.matchMedia?.(SHEET_QUERY).addEventListener?.('change', () => syncSheet(), lifeOpt);
   // A phone turned on its side moves the map between layouts (tabs, stacked, side by side): let Leaflet measure again.
-  window.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => { map.invalidate(); });
-  window.addEventListener('resize', () => map.invalidate());
+  window.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => { map.invalidate(); }, lifeOpt);
+  window.addEventListener('resize', () => map.invalidate(), lifeOpt);
 
   // ---- unsaved work across a login (F2) ----------------------------------------------------------------
   // Sign in is a full-page trip to Keycloak, so the typed text would be gone on return. A copy of the
@@ -680,7 +692,8 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     };
     // Written on the next frame, outside the observer callback: WebKit raises "ResizeObserver loop completed with
     // undelivered notifications" when a callback changes layout that is itself observed.
-    new ResizeObserver(() => requestAnimationFrame(publish)).observe(bar);
+    barObserver = new ResizeObserver(() => requestAnimationFrame(publish));
+    barObserver.observe(bar);
     publish();
   }
 
@@ -699,7 +712,27 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   offerDraft();
 
-  return { store, go };
+  function dispose(): void {
+    if (disposed) return;
+    disposed = true;
+    if (!leaving) { store.flush(); persistDraft(); }
+    life.abort();
+    barObserver?.disconnect();
+    clearTimeout(typingTimer);
+    if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
+    unsubs.forEach((f) => f());
+    unsubs.length = 0;
+    stopReadOnly?.();
+    stopReadOnly = null;
+    sheet?.destroy();
+    sheet = null;
+    mounted?.destroy();
+    mounted = null;
+    queue.dispose();
+    map.destroy();
+  }
+
+  return { store, go, dispose };
 }
 
 export type { ETrip };

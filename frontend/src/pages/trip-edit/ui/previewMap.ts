@@ -8,7 +8,7 @@
 import { t as tr } from '@/i18n';
 import 'leaflet/dist/leaflet.css';
 import * as L from 'leaflet';
-import { createBaseMap } from '@/modules/baseMap';
+import { createBaseMap, destroyMap } from '@/modules/baseMap';
 import { getThemeConfig } from '@/modules/theme';
 import { setStyle } from '@/modules/dom';
 import { h, icon } from './h';
@@ -102,7 +102,19 @@ export class PreviewMap {
     map.on('click', (e: L.LeafletMouseEvent) => {
       if (this.picking) this.handlers.onPick(e.latlng.lat, e.latlng.lng);
     });
-    window.addEventListener('theme-changed', () => this.route?.setStyle({ color: getThemeConfig().routeColor }));
+    window.addEventListener('theme-changed', this.onTheme);
+  }
+
+  private readonly onTheme = (): void => { this.route?.setStyle({ color: getThemeConfig().routeColor }); };
+
+  /**
+   * Leave nothing behind when the editor is unmounted inside a living document (the trip <-> editor handoff,
+   * FEWER-DOCUMENTS-SESSION-CHECKS.md): the window listener, the Leaflet map and the page's current-map pointers.
+   */
+  destroy(): void {
+    window.removeEventListener('theme-changed', this.onTheme);
+    if (window.currentMap === this.map) { window.currentMap = null; window.currentTileLayer = null; }
+    destroyMap(this.map);
   }
 
   setPickMode(on: boolean): void {
