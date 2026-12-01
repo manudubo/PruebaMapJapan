@@ -61,8 +61,9 @@ regardless. Otherwise stop here; the gain is small.
 1. `mountEditor` returns `dispose()`: removes every `window`/`document` listener it added (`popstate`,
    `online`, `offline`, `beforeunload`, `pagehide`, `visibilitychange`, `keydown`), the history sheet state
    and its DOM. Unit test: add/remove listener counts equal after mount + dispose, twice in a row.
-2. Trip page gets `pause()`/`resume()`: its `popstate`/`online` handlers are guarded by an `active` flag
-   (the Leaflet map stays alive, hidden, to make "back to the trip" instant), not torn down.
+2. Trip page gets `teardown()` (destroy only, see "Correction" below): its `popstate`/`online`/`theme-changed`
+   listeners, timers, both Leaflet maps, the countdown, weather, feed, today card, change queue, docs and offline-panel
+   mounts are all stopped, and its DOM is removed.
 3. No behaviour change yet: entry points call the same functions as before.
 
 **Phase 2, the handoff (3 to 4 days).**
@@ -71,9 +72,10 @@ regardless. Otherwise stop here; the gain is small.
    `getAuthStatus() === 'authenticated'`, no modifier key, no `target`; everything else falls through to a
    normal navigation. Programmatic `location.href` callers (`dashboard.ts:547`) call `router.go(url)`.
 2. `trip -> editor`: dynamic `import()` of the editor chunk and its CSS, `getTrip` result already in memory
-   is passed to `mountEditor`, trip view `pause()`d and hidden, `pushState(url)`.
-3. `editor -> trip`: `dispose()`, remove editor CSS, `resume()` the trip view, refetch the trip (it may
-   have changed), `pushState(url)`. Back/Forward use the same two paths. `beforeunload` guard is replaced
+   is passed to `mountEditor`, trip page `teardown()` and its container swapped for the editor's, `pushState(url)`.
+3. `editor -> trip`: first version is a plain navigation (one check). Only when the trip page is re-mountable (Phase 3)
+   does the router `dispose()` the editor and mount a fresh trip page from a pristine copy of its markup, refetching
+   the trip. Back/Forward use the same two paths. `beforeunload` guard is replaced
    inside the document by the same unsynced/offline check on the handoff (ask, or flush then go).
 4. Failure always falls back to a plain navigation (`location.assign(url)`): chunk 404 after a deploy,
    mount error, anonymous status. The person never lands on a dead state.
@@ -100,6 +102,22 @@ The console of that session also showed two Keycloak iframes, `/auth/realms/japa
 name is cut off in the screenshot; it looks like keycloak-js's third-party-cookie check), loading next to `silent-check-sso.html` on each page. Not investigated yet: worth a look in
 Phase 2, because each extra iframe is a round trip inside the number above and the handoff removes all of them anyway.
 
+### Correction (2026-12-01): the trip page cannot be "paused", only torn down
+Reading `tripDetail.ts` before writing `pause()`/`resume()` showed the first design was wrong:
+- Both pages use the same element ids (`#map`, `#main-content`) and the trip page reads its DOM with
+  `document.getElementById` (`byId`, `tripDetail.ts:111`, plus `countdown.ts` and other modules). Keeping the trip DOM
+  hidden next to the editor's gives duplicate ids; detaching it makes every late async callback hit a null.
+- The trip page has about 25 module-level mutable variables (`trip`, `ref`, `mode`, `viewSeq`, `loadSeq`, `overviewMap`,
+  `cityMap`, stop functions for countdown, weather, feed and today card, `queueHandle`, `docsHandle`, `panelMounted`...)
+  and runs `init()` once at import. Re-mounting it in a living document means resetting all of that, which is its own CL.
+- So: `trip -> editor` needs the trip page to be **destroyed**, which is cheaper and enough for that direction.
+  `editor -> trip` stays a normal navigation until the trip page is re-mountable (Phase 3, optional). That keeps about half
+  of the hops in the common loop (open trip, Edit) check-free from the first release.
+- Why the check is slow, from `keycloak-js` 26.2.4 (`lib/keycloak.js`, `init()`): four phases in series: `loadConfig`, then
+  `check3pCookiesSupported` (iframe `3p-cookies/step1.html` then `step2.html`, the two seen in the owner's console), then the
+  silent `check-sso` iframe, then the token POST. There is no option to skip the third-party check while
+  `silentCheckSsoRedirectUri` is set, so the cost per document cannot be cut inside the library; only fewer documents helps.
+
 ### Phase 1 status
 - CL 1 (this branch): `mountEditor()` returns `dispose()`. All `window`/`document`/`MediaQueryList` listeners of
   `trip-edit/app.ts` carry one `AbortSignal`; `PreviewMap.destroy()` (map, theme listener, `window.currentMap`) and
@@ -107,7 +125,8 @@ Phase 2, because each extra iframe is a round trip inside the number above and t
   on the real `trip-edit.html` body and fails on any page-level listener left after dispose (checked by planting a leak).
   Estimate revised: the inventory is about 20 listener sites across the editor tree, but only the ones above sit
   outside views that already have `destroy()`, so Phase 1 is nearer 1 week than the 3 to 4 days first written.
-- CL 2 (next): trip page `pause()`/`resume()` (its `popstate` and `online` handlers behind an `active` flag).
+- CL 2 (next): trip page `teardown()`, with a test like the editor's. Estimate: about 1 week (many sub-mounts; the change
+  queue and offline panel have no teardown today).
 
 ## 5. What does not change
 Keycloak client, redirect URIs, token storage (memory only), DPoP/step-up, the recovery markers, the
