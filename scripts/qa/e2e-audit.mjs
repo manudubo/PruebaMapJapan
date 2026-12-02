@@ -208,37 +208,52 @@ async function auditPage({ context, viewport, route, screenshotsToKeep, tagPrefi
   });
 
   const targetUrl = new URL(route.path, BASE_URL).toString();
-  await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
-  await page.waitForTimeout(700);
+  try {
+    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(700);
 
-  const domAudit = await collectDomAudit(page, viewport.name);
-  const featureChecks = await checkFeatureInteractions(page, route.id, viewport.name);
+    const domAudit = await collectDomAudit(page, viewport.name);
+    const featureChecks = await checkFeatureInteractions(page, route.id, viewport.name);
 
-  const key = `${tagPrefix}${viewport.name}-${route.id}`;
-  if (screenshotsToKeep.has(key)) {
-    const fileName = `${key}.png`;
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, fileName), fullPage: false });
+    const key = `${tagPrefix}${viewport.name}-${route.id}`;
+    if (screenshotsToKeep.has(key)) {
+      const fileName = `${key}.png`;
+      await page.screenshot({ path: path.join(SCREENSHOTS_DIR, fileName), fullPage: false }).catch(() => {});
+    }
+
+    // Also capture dark mode screenshot on desktop landing if toggled
+    if (key === 'desktop-landing' && featureChecks.darkModeToggle?.changed) {
+      await page
+        .screenshot({ path: path.join(SCREENSHOTS_DIR, 'desktop-landing-dark.png'), fullPage: false })
+        .catch(() => {});
+    }
+
+    return {
+      viewport: viewport.name,
+      resolution: `${viewport.width}x${viewport.height}`,
+      routeId: route.id,
+      url: targetUrl,
+      domAudit,
+      featureChecks,
+      consoleErrors: clipList(consoleErrors, 10),
+      pageErrors: clipList(pageErrors, 10),
+      failedRequests: clipList(failedRequests, 10),
+    };
+  } catch (err) {
+    return {
+      viewport: viewport.name,
+      resolution: `${viewport.width}x${viewport.height}`,
+      routeId: route.id,
+      url: targetUrl,
+      navigationError: err.message.slice(0, 250),
+      consoleErrors: clipList(consoleErrors, 10),
+      pageErrors: clipList(pageErrors, 10),
+      failedRequests: clipList(failedRequests, 10),
+    };
+  } finally {
+    await page.close().catch(() => {});
   }
-
-  // Also capture dark mode screenshot on desktop landing if toggled
-  if (key === 'desktop-landing' && featureChecks.darkModeToggle?.changed) {
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, 'desktop-landing-dark.png'), fullPage: false });
-  }
-
-  await page.close();
-
-  return {
-    viewport: viewport.name,
-    resolution: `${viewport.width}x${viewport.height}`,
-    routeId: route.id,
-    url: targetUrl,
-    domAudit,
-    featureChecks,
-    consoleErrors: clipList(consoleErrors, 10),
-    pageErrors: clipList(pageErrors, 10),
-    failedRequests: clipList(failedRequests, 10),
-  };
 }
 
 async function runAuthenticatedAudit(browser, screenshotsToKeep) {

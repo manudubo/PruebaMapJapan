@@ -16,11 +16,13 @@ permissions:
   pull-requests: write
   issues: write
 
+concurrency:
+  group: qa-continuous-audit
+  cancel-in-progress: false
+
 jobs:
   qa-audit:
     runs-on: ubuntu-24.04
-    env:
-      QA_RUN_DATE: ${{ github.run_id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -87,7 +89,12 @@ jobs:
           node -e '
             const fs = require("fs");
             const { execFileSync } = require("child_process");
-            const bugs = JSON.parse(fs.readFileSync(`qa-artifacts/${process.env.RUN_DATE}/new-bugs.json`, "utf8"));
+            const bugsFile = `qa-artifacts/${process.env.RUN_DATE}/new-bugs.json`;
+            if (!fs.existsSync(bugsFile)) {
+              console.log("No new-bugs.json found, skipping issue creation.");
+              process.exit(0);
+            }
+            const bugs = JSON.parse(fs.readFileSync(bugsFile, "utf8"));
             for (const bug of bugs.slice(0, 5)) {
               const title = `[QA ${process.env.RUN_DATE}] [${bug.severity}] ${bug.title}`.slice(0, 120);
               const body = [
@@ -107,7 +114,11 @@ jobs:
                 `---`,
                 `_Generado automáticamente por QA Continuous UX/UI Audit (${process.env.RUN_DATE})._`
               ].join("\n");
-              execFileSync("gh", ["issue", "create", "--title", title, "--body", body, "--label", "qa-bot,bug"], { stdio: "inherit" });
+              try {
+                execFileSync("gh", ["issue", "create", "--title", title, "--body", body, "--label", "qa-bot,bug"], { stdio: "inherit" });
+              } catch (err) {
+                console.warn(`Failed to create issue "${title}": ${err.message}`);
+              }
             }
           '
 
