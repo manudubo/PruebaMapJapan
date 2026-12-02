@@ -63,7 +63,7 @@ jobs:
       - name: Analyze UX/UI & telemetry with Gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: gemini-2.5-flash
+          GEMINI_MODEL: gemini-3.5-flash-lite
           QA_RUN_DATE: ${{ steps.meta.outputs.run_date }}
           QA_OUT_DIR: qa-artifacts/${{ steps.meta.outputs.run_date }}
           QA_OPEN_ISSUES_FILE: qa-artifacts/${{ steps.meta.outputs.run_date }}/open-issues.json

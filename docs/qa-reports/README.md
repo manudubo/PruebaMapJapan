@@ -8,7 +8,7 @@ Auditoría automatizada de **mejora continua** que corre cada **Lunes y Jueves a
    - Recorre las rutas públicas y autenticadas en **Desktop (`1440×900`)**, **Tablet (`768×1024`)** y **Mobile (`390×844`)**.
    - Verifica consola, red, overflow horizontal, imágenes rotas, touch targets mobile, mapa Leaflet, búsqueda global y dark mode.
    - Captura screenshots clave y guarda `audit-telemetry.json`.
-2. **Analizador multimodal (`scripts/qa/gemini-analyze.mjs` — `gemini-2.5-flash` free tier):**
+2. **Analizador multimodal (`scripts/qa/gemini-analyze.mjs` — `gemini-3.5-flash-lite` free tier):**
    - Evalúa las screenshots + telemetría + [latest.md](./latest.md) (corrida anterior) + issues abiertos (`qa-bot`).
    - Genera el reporte versionado `YYYY-MM-DD.md`, actualiza [latest.md](./latest.md) y [CHANGELOG.md](./CHANGELOG.md).
 3. **Integración con GitHub (`.github/workflows/qa-continuous-audit.yml`):**

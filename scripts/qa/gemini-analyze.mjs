@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const RUN_DATE = process.env.QA_RUN_DATE || new Date().toISOString().slice(0, 10);
 const OUT_DIR = path.resolve(process.env.QA_OUT_DIR || path.join('qa-artifacts', RUN_DATE));
 const REPORTS_DIR = path.resolve(process.env.QA_REPORTS_DIR || 'docs/qa-reports');
