@@ -153,7 +153,7 @@ Reading `tripDetail.ts` before writing `pause()`/`resume()` showed the first des
   Fallbacks, all "the normal navigation, only slower": shell not fetched or not the editor's (`#te-workspace` missing),
   module download failed (the trip page is untouched), trip page not the view that owns the document; the one failure
   after the point of no return (the editor throwing while it starts) reloads the editor URL. Back from the editor to the
-  trip page reloads the trip page (it is not re-mountable yet: Phase 3). The bundler adds the editor's stylesheets to the
+  trip page (CL 4 swaps it in place). The bundler adds the editor's stylesheets to the
   page while it is still the trip page: they are held off (`media="not all"`) until the swap.
   Made idempotent for a second page start in one document: `installGlobalErrorHandler`, `setupSystemThemeListener`.
   Differences from a direct load, on purpose: `body.ready` stays on during the swap (the editor's "Loading trip..." shows
@@ -167,6 +167,26 @@ Reading `tripDetail.ts` before writing `pause()`/`resume()` showed the first des
   `false` and the same command (nothing is stored by the switch). Re-measure with `?debug=session` on trip page then editor.
   Not done: measuring the gain on the owner's device (needs that build), and
   the copy of the editor shell in the service worker (the router fetches the page itself, which the worker already precaches).
+
+- CL 4 (done, same switch): the way back, and editor -> trip in the same document (Phase 3).
+  `mountTripPage()` (new export of `tripDetail.ts`) starts the page again on a fresh shell after `teardownTripPage()`.
+  What made it safe: every async path now remembers the `epoch` it began in (`stale(born)`), because `gone` is false again
+  after a restart and an answer asked for by the first run must still be dropped; the teardown resets the module state a
+  second run would inherit (`queueMounting`, `panelMounted`, `currentSub`, `coverShown`, `showingOffline`, `shownIndex`,
+  `todayModel`, `mode`, `ref`) and the `AbortController` is replaced on restart.
+  The router is now two-way (`PageKind` trip/editor) and one per document (either entry installs it): a click on the
+  editor's "View trip", and Back/Forward between the two addresses, swap in place. Inside one page (hash, sheets) the
+  page's own popstate handler decides.
+  Leaving the editor in place asks it first (`AppView.settle`, `EditorApp.settleForLeave`): it flushes and waits up to 4 s
+  for the save queue to go idle; anything unsynced, refused, offline or still queued means the normal navigation (or a reload
+  on Back/Forward), so the browser's own "leave site?" question appears exactly as before. Nothing is ever dropped silently.
+  Stylesheets: each page remembers what it was using when left (`needs`), so a page entered again gets back what it added
+  lazily (the map's, the sheet's) and the other page's styles stay off; found by comparing the trip frame against a direct
+  load (the map lost its styles on the way back), now covered by a unit test and the e2e.
+  Tests: `tests/trip-page-teardown.test.ts` +4 (restart, double mount, full cycle without leaks, stale answer after restart; the
+  last two and the restart fail when the epoch or the state reset is removed), `tests/app-router.test.ts` 30,
+  `tests/e2e/trip-editor-handoff.spec.ts` 7 (56 of 56 passes over 8 repeats; the service worker is blocked in it because a
+  worker-answered request is invisible to `page.route`). Not done: dashboard and profile in the handoff (see section 8).
 
 ## 5. What does not change
 Keycloak client, redirect URIs, token storage (memory only), DPoP/step-up, the recovery markers, the

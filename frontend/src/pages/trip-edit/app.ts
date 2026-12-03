@@ -93,7 +93,16 @@ export interface EditorApp {
    * work or a refused save must be answered first (the beforeunload question moves to the router).
    */
   dispose(): void;
+  /**
+   * Before the document is handed to the trip page: sends what is waiting and answers true only when everything reached
+   * the server (nothing unsynced, no refused save, online, nothing queued after a few seconds). False: the router uses the
+   * normal navigation, so the browser's "leave site?" question appears exactly as it does for any other way of leaving.
+   */
+  settleForLeave(): Promise<boolean>;
 }
+
+/** How long leaving the editor in place waits for the last save before it uses the normal navigation. */
+const SETTLE_MS = 4000;
 
 export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps = realDeps): EditorApp {
   let isNew = initial.trip === null;
@@ -732,7 +741,15 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     map.destroy();
   }
 
-  return { store, go, dispose };
+  async function settleForLeave(): Promise<boolean> {
+    if (leaving) return true; // the trip is gone: nothing to protect
+    store.flush();
+    await Promise.race([queue.idle(), new Promise<void>((r) => { setTimeout(r, SETTLE_MS); })]);
+    const snap = queue.snapshot();
+    return !store.hasUnsynced() && snap.pending === 0 && snap.status !== 'error' && snap.status !== 'offline';
+  }
+
+  return { store, go, dispose, settleForLeave };
 }
 
 export type { ETrip };

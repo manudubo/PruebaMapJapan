@@ -36,7 +36,7 @@ import '@/components/SearchBar';
 import type * as L from 'leaflet';
 import { initTheme } from '@/modules/theme';
 import { initOfflineBanner } from '@/modules/offlineBanner';
-import { registerView, clearView, type AppView } from '@/modules/appViews';
+import { registerView, clearView, isEntryStartDeferred, type AppView } from '@/modules/appViews';
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 import { copyLink, copyText } from '@/modules/share';
 import type { OverviewMap, OverviewStop } from '@/modules/overviewMap';
@@ -364,8 +364,14 @@ let loadSeq = 0;
  * dropped, because byId() would now find the other view's elements.
  */
 let gone = false;
-/** Aborted by teardownTripPage(): every window listener this page adds carries its signal. */
-const life = new AbortController();
+/**
+ * Counts the times the page was started in this document (mountTripPage). An answer that was asked for in an earlier
+ * run must be dropped even though `gone` is false again: each async path remembers the epoch it began in.
+ */
+let epoch = 0;
+const stale = (born: number): boolean => gone || born !== epoch;
+/** Aborted by teardownTripPage(): every window listener this page adds carries its signal. Replaced on a new start. */
+let life = new AbortController();
 let unwatchAuth: (() => void) | null = null;
 /** True while the page shows the saved offline copy (a later network answer replaces it). */
 let showingOffline = false;
@@ -1449,8 +1455,9 @@ async function copyStatus(savedAt: number, reason: 'offline' | 'slow'): Promise<
 
 async function showSavedCopy(record: TripRecord, reason: 'offline' | 'slow' = 'offline'): Promise<void> {
   if (trip && !showingOffline) return;
+  const born = epoch;
   const message = await copyStatus(record.savedAt, reason);
-  if (gone || (trip && !showingOffline)) return; // torn down, or the server answered while the text was being made
+  if (stale(born) || (trip && !showingOffline)) return; // torn down, or the server answered while the text was being made
   onLoaded(record.trip);
   showOfflineBanner(message);
   mountSavePanel(record.sub, true);
@@ -1501,7 +1508,8 @@ function mountSavePanel(sub: string, fromCopy: boolean): void {
   currentSub = sub;
   root.hidden = false;
   const shown = trip;
-  panelMounted = loadPanel().then((m) => (gone ? undefined : m.mount({ root, sub, trip: shown, fromCopy }))).catch(() => undefined);
+  const born = epoch;
+  panelMounted = loadPanel().then((m) => (stale(born) ? undefined : m.mount({ root, sub, trip: shown, fromCopy }))).catch(() => undefined);
 }
 
 /** The saved forecast of a stop, when this trip was saved; the weather card reads it only when the service cannot be reached. */
@@ -1515,6 +1523,7 @@ async function savedWeather(dest: ApiDestination): Promise<import('@/modules/off
 
 async function loadTrip(userRetry = false): Promise<void> {
   const seq = ++loadSeq;
+  const born = epoch;
   clearProblem();
   setLoading(true);
   const sub = mode === 'owner' ? getUserInfo()?.id ?? '' : '';
@@ -1523,13 +1532,13 @@ async function loadTrip(userRetry = false): Promise<void> {
   clearTimeout(slowCopyTimer);
   if (offlineTripOn && mode === 'owner' && sub) {
     slowCopyTimer = setTimeout(() => {
-      void bestCopy(sub, ref.tripId!).then((copy) => { if (copy && !gone && seq === loadSeq && !trip) return showSavedCopy(copy, 'slow'); });
+      void bestCopy(sub, ref.tripId!).then((copy) => { if (copy && !stale(born) && seq === loadSeq && !trip) return showSavedCopy(copy, 'slow'); });
     }, SLOW_LOAD_MS);
   }
   try {
     const loaded = mode === 'public' ? await getPublicTrip(ref.slug!) : await getTrip(ref.tripId!);
     clearTimeout(slowCopyTimer);
-    if (gone) return;
+    if (stale(born)) return;
     if (trip && !showingOffline) return; // another attempt already answered
     removeOfflineBanner();
     onLoaded(loaded);
@@ -1539,11 +1548,11 @@ async function loadTrip(userRetry = false): Promise<void> {
     mountDocs(sub);
   } catch (err) {
     clearTimeout(slowCopyTimer);
-    if (gone || (trip && !showingOffline) || seq !== loadSeq) return; // torn down, superseded by a retry, or already shown
+    if (stale(born) || (trip && !showingOffline) || seq !== loadSeq) return; // torn down, superseded by a retry, or already shown
     if (mode === 'owner' && sub) {
       if (isNetworkFailure(err)) {
         const copy = await bestCopy(sub, ref.tripId!);
-        if (gone) return;
+        if (stale(born)) return;
         if (copy) {
           if (seq === loadSeq) await showSavedCopy(copy);
           return;
@@ -1697,9 +1706,10 @@ function redrawToday(): void {
 async function refreshAfterSync(): Promise<void> {
   const tripId = ref.tripId;
   if (!tripId || mode !== 'owner') return;
+  const born = epoch;
   try {
     const fresh = await getTrip(tripId);
-    if (gone) return;
+    if (stale(born)) return;
     removeOfflineBanner();
     onLoaded(fresh);
     void tripCache().save(currentSub, fresh);
@@ -1715,10 +1725,11 @@ function mountQueue(sub: string): void {
   if (!changeQueueOn || mode !== 'owner' || !sub || queueMounting) return;
   const root = byId('change-queue');
   if (!root) return;
+  const born = epoch;
   queueMounting = import('@/modules/changeQueue/mount')
     .then((m) => m.mountChangeQueue({ root, sub, onSent: () => { void refreshAfterSync(); }, onChange: redrawToday }))
     .then((handle) => {
-      if (gone) { handle.dispose(); return; } // the page was torn down while the chunk loaded
+      if (stale(born)) { handle.dispose(); return; } // the page was torn down while the chunk loaded
       queueHandle = handle;
       redrawToday();
     })
@@ -1732,10 +1743,11 @@ function mountDocs(sub: string): void {
   const root = byId('trip-docs');
   if (!tripDocsOn || mode !== 'owner' || !sub || !trip || !root) return;
   const shown = trip;
+  const born = epoch;
   void import('@/modules/tripDocs/mount')
     .then((m) => m.mountTripDocs({ root, sub, trip: shown, onChange: redrawToday }))
     .then((handle) => {
-      if (gone) { handle.dispose(); return; }
+      if (stale(born)) { handle.dispose(); return; }
       docsHandle = handle;
       redrawToday();
     })
@@ -1777,7 +1789,31 @@ export function teardownTripPage(): void {
   docsHandle?.dispose();
   docsHandle = null;
   void panelModule?.then((m) => { m.unmount(); }).catch(() => undefined);
+  // What a later mountTripPage() must not inherit (the chunks themselves stay cached; their handles are gone above).
+  queueMounting = null;
+  panelMounted = Promise.resolve();
+  currentSub = '';
+  coverShown = null;
+  showingOffline = false;
+  shownIndex = null;
+  todayModel = null;
+  mode = 'owner';
+  ref = {};
   clearView(tripView);
+}
+
+/**
+ * Start the page again in a document that already ran it once and was torn down (editor -> trip handoff). The DOM
+ * must be the trip page's shell. Starting twice without a teardown in between does nothing.
+ */
+let pageStarted = false;
+
+export function mountTripPage(): void {
+  if (pageStarted && !gone) return;
+  gone = false;
+  epoch += 1;
+  life = new AbortController();
+  init();
 }
 
 const tripView: AppView = { name: 'trip', teardown: teardownTripPage };
@@ -1788,6 +1824,7 @@ const tripView: AppView = { name: 'trip', teardown: teardownTripPage };
 
 function init(): void {
   if (gone) return;
+  pageStarted = true;
   registerView(tripView);
   initI18n();
   initTheme();
@@ -1834,10 +1871,10 @@ function init(): void {
   // before answering, so the trip is read from the address when the answer arrives.
   mode = 'owner';
   if (isInDocHandoffEnabled()) {
-    // Opening the editor swaps the page inside this document: no second session check (modules/appRouter.ts).
+    // Opening the editor (and coming back) swaps the page inside this document: no second session check
+    // (modules/appRouter.ts). Installed once per document; it outlives this page's teardown on purpose.
     void import('@/modules/appRouter').then((r) => {
-      if (gone) return;
-      r.installAppRouter({ loadEditor: () => import('./trip-edit') });
+      r.installAppRouter({ load: { editor: () => import('./trip-edit'), trip: () => import('./tripDetail') } });
     });
   }
   showAuthPending();
@@ -1895,8 +1932,11 @@ function init(): void {
   document.body.classList.add('ready');
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init);
-} else {
-  init();
+// Started by hand (mountTripPage) when the editor hands the document back (modules/appRouter.ts).
+if (!isEntryStartDeferred()) {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 }

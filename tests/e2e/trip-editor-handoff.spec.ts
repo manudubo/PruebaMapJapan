@@ -14,7 +14,8 @@ import { japanTrip, routeOwnerTrip } from './fixtures/mockTripView';
  * Without HANDOFF_BUILD=1 the spec is marked fixme, so a normal build never runs it against the switch being off.
  */
 test.fixme(process.env.HANDOFF_BUILD !== '1', 'needs a build with VITE_FEATURE_INDOC_HANDOFF=true');
-test.use({ storageState: { cookies: [], origins: [] } });
+// No service worker: page.route cannot see a request the worker answers, and the abort below must reach the page's fetch.
+test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: 'block' });
 
 async function openTrip(page: Page): Promise<{ sessionChecks: () => number; errors: string[] }> {
   const errors: string[] = [];
@@ -45,6 +46,24 @@ async function frame(page: Page): Promise<unknown> {
   });
 }
 
+/** The trip page's frame: where its parts are and how they are drawn. */
+async function tripFrame(page: Page): Promise<unknown> {
+  // Settled first: the header's last control and the fonts are in, so a difference is the page's, not the clock's.
+  await expect(page.locator('#trip-cover-edit')).toBeVisible();
+  await expect(page.locator('#map.leaflet-container .leaflet-marker-icon.custom-marker')).toHaveCount(5); // the lazy map, with its styles
+  await page.evaluate(() => document.fonts.ready);
+  return page.evaluate(() => {
+    const sels = ['.trip-header', '#trip-title', '.trip-actions', '#view-overview', '#overview-cities', '#map', '.site-footer'];
+    return sels.map((s) => {
+      const el = document.querySelector(s);
+      if (!el) return [s, null];
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return [s, { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), font: cs.fontFamily, size: cs.fontSize, color: cs.color, bg: cs.backgroundColor, display: cs.display }];
+    });
+  });
+}
+
 test('opening the editor from the trip page does not check the session again', async ({ page }) => {
   const { sessionChecks, errors } = await openTrip(page);
   const before = sessionChecks();
@@ -52,7 +71,7 @@ test('opening the editor from the trip page does not check the session again', a
   await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
 
   await page.locator('#trip-edit-link').click();
-  await expect(page).toHaveURL(/trip-edit\.html\?tripId=11$/);
+  await expect(page).toHaveURL(/trip-edit\.html\?tripId=11(#route)?$/);
   await expect(page.locator('#te-workspace')).toBeVisible();
   await expect(page.locator('#trip-name-heading')).toHaveText(/Japan/);
 
@@ -77,14 +96,68 @@ test('the editor reached this way looks and lays out like the one opened directl
   expect(viaHandoff).toEqual(await frame(page));
 });
 
-test('Back from the editor opened this way shows the trip page again', async ({ page }) => {
-  await openTrip(page);
+test('Back and Forward between the two pages swap in the same document, with no new session check', async ({ page }) => {
+  const { sessionChecks, errors } = await openTrip(page);
+  const before = sessionChecks();
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
   await page.locator('#trip-edit-link').click();
   await expect(page.locator('#te-workspace')).toBeVisible();
+
   await page.goBack();
   await expect(page).toHaveURL(/trip\.html\?tripId=11/);
   await expect(page.locator('#overview-cities .city-card')).toHaveCount(5);
+  await expect(page.locator('#markers-ok, #map .leaflet-marker-icon.custom-marker')).toHaveCount(5);
   await expect(page.locator('#te-workspace')).toHaveCount(0);
+
+  await page.goForward();
+  await expect(page).toHaveURL(/trip-edit\.html\?tripId=11/);
+  await expect(page.locator('#te-workspace')).toBeVisible();
+  await expect(page.locator('#te-view')).not.toBeEmpty();
+
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+  expect(sessionChecks()).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('"View trip" in the editor opens the trip page in the same document, and it looks like a direct load', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { sessionChecks, errors } = await openTrip(page);
+  const before = sessionChecks();
+  await page.locator('#trip-edit-link').click();
+  await expect(page.locator('#te-view-link')).toBeVisible();
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
+  await page.locator('#te-view-link').click();
+  await expect(page).toHaveURL(/trip\.html\?tripId=11/);
+  await expect(page.locator('#overview-cities .city-card')).toHaveCount(5);
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+  expect(sessionChecks()).toBe(before);
+  const viaHandoff = await tripFrame(page);
+  const titleViaHandoff = await page.title();
+
+  await page.goto('trip.html?tripId=11'); // a full load of the same address
+  await expect(page.locator('#overview-cities .city-card')).toHaveCount(5);
+  const direct = (await tripFrame(page)) as Array<[string, unknown]>;
+  (viaHandoff as Array<[string, unknown]>).forEach(([sel, box], i) => { expect(box, sel).toEqual(direct[i]![1]); });
+  expect(titleViaHandoff).toBe(await page.title());
+  expect(errors).toEqual([]);
+});
+
+test('opening the editor directly, "View trip" still reaches the trip page without a second check', async ({ page }) => {
+  let checks = 0;
+  page.on('request', (r) => { if (r.url().includes('/3p-cookies/step1.html')) checks += 1; });
+  await mockKeycloakLoggedIn(page);
+  await mockApi(page);
+  await stubMapThirdParty(page);
+  await routeOwnerTrip(page, japanTrip());
+  await page.goto('trip-edit.html?tripId=11');
+  await expect(page.locator('#te-view-link')).toBeVisible();
+  const before = checks;
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
+  await page.locator('#te-view-link').click();
+  await expect(page).toHaveURL(/trip\.html\?tripId=11/);
+  await expect(page.locator('#overview-cities .city-card')).toHaveCount(5);
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+  expect(checks).toBe(before);
 });
 
 test('if the editor page cannot be fetched, the link is the normal navigation', async ({ page }) => {

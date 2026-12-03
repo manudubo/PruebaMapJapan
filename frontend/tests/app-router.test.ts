@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { editorTarget, installAppRouter, parseEditorShell, __resetAppRouterForTests, type EditorEntry, type Shell } from '@/modules/appRouter';
+import { editorTarget, tripTarget, pageKindOf, installAppRouter, parseEditorShell, parseShell, type Shell } from '@/modules/appRouter';
 import { registerView, clearView, isEntryStartDeferred, type AppView } from '@/modules/appViews';
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 
@@ -37,6 +37,14 @@ function addLink(href: string, attrs: Record<string, string> = {}): HTMLAnchorEl
   a.setAttribute('href', href);
   for (const [k, v] of Object.entries(attrs)) a.setAttribute(k, v);
   document.getElementById('trip-card')!.append(a);
+  return a;
+}
+
+/** A link inside the editor's shell (the trip page's card is gone by then). */
+function addLink2(href: string): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.setAttribute('href', href);
+  document.querySelector('.container')!.append(a);
   return a;
 }
 
@@ -91,6 +99,26 @@ describe('editorTarget', () => {
   });
 });
 
+describe('tripTarget and pageKindOf', () => {
+  const here = new URL(`${ORIGIN}/trip-edit.html?tripId=16`);
+  const a = (href: string) => { const el = document.createElement('a'); el.setAttribute('href', href); return el; };
+  const ev = () => new MouseEvent('click', { button: 0, cancelable: true });
+
+  it('takes the owner trip page, never a public slug, a new trip or another page', () => {
+    expect(tripTarget(a('trip.html?tripId=16'), ev(), here)?.search).toBe('?tripId=16');
+    expect(tripTarget(a('trip.html?slug=abc'), ev(), here)).toBeNull();
+    expect(tripTarget(a('trip.html?new=1'), ev(), here)).toBeNull();
+    expect(tripTarget(a('dashboard.html'), ev(), here)).toBeNull();
+    expect(tripTarget(a('trip.html?tripId=16'), new MouseEvent('click', { button: 0, metaKey: true }), here)).toBeNull();
+  });
+
+  it('names the page an address is', () => {
+    expect(pageKindOf(new URL(`${ORIGIN}/x/trip.html?tripId=1`))).toBe('trip');
+    expect(pageKindOf(new URL(`${ORIGIN}/x/trip-edit.html`))).toBe('editor');
+    expect(pageKindOf(new URL(`${ORIGIN}/x/dashboard.html`))).toBeNull();
+  });
+});
+
 describe('parseEditorShell', () => {
   it('reads the editor shell, its title, description and stylesheets', () => {
     const html = editorHtml.replace('</head>', '<link rel="stylesheet" href="assets/te.css"></head>');
@@ -111,16 +139,27 @@ describe('parseEditorShell', () => {
 describe('installAppRouter', () => {
   let order: string[];
   let teardown: ReturnType<typeof vi.fn>;
-  let view: AppView;
-  let init: ReturnType<typeof vi.fn>;
+  let editorTeardown: ReturnType<typeof vi.fn>;
+  let settle: ReturnType<typeof vi.fn>;
+  let tripView: AppView;
+  let editorView: AppView;
+  let initEditor: ReturnType<typeof vi.fn>;
+  let mountTrip: ReturnType<typeof vi.fn>;
   let navigate: ReturnType<typeof vi.fn>;
   let reload: ReturnType<typeof vi.fn>;
   let off: () => void;
-  let shell: Shell | null;
-  let loadEditor: () => Promise<EditorEntry>;
+  let editorShell: Shell | null;
+  let tripShell: Shell | null;
+  let loadEditor: () => Promise<{ initTripEdit(): void }>;
+  let loadTrip: () => Promise<{ mountTripPage(): void }>;
 
   const install = () => {
-    off = installAppRouter({ loadEditor, fetchShell: async () => shell, navigate: navigate as unknown as (u: string) => void, reload: reload as unknown as () => void });
+    off = installAppRouter({
+      load: { editor: loadEditor, trip: loadTrip },
+      fetchShell: async (kind) => (kind === 'editor' ? editorShell : tripShell),
+      navigate: navigate as unknown as (u: string) => void,
+      reload: reload as unknown as () => void,
+    });
   };
 
   beforeEach(() => {
@@ -129,26 +168,42 @@ describe('installAppRouter', () => {
     mountTripPage();
     order = [];
     teardown = vi.fn(() => { order.push('teardown'); });
-    view = { name: 'trip', teardown: teardown as unknown as () => void };
-    registerView(view);
-    init = vi.fn(() => { order.push('init'); });
+    editorTeardown = vi.fn(() => { order.push('editorTeardown'); });
+    settle = vi.fn(async () => true);
+    tripView = { name: 'trip', teardown: teardown as unknown as () => void };
+    editorView = { name: 'editor', teardown: editorTeardown as unknown as () => void, settle: settle as unknown as () => Promise<boolean> };
+    registerView(tripView);
+    initEditor = vi.fn(() => { order.push('init'); registerView(editorView); });
+    mountTrip = vi.fn(() => { order.push('mountTrip'); registerView(tripView); });
     navigate = vi.fn();
     reload = vi.fn();
-    shell = parseEditorShell(
+    editorShell = parseEditorShell(
       editorHtml.replace('</head>', '<link rel="stylesheet" href="/assets/te.css"><link rel="stylesheet" href="/assets/core.css"></head>'),
       new URL(`${ORIGIN}/trip-edit.html`),
     );
-    loadEditor = async () => ({ initTripEdit: init as unknown as () => void });
+    tripShell = parseShell(
+      tripHtml.replace('</head>', '<link rel="stylesheet" href="/assets/trip.css"><link rel="stylesheet" href="/assets/core.css"></head>'),
+      new URL(`${ORIGIN}/trip.html`),
+      'trip-card',
+    );
+    loadEditor = async () => ({ initTripEdit: initEditor as unknown as () => void });
+    loadTrip = async () => ({ mountTripPage: mountTrip as unknown as () => void });
     install();
   });
 
   afterEach(() => {
     off();
-    clearView(view);
-    __resetAppRouterForTests();
+    clearView(tripView);
+    clearView(editorView);
   });
 
   const flush = () => new Promise((r) => setTimeout(r, 0));
+  const goEditor = async () => { click(addLink('trip-edit.html?tripId=16')); await flush(); };
+  const popTo = async (url: string) => {
+    window.history.replaceState(null, '', url);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await flush();
+  };
 
   it('swaps the page inside the document: teardown, then the editor shell, then the editor starts', async () => {
     const ev = click(addLink('trip-edit.html?tripId=16'));
@@ -171,16 +226,32 @@ describe('installAppRouter', () => {
     expect(document.body.classList.contains('ready')).toBe(true);
   });
 
-  it('turns the trip-only stylesheets off and the editor ones on', async () => {
-    click(addLink('trip-edit.html?tripId=16'));
-    await flush();
+  it('turns the other page\'s stylesheets off and this one\'s on', async () => {
+    await goEditor();
     const byHref = (h: string) => Array.from(document.head.querySelectorAll('link')).find((l) => l.href === `${ORIGIN}${h}`)!;
     expect(byHref('/assets/trip.css').disabled).toBe(true);
     expect(Boolean(byHref('/assets/core.css').disabled)).toBe(false);
     expect(Boolean(byHref('/assets/te.css').disabled)).toBe(false);
+    // and back: the trip's come on again, the editor's go off
+    click(addLink2('trip.html?tripId=16'));
+    await flush();
+    expect(Boolean(byHref('/assets/trip.css').disabled)).toBe(false);
+    expect(byHref('/assets/te.css').disabled).toBe(true);
   });
 
-  it('keeps stylesheets added while the editor downloads off the screen until the swap', async () => {
+  it('gives a page back the stylesheets it had added itself (a lazy map, shared with the other page)', async () => {
+    const lazy = document.createElement('link');
+    lazy.rel = 'stylesheet';
+    lazy.href = '/assets/map-lazy.css'; // the trip page loaded it after its HTML; the editor's HTML does not list it
+    document.head.append(lazy);
+    await goEditor();
+    expect(lazy.disabled).toBe(true); // the trip page's own styles must not bleed into the editor
+    click(addLink2('trip.html?tripId=16'));
+    await flush();
+    expect(Boolean(lazy.disabled)).toBe(false); // but the trip page has them back
+  });
+
+  it('keeps stylesheets added while a module downloads off the screen until the swap', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     off();
@@ -190,7 +261,7 @@ describe('installAppRouter', () => {
       link.href = '/assets/te.css';
       document.head.append(link); // what the bundler's preload does
       await gate;
-      return { initTripEdit: init as unknown as () => void };
+      return { initTripEdit: initEditor as unknown as () => void };
     };
     install();
     click(addLink('trip-edit.html?tripId=16'));
@@ -205,18 +276,18 @@ describe('installAppRouter', () => {
   });
 
   it('is the normal navigation when the shell cannot be used, and the trip page is untouched', async () => {
-    shell = null;
+    editorShell = null;
     const ev = click(addLink('trip-edit.html?tripId=16'));
     expect(ev.defaultPrevented).toBe(true); // handled in code, then sent on
     await flush();
     expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/trip-edit.html?tripId=16`);
     expect(teardown).not.toHaveBeenCalled();
-    expect(init).not.toHaveBeenCalled();
+    expect(initEditor).not.toHaveBeenCalled();
     expect(document.getElementById('trip-card')).not.toBeNull();
     expect(window.location.pathname).toBe('/trip.html');
   });
 
-  it('is the normal navigation when the editor download fails, and the trip page is untouched', async () => {
+  it('is the normal navigation when the module download fails, and the trip page is untouched', async () => {
     off();
     loadEditor = () => Promise.reject(new Error('offline'));
     install();
@@ -227,8 +298,8 @@ describe('installAppRouter', () => {
     expect(document.getElementById('trip-card')).not.toBeNull();
   });
 
-  it('reloads the editor URL when the editor throws while it starts', async () => {
-    init.mockImplementation(() => { throw new Error('boom'); });
+  it('reloads the address when the editor throws while it starts', async () => {
+    initEditor.mockImplementation(() => { throw new Error('boom'); });
     click(addLink('trip-edit.html?tripId=16'));
     await flush();
     expect(reload).toHaveBeenCalledOnce();
@@ -246,8 +317,8 @@ describe('installAppRouter', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('does not intercept when the trip page is not the view that owns the document', async () => {
-    clearView(view);
+  it('does not intercept when no view owns the document', async () => {
+    clearView(tripView);
     expect(click(addLink('trip-edit.html?tripId=16')).defaultPrevented).toBe(false);
   });
 
@@ -257,26 +328,72 @@ describe('installAppRouter', () => {
     click(link);
     await flush();
     expect(teardown).toHaveBeenCalledOnce();
-    expect(init).toHaveBeenCalledOnce();
+    expect(initEditor).toHaveBeenCalledOnce();
   });
 
-  it('Back from the in-document editor to the trip page loads it normally', async () => {
-    click(addLink('trip-edit.html?tripId=16'));
-    await flush();
-    window.history.replaceState(null, '', '/trip.html?tripId=16');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(reload).toHaveBeenCalledOnce();
+  describe('coming back from the editor', () => {
+    it('a click on the trip link settles the editor, tears it down and starts the trip page in the same document', async () => {
+      await goEditor();
+      order.length = 0;
+      const ev = click(addLink2('trip.html?tripId=16'));
+      expect(ev.defaultPrevented).toBe(true);
+      await flush();
+      expect(order).toEqual(['editorTeardown', 'mountTrip']);
+      expect(settle).toHaveBeenCalledOnce();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(document.getElementById('te-workspace')).toBeNull();
+      expect(document.getElementById('trip-card')).not.toBeNull();
+      expect(window.location.pathname + window.location.search).toBe('/trip.html?tripId=16');
+      expect(document.title).toBe('Trip – Itinerary');
+    });
+
+    it('unsynced, refused or offline work (settle says no) is the normal navigation, the editor untouched', async () => {
+      await goEditor();
+      settle.mockResolvedValue(false);
+      click(addLink2('trip.html?tripId=16'));
+      await flush();
+      expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/trip.html?tripId=16`);
+      expect(editorTeardown).not.toHaveBeenCalled();
+      expect(mountTrip).not.toHaveBeenCalled();
+      expect(document.getElementById('te-workspace')).not.toBeNull();
+    });
+
+    it('Back swaps the trip page in again without a reload', async () => {
+      await goEditor();
+      await popTo('/trip.html?tripId=16');
+      expect(mountTrip).toHaveBeenCalledOnce();
+      expect(editorTeardown).toHaveBeenCalledOnce();
+      expect(reload).not.toHaveBeenCalled();
+      expect(document.getElementById('trip-card')).not.toBeNull();
+    });
+
+    it('Back with unsaved work reloads (the browser asks as it always did)', async () => {
+      await goEditor();
+      settle.mockResolvedValue(false);
+      await popTo('/trip.html?tripId=16');
+      expect(reload).toHaveBeenCalledOnce();
+      expect(mountTrip).not.toHaveBeenCalled();
+    });
+
+    it('Forward swaps the editor in again', async () => {
+      await goEditor();
+      await popTo('/trip.html?tripId=16');
+      await popTo('/trip-edit.html?tripId=16');
+      expect(initEditor).toHaveBeenCalledTimes(2);
+      expect(document.getElementById('te-workspace')).not.toBeNull();
+    });
+
+    it('a Back inside the editor (same page, other hash) is left to the editor', async () => {
+      await goEditor();
+      await popTo('/trip-edit.html?tripId=16#route');
+      expect(reload).not.toHaveBeenCalled();
+      expect(mountTrip).not.toHaveBeenCalled();
+      expect(editorTeardown).not.toHaveBeenCalled();
+    });
   });
 
-  it('a Back inside the editor (same page, other hash) does not reload', async () => {
-    click(addLink('trip-edit.html?tripId=16'));
-    await flush();
-    window.history.replaceState(null, '', '/trip-edit.html?tripId=16#route');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(reload).not.toHaveBeenCalled();
-  });
-
-  it('removes its listeners', async () => {
+  it('removes its listeners, and a second install in the same document is the same router', async () => {
+    expect(installAppRouter({ load: { editor: loadEditor, trip: loadTrip } })).toBe(off);
     off();
     expect(click(addLink('trip-edit.html?tripId=16')).defaultPrevented).toBe(false);
     install(); // afterEach calls the new off

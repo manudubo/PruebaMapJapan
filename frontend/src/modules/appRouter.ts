@@ -1,53 +1,56 @@
 /**
- * In-document handoff from the trip page to the editor (docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md, CL3).
+ * In-document handoff between the trip page and the editor (docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md, CL3 and CL4).
  *
- * Every full page load re-runs the Keycloak session check (about 2.6 s measured). Opening the editor from the trip page
- * therefore swaps the page INSIDE the same document: the editor's HTML shell replaces the trip page's, the trip page is
- * torn down (modules/appViews.ts), the editor starts, and the address becomes trip-edit.html?tripId=N with pushState.
- * `keycloak.ts` keeps its state in the module, so the editor's watchAuth joins the check that already answered.
+ * Every full page load re-runs the Keycloak session check (about 2.6 s measured). Moving between the trip page and the
+ * editor therefore swaps the page INSIDE the same document: the other page's HTML shell replaces this one's, this page is
+ * torn down (modules/appViews.ts), the other starts, and the address changes with pushState (Back and Forward swap again).
+ * `keycloak.ts` keeps its state in the module, so the new page's watchAuth joins the check that already answered.
  *
  * Rules that keep it safe:
  * - Anything unusual is the normal navigation, never an error: modified or non-primary click, target/download, another
- *   origin, another page, `?slug=` (public view), a failed download, a shell that is not the editor's. The visitor
- *   ends up where the link points, only slower.
- * - The editor module is downloaded BEFORE the trip page is touched; once teardown starts there is no way back, so the
- *   one failure left (the editor throwing while it starts) reloads the editor URL.
- * - Back from the editor to the trip page is a normal navigation (a reload): the trip page is not re-mountable yet.
- * - Visuals are the editor's own: its shell, its stylesheets (the trip-only ones are disabled), its title.
+ *   origin, another page, `?slug=` (public view), a failed download, a shell that is not the page's. The visitor ends up
+ *   where the link points, only slower. On Back/Forward the address has already changed, so the fallback is a reload.
+ * - The next page's module is downloaded BEFORE this page is touched; once teardown starts there is no way back, so the
+ *   one failure left (the new page throwing while it starts) reloads the address.
+ * - Leaving the editor first asks it to settle (view.settle): anything unsynced, refused or offline means the normal
+ *   navigation, where the browser's own "leave site?" question appears as it always did.
+ * - Visuals are the target page's own: its shell, its stylesheets (the other page's are disabled), its title.
  */
 import { currentView, deferEntryStart } from './appViews';
+import type { AppView } from './appViews';
 
-/** What the router needs from the editor entry (pages/trip-edit.ts). */
-export interface EditorEntry {
-  initTripEdit(): void;
+export type PageKind = AppView['name'];
+
+/** The page modules the router starts by hand (their self-start is deferred while the router downloads them). */
+export interface PageLoaders {
+  editor: () => Promise<{ initTripEdit(): void }>;
+  trip: () => Promise<{ mountTripPage(): void }>;
 }
 
 export interface Shell {
-  /** The editor's `.container` and snackbar, ready to insert. */
+  /** The page's `.container` (and the editor's snackbar), ready to insert. */
   nodes: HTMLElement[];
   title: { i18n: string | null; text: string };
   description: { content: string; i18n: string | null } | null;
-  /** Absolute hrefs of the stylesheets the editor page links. */
+  /** Absolute hrefs of the stylesheets the page links. */
   stylesheets: string[];
 }
 
 export interface RouterDeps {
-  /** Downloads the editor module WITHOUT starting it (the entry checks isEntryStartDeferred). */
-  loadEditor: () => Promise<EditorEntry>;
-  /** Fetches and parses the editor shell; null when it cannot be used. Default: fetch of the page itself. */
-  fetchShell?: (url: URL) => Promise<Shell | null>;
+  /** Downloads a page module WITHOUT starting it (the entry checks isEntryStartDeferred). */
+  load: PageLoaders;
+  /** Fetches and parses a page's shell; null when it cannot be used. Default: fetch of the page itself. */
+  fetchShell?: (kind: PageKind, url: URL) => Promise<Shell | null>;
   /** Normal navigation. Default: location.assign. */
   navigate?: (url: string) => void;
   reload?: () => void;
 }
 
-const EDITOR_PAGE = 'trip-edit.html';
+const PAGE_FILE: Record<PageKind, string> = { editor: 'trip-edit.html', trip: 'trip.html' };
+/** An element only that page's shell has: a page that lacks it (an offline or error page) is not used. */
+const PAGE_MARKER: Record<PageKind, string> = { editor: 'te-workspace', trip: 'trip-card' };
 
-/**
- * The editor URL a click on `link` would open in the same document, or null when the browser must handle it.
- * Pure: reads the event and the link, touches nothing.
- */
-export function editorTarget(link: HTMLAnchorElement | null, ev: MouseEvent, here: URL): URL | null {
+function pageTarget(kind: PageKind, link: HTMLAnchorElement | null, ev: MouseEvent, here: URL): URL | null {
   if (!link || ev.defaultPrevented) return null;
   if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return null;
   const target = link.getAttribute('target');
@@ -62,18 +65,41 @@ export function editorTarget(link: HTMLAnchorElement | null, ev: MouseEvent, her
     return null;
   }
   if (url.origin !== here.origin) return null;
-  if (!url.pathname.endsWith(`/${EDITOR_PAGE}`)) return null;
+  if (!url.pathname.endsWith(`/${PAGE_FILE[kind]}`)) return null;
   const q = url.searchParams;
-  if (q.has('slug')) return null; // public view: never the owner's editor
+  if (q.has('slug')) return null; // public view: never the owner's page
   const wantsTrip = /^\d+$/.test(q.get('tripId') ?? '');
-  if (!wantsTrip && q.get('new') !== '1') return null;
+  if (!wantsTrip && !(kind === 'editor' && q.get('new') === '1')) return null;
   return url;
 }
 
-/** Parses the editor page's HTML into what the swap needs; null when it is not the editor shell. */
-export function parseEditorShell(html: string, base: URL): Shell | null {
+/**
+ * The editor URL a click on `link` would open in the same document, or null when the browser must handle it.
+ * Pure: reads the event and the link, touches nothing.
+ */
+export function editorTarget(link: HTMLAnchorElement | null, ev: MouseEvent, here: URL): URL | null {
+  return pageTarget('editor', link, ev, here);
+}
+
+/** Same for a click on a link to the owner's trip page (from the editor). */
+export function tripTarget(link: HTMLAnchorElement | null, ev: MouseEvent, here: URL): URL | null {
+  return pageTarget('trip', link, ev, here);
+}
+
+/** Which of the two pages an address is, or null. */
+export function pageKindOf(url: URL): PageKind | null {
+  if (url.pathname.endsWith(`/${PAGE_FILE.editor}`)) return 'editor';
+  if (url.pathname.endsWith(`/${PAGE_FILE.trip}`)) return 'trip';
+  return null;
+}
+
+/** The editor's shell (kept for the tests). */
+export const parseEditorShell = (html: string, base: URL): Shell | null => parseShell(html, base, PAGE_MARKER.editor);
+
+/** Parses a page's HTML into what the swap needs; null when it lacks the page's marker element. */
+export function parseShell(html: string, base: URL, markerId: string): Shell | null {
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  if (!doc.getElementById('te-workspace')) return null;
+  if (!doc.getElementById(markerId)) return null;
   const nodes = Array.from(doc.body.querySelectorAll<HTMLElement>(':scope > .container, :scope > .te-snackbar')).map(
     (n) => document.importNode(n, true),
   );
@@ -90,14 +116,14 @@ export function parseEditorShell(html: string, base: URL): Shell | null {
   };
 }
 
-async function fetchEditorShell(url: URL): Promise<Shell | null> {
+async function fetchShellOf(kind: PageKind, url: URL): Promise<Shell | null> {
   // The page itself, without the query: the shell is the same for every trip and this is the copy the service worker holds.
   const shellUrl = new URL(url.href);
   shellUrl.search = '';
   shellUrl.hash = '';
   const res = await fetch(shellUrl.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
   if (!res.ok) return null;
-  return parseEditorShell(await res.text(), shellUrl);
+  return parseShell(await res.text(), shellUrl, PAGE_MARKER[kind]);
 }
 
 function sameHref(a: string, b: string): boolean {
@@ -137,14 +163,28 @@ function release(link: HTMLLinkElement): void {
   delete link.dataset['handoffHeld'];
 }
 
-/** Replaces the page's stylesheets with the editor's: the trip-only ones are disabled, the missing ones added. */
-function swapStyles(wanted: readonly string[]): void {
+/**
+ * The stylesheets each page was using when it was left: its shell's and the ones it added later (a lazy map, a panel).
+ * Some are shared (the map's, the sheet's), so a page that is entered again gets back everything it was using, not only
+ * what its HTML lists.
+ */
+const needs: Record<PageKind, HTMLLinkElement[]> = { editor: [], trip: [] };
+
+/**
+ * Leaving `from` for `to`: what `from` was using is remembered; the target's shell stylesheets, the ones it was using
+ * when it was left before and the ones that came with its module stay on, every other one is disabled (the other page's
+ * styles must not bleed into this one), and the missing ones are added.
+ */
+function swapStyles(from: PageKind, to: PageKind, wanted: readonly string[]): void {
   const links = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'));
+  needs[from] = links.filter((l) => !l.disabled && l.dataset['handoffHeld'] === undefined);
   for (const link of links) {
-    if (!wanted.some((w) => sameHref(w, link.href))) link.disabled = true;
-    else {
+    const held = link.dataset['handoffHeld'] !== undefined; // came with the incoming module: its own
+    if (held || wanted.some((w) => sameHref(w, link.href)) || needs[to].includes(link)) {
       link.disabled = false;
       release(link);
+    } else {
+      link.disabled = true;
     }
   }
   for (const href of wanted) {
@@ -183,49 +223,52 @@ function swapBody(shell: Shell): void {
   for (const n of old) n.remove();
 }
 
-let inEditor = false;
-
 /**
- * Installs the click handler (and the Back guard once the swap happened). Returns the function that removes them.
- * Nothing is intercepted until the visitor clicks an editor link.
+ * Installs the click handler and the Back/Forward handler. Returns the function that removes them. Nothing is
+ * intercepted until the visitor clicks a link to the other page (or goes Back/Forward to it).
  */
 export function installAppRouter(deps: RouterDeps): () => void {
+  // One router per document: the trip page and the editor each ask for it, whichever the document started with.
+  if (active) return active;
   const navigate = deps.navigate ?? ((url: string) => { window.location.assign(url); });
   const reload = deps.reload ?? (() => { window.location.reload(); });
-  const fetchShell = deps.fetchShell ?? fetchEditorShell;
+  const fetchShell = deps.fetchShell ?? fetchShellOf;
   let busy = false;
   const life = new AbortController();
 
-  async function handoff(url: URL): Promise<void> {
+  /** `push`: a click (new history entry). Not push: Back/Forward, where the address already is the target's. */
+  async function handoff(kind: PageKind, url: URL, push: boolean): Promise<void> {
     busy = true;
     const stopHolding = holdNewStyles();
+    const fallback = (): void => { if (push) navigate(url.href); else reload(); };
     try {
       deferEntryStart();
-      const [editor, shell] = await Promise.all([deps.loadEditor(), fetchShell(url)]);
-      if (!shell || life.signal.aborted) {
-        navigate(url.href);
-        return;
-      }
-      // Point of no return: the trip page is stopped, so from here a failure reloads the editor URL.
+      const [mod, shell] = await Promise.all([
+        kind === 'editor' ? deps.load.editor() : deps.load.trip(),
+        fetchShell(kind, url),
+      ]);
       const view = currentView();
-      if (view?.name !== 'trip') {
-        navigate(url.href);
-        return;
-      }
+      if (!shell || life.signal.aborted || !view || view.name === kind) return fallback();
+      // Anything unsynced, refused or offline stays with the normal navigation (the browser asks, as it always did).
+      if (view.settle && !(await view.settle())) return fallback();
+      if (currentView() !== view) return fallback(); // the page changed while it settled
+      // Point of no return: this page is stopped, so from here a failure reloads the address.
       view.teardown();
-      swapStyles(shell.stylesheets);
+      // Stylesheets that come with the incoming module are released by the swap; the ones the swap adds are not held.
+      stopHolding();
+      swapStyles(view.name, kind, shell.stylesheets);
       swapHead(shell);
       swapBody(shell);
-      window.history.pushState({ handoff: 'editor' }, '', url.href);
-      inEditor = true;
+      if (push) window.history.pushState({ handoff: kind }, '', url.href);
       window.scrollTo(0, 0);
       try {
-        editor.initTripEdit();
+        if (kind === 'editor') (mod as { initTripEdit(): void }).initTripEdit();
+        else (mod as { mountTripPage(): void }).mountTripPage();
       } catch {
         reload();
       }
     } catch {
-      navigate(url.href);
+      fallback();
     } finally {
       stopHolding();
       busy = false;
@@ -235,30 +278,40 @@ export function installAppRouter(deps: RouterDeps): () => void {
   document.addEventListener(
     'click',
     (ev) => {
-      if (busy || inEditor) return;
+      if (busy) return;
+      const view = currentView();
+      if (!view) return;
       const link = ev.target instanceof Element ? ev.target.closest<HTMLAnchorElement>('a[href]') : null;
-      const url = editorTarget(link, ev, new URL(window.location.href));
+      const here = new URL(window.location.href);
+      const kind: PageKind = view.name === 'trip' ? 'editor' : 'trip';
+      const url = kind === 'editor' ? editorTarget(link, ev, here) : tripTarget(link, ev, here);
       if (!url) return;
-      if (currentView()?.name !== 'trip') return;
       ev.preventDefault();
-      void handoff(url);
+      void handoff(kind, url, true);
     },
     { signal: life.signal },
   );
 
-  // Back from the in-document editor to the trip page: the trip page cannot be mounted again, so load it normally.
+  // Back/Forward between the two pages swaps again; inside one page (hash, sheets) the page's own handler decides.
   window.addEventListener(
     'popstate',
     () => {
-      if (inEditor && !window.location.pathname.endsWith(`/${EDITOR_PAGE}`)) reload();
+      if (busy) return;
+      const view = currentView();
+      const url = new URL(window.location.href);
+      const kind = pageKindOf(url);
+      if (!view || !kind || kind === view.name) return;
+      void handoff(kind, url, false);
     },
     { signal: life.signal },
   );
 
-  return () => { life.abort(); };
+  const off = (): void => {
+    life.abort();
+    if (active === off) active = null;
+  };
+  active = off;
+  return off;
 }
 
-/** Test-only: forget that the editor took over the document. */
-export function __resetAppRouterForTests(): void {
-  inEditor = false;
-}
+let active: (() => void) | null = null;

@@ -215,3 +215,76 @@ describe('teardownTripPage()', () => {
     expect(docs.disposed).toBe(1);
   });
 });
+
+describe('mountTripPage() after a teardown (the editor handing the document back)', () => {
+  const documentLevel = (): number => tracker.live().filter((r) => DOCUMENT_LEVEL.test(r.where)).length;
+  const lazyParts = (): Promise<void> =>
+    vi.waitFor(() => {
+      const w = tracker.live().map((r) => r.where);
+      expect(w.some((x) => /changeQueue\/index/.test(x))).toBe(true);
+      expect(w.some((x) => /offlineTrip\/panel/.test(x))).toBe(true);
+    }, { timeout: 4000, interval: 20 });
+  const swapBackToTripShell = (): void => { document.body.innerHTML = BODY; };
+
+  it('starts again on a fresh shell: the trip is read, drawn, and the lazy parts mount once more', async () => {
+    const page = await loadPage();
+    await lazyParts();
+    expect(document.getElementById('trip-title')?.textContent).toContain('Japan 2027');
+    page.teardownTripPage();
+    swapBackToTripShell();
+    expect(document.getElementById('trip-title')?.textContent).not.toContain('Japan 2027'); // a clean shell
+    api.getTrip.mockClear();
+    overview.made = 0;
+
+    page.mountTripPage();
+    await tick();
+    expect(api.getTrip).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('trip-title')?.textContent).toContain('Japan 2027');
+    await vi.waitFor(() => { expect(overview.made).toBeGreaterThan(0); }, { timeout: 4000 });
+    await lazyParts(); // the change queue and the offline panel are not stuck on the first run's "already mounting"
+  });
+
+  it('mounting twice without a teardown does nothing the second time', async () => {
+    const page = await loadPage();
+    api.getTrip.mockClear();
+    page.mountTripPage();
+    await tick();
+    expect(api.getTrip).not.toHaveBeenCalled();
+  });
+
+  it('a full cycle leaves nothing listening and the document-level listeners do not pile up', async () => {
+    const page = await loadPage();
+    await lazyParts();
+    const base = documentLevel();
+    for (let i = 0; i < 2; i++) {
+      page.teardownTripPage();
+      swapBackToTripShell();
+      page.mountTripPage();
+      await tick();
+      await lazyParts();
+    }
+    page.teardownTripPage();
+    await tick();
+    expect(tracker.live().filter((r) => !DOCUMENT_LEVEL.test(r.where)).map((r) => `${r.type} <- ${r.where.split('\n')[2]?.trim()}`)).toEqual([]);
+    expect(documentLevel()).toBeLessThanOrEqual(base);
+  });
+
+  it('an answer asked for by the first run is dropped even though the page is running again', async () => {
+    let first!: (v: unknown) => void;
+    const calls: Array<(v: unknown) => void> = [];
+    h.tripAnswer = () => new Promise((r) => { calls.push(r); });
+    const page = await loadPage();
+    first = calls[0]!;
+    page.teardownTripPage();
+    swapBackToTripShell();
+    page.mountTripPage();
+    await tick();
+    expect(calls).toHaveLength(2); // the second run asked again and is still waiting
+    first(trip); // the first run's answer arrives while the second waits
+    await tick();
+    expect(document.getElementById('trip-title')?.textContent).not.toContain('Japan 2027');
+    calls[1]!({ ...trip, name: 'Second run' });
+    await tick();
+    expect(document.getElementById('trip-title')?.textContent).toContain('Second run');
+  });
+});

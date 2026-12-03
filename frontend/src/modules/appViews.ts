@@ -10,6 +10,11 @@ export interface AppView {
    * and leave its DOM for the caller to remove. Idempotent. The caller decides BEFORE whether leaving is allowed.
    */
   teardown(): void;
+  /**
+   * Optional: called BEFORE teardown when the document is about to be handed to another view. Sends what is waiting and
+   * answers whether leaving loses nothing; false means "use the normal navigation", where the browser asks as it always did.
+   */
+  settle?(): Promise<boolean>;
 }
 
 let current: AppView | null = null;

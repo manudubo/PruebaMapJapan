@@ -26,6 +26,7 @@ import { getTrip } from '@/api/client';
 import { login } from '@/auth/keycloak';
 import { mountEditor } from './trip-edit/app';
 import { registerView, isEntryStartDeferred } from '@/modules/appViews';
+import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 
 /**
  * Trip editor bootstrap.
@@ -47,6 +48,12 @@ export function initTripEdit(
 ): void {
   initI18n();
   initTheme();
+  if (isInDocHandoffEnabled()) {
+    // Coming back to the trip page swaps it in this document (modules/appRouter.ts); one router per document.
+    void import('@/modules/appRouter').then((r) => {
+      r.installAppRouter({ load: { editor: () => import('./trip-edit'), trip: () => import('./tripDetail') } });
+    });
+  }
   // Publishes --jp-kb (on-screen keyboard height): the snackbar and the end of the page lift above it.
   initViewportKeyboard();
   installGlobalErrorHandler();
@@ -116,7 +123,7 @@ export function initTripEdit(
 function openEditor(trip: Parameters<typeof mountEditor>[0]['trip']): void {
   document.getElementById('te-workspace')?.removeAttribute('hidden');
   const app = mountEditor({ trip });
-  registerView({ name: 'editor', teardown: () => { app.dispose(); } });
+  registerView({ name: 'editor', teardown: () => { app.dispose(); }, settle: () => app.settleForLeave() });
   document.body.classList.add('ready');
 }
 
