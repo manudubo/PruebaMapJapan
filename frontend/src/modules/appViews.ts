@@ -25,3 +25,19 @@ export function currentView(): AppView | null {
 export function clearView(view: AppView): void {
   if (current === view) current = null;
 }
+
+// ---------------------------------------------------------------------------
+// Entry deferral: a page module starts itself when it is imported. The handoff imports the editor BEFORE it tears the
+// trip page down (so a failed download leaves the trip page untouched), and starts it afterwards by hand.
+// ---------------------------------------------------------------------------
+let entryDeferred = false;
+
+/** Called by the router right before it imports a page module: that module must not start itself. */
+export function deferEntryStart(): void {
+  entryDeferred = true;
+}
+
+/** True once the router asked for it; page modules check this where they would self-start. */
+export function isEntryStartDeferred(): boolean {
+  return entryDeferred;
+}

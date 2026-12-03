@@ -37,6 +37,7 @@ import type * as L from 'leaflet';
 import { initTheme } from '@/modules/theme';
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import { registerView, clearView, type AppView } from '@/modules/appViews';
+import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 import { copyLink, copyText } from '@/modules/share';
 import type { OverviewMap, OverviewStop } from '@/modules/overviewMap';
 import type { DeclutteredMarker } from '@/modules/declutter';
@@ -1832,6 +1833,13 @@ function init(): void {
   // page WITHOUT its query and auth restores it in place (history.replaceState, no reload)
   // before answering, so the trip is read from the address when the answer arrives.
   mode = 'owner';
+  if (isInDocHandoffEnabled()) {
+    // Opening the editor swaps the page inside this document: no second session check (modules/appRouter.ts).
+    void import('@/modules/appRouter').then((r) => {
+      if (gone) return;
+      r.installAppRouter({ loadEditor: () => import('./trip-edit') });
+    });
+  }
   showAuthPending();
   let started = false;
   // No connection at all: nothing the sign-in check or the server could add, so the stored copy is shown at once instead

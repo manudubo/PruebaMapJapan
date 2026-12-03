@@ -140,7 +140,31 @@ Reading `tripDetail.ts` before writing `pause()`/`resume()` showed the first des
   documents one, which is tested). A listener that belongs to the document and not to the page stays (offline banner,
   theme, error handler, form normalisation, the install-prompt capture): `DOCUMENT_LEVEL` in the test lists them.
   Also left for CL 3: the trip page's stylesheets and `document.title` are not undone by the teardown (the router must).
-- CL 3 (next): `appRouter` and the `trip -> editor` handoff (Phase 2).
+- CL 3 (done, OFF by default): `modules/appRouter.ts` and the `trip -> editor` handoff (Phase 2), behind the build switch
+  `VITE_FEATURE_INDOC_HANDOFF=true` (`modules/handoffFlag.ts`, opt-in; unset means every link is the full navigation it
+  always was). Installed by `tripDetail.ts` for the owner view only, as a lazy chunk.
+  How a click on `trip-edit.html?tripId=N` (or `?new=1`) is handled: the pure `editorTarget()` accepts only an
+  unmodified primary click, same origin, no `target`/`download`, no `?slug=`; then the editor module and the editor's HTML
+  shell are fetched in parallel (the module is imported with its self-start deferred, `appViews.deferEntryStart()`), and
+  only if both arrived does the router tear the trip page down, swap `.container` and the snackbar, turn the trip-only
+  stylesheets off (`disabled`) and the editor's on, copy the title and description, `pushState` the editor URL and call
+  `initTripEdit()`. `keycloak.ts` state is module-level, so the editor's `watchAuth` joins the check that already answered:
+  no second one (the e2e counts the `3p-cookies/step1.html` iframe loads).
+  Fallbacks, all "the normal navigation, only slower": shell not fetched or not the editor's (`#te-workspace` missing),
+  module download failed (the trip page is untouched), trip page not the view that owns the document; the one failure
+  after the point of no return (the editor throwing while it starts) reloads the editor URL. Back from the editor to the
+  trip page reloads the trip page (it is not re-mountable yet: Phase 3). The bundler adds the editor's stylesheets to the
+  page while it is still the trip page: they are held off (`media="not all"`) until the swap.
+  Made idempotent for a second page start in one document: `installGlobalErrorHandler`, `setupSystemThemeListener`.
+  Differences from a direct load, on purpose: `body.ready` stays on during the swap (the editor's "Loading trip..." shows
+  instead of a blank page); scroll is reset to the top.
+  Tests: `tests/app-router.test.ts` (23, with mutation checks on teardown and on the style hold) and
+  `tests/e2e/trip-editor-handoff.spec.ts` (needs a build with the switch on, `HANDOFF_BUILD=1`; against a build with the switch
+  off the "no second check" test fails, as it should). The e2e is not in the CI job list yet: it needs a second build with
+  the switch on. Layout equivalence is asserted by comparing boxes and computed styles of the editor frame against a direct load.
+  Bundle: the largest chunk (trip-edit) is 43446 B gzip; ceiling raised to 44316 (it was already 87 B over after CL 1).
+  Not done: measuring the gain on the owner's device (needs a build with the switch on on the self-hosted frontend), and
+  the copy of the editor shell in the service worker (the router fetches the page itself, which the worker already precaches).
 
 ## 5. What does not change
 Keycloak client, redirect URIs, token storage (memory only), DPoP/step-up, the recovery markers, the
