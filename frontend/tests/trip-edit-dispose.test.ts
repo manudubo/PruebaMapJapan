@@ -7,6 +7,7 @@ import { resolve } from 'path';
 import { mountEditor, type EditorDeps } from '@/pages/trip-edit/app';
 import { PlaceSearch } from '@/pages/trip-edit/placeSearch';
 import type { ApiTrip } from '@/types';
+import { trackPageListeners, type PageListener, type PageListenerTracker } from './helpers/pageListeners';
 
 const BODY = (() => {
   const html = readFileSync(resolve(__dirname, '..', 'trip-edit.html'), 'utf8');
@@ -28,74 +29,17 @@ function deps(): EditorDeps {
   };
 }
 
-interface Reg { target: EventTarget; type: string; fn: unknown; capture: boolean; signal?: AbortSignal; removed: boolean; where: string }
-let regs: Reg[] = [];
-const restore: Array<() => void> = [];
-
-/** Record add/removeEventListener on window, document and every MediaQueryList for the length of a test. */
-function track(): void {
-  const wrap = (proto: EventTarget): void => {
-    const add = proto.addEventListener;
-    const rem = proto.removeEventListener;
-    proto.addEventListener = function (this: EventTarget, type: string, fn: unknown, opt?: boolean | AddEventListenerOptions) {
-      const o = typeof opt === 'object' ? opt : { capture: opt === true };
-      regs.push({ target: this, type, fn, capture: !!o.capture, signal: o.signal, removed: false, where: new Error().stack ?? '' });
-      return (add as (...a: unknown[]) => void).call(this, type, fn, opt);
-    } as typeof proto.addEventListener;
-    proto.removeEventListener = function (this: EventTarget, type: string, fn: unknown, opt?: boolean | EventListenerOptions) {
-      const capture = typeof opt === 'object' ? !!opt.capture : opt === true;
-      for (const r of regs) if (r.target === this && r.type === type && r.fn === fn && r.capture === capture) r.removed = true;
-      return (rem as (...a: unknown[]) => void).call(this, type, fn, opt);
-    } as typeof proto.removeEventListener;
-    restore.push(() => { proto.addEventListener = add; proto.removeEventListener = rem; });
-  };
-  // vitest's jsdom environment gives `window` its own addEventListener (the prototype's is not the one called): patch the object.
-  wrap(window);
-  wrap(Document.prototype as unknown as EventTarget);
-  // MediaQueryList objects are made one per matchMedia() call: track each instance as it is handed out.
-  const original = window.matchMedia;
-  const mql = (q: string): MediaQueryList => {
-    const base = original
-      ? original.call(window, q)
-      : ({ matches: false, media: q, onchange: null, addListener() {}, removeListener() {}, dispatchEvent: () => false, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList);
-    const add = base.addEventListener.bind(base);
-    const rem = base.removeEventListener.bind(base);
-    base.addEventListener = ((type: string, fn: unknown, opt?: boolean | AddEventListenerOptions) => {
-      const o = typeof opt === 'object' ? opt : { capture: opt === true };
-      regs.push({ target: base, type, fn, capture: !!o.capture, signal: o.signal, removed: false, where: new Error().stack ?? '' });
-      (add as (...a: unknown[]) => void)(type, fn, opt);
-    }) as typeof base.addEventListener;
-    base.removeEventListener = ((type: string, fn: unknown, opt?: boolean | EventListenerOptions) => {
-      const capture = typeof opt === 'object' ? !!opt.capture : opt === true;
-      for (const r of regs) if (r.target === base && r.type === type && r.fn === fn && r.capture === capture) r.removed = true;
-      (rem as (...a: unknown[]) => void)(type, fn, opt);
-    }) as typeof base.removeEventListener;
-    return base;
-  };
-  window.matchMedia = mql as typeof window.matchMedia;
-  restore.push(() => { window.matchMedia = original; });
-}
-
-/** window (jsdom hands out a different object for `this` than the `window` global), document, or a MediaQueryList. */
-const isPageTarget = (t: EventTarget): boolean =>
-  t === window || t === document || (t as { window?: unknown }).window === t || 'matches' in (t as object);
-
-/**
- * Listeners added to the page-level targets that are still registered. jsdom's own selector engine (nwsapi) puts two
- * `document` listeners the first time anything calls querySelector: not the editor's, so they are left out.
- */
-const live = (): Reg[] =>
-  regs.filter((r) => !r.where.includes('nwsapi') && isPageTarget(r.target) && !r.removed && !r.signal?.aborted);
+let tracker: PageListenerTracker;
+const live = (): PageListener[] => tracker.live();
 
 beforeEach(() => {
-  regs = [];
   document.body.innerHTML = BODY;
   window.history.replaceState(null, '', '/PruebaMapJapan/trip-edit.html?tripId=1#route');
-  track();
+  tracker = trackPageListeners();
 });
 
 afterEach(() => {
-  restore.splice(0).reverse().forEach((f) => f());
+  tracker.stop();
   document.body.innerHTML = '';
 });
 

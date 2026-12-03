@@ -125,8 +125,22 @@ Reading `tripDetail.ts` before writing `pause()`/`resume()` showed the first des
   on the real `trip-edit.html` body and fails on any page-level listener left after dispose (checked by planting a leak).
   Estimate revised: the inventory is about 20 listener sites across the editor tree, but only the ones above sit
   outside views that already have `destroy()`, so Phase 1 is nearer 1 week than the 3 to 4 days first written.
-- CL 2 (next): trip page `teardown()`, with a test like the editor's. Estimate: about 1 week (many sub-mounts; the change
-  queue and offline panel have no teardown today).
+- CL 2 (done): `teardownTripPage()` in `tripDetail.ts`, registered through the new `modules/appViews.ts` (the router
+  will call it without importing the page, because importing a page module runs its init). It aborts the page's window
+  listeners (one `AbortSignal`), stops the auth watch, the timers, both maps, countdown, weather, feed, change queue,
+  documents and the offline panel (`unmount()`, new), and sets `gone` so every answer that arrives later is dropped:
+  the trip, a saved copy, a refresh after sync, and the chunks of the change queue, documents and panel (each disposes
+  the handle it just received). The DOM is left for the caller to remove.
+  Guarded by `tests/trip-page-teardown.test.ts` (real page on the real `trip.html`, signed in, over an in-memory
+  IndexedDB; the listener spy moved to `tests/helpers/pageListeners.ts` and is shared with the editor's test). Each
+  piece was checked by removing it and seeing the test fail: listeners, maps, change queue, offline panel, documents
+  (before and after the chunk answers), and the late trip answer.
+  **Not covered by a test, on purpose of scope:** the Today card's stop (`stopToday`: it only exists while the trip is
+  under way, and the fixture trip is in 2027) and the late-arrival guard of the change queue chunk (same code shape as the
+  documents one, which is tested). A listener that belongs to the document and not to the page stays (offline banner,
+  theme, error handler, form normalisation, the install-prompt capture): `DOCUMENT_LEVEL` in the test lists them.
+  Also left for CL 3: the trip page's stylesheets and `document.title` are not undone by the teardown (the router must).
+- CL 3 (next): `appRouter` and the `trip -> editor` handoff (Phase 2).
 
 ## 5. What does not change
 Keycloak client, redirect URIs, token storage (memory only), DPoP/step-up, the recovery markers, the

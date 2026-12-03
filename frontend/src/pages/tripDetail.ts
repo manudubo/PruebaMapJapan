@@ -36,6 +36,7 @@ import '@/components/SearchBar';
 import type * as L from 'leaflet';
 import { initTheme } from '@/modules/theme';
 import { initOfflineBanner } from '@/modules/offlineBanner';
+import { registerView, clearView, type AppView } from '@/modules/appViews';
 import { copyLink, copyText } from '@/modules/share';
 import type { OverviewMap, OverviewStop } from '@/modules/overviewMap';
 import type { DeclutteredMarker } from '@/modules/declutter';
@@ -356,6 +357,15 @@ let todayModel: { index: number; dayKey: string | null } | null = null;
 let shownIndex: number | null = null;
 
 let loadSeq = 0;
+/**
+ * Set by teardownTripPage(): the page was removed from a document that goes on living (the trip -> editor handoff,
+ * docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md). Every answer that arrives later (the trip, a chunk, a saved copy) is
+ * dropped, because byId() would now find the other view's elements.
+ */
+let gone = false;
+/** Aborted by teardownTripPage(): every window listener this page adds carries its signal. */
+const life = new AbortController();
+let unwatchAuth: (() => void) | null = null;
 /** True while the page shows the saved offline copy (a later network answer replaces it). */
 let showingOffline = false;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1439,7 +1449,7 @@ async function copyStatus(savedAt: number, reason: 'offline' | 'slow'): Promise<
 async function showSavedCopy(record: TripRecord, reason: 'offline' | 'slow' = 'offline'): Promise<void> {
   if (trip && !showingOffline) return;
   const message = await copyStatus(record.savedAt, reason);
-  if (trip && !showingOffline) return; // the server answered while the text was being made
+  if (gone || (trip && !showingOffline)) return; // torn down, or the server answered while the text was being made
   onLoaded(record.trip);
   showOfflineBanner(message);
   mountSavePanel(record.sub, true);
@@ -1490,7 +1500,7 @@ function mountSavePanel(sub: string, fromCopy: boolean): void {
   currentSub = sub;
   root.hidden = false;
   const shown = trip;
-  panelMounted = loadPanel().then((m) => m.mount({ root, sub, trip: shown, fromCopy })).catch(() => undefined);
+  panelMounted = loadPanel().then((m) => (gone ? undefined : m.mount({ root, sub, trip: shown, fromCopy }))).catch(() => undefined);
 }
 
 /** The saved forecast of a stop, when this trip was saved; the weather card reads it only when the service cannot be reached. */
@@ -1512,12 +1522,13 @@ async function loadTrip(userRetry = false): Promise<void> {
   clearTimeout(slowCopyTimer);
   if (offlineTripOn && mode === 'owner' && sub) {
     slowCopyTimer = setTimeout(() => {
-      void bestCopy(sub, ref.tripId!).then((copy) => { if (copy && seq === loadSeq && !trip) return showSavedCopy(copy, 'slow'); });
+      void bestCopy(sub, ref.tripId!).then((copy) => { if (copy && !gone && seq === loadSeq && !trip) return showSavedCopy(copy, 'slow'); });
     }, SLOW_LOAD_MS);
   }
   try {
     const loaded = mode === 'public' ? await getPublicTrip(ref.slug!) : await getTrip(ref.tripId!);
     clearTimeout(slowCopyTimer);
+    if (gone) return;
     if (trip && !showingOffline) return; // another attempt already answered
     removeOfflineBanner();
     onLoaded(loaded);
@@ -1527,10 +1538,11 @@ async function loadTrip(userRetry = false): Promise<void> {
     mountDocs(sub);
   } catch (err) {
     clearTimeout(slowCopyTimer);
-    if ((trip && !showingOffline) || seq !== loadSeq) return; // superseded by a retry, or already shown
+    if (gone || (trip && !showingOffline) || seq !== loadSeq) return; // torn down, superseded by a retry, or already shown
     if (mode === 'owner' && sub) {
       if (isNetworkFailure(err)) {
         const copy = await bestCopy(sub, ref.tripId!);
+        if (gone) return;
         if (copy) {
           if (seq === loadSeq) await showSavedCopy(copy);
           return;
@@ -1686,6 +1698,7 @@ async function refreshAfterSync(): Promise<void> {
   if (!tripId || mode !== 'owner') return;
   try {
     const fresh = await getTrip(tripId);
+    if (gone) return;
     removeOfflineBanner();
     onLoaded(fresh);
     void tripCache().save(currentSub, fresh);
@@ -1704,6 +1717,7 @@ function mountQueue(sub: string): void {
   queueMounting = import('@/modules/changeQueue/mount')
     .then((m) => m.mountChangeQueue({ root, sub, onSent: () => { void refreshAfterSync(); }, onChange: redrawToday }))
     .then((handle) => {
+      if (gone) { handle.dispose(); return; } // the page was torn down while the chunk loaded
       queueHandle = handle;
       redrawToday();
     })
@@ -1719,7 +1733,11 @@ function mountDocs(sub: string): void {
   const shown = trip;
   void import('@/modules/tripDocs/mount')
     .then((m) => m.mountTripDocs({ root, sub, trip: shown, onChange: redrawToday }))
-    .then((handle) => { docsHandle = handle; redrawToday(); })
+    .then((handle) => {
+      if (gone) { handle.dispose(); return; }
+      docsHandle = handle;
+      redrawToday();
+    })
     .catch(() => undefined); // a chunk that did not load (offline, stale): tried again with the next load of the trip
 }
 
@@ -1729,10 +1747,47 @@ function todayExtras(): TodayExtras | undefined {
 }
 
 // ---------------------------------------------------------------------------
+// Teardown (the trip -> editor handoff)
+// ---------------------------------------------------------------------------
+
+/**
+ * Stop the page without reloading the document. It cannot be paused: the editor uses the same element ids (`#map`,
+ * `#main-content`) and this page reads its DOM with document.getElementById, so a hidden or detached trip view is not
+ * workable. The DOM is left for the caller to remove. Idempotent; nothing starts again (a later trip page is a new
+ * document).
+ */
+export function teardownTripPage(): void {
+  if (gone) return;
+  gone = true;
+  life.abort();
+  unwatchAuth?.();
+  unwatchAuth = null;
+  loadSeq++; // a load still in flight is dropped when it answers
+  clearTimeout(slowTimer);
+  clearTimeout(slowCopyTimer);
+  trip = null; // redrawToday and the other late callbacks check it first
+  destinations = [];
+  stops = [];
+  teardownMaps(); // maps, countdown, weather, feed and the day-filter observer
+  stopToday?.();
+  stopToday = null;
+  queueHandle?.dispose();
+  queueHandle = null;
+  docsHandle?.dispose();
+  docsHandle = null;
+  void panelModule?.then((m) => { m.unmount(); }).catch(() => undefined);
+  clearView(tripView);
+}
+
+const tripView: AppView = { name: 'trip', teardown: teardownTripPage };
+
+// ---------------------------------------------------------------------------
 // Main init
 // ---------------------------------------------------------------------------
 
 function init(): void {
+  if (gone) return;
+  registerView(tripView);
   initI18n();
   initTheme();
   initOfflineBanner();
@@ -1740,13 +1795,14 @@ function init(): void {
   loadWidgetStyles();
   foldAll(document.getElementById('trip-card') ?? document);
 
+  const lifeOpt = { signal: life.signal } as const;
   window.addEventListener('theme-changed', () => {
     if (cityTileLayer && mapKit) {
       cityTileLayer = mapKit.baseMap.switchBaseMapTheme(cityTileLayer);
       window.currentTileLayer = cityTileLayer;
     }
-  });
-  window.addEventListener('popstate', () => { showFromLocation(false); });
+  }, lifeOpt);
+  window.addEventListener('popstate', () => { showFromLocation(false); }, lifeOpt);
   byId('trip-card')?.addEventListener('click', onCardClick);
   byId('trip-slow-retry')?.addEventListener('click', () => { void loadTrip(true); });
   if (offlineTripOn) {
@@ -1757,7 +1813,7 @@ function init(): void {
     // Back online: a map drawn without tiles is drawn again with them.
     window.addEventListener('online', () => {
       if (trip && document.querySelector('.offline-map-note')) showFromLocation(false);
-    });
+    }, lifeOpt);
   }
 
   const loc = parseTripLocation(window.location.search);
@@ -1791,7 +1847,7 @@ function init(): void {
     }
   }
   const noTrip = () => showError({ title: t('tripPage.noTrip.title'), message: t('tripPage.noTrip.message'), retryable: false });
-  watchAuth({
+  unwatchAuth = watchAuth({
     authenticated: () => {
       hideAuthPending();
       clearAuthUnavailableState();
