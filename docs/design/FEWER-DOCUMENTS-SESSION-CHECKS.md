@@ -163,7 +163,9 @@ Reading `tripDetail.ts` before writing `pause()`/`resume()` showed the first des
   off the "no second check" test fails, as it should). The e2e is not in the CI job list yet: it needs a second build with
   the switch on. Layout equivalence is asserted by comparing boxes and computed styles of the editor frame against a direct load.
   Bundle: the largest chunk (trip-edit) is 43446 B gzip; ceiling raised to 44316 (it was already 87 B over after CL 1).
-  Not done: measuring the gain on the owner's device (needs a build with the switch on on the self-hosted frontend), and
+  To try it on the self-hosted frontend: `FEATURE_INDOC_HANDOFF=true` in `deploy/selfhost/.env`, then `./scripts/update.sh`; to go back,
+  `false` and the same command (nothing is stored by the switch). Re-measure with `?debug=session` on trip page then editor.
+  Not done: measuring the gain on the owner's device (needs that build), and
   the copy of the editor shell in the service worker (the router fetches the page itself, which the worker already precaches).
 
 ## 5. What does not change

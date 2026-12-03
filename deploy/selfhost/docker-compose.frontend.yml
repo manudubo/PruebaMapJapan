@@ -41,6 +41,8 @@ services:
         VITE_FEATURE_MAP_SHEET: ${FEATURE_MAP_SHEET:-true}
         # Trip documents kept only on the phone (docs/design/mobile-ux-v2/WP-19-trip-documents.md): false turns it off at build time.
         VITE_FEATURE_TRIP_DOCS: ${FEATURE_TRIP_DOCS:-true}
+        # Trip page to editor inside the same document, no second session check (docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md): opt-in, off by default.
+        VITE_FEATURE_INDOC_HANDOFF: ${FEATURE_INDOC_HANDOFF:-false}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
     environment:
       FRONTEND_MODE: selfhost
