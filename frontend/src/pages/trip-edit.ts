@@ -50,9 +50,7 @@ export function initTripEdit(
   initTheme();
   if (isInDocHandoffEnabled()) {
     // Coming back to the trip page swaps it in this document (modules/appRouter.ts); one router per document.
-    void import('@/modules/appRouter').then((r) => {
-      r.installAppRouter({ load: { editor: () => import('./trip-edit'), trip: () => import('./tripDetail') } });
-    });
+    void import('@/modules/handoffInstall').then((m) => { m.installHandoff(); });
   }
   // Publishes --jp-kb (on-screen keyboard height): the snackbar and the end of the page lift above it.
   initViewportKeyboard();

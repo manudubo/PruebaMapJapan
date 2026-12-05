@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
-import { japanTrip, routeOwnerTrip } from './fixtures/mockTripView';
+import { japanTrip, routeOwnerTrip, trip, isoFromToday } from './fixtures/mockTripView';
 
 /**
  * Trip page -> editor inside the same document (frontend/src/modules/appRouter.ts, CL3 of
@@ -29,6 +29,7 @@ async function openTrip(page: Page): Promise<{ sessionChecks: () => number; erro
   await routeOwnerTrip(page, japanTrip());
   await page.goto('trip.html?tripId=11');
   await expect(page.locator('#overview-cities .city-card')).toHaveCount(5);
+  await expect(page.locator('html[data-handoff="ready"]')).toHaveCount(1); // the router is listening
   return { sessionChecks: () => checks, errors };
 }
 
@@ -151,6 +152,7 @@ test('opening the editor directly, "View trip" still reaches the trip page witho
   await routeOwnerTrip(page, japanTrip());
   await page.goto('trip-edit.html?tripId=11');
   await expect(page.locator('#te-view-link')).toBeVisible();
+  await expect(page.locator('html[data-handoff="ready"]')).toHaveCount(1);
   const before = checks;
   await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
   await page.locator('#te-view-link').click();
@@ -177,4 +179,65 @@ test('a click with a modifier key still opens the editor the browser way (new ta
   const tab = await popup;
   await expect(tab).toHaveURL(/trip-edit\.html\?tripId=11/);
   await expect(page).toHaveURL(/trip\.html/);
+});
+
+/** The dashboard's frame, and the top bar (drawn from the address, inside its shadow root). */
+async function dashboardFrame(page: Page): Promise<unknown> {
+  await expect(page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  return page.evaluate(() => {
+    const sels = ['#dashboard-greeting', '.dashboard-actions', '#trips-grid', '.site-footer'];
+    const boxes = sels.map((s) => {
+      const el = document.querySelector(s);
+      if (!el) return [s, null];
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return [s, { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), font: cs.fontFamily, color: cs.color, bg: cs.backgroundColor }];
+    });
+    const nav = document.querySelector('travel-nav')?.shadowRoot?.querySelector('.top-nav')?.innerHTML ?? null;
+    return { boxes, nav };
+  });
+}
+
+test('trips <-> trip <-> editor <-> dashboard in one document: one session check, the dashboard and the top bar as on a direct load', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  let checks = 0;
+  page.on('request', (r) => { if (r.url().includes('/3p-cookies/step1.html')) checks += 1; });
+  // The trip that starts soonest is drawn in the "Upcoming" card; a nearer one keeps the Japan card in the grid.
+  const soon = trip({ id: 90, name: 'Banner', start_date: isoFromToday(1), end_date: isoFromToday(2) }, []);
+  await mockKeycloakLoggedIn(page);
+  await mockApi(page, { trips: [soon, japanTrip()] });
+  await stubMapThirdParty(page);
+  await routeOwnerTrip(page, japanTrip());
+  await page.goto('dashboard.html');
+  await expect(page.locator('html[data-handoff="ready"]')).toHaveCount(1);
+  const direct = await dashboardFrame(page);
+  const before = checks;
+  expect(before).toBeGreaterThan(0);
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
+
+  await page.locator('#trips-grid .trip-card a[href*="tripId=11"]').first().click();
+  await expect(page).toHaveURL(/trip\.html\?tripId=11/);
+  await expect(page.locator('#overview-cities .city-card')).toHaveCount(5);
+  const kept = () => page.evaluate(() => (window as unknown as { __kept?: number }).__kept);
+  expect(await kept(), 'dashboard -> trip').toBe(1);
+  await page.locator('#trip-edit-link').click();
+  await expect(page.locator('#te-workspace')).toBeVisible();
+  await expect(page.locator('.te-back')).toBeVisible();
+  expect(await kept(), 'trip -> editor').toBe(1);
+  await page.locator('.te-back').click();
+  await expect(page).toHaveURL(/dashboard\.html/);
+  await expect(page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first()).toBeVisible();
+  expect(await kept(), 'editor -> dashboard').toBe(1);
+
+  expect(await dashboardFrame(page)).toEqual(direct);
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+  expect(checks).toBe(before);
+
+  await page.goBack(); // editor again, no reload
+  await expect(page.locator('#te-workspace')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
+  expect(errors).toEqual([]);
 });

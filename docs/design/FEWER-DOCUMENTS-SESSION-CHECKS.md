@@ -186,7 +186,24 @@ Reading `tripDetail.ts` before writing `pause()`/`resume()` showed the first des
   Tests: `tests/trip-page-teardown.test.ts` +4 (restart, double mount, full cycle without leaks, stale answer after restart; the
   last two and the restart fail when the epoch or the state reset is removed), `tests/app-router.test.ts` 30,
   `tests/e2e/trip-editor-handoff.spec.ts` 7 (56 of 56 passes over 8 repeats; the service worker is blocked in it because a
-  worker-answered request is invisible to `page.route`). Not done: dashboard and profile in the handoff (see section 8).
+  worker-answered request is invisible to `page.route`).
+
+- **CL5 (dashboard in the handoff).** `trips` pages are a third kind (`PAGE_FILE`, `PAGE_MARKER = trips-grid`); the router
+  now takes `kind` from the link target and skips only a link to the page it is already on. `modules/handoffInstall.ts` is the
+  one place that installs the router (loaders for editor, trip, dashboard), so each page only asks for it behind the flag.
+  `dashboard.ts` exports `teardownDashboard` and `mountDashboard`: the `pageshow` listener lives in `init()` with the life
+  signal, the near-viewport observers return stoppers, and answers from an earlier run are dropped (same epoch rule as the
+  trip page). `swapBody` replaces the page-owned nodes (`PAGE_OWNED`: `.container`, the editor snackbar, the create-trip
+  content) and `refreshNavigation()` redraws the top and bottom bars from the new address. Navbar links (shadow DOM) stay
+  normal navigations; creating a trip still ends in a full navigation to the editor. `<html data-handoff="ready">` marks
+  an installed router so tests wait for it instead of sleeping. A refused handoff says why once in the console
+  (`[handoff] normal navigation instead`) and then navigates normally.
+  Tests: `tests/dashboard-teardown.test.ts` 8, `tests/app-router.test.ts` 34, e2e 8 tests (24 of 24 over 3 repeats).
+  Found while testing: the fixture `routeOwnerTrip` matched `/api/trips/invitations` and `/api/trips/shared` and answered them
+  with the trip, which made the lazy "Shared with me" chunk throw, Vite report it as a preload error and the page reload
+  itself ~300 ms after load; the fixture now matches numeric ids only. Product code was not at fault.
+  Bundle budget raised for dashboard, profile and recover up-front JS (about 60 B gzip each, see the note in the budget file).
+  Not done: profile in the handoff, Today card and change-queue late-arrival guard have no unit test.
 
 ## 5. What does not change
 Keycloak client, redirect URIs, token storage (memory only), DPoP/step-up, the recovery markers, the

@@ -25,6 +25,7 @@ export type PageKind = AppView['name'];
 export interface PageLoaders {
   editor: () => Promise<{ initTripEdit(): void }>;
   trip: () => Promise<{ mountTripPage(): void }>;
+  dashboard: () => Promise<{ mountDashboard(): void }>;
 }
 
 export interface Shell {
@@ -46,9 +47,11 @@ export interface RouterDeps {
   reload?: () => void;
 }
 
-const PAGE_FILE: Record<PageKind, string> = { editor: 'trip-edit.html', trip: 'trip.html' };
+const PAGE_FILE: Record<PageKind, string> = { editor: 'trip-edit.html', trip: 'trip.html', dashboard: 'dashboard.html' };
 /** An element only that page's shell has: a page that lacks it (an offline or error page) is not used. */
-const PAGE_MARKER: Record<PageKind, string> = { editor: 'te-workspace', trip: 'trip-card' };
+const PAGE_MARKER: Record<PageKind, string> = { editor: 'te-workspace', trip: 'trip-card', dashboard: 'trips-grid' };
+/** The body children that belong to a page (the rest of the body, the navigation and the footer, is shared). */
+const PAGE_OWNED = ':scope > .container, :scope > .te-snackbar, :scope > #create-trip-content';
 
 function pageTarget(kind: PageKind, link: HTMLAnchorElement | null, ev: MouseEvent, here: URL): URL | null {
   if (!link || ev.defaultPrevented) return null;
@@ -66,6 +69,7 @@ function pageTarget(kind: PageKind, link: HTMLAnchorElement | null, ev: MouseEve
   }
   if (url.origin !== here.origin) return null;
   if (!url.pathname.endsWith(`/${PAGE_FILE[kind]}`)) return null;
+  if (kind === 'dashboard') return url;
   const q = url.searchParams;
   if (q.has('slug')) return null; // public view: never the owner's page
   const wantsTrip = /^\d+$/.test(q.get('tripId') ?? '');
@@ -86,10 +90,16 @@ export function tripTarget(link: HTMLAnchorElement | null, ev: MouseEvent, here:
   return pageTarget('trip', link, ev, here);
 }
 
-/** Which of the two pages an address is, or null. */
+/** Same for a click on a link to the dashboard (from the trip page or the editor). */
+export function dashboardTarget(link: HTMLAnchorElement | null, ev: MouseEvent, here: URL): URL | null {
+  return pageTarget('dashboard', link, ev, here);
+}
+
+/** Which of the pages an address is, or null. */
 export function pageKindOf(url: URL): PageKind | null {
-  if (url.pathname.endsWith(`/${PAGE_FILE.editor}`)) return 'editor';
-  if (url.pathname.endsWith(`/${PAGE_FILE.trip}`)) return 'trip';
+  for (const kind of ['editor', 'trip', 'dashboard'] as const) {
+    if (url.pathname.endsWith(`/${PAGE_FILE[kind]}`)) return kind;
+  }
   return null;
 }
 
@@ -100,7 +110,7 @@ export const parseEditorShell = (html: string, base: URL): Shell | null => parse
 export function parseShell(html: string, base: URL, markerId: string): Shell | null {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   if (!doc.getElementById(markerId)) return null;
-  const nodes = Array.from(doc.body.querySelectorAll<HTMLElement>(':scope > .container, :scope > .te-snackbar')).map(
+  const nodes = Array.from(doc.body.querySelectorAll<HTMLElement>(PAGE_OWNED)).map(
     (n) => document.importNode(n, true),
   );
   if (nodes.length === 0) return null;
@@ -168,7 +178,7 @@ function release(link: HTMLLinkElement): void {
  * Some are shared (the map's, the sheet's), so a page that is entered again gets back everything it was using, not only
  * what its HTML lists.
  */
-const needs: Record<PageKind, HTMLLinkElement[]> = { editor: [], trip: [] };
+const needs: Record<PageKind, HTMLLinkElement[]> = { editor: [], trip: [], dashboard: [] };
 
 /**
  * Leaving `from` for `to`: what `from` was using is remembered; the target's shell stylesheets, the ones it was using
@@ -197,6 +207,15 @@ function swapStyles(from: PageKind, to: PageKind, wanted: readonly string[]): vo
   }
 }
 
+/**
+ * The top bar draws its links from the address when it is built (the active page, the city links of a trip), so it is
+ * built again for the new address. A page that has destinations of its own sets them again when its trip loads.
+ */
+function refreshNavigation(): void {
+  const nav = document.querySelector('travel-nav') as unknown as { setDestinations?(d: unknown[]): void } | null;
+  nav?.setDestinations?.([]);
+}
+
 function swapHead(shell: Shell): void {
   const titleEl = document.querySelector('title');
   if (titleEl) {
@@ -214,7 +233,7 @@ function swapHead(shell: Shell): void {
 }
 
 function swapBody(shell: Shell): void {
-  const old = Array.from(document.body.querySelectorAll<HTMLElement>(':scope > .container, :scope > .te-snackbar'));
+  const old = Array.from(document.body.querySelectorAll<HTMLElement>(PAGE_OWNED));
   const anchor = old[0] ?? null;
   for (const node of shell.nodes) {
     if (anchor?.parentNode) anchor.parentNode.insertBefore(node, anchor);
@@ -243,14 +262,17 @@ export function installAppRouter(deps: RouterDeps): () => void {
     const fallback = (): void => { if (push) navigate(url.href); else reload(); };
     try {
       deferEntryStart();
-      const [mod, shell] = await Promise.all([
-        kind === 'editor' ? deps.load.editor() : deps.load.trip(),
-        fetchShell(kind, url),
-      ]);
+      const [mod, shell] = await Promise.all([deps.load[kind](), fetchShell(kind, url)]);
       const view = currentView();
-      if (!shell || life.signal.aborted || !view || view.name === kind) return fallback();
+      if (!shell || life.signal.aborted || !view || view.name === kind) {
+        console.warn('[handoff] normal navigation instead:', { shell: !!shell, view: view?.name ?? null, kind });
+        return fallback();
+      }
       // Anything unsynced, refused or offline stays with the normal navigation (the browser asks, as it always did).
-      if (view.settle && !(await view.settle())) return fallback();
+      if (view.settle && !(await view.settle())) {
+        console.warn('[handoff] normal navigation instead: the page asked to finish first');
+        return fallback();
+      }
       if (currentView() !== view) return fallback(); // the page changed while it settled
       // Point of no return: this page is stopped, so from here a failure reloads the address.
       view.teardown();
@@ -260,14 +282,18 @@ export function installAppRouter(deps: RouterDeps): () => void {
       swapHead(shell);
       swapBody(shell);
       if (push) window.history.pushState({ handoff: kind }, '', url.href);
+      refreshNavigation();
       window.scrollTo(0, 0);
       try {
         if (kind === 'editor') (mod as { initTripEdit(): void }).initTripEdit();
-        else (mod as { mountTripPage(): void }).mountTripPage();
+        else if (kind === 'trip') (mod as { mountTripPage(): void }).mountTripPage();
+        else (mod as { mountDashboard(): void }).mountDashboard();
       } catch {
         reload();
       }
-    } catch {
+    } catch (err) {
+      // Said once in the console so a "why did that reload?" has an answer; the visitor just gets the normal navigation.
+      console.warn('[handoff] normal navigation instead:', err);
       fallback();
     } finally {
       stopHolding();
@@ -283,8 +309,9 @@ export function installAppRouter(deps: RouterDeps): () => void {
       if (!view) return;
       const link = ev.target instanceof Element ? ev.target.closest<HTMLAnchorElement>('a[href]') : null;
       const here = new URL(window.location.href);
-      const kind: PageKind = view.name === 'trip' ? 'editor' : 'trip';
-      const url = kind === 'editor' ? editorTarget(link, ev, here) : tripTarget(link, ev, here);
+      const kind = link ? pageKindOf(new URL(link.href, here)) : null;
+      if (!kind || kind === view.name) return;
+      const url = pageTarget(kind, link, ev, here);
       if (!url) return;
       ev.preventDefault();
       void handoff(kind, url, true);
@@ -308,9 +335,14 @@ export function installAppRouter(deps: RouterDeps): () => void {
 
   const off = (): void => {
     life.abort();
-    if (active === off) active = null;
+    if (active === off) {
+      active = null;
+      delete document.documentElement.dataset['handoff'];
+    }
   };
   active = off;
+  // Says the router is listening (a click before this is the normal navigation); the e2e waits for it.
+  document.documentElement.dataset['handoff'] = 'ready';
   return off;
 }
 

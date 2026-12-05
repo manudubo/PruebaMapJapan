@@ -4,7 +4,7 @@
  * Holds no state of the page itself, only the way to stop it.
  */
 export interface AppView {
-  readonly name: 'trip' | 'editor';
+  readonly name: 'dashboard' | 'trip' | 'editor';
   /**
    * Stop everything the view started on the document (listeners, timers, maps, subscriptions, answers still in flight)
    * and leave its DOM for the caller to remove. Idempotent. The caller decides BEFORE whether leaving is allowed.

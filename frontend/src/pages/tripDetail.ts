@@ -1873,9 +1873,7 @@ function init(): void {
   if (isInDocHandoffEnabled()) {
     // Opening the editor (and coming back) swaps the page inside this document: no second session check
     // (modules/appRouter.ts). Installed once per document; it outlives this page's teardown on purpose.
-    void import('@/modules/appRouter').then((r) => {
-      r.installAppRouter({ load: { editor: () => import('./trip-edit'), trip: () => import('./tripDetail') } });
-    });
+    void import('@/modules/handoffInstall').then((m) => { m.installHandoff(); });
   }
   showAuthPending();
   let started = false;

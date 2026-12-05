@@ -2,13 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { editorTarget, tripTarget, pageKindOf, installAppRouter, parseEditorShell, parseShell, type Shell } from '@/modules/appRouter';
+import { editorTarget, tripTarget, dashboardTarget, pageKindOf, installAppRouter, parseEditorShell, parseShell, type Shell } from '@/modules/appRouter';
 import { registerView, clearView, isEntryStartDeferred, type AppView } from '@/modules/appViews';
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 
 const root = resolve(__dirname, '..');
 const editorHtml = readFileSync(resolve(root, 'trip-edit.html'), 'utf8');
 const tripHtml = readFileSync(resolve(root, 'trip.html'), 'utf8');
+const dashboardHtml = readFileSync(resolve(root, 'dashboard.html'), 'utf8');
 const ORIGIN = window.location.origin;
 
 function mountTripPage(): void {
@@ -109,13 +110,17 @@ describe('tripTarget and pageKindOf', () => {
     expect(tripTarget(a('trip.html?slug=abc'), ev(), here)).toBeNull();
     expect(tripTarget(a('trip.html?new=1'), ev(), here)).toBeNull();
     expect(tripTarget(a('dashboard.html'), ev(), here)).toBeNull();
+    expect(dashboardTarget(a('dashboard.html'), ev(), here)?.pathname).toMatch(/dashboard\.html$/);
+    expect(dashboardTarget(a('dashboard.html'), new MouseEvent('click', { button: 0, ctrlKey: true }), here)).toBeNull();
+    expect(dashboardTarget(a('profile.html'), ev(), here)).toBeNull();
     expect(tripTarget(a('trip.html?tripId=16'), new MouseEvent('click', { button: 0, metaKey: true }), here)).toBeNull();
   });
 
   it('names the page an address is', () => {
     expect(pageKindOf(new URL(`${ORIGIN}/x/trip.html?tripId=1`))).toBe('trip');
     expect(pageKindOf(new URL(`${ORIGIN}/x/trip-edit.html`))).toBe('editor');
-    expect(pageKindOf(new URL(`${ORIGIN}/x/dashboard.html`))).toBeNull();
+    expect(pageKindOf(new URL(`${ORIGIN}/x/dashboard.html`))).toBe('dashboard');
+    expect(pageKindOf(new URL(`${ORIGIN}/x/profile.html`))).toBeNull();
   });
 });
 
@@ -150,13 +155,18 @@ describe('installAppRouter', () => {
   let off: () => void;
   let editorShell: Shell | null;
   let tripShell: Shell | null;
+  let dashboardShell: Shell | null;
+  let dashboardView: AppView;
+  let mountDashboard: ReturnType<typeof vi.fn>;
+  let dashboardSettle: ReturnType<typeof vi.fn>;
+  let setDestinations: ReturnType<typeof vi.fn>;
   let loadEditor: () => Promise<{ initTripEdit(): void }>;
   let loadTrip: () => Promise<{ mountTripPage(): void }>;
 
   const install = () => {
     off = installAppRouter({
-      load: { editor: loadEditor, trip: loadTrip },
-      fetchShell: async (kind) => (kind === 'editor' ? editorShell : tripShell),
+      load: { editor: loadEditor, trip: loadTrip, dashboard: async () => ({ mountDashboard: mountDashboard as unknown as () => void }) },
+      fetchShell: async (kind) => (kind === 'editor' ? editorShell : kind === 'trip' ? tripShell : dashboardShell),
       navigate: navigate as unknown as (u: string) => void,
       reload: reload as unknown as () => void,
     });
@@ -186,6 +196,14 @@ describe('installAppRouter', () => {
       new URL(`${ORIGIN}/trip.html`),
       'trip-card',
     );
+    dashboardSettle = vi.fn(async () => true);
+    dashboardView = { name: 'dashboard', teardown: vi.fn(() => { order.push('dashboardTeardown'); }) as unknown as () => void, settle: dashboardSettle as unknown as () => Promise<boolean> };
+    mountDashboard = vi.fn(() => { order.push('mountDashboard'); registerView(dashboardView); });
+    dashboardShell = parseShell(dashboardHtml, new URL(`${ORIGIN}/dashboard.html`), 'trips-grid');
+    setDestinations = vi.fn();
+    const nav = document.createElement('travel-nav') as HTMLElement & { setDestinations?: unknown };
+    nav.setDestinations = setDestinations;
+    document.body.prepend(nav);
     loadEditor = async () => ({ initTripEdit: initEditor as unknown as () => void });
     loadTrip = async () => ({ mountTripPage: mountTrip as unknown as () => void });
     install();
@@ -195,6 +213,7 @@ describe('installAppRouter', () => {
     off();
     clearView(tripView);
     clearView(editorView);
+    clearView(dashboardView);
   });
 
   const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -311,7 +330,7 @@ describe('installAppRouter', () => {
     for (const init2 of [{ metaKey: true }, { ctrlKey: true }, { button: 1 }]) expect(click(link, init2).defaultPrevented).toBe(false);
     expect(click(addLink('trip-edit.html?tripId=16', { target: '_blank' })).defaultPrevented).toBe(false);
     expect(click(addLink('trip-edit.html?slug=x&tripId=16')).defaultPrevented).toBe(false);
-    expect(click(addLink('dashboard.html')).defaultPrevented).toBe(false);
+    expect(click(addLink('profile.html')).defaultPrevented).toBe(false);
     await flush();
     expect(teardown).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
@@ -392,8 +411,55 @@ describe('installAppRouter', () => {
     });
   });
 
+  describe('the dashboard', () => {
+    it('a link to the dashboard from the trip page swaps it in: its shell, its own body parts, the top bar drawn again', async () => {
+      const ev = click(addLink('dashboard.html'));
+      expect(ev.defaultPrevented).toBe(true);
+      await flush();
+      expect(order).toEqual(['teardown', 'mountDashboard']);
+      expect(document.getElementById('trips-grid')).not.toBeNull();
+      expect(document.getElementById('create-trip-content')).not.toBeNull(); // a body part of the dashboard, outside .container
+      expect(document.getElementById('trip-card')).toBeNull();
+      expect(window.location.pathname).toBe('/dashboard.html');
+      expect(setDestinations).toHaveBeenCalledWith([]); // the active link and the city links follow the new address
+    });
+
+    it('going on to a trip and back to the dashboard leaves one copy of each body part', async () => {
+      click(addLink('dashboard.html'));
+      await flush();
+      const card = document.createElement('a');
+      card.setAttribute('href', 'trip.html?tripId=16&destIndex=1');
+      document.querySelector('.container')!.append(card);
+      click(card);
+      await flush();
+      expect(document.getElementById('trip-card')).not.toBeNull();
+      expect(document.querySelectorAll('#create-trip-content')).toHaveLength(0);
+      await popTo('/dashboard.html');
+      expect(document.querySelectorAll('#create-trip-content')).toHaveLength(1);
+      expect(document.querySelectorAll('.container')).toHaveLength(1);
+    });
+
+    it('a trip being created, a code being verified or a dialog open (settle says no) keeps the normal navigation', async () => {
+      click(addLink('dashboard.html'));
+      await flush();
+      dashboardSettle.mockResolvedValue(false);
+      const card = document.createElement('a');
+      card.setAttribute('href', 'trip.html?tripId=16');
+      document.querySelector('.container')!.append(card);
+      click(card);
+      await flush();
+      expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/trip.html?tripId=16`);
+      expect(document.getElementById('trips-grid')).not.toBeNull();
+    });
+
+    it('does not take links to other pages (profile, the landing)', async () => {
+      expect(click(addLink('profile.html')).defaultPrevented).toBe(false);
+      expect(click(addLink('index.html')).defaultPrevented).toBe(false);
+    });
+  });
+
   it('removes its listeners, and a second install in the same document is the same router', async () => {
-    expect(installAppRouter({ load: { editor: loadEditor, trip: loadTrip } })).toBe(off);
+    expect(installAppRouter({ load: { editor: loadEditor, trip: loadTrip, dashboard: async () => ({ mountDashboard: () => undefined }) } })).toBe(off);
     off();
     expect(click(addLink('trip-edit.html?tripId=16')).defaultPrevented).toBe(false);
     install(); // afterEach calls the new off
