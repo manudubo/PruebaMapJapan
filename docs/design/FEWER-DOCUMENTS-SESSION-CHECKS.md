@@ -203,7 +203,12 @@ Reading `tripDetail.ts` before writing `pause()`/`resume()` showed the first des
   with the trip, which made the lazy "Shared with me" chunk throw, Vite report it as a preload error and the page reload
   itself ~300 ms after load; the fixture now matches numeric ids only. Product code was not at fault.
   Bundle budget raised for dashboard, profile and recover up-front JS (about 60 B gzip each, see the note in the budget file).
-  Not done: profile in the handoff, Today card and change-queue late-arrival guard have no unit test.
+  CL6 (done): creating a trip ends in the editor in the same document (`goInDocument` in `modules/appViews.ts`, the router
+  registers the hop; `skipSettle` because the trip exists and the open dialog is not "half done work"; any refusal is the
+  normal navigation). The Today card and the change-queue late-arrival guard now have tests that fail without their guard.
+  Decided not to do: the profile page. Its only entries are the top and bottom bars, which live in shadow DOM and stay
+  normal navigations by design, so the hop would never be taken; profile is rare, and its account-deletion flow is the one
+  place where a stale document is worse than a reload. Revisit only if the bars get a router-aware link.
 
 ## 5. What does not change
 Keycloak client, redirect URIs, token storage (memory only), DPoP/step-up, the recovery markers, the

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { editorTarget, tripTarget, dashboardTarget, pageKindOf, installAppRouter, parseEditorShell, parseShell, type Shell } from '@/modules/appRouter';
-import { registerView, clearView, isEntryStartDeferred, type AppView } from '@/modules/appViews';
+import { registerView, clearView, isEntryStartDeferred, goInDocument, type AppView } from '@/modules/appViews';
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 
 const root = resolve(__dirname, '..');
@@ -450,6 +450,38 @@ describe('installAppRouter', () => {
       await flush();
       expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/trip.html?tripId=16`);
       expect(document.getElementById('trips-grid')).not.toBeNull();
+    });
+
+    describe('a page that navigates by itself (goInDocument)', () => {
+      it('hands the document over without a click; the view\'s own "half done" check can be skipped when its work just finished', async () => {
+        click(addLink('dashboard.html'));
+        await flush();
+        dashboardSettle.mockResolvedValue(false); // a dialog is open and a trip was being created
+        expect(goInDocument('trip-edit.html?tripId=9', { skipSettle: true })).toBe(true);
+        await flush();
+        expect(navigate).not.toHaveBeenCalled();
+        expect(document.getElementById('te-workspace')).not.toBeNull();
+        expect(window.location.pathname + window.location.search).toBe('/trip-edit.html?tripId=9');
+      });
+
+      it('without skipSettle the view still decides: refused means the normal navigation', async () => {
+        click(addLink('dashboard.html'));
+        await flush();
+        dashboardSettle.mockResolvedValue(false);
+        expect(goInDocument('trip-edit.html?tripId=9')).toBe(true);
+        await flush();
+        expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/trip-edit.html?tripId=9`);
+      });
+
+      it('says no (so the caller navigates itself) for the page it is on, another origin, or while busy; and after the router is removed', async () => {
+        click(addLink('dashboard.html'));
+        await flush();
+        expect(goInDocument('dashboard.html')).toBe(false);
+        expect(goInDocument('https://elsewhere.example/trip-edit.html?tripId=1')).toBe(false);
+        expect(goInDocument('profile.html')).toBe(false);
+        off();
+        expect(goInDocument('trip-edit.html?tripId=9')).toBe(false);
+      });
     });
 
     it('does not take links to other pages (profile, the landing)', async () => {

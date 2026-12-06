@@ -46,3 +46,24 @@ export function deferEntryStart(): void {
 export function isEntryStartDeferred(): boolean {
   return entryDeferred;
 }
+
+// ---------------------------------------------------------------------------
+// Programmatic hop: a page that navigates by itself (a trip was just created, so go and edit it) asks the router, if
+// there is one, to do it in the same document.
+// ---------------------------------------------------------------------------
+type Hop = (url: string, options: { skipSettle: boolean }) => boolean;
+let hop: Hop | null = null;
+
+/** The router installs itself here; passing null removes it. */
+export function setDocumentHop(fn: Hop | null): void {
+  hop = fn;
+}
+
+/**
+ * Go to `href` in this document when the router can do it; false means "nobody did, use the normal navigation".
+ * `skipSettle` is for a caller that knows leaving loses nothing (its own work just finished), so the view's own
+ * "is anything half done?" check is not asked.
+ */
+export function goInDocument(href: string, options: { skipSettle?: boolean } = {}): boolean {
+  return hop ? hop(href, { skipSettle: options.skipSettle === true }) : false;
+}
