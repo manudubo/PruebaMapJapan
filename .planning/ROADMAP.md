@@ -11,6 +11,7 @@
 - ✅ **v3.1 E2E Stabilization** — Phases 15–19 (shipped 2026-07-23)
 - ✅ **v3.2 Security & Code Health Hardening** — Phases 20–26 (executed 2026-07-24 → 2026-10-04; merged to `main` as PR #23, green on Actions; leftovers: DEP-02 and SEC-17 Partial)
 - ✅ **v3.3 UX & Product Polish** — Phases 27–34 (2026-10-08 → 2026-10-09; PR #27 `c7d54dc` seven owner-reported items UX-*, PR #28 `460a449` mobile UX-MOB-01, PR #29 `38b9108` passkey-first login PKF-01..04, PR #30 `432aba5` demo-parity test TEST-PARITY-01 and iOS redirect fix UX-NAV-02, PR #31 `7b22618` login theme cache-busting UX-KC-04, PR #32 residual items (Phase 34: INFRA-APPLY-01, INFRA-CFG-01, UX-SESS-01, UX-KC-05, UX-MOB-02, UX-SEARCH-02, UX-TRIP-03); all Complete except INFRA-APPLY-01 (Complete in the repo, Unverified on the real realm); not validated on real devices)
+- 🔄 **v5.0 UX v4 sweep** (2026-12-06): work packages V4-01 to V4-09 in the v5.0 section below
 - 🔄 **Production readiness (post-v3.2)** — third batch (self-registration, REG-01..07) added on top, 53 commits after `d2dd404`; second batch PR #24 (89 commits, 2026-10-04 → 2026-10-08), merged as `d2dd404`; the registration batch is merged as PR #25 (`41f43d4`), docs PR #26 (`6d4c4f1`); self-hosting kit, internet hardening, A11Y-04/05, SEC-18; validation on the owner's real server pending
 
 ## Phases
@@ -186,6 +187,24 @@ Source: two read-only audits of `main` at `e32e26e` (Keycloak 26.x features not 
 
 
 Not planned (reasons in the audits): Organizations (single tenant), user federation, social login (clashes with passkey-first and duplicates accounts), token exchange, CIBA, Qwik migration (E3).
+
+### v5.0 UX v4 sweep: simple, intuitive, modern, intelligent (2026-12-06)
+
+Origin: the owner's standing goal (simpler, more intuitive, modern, intelligent, fluid UI/UX) and the production audit in `docs/design/ux-redesign-v4/` (`00-research-and-audit.md`, `01-production-findings.md`). Generic planner for any place in the world is an owner decision. Session-per-page validation is run by another session and is out of scope. Work packages run in parallel on separate branches `wp/v4-*`; each ends with its own note in `docs/design/ux-redesign-v4/` (what changed, before/after, tests, what was not verified).
+
+| WP | Priority | Scope | Origin |
+|---|---|---|---|
+| V4-01 | P1 | Collaboration and roles: people list refreshes after inviting, self-invite message, Viewer/Editor controls hidden not disabled, owner name in the role banner, sharing checklist only for the owner, invitee dashboard puts invitations first, warning for invitations that cannot be delivered | Production findings 2b/2c |
+| V4-02 | P1 | Phone trip page and dashboard: first screen shows the first itinerary row, actions into one menu, one row of tabs, floating button never covers cards, no duplicate "no dates", real or generated covers, 44 px targets (chips H/1/2/3, public checkbox) | Original goal, audit sections 4 and 8 |
+| V4-03 | P1 | Generic AI planner: remove the Japan bias (tastes, examples, placeholders, catalog strings), fix counter, input style, ISO dates, covered status text, move the key setup behind the first useful question; design note for a deterministic core | Owner decision, audit section 9 |
+| V4-04 | P1 | Editor: "Add transport" without a stray empty record, saved indicator with text and time, Plan/Map switch only on the plan view and never over the footer or content, fewer controls per row, generic search placeholders, minor copy | Production findings, audit section 8 |
+| V4-05 | P2 | Fluidity: unhandled view-transition errors, place search latency and duplicates, create-trip latency (optimistic), offline states that offer the saved trip on dashboard and editor, speculation rules, motion tokens, immediate touch feedback | Audit sections 3.3 and 8 |
+| V4-06 | P2 | IdP and e-mails: sender and subject say TPlan, one subject format, e-mail language follows the UI language, shorter resend cooldown, e-mail address no longer breaks mid-word at 390 px, direct "use a password" link, Keycloak theme change as `-v4` clone | Production findings 2 |
+| V4-07 | P2 | Intelligence in context: Today card with time, ETA and weather; day overload and long-transfer hints; sort by proximity with preview and undo | Audit section 6 phase 4 |
+| V4-08 | P3 | Print as a deliverable (cover, times, QR or link, no footer selectors, editor print stylesheet) and assistive-technology live region without hidden map messages | Production findings 2c |
+| V4-09 | P3 | Map with identity: MapLibre plus OpenFreeMap prototype behind a flag, bundle and performance measurement against the strict budgets, decision note; Leaflet stays default | Audit section 10 |
+
+Not tracked here: ownership transfer, real devices, Firefox and WebKit, rate-limit tests (see `01-production-findings.md` section 3).
 
 ### v4.2 Gemini audit triage (2026-10-27)
 
