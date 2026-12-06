@@ -2,6 +2,8 @@
 
 > **Resuming from any session? Start with [`NEXT-STEPS.md`](NEXT-STEPS.md)**: current status, order of work, owner decisions and working lessons.
 
+> **2026-12-06:** the milestone list below stops at v4.2 (October). Since then: UX redesign v2 and v3 (`docs/design/ux-redesign-v2/`, `ux-redesign-v3/`, PRs #128 to #204) are shipped; the next milestone is the UX v4 sweep (`docs/design/ux-redesign-v4/`): phone trip page, generic planner, map, dashboard and editor fixes, emails. Production findings: `docs/design/ux-redesign-v4/01-production-findings.md`.
+
 ## Milestones
 
 - ✅ **v2.0 Auth Infrastructure & Hardening** — Phases 1–9 (shipped 2026-05-28)
