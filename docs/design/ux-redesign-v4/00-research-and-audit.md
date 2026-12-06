@@ -25,7 +25,7 @@ Lo que sigue **vigente** y toca a la UX [juicio, leído de los documentos, no re
 
 1. **Validación de sesión en cada página** (NEXT-STEPS 3.1): "checking session" en cada navegación es el dolor declarado del dueño. Es el mayor enemigo de la fluidez y no está decidido (opción B, vistas montables, en `SESSION-ARCHITECTURE-DECISION.md`). Medido en el servidor: ~1,2 s por petición vía Funnel contra ~22 ms de GitHub Pages; conexiones HTTP/2 reutilizadas ~0,2 s.
 2. **Hoja anclable de lista + mapa (WP-15)**: existe como prototipo apagado por defecto (`?layout=sheet`, solo editor); espera la puerta en iPhone/Android/Samsung. Sin reporte.
-3. **Cambio del tema de Keycloak a `japan-trip-v3`** (marca TPlan en el login): paso de despliegue del dueño, pendiente según el README del v2.
+3. **Tema de Keycloak `japan-trip-v3`** (marca TPlan en el login): el repo ya lo apunta (`terraform/keycloak/main.tf`, `active_login_theme`). Corrección a mi primera versión, que lo daba por pendiente. Si el realm real lo aplicó: [no verificado]; se confirma con la cuenta de prueba.
 4. **Validación en dispositivos reales** (iOS Safari, PWA instalada, teclado): nunca se hizo. `DEVICE-CHECKLIST.md` existe.
 5. Pendientes de producto F1, F2, F8 (re-alta, borrador perdido al re-loguear, re-compartir republica el slug).
 6. De la auditoría de consultoría, **no hecho**: mapa con estilo propio (siguen tiles raster de OSM, `src/data/tiles.ts`), acciones por fila en menú, paleta de comandos (Cmd/Ctrl+K solo enfoca el buscador), movimiento más allá de `@view-transition` básico, decisión de posicionamiento (¿planner genérico o especialista Japón?; la landing hoy dice "Your next trip, perfectly planned" y la demo es Japón), test con usuarios reales (Fase 0 nunca se hizo).
@@ -91,7 +91,7 @@ Cómo: build demo (`CSP_ALLOW_MISSING_ORIGINS=true`), Chromium, 390×844 y 1280�
 5. **Chips de día cortados** en el borde derecho sin indicio de desplazamiento (se ve "S" cortada).
 6. **Dashboard (capturas del 27-nov)**: banner "en curso" con texto centrado y tres acciones de texto ("Open itinerary / Edit / More"); tarjeta sin portada que muestra un bloque gris vacío ("Lo Mejor del Medio Oriente"); portada con letras "T K O H T" como placeholder; acciones "Edit / More" como links de texto en cada tarjeta.
 7. **Editor móvil (27-nov)**: sigue siendo la pantalla más densa: cabecera con Share/Budget, "Changes save automatically" con cuadrado gris, "Trip details", buscador con dos párrafos de ayuda, filas con lápiz y papelera roja pegados, interruptor flotante Plan/Map tapando contenido.
-8. **Mapa base**: raster de OSM sin estilo propio [no verificado visualmente hoy, ver nota de tiles]; era el hallazgo más fuerte de la consultoría.
+8. **Mapa base**: raster de OSM sin estilo propio. Confirmado visualmente en producción con tiles reales (sección 8): etiquetas japonesas densas y números de ruta compiten con los marcadores.
 9. **Esqueletos estáticos por regla** (`ui-standards.md`). Defendible por CLS; la consultoría pidió revisarla. Decisión del dueño.
 
 ### Lo que esta pasada NO cubre todavía
@@ -156,3 +156,123 @@ Orden por impacto sobre "fluido, simple, inteligente". Cada fase en CLs pequeño
 3. **Reglas propias**: esqueletos sin pulso y paleta de marcadores. Propongo conservar la paleta y permitir un pulso mínimo en esqueletos (con reduced-motion). Tu decisión.
 4. **Sesión por página**: ¿medimos en dispositivo real antes de elegir opción B?
 5. **Usuarios reales**: ¿hay 5 personas que puedan hacer el test de la Fase 0?
+
+---
+
+# Segunda pasada (2026-12-06, tarde)
+
+Pedido del dueño: revisar e incluir lo que la primera pasada dejó fuera. Cómo lo hice y qué límites tiene:
+
+- **Pantallas con sesión**: con las specs de capturas del propio repo (`ui-review-shots`, `mobile-screens`, `ai-planner-screenshots`), que usan la API y Keycloak simulados. Muestran el diseño real con datos de prueba, no producción. Para correrlas hay que compilar con las variables de CI y servir en `:5173/PruebaMapJapan/`.
+- **Producción pública** (`legion-server…ts.net`): alcanzable desde este sandbox. Capturas con tiles reales y medición de carga.
+- **Impresión**: emulación de medio `print` y PDF.
+- **IdP y correos**: solo revisión estática de plantillas y de la configuración. No renderizado en Keycloak ni en clientes de correo.
+- **Dispositivos reales**: **sigue sin hacerse**. Solo emulación de Chromium (iPhone 13, Pixel 7). WebKit no está instalado aquí.
+- **Con sesión real en producción**: pendiente de las cuentas de prueba del dueño (sección 11).
+
+## 8. Hallazgos nuevos
+
+### Mapa en producción (visto con tiles reales)
+Los tiles estándar de OSM atenuados por filtro siguen siendo la pieza más ruidosa de la pantalla: etiquetas japonesas densas, números de ruta (C34, 508, 1101) y símbolos que compiten con ~40 marcadores cuadrados saturados. El resto de la UI es calma editorial; el mapa no. Confirma el hallazgo de la consultoría.
+
+### Página de viaje guardado, móvil (Kyoto, 390 px)
+Antes de la primera fila del itinerario hay: enlace de vuelta, título, **tres acciones apiladas** ("Copy public link", "Add to calendar", "Edit trip"), **dos filas de pestañas** (ciudades y días) y el mapa. En la primera pantalla **no aparece ninguna actividad**.
+
+### Dashboard, móvil
+- El botón flotante "+ New Trip" tapa contenido de las tarjetas (queda sobre el texto de "Someday").
+- "No dates yet" y "Dates not set yet" aparecen juntos en la misma tarjeta (ya señalado por la consultoría; sigue).
+- Portadas vacías: bloque gris sin imagen; placeholder de letra ("S").
+- Acciones "Edit / More" como links de texto; el banner centrado repite el patrón de tarjeta.
+
+### Editor, móvil
+- Cada fila de actividad lleva **cinco controles**: asa, marcador, hora, "Details" y "More".
+- "Changes save automatically" con un cuadrado gris como indicador: no comunica estado ni hora.
+- El selector flotante Plan/Map **se superpone** a los selectores de idioma y tema del pie, que además no deberían estar dentro de una superficie de trabajo.
+- Placeholder "Search a temple, restaurant, station.." truncado con dos puntos y sesgado a Asia.
+- Formulario "Create New Trip": las fechas rápidas ("Today", "Next Monday", "1 week") son una buena idea; la validación del año de 5 dígitos funciona. El campo de fecha nativo muestra `mm/dd/yyyy` en el navegador en inglés (decisión del dueño: no hay selector propio).
+- Compartir, Presupuesto y Colaboración: **solo los vi en una hoja de contacto diminuta**. Siguen sin revisión detallada.
+
+### Perfil
+Limpio: tarjetas por sección, selector de idioma y tema, passkeys. Sin hallazgos graves. Etiqueta bilingüe "Language / Idioma" deliberada.
+
+### Planner con IA (flujo completo, móvil y escritorio, claro/oscuro)
+1. **Primera pantalla = configuración técnica**: proveedor, **clave API propia**, casilla "Remember my key", párrafo de seguridad y recién después "What kind of trip do you want?". Es la mayor barrera de conversión a "inteligente": hay que tener cuenta y clave de un proveedor antes de ver nada. El diseño (`AI-ITINERARY-BYOK.md`) eligió que el navegador llame al proveedor con la clave del usuario, con OpenRouter OAuth como añadido futuro.
+2. **Contador incoherente**: "Question 1 of 4" y más adelante "Question 5 of 5".
+3. **Campo de texto roto**: en "Anything you must see?" el input se ve diminuto y sin estilo (~180 px de ancho, sin altura de campo).
+4. **Fechas en ISO** ("2026-04-04 - 3 nights") con guiones sueltos ("Shinjuku -", "Asakusa -"): formato distinto del resto de la app.
+5. **Texto tapado**: "Drafting in the background. 0 of 2 stops finished." queda bajo la barra de botones.
+6. Muy bien resuelto: aviso de honestidad ("Places can be wrong or closed… every place is marked Unverified… nothing is saved until you press Save"), "Check on Google Maps", revisión previa y "Discard draft". Es el patrón correcto de confianza (ver, probar, controlar, deshacer, sección 3.5).
+7. **Sesgo Japón** (necesita ser genérico, pedido del dueño): preferencias "Culture and temples" (`frontend/src/modules/ai/tastes.ts`), ejemplo "A food and temples trip around Kyoto and Osaka", placeholders "e.g. Japan 2027", "Search a temple, restaurant, station..", textos del editor "just like the Japan 2026 demo". 9 coincidencias de "Japan" en el catálogo en inglés (`grep`, sin filtrar por contexto).
+
+### Modo "Hoy" y estados
+Hay specs (`mobile-today-view`) y estados implementados (clima cerrado, clima con problema, vacíos del dashboard, errores de formulario), pero **no rendericé el modo "Hoy" en vivo ni los estados offline**. Pendiente para la cuenta de prueba y `setOffline`.
+
+### Impresión
+Funciona: sin mapa ni navegación, tipografía legible, días en bloques con borde, "Area only" como etiqueta; Tokyo = 3 páginas A4. Es utilitaria: sin marca, sin portada, sin enlace/QR al viaje, sin horarios destacados. Oportunidad: un PDF diseñado como entregable (la consultoría ya lo proponía).
+
+### IdP y correos (estático)
+- `terraform/keycloak/main.tf` apunta login y correos a `japan-trip-v3` (ver corrección arriba). No lo vi renderizado.
+- Un comentario del backend aún cita "Japan Trip" en el asunto del código OTP (`backend/src/email/otp-message.ts`). **No verifiqué** si el texto real sigue diciendo Japan Trip o TPlan; la nota del v2 dice que los tests ya esperan TPlan.
+- Las plantillas comparten tokens con la web (`config/email-theme.json`) y hay tests contra la deriva: buen diseño.
+
+### Rendimiento en producción (medido desde este sandbox, una corrida en frío, vía proxy)
+| Página | TTFB | LCP | CLS | Peticiones | Peso |
+|---|---|---|---|---|---|
+| Landing móvil | 1204 ms | 2528 ms | 0,02 | 48 | 222 KB |
+| Landing escritorio | 217 ms | 1140 ms | 0,005 | 48 | 249 KB |
+| Tokyo móvil | 215 ms | 2636 ms | 0,004 | 61 | 512 KB |
+| Tokyo escritorio | 936 ms | 3504 ms | 0,002 | 68 | 767 KB |
+
+El TTFB va de 0,2 a 1,2 s entre corridas, coherente con el costo de Funnel ya medido por el dueño. El LCP de Tokyo supera 2,5 s aquí. **Esta red no es la de un usuario**; sirve para ver el orden de magnitud y la variabilidad, no como dato de campo. El CLS es excelente. Falta medir en un teléfono real y con datos de campo.
+
+## 9. Planner genérico para cualquier lugar (decisión del dueño)
+
+Hallazgo de fondo: el flujo y el copy están anclados a Japón, y la inteligencia depende de que el usuario traiga una clave de IA.
+
+Opciones evaluadas, todas gratuitas o de código abierto:
+
+| Opción | Qué da | Límites | Veredicto |
+|---|---|---|---|
+| **A. Núcleo determinista (sin LLM)**: geocodificar (Photon/Nominatim), lugares desde Wikidata/OSM (ya existe `/api/suggestions`), agrupar por cercanía, ordenar con heurística de ruta, tiempos con OSRM/Valhalla | Funciona en cualquier país, instantáneo, explicable, sin clave ni costo por uso, encaja con offline | Menos "mágico" en texto libre; hay que respetar políticas de los servicios públicos o alojar los propios (ver abajo) | **Base recomendada** [juicio] |
+| **B. API Prompt de Chrome (Gemini Nano, local)** | Gratis, privado, salida con esquema JSON; estable en Chrome 148 según una fuente | Solo escritorio (Windows/macOS/Linux/Chromebook Plus), 22 GB libres y GPU >4 GB VRAM o 16 GB RAM; sin Android ni iOS [fuente: [Chrome docs](https://developer.chrome.com/docs/ai/prompt-api), [Impress](https://forest.watch.impress.co.jp/docs/news/2112093.html)] | Mejora progresiva opcional |
+| **C. WebLLM (WebGPU, modelos abiertos)** | Sin clave, modo JSON; modelo pequeño útil [fuente: [Willison](https://simonwillison.net/2024/Nov/29/structured-generation-smollm2-webgpu), [WebLLM](https://arxiv.org/abs/2412.15803v1)] | Descarga de ~1 a 1,6 GB; calidad irregular en un benchmark anecdótico (~30 % de salidas flojas); iOS sin WebGPU según una sola fuente | No como camino principal |
+| **D. Modelo abierto en el servidor del dueño** (llama.cpp/Ollama) | Sin clave del usuario | Hardware y latencia desconocidos [no verificado]; hay que limitar uso y abuso; cambia el modelo de amenazas del diseño BYOK | Evaluar solo si el servidor tiene GPU |
+| **E. BYOK mejorado** | Calidad alta | Fricción de clave. Mejora: OpenRouter con OAuth (ya previsto en el diseño), recordar clave, ocultar la configuración tras "Avanzado" | Mantener como mejora opcional |
+
+Geocodificación: Photon es mejor para escribir con autocompletado y tolera erratas; Nominatim es mejor en búsquedas estructuradas y su política prohíbe uso pesado en el servidor público [fuente: [Geoapify, vendor](https://www.geoapify.com/nominatim-vs-photon-geocoder), [política Nominatim](https://operations.osmfoundation.org/policies/nominatim/)]. El backend ya filtra con un límite de 1 req/s (SEC-18). Rutas y tiempos: OSRM y Valhalla tienen instancias públicas de FOSSGIS con una pauta de uso razonable (~1 req/s, dato de segunda mano: [no verificado en la fuente oficial]); OpenRouteService ofrece un nivel gratuito [fuente: [osm-mcp README](https://raw.githubusercontent.com/ni-c/osm-mcp/HEAD/README.md)].
+
+**Recomendación de arquitectura** [juicio]: planner en capas. (1) Núcleo determinista por defecto, sin clave. (2) "Mejorar con IA" opcional: Prompt API si el navegador lo tiene, si no BYOK/OpenRouter. (3) Siempre con vista previa, lugares marcados "sin verificar" y deshacer (ya está bien resuelto en la UI actual). Y desjaponizar los textos y las preferencias (por ejemplo "Culture and temples" → "Culture and history").
+
+## 10. Mapa: opciones gratuitas o abiertas
+
+| Opción | Pros | Contras |
+|---|---|---|
+| 0. Leaflet + OSM raster actual | Cero cambios; atribución y política conocidas | Ruidoso; sin estilo propio; política de OSM: uso ligero, sin precarga |
+| 1. Mismo raster con tinte más fuerte | Barato | Las etiquetas siguen densas; no resuelve de fondo |
+| 2. **MapLibre GL + OpenFreeMap** | Teselas vectoriales gratuitas, sin clave ni registro; el proyecto declara sin límites; estilo propio posible [fuente: [OpenFreeMap](https://openfreemap.org), [Willison](https://simonwillison.net/2024/Sep/28/openfreemap)] | Servicio público "tal cual" que puede cambiar; sin offline por defecto; peso de MapLibre sin medir [no verificado] |
+| 3. MapLibre + PMTiles alojado y cacheado | Control total y offline real si se cachea | Un `.pmtiles` alojado se lee por red con range requests: para offline hay que cachearlo [fuente: [MapLibre](https://maplibre.org/flutter-maplibre-gl/advanced/pmtiles/)]; almacenamiento y latencia vía Funnel; glifos CJK sin verificar |
+
+Recomendación [juicio]: prototipo detrás de bandera con la opción 2 y un estilo propio apagado (sin números de ruta, etiquetas mínimas, marcadores teñidos por ciudad), **medir el peso real del bundle contra los techos** y la fluidez en un teléfono; si pasa, la opción 3 para viajes guardados sin conexión. Dejar Leaflet como alternativa mientras se compara.
+
+## 11. Cuentas de prueba (plan de uso)
+
+- Guardé en memoria una nota de referencia **sin credenciales**: existen cuentas de prueba para producción; las credenciales se pasan por el formulario seguro o por variable de entorno, nunca por chat ni memoria.
+- Con ellas haré, **solo lectura** salvo un viaje de prueba que el dueño autorice: dashboard, banner en curso, editor, Compartir/Presupuesto/Colaboración, planner con IA (hasta antes de enviar a un proveedor), modo "Hoy", estados vacíos, de error y sin conexión (`setOffline`), carga real, y confirmar si el login/correos muestran la marca TPlan.
+- Qué necesito: URL de producción, un usuario sin datos reales y, si se quiere ver el modo "Hoy", un viaje fechado alrededor de hoy.
+
+## 12. Respuestas del dueño y cambios al plan
+
+1. Planner genérico: adoptado. La Fase 4 pasa a "planner genérico con núcleo determinista" (sección 9).
+2. Mediciones y opciones gratuitas/abiertas: hechas aquí; faltan las de dispositivo real y de campo.
+3. Calidad por encima de todo: se mantienen los criterios del dueño (simpleza, modernidad, fluidez, inteligencia) como rúbrica de aceptación.
+4. Sesión por página: la atiende otra sesión de Claude Code. Queda fuera de este barrido; solo lo cito como dependencia de la fluidez.
+5. Sobre "usuarios": mi pregunta era si hay **personas reales** que prueben la web 15 minutos con tareas guiadas. No es bloqueante. Sin ellas lo reemplazo con evaluación heurística y recorridos por tarea medidos en toques y tiempo, que es más débil que observar gente.
+6. Cuentas de prueba: gracias, ver sección 11.
+
+### Plan actualizado
+- **Fase 0 (en curso)**: completar la matriz con producción real y las cuentas de prueba; rúbrica por pantalla; mediciones en teléfono.
+- **Fase 2**: la página de viaje en móvil debe mostrar la primera actividad sin scroll (acciones a un menú, una sola fila de pestañas, mapa en hoja).
+- **Fase 3**: prototipo MapLibre + OpenFreeMap con estilo propio y medición.
+- **Fase 4 (revisada)**: planner genérico; núcleo determinista + IA opcional; arreglar los defectos de la sección 8 (contador, campo, fechas, texto tapado) y quitar el sesgo Japón.
+- **Fase 5**: dashboard (botón flotante, duplicados, portadas) y editor (cinco controles por fila, indicador de guardado, superposición del interruptor).
+- **Nueva**: PDF/impresión diseñado como entregable.
