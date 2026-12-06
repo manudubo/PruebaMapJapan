@@ -18,9 +18,14 @@ export function showToast(message: string, type: ToastType): void {
   scheduleAutoDismiss(card, type);
 }
 
+let globalErrorHandlerInstalled = false;
+
 export function installGlobalErrorHandler(): void {
   // Also report uncaught errors to the backend (once per page load, opt-out friendly: modules/clientErrors.ts).
   installClientErrorReporter();
+  // Once per document: the in-document handoff (modules/appRouter.ts) runs a second page's init in the same document.
+  if (globalErrorHandlerInstalled) return;
+  globalErrorHandlerInstalled = true;
   window.addEventListener('unhandledrejection', (event) => {
     event.preventDefault();
     // A 401 already produced the "session ended" notice in

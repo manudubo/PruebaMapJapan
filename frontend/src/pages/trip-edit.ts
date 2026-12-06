@@ -25,6 +25,8 @@ import {
 import { getTrip } from '@/api/client';
 import { login } from '@/auth/keycloak';
 import { mountEditor } from './trip-edit/app';
+import { registerView, isEntryStartDeferred } from '@/modules/appViews';
+import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 
 /**
  * Trip editor bootstrap.
@@ -46,6 +48,10 @@ export function initTripEdit(
 ): void {
   initI18n();
   initTheme();
+  if (isInDocHandoffEnabled()) {
+    // Coming back to the trip page swaps it in this document (modules/appRouter.ts); one router per document.
+    void import('@/modules/handoffInstall').then((m) => { m.installHandoff(); });
+  }
   // Publishes --jp-kb (on-screen keyboard height): the snackbar and the end of the page lift above it.
   initViewportKeyboard();
   installGlobalErrorHandler();
@@ -114,7 +120,8 @@ export function initTripEdit(
 
 function openEditor(trip: Parameters<typeof mountEditor>[0]['trip']): void {
   document.getElementById('te-workspace')?.removeAttribute('hidden');
-  mountEditor({ trip });
+  const app = mountEditor({ trip });
+  registerView({ name: 'editor', teardown: () => { app.dispose(); }, settle: () => app.settleForLeave() });
   document.body.classList.add('ready');
 }
 
@@ -128,7 +135,8 @@ async function loadEditor(tripId: string, backToDashboard: () => void): Promise<
   }
 }
 
-if (!import.meta.env.VITEST) {
+// Started by hand (initTripEdit) when the trip page hands the document over (modules/appRouter.ts).
+if (!import.meta.env.VITEST && !isEntryStartDeferred()) {
   // This entry has its own offline banner (the editor's), which never mounts the in-app notice, but it can
   // send the visitor to sign in: show the same informative notice inside another app's browser. Never blocks.
   if (isInAppBrowser()) void import('@/modules/inAppBanner').then((m) => { m.initInAppBanner(); }).catch(() => undefined);

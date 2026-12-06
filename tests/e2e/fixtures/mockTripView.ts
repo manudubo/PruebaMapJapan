@@ -264,7 +264,8 @@ export interface TripRouteOptions {
 export async function routeOwnerTrip(page: Page, body: unknown, options: TripRouteOptions = {}): Promise<{ hits: () => number; setOptions: (o: TripRouteOptions) => void }> {
   let current = options;
   let hits = 0;
-  await page.route(/\/api\/trips\/[^/?]+$/, async (route) => {
+  // Numeric ids only: /api/trips/invitations and /api/trips/shared are other lists and must not get the trip body.
+  await page.route(/\/api\/trips\/\d+$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     hits += 1;
     return answer(route, body, current);
