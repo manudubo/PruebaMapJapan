@@ -57,6 +57,7 @@ backend/.dev.vars
 
 # Playwright MCP tool artifacts
 .playwright-mcp/
+qa-artifacts/
 
 # Terraform lock info (transient, not the state lock itself)
 *.tfstate.lock.info
