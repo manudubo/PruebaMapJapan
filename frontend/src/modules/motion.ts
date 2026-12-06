@@ -70,3 +70,33 @@ export function withStageTransition(update: () => void): void {
     once();
   }
 }
+
+/**
+ * Plain in-page View Transition for callers that need no scoping class (tripDetail's stop switch). Same
+ * contract as `withStageTransition`: `update` runs exactly once, now or on the next frame, and every promise
+ * the browser hands back is handled. A transition that is skipped or aborted (a newer one started, the tab went
+ * hidden, the document was replaced) rejects `ready`, `finished` and `updateCallbackDone` with an
+ * AbortError/InvalidStateError; left unhandled they surface in the console as "Uncaught (in promise)".
+ */
+export function runViewTransition(update: () => void): void {
+  const doc = document as unknown as ViewTransitionDocument;
+  if (typeof doc.startViewTransition !== 'function' || prefersReducedMotion() || document.visibilityState === 'hidden') {
+    update();
+    return;
+  }
+  let ran = false;
+  const once = (): void => {
+    if (ran) return;
+    ran = true;
+    update();
+  };
+  try {
+    const t = doc.startViewTransition(once);
+    const swallow = (): void => undefined;
+    t.ready.catch(swallow);
+    t.finished.catch(swallow);
+    t.updateCallbackDone.catch(swallow);
+  } catch {
+    once();
+  }
+}
