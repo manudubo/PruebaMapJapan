@@ -67,6 +67,39 @@ vi.mock('@/modules/tripDocs/mount', async (orig) => {
   };
 });
 
+// The Today card (Now / Next) and the change queue: count what the page makes and what it stops or disposes, so a card
+// or queue left running into the editor's DOM (or one that lands after the teardown) fails a test.
+const today = vi.hoisted(() => ({ drawn: 0, stopped: 0 }));
+vi.mock('@/modules/todayNowCard', async (orig) => {
+  const real = await orig<typeof import('@/modules/todayNowCard')>();
+  return {
+    ...real,
+    renderTodayNow: (...args: Parameters<typeof real.renderTodayNow>) => {
+      today.drawn++;
+      const stop = real.renderTodayNow(...args);
+      const wrapped = Object.assign(() => { today.stopped++; stop(); }, { refresh: stop.refresh });
+      return wrapped;
+    },
+  };
+});
+
+const queue = vi.hoisted(() => ({ entered: 0, mounted: 0, disposed: 0, gate: null as null | Promise<void> }));
+vi.mock('@/modules/changeQueue/mount', async (orig) => {
+  const real = await orig<typeof import('@/modules/changeQueue/mount')>();
+  return {
+    ...real,
+    mountChangeQueue: async (...args: Parameters<typeof real.mountChangeQueue>) => {
+      queue.entered++;
+      if (queue.gate) await queue.gate;
+      const handle = await real.mountChangeQueue(...args);
+      queue.mounted++;
+      const dispose = handle.dispose.bind(handle);
+      handle.dispose = () => { queue.disposed++; dispose(); };
+      return handle;
+    },
+  };
+});
+
 const BODY = (() => {
   const html = readFileSync(resolve(__dirname, '..', 'trip.html'), 'utf8');
   return html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="module"'));
@@ -116,6 +149,12 @@ beforeEach(() => {
   docs.mounted = 0;
   docs.disposed = 0;
   docs.gate = null;
+  today.drawn = 0;
+  today.stopped = 0;
+  queue.entered = 0;
+  queue.mounted = 0;
+  queue.disposed = 0;
+  queue.gate = null;
   document.body.innerHTML = BODY;
   document.body.className = '';
   window.history.replaceState(null, '', '/PruebaMapJapan/trip.html?tripId=7');
@@ -287,4 +326,68 @@ describe('mountTripPage() after a teardown (the editor handing the document back
     await tick();
     expect(document.getElementById('trip-title')?.textContent).toContain('Second run');
   });
+});
+
+describe('the Today card and the change queue across a teardown', () => {
+  const iso = (offset: number): string => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  /** A trip under way today: the first stop covers today, so the Now / Next card is drawn. */
+  const underWay = {
+    ...trip,
+    start_date: iso(-1),
+    end_date: iso(5),
+    destinations: [
+      { ...trip.destinations[0]!, start_date: iso(-1), end_date: iso(2) },
+      { ...trip.destinations[1]!, start_date: iso(2), end_date: iso(5) },
+    ],
+  };
+
+  it('draws the Now / Next card for a trip under way, and stops it on teardown (once, even if torn down twice)', async () => {
+    h.tripAnswer = () => Promise.resolve(underWay);
+    const page = await loadPage();
+    await vi.waitFor(() => { expect(today.drawn).toBeGreaterThan(0); }, { timeout: 4000, interval: 20 });
+    page.teardownTripPage();
+    const stoppedAfterFirst = today.stopped;
+    page.teardownTripPage();
+    expect(today.stopped).toBe(stoppedAfterFirst);
+    expect(today.stopped).toBe(today.drawn); // every card drawn has been stopped, none left ticking
+  });
+
+  it('a redraw stops the previous card before drawing the next (no card is left running behind)', async () => {
+    h.tripAnswer = () => Promise.resolve(underWay);
+    const page = await loadPage();
+    await vi.waitFor(() => { expect(today.drawn).toBeGreaterThan(0); }, { timeout: 4000, interval: 20 });
+    const drawn = today.drawn;
+    page.teardownTripPage();
+    swap();
+    page.mountTripPage();
+    await vi.waitFor(() => { expect(today.drawn).toBeGreaterThan(drawn); }, { timeout: 4000, interval: 20 });
+    page.teardownTripPage();
+    expect(today.stopped).toBe(today.drawn);
+  });
+
+  it('a change queue whose chunk answers after the teardown is disposed on arrival, never kept', async () => {
+    let release!: () => void;
+    queue.gate = new Promise<void>((r) => { release = r; });
+    const page = await loadPage();
+    await vi.waitFor(() => { expect(queue.entered).toBeGreaterThan(0); }, { timeout: 4000, interval: 20 });
+    expect(queue.mounted).toBe(0);
+    page.teardownTripPage();
+    release();
+    await tick(60);
+    expect(queue.mounted).toBe(1);
+    expect(queue.disposed).toBe(1);
+  });
+
+  it('a change queue mounted before the teardown is disposed by it', async () => {
+    const page = await loadPage();
+    await vi.waitFor(() => { expect(queue.mounted).toBeGreaterThan(0); }, { timeout: 4000, interval: 20 });
+    page.teardownTripPage();
+    expect(queue.disposed).toBe(queue.mounted);
+  });
+
+  function swap(): void { document.body.innerHTML = BODY; }
 });
