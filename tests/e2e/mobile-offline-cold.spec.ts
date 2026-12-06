@@ -76,7 +76,8 @@ async function installWorker(page: Page): Promise<void> {
  * landing page needs) and wait until none is left, twice in a row so a late cache.put cannot sneak back in.
  */
 const OWN_CHUNKS: Record<string, string[]> = {
-  trip: ['trip-[^/]*\\.js', 'trip-view-[^/]*\\.css'],
+  // The page's script is named after src/pages/tripDetail.ts since the handoff imports it lazily too (it used to be `trip-*`).
+  trip: ['trip(Detail)?-[^/]*\\.js', 'trip(-view|Detail)-[^/]*\\.css'],
   'trip-edit': ['trip-edit-[^/]*\\.(js|css)'],
   dashboard: ['dashboard-[^/]*\\.(js|css)'],
 };
@@ -241,7 +242,7 @@ test.describe('pages opened once with the worker in control, offline', () => {
     await second.goto('trip.html?tripId=11');
     await expect(second.locator('#overview-cities .city-card')).toHaveCount(5);
     // The page's own chunk is now cached, which is what the guard relies on to stay out of the way.
-    await expect.poll(async () => (await cachedUrls(second)).some((u) => /\/assets\/trip-[^/]*\.js$/.test(u))).toBe(true);
+    await expect.poll(async () => (await cachedUrls(second)).some((u) => /\/assets\/trip(Detail)?-[^/]*\.js$/.test(u))).toBe(true);
     // The mock API answers ids as numbers, which the offline copy rejects; store the record the way the page does
     // for the real API (string id) so the offline path has a copy to show.
     await second.evaluate(async (trip) => {
@@ -329,7 +330,7 @@ test.describe('the guard stays out of the way', () => {
     // Hold the page's own script, like a very slow network.
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    await page.route(/\/assets\/trip-[^/]*\.js$/, async (route) => { await gate; await route.continue(); });
+    await page.route(/\/assets\/trip(Detail)?-[^/]*\.js$/, async (route) => { await gate; await route.continue(); });
     await page.clock.install();
     await page.goto('trip.html?tripId=11', { waitUntil: 'commit' });
     // The HTML (and with it the guard's timers) is in place while the held module keeps the load unfinished.
