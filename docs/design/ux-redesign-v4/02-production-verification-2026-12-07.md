@@ -17,6 +17,9 @@ Method: Playwright against `https://legion-server.tailad4a36.ts.net`, accounts c
 - AI privacy and error copy said "TravelMap": now TPlan (EN and ES), tests updated.
 - Shared trip card showed "Leave trip" as a wide button above "Edit": now a quiet word at the foot next to Edit.
 
+## Re-verified on production after deploying `0c0ebb3`
+Destination search lists Lisbon once; the AI dialog says TPlan (no TravelMap); the undo toast reads "Places sorted by proximity"; the shared card shows Edit at the left and a quiet "Leave trip" at the right (44 px targets). The dashboard of an account with one shared trip took 3 to 5 s to settle through the funnel (six API calls), and the "Still loading your trips" notice appeared meanwhile: worth a look if it persists on a real phone.
+
 ## Known and left
 - One console `PAGEERR "Transition was aborted ... ViewTransition opt-in disabled"` at the redirect from the login page back to the app. Raised by the browser (the login page has no `@view-transition` opt-in), once per sign-in, harmless.
 - Place search shows two names for one place ("Comércio Square" and "Praça do Comércio"): different names, so not merged.
