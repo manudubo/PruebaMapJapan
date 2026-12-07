@@ -206,7 +206,7 @@ Origin: the owner's standing goal (simpler, more intuitive, modern, intelligent,
 
 Status 2026-12-07: all nine packages are merged on the integration branch (vitest frontend 8571 pass, backend 4145 pass, combined e2e chromium subset 146 pass; the 5 failing workflow-pinning tests are inherited from `cd00b8c`). Details per package: `docs/design/ux-redesign-v4/V4-0X-*.md`.
 
-Decisions taken: no OTP code in subjects or preheaders (body line only; experimental `OTP-Token` header behind `OTP_TOKEN_HEADER`); Speculation Rules stay public-only; Leaflet stays the default map.
+Decisions taken: OTP e-mail subject leads with the code and the code sits alone in its box (reversed from the first V4-06 rule after a real Gmail "Copy code" example, `OTP-ERGONOMICS.md` section 11; experimental `OTP-Token` header behind `OTP_TOKEN_HEADER`); Speculation Rules stay public-only; Leaflet stays the default map.
 
 Open for the owner: `MAIL_FROM_NAME=TPlan` in the server `.env` then `keycloak-apply.sh`; bundle ceilings approved; V4-09 D1 to D6 decided (no adoption now, see `V4-09-map.md`); dismissed day hints now persist per trip on the device; invitations by e-mail for people who never signed in: decided yes, planned as V4-10 (needs a migration, not started); Apple autofill needs a sender domain that matches the site domain; real-device and Gmail/Apple autofill check (`OTP-ERGONOMICS.md` section 9).
 

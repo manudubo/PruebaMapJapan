@@ -8,4 +8,4 @@ Rule, agreed with the owner on 2026-12-07 after a code e-mail shipped with extra
 4. **Nothing the reader does not need.** Every sentence, label or control is asked: does the person lose something if it goes? If not, it goes. A line that repeats the one above it goes.
 5. **Say what was and was not seen.** The hand-off names the pictures looked at and the gestures done, and lists what could not be checked (real phone, real mail client).
 
-E-mail specifics: the code sits alone in its box (nothing else selectable with it); no code in the subject or preheader; the plain-text part keeps the sentence "Your TPlan code is 123456" on one line. Guarded by `backend/src/email/otp-message.test.ts`.
+E-mail specifics: the code sits alone in its box (nothing else selectable with it); the subject leads with the code (`123456 is your TPlan code`, the shape Gmail's "Copy code" card recognises); the plain-text part has the code alone on its own line; the preheader does not repeat it. Guarded by `backend/src/email/otp-message.test.ts`.

@@ -263,8 +263,8 @@ describe('POST /api/auth/password-change/request', () => {
     expect(sink.messages).toHaveLength(1);
     expect(sink.messages[0]!.rcpt).toEqual(['<alice.example@example.test>']);
     const subject = subjectOf(sink.messages[0]!.data);
-    expect(subject).toMatch(/password change code|código de cambio de contraseña/);
-    expect(subject).not.toMatch(/\d/); // no code in the subject (lock-screen exposure)
+    expect(subject).toMatch(/password change code|código para cambiar la contraseña/);
+    expect(subject).toMatch(/^\d{6} /); // the subject leads with the code (Gmail "Copy code")
     expect(codeOf(sink.messages[0])).toMatch(/^\d{6}$/);
 
     const rows = await otpRows(a.userId);

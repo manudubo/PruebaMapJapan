@@ -141,3 +141,14 @@ Owner decision, V4-06: no code in the subject or the preheader of any OTP e-mail
 
 ## 10. Correction (2026-12-07)
 V4-06 put the sentence "Your TPlan code is" inside the code box. On production Gmail showed no "Copy code" button anyway, and the words got in the way of copying. The HTML part now shows a lead line and a box with the six digits only; the plain-text part keeps the sentence on one line. Rule: `docs/practices/see-it-before-shipping.md`.
+
+## 11. Evidence from Gmail and decision (2026-12-07)
+The owner showed a Stripe Express e-mail for which Gmail draws a "Copy code" card above the message. Its structure (full .eml read):
+- subject: `116-223 is your Stripe Express code for CSFloat Inc.` (the code leads the subject);
+- plain text: a title line, one sentence, then the code **alone on its own line**, then the warning;
+- HTML: the code alone in its own element, a short lead line above it, nothing else with it;
+- preheader without the code; sender verified (DKIM, SPF, DMARC p=REJECT, BIMI, the blue check).
+Our mail after V4-06 had no code in the subject and the code inside a sentence: Gmail drew no card. Before V4-06 it looked like Stripe's (code leading the subject, code alone in the body).
+
+Decision (supersedes the V4-06 and section 9 rule "no code in subjects"): the subject leads with the code (`123456 is your TPlan code`), the code is alone on its own line in the text and alone in its box in the HTML, the preheader does not repeat it. The exposure (lock screen) is accepted: the code lives 10 minutes, works once and only helps with the account being signed in to, the same trade every major sender makes for the one-tap copy.
+Not guaranteed: Gmail does not document the trigger and the sender here is a plain Gmail SMTP account without BIMI or a verified mark. If the card still does not appear, the next suspect is sender reputation, not the markup. The `OTP-Token` header stays experimental.

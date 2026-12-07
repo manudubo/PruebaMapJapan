@@ -51,7 +51,7 @@ describe('POST /api/auth/email-verify/request', () => {
     expect(res.body).toEqual({ success: true });
     expect(mails).toHaveLength(1);
     expect(mails[0]!.to).toBe('kc-a@example.com');
-    expect(mails[0]!.subject).toMatch(/verification code|código de verificación/i);
+    expect(mails[0]!.subject).toMatch(/code to confirm your e-mail|código de TPlan para confirmar tu e-mail/i);
     const [row] = await otpRows();
     expect(row.purpose).toBe('email_verify');
     expect(row.code_hash).not.toContain(lastCode());

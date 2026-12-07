@@ -108,16 +108,16 @@ describe('sendOtpEmail', () => {
     const body = JSON.parse(String(init.body));
     expect(body.To).toEqual([{ Name: '', Email: 'a@b.co' }]);
     expect(body.Text).toContain('123456');
-    // MAIL-02 / OTP-UX-01 / V4-06: code-free subject, the sentence with the code in both parts, HTML alternative present
-    expect(body.Subject).toBe('Tu código de acceso de TPlan');
-    expect(body.Text.split('\n')).toContain('Tu código de TPlan es 123456');
+    // Subject leads with the code (Gmail "Copy code"), the code alone on its own line in the text, alone in its box in the HTML
+    expect(body.Subject).toBe('123456 es tu código de TPlan');
+    expect(body.Text.split('\n')).toContain('123456');
     expect(body.HTML).toContain('>123456</span>');
   });
 
   it('language and purpose are honoured', async () => {
     await sendOtpEmail({ ...base, ENVIRONMENT: 'development' }, 'a@b.co', '123456', 'recovery', 'en');
     const body = JSON.parse(String((fetchSpy.mock.calls[0] as [string, RequestInit])[1].body));
-    expect(body.Subject).toBe('Your TPlan recovery code');
+    expect(body.Subject).toBe('123456 is your TPlan account recovery code');
     expect(body.HTML).toContain('<html lang="en"');
   });
 
@@ -129,9 +129,9 @@ describe('sendOtpEmail', () => {
   it('with a key, uses Resend and never Mailpit', async () => {
     await sendOtpEmail({ ...base, ENVIRONMENT: 'production', RESEND_API_KEY: 're_x' }, 'a@b.co', '654321');
     expect(resendSend).toHaveBeenCalledTimes(1);
-    expect(resendSend.mock.calls[0]?.[0]).toMatchObject({ to: ['a@b.co'], subject: 'Tu código de acceso de TPlan' });
+    expect(resendSend.mock.calls[0]?.[0]).toMatchObject({ to: ['a@b.co'], subject: '654321 es tu código de TPlan' });
     expect(resendSend.mock.calls[0]?.[0].html).toContain('>654321</span>');
-    expect(resendSend.mock.calls[0]?.[0].text.split('\n')).toContain('Tu código de TPlan es 654321');
+    expect(resendSend.mock.calls[0]?.[0].text.split('\n')).toContain('654321');
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

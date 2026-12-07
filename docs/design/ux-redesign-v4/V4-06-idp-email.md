@@ -52,3 +52,7 @@ Clone `keycloak/themes/japan-trip-v4` of v3 (v1-v3 untouched; only test lists ch
 ## Mail-client detection (Gmail "Copy code", Apple Mail AutoFill)
 
 Both are heuristic and undocumented for e-mail. Known facts, the Apple sender-domain caveat (we send from a Gmail address while the site is on a `ts.net` domain, so Apple autofill may not trigger; an owned domain with SPF/DKIM is the fix) and the manual test checklist for iPhone Mail with Safari and the Gmail app on Android and iOS are in `docs/design/OTP-ERGONOMICS.md`, section 9. None of it has been tested on a real device.
+
+
+## Update 2026-12-07
+The code-free subject and the sentence inside the code box were reverted after production use and a real Gmail example: see `OTP-ERGONOMICS.md` section 11. The subject leads with the code again and the code sits alone in its box.

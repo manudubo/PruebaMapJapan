@@ -13,42 +13,38 @@ describe('buildOtpMessage', () => {
       describe(`${lang} / ${purpose}`, () => {
         const m = buildOtpMessage(purpose, CODE, lang);
 
-        it('subject names the product, is code-free and short (owner rule: nothing on lock screens)', () => {
+        it('subject leads with the code and names the product (the shape Gmail\'s "Copy code" card recognises)', () => {
           expect(m.subject).toContain('TPlan');
-          expect(m.subject).not.toMatch(/\d/);
+          expect(m.subject.startsWith(CODE)).toBe(true);
+          expect(m.subject.match(new RegExp(CODE, 'g'))).toHaveLength(1);
           expect(m.subject.length).toBeLessThanOrEqual(80);
           // eslint-disable-next-line no-control-regex
           expect(m.subject).not.toMatch(/[\u0000-\u001f]/);
         });
 
-        it('preheader is code-free too (it shows in the same inbox preview)', () => {
+        it('preheader does not repeat the code (the subject already shows it) and states the expiry', () => {
           const pre = /<div style="display:none[^>]*>([^<]*)<\/div>/.exec(m.html)![1]!;
           expect(pre).not.toContain(CODE);
           expect(pre.replace(/&#\d+;/g, '')).not.toMatch(/\d{4,}/);
           expect(pre).toMatch(/10/);
         });
 
-        it('text has the sentence "<label> <code>" on one line, the code once, and the expiry', () => {
-          const line = lang === 'es' ? `Tu código de TPlan es ${CODE}` : `Your TPlan code is ${CODE}`;
-          expect(m.text.split('\n').filter((l) => l === line)).toHaveLength(1);
+        it('text has the code alone on its own line, once, and the expiry', () => {
+          expect(m.text.split('\n').filter((l) => l === CODE)).toHaveLength(1);
           expect(m.text.match(new RegExp(CODE, 'g'))).toHaveLength(1);
           expect(m.text).toMatch(/10 (minutes|minutos)/);
         });
 
-        it('html: the code sits alone in its box and no extra sentence repeats what the lead line says; plain text keeps the sentence', () => {
-          const label = lang === 'es' ? 'Tu código de TPlan es' : 'Your TPlan code is';
+        it('html: the code sits alone in its box, nothing else selectable with it', () => {
           const body = m.html.replace(/<style>[^]*?<\/style>/, '').replace(/<div style="display:none[^]*?<\/div>/, '');
           expect(body.match(new RegExp(CODE, 'g'))).toHaveLength(1);
           // Owner rule: the box holds the six digits and no words, so a double tap or a drag copies exactly the code.
           const box = /<td class="jp-code"[^>]*>([^]*?)<\/td>/.exec(body);
           expect(box).not.toBeNull();
           expect(box![1]!.replace(/<[^>]+>/g, '').trim()).toBe(CODE);
-          // "Your TPlan code is" was redundant next to the lead line and did not make Gmail offer "Copy code": not in the HTML.
-          expect(body).not.toContain(label);
+          // One contiguous token: no space or dash inside the code.
           const visible = body.replace(/<head>[^]*?<\/head>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
           expect(visible).not.toMatch(new RegExp(`${CODE.slice(0, 3)}[ -]${CODE.slice(3)}`));
-          // The plain-text part keeps the sentence and the code on one line.
-          expect(m.text).toContain(`${label} ${CODE}`);
         });
 
         it('no other number of 4+ digits anywhere visible, in either part', () => {
@@ -78,22 +74,22 @@ describe('buildOtpMessage', () => {
   }
 
   it('defaults to Spanish, like the realm', () => {
-    expect(buildOtpMessage('login', CODE).subject).toBe('Tu código de acceso de TPlan');
+    expect(buildOtpMessage('login', CODE).subject).toBe(`${CODE} es tu código de TPlan`);
   });
 
-  it('one consistent, code-free subject per purpose and language', () => {
+  it('one consistent subject, leading with the code, per purpose and language', () => {
     const expected = {
       en: {
-        login: 'Your TPlan sign-in code',
-        email_verify: 'Your TPlan verification code',
-        recovery: 'Your TPlan recovery code',
-        password_change: 'Your TPlan password change code',
+        login: `${CODE} is your TPlan code`,
+        email_verify: `${CODE} is your TPlan code to confirm your e-mail`,
+        recovery: `${CODE} is your TPlan account recovery code`,
+        password_change: `${CODE} is your TPlan password change code`,
       },
       es: {
-        login: 'Tu código de acceso de TPlan',
-        email_verify: 'Tu código de verificación de TPlan',
-        recovery: 'Tu código de recuperación de TPlan',
-        password_change: 'Tu código de cambio de contraseña de TPlan',
+        login: `${CODE} es tu código de TPlan`,
+        email_verify: `${CODE} es tu código de TPlan para confirmar tu e-mail`,
+        recovery: `${CODE} es tu código de recuperación de TPlan`,
+        password_change: `${CODE} es tu código para cambiar la contraseña de TPlan`,
       },
     } as const;
     for (const lang of ['en', 'es'] as const) {
