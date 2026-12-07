@@ -170,9 +170,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     freeTextLabel: (t) => tr('editor.city.freeText', { text: t }),
   });
   const pickBtn = h('button', { type: 'button', class: 'btn btn-secondary te-pick', id: 'pick-pin', attrs: { 'aria-pressed': 'false' } }, icon('pin', 16), tr('editor.city.dropPin'));
-  const pickHintMsg = h('span', { id: 'pick-hint-text' });
+  const pickHintMsg = h('span', { id: 'pick-hint-text', attrs: { role: 'status' } });
   const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, tr('common.cancel'));
-  const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status' } }, pickHintMsg, pickHintCancel);
+  const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true }, pickHintMsg, pickHintCancel);
   // With the WP-13 switch on, the confirmation row sits right under the box and the extra buttons beside "Drop a pin"; their code is a lazy chunk.
   const addedSlot = addDefaultOn ? h('div', { class: 'te-added-slot' }) : null;
   const addTools = addDefaultOn ? h('div', { class: 'te-add-tools' }, pickBtn) : null;

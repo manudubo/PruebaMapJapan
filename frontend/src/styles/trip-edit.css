@@ -50,16 +50,11 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
   color: var(--jp-text-secondary);
   min-height: 24px;
 }
-.save-dot { width: 8px; height: 8px; border-radius: var(--jp-radius); background: var(--jp-text-tertiary); flex-shrink: 0; }
-.save-status[data-state="saved"] .save-dot { background: var(--jp-success); }
-.save-status[data-state="saving"] .save-dot { background: var(--jp-accent); }
-.save-status[data-state="error"] { color: var(--jp-danger); }
-.save-status[data-state="error"] .save-dot { background: var(--jp-danger); }
-.save-status[data-state="offline"] .save-dot { background: var(--jp-hotel); }
-@media (prefers-reduced-motion: no-preference) {
-  .save-status[data-state="saving"] .save-dot { animation: te-pulse 1s ease-in-out infinite; }
-  @keyframes te-pulse { 50% { opacity: 0.35; } }
-}
+/* The state is words only (Saving, Saved, Not saved, Offline): no dot, no motion. The room is held while it loads (static skeleton). */
+.save-status[data-state="loading"] .save-text { display: inline-block; min-width: 9ch; min-height: 1.2em; }
+.save-status[data-state="saved"] { color: var(--jp-text-secondary); }
+.save-status[data-state="error"] { color: var(--jp-danger); font-weight: 600; }
+.save-status[data-state="offline"] { font-weight: 600; }
 
 /* ---- Banners / snackbar --------------------------------------------------------- */
 .te-banners:empty { display: none; }
@@ -534,7 +529,6 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   .te-bar-right { grid-area: state; min-width: 0; }
   .te-tools { grid-area: tools; }
   .save-status { min-width: 0; max-width: 100%; font-size: var(--jp-text-xs); line-height: 16px; min-height: 16px; align-items: baseline; }
-  .save-dot { align-self: center; }
   .save-text { overflow-wrap: anywhere; }
   /* Icon buttons: 44px squares; the name is read from the (visually hidden) text and the title. */
   .te-tool { width: 44px; min-width: 44px; padding: 0; }

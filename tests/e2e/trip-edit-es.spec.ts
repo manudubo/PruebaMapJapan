@@ -21,7 +21,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const ENGLISH_ANCHORS = [
   'Trip name', 'Trip details', 'Your route', 'Add a destination', 'Add to route', 'Review and share', 'Danger zone',
   'Back to my trips', 'Make this trip public', 'Before you share', 'Where does your trip start', 'Add dates', 'Delete trip',
-  'Changes save automatically', 'Skip to main content', 'Continue to destinations', 'Create trip and continue',
+  'All changes saved', 'Skip to main content', 'Continue to destinations', 'Create trip and continue',
 ];
 
 function loadAxe(): string | null {
