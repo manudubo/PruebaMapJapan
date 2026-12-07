@@ -11,14 +11,23 @@ export type StatusState = 'idle' | 'saved' | 'saving' | 'error' | 'offline';
 export interface StatusView {
   state: StatusState;
   text: string;
+  /** When the last save landed ("Last saved at 14:05"), for the tooltip and the screen-reader description; '' before any save. */
+  when: string;
+}
+
+function whenText(at: number | null): string {
+  if (at === null) return t('editor.status.neverSaved');
+  const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return t('editor.status.lastSaved', { time });
 }
 
 export function describeStatus(s: QueueSnapshot, dirty = false): StatusView {
-  if (s.status === 'error') return { state: 'error', text: t('editor.status.error') };
-  if (s.status === 'offline') return { state: 'offline', text: t('editor.status.offline') };
-  if (s.status === 'saving' || dirty) return { state: 'saving', text: t('editor.status.saving') };
-  if (s.lastSavedAt !== null) return { state: 'saved', text: t('editor.status.saved') };
-  return { state: 'idle', text: t('editor.status.idle') };
+  const when = whenText(s.lastSavedAt);
+  if (s.status === 'error') return { state: 'error', text: t('editor.status.error'), when };
+  if (s.status === 'offline') return { state: 'offline', text: t('editor.status.offline'), when };
+  if (s.status === 'saving' || dirty) return { state: 'saving', text: t('editor.status.saving'), when };
+  if (s.lastSavedAt !== null) return { state: 'saved', text: t('editor.status.saved'), when };
+  return { state: 'idle', text: t('editor.status.idle'), when };
 }
 
 export interface BannerView {

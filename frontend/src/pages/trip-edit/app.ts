@@ -123,6 +123,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const snackbar = $('te-snackbar');
   const snackbarMsg = $('te-snackbar-msg');
   const undoBtn = $('undo-btn');
+  const mainEl = $('main-content');
   const tabPlan = $('te-tab-plan');
   const tabPreview = $('te-tab-preview');
   const planPane = $('te-plan');
@@ -418,6 +419,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     viewLink.hidden = isNew;
     if (!isNew) viewLink.href = ctx.tripPageUrl(t.id);
 
+    // V4-04: the Plan | Map switch belongs to the plan and map views only; Share and Budget are tools with no map.
+    const mapless = view.step === 'share' || view.step === 'budget';
+    mainEl.dataset['step'] = view.step;
+    if (mapless && tabPreview.getAttribute('aria-selected') === 'true') setTab('plan');
     tools.hidden = isNew;
     tools.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
       const current = btn.dataset['tool'] === view.step;
@@ -467,6 +472,12 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     statusEl.dataset['state'] = v.state;
     const text = statusEl.querySelector('.save-text');
     if (text && text.textContent !== v.text) text.textContent = v.text;
+    // Tooltip and description carry the time of the last save; they sit outside the live region so they are never read on every change.
+    statusEl.title = v.when;
+    const whenEl = document.getElementById('save-when');
+    if (whenEl && whenEl.textContent !== v.when) whenEl.textContent = v.when;
+    // The region speaks only after its first fill, so loading the page does not announce "All changes saved".
+    if (statusEl.getAttribute('aria-live') === 'off') window.setTimeout(() => statusEl.setAttribute('aria-live', 'polite'), 0);
 
     const b = describeBanner(snap);
     const guest = getAuthStatus() !== 'authenticated';

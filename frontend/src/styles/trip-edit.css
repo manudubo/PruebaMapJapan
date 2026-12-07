@@ -50,16 +50,11 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
   color: var(--jp-text-secondary);
   min-height: 24px;
 }
-.save-dot { width: 8px; height: 8px; border-radius: var(--jp-radius); background: var(--jp-text-tertiary); flex-shrink: 0; }
-.save-status[data-state="saved"] .save-dot { background: var(--jp-success); }
-.save-status[data-state="saving"] .save-dot { background: var(--jp-accent); }
-.save-status[data-state="error"] { color: var(--jp-danger); }
-.save-status[data-state="error"] .save-dot { background: var(--jp-danger); }
-.save-status[data-state="offline"] .save-dot { background: var(--jp-hotel); }
-@media (prefers-reduced-motion: no-preference) {
-  .save-status[data-state="saving"] .save-dot { animation: te-pulse 1s ease-in-out infinite; }
-  @keyframes te-pulse { 50% { opacity: 0.35; } }
-}
+/* The state is words only (Saving, Saved, Not saved, Offline): no dot, no motion. The room is held while it loads (static skeleton). */
+.save-status[data-state="loading"] .save-text { display: inline-block; min-width: 9ch; min-height: 1.2em; }
+.save-status[data-state="saved"] { color: var(--jp-text-secondary); }
+.save-status[data-state="error"] { color: var(--jp-danger); font-weight: 600; }
+.save-status[data-state="offline"] { font-weight: 600; }
 
 /* ---- Banners / snackbar --------------------------------------------------------- */
 .te-banners:empty { display: none; }
@@ -165,6 +160,9 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
 /* The selected one is filled AND underlined: never colour alone. */
 .te-tab[aria-selected="true"] { background: var(--jp-accent-solid); color: var(--jp-white); text-decoration: underline; text-underline-offset: 4px; }
 /* Out of the way of what shares the bottom edge: the undo bar, the reorder bar, and the keyboard (a field has focus). */
+/* V4-04: Share and Budget have no map, so no Plan | Map switch (it covered the exchange rates). */
+.te[data-step="share"] .te-tabs,
+.te[data-step="budget"] .te-tabs,
 body:has(#te-snackbar:not([hidden])) .te-tabs,
 body:has(.te-reorder-bar) .te-tabs,
 body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
@@ -213,6 +211,17 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 .leaflet-container.is-picking { cursor: crosshair; }
 /* Pin mode: a tap lands on the map, not on the marker or popup under the finger (it would open them instead of dropping the pin). */
 .is-picking .leaflet-marker-icon, .is-picking .leaflet-popup { pointer-events: none; }
+
+/* The switch floats above the bottom edge: the page keeps its own room under the footer selectors so it never covers them. */
+@media (max-width: 639px) {
+  body:has(.te:is([data-step="route"], [data-step="city"], [data-step="trip"])) .site-footer {
+    padding-bottom: calc(var(--jp-space-6) + 64px + var(--jp-safe-bottom, 0px));
+  }
+  /* The 64 px moved from the page to the footer (same page height): the last row still clears the switch and the footer links sit above it. */
+  .te:is([data-step="route"], [data-step="city"], [data-step="trip"]) {
+    padding-bottom: calc(32px + var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px) + var(--jp-kb, 0px));
+  }
+}
 
 @media (min-width: 640px) {
   .te-tabs { display: none; }
@@ -506,8 +515,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 /* ---- Phone, portrait (docs/design/ux-redesign-v2/12-editor-phone-chrome.md): ONE pinned header band ------------------------------
    Under 640px, where the bottom bar shows (not a short landscape, handled below): the title (one line, the full name is in Trip
    details) with the save state under it on the left, Share and Budget as 44px icon buttons on the right. Nothing here repeats the
-   bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn. The save state is always a dot
-   AND words. Rollback: delete this block. */
+   bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn. The save state is words only (V4-04). Rollback: delete this block. */
 @media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
   .te { --te-bar-h: 52px; } /* a fallback: app.ts measures the pinned bar and overwrites it */
   .te-bar {
@@ -531,7 +539,6 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   .te-bar-right { grid-area: state; min-width: 0; }
   .te-tools { grid-area: tools; }
   .save-status { min-width: 0; max-width: 100%; font-size: var(--jp-text-xs); line-height: 16px; min-height: 16px; align-items: baseline; }
-  .save-dot { align-self: center; }
   .save-text { overflow-wrap: anywhere; }
   /* Icon buttons: 44px squares; the name is read from the (visually hidden) text and the title. */
   .te-tool { width: 44px; min-width: 44px; padding: 0; }

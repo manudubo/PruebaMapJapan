@@ -136,7 +136,7 @@ test.describe('undo bar', () => {
     expect(undo.width).toBeGreaterThanOrEqual(44);
     const bar = (await page.locator('#te-snackbar').boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(await barTop(page));
-    await expect(page.locator('#te-snackbar')).toHaveAttribute('role', 'status'); // "Deleted ... Undo is available." stays announced
+    await expect(page.locator('#te-snackbar-msg')).toHaveAttribute('role', 'status'); // "Deleted ... Undo is available." stays announced
   });
 
   test('keyboard focus on the bar pauses it; leaving restarts a full 8 s window', async ({ page }) => {
