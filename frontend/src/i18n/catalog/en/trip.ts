@@ -205,4 +205,10 @@ export const en = {
   'tripPage.access.viewer': 'View only',
   'tripPage.addedBy': 'Added by {name}',
   'tripPage.addedByYou': 'Added by you',
+  // V4-07: intelligence in context on the Today card (modules/intel/todayIntel.ts)
+  'todayIntel.scheduled': 'Scheduled {when}',
+  'todayIntel.travelWalk': 'From {from}: about {distance}, around {time} on foot. Estimate in a straight line.',
+  'todayIntel.travelTransit': 'From {from}: about {distance}, around {time} by transit. Estimate in a straight line, not live times.',
+  'todayIntel.weatherNow': '{condition}, {temp}° now',
+  'todayIntel.weatherHigh': '{condition}, high {temp}°',
 } as const satisfies Record<string, CatalogValue>;

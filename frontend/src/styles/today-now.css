@@ -56,3 +56,11 @@
 .today-place.is-done .today-place-time { color: var(--jp-text-secondary); font-weight: 400; }
 @media (max-width: 380px) { .today-place { flex-wrap: wrap; } }
 .today-now-extra { display: block; margin-top: 2px; font-size: var(--jp-text-sm); font-weight: 600; color: var(--jp-text-secondary); }
+
+/* ---- V4-07: intelligence lines under the next place (relative time, travel estimate, weather). Tokens only, static (no
+   motion), one line each; the weather line keeps its height with a flat placeholder until it is known (no layout jump). ---- */
+.today-now > .today-now-intel { order: 3; display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.today-now-intel:empty { display: none; }
+.today-now-intel-line { margin: 0; font-size: var(--jp-text-sm); line-height: 1.5; overflow-wrap: anywhere; color: var(--jp-text-secondary); }
+.today-now-rel { font-weight: 600; color: var(--jp-text); }
+.today-now-weather.is-pending { min-height: 1.5em; background: var(--jp-border-strong); max-width: 12em; }

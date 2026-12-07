@@ -66,6 +66,9 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (()
   const zone = destinationTimeZone(stop);
   const titleId = `today-now-title-${++seq}`;
   let stopClock: (() => void) | null = null;
+  // V4-07: the lines under "Up next" (relative time, travel estimate, weather) are a lazy chunk; `intelSeq` drops a late answer.
+  let stopIntel: (() => void) | null = null;
+  let intelSeq = 0;
 
   // What the last draw put on screen, so the queue's additions can be updated without replacing the whole card.
   let lastCard: HTMLElement | null = null;
@@ -84,6 +87,9 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (()
     lastDrawn = null;
     stopClock?.();
     stopClock = null;
+    stopIntel?.();
+    stopIntel = null;
+    intelSeq += 1;
     const done = loadDone(trip.id);
     const next = nextPlace(dayKey, activities, done);
     const drawn: TodayDraw = { trip, stop, dayKey, dayLabel: day?.label ?? dayKey, today, activities, next: next ? { index: next.index, activity: next.activity } : null };
@@ -150,6 +156,14 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (()
         panel.appendChild(el('p', 'today-now-notes', waitingNote));
         panel.appendChild(el('p', 'today-now-note', waiting!.waitingLabel));
       } else if (a.notes) panel.appendChild(el('p', 'today-now-notes', a.notes));
+
+      const intelHost = el('div', 'today-now-intel');
+      panel.appendChild(intelHost);
+      const seq = intelSeq;
+      void import('./intel/todayIntel').then((m) => {
+        if (seq !== intelSeq) return;
+        stopIntel = m.mountTodayIntel(intelHost, { stop, activities, nextIndex: next.index, now, zone });
+      }, () => { /* the chunk did not load: the card is the WP-09 card */ });
 
       const actions = el('div', 'today-now-actions');
       actions.setAttribute('role', 'group');
@@ -227,6 +241,9 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (()
   const halt = (): void => {
     stopClock?.();
     stopClock = null;
+    stopIntel?.();
+    stopIntel = null;
+    intelSeq += 1;
   };
   // The queue's additions changed (WP-11): update the waiting places and the quick actions in place. The card is replaced
   // only when a waiting note changes what the "up next" panel says; otherwise nothing the person is reading moves.

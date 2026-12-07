@@ -526,4 +526,6 @@ export const en = {
   'editor.reorder.dropped': 'Dropped {name} at position {n} of {total}.',
   'editor.reorder.cancelled': '{name} is back at position {n} of {total}.',
   'editor.reorder.loadFailed': 'Reorder mode could not load. Use More, then Move up or Move down.',
+  // V4-07: the Undo bar text for a sorted day (the hints' and the suggestions' why text is area `hints`)
+  'editor.undo.sorted': 'Sorted “{label}” by proximity',
 } as const satisfies Record<string, CatalogValue>;

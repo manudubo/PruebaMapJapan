@@ -508,10 +508,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   let snackTimer: ReturnType<typeof setTimeout> | null = null;
   const on = { focus: false, pointer: false };
-  function onUndo(u: { label: string; verb?: 'moved' } | null): void {
+  function onUndo(u: { label: string; verb?: 'moved' | 'sorted' } | null): void {
     if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
     if (!u) { setHintShown(snackbar, false); on.focus = false; on.pointer = false; return; }
-    setText(snackbarMsg, tr(u.verb === 'moved' ? 'editor.undo.moved' : 'editor.undo.deleted', { label: u.label }));
+    setText(snackbarMsg, tr(u.verb === 'moved' ? 'editor.undo.moved' : u.verb === 'sorted' ? 'editor.undo.sorted' : 'editor.undo.deleted', { label: u.label }));
     setHintShown(snackbar, true);
   }
   // The bar closes by itself (no "Dismiss": it sat 4px from Undo and an accidental tap lost the undo). While the user
