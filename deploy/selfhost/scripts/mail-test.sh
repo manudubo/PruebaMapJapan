@@ -67,4 +67,4 @@ if [ "$DRY_RUN" = 1 ]; then
   ok "Dry run: nothing was sent."
   exit 0
 fi
-ok "Test message sent to $TO. Check the inbox and the spam folder (subject starts with [TravelMap mail test])."
+ok "Test message sent to $TO. Check the inbox and the spam folder (subject starts with [TPlan mail test])."
