@@ -52,6 +52,7 @@ export const en = {
   'cards.empty.body':
     "You don't have any trips saved yet. Add the cities you will visit and see them on a map, day by day, just like the demo.",
   'cards.empty.demo': 'See the demo',
+  'cards.noOwn': 'You have no trips of your own yet. Trips and invitations from other people are shown here.',
   'cards.error.title': "We couldn't load your trips",
   'cards.error.safe': 'Your trips are safe.',
   'cards.conflict.title': 'This address already has an account',

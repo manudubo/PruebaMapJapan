@@ -135,7 +135,7 @@ describe('trip page pieces, Spanish and English', () => {
       expect(ROLE_LABEL.viewer).toBe('Lector');
       expect(ROLE_HELP.viewer).toBe('Puede ver todo el viaje. No puede cambiar nada.');
       expect(readOnlyReason({ role: 'viewer', permissions: [], owner_name: 'Ana' } as never)).toBe(
-        'Solo lectura. Tenés el rol de Lector en este viaje, que es de Ana. Pedile al dueño el rol de Editor si necesitás hacer cambios.',
+        'Solo lectura. Tenés el rol de Lector en este viaje, que es de Ana. Pedile a Ana el rol de Editor si necesitás hacer cambios.',
       );
     });
 

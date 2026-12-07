@@ -267,6 +267,24 @@ export function showSlowNotice(grid: HTMLElement, onRetry: () => void): void {
   grid.prepend(notice);
 }
 
+/**
+ * No trips of your own, but invitations or shared trips are on the page (V4-01): one quiet line and the create button,
+ * not the full "Plan your first trip" panel, so the invitations stay the first thing on the screen.
+ */
+export function renderNoOwnTrips(grid: HTMLElement, onCreate: () => void): void {
+  grid.innerHTML = '';
+  grid.removeAttribute('aria-busy');
+  const box = document.createElement('div');
+  box.className = 'trips-state trips-state--compact';
+  const p = document.createElement('p');
+  p.textContent = t('cards.noOwn');
+  const actions = document.createElement('div');
+  actions.className = 'trips-state-actions';
+  actions.append(button('empty-state-create-btn', t('dashboard.newTrip'), 'secondary', onCreate));
+  box.append(p, actions);
+  grid.appendChild(box);
+}
+
 export function renderEmptyState(grid: HTMLElement, onCreate: () => void, demoHref = `${HOME_HREF}#demo`): void {
   grid.innerHTML = '';
   grid.removeAttribute('aria-busy');

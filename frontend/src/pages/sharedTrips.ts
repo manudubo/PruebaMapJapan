@@ -220,14 +220,18 @@ export function renderInvitationSettings(settings: ApiInvitationSettings, handle
   return box;
 }
 
-/** Fetch and show both parts. Failure leaves the section hidden: it is additive, never blocks the dashboard. */
-export async function loadShared(api: SharedApi = realSharedApi): Promise<void> {
+/**
+ * Fetch and show both parts. Failure leaves the section hidden: it is additive, never blocks the dashboard.
+ * Resolves true when there is something to answer or open (an invitation, an ownership offer or a shared trip), so
+ * the dashboard knows that "Plan your first trip" is not the whole story for this person (V4-01).
+ */
+export async function loadShared(api: SharedApi = realSharedApi): Promise<boolean> {
   const section = document.getElementById('shared-section');
   const invitationsBox = document.getElementById('invitations');
   const invitationsList = document.getElementById('invitations-list');
   const grid = document.getElementById('shared-grid');
   const status = document.getElementById('shared-status');
-  if (!section || !invitationsBox || !invitationsList || !grid) return;
+  if (!section || !invitationsBox || !invitationsList || !grid) return false;
 
   const say = (text: string): void => {
     if (status) status.textContent = text;
@@ -245,7 +249,7 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
   } catch {
     section.hidden = true;
     void extras;
-    return;
+    return false;
   }
   const [settingsResult, offersResult] = await extras;
   settings = settingsResult.status === 'fulfilled' ? settingsResult.value : null;
@@ -439,4 +443,5 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
   renderSettings();
   renderGrid();
   refreshVisibility();
+  return invitations.length > 0 || offers.length > 0 || shared.length > 0;
 }

@@ -49,6 +49,7 @@ import { rememberTodayRoom } from '@/modules/todayRoom';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
   renderEmptyState,
+  renderNoOwnTrips,
   renderAccountConflict,
   renderLoadError,
   renderSkeletonCards,
@@ -291,7 +292,11 @@ function releaseTodayRoom(): void {
   widget.replaceChildren();
 }
 
-function showTripsLoaded(trips: ApiTrip[]): void {
+/**
+ * `othersContent`: the person has invitations, ownership offers or shared trips (V4-01). With no trips of their own,
+ * "Plan your first trip" is then one quiet line, and the "Shared with me" section (invitations first) moves above it.
+ */
+function showTripsLoaded(trips: ApiTrip[], othersContent = false): void {
   const grid = tripsGrid();
   if (!grid) return;
   endLoading();
@@ -300,9 +305,27 @@ function showTripsLoaded(trips: ApiTrip[]): void {
   const onManage = isCollabVisibleEnabled() ? openTripActions : undefined;
   const banner = renderTodayWidget(trips, onManage);
   focusTodayFromShortcut();
-  if (trips.length === 0) renderEmptyState(grid, openCreateForm);
+  if (trips.length === 0 && othersContent) {
+    renderNoOwnTrips(grid, openCreateForm);
+    const shared = document.getElementById('shared-section');
+    if (shared) grid.before(shared);
+  } else if (trips.length === 0) renderEmptyState(grid, openCreateForm);
   else renderTripGroups(grid, trips, new Date(), { ...(onManage ? { onManage } : {}), omitTripId: banner?.id ?? null });
-  announceTrips(trips.length === 0 ? t('cards.empty.title') : plural('cards.loaded', trips.length));
+  announceTrips(trips.length === 0 && !othersContent ? t('cards.empty.title') : trips.length === 0 ? t('cards.noOwn') : plural('cards.loaded', trips.length));
+}
+
+/** Set when "Shared with me" was already loaded for the empty-list decision: the scroll trigger then has nothing to do. */
+let sharedLoaded = false;
+
+/** Loads "Shared with me" now (not when scrolled near) and says whether it has anything. Never throws. */
+async function sharedContent(): Promise<boolean> {
+  try {
+    const m = await import('./sharedTrips');
+    sharedLoaded = true;
+    return await m.loadShared();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -318,7 +341,11 @@ export async function loadTrips(retry = false): Promise<void> {
   try {
     const trips = await getMyTrips();
     if (tripsShown) return; // another attempt already answered
-    showTripsLoaded(trips);
+    // With no trips of their own the person may still have invitations: ask before choosing between the two empty
+    // states, so the big "Plan your first trip" panel never flashes and then gets replaced. The skeleton stays meanwhile.
+    const othersContent = trips.length === 0 ? await sharedContent() : false;
+    if (tripsShown) return;
+    showTripsLoaded(trips, othersContent);
     // Extend search index with the user's trips
     // Search code is not needed to show the cards: it joins the page after them.
     void import('@/modules/search')
@@ -913,6 +940,7 @@ async function loadAuthenticated(): Promise<void> {
   // when the passkey campaign above navigates to Keycloak mid-load (WebKit aborts the in-flight
   // chunk fetch), which is expected and must not surface as an uncaught client error.
   whenNearViewport(document.getElementById('shared-section'), () => {
+    if (sharedLoaded) return;
     void import('./sharedTrips').then((m) => m.loadShared()).catch(() => {});
   });
 }

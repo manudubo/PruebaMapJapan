@@ -61,8 +61,8 @@ export const ROLE_HELP: Readonly<Record<CollaboratorRole, string>> = lazyMessage
 export function readOnlyReason(trip: AccessSource | null | undefined): string | null {
   const access = accessOf(trip);
   if (!access.readOnly) return null;
-  const by = trip?.owner_name ? t('collab.by', { owner: trip.owner_name }) : '';
-  return t('collab.readOnly', { by });
+  // Without the owner's name the sentence still reads whole (no "which is owned" with nothing after it).
+  return trip?.owner_name ? t('collab.readOnlyBy', { owner: trip.owner_name }) : t('collab.readOnly');
 }
 
 /** Why the trip's own details (name, dates, countries) are locked for an editor. */

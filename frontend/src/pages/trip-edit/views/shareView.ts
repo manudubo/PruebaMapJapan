@@ -198,8 +198,9 @@ export function mountShareView(ctx: ViewCtx): MountedView {
   const el = h('div', { class: 'te-view te-share' },
     h('h2', { class: 'te-h2', text: tr('editor.share.title') }),
     stats,
-    h('h3', { class: 'te-h3', text: tr('editor.share.before') }),
-    checklist,
+    // The checklist is about publishing, which only the owner may do: an Editor is not shown steps they cannot take.
+    canShare ? h('h3', { class: 'te-h3', text: tr('editor.share.before') }) : null,
+    canShare ? checklist : null,
     // One "Public link" card: switch, link, what it shows, then stopping and revoking it; people come after.
     h('section', { class: 'te-card te-link-card', attrs: { 'aria-label': tr('editor.share.visibility') } },
       ...visibility,

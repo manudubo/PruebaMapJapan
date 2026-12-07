@@ -49,6 +49,7 @@ export const es: CatalogOf<typeof en> = {
   'cards.empty.body':
     'Todavía no tenés viajes guardados. Agregá las ciudades que vas a visitar y miralas en un mapa, día por día, igual que en la demo.',
   'cards.empty.demo': 'Ver la demo',
+  'cards.noOwn': 'Todavía no tenés viajes propios. Acá se muestran los viajes y las invitaciones de otras personas.',
   'cards.error.title': 'No pudimos cargar tus viajes',
   'cards.error.safe': 'Tus viajes están a salvo.',
   'cards.conflict.title': 'Esta dirección ya tiene una cuenta',
