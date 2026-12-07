@@ -816,6 +816,10 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
     stopFeed = mountWidget(() => import('@/modules/cityFeed').then((m) => m.mountCityFeed(feed, input)));
   }
 
+  // The jump to the map only exists where the map is; hidden from 1024 px up by CSS (the map is beside the list there).
+  const mapJump = byId('legend-map-jump');
+  if (mapJump) mapJump.hidden = !hasLocation;
+
   if (!hasLocation) {
     slot.hidden = true;
     daySelector.hidden = true;
@@ -1558,7 +1562,7 @@ function onLoaded(loaded: ApiTrip): void {
   } else {
     wireOwnerControls(loaded);
   }
-  void wireExportControl(loaded);
+  void wireExportControl(loaded).then(wireMoreMenu, wireMoreMenu);
   showFromLocation(false);
 }
 
@@ -1601,6 +1605,37 @@ async function wireExportControl(t: ApiTrip): Promise<void> {
     download: () => { void downloadIcs(t); },
     announce: announceToScreenReader,
     copy: async (text) => { if (!(await copyText(text))) throw new Error('copy failed'); },
+  });
+}
+
+/**
+ * V4-02: on a phone the header's actions (edit, copy the public link, add to calendar, the cover link) sit behind one "More" button that
+ * opens a sheet. The controls stay where they are (they are the desktop row); the sheet borrows them while it is open. The button shows
+ * only when at least one of them is available to this visitor, and follows them if one appears or goes later (the calendar panel mounts late).
+ */
+let moreWired = false;
+function wireMoreMenu(): void {
+  const btn = byId<HTMLButtonElement>('trip-more-btn');
+  const bar = btn?.parentElement;
+  if (!btn || !bar) return;
+  const sources = (): { edit: HTMLAnchorElement | null; copy: HTMLButtonElement | null; calendar: HTMLElement | null; cover: HTMLAnchorElement | null } => ({
+    edit: byId<HTMLAnchorElement>('trip-edit-link'),
+    copy: byId<HTMLButtonElement>('copy-link-btn'),
+    calendar: byId<HTMLElement>('calendar-panel'),
+    cover: byId<HTMLAnchorElement>('trip-cover-edit'),
+  });
+  const sync = (): void => {
+    const s = sources();
+    const available = [s.edit, s.copy, s.calendar, s.cover].some((el) => el && !el.hidden && el.closest('.trip-actions'));
+    // The calendar panel can be away in the open sheet: then the sheet is open and the button is in use.
+    btn.hidden = !available && !document.querySelector('.trip-more-sheet');
+  };
+  sync();
+  if (moreWired) return;
+  moreWired = true;
+  new MutationObserver(sync).observe(bar, { subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true });
+  btn.addEventListener('click', () => {
+    void import('@/modules/tripMore').then(({ openTripMore }) => { openTripMore(btn, sources()); });
   });
 }
 

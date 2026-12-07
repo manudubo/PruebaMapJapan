@@ -693,6 +693,19 @@ select:not([multiple]):not([size]):disabled {
   accent-color: var(--jp-accent);
 }
 
+/* V4-02: the box is 16 px with a mouse and 22 px on a touch screen; the ROW is the target. Up to 640 px wide the row is one control tall
+   on any pointer (a narrow desktop window included), and its text is part of the hit area (the label forwards the tap). */
+@media (max-width: 640px) {
+  .checkbox-label {
+    min-height: var(--jp-control-h);
+  }
+
+  .checkbox-label input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+}
+
 .overlay {
   position: fixed;
   inset: 0;
@@ -881,8 +894,8 @@ select:not([multiple]):not([size]):disabled {
   bottom: 28px;
   right: 20px;
   z-index: var(--jp-z-popover);
-  width: 44px;
-  height: 44px;
+  width: var(--jp-control-h);
+  height: var(--jp-control-h);
   background: var(--jp-surface-raised);
   border: 1px solid var(--jp-border-glass);
   box-shadow: none;
@@ -1809,8 +1822,8 @@ html[data-theme="dark"] .leaflet-tile-pane {
   }
 
   .hotel-btn {
-    width: 40px;
-    height: 40px;
+    width: var(--jp-control-h);
+    height: var(--jp-control-h);
     font-size: var(--jp-text-base);
   }
 }
@@ -2287,7 +2300,7 @@ travel-nav:not(:defined) {
   }
 
   .checkbox-label {
-    min-height: 44px;
+    min-height: var(--jp-control-h);
   }
 
   .checkbox-label input[type="checkbox"] {

@@ -236,3 +236,85 @@
     margin-bottom: 16px;
   }
 }
+
+/* ==== V4-02: the saved-trip city view on a phone ==== */
+
+/* The "Activities" heading and, where the map is below the list (under 1024 px), a jump to it. The heading's own bottom margin moves to
+   the row so the link can sit on the heading's line. */
+#view-city .legend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--jp-space-3);
+  margin-bottom: 20px;
+}
+
+#view-city .legend-head h2 {
+  margin-bottom: 0;
+}
+
+.legend-map-jump {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--jp-control-h);
+  /* The target is a full control tall; the margin takes the extra height back so the heading row is as before. */
+  margin-block: -10px;
+  padding-inline: var(--jp-space-1);
+  color: var(--jp-accent-text);
+  font-size: var(--jp-text-base);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.legend-map-jump[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .legend-map-jump:hover {
+    text-decoration: underline;
+  }
+}
+
+.legend-map-jump:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: var(--jp-focus-offset);
+}
+
+@media (min-width: 1024px) {
+  .legend-map-jump {
+    display: none;
+  }
+
+  #view-city .legend-head {
+    margin-bottom: 12px;
+  }
+}
+
+/* The number chips and the hotel "H" are drawn at 28 and 32 px; their box is a full control (--jp-control-h) so no small box is left on the
+   page. The paint stays in the middle (padding, background clipped to the content box) and the negative margin takes the extra size back,
+   so rows, connector lines and neighbours do not move. The chip's colour is set inline by markerColors.ts as a `background` shorthand,
+   which resets the clip: hence !important. */
+.city-page .legend-marker,
+#view-city .legend-marker {
+  --mk: 28px;
+  --mk-pad: calc((var(--jp-control-h) - var(--mk)) / 2);
+  box-sizing: border-box;
+  width: var(--jp-control-h);
+  height: var(--jp-control-h);
+  margin: calc(-1 * var(--mk-pad));
+  padding: var(--mk-pad);
+  background-clip: content-box !important;
+}
+
+.city-page .hotel-info .marker,
+#view-city .hotel-info .marker {
+  --mk: 32px;
+  --mk-pad: calc((var(--jp-control-h) - var(--mk)) / 2);
+  box-sizing: border-box;
+  width: var(--jp-control-h);
+  height: var(--jp-control-h);
+  margin: calc(-1 * var(--mk-pad));
+  padding: var(--mk-pad);
+  background-clip: content-box;
+}
