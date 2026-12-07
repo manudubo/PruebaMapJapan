@@ -189,7 +189,9 @@ describe('invitations by e-mail (COLLAB-01)', () => {
     __resetRateLimitsForTests();
     __setRateLimitingEnabledForTests(true);
     const statuses: number[] = [];
-    for (let i = 0; i < 32; i++) statuses.push((await invite(trip.id, `ghost${i}@example.com`)).status);
+    // A few distinct addresses, repeated: stored invitations for addresses without an account count toward the
+    // ceilings (V4-10), so many DISTINCT ghosts would stop at the 409 before the rate limit.
+    for (let i = 0; i < 32; i++) statuses.push((await invite(trip.id, `ghost${i % 4}@example.com`)).status);
     expect(statuses.slice(0, 30).every((s) => s === 202)).toBe(true);
     expect(statuses[30]).toBe(429);
     expect(await rows()).toHaveLength(0);

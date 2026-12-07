@@ -221,6 +221,33 @@ export const invitationBlocks = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// pending_email_invitations (0034) — an invitation to an address with no verified account yet
+// ---------------------------------------------------------------------------
+// Becomes a normal pending trip_collaborators row when that address is first verified (queries/collaborators.ts,
+// materializeEmailInvitations). Never mailed: the app does not write to an address it has not verified.
+export const pendingEmailInvitations = pgTable(
+  'pending_email_invitations',
+  {
+    id: serial('id').primaryKey(),
+    trip_id: integer('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    invited_by: integer('invited_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role').$type<'viewer' | 'editor'>().notNull(),
+    created_at: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expires_at: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => ({
+    tripEmailUnique: unique('pending_email_invitations_trip_email_unique').on(table.trip_id, table.email),
+    emailIdx: index('pending_email_invitations_email_idx').on(table.email),
+    ownerIdx: index('pending_email_invitations_owner_idx').on(table.invited_by, table.expires_at),
+  }),
+);
+
+// ---------------------------------------------------------------------------
 // trip_transfers (0027) — an open offer to hand a trip to one of its members
 // ---------------------------------------------------------------------------
 // At most one per trip (the trip id is the key). Valid only while `from_user_id` still owns the trip and the

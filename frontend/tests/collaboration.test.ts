@@ -161,7 +161,7 @@ describe('collaborators panel (owner)', () => {
     expect(document.getElementById('collab-status')!.textContent).toMatch(/cannot invite yourself/i);
     expect(inviteErrorText(422, 'invite_self')).toMatch(/yourself/);
     expect(inviteErrorText(422)).toMatch(/valid e-mail/);
-    expect(inviteSentText()).toMatch(/never signed in/i);
+    expect(inviteSentText()).toMatch(/waits 14 days/i);
   });
 
   it('refuses an empty address without calling the server, and explains each failure in words', async () => {

@@ -38,7 +38,7 @@ export const es: CatalogOf<typeof en> = {
   'sharedWithMe.unblocked': '{owner} puede invitarte de nuevo. Las invitaciones que se retiraron no se restauran.',
   'sharedWithMe.unblockFailed': 'No se pudo desbloquear a {owner}. Probá de nuevo.',
   'sharedWithMe.answerFailed': 'No se pudo responder la invitación. Puede que se haya retirado. Recargá para ver la lista actual.',
-  'editor.collab.inviteSent': 'Invitación enviada, si esa persona tiene una cuenta. La va a ver en su panel después de iniciar sesión. Si nunca inició sesión en TPlan, no le va a llegar: pedile que inicie sesión una vez y volvé a enviar la invitación.',
+  'editor.collab.inviteSent': 'Invitación guardada. Si esa persona tiene una cuenta, la va a ver en su panel después de iniciar sesión. Si no, queda esperando 14 días y aparece cuando se registre con esta dirección. No le escribimos: avisale vos.',
   'editor.collab.errSelf': 'No podés invitarte a vos mismo. Ingresá el correo de otra persona.',
   'editor.collab.err409': 'Este viaje, o tu cuenta, llegó al límite de personas e invitaciones pendientes. Quitá a alguien o esperá las respuestas.',
   'editor.collab.err422': 'Ingresá una dirección de correo válida.',

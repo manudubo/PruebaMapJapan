@@ -42,7 +42,7 @@ export const en = {
   'sharedWithMe.unblocked': '{owner} can invite you again. Invitations that were withdrawn are not restored.',
   'sharedWithMe.unblockFailed': 'Could not unblock {owner}. Try again.',
   'sharedWithMe.answerFailed': 'Could not answer the invitation. It may have been withdrawn. Reload to see the current list.',
-  'editor.collab.inviteSent': 'Invitation sent, if that person has an account. They will see it on their dashboard after signing in. If they have never signed in to TPlan, it cannot reach them: ask them to sign in once, then invite them again.',
+  'editor.collab.inviteSent': 'Invitation saved. If that person has an account, they will see it on their dashboard after signing in. If not, it waits 14 days and appears when they sign up with this address. We do not e-mail them: let them know yourself.',
   'editor.collab.errSelf': 'You cannot invite yourself. Enter the e-mail address of another person.',
   'editor.collab.err409': 'This trip, or your account, has reached its limit of people and pending invitations. Remove someone or wait for answers.',
   'editor.collab.err422': 'Enter a valid e-mail address.',

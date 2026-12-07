@@ -147,6 +147,10 @@ export async function eraseAccountData(env: Partial<Env>, db: Db, user: Pick<Use
          -- Ownership offers made by or to the person (COLLAB-02). A trip they OWN goes with the trips statement above;
          -- one they handed over is the new owner's and stays.
          x AS (DELETE FROM trip_transfers WHERE (from_user_id = ${id} OR to_user_id = ${id}) AND ${marked} RETURNING trip_id),
+         -- Invitations kept for an address that had no verified account (V4-10): the ones naming this person's address
+         -- (a third party's data they never answered) and the ones they sent.
+         pe AS (DELETE FROM pending_email_invitations
+                 WHERE (email = (SELECT lower(btrim(email)) FROM users WHERE id = ${id}) OR invited_by = ${id}) AND ${marked} RETURNING 1),
          e AS (DELETE FROM app_events WHERE ${actor}::text IS NOT NULL AND actor = ${actor}::text AND ${marked} RETURNING id),
          -- Stored answers of retried creates (WP-11, 0031): they hold a copy of an activity or an expense.
          k AS (DELETE FROM idempotency_keys WHERE user_id = ${id} AND ${marked} RETURNING 1),

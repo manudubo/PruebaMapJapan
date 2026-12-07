@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../index';
-import { tripCollaborators, trips, users } from '../schema';
+import { pendingEmailInvitations, tripCollaborators, trips, users } from '../schema';
 import type { CollaboratorRole } from './access';
+import { storeEmailInvitation } from './email-invitations';
 
 // ---------------------------------------------------------------------------
 // Collaborators (COLLAB-01). Authorization for the trip itself lives in ownership.ts / access.ts; these
@@ -54,8 +55,17 @@ export async function invitationLimitReached(
     .where(
       sql`${tripCollaborators.trip_id} = ${tripId} or (${tripCollaborators.invited_by} = ${ownerId} and ${tripCollaborators.status} = 'pending')`,
     );
-  if (!opts.renewing && (row?.onTrip ?? 0) >= COLLABORATOR_LIMITS.perTrip) return 'trip_members';
-  if ((row?.pending ?? 0) >= COLLABORATOR_LIMITS.pendingPerOwner) return 'pending_invitations';
+  // Invitations stored for addresses without a verified account (V4-10) count like pending ones: the ceilings are
+  // about the owner's list, and must not be bypassed by inviting people who have not signed up.
+  const [stored] = await db
+    .select({
+      onTrip: sql<number>`count(*) filter (where ${pendingEmailInvitations.trip_id} = ${tripId})::int`,
+      pending: sql<number>`count(*) filter (where ${pendingEmailInvitations.expires_at} > now())::int`,
+    })
+    .from(pendingEmailInvitations)
+    .where(sql`${pendingEmailInvitations.invited_by} = ${ownerId}`);
+  if (!opts.renewing && (row?.onTrip ?? 0) + (stored?.onTrip ?? 0) >= COLLABORATOR_LIMITS.perTrip) return 'trip_members';
+  if ((row?.pending ?? 0) + (stored?.pending ?? 0) >= COLLABORATOR_LIMITS.pendingPerOwner) return 'pending_invitations';
   return null;
 }
 
@@ -91,6 +101,13 @@ export async function inviteByEmail(
       WHERE trip_collaborators.status = 'pending'
         AND (trip_collaborators.expires_at IS NULL OR trip_collaborators.expires_at <= now())
     RETURNING id`);
+  // No verified account owns the address (and it is not the owner's): keep the invitation for the moment the address
+  // proves itself (V4-10). Same answer to the owner, and never an e-mail to the address.
+  if (rows[0]) {
+    await db.execute(sql`DELETE FROM pending_email_invitations WHERE trip_id = ${args.tripId}::int AND email = ${email}`);
+  } else {
+    await storeEmailInvitation(db, { tripId: args.tripId, ownerId: args.ownerId, email, role: args.role });
+  }
   // The row that was created or renewed, if any: the only case that may produce a notification e-mail. The caller
   // answers the owner the same either way.
   return rows[0];

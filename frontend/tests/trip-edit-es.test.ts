@@ -125,7 +125,7 @@ describe('editor views in Spanish', () => {
     const msg = saveErrorMessage(new ApiError(422, 'validation_error', 'Server text', [{ path: 'name', message: 'Server text' }]));
     expect(msg).not.toContain('Server text');
     expect(inviteErrorText(429)).toBe('Enviaste muchas invitaciones. Esperá un rato e intentá de nuevo.');
-    expect(inviteSentText()).toContain('Invitación enviada');
+    expect(inviteSentText()).toContain('Invitación guardada');
     expect(deleteTripErrorMessage(new ApiError(409, 'conflict', 'x'))).toBe('El viaje se estaba modificando en ese mismo momento. Intentá de nuevo.');
     expect(deleteTripErrorMessage(new Error('boom'))).toBe('No se pudo conectar con el servidor. Revisá tu conexión e intentá de nuevo.');
   });

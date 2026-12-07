@@ -1,4 +1,5 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
+import { materializeEmailInvitations } from './email-invitations';
 import type { Db } from '../index';
 import { emailOtpCodes, users } from '../schema';
 import { isUniqueViolation } from '../pg-errors';
@@ -135,7 +136,11 @@ export async function markEmailVerified(db: Db, userId: number): Promise<Date> {
     .set({ email_verified_at: new Date(), updated_at: new Date() })
     .where(and(eq(users.id, userId), isNull(users.email_verified_at)))
     .returning();
-  if (updated?.email_verified_at) return updated.email_verified_at;
+  if (updated?.email_verified_at) {
+    // First proof of this address: invitations that were waiting for it become pending invitations (V4-10).
+    await materializeEmailInvitations(db, userId);
+    return updated.email_verified_at;
+  }
   const [row] = await db.select({ at: users.email_verified_at }).from(users).where(eq(users.id, userId)).limit(1);
   if (!row?.at) throw new Error('markEmailVerified: user not found');
   return row.at;
