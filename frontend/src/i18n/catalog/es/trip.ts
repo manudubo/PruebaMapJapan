@@ -201,4 +201,10 @@ export const es: CatalogOf<typeof en> = {
   'tripPage.access.viewer': 'Solo lectura',
   'tripPage.addedBy': 'Agregado por {name}',
   'tripPage.addedByYou': 'Agregado por vos',
+  // V4-07: inteligencia en contexto en la tarjeta de hoy (modules/intel/todayIntel.ts)
+  'todayIntel.scheduled': 'Programado {when}',
+  'todayIntel.travelWalk': 'Desde {from}: unos {distance}, alrededor de {time} a pie. Estimación en línea recta.',
+  'todayIntel.travelTransit': 'Desde {from}: unos {distance}, alrededor de {time} en transporte público. Estimación en línea recta, no son horarios en vivo.',
+  'todayIntel.weatherNow': '{condition}, {temp}° ahora',
+  'todayIntel.weatherHigh': '{condition}, máxima de {temp}°',
 };
