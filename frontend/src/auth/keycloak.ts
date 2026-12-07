@@ -1195,3 +1195,13 @@ export function getUserInfo(): {
 }
 
 
+
+// ---------------------------------------------------------------------------
+// Warm start. The keycloak-js chunk used to be requested only when the page had finished loading
+// its other modules (measured on production: ~1.3 s after the page script, a pure waterfall before
+// the silent check could even begin). When this load will run the session check anyway, fetch it
+// now, in parallel with the rest of the page. A failed fetch is not remembered (loadKeycloak).
+// ---------------------------------------------------------------------------
+if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test' && !canSkipSessionCheck()) {
+  loadKeycloak().catch(() => undefined);
+}
