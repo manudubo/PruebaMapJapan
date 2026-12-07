@@ -11,7 +11,7 @@
 - ✅ **v3.1 E2E Stabilization** — Phases 15–19 (shipped 2026-07-23)
 - ✅ **v3.2 Security & Code Health Hardening** — Phases 20–26 (executed 2026-07-24 → 2026-10-04; merged to `main` as PR #23, green on Actions; leftovers: DEP-02 and SEC-17 Partial)
 - ✅ **v3.3 UX & Product Polish** — Phases 27–34 (2026-10-08 → 2026-10-09; PR #27 `c7d54dc` seven owner-reported items UX-*, PR #28 `460a449` mobile UX-MOB-01, PR #29 `38b9108` passkey-first login PKF-01..04, PR #30 `432aba5` demo-parity test TEST-PARITY-01 and iOS redirect fix UX-NAV-02, PR #31 `7b22618` login theme cache-busting UX-KC-04, PR #32 residual items (Phase 34: INFRA-APPLY-01, INFRA-CFG-01, UX-SESS-01, UX-KC-05, UX-MOB-02, UX-SEARCH-02, UX-TRIP-03); all Complete except INFRA-APPLY-01 (Complete in the repo, Unverified on the real realm); not validated on real devices)
-- 🔄 **v5.0 UX v4 sweep** (2026-12-06): work packages V4-01 to V4-09 in the v5.0 section below
+- 🔄 **v5.0 UX v4 sweep** (2026-12-06): V4-01 to V4-09 implemented and merged on `claude/intelligent-lamport-1nfq58` (2026-12-07); pending owner decisions, visual review on real devices and deployment
 - 🔄 **Production readiness (post-v3.2)** — third batch (self-registration, REG-01..07) added on top, 53 commits after `d2dd404`; second batch PR #24 (89 commits, 2026-10-04 → 2026-10-08), merged as `d2dd404`; the registration batch is merged as PR #25 (`41f43d4`), docs PR #26 (`6d4c4f1`); self-hosting kit, internet hardening, A11Y-04/05, SEC-18; validation on the owner's real server pending
 
 ## Phases
@@ -203,6 +203,12 @@ Origin: the owner's standing goal (simpler, more intuitive, modern, intelligent,
 | V4-07 | P2 | Intelligence in context: Today card with time, ETA and weather; day overload and long-transfer hints; sort by proximity with preview and undo | Audit section 6 phase 4 |
 | V4-08 | P3 | Print as a deliverable (cover, times, QR or link, no footer selectors, editor print stylesheet) and assistive-technology live region without hidden map messages | Production findings 2c |
 | V4-09 | P3 | Map with identity: MapLibre plus OpenFreeMap prototype behind a flag, bundle and performance measurement against the strict budgets, decision note; Leaflet stays default | Audit section 10 |
+
+Status 2026-12-07: all nine packages are merged on the integration branch (vitest frontend 8571 pass, backend 4145 pass, combined e2e chromium subset 146 pass; the 5 failing workflow-pinning tests are inherited from `cd00b8c`). Details per package: `docs/design/ux-redesign-v4/V4-0X-*.md`.
+
+Decisions taken: no OTP code in subjects or preheaders (body line only; experimental `OTP-Token` header behind `OTP_TOKEN_HEADER`); Speculation Rules stay public-only; Leaflet stays the default map.
+
+Open for the owner: `MAIL_FROM_NAME=TPlan` in the server `.env` then `keycloak-apply.sh`; approve the raised bundle ceilings (`frontend/build/bundle-budget.json`); persistent invitations by e-mail (needs a migration); persistence of dismissed day hints; V4-09 decisions D1 to D6; Apple autofill needs a sender domain that matches the site domain; real-device and Gmail/Apple autofill check (`OTP-ERGONOMICS.md` section 9).
 
 Not tracked here: ownership transfer, real devices, Firefox and WebKit, rate-limit tests (see `01-production-findings.md` section 3).
 
