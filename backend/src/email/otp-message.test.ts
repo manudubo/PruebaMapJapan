@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildOtpMessage, type OtpMessagePurpose } from './otp-message';
-import { escapeHtml, pickEmailLang, renderHtml, safeHref, type EmailParts } from './layout';
+import { escapeHtml, pickEmailLang, pickRequestEmailLang, requestEmailLang, renderHtml, safeHref, type EmailParts } from './layout';
 
 // MAIL-02 / OTP-UX-01: the OTP e-mail builder and the shared layout. Pure functions, no I/O.
 
 const PURPOSES: OtpMessagePurpose[] = ['login', 'email_verify', 'recovery', 'password_change'];
-/** Owner decision: only these lead the subject with the code; account-takeover codes do not. */
-const CODE_IN_SUBJECT: OtpMessagePurpose[] = ['login', 'email_verify'];
 const CODE = '482916';
 
 describe('buildOtpMessage', () => {
@@ -15,9 +13,9 @@ describe('buildOtpMessage', () => {
       describe(`${lang} / ${purpose}`, () => {
         const m = buildOtpMessage(purpose, CODE, lang);
 
-        it('subject names the product; the code leads it only for login / sign-up (never recovery / password change)', () => {
-          if (CODE_IN_SUBJECT.includes(purpose)) expect(m.subject.startsWith(`${CODE} `)).toBe(true);
-          else expect(m.subject).not.toContain(CODE);
+        it('subject names the product and every purpose leads it with the code (V4-06)', () => {
+          expect(m.subject.startsWith(`${CODE} `)).toBe(true);
+          expect(m.subject.split(CODE)).toHaveLength(2);
           expect(m.subject).toContain('TPlan');
           expect(m.subject.length).toBeLessThanOrEqual(80);
           // eslint-disable-next-line no-control-regex
@@ -65,14 +63,23 @@ describe('buildOtpMessage', () => {
     expect(buildOtpMessage('login', CODE, 'en').subject).toBe(`${CODE} is your TPlan code`);
   });
 
-  it('password change and recovery subjects carry no digits at all (lock-screen exposure)', () => {
-    for (const lang of ['en', 'es'] as const) {
-      for (const purpose of ['recovery', 'password_change'] as const) {
-        expect(buildOtpMessage(purpose, CODE, lang).subject).not.toMatch(/\d/);
-      }
-    }
-    expect(buildOtpMessage('password_change', CODE, 'en').subject).toBe('Your TPlan password change code');
-    expect(buildOtpMessage('password_change', CODE, 'es').subject).toBe('Tu código para cambiar la contraseña de TPlan');
+  it('recovery and password change subjects follow the same code-first format in both languages', () => {
+    expect(buildOtpMessage('recovery', CODE, 'en').subject).toBe(`${CODE} is your TPlan account recovery code`);
+    expect(buildOtpMessage('recovery', CODE, 'es').subject).toBe(`${CODE} es tu código de recuperación de TPlan`);
+    expect(buildOtpMessage('password_change', CODE, 'en').subject).toBe(`${CODE} is your TPlan password change code`);
+    expect(buildOtpMessage('password_change', CODE, 'es').subject).toBe(`${CODE} es tu código para cambiar la contraseña de TPlan`);
+    expect(buildOtpMessage('email_verify', CODE, 'en').subject).toBe(`${CODE} is your TPlan code to confirm your e-mail`);
+    expect(buildOtpMessage('email_verify', CODE, 'es').subject).toBe(`${CODE} es tu código de TPlan para confirmar tu e-mail`);
+  });
+
+  it('body language follows the requested language (html lang, lead and expiry)', () => {
+    const en = buildOtpMessage('recovery', CODE, 'en');
+    const es = buildOtpMessage('recovery', CODE, 'es');
+    expect(en.html).toContain('<html lang="en"');
+    expect(es.html).toContain('<html lang="es"');
+    expect(en.text).toContain('Use this code to recover your TPlan account');
+    expect(es.text).toContain('Usá este código para recuperar tu cuenta de TPlan');
+    expect(en.text).not.toContain('Usá');
   });
 
   it('the expiry shown follows the argument', () => {
@@ -131,5 +138,27 @@ describe('pickEmailLang', () => {
     ['EN', 'en'],
   ] as const)('%s -> %s', (header, expected) => {
     expect(pickEmailLang(header)).toBe(expected);
+  });
+});
+
+describe('pickRequestEmailLang / requestEmailLang (UI language over Accept-Language)', () => {
+  it.each([
+    ['en', 'es-AR,es;q=0.9', 'en'],
+    ['es', 'en-US,en;q=0.9', 'es'],
+    ['en-GB', undefined, 'en'],
+    ['EN', 'es', 'en'],
+    [undefined, 'en-US,en;q=0.9', 'en'],
+    ['', 'en', 'en'],
+    ['fr', 'en-US', 'en'],
+    ['fr', 'de', 'es'],
+    [undefined, undefined, 'es'],
+    ['en\r\nX: y', undefined, 'es'],
+  ] as const)('ui=%s accept=%s -> %s', (ui, accept, expected) => {
+    expect(pickRequestEmailLang(ui, accept)).toBe(expected);
+  });
+
+  it('reads both headers from a request context', () => {
+    const headers: Record<string, string> = { 'content-language': 'en', 'accept-language': 'es' };
+    expect(requestEmailLang({ req: { header: (n: string) => headers[n] } })).toBe('en');
   });
 });

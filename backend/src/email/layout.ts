@@ -103,6 +103,27 @@ export function pickEmailLang(acceptLanguage: string | undefined | null): EmailL
   return 'es';
 }
 
+/**
+ * The UI language the app sends explicitly (`Content-Language: en|es`, a CORS-safelisted header so no
+ * preflight or CORS change is needed) wins over Accept-Language: the browser's language list says
+ * what the browser is set to, the app's UI language is what the user is actually reading. Anything
+ * unknown falls through to Accept-Language and then to Spanish.
+ */
+export function pickRequestEmailLang(
+  uiLang: string | undefined | null,
+  acceptLanguage: string | undefined | null,
+): EmailLang {
+  const tag = (uiLang ?? '').split(',')[0]!.trim().toLowerCase();
+  if (tag === 'es' || tag.startsWith('es-')) return 'es';
+  if (tag === 'en' || tag.startsWith('en-')) return 'en';
+  return pickEmailLang(acceptLanguage);
+}
+
+/** The e-mail language of a request (Hono context): UI language header, then Accept-Language, then es. */
+export function requestEmailLang(c: { req: { header(name: string): string | undefined } }): EmailLang {
+  return pickRequestEmailLang(c.req.header('content-language'), c.req.header('accept-language'));
+}
+
 const L = TOKENS.light;
 const D = TOKENS.dark;
 const T = TOKENS;

@@ -4,11 +4,13 @@ import { renderHtml, renderText, TOKENS, type EmailLang, type EmailParts } from 
  * MAIL-02 / OTP-UX-01: the one-time-code e-mail (subject, plain text, HTML).
  *
  * OTP ergonomics (low-risk parts only; the research is in docs/design/OTP-ERGONOMICS.md):
- *  - for the login and sign-up e-mails the code leads the subject ("123456 is your Japan Trip
- *    code"): it shows on a lock screen and in notification previews without opening the message.
- *    Owner decision: recovery and password-change codes guard an account takeover, so their
- *    subject does NOT carry the code (lock-screen / notification exposure); it stays alone on
- *    its own line in the text and HTML parts;
+ *  - every subject leads with the code ("123456 is your TPlan code"): one consistent format, and
+ *    the code shows on a lock screen and in notification previews without opening the message.
+ *    V4-06 reversed the earlier owner decision that kept the code out of the recovery and
+ *    password-change subjects: the preheader (shown in the same inbox preview) already carried the
+ *    code for every purpose, so the subject added no exposure that was not there, while the two
+ *    formats were inconsistent (docs/design/ux-redesign-v4/V4-06-idp-email.md). The code stays
+ *    alone on its own line in the text and HTML parts;
  *  - the code is alone on its own line in the text part and in a large monospace block of its
  *    own in the HTML part, with no spaces inside so one double tap selects it;
  *  - the preheader repeats the code and the expiry.
@@ -24,7 +26,7 @@ export interface OtpMessage {
 }
 
 interface Copy {
-  /** Login / sign-up lead with the code ("<code> es tu código ..."); recovery / password change ignore it. */
+  /** Every purpose leads with the code ("<code> es tu código ..."). */
   subject: (code: string) => string;
   title: string;
   lead: string;
@@ -43,12 +45,12 @@ const COPY: Record<EmailLang, Record<OtpMessagePurpose, Copy>> = {
       lead: `Use this code to finish creating your ${TOKENS.brand} account:`,
     },
     recovery: {
-      subject: () => `Your ${TOKENS.brand} account recovery code`,
+      subject: (c) => `${c} is your ${TOKENS.brand} account recovery code`,
       title: 'Recover your account',
       lead: `Use this code to recover your ${TOKENS.brand} account:`,
     },
     password_change: {
-      subject: () => `Your ${TOKENS.brand} password change code`,
+      subject: (c) => `${c} is your ${TOKENS.brand} password change code`,
       title: 'Confirm your password change',
       lead: `Use this code to confirm the new password for your ${TOKENS.brand} account:`,
     },
@@ -65,12 +67,12 @@ const COPY: Record<EmailLang, Record<OtpMessagePurpose, Copy>> = {
       lead: `Usá este código para terminar de crear tu cuenta de ${TOKENS.brand}:`,
     },
     recovery: {
-      subject: () => `Tu código de recuperación de ${TOKENS.brand}`,
+      subject: (c) => `${c} es tu código de recuperación de ${TOKENS.brand}`,
       title: 'Recuperá tu cuenta',
       lead: `Usá este código para recuperar tu cuenta de ${TOKENS.brand}:`,
     },
     password_change: {
-      subject: () => `Tu código para cambiar la contraseña de ${TOKENS.brand}`,
+      subject: (c) => `${c} es tu código para cambiar la contraseña de ${TOKENS.brand}`,
       title: 'Confirmá el cambio de contraseña',
       lead: `Usá este código para confirmar la nueva contraseña de tu cuenta de ${TOKENS.brand}:`,
     },

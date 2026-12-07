@@ -4,7 +4,7 @@ import type { Db } from '../db';
 import { appBasePath } from '../config/deploy-defaults';
 import { resolveEnvironment } from '../config/environment';
 import { allowedOrigins } from '../middleware/cors';
-import { pickEmailLang } from '../email/layout';
+import { requestEmailLang } from '../email/layout';
 import { buildCollabMessage } from '../email/collab-notice';
 import { isSafeAddress } from '../email/smtp';
 import { claimAcceptedNotice, claimInviteNotice } from '../db/queries/collab-notices';
@@ -54,7 +54,7 @@ function runInBackground(c: Ctx, task: Promise<void>): void {
 export function notifyInvited(c: Ctx, db: Db, args: { collaboratorId: number; ownerId: number }): void {
   const env = c.env;
   const requestId = c.get('requestId');
-  const lang = pickEmailLang(c.req.header('accept-language'));
+  const lang = requestEmailLang(c);
   runInBackground(c, (async () => {
     try {
       const claim = await claimInviteNotice(db, args.collaboratorId, args.ownerId);
@@ -75,7 +75,7 @@ export function notifyInvited(c: Ctx, db: Db, args: { collaboratorId: number; ow
 export function notifyAccepted(c: Ctx, db: Db, args: { collaboratorId: number }): void {
   const env = c.env;
   const requestId = c.get('requestId');
-  const lang = pickEmailLang(c.req.header('accept-language'));
+  const lang = requestEmailLang(c);
   runInBackground(c, (async () => {
     try {
       const claim = await claimAcceptedNotice(db, args.collaboratorId);

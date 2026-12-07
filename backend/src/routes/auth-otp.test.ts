@@ -55,8 +55,8 @@ describe('POST /api/auth/otp-request', () => {
     const res = await request();
     expect(res.status).toBe(429);
     expect(res.body).toMatchObject({ success: false, error: 'otp_pending' });
-    expect(res.body['retryAfter']).toBeGreaterThan(590);
-    expect(res.body['retryAfter']).toBeLessThanOrEqual(600);
+    expect(res.body['retryAfter']).toBeGreaterThan(55);
+    expect(res.body['retryAfter']).toBeLessThanOrEqual(60);
     expect(await rows()).toHaveLength(1);
   });
 

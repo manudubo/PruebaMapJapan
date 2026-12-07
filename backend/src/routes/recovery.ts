@@ -7,7 +7,7 @@ import { users } from '../db/schema';
 import { consumePendingRecovery, issuePendingRecovery } from '../auth/pending-recovery';
 import { consumeOtpAttempt, getLatestUnexpiredOtp, releaseOtp } from '../db/queries/otp';
 import { checkOtp, issueAndSendOtp, timingSafeCompare } from '../auth/otp-core';
-import { pickEmailLang } from '../email/layout';
+import { requestEmailLang } from '../email/layout';
 import { notifyPasswordChanged } from '../auth/security-notice';
 import { passwordProblem } from '../auth/password-policy';
 import { KeycloakAdminError, recoveryClientConfig, resetKeycloakPassword, findRecoveryIdentity } from '../auth/keycloak-admin';
@@ -106,7 +106,7 @@ recovery.post(
     const user = await getUserByEmail(db, email);
 
     if (user) {
-      const lang = pickEmailLang(c.req.header('accept-language')); // read before the response is sent
+      const lang = requestEmailLang(c); // read before the response is sent
       runInBackground(c, async () => {
         // A pending code or the hourly cap just means "no new mail"; the
         // caller is never told.
@@ -119,7 +119,7 @@ recovery.post(
         });
       });
     } else {
-      const lang = pickEmailLang(c.req.header('accept-language'));
+      const lang = requestEmailLang(c);
       runInBackground(c, async () => {
         const identity = await findRecoveryIdentity(c.env, email);
         if (identity) await issuePendingRecovery(db, c.env, identity, lang);

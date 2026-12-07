@@ -107,7 +107,7 @@ print(v)' "$file" "$key")" \
 # two give one) or this dies with a message naming the settings: there is no
 # silent precedence, so the two mail paths cannot drift. Same rules as
 # resolveMailSender in backend/src/auth/otp-email.ts.
-# Exports MAIL_FROM_ADDRESS, MAIL_FROM_DISPLAY_NAME (default TravelMap) and the
+# Exports MAIL_FROM_ADDRESS, MAIL_FROM_DISPLAY_NAME (default TPlan) and the
 # canonical MAIL_FROM / MAIL_FROM_NAME / EMAIL_FROM / SMTP_FROM, which docker
 # compose passes to the backend (shell env beats .env) and keycloak-apply.sh
 # passes to Terraform. Does nothing when no sender is set (callers check).
@@ -146,7 +146,7 @@ resolve_mail_sender() {
     [ -z "$name" ] || die "MAIL_FROM_NAME is set but MAIL_FROM (the address) is not."
     return 0
   fi
-  name="${name:-TravelMap}"
+  name="${name:-TPlan}"
   export MAIL_FROM_ADDRESS="$addr" MAIL_FROM_DISPLAY_NAME="$name"
   export MAIL_FROM="$addr" MAIL_FROM_NAME="$name"
   export EMAIL_FROM="$name <$addr>" SMTP_FROM="$name <$addr>"

@@ -10,7 +10,7 @@ import { isSafeAddress, parseMailbox, sendSmtpMail, type SmtpConfig, type SmtpSe
 export const MAILPIT_SEND_URL = 'http://localhost:8025/api/v1/send';
 
 /** Kept for existing Resend deployments that never set EMAIL_FROM. */
-export const DEFAULT_RESEND_FROM = 'TravelMap <noreply@travelmap.app>';
+export const DEFAULT_RESEND_FROM = 'TPlan <noreply@travelmap.app>';
 
 /** Thrown when the deployment cannot deliver OTP email at all. */
 export class OtpEmailConfigError extends Error {
@@ -239,7 +239,7 @@ export async function deliverEmail(config: EmailConfig, toEmail: string, subject
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      From: { Name: 'Japan Trip', Email: 'noreply@example.com' },
+      From: { Name: 'TPlan', Email: 'noreply@example.com' },
       To: [{ Name: '', Email: toEmail }],
       Subject: subject,
       Text: text,

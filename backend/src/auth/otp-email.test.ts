@@ -117,7 +117,7 @@ describe('sendOtpEmail', () => {
   it('language and purpose are honoured', async () => {
     await sendOtpEmail({ ...base, ENVIRONMENT: 'development' }, 'a@b.co', '123456', 'recovery', 'en');
     const body = JSON.parse(String((fetchSpy.mock.calls[0] as [string, RequestInit])[1].body));
-    expect(body.Subject).toBe('Your TPlan account recovery code'); // no code in the subject
+    expect(body.Subject).toBe('123456 is your TPlan account recovery code');
     expect(body.HTML).toContain('<html lang="en"');
   });
 
