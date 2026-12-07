@@ -3,7 +3,7 @@ import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { mockApi } from './fixtures/mockApi';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockGemini, type GeminiMock } from './fixtures/mockGemini';
-import { KEY, fillRequest } from './fixtures/aiPlannerHelpers';
+import { KEY, fillRequest, openConnection } from './fixtures/aiPlannerHelpers';
 import { KEYBOARD_INIT, frames, setKeyboard } from './fixtures/mobile';
 
 /**
@@ -59,13 +59,19 @@ async function visibleControls(page: Page): Promise<{ inputs: number; questions:
 }
 
 test.describe('Plan with AI on a phone: the short first step', () => {
-  test('first run: the key block and the essentials fit 390x844, Generate is in the thumb zone, nothing scrolls sideways', async ({ page }, info) => {
+  test('first run: the trip question comes first, the connection row is closed and says its state, Generate is in the thumb zone, Generate is in the thumb zone, nothing scrolls sideways', async ({ page }, info) => {
     await open(page);
     const { inputs, questions } = await visibleControls(page);
     // Before WP-17, measured on main: 15 inputs in the pane, 14 on screen (8 questions), the fold with the provider open.
     info.annotations.push({ type: 'measured', description: `first run: ${inputs} inputs on screen, ${questions} questions (before: 14 inputs, 8 questions)` });
-    expect(questions, 'provider, key, remember, description, days').toBe(5);
-    expect(inputs, 'provider, key, remember, description and the five day chips').toBe(9);
+    expect(questions, 'description, days (the provider and the key sit in the closed connection row)').toBe(2);
+    expect(inputs, 'description and the five day chips').toBe(6);
+    const promptBox = (await page.locator('#ai-prompt').boundingBox())!;
+    const rowBox = (await page.locator('#ai-connection').boundingBox())!;
+    expect(promptBox.y, 'the trip question is above the connection row').toBeLessThan(rowBox.y);
+    await expect(page.locator('#ai-connection')).not.toHaveAttribute('open', '');
+    await expect(page.locator('#ai-connection-state')).toHaveText('not set up yet. Add your API key to plan.');
+    await expect(page.locator('#ai-privacy')).toBeVisible(); // the honesty notice stays on the first screen
     await expect(page.locator('#ai-more')).not.toHaveAttribute('open', '');
     await expect(page.locator('#ai-more')).toBeVisible();
     await expect(page.locator('#ai-remember')).not.toBeChecked();
@@ -80,6 +86,7 @@ test.describe('Plan with AI on a phone: the short first step', () => {
 
   test('every control on the first screen is at least 44 px tall, and the provider and the key are named', async ({ page }) => {
     await open(page);
+    await openConnection(page);
     const small = await page.evaluate(() => {
       const pane = document.querySelector('[data-pane="setup"]')!;
       const out: string[] = [];
@@ -99,13 +106,14 @@ test.describe('Plan with AI on a phone: the short first step', () => {
   test('first run with the opt-in: key, remember, description, Generate; the key is then kept for this account only', async ({ page }, info) => {
     const gem = await open(page);
     expect(await storedKeys(page)).toEqual([]);
+    await openConnection(page);
     await page.locator('#ai-key').fill(KEY);
     await page.locator('#ai-remember').check();
     await page.locator('#ai-prompt').fill('Food and temples, one quiet day');
     await page.locator('#ai-generate').tap();
     await expect(page.locator('#ai-questions-title')).toBeVisible();
     // Taps: key field, remember, description, Generate. The first day (30 days from today) and 5 days need none.
-    info.annotations.push({ type: 'measured', description: 'first run: 4 taps from the open planner (key, remember, description, Generate); before: 5 or more (key, description, a first-day picker of 2 or more, Generate)' });
+    info.annotations.push({ type: 'measured', description: 'first run: 4 taps from the open planner (connection row, key, remember, description, Generate); before: 5 or more (key, description, a first-day picker of 2 or more, Generate)' });
     await expect.poll(() => stored(page)).toBe(JSON.stringify({ v: 1, provider: 'gemini', key: KEY }));
     expect(await storedKeys(page)).toEqual([STORE]);
     expect(gem.of('questions')[0]!.keyHeader).toBe(KEY);
@@ -115,6 +123,7 @@ test.describe('Plan with AI on a phone: the short first step', () => {
 
   test('without the opt-in nothing is stored, and the next visit asks for the key again', async ({ page }) => {
     await open(page);
+    await openConnection(page);
     await page.locator('#ai-key').fill(KEY);
     await fillRequest(page, 'Food and temples'); // the fake provider's route starts on 2026-04-01
     await page.locator('#ai-express').tap();
@@ -124,12 +133,15 @@ test.describe('Plan with AI on a phone: the short first step', () => {
     await page.reload();
     await page.locator('#new-trip-btn').tap();
     await page.locator('#plan-with-ai-btn').tap();
+    await openConnection(page);
     await expect(page.locator('#ai-key')).toBeVisible();
     await expect(page.locator('#ai-key')).toHaveValue('');
   });
 
   test('a remembered key: no key field, one line that says so, essentials only; Generate sends the key to the provider only', async ({ page }, info) => {
     const gem = await open(page, { seed: true });
+    await expect(page.locator('#ai-connection-state')).toHaveText('Google AI Studio (Gemini), key saved on this device.');
+    await openConnection(page);
     await expect(page.locator('#ai-key-saved')).toBeVisible();
     await expect(page.locator('#ai-key')).toBeHidden();
     await expect(page.locator('#ai-key-saved-text')).toContainText('Using the key saved on this device for Google AI Studio (Gemini)');
@@ -149,6 +161,7 @@ test.describe('Plan with AI on a phone: the short first step', () => {
 
   test('Forget key says what it deletes, deletes it, and puts the cursor in the key field', async ({ page }) => {
     await open(page, { seed: true });
+    await openConnection(page);
     const forget = page.getByRole('button', { name: 'Forget key' });
     expect((await forget.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await forget.tap();
@@ -215,6 +228,7 @@ test.describe('Plan with AI on a phone: the short first step', () => {
     const gen = (await page.locator('#ai-generate').boundingBox())!;
     expect(prompt.y, 'the description is not above the screen').toBeGreaterThanOrEqual(0);
     expect(gen.y + gen.height, 'Generate stays above the keyboard').toBeLessThanOrEqual(limit + 1);
+    await openConnection(page);
     await page.locator('#ai-key').focus();
     await frames(page);
     const key = (await page.locator('#ai-key').boundingBox())!;
@@ -228,6 +242,7 @@ test.describe('Plan with AI on a phone: the short first step', () => {
       await open(page, { seed: true });
       await page.setViewportSize({ width, height });
       await frames(page);
+      await openConnection(page);
       await expect(page.locator('#ai-forget-key')).toBeVisible();
       await page.locator('#ai-more > summary').tap();
       await expect(page.locator('#ai-start')).toBeVisible();
@@ -248,6 +263,7 @@ test.describe('Plan with AI on a phone: the short first step', () => {
     await page.locator('#ai-more > summary').tap();
     for (const id of ['ai-start', 'ai-days', 'ai-model', 'ai-load-models', 'ai-test-connection']) await expect(page.locator(`#${id}`)).toBeVisible();
     await expect(page.getByRole('radio', { name: 'Packed' })).toBeAttached();
+    await openConnection(page);
     await page.locator('#ai-key').fill(KEY);
     await page.locator('#ai-prompt').fill('Food and temples');
     await page.locator('#ai-start').fill('2026-04-01');

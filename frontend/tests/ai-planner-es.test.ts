@@ -82,7 +82,7 @@ describe('Plan with AI in Spanish', () => {
     expect(seen['route']).toContain('Revisá la ruta');
     expect(seen['route']).toContain('del 2026-04-01 al 2026-04-02');
     expect(seen['cities']).toContain('Parada 1 de 1: Kyoto');
-    expect(seen['cities']).toContain('Cultura y templos');
+    expect(seen['cities']).toContain('Cultura e historia');
     expect(seen['cities']).toContain('Sin preferencia');
     expect(seen['cities-hotel']).toContain('¿Tenés pensado un hotel en Kyoto?');
     expect(seen['cities-hotel']).toContain('Ya tengo uno');
@@ -109,8 +109,8 @@ describe('Plan with AI in Spanish', () => {
     byId('ai-route-go').click();
     await flush();
     const first = document.querySelector<HTMLInputElement>('#ai-cities-card input.ai-chip-input')!;
-    expect(first.value).toBe('Culture and temples');
-    expect(first.closest('label')!.textContent).toBe('Cultura y templos');
+    expect(first.value).toBe('Culture and history');
+    expect(first.closest('label')!.textContent).toBe('Cultura e historia');
   });
 
   it('failures, checks and the connection test read in Spanish', () => {

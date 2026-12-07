@@ -147,7 +147,7 @@ describe('what sign-out and account deletion do', () => {
 });
 
 describe('the short first step (switch on, signed in)', () => {
-  it('has the key block above the essentials, More options closed and holding the rest', () => {
+  it('asks the trip question first; the connection row follows it, closed, and More options holds the rest', () => {
     openAiPlanner();
     const more = byId('ai-more');
     expect(more.hasAttribute('open')).toBe(false);
@@ -155,6 +155,13 @@ describe('the short first step (switch on, signed in)', () => {
     for (const id of ['ai-start', 'ai-days', 'ai-model', 'ai-load-models', 'ai-test-connection']) expect(more.contains(byId(id)), id).toBe(true);
     expect(more.querySelector('input[name="ai-pace"]')).not.toBeNull();
     expect(byId<HTMLInputElement>('ai-key').type).toBe('password');
+    // Order on the first screen: the trip, then the connection row, then the honesty notice, then the rest.
+    const order = ['ai-prompt', 'ai-connection', 'ai-privacy', 'ai-more', 'ai-generate'].map((id) => byId(id));
+    for (let i = 1; i < order.length; i++) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING, `${i}`).toBeTruthy();
+    const connection = byId('ai-connection');
+    expect(connection.hasAttribute('open')).toBe(false);
+    for (const id of ['ai-key', 'ai-provider', 'ai-remember']) expect(connection.contains(byId(id)), id).toBe(true);
+    expect(connection.contains(byId('ai-privacy'))).toBe(false);
     // Day chips, the prompt and the two primary actions stay.
     expect(document.querySelectorAll('input[name="ai-days-chip"]')).toHaveLength(5);
     expect(byId('ai-generate').textContent).toBe('Plan my trip');
@@ -211,11 +218,31 @@ describe('the short first step (switch on, signed in)', () => {
     expect(byId('ai-key-status').textContent).toContain('looks like a OpenRouter key');
   });
 
-  it('a missing key is a field error that names the provider and opens nothing else', async () => {
+  it('the connection row says its state in words, with the provider named', () => {
+    openAiPlanner();
+    expect(byId('ai-connection-state').textContent).toBe('not set up yet. Add your API key to plan.');
+    byId<HTMLInputElement>('ai-key').value = KEY;
+    byId('ai-key').dispatchEvent(new Event('input'));
+    expect(byId('ai-connection-state').textContent).toBe(`${AI_PROVIDERS[0]!.label}, key ready in this tab only.`);
+    expect(byId('ai-connection').textContent).not.toContain(KEY);
+  });
+
+  it('a saved key shows as saved on this device in the closed row, and Forget key opens it again', () => {
+    rememberKey('user-one', 'openai', KEY);
+    openAiPlanner();
+    expect(byId('ai-connection').hasAttribute('open')).toBe(false);
+    expect(byId('ai-connection-state').textContent).toBe('OpenAI, key saved on this device.');
+    byId('ai-forget-key').click();
+    expect(byId('ai-connection').hasAttribute('open')).toBe(true);
+    expect(byId('ai-connection-state').textContent).toBe('not set up yet. Add your API key to plan.');
+  });
+
+  it('a missing key is a field error that names the provider and opens the connection row, not More options', async () => {
     openAiPlanner();
     fill({ key: '' });
     await submit();
     expect(byId('ai-key-error').textContent).toBe(`Paste your API key. It goes only to ${AI_PROVIDERS[0]!.label}.`);
+    expect(byId('ai-connection').hasAttribute('open')).toBe(true);
     expect(byId('ai-more').hasAttribute('open')).toBe(false);
     expect(document.activeElement).toBe(byId('ai-key'));
   });

@@ -32,7 +32,7 @@ export const en = {
   'create.aiButton': 'Plan with AI',
   'create.title': 'Create New Trip',
   'create.name': 'Trip name *',
-  'create.namePlaceholder': 'e.g. Japan 2027',
+  'create.namePlaceholder': 'e.g. Summer in Portugal',
   'create.description': 'Description',
   'create.descriptionPlaceholder': 'Optional description',
   'create.start': 'Start date',

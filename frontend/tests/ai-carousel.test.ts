@@ -15,11 +15,11 @@ describe('QuestionCarousel', () => {
   it('shows one question at a time in order and counts them', () => {
     const c = new QuestionCarousel(QS);
     expect(c.current?.id).toBe('who');
-    expect(c.position).toEqual({ n: 1, of: 2 }); // the follow-up is not counted until it unlocks
+    expect(c.position).toEqual({ n: 1, of: 2, followUp: false }); // a follow-up is never counted as one more question
     c.answer(['Solo']);
     c.next();
     expect(c.current?.id).toBe('must');
-    expect(c.position).toEqual({ n: 2, of: 2 });
+    expect(c.position).toEqual({ n: 2, of: 2, followUp: false });
     c.next();
     expect(c.finished).toBe(true);
   });
@@ -29,7 +29,7 @@ describe('QuestionCarousel', () => {
     c.answer(['Family']);
     c.next();
     expect(c.current?.id).toBe('kids');
-    expect(c.position).toEqual({ n: 2, of: 3 });
+    expect(c.position).toEqual({ n: 1, of: 2, followUp: true }); // same number, same total: the counter never jumps
   });
 
   it('skip leaves the question unanswered; back returns with the answer kept', () => {

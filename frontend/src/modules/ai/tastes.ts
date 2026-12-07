@@ -12,7 +12,7 @@
 
 import { t, type MessageKey } from '@/i18n';
 
-export const TASTES = ['Culture and temples', 'Food and markets', 'Nature and views', 'Shopping', 'Nightlife', 'Relaxing', 'Photography'] as const;
+export const TASTES = ['Culture and history', 'Food and markets', 'Nature and views', 'Shopping', 'Nightlife', 'Relaxing', 'Photography'] as const;
 export type Taste = (typeof TASTES)[number];
 
 /** A chip that clears the selection; it is never an answer itself. */
