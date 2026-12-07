@@ -4,7 +4,7 @@
  * never blocks and never edits on its own.
  *
  *  - hints (too many places, too many hours, a long transfer): each with the reason in a line of its own and a 44 px
- *    Dismiss; dismissed hints stay dismissed for this visit (kept in memory only, nothing is stored);
+ *    Dismiss; a dismissed hint stays dismissed on this device (one localStorage key per trip, removed at sign-out);
  *  - "Sort by proximity": a nearest-neighbour order shown as a before/after list with the distance each way; Apply moves
  *    the places with the same call the keyboard reorder makes (`store.moveActivity`) and offers the editor's Undo bar,
  *    which puts the day back in one step; Cancel closes the preview and changes nothing.
@@ -33,7 +33,26 @@ export interface DayHintsView {
   destroy(): void;
 }
 
-const dismissed = new Set<string>();
+/** localStorage prefix, `<prefix><tripId>`, a JSON array of `dayKey|hintId`. Under USER_STORAGE_PREFIXES in auth/clientState.ts. */
+export const HINTS_DISMISSED_KEY_PREFIX = 'travelmap.hints.dismissed.';
+
+function loadDismissed(tripId: string): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(HINTS_DISMISSED_KEY_PREFIX + tripId);
+    const v: unknown = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDismissed(tripId: string, set: Set<string>): void {
+  try {
+    window.localStorage.setItem(HINTS_DISMISSED_KEY_PREFIX + tripId, JSON.stringify([...set].slice(-200)));
+  } catch {
+    // Blocked or full storage: the hint comes back next visit, nothing else is lost.
+  }
+}
 
 function hintTexts(hint: DayHint, tag: string): { text: string; why: string } {
   switch (hint.kind) {
@@ -51,6 +70,7 @@ function hintTexts(hint: DayHint, tag: string): { text: string; why: string } {
 
 export function mountDayHints(host: DayHintsHost): DayHintsView {
   const { store, el, summary } = host;
+  const dismissed = loadDismissed(store.trip.id);
   const tag = intlLocale();
   const region = h('div', { class: 'te-hints', id: 'day-hints', tabIndex: -1, attrs: { role: 'region', 'aria-live': 'polite', 'aria-label': tr('hints.region') } });
   el.prepend(region);
@@ -62,6 +82,7 @@ export function mountDayHints(host: DayHintsHost): DayHintsView {
     const btn = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-hint-dismiss', text: tr('hints.dismiss'), attrs: { 'aria-label': tr('hints.dismissLabel', { hint: text }) } });
     btn.addEventListener('click', () => {
       dismissed.add(`${dayKey}|${hint.id}`);
+      saveDismissed(store.trip.id, dismissed);
       announce(tr('hints.dismissed'));
       sig = '';
       view.update();

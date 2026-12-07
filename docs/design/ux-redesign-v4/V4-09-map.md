@@ -124,6 +124,15 @@ Si el dueno quiere seguir, el orden razonable es: (a) medir en telefono real y c
 - **D5** Tinte por ciudad: hoy ningun mapa mezcla ciudades. Si quieres un anillo o borde por ciudad en el mapa de resumen o en un futuro mapa multi-ciudad, hay que definirlo (no cambia la paleta de dias).
 - **D6** Rango de alcance: si el mapa vectorial es solo para viaje guardado o tambien para las ciudades de demostracion.
 
+### Decisiones tomadas (2026-12-07, el dueno delego en el criterio)
+
+- **D1** No adoptar todavia: no se crea la clase "perezoso" en `bundle-budget.json`. El prototipo queda detras de la bandera, apagada.
+- **D2** Si se adopta mas adelante, OpenFreeMap (gratis, sin operacion propia); PMTiles propio solo si falla el servicio.
+- **D3** La regla de CLAUDE.md sobre tiles no cambia.
+- **D4** Pendiente: la medicion en telefono real decide si se retoma.
+- **D5** Sin tinte por ciudad: ningun mapa mezcla ciudades hoy.
+- **D6** Si se retoma, solo para viajes guardados, no para las ciudades de demostracion.
+
 ## 6. Como probar el prototipo
 
 ```
