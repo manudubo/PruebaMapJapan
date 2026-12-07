@@ -136,9 +136,9 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
 
     const pending = c.status === 'pending';
     const expired = pending && c.expired === true;
-    const stateText = expired ? tr('editor.collab.expired') : pending ? tr('editor.collab.pending') : tr('editor.collab.member');
-    const state = h('span', { class: 'te-collab-state', text: stateText });
-    if (pending) state.classList.add('te-tag', 'te-tag--warn'); // a tag, and the word says it too
+    // Only what needs attention is tagged: an accepted member is the plain row, the role select already says what they are.
+    const state = pending ? h('span', { class: 'te-collab-state', text: expired ? tr('editor.collab.expired') : tr('editor.collab.pending') }) : null;
+    state?.classList.add('te-tag', 'te-tag--warn');
     const expiry = pending && !expired && c.expires_at
       ? h('span', { class: 'te-collab-email', text: tr('editor.collab.expiresOn', { date: formatDateTime(new Date(c.expires_at), { dateStyle: 'medium' }) }) })
       : null;

@@ -8,7 +8,7 @@ import type { CatalogValue } from '../types';
  */
 export const en = {
   'sharedWithMe.invited': '{inviter} invited you to “{trip}” as {role}.',
-  'sharedWithMe.inviteHelp': '{role}: {help} Anything you can see, you can copy.',
+  'sharedWithMe.inviteHelp': '{help} Anything you can see, you can copy.',
   'sharedWithMe.accept': 'Accept',
   'sharedWithMe.acceptFor': 'Accept the invitation to {trip}',
   'sharedWithMe.decline': 'Decline',
@@ -63,7 +63,6 @@ export const en = {
   'editor.collab.removed': '{who} was removed.',
   'editor.collab.removeFailed': 'Could not remove {who}.',
   'editor.collab.pending': 'Pending: has not accepted yet',
-  'editor.collab.member': 'Member',
   'editor.collab.expired': 'Expired: the invitation ran out',
   'editor.collab.expiresOn': 'Valid until {date}',
   'editor.collab.resend': 'Resend',
@@ -72,7 +71,7 @@ export const en = {
   'editor.collab.loadFailed': 'Could not load the people on this trip.',
   'editor.collab.enterEmail': 'Enter an e-mail address.',
   'editor.collab.title': 'People on this trip',
-  'editor.collab.intro': 'Invite someone who already has an account. Editors can change destinations, days, places and hotels. Viewers can only look. Anything a person can see, they can copy.',
+  'editor.collab.intro': 'Invite someone who already has an account. Anything a person can see, they can copy.',
   'transfer.heading': 'Ownership offers',
   'transfer.offer': 'Offer ownership',
   'transfer.offerFor': 'Offer ownership of this trip to {who}',

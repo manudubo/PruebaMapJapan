@@ -73,7 +73,7 @@ export function renderInvitations(
     const row = el('li', 'invitation');
     row.dataset['invitationId'] = String(inv.id);
     const text = el('p', 'invitation-text', invitationSentence(inv));
-    const help = el('p', 'invitation-help form-hint', t('sharedWithMe.inviteHelp', { role: ROLE_LABEL[inv.role], help: ROLE_HELP[inv.role] }));
+    const help = el('p', 'invitation-help form-hint', t('sharedWithMe.inviteHelp', { help: ROLE_HELP[inv.role] }));
     const accept = el('button', 'btn btn-primary btn-small', t('sharedWithMe.accept'));
     accept.type = 'button';
     accept.setAttribute('aria-label', t('sharedWithMe.acceptFor', { trip: inv.trip_name }));

@@ -4,7 +4,7 @@ import type { en } from '../en/collab';
 /** Spanish (voseo), area `collab`. Typed against the English area: a missing key is a compile error. */
 export const es: CatalogOf<typeof en> = {
   'sharedWithMe.invited': '{inviter} te invitó a “{trip}” como {role}.',
-  'sharedWithMe.inviteHelp': '{role}: {help} Todo lo que podés ver, lo podés copiar.',
+  'sharedWithMe.inviteHelp': '{help} Todo lo que podés ver, lo podés copiar.',
   'sharedWithMe.accept': 'Aceptar',
   'sharedWithMe.acceptFor': 'Aceptar la invitación a {trip}',
   'sharedWithMe.decline': 'Rechazar',
@@ -59,7 +59,6 @@ export const es: CatalogOf<typeof en> = {
   'editor.collab.removed': 'Se quitó a {who}.',
   'editor.collab.removeFailed': 'No se pudo quitar a {who}.',
   'editor.collab.pending': 'Pendiente: todavía no aceptó',
-  'editor.collab.member': 'Integrante',
   'editor.collab.expired': 'Vencida: la invitación caducó',
   'editor.collab.expiresOn': 'Vale hasta el {date}',
   'editor.collab.resend': 'Reenviar',
@@ -68,7 +67,7 @@ export const es: CatalogOf<typeof en> = {
   'editor.collab.loadFailed': 'No se pudo cargar a las personas de este viaje.',
   'editor.collab.enterEmail': 'Ingresá una dirección de correo.',
   'editor.collab.title': 'Personas en este viaje',
-  'editor.collab.intro': 'Invitá a alguien que ya tenga una cuenta. Quienes editan pueden cambiar destinos, días, lugares y hoteles. Quienes ven solo pueden mirar. Todo lo que una persona puede ver, lo puede copiar.',
+  'editor.collab.intro': 'Invitá a alguien que ya tenga una cuenta. Todo lo que una persona puede ver, lo puede copiar.',
   'transfer.heading': 'Ofertas de propiedad',
   'transfer.offer': 'Ofrecer la propiedad',
   'transfer.offerFor': 'Ofrecer la propiedad de este viaje a {who}',
