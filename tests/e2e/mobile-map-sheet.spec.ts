@@ -389,14 +389,20 @@ test.describe('the map and the list work together', () => {
   test('choosing a place number in the list at half pans to its marker and keeps half; at full it comes down to half', async ({ page }) => {
     await open(page);
     await expectPos(page, 'half');
-    await page.locator('#activity-list .te-act').first().locator('[data-role="num"], .te-num').first().click();
+    // The marker is a label on a phone; "Show on the map" is in the row's More menu.
+    const showOnMap = async (n: number) => {
+      const row = page.locator('#activity-list .te-act').nth(n);
+      await row.locator('[data-role="more"]').tap();
+      await row.locator('[data-role="show-on-map"]').tap();
+    };
+    await showOnMap(0);
     await expectPos(page, 'half');
     await expect(page.locator('#map .leaflet-popup')).toBeVisible();
     const pop = await boxOf(page.locator('#map .leaflet-popup'));
     const sh = await boxOf(sheet(page));
     expect(pop.y + pop.height).toBeLessThanOrEqual(sh.y + 2);
     await toPos(page, 'full');
-    await page.locator('#activity-list .te-act').nth(1).locator('[data-role="num"], .te-num').first().click();
+    await showOnMap(1);
     await expectPos(page, 'half');
   });
 

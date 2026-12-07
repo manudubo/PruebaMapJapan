@@ -314,7 +314,8 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
   .te-act-main, .te-act-sub, .te-row-actions { display: contents; }
   .te-act-name { grid-area: 1 / 1 / 2 / -1; font-size: 16px; text-overflow: ellipsis; }
   .te-grip { grid-area: 2 / 1; }
-  .te-num { grid-area: 2 / 2; }
+  /* V4-04: a label here, not a control (its action is "Show on the map" in the More menu). */
+  .te-num { grid-area: 2 / 2; pointer-events: none; }
   .te-act-time { grid-area: 2 / 3; width: auto; min-width: 0; }
   .te-details-btn { grid-area: 2 / 4; justify-self: end; min-height: 44px; }
   .te-more-btn { grid-area: 2 / 5; display: inline-flex; justify-self: end; padding: 0 8px; min-height: 44px; }
