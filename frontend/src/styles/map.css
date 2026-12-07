@@ -5,7 +5,21 @@
    place (same idea as the dark filter in core.css) so the markers and the route read first; road names stay
    legible because contrast is only trimmed a little. Only the tile pane: markers, lines and popups keep colour. */
 html:not([data-theme="dark"]) .leaflet-container .leaflet-tile-pane {
-  filter: saturate(0.22) contrast(0.9) brightness(1.05) sepia(0.12);
+  /* V4-09: calmer than v2 (was saturate .22 / contrast .9 / brightness 1.05). Low contrast and a lifted
+     brightness push the dense local-language labels and route numbers toward the paper tone: still readable,
+     no longer competing with the markers. Measured against the stock tiles in docs/design/ux-redesign-v4/V4-09.md. */
+  filter: saturate(0.05) contrast(0.6) brightness(1.18) sepia(0.12);
+}
+
+/* Dark: same idea on top of core.css's inversion (that rule stays the base; this one out-ranks it). */
+html[data-theme="dark"] .leaflet-container .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.8) contrast(0.7) saturate(0.35);
+}
+
+/* V4-09 vector prototype (flag off by default): the tile pane then holds the MapLibre canvas, which is already
+   styled in the calm palette, so the raster filters above must not stack on it. */
+html:root .leaflet-container.map-vector .leaflet-tile-pane {
+  filter: none;
 }
 
 /* Markers: size follows the zoom (--jp-marker-scale, src/modules/markerScale.ts); a 1px light edge separates

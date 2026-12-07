@@ -49,7 +49,17 @@ describe('marker scale by zoom', () => {
 
 describe('map.css look rules', () => {
   it('mutes the tiles in light mode only', () => {
-    expect(css).toMatch(/html:not\(\[data-theme="dark"\]\) \.leaflet-container \.leaflet-tile-pane\s*\{\s*filter:[^}]*saturate\(/);
+    expect(css).toMatch(/html:not\(\[data-theme="dark"\]\) \.leaflet-container \.leaflet-tile-pane\s*\{[^}]*filter:[^}]*saturate\(/);
+  });
+  it('V4-09: both themes lower the contrast and the saturation of the basemap, markers untouched', () => {
+    const num = (re: RegExp): number => Number(re.exec(css)![1]);
+    const light = num(/html:not\(\[data-theme="dark"\]\) \.leaflet-container \.leaflet-tile-pane\s*\{[^}]*?filter:[^}]*?saturate\(([\d.]+)\)/);
+    const lightContrast = num(/html:not\(\[data-theme="dark"\]\) \.leaflet-container \.leaflet-tile-pane\s*\{[^}]*?filter:[^}]*?contrast\(([\d.]+)\)/);
+    expect(light).toBeLessThanOrEqual(0.1);
+    expect(lightContrast).toBeLessThanOrEqual(0.7);
+    expect(css).toMatch(/html\[data-theme="dark"\] \.leaflet-container \.leaflet-tile-pane\s*\{\s*filter: invert\(1\)[^}]*contrast\(0\.[0-7]\d*\)/);
+    // the filter is on the tile pane only: never on the marker or overlay panes
+    expect(css).not.toMatch(/(marker-pane|overlay-pane|popup-pane)\s*\{[^}]*filter:/);
   });
   it('brings highlighted and focused markers to the front', () => {
     expect(css).toMatch(/\.is-highlighted,[^{]*:focus-visible[^{]*\{\s*z-index: var\(--map-marker-front\) !important/);

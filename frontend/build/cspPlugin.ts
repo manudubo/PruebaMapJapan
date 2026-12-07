@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 import { aiProviderCspSources } from '../src/data/aiProviders';
 import { coverLinkCspSources } from '../src/data/coverHosts';
-import { tileCspSources } from '../src/data/tiles';
+import { tileCspSources, vectorTileCspSources } from '../src/data/tiles';
 import { speculationRuleBodies } from './speculationRules';
 
 // SEC-04: Content-Security-Policy injected as a <meta> into every HTML entry.
@@ -83,6 +83,11 @@ export interface CspInput {
   scriptHashes?: readonly string[];
   /** Add the AI provider hosts to connect-src (only the page that hosts the AI dialog). */
   aiProviders?: boolean;
+  /**
+   * V4-09: the build was made with VITE_MAP_VECTOR=1, so the MapLibre vector basemap (OpenFreeMap) may run:
+   * its host joins connect-src. Off (the default) the policy is byte-identical to before.
+   */
+  vectorMap?: boolean;
 }
 
 export class CspConfigError extends Error {
@@ -144,7 +149,7 @@ function unique(values: Array<string | null>): string[] {
   return [...new Set(values.filter((v): v is string => v !== null))];
 }
 
-export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [], aiProviders = false }: CspInput): string {
+export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [], aiProviders = false, vectorMap = false }: CspInput): string {
   const api = cspOrigin('VITE_API_URL', apiUrl, DEFAULT_API_URL, target);
   const keycloak = cspOrigin('VITE_KEYCLOAK_URL', keycloakUrl, DEFAULT_KEYCLOAK_URL, target);
 
@@ -156,7 +161,7 @@ export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [], aiPro
     `script-src ${["'self'", ...scriptHashes].join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src ${unique(["'self'", ...IMG_SRC_STATIC]).join(' ')}`,
-    `connect-src ${unique(["'self'", api, keycloak, ...CONNECT_SRC_STATIC, ...(aiProviders ? aiProviderCspSources() : []), apiConfigured(apiUrl) ? null : NOMINATIM_ORIGIN]).join(' ')}`,
+    `connect-src ${unique(["'self'", api, keycloak, ...CONNECT_SRC_STATIC, ...(aiProviders ? aiProviderCspSources() : []), ...(vectorMap ? vectorTileCspSources() : []), apiConfigured(apiUrl) ? null : NOMINATIM_ORIGIN]).join(' ')}`,
     "font-src 'self'",
     // 'self' = silent-check-sso.html; Keycloak = its 3p-cookies check iframe.
     `frame-src ${unique(["'self'", keycloak]).join(' ')}`,
@@ -310,6 +315,7 @@ export function cspPlugin(): Plugin {
           target,
           scriptHashes: inlineScriptHashes(html, ctx.filename ?? ctx.path),
           aiProviders: pageAllowsAiProviders(ctx.filename ?? ctx.path),
+          vectorMap: env['VITE_MAP_VECTOR'] === '1',
         });
         return [
           {

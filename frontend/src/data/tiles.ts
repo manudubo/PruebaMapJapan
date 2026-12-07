@@ -50,3 +50,38 @@ export const KEY_REQUIRED_TILE_HOSTS: readonly string[] = [
 export function tileCspSources(provider: TileProvider = TILE_PROVIDER): string[] {
   return provider.hosts.map((host) => `https://${host}`);
 }
+
+/**
+ * V4-09 prototype (docs/design/ux-redesign-v4/V4-09-map.md): OpenFreeMap vector tiles for the optional MapLibre
+ * basemap. Keyless and free, run by a third party "as is". NOT part of the default policy: the CSP only gets these
+ * origins in a build made with `VITE_MAP_VECTOR=1` (build/cspPlugin.ts) and the code is only reachable with
+ * `?map=vector` on such a build. Fetched with `fetch` from the MapLibre worker, so they belong in `connect-src`,
+ * not `img-src`. Never cached by the service worker (public/sw.js NETWORK_ONLY_DOMAINS).
+ */
+export interface VectorTileProvider {
+  /** TileJSON that points at the current dated tile set. */
+  tilejson: string;
+  /** Glyph (SDF font) URL template; OpenFreeMap serves Noto Sans, CJK ranges included. */
+  glyphs: string;
+  /** Font stack id the glyph server knows (a provider identifier, not text shown to a user). */
+  fontStack: readonly string[];
+  attribution: string;
+  /** Every host the TileJSON, tiles and glyphs resolve to. */
+  hosts: readonly string[];
+}
+
+export const VECTOR_TILE_PROVIDER: VectorTileProvider = {
+  tilejson: 'https://tiles.openfreemap.org/planet',
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  fontStack: ['Noto Sans Regular'],
+  attribution:
+    '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ' +
+    '&copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> ' +
+    'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  hosts: ['tiles.openfreemap.org'],
+};
+
+/** CSP connect-src host-sources of the vector provider; only used when the vector build flag is on. */
+export function vectorTileCspSources(provider: VectorTileProvider = VECTOR_TILE_PROVIDER): string[] {
+  return provider.hosts.map((host) => `https://${host}`);
+}
