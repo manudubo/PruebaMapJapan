@@ -1,0 +1,89 @@
+/* ============================================
+   Print document (modules/printDoc.ts): the trip as a deliverable on paper.
+   On screen the element does not exist for anyone (display: none, so not in the accessibility tree either). In print the
+   rest of the page is hidden and this shows: black on white whatever the theme, no backgrounds (nothing depends on
+   colour or on "print backgrounds"), links as short text, rows and day headings never split across pages.
+   Ink tokens: one ink, one soft grey for secondary text, one hairline.
+   ============================================ */
+.print-doc { display: none; }
+
+@media print {
+  html[data-print-doc] {
+    --pd-ink: #000;
+    --pd-soft: #444;
+    --pd-rule: #999;
+    --pd-fs: 10pt;
+    --pd-fs-xs: 8pt;
+    --pd-fs-sm: 8.5pt;
+    --pd-fs-note: 9pt;
+    --pd-fs-day: 11pt;
+    --pd-fs-lead: 12pt;
+    --pd-fs-city: 15pt;
+    --pd-fs-title: 22pt;
+    background: #fff !important;
+    color: var(--pd-ink) !important;
+  }
+  html[data-print-doc] body {
+    background: #fff !important;
+    color: var(--pd-ink) !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  /* Everything that is not the document: navigation, the map, controls, toggles, footer selectors, toasts, banners. */
+  html[data-print-doc] body > *:not(.print-doc) { display: none !important; }
+
+  html[data-print-doc] .print-doc {
+    display: block;
+    font-size: var(--pd-fs);
+    line-height: 1.4;
+    print-color-adjust: economy;
+    -webkit-print-color-adjust: economy;
+    orphans: 2;
+    widows: 2;
+  }
+  .print-doc * { background: none !important; box-shadow: none !important; border-radius: 0 !important; color: var(--pd-ink); }
+  .print-doc p, .print-doc h1, .print-doc h2, .print-doc h3, .print-doc ol { margin: 0; padding: 0; }
+  .print-doc ol { list-style: none; }
+  .print-doc :is(.pd-note, .pd-meta, .pd-dates, .pd-cities, .pd-city-dates, .pd-hotel, .pd-open, .pd-desc, .pd-time, .pd-empty) { color: var(--pd-soft); }
+
+  .print-doc .pd-mark { display: block; height: 8mm; width: auto; margin: 0 0 4mm; }
+
+  .print-doc .pd-cover { margin: 0 0 6mm; padding: 0 0 3mm; border-bottom: 0.75pt solid var(--pd-ink); break-after: avoid; }
+  .print-doc .pd-title { font-size: var(--pd-fs-title); line-height: 1.15; font-weight: 600; overflow-wrap: anywhere; }
+  .print-doc .pd-dates { font-size: var(--pd-fs-lead); margin-top: 2mm; }
+  .print-doc .pd-cities { margin-top: 1mm; overflow-wrap: anywhere; }
+  .print-doc .pd-desc { margin-top: 3mm; max-width: 150mm; overflow-wrap: anywhere; }
+  .print-doc .pd-open { margin-top: 3mm; font-size: var(--pd-fs-note); overflow-wrap: anywhere; }
+
+  .print-doc .pd-city { margin: 0 0 5mm; }
+  .print-doc .pd-city-title {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4mm;
+    font-size: var(--pd-fs-city); font-weight: 600; padding: 0 0 1.5mm; border-bottom: 0.5pt solid var(--pd-ink);
+    break-after: avoid; page-break-after: avoid;
+  }
+  .print-doc .pd-city-dates { font-size: var(--pd-fs); font-weight: 400; }
+  .print-doc .pd-hotel { margin: 1.5mm 0 0; break-after: avoid; page-break-after: avoid; overflow-wrap: anywhere; }
+
+  .print-doc .pd-day { margin: 3mm 0 0; }
+  .print-doc .pd-day-title {
+    font-size: var(--pd-fs-day); font-weight: 600; margin: 0 0 1mm; text-transform: capitalize;
+    break-after: avoid; page-break-after: avoid;
+  }
+
+  .print-doc .pd-row {
+    display: grid; grid-template-columns: 15mm minmax(0, 1fr); column-gap: 4mm;
+    padding: 1.1mm 0; border-bottom: 0.25pt solid var(--pd-rule);
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .print-doc .pd-row:last-child { border-bottom: 0; }
+  .print-doc .pd-row.pd-empty { display: block; }
+  .print-doc .pd-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .print-doc .pd-name { font-weight: 600; overflow-wrap: anywhere; }
+  /* The state is in words, not in colour: "Optional" is printed text, set apart by a hairline box. */
+  .print-doc .pd-tag { margin-left: 2mm; padding: 0 1.2mm; border: 0.5pt solid var(--pd-ink); font-size: var(--pd-fs-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+  .print-doc .pd-note { white-space: pre-line; overflow-wrap: anywhere; }
+  .print-doc .pd-meta { font-size: var(--pd-fs-sm); overflow-wrap: anywhere; }
+  .print-doc .pd-link { text-decoration: none; }
+  .print-doc .pd-empty:not(li) { margin: 4mm 0; }
+}

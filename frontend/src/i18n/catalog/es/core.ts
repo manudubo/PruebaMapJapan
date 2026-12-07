@@ -109,4 +109,14 @@ export const es: CatalogOf<typeof en> = {
   'editor.scope.thisCity': 'esta ciudad',
   'recover.title': 'Recuperar tu cuenta',
   'recover.metaDescription': 'Recuperá el acceso a tu cuenta de TPlan con un código enviado por correo.',
+  // Print: the deliverable laid out by modules/printDoc.ts (trip page and editor)
+  'print.untitled': 'Viaje sin título',
+  'print.openInTplan': 'Abrir en TPlan: {url}',
+  'print.hotel': 'Alojamiento: {name}',
+  'print.checkIn': 'Entrada {date}',
+  'print.checkOut': 'Salida {date}',
+  'print.addedBy': 'Agregado por {name}',
+  'print.emptyDay': 'Nada planificado',
+  'print.empty': 'Todavía no hay ciudades en este viaje.',
+  'print.mapLink': 'Mapa',
 };

@@ -23,6 +23,7 @@ import '@/styles/core.css';
 import '@/styles/landing.css';
 import '@/styles/auth-ui.css';
 import '@/styles/print.css';
+import '@/styles/print-doc.css';
 import '@/styles/trip-view.css';
 import '@/styles/trip-city.css';
 import { loadWidgetStyles } from '@/modules/itineraryStyles';
@@ -104,6 +105,7 @@ import { setText, setStyle } from '@/modules/dom';
 import { paintMarker } from '@/modules/markerColors';
 import { installGlobalErrorHandler } from '@/modules/toast';
 import { foldAll } from '@/modules/widgetFold';
+import { mountPrintDoc, type PrintDocHandle } from '@/modules/printDoc';
 
 /** After this long without an answer the page says so and offers "Try again" (the request keeps going). */
 export const SLOW_LOAD_MS = 3000;
@@ -356,6 +358,8 @@ let todayModel: { index: number; dayKey: string | null } | null = null;
 let shownIndex: number | null = null;
 
 let loadSeq = 0;
+/** The trip laid out for paper (modules/printDoc.ts); built from `trip`, so every city prints, not only the one on screen. */
+let printDoc: PrintDocHandle | null = null;
 /** True while the page shows the saved offline copy (a later network answer replaces it). */
 let showingOffline = false;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1545,6 +1549,7 @@ async function loadTrip(userRetry = false): Promise<void> {
 
 function onLoaded(loaded: ApiTrip): void {
   trip = loaded;
+  printDoc?.refresh();
   destinations = sortDestinationsChronologically(loaded.destinations);
   stops = buildTripStops(loaded);
   setLoading(false);
@@ -1734,6 +1739,7 @@ function todayExtras(): TodayExtras | undefined {
 
 function init(): void {
   initI18n();
+  printDoc = mountPrintDoc(() => trip);
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();

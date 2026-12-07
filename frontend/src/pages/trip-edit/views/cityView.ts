@@ -172,7 +172,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   const pickBtn = h('button', { type: 'button', class: 'btn btn-secondary te-pick', id: 'pick-pin', attrs: { 'aria-pressed': 'false' } }, icon('pin', 16), tr('editor.city.dropPin'));
   const pickHintMsg = h('span', { id: 'pick-hint-text' });
   const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, tr('common.cancel'));
-  const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status' } }, pickHintMsg, pickHintCancel);
+  const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status', 'aria-hidden': 'true', inert: '' } }, pickHintMsg, pickHintCancel);
   // With the WP-13 switch on, the confirmation row sits right under the box and the extra buttons beside "Drop a pin"; their code is a lazy chunk.
   const addedSlot = addDefaultOn ? h('div', { class: 'te-added-slot' }) : null;
   const addTools = addDefaultOn ? h('div', { class: 'te-add-tools' }, pickBtn) : null;
@@ -312,6 +312,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     pickBtn.setAttribute('aria-pressed', String(on));
     pickBtn.classList.toggle('is-on', on);
     pickHint.hidden = !on;
+    // Off screen means out of the accessibility tree too: a live region must not read a hint nobody sees.
+    if (on) { pickHint.removeAttribute('aria-hidden'); pickHint.removeAttribute('inert'); }
+    else { pickHint.setAttribute('aria-hidden', 'true'); pickHint.setAttribute('inert', ''); }
     if (on) {
       const coarse = isCoarsePointer();
       pickHintMsg.textContent = pickHintText(coarse);
@@ -327,6 +330,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     if (e.key === 'Escape' && ctx.isPicking()) { ctx.pickOnMap(null); syncPick(); }
   };
   document.addEventListener('keydown', onKey);
+  document.addEventListener('te-pick-off', syncPick);
 
   // dates + details inputs
   const readDest = (): { city_name: string; country: string; start_date: string | null; end_date: string | null } => ({
@@ -639,6 +643,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       for (const row of Array.from(list.children)) disposeActivityRow(row as HTMLElement);
       stopSort();
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('te-pick-off', syncPick);
       ctx.pickOnMap(null);
     },
   };

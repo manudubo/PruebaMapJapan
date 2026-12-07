@@ -10,6 +10,7 @@ import '@/styles/auth-ui.css';
 import '@/styles/trip-edit.css';
 import '@/styles/trip-edit-activity.css';
 import '@/styles/trip-edit-transit.css';
+import '@/styles/print-doc.css';
 import '@/components/Navbar';
 
 import { initTheme } from '@/modules/theme';

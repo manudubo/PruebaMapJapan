@@ -36,6 +36,7 @@ import { getAuthStatus, onAuthStatusChange } from '@/auth/keycloak';
 import { byKey } from './ui/reconcile';
 import { slideRows } from './ui/slideRows';
 import { markEntering } from '../../modules/motion';
+import { mountPrintDoc } from '../../modules/printDoc';
 import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
@@ -76,6 +77,21 @@ const NARROW = '(max-width: 639px)';
 const SHEET_QUERY = [NARROW, '(not ('.concat(['(max-height: 500px)', '(orientation: landscape)'].join(' and '), '))')].join(' and ');
 /** How long typing must pause before the preview redraws (ms). */
 const TYPING_PAUSE_MS = 250;
+
+/**
+ * A hint that is not on screen is not in the accessibility tree either: `hidden` (display: none), `inert` and `aria-hidden`
+ * together, so no live region can read its words (the pin hint, "Cancel", "Undo") along with the save status.
+ */
+function setHintShown(hint: HTMLElement, shown: boolean): void {
+  hint.hidden = !shown;
+  if (shown) {
+    hint.removeAttribute('inert');
+    hint.removeAttribute('aria-hidden');
+  } else {
+    hint.setAttribute('inert', '');
+    hint.setAttribute('aria-hidden', 'true');
+  }
+}
 
 function $(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -213,7 +229,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     pickOnMap(cb) {
       pickCb = cb;
       map.setPickMode(cb !== null);
-      pickBanner.hidden = cb === null;
+      setHintShown(pickBanner, cb !== null);
       if (cb) pickBannerText.textContent = pickHintText();
       if (sheet) { if (cb) sheet.hideForPick(); else sheet.restoreAfterPick(); }
       if (cb && window.matchMedia(NARROW).matches) {
@@ -494,9 +510,9 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const on = { focus: false, pointer: false };
   function onUndo(u: { label: string; verb?: 'moved' } | null): void {
     if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
-    if (!u) { snackbar.hidden = true; on.focus = false; on.pointer = false; return; }
+    if (!u) { setHintShown(snackbar, false); on.focus = false; on.pointer = false; return; }
     setText(snackbarMsg, tr(u.verb === 'moved' ? 'editor.undo.moved' : 'editor.undo.deleted', { label: u.label }));
-    snackbar.hidden = false;
+    setHintShown(snackbar, true);
   }
   // The bar closes by itself (no "Dismiss": it sat 4px from Undo and an accidental tap lost the undo). While the user
   // is on it (keyboard focus, pointer hover or a finger down) the window is paused; leaving restarts it in full.
@@ -570,7 +586,12 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); b.click(); b.focus(); }
     });
   }
-  $('te-pick-cancel').addEventListener('click', () => { ctx.pickOnMap(null); (mounted && planHost.querySelector<HTMLElement>('#pick-pin'))?.focus(); });
+  $('te-pick-cancel').addEventListener('click', () => {
+    ctx.pickOnMap(null);
+    // The plan's own pin button and hint (a live region) must follow, or they stay on screen after the map's Cancel.
+    document.dispatchEvent(new Event('te-pick-off'));
+    (mounted && planHost.querySelector<HTMLElement>('#pick-pin'))?.focus();
+  });
 
   tools.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tool]');
@@ -698,6 +719,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   }
 
   offerDraft();
+
+  // Printing prints the plan (modules/printDoc.ts), laid out like the trip page, never the app: the document is built from the
+  // trip as it is when printing starts, so unsaved edits are on the paper too.
+  mountPrintDoc(() => store.trip);
 
   return { store, go };
 }

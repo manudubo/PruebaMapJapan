@@ -112,4 +112,14 @@ export const en = {
   'editor.scope.thisCity': 'this city',
   'recover.title': 'Recover your account',
   'recover.metaDescription': 'Recover access to your TPlan account with a code sent by email.',
+  // Print: the deliverable laid out by modules/printDoc.ts (trip page and editor)
+  'print.untitled': 'Untitled trip',
+  'print.openInTplan': 'Open in TPlan: {url}',
+  'print.hotel': 'Hotel: {name}',
+  'print.checkIn': 'Check-in {date}',
+  'print.checkOut': 'Check-out {date}',
+  'print.addedBy': 'Added by {name}',
+  'print.emptyDay': 'Nothing planned',
+  'print.empty': 'No cities in this trip yet.',
+  'print.mapLink': 'Map',
 } as const satisfies Record<string, CatalogValue>;
