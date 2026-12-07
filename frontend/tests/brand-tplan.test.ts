@@ -95,3 +95,14 @@ describe('Keycloak clone japan-trip-v3', () => {
     for (const v of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3']) expect(() => readFileSync(resolve(repo, 'keycloak/themes', v, 'login/template.ftl'))).not.toThrow();
   });
 });
+
+describe('Keycloak clone japan-trip-v4 (V4-06)', () => {
+  const v4 = resolve(repo, 'keycloak/themes/japan-trip-v4');
+  it('keeps the TPlan header and e-mail name, and v3 is untouched (rollback target)', () => {
+    expect(readFileSync(resolve(v4, 'login/template.ftl'), 'utf8')).toContain('class="jp-brand__logo" viewBox="0 0 1657 638"');
+    expect(readFileSync(resolve(v4, 'email/html/template.ftl'), 'utf8')).toContain('"brand":"TPlan"');
+    const v3css = readFileSync(resolve(repo, 'keycloak/themes/japan-trip-v3/login/resources/css/login.css'), 'utf8');
+    expect(v3css).toMatch(/\.jp-user__name \{[^}]*overflow-wrap: anywhere/);
+    expect(readFileSync(resolve(repo, 'keycloak/themes/japan-trip-v3/login/template.ftl'), 'utf8')).not.toContain('jp-use-password');
+  });
+});

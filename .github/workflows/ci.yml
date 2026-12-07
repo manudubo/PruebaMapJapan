@@ -241,6 +241,14 @@ jobs:
           PW_NO_WEBSERVER: '1'
           PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
           IDP_THEME: japan-trip-v3
+      - name: Run the IdP theme static specs against japan-trip-v4
+        run: npx playwright test --project=chromium e2e/idp-autofill-static e2e/idp-theme-static e2e/idp-theme-cache e2e/idp-theme-render e2e/idp-theme-mobile e2e/idp-theme-escape-static e2e/idp-mobile-ergonomics e2e/idp-passkey-first-static e2e/idp-passkey-first-unit e2e/idp-passkey-first-render e2e/idp-passkey-recovery-static e2e/idp-passkey-signal-unit e2e/idp-passkey-error-static e2e/idp-passkey-labels-static e2e/idp-i18n-static
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          PW_NO_WEBSERVER: '1'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
+          IDP_THEME: japan-trip-v4
       # Styleguide (frontend/dev/styleguide.html, docs/practices/visual-baselines.md): every control kind and state with the real
       # components, checked at four widths, both themes and both languages, plus axe. Last, so nothing above runs against a build
       # that carries the extra page (a flagged build splits the shared chunks slightly differently) and axe-core, installed only
