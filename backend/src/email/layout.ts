@@ -58,11 +58,11 @@ export type EmailBlock =
   | { t: 'heading'; text: string }
   | { t: 'p'; text: string }
   /**
-   * A one-time code. Without `label` the code is alone on its line. With `label` ("Your TPlan code is") the line is
-   * the sentence "<label> <code>" in BOTH parts, the code one contiguous token in a large selectable span: the form
-   * the e-mail clients' code detectors look for (V4-06).
+   * A one-time code, alone in its box in the HTML part so selecting it never drags words along (owner rule after V4-06).
+   * `label` ("Your TPlan code is") is written in the plain-text part as "<label> <code>" on one line; the HTML part shows
+   * it on its own line above the box only with `showLabel`, which the OTP e-mail does not use (the lead line already says it).
    */
-  | { t: 'code'; code: string; label?: string }
+  | { t: 'code'; code: string; label?: string; showLabel?: boolean }
   | { t: 'button'; label: string; href: string }
   /** The link spelled out (for clients that block the button), small and monospaced. */
   | { t: 'link'; label: string; href: string }
@@ -169,18 +169,17 @@ function block(b: EmailBlock): string {
     case 'note':
       return `<tr><td class="jp-subtle" style="${sans}font-size:${T.size.small}px;line-height:1.5;color:${L.subtle};padding:0 0 ${T.space.block}px 0;">${escapeHtml(b.text)}</td></tr>`;
     case 'code': {
-      // Own row, own line; no spaces inside the code, so a double tap selects all of it.
-      const codeSpan = `<span style="${mono}font-size:1em;font-weight:700;letter-spacing:8px;-webkit-user-select:all;user-select:all;">${escapeHtml(b.code)}</span>`;
-      const inner = b.label
-        ? `<span style="${sans}font-size:${T.size.body}px;font-weight:400;letter-spacing:0;">${escapeHtml(b.label)}</span> ${codeSpan}`
-        : escapeHtml(b.code);
-      const own = b.label
-        ? `${mono}font-size:${T.size.code}px;line-height:1.4;`
-        : `${mono}font-size:${T.size.code}px;line-height:1.2;font-weight:700;letter-spacing:8px;`;
+      // The box holds the six digits and nothing else, so a double tap or a drag selects exactly the code. The sentence
+      // ("Your TPlan code is") sits on its own line right above the box; the plain-text part keeps it on one line with the code.
+      const codeSpan = `<span style="-webkit-user-select:all;user-select:all;">${escapeHtml(b.code)}</span>`;
+      const lead = b.label && b.showLabel
+        ? `<tr><td class="jp-text" style="${sans}font-size:${T.size.body}px;line-height:1.55;color:${L.text};padding:0 0 8px 0;">${escapeHtml(b.label)}</td></tr>`
+        : '';
       return (
+        lead +
         `<tr><td style="padding:0 0 ${T.space.block}px 0;">` +
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>` +
-        `<td class="jp-code" align="center" style="${own}color:${L.text};background-color:${L.codeBg};border:1px solid ${L.border};border-radius:${T.radius}px;padding:20px 12px;text-align:center;-webkit-user-select:all;user-select:all;">${inner}</td>` +
+        `<td class="jp-code" align="center" style="${mono}font-size:${T.size.code}px;line-height:1.2;font-weight:700;letter-spacing:8px;color:${L.text};background-color:${L.codeBg};border:1px solid ${L.border};border-radius:${T.radius}px;padding:20px 12px;text-align:center;">${codeSpan}</td>` +
         `</tr></table></td></tr>`
       );
     }

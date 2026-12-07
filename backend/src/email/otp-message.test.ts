@@ -35,15 +35,20 @@ describe('buildOtpMessage', () => {
           expect(m.text).toMatch(/10 (minutes|minutos)/);
         });
 
-        it('html has the same sentence, the code once as one contiguous token, large and selectable', () => {
+        it('html: the code sits alone in its box and no extra sentence repeats what the lead line says; plain text keeps the sentence', () => {
           const label = lang === 'es' ? 'Tu código de TPlan es' : 'Your TPlan code is';
           const body = m.html.replace(/<style>[^]*?<\/style>/, '').replace(/<div style="display:none[^]*?<\/div>/, '');
           expect(body.match(new RegExp(CODE, 'g'))).toHaveLength(1);
-          expect(body).toMatch(new RegExp(`${label}</span> <span style="[^"]*monospace[^"]*user-select:all[^"]*">${CODE}</span>`));
-          // visible text: tags and the head removed, the sentence reads as one line
+          // Owner rule: the box holds the six digits and no words, so a double tap or a drag copies exactly the code.
+          const box = /<td class="jp-code"[^>]*>([^]*?)<\/td>/.exec(body);
+          expect(box).not.toBeNull();
+          expect(box![1]!.replace(/<[^>]+>/g, '').trim()).toBe(CODE);
+          // "Your TPlan code is" was redundant next to the lead line and did not make Gmail offer "Copy code": not in the HTML.
+          expect(body).not.toContain(label);
           const visible = body.replace(/<head>[^]*?<\/head>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-          expect(visible).toContain(`${label} ${CODE}`);
           expect(visible).not.toMatch(new RegExp(`${CODE.slice(0, 3)}[ -]${CODE.slice(3)}`));
+          // The plain-text part keeps the sentence and the code on one line.
+          expect(m.text).toContain(`${label} ${CODE}`);
         });
 
         it('no other number of 4+ digits anywhere visible, in either part', () => {

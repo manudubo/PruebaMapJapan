@@ -19,6 +19,7 @@ area they cover, for every contributor, human or AI (Claude, Codex, Gemini, Copi
 | Fluidity | Handle every View Transition promise (`runViewTransition`), never wait in silence, abort stale requests, motion tokens behind `prefers-reduced-motion`, offline says what works; guarded by `view-transition-rejections` | [fluidity.md](fluidity.md) |
 | Desktop lens | Five questions answered in the PR for every feature or UI change at 1280 and 1920 px (eighth lens, next to the mobile one) | [desktop-lens.md](desktop-lens.md) |
 | Phone actions | First list row visible at 390x844; secondary actions behind one More sheet; nothing floats over content; every box 44 px with the paint unchanged; generated cover when there is no photo | [phone-actions.md](phone-actions.md) |
+| See it before shipping | Look at the real output and do the gesture (copy, tap, type); a guess about a third party never beats the visible design; nothing the reader does not need; say what was not seen | [see-it-before-shipping.md](see-it-before-shipping.md) |
 | Mobile lens | Seven questions answered in the PR for every feature or UI change (thumb zone, states, reflow, nothing repeated on screen, coverage row) | [mobile-lens.md](mobile-lens.md) |
 
 The repo skill `.claude/skills/ui-review/SKILL.md` (tracked; the one copy) runs the UI review procedure step by step.

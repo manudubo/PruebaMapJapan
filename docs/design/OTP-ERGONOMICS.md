@@ -137,3 +137,7 @@ Owner decision, V4-06: no code in the subject or the preheader of any OTP e-mail
 5. Gmail web and a desktop client: the sentence and the code are readable and selectable with a double click, in light and dark mode.
 6. Receive one mail and open "Show original": exactly one `OTP-Token: "<code>"; origin="https://..."` line, and the From name reads TPlan.
 7. Repeat 1 and 3 once with a test sender on a domain the owner controls (matching the site, with SPF and DKIM) to see whether Apple's autofill needs it.
+
+
+## 10. Correction (2026-12-07)
+V4-06 put the sentence "Your TPlan code is" inside the code box. On production Gmail showed no "Copy code" button anyway, and the words got in the way of copying. The HTML part now shows a lead line and a box with the six digits only; the plain-text part keeps the sentence on one line. Rule: `docs/practices/see-it-before-shipping.md`.
