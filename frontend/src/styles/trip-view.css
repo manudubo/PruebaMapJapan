@@ -926,6 +926,9 @@ html[data-no-today] #today-widget:has(> .skeleton-today) {
   line-height: 1.55;
 }
 
+.trips-state--compact { padding: 12px 0; }
+.trips-state--compact p { margin-bottom: 12px; }
+
 .trips-state-actions {
   display: flex;
   flex-wrap: wrap;

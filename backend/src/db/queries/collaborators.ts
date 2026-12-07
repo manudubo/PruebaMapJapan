@@ -96,6 +96,20 @@ export async function inviteByEmail(
   return rows[0];
 }
 
+/**
+ * True when `email` is the address of the account `userId` (case-insensitive, spaces ignored). The only thing this
+ * says is something the caller already knows about their own account, so the invitation route may answer it
+ * explicitly ("you cannot invite yourself") without telling anybody anything about other addresses.
+ */
+export async function isOwnAddress(db: Db, userId: number, email: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, userId), sql`lower(${users.email}) = ${email.trim().toLowerCase()}`))
+    .limit(1);
+  return row !== undefined;
+}
+
 export interface CollaboratorForOwner {
   id: number;
   name: string;

@@ -64,7 +64,7 @@ async function invitationIdOf(sub: string) {
 }
 
 describe('invitations by e-mail (COLLAB-01)', () => {
-  it('registered and unregistered, unverified, self, duplicate and already-member addresses all get the same answer', async () => {
+  it('registered and unregistered, unverified, duplicate and already-member addresses all get the same answer', async () => {
     const { trip, owner } = await setup();
     await user('unverified', false);
     await user('member');
@@ -81,7 +81,6 @@ describe('invitations by e-mail (COLLAB-01)', () => {
       'GUEST@Example.COM', // case-insensitive duplicate
       'nobody@example.com', // not registered
       'unverified@example.com', // registered, never proved the address
-      'owner@example.com', // self
       'member@example.com', // already a member
     ]) {
       answers.push(await invite(trip.id, email));
@@ -98,6 +97,40 @@ describe('invitations by e-mail (COLLAB-01)', () => {
 
     const emails = (await rows(`SELECT u.keycloak_id AS sub FROM trip_collaborators c JOIN users u ON u.id = c.user_id ORDER BY c.id`)).map((r) => r.sub);
     expect(emails).toEqual(['member', 'guest', 'fresh']);
+  });
+
+  it('your own address is refused out loud (422 invite_self), in any case, and creates nothing', async () => {
+    const { trip } = await setup();
+    for (const email of ['owner@example.com', '  OWNER@Example.com ']) {
+      const res = await invite(trip.id, email);
+      expect(res.status).toBe(422);
+      expect(res.body).toMatchObject({ success: false, code: 'invite_self' });
+    }
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('an account that never signed in has no app row: the invitation creates nothing and answers like any other address (documented, V4-01)', async () => {
+    const { trip } = await setup();
+    const res = await invite(trip.id, 'never-signed-in@example.com');
+    expect(res.status).toBe(202);
+    expect(await rows()).toHaveLength(0);
+    // After the first signed-in request the row exists, and the same invitation works.
+    await user('never-signed-in');
+    expect((await invite(trip.id, 'never-signed-in@example.com')).status).toBe(202);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('the trip a collaborator opens names its owner; the owner\'s own copy does not carry it', async () => {
+    const { trip, owner } = await setup();
+    await testPool().query(
+      `INSERT INTO trip_collaborators (trip_id, user_id, role, status, invited_by)
+       SELECT $1, id, 'viewer', 'accepted', $2 FROM users WHERE keycloak_id = 'guest'`,
+      [trip.id, owner.id],
+    );
+    const asGuest = await call('GET', `/api/trips/${trip.id}`, { sub: 'guest' });
+    expect(asGuest.body['data']).toMatchObject({ role: 'viewer', owner_name: 'owner' });
+    const asOwner = await call('GET', `/api/trips/${trip.id}`, { sub: 'owner' });
+    expect((asOwner.body['data'] as Record<string, unknown>)['owner_name']).toBeUndefined();
   });
 
   it('matches the address case-insensitively and ignores surrounding spaces', async () => {

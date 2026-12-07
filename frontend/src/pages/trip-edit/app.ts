@@ -425,7 +425,11 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       btn.classList.toggle('is-current', current);
       // The budget is the owner's private data (COLLAB-01): collaborators do not get the button.
       if (btn.dataset['tool'] === 'budget') btn.hidden = !ctx.access.can('owner_data');
+      // V4-01: a Viewer can neither share nor save anything, so Share is not offered (an Editor still gets the page that says who can).
+      if (btn.dataset['tool'] === 'share') btn.hidden = ctx.access.readOnly;
     });
+    // Nothing a Viewer does is saved: "Changes save automatically" would be false.
+    statusEl.hidden = ctx.access.readOnly;
     syncSheet();
   }
 

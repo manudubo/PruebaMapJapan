@@ -302,5 +302,12 @@ describeIf(!OFF)('"Added by" and the access in words', () => {
     await openEditor(page, t, {}, `#city/${(t.destinations[0] as unknown as { id: number }).id}`);
     await expect(page.locator('#te-readonly-note')).toContainText('View only.');
     await expect(page.locator('#te-access-note')).toHaveCount(0);
+    // V4-01: what a Viewer cannot use is not shown (not disabled): Share, the save line, delete controls.
+    await expect(page.locator('#te-tool-share')).toBeHidden();
+    await expect(page.locator('#save-status')).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Add a destination$/ })).toHaveCount(0);
+    for (const b of await page.locator('#te-view button:visible').all()) {
+      await expect(b).toBeEnabled();
+    }
   });
 });

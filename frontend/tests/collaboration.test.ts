@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { accessOf, readOnlyReason, ROLE_LABEL } from '@/modules/collaboration';
 import { enforceReadOnly, lockControls, READONLY_NOTE_ID } from '@/pages/trip-edit/ui/readOnly';
 import { inviteSentText, inviteErrorText, mountCollaboratorsPanel } from '@/pages/trip-edit/views/collaboratorsPanel';
+import { renderEmptyState, renderNoOwnTrips } from '@/pages/tripCards';
 import { invitationSentence, loadShared, renderSharedTripCard, type SharedApi } from '@/pages/sharedTrips';
 import { __resetTransferDialogForTests } from '@/pages/transferDialog';
 import { mountShareView } from '@/pages/trip-edit/views/shareView';
@@ -39,7 +40,11 @@ describe('accessOf', () => {
 
   it('reads the reason in words, only when read only', () => {
     expect(readOnlyReason({ role: 'editor' })).toBeNull();
-    expect(readOnlyReason({ role: 'viewer', owner_name: 'Maria' })).toMatch(/^View only\. .*Viewer.*owned by Maria.*Editor role/);
+    expect(readOnlyReason({ role: 'viewer', owner_name: 'Maria' })).toMatch(/^View only\. .*Viewer.*belongs to Maria\. Ask Maria for the Editor role/);
+    // Without the owner's name the sentence still reads whole (no "which is owned" cut short).
+    const anon = readOnlyReason({ role: 'viewer' })!;
+    expect(anon).not.toMatch(/owned|undefined|\{/);
+    expect(anon).toMatch(/Ask the owner for the Editor role/);
     expect(ROLE_LABEL.viewer).toBe('Viewer');
   });
 });
@@ -56,11 +61,14 @@ describe('read-only editor', () => {
     const note = document.getElementById(READONLY_NOTE_ID)!;
     expect(note.textContent).toContain('View only.');
     expect(note.getAttribute('role')).toBe('note');
-    for (const id of ['a', 'b', 'del']) {
+    // Fields stay as disabled values; actions a Viewer cannot use are hidden, not shown disabled (V4-01).
+    for (const id of ['a', 'b']) {
       const c = document.getElementById(id) as HTMLInputElement;
       expect(c.disabled).toBe(true);
       expect(c.getAttribute('aria-describedby')).toBe(READONLY_NOTE_ID);
     }
+    expect((document.getElementById('del') as HTMLButtonElement).hidden).toBe(true);
+    expect((document.getElementById('day-chips-x') as HTMLButtonElement).hidden).toBe(false);
     expect((document.getElementById('day-chips-x') as HTMLButtonElement).disabled).toBe(false);
     expect((host.querySelector('[data-role="toggle"]') as HTMLButtonElement).disabled).toBe(false);
     expect((document.getElementById('ro') as HTMLInputElement).disabled).toBe(false);
@@ -121,6 +129,39 @@ describe('collaborators panel (owner)', () => {
     expect(document.getElementById('collab-status')!.textContent).toBe(inviteSentText());
     expect(inviteSentText()).toMatch(/if that person has an account/i);
     expect((document.getElementById('collab-email') as HTMLInputElement).value).toBe('');
+  });
+
+  it('shows the invitation at once after sending, and never says "Nobody else" while the list is being fetched', async () => {
+    let calls = 0;
+    const a = api({
+      list: vi.fn(async () => {
+        calls++;
+        return { role: 'owner' as const, owner_name: 'Me', collaborators: calls === 1 ? [] : [{ id: 9, name: 'Cy', email: 'cy@example.com', role: 'viewer' as const, status: 'pending' as const, expires_at: '2030-01-01T00:00:00Z' }] };
+      }),
+    });
+    document.body.append(mountCollaboratorsPanel(a, '7').el);
+    await flush();
+    expect(document.getElementById('collab-empty')!.hidden).toBe(false);
+    (document.getElementById('collab-email') as HTMLInputElement).value = 'cy@example.com';
+    document.getElementById('collab-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(a.list).toHaveBeenCalledTimes(2);
+    expect(document.getElementById('collab-empty')!.hidden).toBe(true);
+    expect(document.querySelector('#collab-list .te-collab-state')!.textContent).toBe('Pending: has not accepted yet');
+    expect(document.getElementById('collab-list')!.textContent).toContain('cy@example.com');
+  });
+
+  it('inviting your own address is refused in words (422 invite_self); other failures keep their words', async () => {
+    const a = api({ invite: vi.fn(async () => { throw Object.assign(new Error('x'), { status: 422, code: 'invite_self' }); }) });
+    document.body.append(mountCollaboratorsPanel(a, '7').el);
+    await flush();
+    (document.getElementById('collab-email') as HTMLInputElement).value = 'me@example.com';
+    document.getElementById('collab-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(document.getElementById('collab-status')!.textContent).toMatch(/cannot invite yourself/i);
+    expect(inviteErrorText(422, 'invite_self')).toMatch(/yourself/);
+    expect(inviteErrorText(422)).toMatch(/valid e-mail/);
+    expect(inviteSentText()).toMatch(/never signed in/i);
   });
 
   it('refuses an empty address without calling the server, and explains each failure in words', async () => {
@@ -245,6 +286,7 @@ describe('editor views by role', () => {
     const ctx = editorCtx(baseTrip({ role: 'owner' }), collabApi);
     document.body.append(mountShareView(ctx).el, mountTripView(ctx).el);
     expect(document.getElementById('trip-public')).not.toBeNull();
+    expect(document.getElementById('share-checklist')!.isConnected).toBe(true); // "Before you share" is the owner's
     expect(document.getElementById('collaborators-panel')).not.toBeNull();
     expect(document.getElementById('danger-zone')).not.toBeNull();
   });
@@ -253,6 +295,8 @@ describe('editor views by role', () => {
     const ctx = editorCtx(baseTrip({ role: 'editor' }), collabApi);
     document.body.append(mountShareView(ctx).el, mountTripView(ctx).el);
     expect(document.getElementById('trip-public')).toBeNull();
+    expect(document.getElementById('share-checklist')).toBeNull(); // only the owner can share: no "Before you share"
+    expect(document.body.textContent).not.toMatch(/Before you share/);
     expect(document.getElementById('collaborators-panel')).toBeNull();
     expect(document.getElementById('danger-zone')).toBeNull();
     expect(document.getElementById('share-owner-only')!.textContent).toMatch(/Only the owner/);
@@ -306,6 +350,24 @@ describe('dashboard: Shared with me', () => {
     expect(document.querySelector('.invitation-text')!.textContent).toContain('as Editor');
     expect(document.querySelector('.trip-card-shared')!.textContent).toBe('Shared by Maria. View only.');
     expect(document.querySelector('.invitation button')!.getAttribute('aria-label')).toBe('Accept the invitation to Japan');
+  });
+
+  it('says whether there is anything to answer or open, so the dashboard can drop "Plan your first trip"', async () => {
+    sharedDom();
+    expect(await loadShared(fakeApi())).toBe(true);
+    expect(await loadShared(fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => []) }))).toBe(false);
+    expect(await loadShared(fakeApi({ getSharedTrips: vi.fn(async () => { throw new Error('x'); }) }))).toBe(false);
+  });
+
+  it('with no trips of your own but others\' content: one quiet line, no "Plan your first trip" heading', () => {
+    const grid = document.createElement('div');
+    renderNoOwnTrips(grid, vi.fn());
+    expect(grid.querySelector('h2')).toBeNull();
+    expect(grid.textContent).not.toMatch(/Plan your first trip/);
+    expect(grid.querySelector('#empty-state-create-btn')).not.toBeNull();
+    const full = document.createElement('div');
+    renderEmptyState(full, vi.fn());
+    expect(full.querySelector('h2')!.textContent).toBe('Plan your first trip');
   });
 
   it('stays hidden when there is nothing, or when loading fails', async () => {
