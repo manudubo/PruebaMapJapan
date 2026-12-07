@@ -53,6 +53,8 @@ const NETWORK_ONLY_DOMAINS = [
   'corsproxy.io',
   'api.open-meteo.com',
   'tile.openstreetmap.org',
+  // V4-09 vector basemap prototype (flagged off): same rule, never stored.
+  'tiles.openfreemap.org',
   // Geocoder of the trip editor: live, per-query answers, never stored.
   'nominatim.openstreetmap.org'
 ];

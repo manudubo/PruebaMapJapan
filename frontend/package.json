@@ -29,7 +29,8 @@
   "dependencies": {
     "dompurify": "^3.4.17",
     "keycloak-js": "^26.0.0",
-    "leaflet": "^1.9.4"
+    "leaflet": "^1.9.4",
+    "maplibre-gl": "^6.21.0"
   },
   "browserslist": [
     "iOS >= 16",
