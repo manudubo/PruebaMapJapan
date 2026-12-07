@@ -522,4 +522,6 @@ export const es: CatalogOf<typeof en> = {
   'editor.reorder.dropped': 'Soltaste {name} en la posición {n} de {total}.',
   'editor.reorder.cancelled': '{name} volvió a la posición {n} de {total}.',
   'editor.reorder.loadFailed': 'No se pudo cargar el modo reordenar. Usá Más y después Subir o Bajar.',
+  // V4-07: el texto de la barra Deshacer de un día ordenado (el texto de las pistas y del por qué es el área `hints`)
+  'editor.undo.sorted': 'Ordenado “{label}” por cercanía',
 };
