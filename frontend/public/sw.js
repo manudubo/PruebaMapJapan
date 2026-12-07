@@ -237,12 +237,13 @@ self.addEventListener('fetch', (event) => {
 // cannot make it fetch another URL, and no trip data, API response or token ever reaches the worker (the trip itself
 // is written to IndexedDB by the page). Idempotent: a file already in this version's cache is not fetched again, so the
 // page can repeat the request after an update to put the files back. The reply goes through the page's MessageChannel.
-async function saveTripFiles() {
+async function saveTripFiles(progress) {
   const cache = await caches.open(CACHE_NAME);
   let fetched = 0;
   let bytes = 0;
   let failed = 0;
   const queue = SAVE_ASSETS.slice();
+  let done = 0;
   const worker = async () => {
     for (let url = queue.shift(); url !== undefined; url = queue.shift()) {
       try {
@@ -258,6 +259,8 @@ async function saveTripFiles() {
       } catch (err) {
         failed++;
       }
+      done++;
+      if (progress) progress(done, SAVE_ASSETS.length);
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
@@ -271,6 +274,6 @@ self.addEventListener('message', (event) => {
   const reply = (body) => {
     try { if (port) port.postMessage(body); } catch (err) { /* the page went away */ }
   };
-  const job = saveTripFiles().then(reply, () => reply({ ok: false, total: SAVE_ASSETS.length, fetched: 0, failed: SAVE_ASSETS.length, bytes: 0 }));
+  const job = saveTripFiles((done, total) => reply({ progress: true, done, total })).then(reply, () => reply({ ok: false, total: SAVE_ASSETS.length, fetched: 0, failed: SAVE_ASSETS.length, bytes: 0 }));
   if (typeof event.waitUntil === 'function') event.waitUntil(job);
 });

@@ -23,9 +23,11 @@ import {
   clearAuthUnavailableState,
   setSessionNoticeHost,
 } from '@/auth/authStatusUI';
-import { getTrip } from '@/api/client';
+import { getTrip, createTrip } from '@/api/client';
 import { login } from '@/auth/keycloak';
 import { mountEditor } from './trip-edit/app';
+import { readPendingTrip } from '@/modules/pendingTrip';
+import { runPendingCreate } from './trip-edit/pendingCreate';
 
 /**
  * Trip editor bootstrap.
@@ -63,7 +65,8 @@ export function initTripEdit(
   const target = () => {
     const params = new URLSearchParams(window.location.search);
     const tripId = params.get('tripId');
-    return { tripId, isNew: !tripId && params.get('new') === '1' };
+    // `?pending=1`: the dashboard handed over a trip to create (optimistic create, trip-edit/pendingCreate.ts).
+    return { tripId, isNew: !tripId && params.get('new') === '1', pending: !tripId && params.get('pending') === '1' };
   };
 
   let handled = false;
@@ -72,9 +75,13 @@ export function initTripEdit(
       clearAuthUnavailableState();
       if (handled) return;
       handled = true;
-      const { tripId, isNew } = target();
+      const { tripId, isNew, pending } = target();
       if (tripId) {
         void loadEditor(tripId, () => navigate(dashboardUrl));
+      } else if (pending) {
+        const stash = readPendingTrip();
+        if (stash) startPendingCreate(stash, () => navigate(dashboardUrl));
+        else navigate(dashboardUrl);
       } else if (isNew) {
         openEditor(null);
       } else {
@@ -85,8 +92,8 @@ export function initTripEdit(
       clearAuthUnavailableState();
       if (handled) return;
       handled = true;
-      const { tripId, isNew } = target();
-      if (!tripId && !isNew) {
+      const { tripId, isNew, pending } = target();
+      if (!tripId && !isNew && !pending) {
         navigate(dashboardUrl);
         return;
       }
@@ -117,6 +124,23 @@ function openEditor(trip: Parameters<typeof mountEditor>[0]['trip']): void {
   document.getElementById('te-workspace')?.removeAttribute('hidden');
   mountEditor({ trip });
   document.body.classList.add('ready');
+}
+
+/**
+ * Optimistic create: show the trip being created at once, create it, then put `?tripId=N` in the address (no reload) and open
+ * the editor with what the API answered. A failure stays on the page with Try again and keeps the typed values.
+ */
+function startPendingCreate(stash: NonNullable<ReturnType<typeof readPendingTrip>>, backToDashboard: () => void): void {
+  const host = document.getElementById('main-content') ?? document.body;
+  document.body.classList.add('ready');
+  runPendingCreate(host, stash, {
+    create: (p) => createTrip({ name: p.name, description: p.description ?? undefined, start_date: p.start_date ?? undefined, end_date: p.end_date ?? undefined, is_public: false }),
+    onCreated: (trip) => {
+      try { window.history.replaceState(null, '', `trip-edit.html?tripId=${encodeURIComponent(String(trip.id))}`); } catch { /* the address stays; the editor still opens */ }
+      openEditor(trip);
+    },
+    onBack: backToDashboard,
+  });
 }
 
 async function loadEditor(tripId: string, backToDashboard: () => void): Promise<void> {

@@ -36,6 +36,7 @@ import '@/components/SearchBar';
 // cards and activity list do not wait for ~60 KB of map code.
 import type * as L from 'leaflet';
 import { initTheme } from '@/modules/theme';
+import { runViewTransition } from '@/modules/motion';
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import { copyLink, copyText } from '@/modules/share';
 import type { OverviewMap, OverviewStop } from '@/modules/overviewMap';
@@ -1218,8 +1219,7 @@ function showView(requested: number | null, userInitiated: boolean, focus: Focus
     }
   };
   // Switching stop: a short cross-fade where the browser has View Transitions (feedback, not decoration).
-  const vt = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition;
-  if (userInitiated && !reduced && vt) vt.call(document, apply);
+  if (userInitiated && !reduced) runViewTransition(apply);
   else apply();
 }
 

@@ -38,7 +38,7 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
  * The worker's answer, or null when there is no worker to ask (a browser without one, a dev server, a first visit whose
  * worker is not active yet) or it did not answer in time. Never throws.
  */
-export async function askWorkerForTripFiles(timeoutMs = 60_000): Promise<FilesResult | null> {
+export async function askWorkerForTripFiles(timeoutMs = 60_000, onProgress?: (done: number, total: number) => void): Promise<FilesResult | null> {
   try {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
     const registration = await within(navigator.serviceWorker.getRegistration(), 3000);
@@ -49,6 +49,12 @@ export async function askWorkerForTripFiles(timeoutMs = 60_000): Promise<FilesRe
       const channel = new MessageChannel();
       const timer = setTimeout(() => resolve(null), timeoutMs);
       channel.port1.onmessage = (event: MessageEvent<unknown>) => {
+        // Progress notes come first ({ progress: true, done, total }); the final answer is the one that resolves.
+        const note = event.data as { progress?: unknown; done?: unknown; total?: unknown } | null;
+        if (note && note.progress === true && typeof note.done === 'number' && typeof note.total === 'number') {
+          try { onProgress?.(note.done, note.total); } catch { /* a listener's failure never stops the save */ }
+          return;
+        }
         clearTimeout(timer);
         resolve(isResult(event.data) ? event.data : null);
       };

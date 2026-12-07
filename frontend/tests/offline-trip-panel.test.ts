@@ -84,18 +84,18 @@ describe('the Save panel', () => {
     expect(q('offline-trip-save')!.getAttribute('aria-disabled')).toBe('true');
     expect(q('offline-trip-save')!.hasAttribute('disabled')).toBe(false);
     expect((q('offline-trip-progress') as HTMLProgressElement).hidden).toBe(false);
-    expect((q('offline-trip-progress') as HTMLProgressElement).value).toBe(1);
+    expect((q('offline-trip-progress') as HTMLProgressElement).value).toBe(0); // steps finished so far
     await onSave(); // a second tap while saving does nothing
     expect(vi.mocked(getTrip)).toHaveBeenCalledTimes(1);
     release(trip);
     await pending;
   });
 
-  it('saved: "Ready to travel: saved today at ... (size)", what is included, Update and Remove with what it deletes', async () => {
+  it('saved: "Saved for offline: today at ... (size)", what is included, Update and Remove with what it deletes', async () => {
     const root = skeleton();
     await mount({ root, sub: 'u1', trip, fromCopy: false });
     await onSave();
-    expect(text('offline-trip-status')).toMatch(/^Ready to travel: saved today at .+ \(\d+ KB\)$/);
+    expect(text('offline-trip-status')).toMatch(/^Saved for offline: today at .+ \(\d+ KB\)$/);
     expect(text('offline-trip-detail')).toBe('Includes the itinerary and notes, 1 exchange rate, the forecast for 1 city and the app files to open it without a connection.');
     expect(text('offline-trip-save')).toBe('Update saved copy');
     expect(q('offline-trip-intro')!.hidden).toBe(true);
@@ -147,6 +147,7 @@ describe('the Save panel', () => {
     await mount({ root, sub: 'u1', trip, fromCopy: true });
     expect(q('offline-trip-save')!.getAttribute('aria-disabled')).toBe('true');
     expect(text('offline-trip-status')).toBe('You are offline. Connect to save or update the copy.');
+    vi.mocked(getTrip).mockClear();
     await onSave();
     expect(vi.mocked(getTrip)).not.toHaveBeenCalled();
   });
@@ -192,7 +193,7 @@ describe('the Save panel', () => {
     await mount({ root, sub: 'u1', trip: renamed, fromCopy: false });
     await settle();
     expect((await memory.get('u1', '11'))?.trip.name).toBe('Japan 2027');
-    expect(text('offline-trip-status')).toMatch(/^Ready to travel/);
+    expect(text('offline-trip-status')).toMatch(/^Saved for offline/);
   });
 
   it('a different account sees nothing of it', async () => {

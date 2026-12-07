@@ -416,6 +416,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 .place-option:last-child { border-bottom: 0; }
 .place-option.is-active { background: var(--jp-accent-subtle); }
 @media (hover: hover) { .place-option:hover { background: var(--jp-accent-subtle); } }
+.place-option:active { background: var(--jp-accent-subtle); }
 .place-option > svg { flex-shrink: 0; color: var(--jp-accent-text); }
 .place-option-text { display: flex; flex-direction: column; min-width: 0; }
 .place-option-text strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
@@ -424,6 +425,12 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 .place-status { margin: 0; font-size: 13px; color: var(--jp-text-secondary); min-height: 0; }
 .place-status:empty { display: none; }
 .place-status.is-error { color: var(--jp-danger); }
+/* Loading (static, no shimmer: rows of the neutral surface) and the retry after a failed search. */
+.place-skeleton { display: grid; gap: 1px; border: 1px solid var(--jp-border); background: var(--jp-border); }
+.place-skeleton[hidden] { display: none; }
+.place-skeleton-row { display: block; height: 44px; background: var(--jp-surface-raised); }
+.place-retry { align-self: flex-start; min-height: 44px; padding: 0 16px; border: 1px solid var(--jp-border-strong); background: var(--jp-surface); color: var(--jp-text); font: inherit; font-size: var(--jp-text-sm); font-weight: 600; cursor: pointer; }
+.place-retry[hidden] { display: none; }
 /* How the scope limited an answer ("Only places within 400 km of Madrid are shown"): always words. */
 .place-notice { margin: 0; font-size: 13px; color: var(--jp-text-secondary); padding-left: 8px; border-left: 3px solid var(--jp-border-strong); }
 .place-notice[hidden] { display: none; }
@@ -595,3 +602,13 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   bottom: 8px;
   border-left: 1px solid var(--jp-border-strong);
 }
+
+/* Optimistic create (pages/trip-edit/pendingCreate.ts): the trip being created, then its error with Try again. Static, no animation. */
+.te-creating { max-width: 560px; margin: 24px auto; padding: 24px; }
+.te-creating h1 { margin: 0 0 12px; font-size: var(--jp-h1-sm); }
+.te-creating-summary { margin: 0 0 12px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.te-creating-dates { color: var(--jp-text-secondary); font-size: var(--jp-text-sm); }
+.te-creating-status { margin: 0; color: var(--jp-text-secondary); }
+.te-creating-error { margin: 0 0 16px; color: var(--jp-danger); }
+.te-creating-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.te-creating-actions .btn { min-height: 44px; }

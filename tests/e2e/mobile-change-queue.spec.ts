@@ -257,7 +257,7 @@ if (OFF) {
       await online.route(/\/api\/trips\/31\/budget$/, (route) => ok(route, BUDGET));
       await ready(online);
       await online.locator('#offline-trip-save').tap();
-      await expect(online.locator('#offline-trip-status')).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(online.locator('#offline-trip-status')).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       await online.close();
 
       const ASSETS = /\/assets\/[^/]+\.(js|css)(\?.*)?$/;

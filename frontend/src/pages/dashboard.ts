@@ -44,6 +44,8 @@ import { daysBetween, toIsoDate } from '@/modules/dates';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { cleanPersonName } from '@/modules/personName';
 import { isTodayEnabled } from '@/modules/todayFlag';
+import { isOptimisticCreateEnabled } from '@/modules/optimisticCreateFlag';
+import { stashPendingTrip } from '@/modules/pendingTrip';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { rememberTodayRoom } from '@/modules/todayRoom';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
@@ -531,6 +533,11 @@ export async function handleCreateTrip(e: Event): Promise<void> {
   if (showFieldErrors(errors)) return;
 
   creatingTrip = true;
+  // Optimistic (V4-05): hand the values to the editor and go there now; it creates the trip and shows a retry if that fails.
+  if (isOptimisticCreateEnabled() && stashPendingTrip({ name: payload.name, description: payload.description ?? null, start_date: payload.start_date ?? null, end_date: payload.end_date ?? null })) {
+    window.location.href = 'trip-edit.html?pending=1';
+    return;
+  }
   const submitBtn = form.querySelector<HTMLButtonElement>('[type="submit"]');
   if (submitBtn) submitBtn.disabled = true;
   form.setAttribute('aria-busy', 'true');

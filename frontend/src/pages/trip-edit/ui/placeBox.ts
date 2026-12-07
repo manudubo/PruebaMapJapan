@@ -12,6 +12,7 @@ import type { Place } from '../model';
 import { h, icon, uid, clear } from './h';
 import { withFieldAttrs } from '@/modules/formAttrs';
 import { fitAboveKeyboard } from '@/modules/aboveKeyboard';
+import { warmGeocoder } from '@/modules/geocoder';
 
 export interface PlaceBoxOptions {
   label: string;
@@ -78,6 +79,11 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
   const clearBtn = h('button', { type: 'button', class: 'place-clear', hidden: true, title: tr('editor.pb.clear'), attrs: { 'aria-label': tr('editor.pb.clearSearch') } }, icon('close', 16));
   const list = h('ul', { id: listId, class: 'place-results', hidden: true, attrs: { role: 'listbox', 'aria-label': tr('editor.pb.suggestions', { label: opts.label }) } });
   const status = h('p', { id: statusId, class: 'place-status', attrs: { role: 'status' } });
+  // Static (not animated) placeholder rows while the first answer is on its way; decorative, the status line says "Searching".
+  const skeleton = h('div', { class: 'place-skeleton', hidden: true, attrs: { 'aria-hidden': 'true' } },
+    h('span', { class: 'place-skeleton-row' }), h('span', { class: 'place-skeleton-row' }), h('span', { class: 'place-skeleton-row' }));
+  // Offered when the search failed: the typed text stays, one press tries again.
+  const retryBtn = h('button', { type: 'button', class: 'place-retry', hidden: true, text: tr('editor.pb.retry') });
   // How the search scope limited the answer ("Only places within 400 km of Madrid are shown"); empty = hidden.
   const notice = h('p', { class: 'place-notice', hidden: true });
   const label = h('label', { class: opts.labelHidden ? 'sr-only' : 'place-label', htmlFor: inputId, text: opts.label });
@@ -87,8 +93,10 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
     h('div', { class: 'place-input-wrap' }, icon('search', 18), input, clearBtn),
     hint,
     notice,
+    skeleton,
     list,
     status,
+    retryBtn,
   );
 
   // With the on-screen keyboard up the list is scrolled and sized to end above it (modules/aboveKeyboard.ts); the
@@ -151,15 +159,16 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
     let message = '';
     const text = input.value.trim();
 
-    if (s.status === 'results') {
-      for (const place of s.places) {
+    if (s.status === 'results' || (s.status === 'loading' && s.preview && s.preview.length > 0)) {
+      const places = s.status === 'results' ? s.places : s.preview!;
+      for (const place of places) {
         const { main, rest } = splitLabel(place.label);
         addOption(
           h('li', { class: 'place-option' }, icon('pin', 16), h('span', { class: 'place-option-text' }, h('strong', { text: main }), rest ? h('small', { text: rest }) : null)),
           () => { opts.onPlace(place); finish(); },
         );
       }
-      message = plural('editor.pb.results', s.places.length);
+      message = s.status === 'results' ? plural('editor.pb.results', places.length) : tr('editor.pb.searching');
     } else if (s.status === 'link' && opts.onLink) {
       const { lat, lng, query, link } = s;
       addOption(
@@ -194,6 +203,8 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
     notice.textContent = note;
     notice.hidden = note === '';
     list.setAttribute('aria-busy', String(s.status === 'loading'));
+    skeleton.hidden = !(s.status === 'loading' && options.length === 0);
+    retryBtn.hidden = s.status !== 'error';
     status.textContent = message;
     status.classList.toggle('is-error', s.status === 'error' || s.status === 'badlink');
     setOpen(options.length > 0);
@@ -227,7 +238,8 @@ export function createPlaceBox(opts: PlaceBoxOptions): PlaceBox {
     const next = (e as FocusEvent).relatedTarget as Node | null;
     if (!next || !root.contains(next)) setOpen(false);
   });
-  input.addEventListener('focus', () => { if (options.length) setOpen(true); });
+  input.addEventListener('focus', () => { warmGeocoder(); if (options.length) setOpen(true); });
+  retryBtn.addEventListener('click', () => { void search.submit(input.value); input.focus(); });
   clearBtn.addEventListener('click', () => { input.value = ''; clearBtn.hidden = true; search.reset(); input.focus(); });
 
   return {

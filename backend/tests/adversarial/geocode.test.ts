@@ -98,6 +98,30 @@ describe('GET /api/geocode', () => {
     expect(url.searchParams.get('limit')).toBe('5');
   });
 
+  it('lists one real place once: same short name within 150 m is a duplicate, the same name far away is not (V4-05)', async () => {
+    reply = () =>
+      new Response(
+        JSON.stringify([
+          { lat: '35.0394', lon: '135.7292', display_name: 'Kinkaku-ji, Kita Ward, Kyoto, Japan' },
+          { lat: '35.0395', lon: '135.7293', display_name: 'Kinkakuji, Kyoto, Japan' },
+          { lat: '39.8', lon: '-89.6', display_name: 'Springfield, Illinois, United States' },
+          { lat: '42.1', lon: '-72.5', display_name: 'Springfield, Massachusetts, United States' },
+        ]),
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+    const r = await geocode('Kinkaku');
+    expect(r.body.data.map((x: { display_name: string }) => x.display_name)).toEqual([
+      'Kinkaku-ji, Kita Ward, Kyoto, Japan',
+      'Springfield, Illinois, United States',
+      'Springfield, Massachusetts, United States',
+    ]);
+  });
+
+  it('passes the UI language through (English only for an English reader)', async () => {
+    await geocode('Kyoto', { headers: { 'Accept-Language': 'en' } });
+    expect(upstream[0]!.headers.get('Accept-Language')).toBe('en');
+  });
+
   describe('scope: countrycodes and viewbox', () => {
     it('forwards countrycodes (lower-cased, sorted, deduplicated) so the results stay in the trip countries', async () => {
       const r = await geocode('Retiro', { params: { countrycodes: 'ES, pt,es' } });
