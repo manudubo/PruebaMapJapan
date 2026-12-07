@@ -241,3 +241,30 @@ test('trips <-> trip <-> editor <-> dashboard in one document: one session check
   expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept)).toBe(1);
   expect(errors).toEqual([]);
 });
+
+test('creating a trip on the dashboard opens its editor in the same document, with no new session check', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  let checks = 0;
+  page.on('request', (r) => { if (r.url().includes('/3p-cookies/step1.html')) checks += 1; });
+  await mockKeycloakLoggedIn(page);
+  await mockApi(page, { trips: [] });
+  await stubMapThirdParty(page);
+  await routeOwnerTrip(page, { ...japanTrip(), id: 99 });
+  await page.goto('dashboard.html');
+  await expect(page.locator('html[data-handoff="ready"]')).toHaveCount(1);
+  const before = checks;
+  expect(before).toBeGreaterThan(0);
+  await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
+
+  await page.locator('#new-trip-btn').click();
+  await expect(page.locator('#create-trip-overlay')).toBeVisible();
+  await page.locator('#trip-name').fill('Brand new');
+  await page.locator('#create-trip-form [type="submit"]').click();
+  await expect(page).toHaveURL(/trip-edit\.html\?tripId=99/);
+  await expect(page.locator('#te-workspace')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __kept?: number }).__kept), 'dashboard -> editor').toBe(1);
+  expect(checks).toBe(before);
+  expect(await page.locator('#create-trip-overlay').count()).toBe(0); // the dashboard's dialog went with it
+  expect(errors).toEqual([]);
+});

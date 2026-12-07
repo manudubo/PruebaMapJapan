@@ -38,7 +38,7 @@ import { showToast, installGlobalErrorHandler } from '@/modules/toast';
 import { setStyle } from '@/modules/dom';
 import { classifyFailure, failureText, focusFailure } from '@/modules/failure';
 import { takeTripDeletedNotice } from '@/modules/tripDeletedNotice';
-import { registerView, clearView, isEntryStartDeferred, type AppView } from '@/modules/appViews';
+import { registerView, clearView, isEntryStartDeferred, goInDocument, type AppView } from '@/modules/appViews';
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
@@ -560,7 +560,9 @@ export async function handleCreateTrip(e: Event): Promise<void> {
       end_date: payload.end_date,
       is_public: false,
     });
-    window.location.href = `trip-edit.html?tripId=${newTrip.id}`;
+    const editor = `trip-edit.html?tripId=${newTrip.id}`;
+    // The trip exists now: nothing is half done, so the dialog being open does not keep the document from being handed over.
+    if (!goInDocument(editor, { skipSettle: true })) window.location.href = editor;
   } catch (err) {
     const retryHere = showCreateFailure(err);
     creatingTrip = false;

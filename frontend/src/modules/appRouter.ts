@@ -16,7 +16,7 @@
  *   navigation, where the browser's own "leave site?" question appears as it always did.
  * - Visuals are the target page's own: its shell, its stylesheets (the other page's are disabled), its title.
  */
-import { currentView, deferEntryStart } from './appViews';
+import { currentView, deferEntryStart, setDocumentHop } from './appViews';
 import type { AppView } from './appViews';
 
 export type PageKind = AppView['name'];
@@ -256,7 +256,7 @@ export function installAppRouter(deps: RouterDeps): () => void {
   const life = new AbortController();
 
   /** `push`: a click (new history entry). Not push: Back/Forward, where the address already is the target's. */
-  async function handoff(kind: PageKind, url: URL, push: boolean): Promise<void> {
+  async function handoff(kind: PageKind, url: URL, push: boolean, skipSettle = false): Promise<void> {
     busy = true;
     const stopHolding = holdNewStyles();
     const fallback = (): void => { if (push) navigate(url.href); else reload(); };
@@ -269,7 +269,7 @@ export function installAppRouter(deps: RouterDeps): () => void {
         return fallback();
       }
       // Anything unsynced, refused or offline stays with the normal navigation (the browser asks, as it always did).
-      if (view.settle && !(await view.settle())) {
+      if (!skipSettle && view.settle && !(await view.settle())) {
         console.warn('[handoff] normal navigation instead: the page asked to finish first');
         return fallback();
       }
@@ -333,8 +333,20 @@ export function installAppRouter(deps: RouterDeps): () => void {
     { signal: life.signal },
   );
 
+  // A page that navigates by itself (dashboard: the trip it just created) goes through here too.
+  setDocumentHop((href, { skipSettle }) => {
+    if (busy) return false;
+    const view = currentView();
+    const url = new URL(href, window.location.href);
+    const kind = pageKindOf(url);
+    if (!view || !kind || kind === view.name || url.origin !== window.location.origin) return false;
+    void handoff(kind, url, true, skipSettle);
+    return true;
+  });
+
   const off = (): void => {
     life.abort();
+    setDocumentHop(null);
     if (active === off) {
       active = null;
       delete document.documentElement.dataset['handoff'];
