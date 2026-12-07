@@ -132,6 +132,7 @@
   /* One control height for the top bar, the footer, buttons and selects (docs/practices/controls.md): 44 px for mouse and touch
      alike, the repo's target-size rule (a search button under 44 px fails qa-followup). */
   --jp-control-h: 44px;
+  --jp-dur-press: 80ms;
   --jp-dur-fast: 120ms;
   --jp-dur: 200ms;
   --jp-ease: cubic-bezier(.2, 0, 0, 1);
@@ -559,6 +560,12 @@ travel-nav { position: relative; z-index: var(--jp-z-nav); }
 .btn[aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Touch feedback on the press itself (V4-05): a touch screen has no hover, so without this a tap shows nothing until the work
+   is done. Opacity is not motion, so it stays under reduced motion; the small scale is added below under no-preference. */
+.btn:active:not(:disabled):not([aria-disabled="true"]) {
+  opacity: 0.85;
 }
 
 .form-group {
@@ -2047,6 +2054,8 @@ input.sr-only { font-size: var(--jp-text-md); }
   html:not(.ai-vt) travel-nav { view-transition-name: site-nav; z-index: var(--jp-z-nav); }
   html:not(.ai-vt) #map { view-transition-name: site-map; }
   ::view-transition-group(site-nav), ::view-transition-group(site-map) { animation-duration: var(--jp-dur-fast); }
+  .btn, .place-option { transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, scale var(--jp-dur-press) var(--jp-ease); }
+  .btn:active:not(:disabled):not([aria-disabled="true"]), .place-option:active { scale: 0.97; }
   .overlay, .modal, .toast { transition: opacity var(--jp-dur) var(--jp-ease), translate var(--jp-dur) var(--jp-ease); }
   @starting-style {
     .overlay { opacity: 0; }
