@@ -390,7 +390,7 @@ describe('"More": the sheet with Share, Duplicate and Delete', () => {
   it('is one dialog named for the trip with three actions, each saying what it does', () => {
     openActions();
     expect(document.getElementById($('[role="dialog"]').getAttribute('aria-labelledby')!)!.textContent).toBe('Manage “Japan 2027”');
-    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.manage-action')];
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('button.manage-action')];
     expect(buttons.map((b) => b.querySelector('.manage-action-title')!.textContent)).toEqual(['Share', 'Duplicate', 'Delete']);
     expect(buttons.map((b) => b.querySelector('.manage-action-help')!.textContent)).toEqual([
       'Choose who can open this trip.',

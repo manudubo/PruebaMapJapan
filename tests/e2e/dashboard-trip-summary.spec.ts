@@ -58,7 +58,7 @@ for (const viewport of [
       const c = card(page, 'Kansai loop');
       await expect(c.locator('.trip-card-meta li')).toHaveText(['2 cities', '7 days', '5 places']);
       // Kyoto is order 0: the route follows order_index, not the order of the payload.
-      await expect(c.locator('.trip-card-route li')).toHaveText(['K', 'O']);
+      await expect(c.locator('.trip-card-route li')).toHaveText(['Kyoto', 'Osaka']);
     });
 
     test('a trip with no destinations says so in words: no counts, no route strip', async ({ page }) => {
@@ -74,7 +74,7 @@ for (const viewport of [
       await open(page);
       const c = card(page, 'Unpinned');
       await expect(c.locator('.trip-card-meta li').first()).toHaveText('1 city');
-      await expect(c.locator('.trip-card-route li')).toHaveText(['N']);
+      await expect(c.locator('.trip-card-route li')).toHaveText(['Nara']);
     });
   });
 }

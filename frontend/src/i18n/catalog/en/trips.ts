@@ -17,6 +17,7 @@ export const en = {
   'validation.endBeforeStart': 'The trip cannot end before it starts.',
   'validation.coverScheme': 'The link must start with http:// or https://',
   'validation.descriptionNul': 'The description has a character that cannot be saved.',
+  'cards.editHelp': 'Change the places, dates and details.',
   'cards.noDates': 'Dates not set yet',
   'cards.glance': 'Trip at a glance',
   'cards.noStops': 'No stops yet. Use Edit to add a city.',
