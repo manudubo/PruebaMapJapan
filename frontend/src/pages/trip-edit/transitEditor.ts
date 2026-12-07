@@ -23,7 +23,7 @@ import type * as Client from '@/api/client';
 import { SkipOp } from './saveQueue';
 import { isTempId, keepVersion, newKey, newTempId, nextOrderIndex, versionArg, type EDest, type ETransit } from './model';
 import {
-  arriveDateOf, composeLegTime, departDateOf, isNextDayArrival, timeOfDay, transitModeLabel, validateTransitFields,
+  arriveDateOf, composeLegTime, departDateOf, describeTransitName, isNextDayArrival, timeOfDay, validateTransitFields,
   type TransitDraft, type TransitErrors,
 } from '@/modules/transits';
 import type { EditorStore } from './store';
@@ -51,6 +51,7 @@ const PRICE_PARSE_MESSAGE: Readonly<Record<ParseFailure, string>> = {
 };
 
 const DEBOUNCE_MS = 600;
+const DEFAULT_MODE = 'train';
 const DRAFT_KEYS: ReadonlyArray<SavedField> = [
   'mode', 'carrier', 'number', 'from_place', 'to_place', 'depart_at', 'arrive_at', 'reference_code', 'notes',
 ];
@@ -67,6 +68,8 @@ export class TransitEditor {
   private awaiting = new Map<string, Set<string>>();
   /** Per leg: does it arrive the day after its destination stop starts? */
   private overnight = new Map<string, boolean>();
+  /** Legs that exist only on screen: nothing was sent for them yet (V4-04: no empty record on the server). */
+  private drafts = new Set<string>();
 
   constructor(private readonly store: EditorStore, private readonly api: TransitApi) {}
 
@@ -197,9 +200,60 @@ export class TransitEditor {
     return this.timers.size > 0;
   }
 
-  /** Send the buffered edits now (step change, page hide). */
+  /**
+   * Send the buffered edits now (step change, page hide). A draft with content is saved; an empty one is
+   * dropped, so leaving the form never leaves an empty record behind.
+   */
   flush(): void {
     for (const key of [...this.timers.keys()]) this.fire(key);
+    for (const key of [...this.drafts]) this.settle(key, false);
+  }
+
+  // ---- drafts (V4-04) ------------------------------------------------------------------
+
+  /** A draft is a leg that is on screen but not saved: it is created on the server only once it has content. */
+  isDraft(key: string): boolean {
+    return this.drafts.has(key);
+  }
+
+  /** Does the leg hold anything the person typed or chose? (The mode counts only when `withMode`.) */
+  hasContent(leg: ETransit, withMode = false): boolean {
+    const filled = (v: string | null): boolean => (v ?? '').trim() !== '';
+    return filled(leg.carrier) || filled(leg.number) || filled(leg.from_place) || filled(leg.to_place)
+      || filled(leg.depart_at) || filled(leg.arrive_at) || filled(leg.reference_code) || filled(leg.notes)
+      || leg.price_currency !== '' || filled(leg.price_amount)
+      || (withMode && leg.mode !== DEFAULT_MODE);
+  }
+
+  /**
+   * "Done" on a draft: save it when it has content (or a chosen mode, since the person confirmed it),
+   * remove it when it is empty. Returns what happened; a leg that is not a draft is untouched ('kept').
+   */
+  finish(key: string): 'saved' | 'discarded' | 'kept' {
+    if (!this.drafts.has(key)) return 'kept';
+    return this.settle(key, true) ? 'saved' : 'discarded';
+  }
+
+  /** "Cancel" on a draft: remove it, nothing was sent so there is nothing to undo. */
+  cancel(key: string): void {
+    if (this.drafts.has(key)) this.discard(key);
+  }
+
+  /** Save a draft that has content, drop an empty one. True when saved. */
+  private settle(key: string, explicit: boolean): boolean {
+    const leg = this.find(key);
+    if (!leg) { this.drafts.delete(key); return false; }
+    if (this.hasContent(leg, explicit)) { this.commit(leg); return true; }
+    this.discard(key);
+    return false;
+  }
+
+  private discard(key: string): void {
+    const entry = this.timers.get(key);
+    if (entry) { clearTimeout(entry.timer); this.timers.delete(key); }
+    this.drafts.delete(key);
+    this.awaiting.delete(key);
+    this.drop(key);
   }
 
   // ---- changes ----------------------------------------------------------------------
@@ -214,7 +268,7 @@ export class TransitEditor {
       _key: newKey('t'),
       from_key: fromKey,
       to_key: toKey,
-      mode: 'train',
+      mode: DEFAULT_MODE,
       carrier: '',
       number: '',
       from_place: '',
@@ -229,9 +283,18 @@ export class TransitEditor {
       order_index: nextOrderIndex(this.legs),
     };
     this.legs.push(leg);
+    this.drafts.add(leg._key);
     this.emit();
+    return leg;
+  }
+
+  /** The first save of a draft: only now does the server hear about it. */
+  private commit(leg: ETransit): void {
+    if (!this.drafts.delete(leg._key)) return;
+    const from = this.store.dest(leg.from_key);
+    const to = this.store.dest(leg.to_key);
     this.store.queue.enqueue({
-      label: tr('editor.op.addTransit', { from: from.city_name, to: to.city_name }),
+      label: tr('editor.op.addTransit', { from: from?.city_name ?? '', to: to?.city_name ?? '' }),
       run: async () => {
         const body = this.stopIds(leg);
         if (!body) throw new SkipOp('stop gone');
@@ -250,7 +313,7 @@ export class TransitEditor {
       },
       onDrop: () => this.drop(leg._key),
     });
-    return leg;
+    this.emit();
   }
 
   /**
@@ -277,6 +340,11 @@ export class TransitEditor {
     this.timers.delete(key);
     const leg = this.find(key);
     if (!leg) return;
+    if (this.drafts.has(key)) {
+      // A draft is saved once it has something in it; an empty one stays on screen, unsent.
+      if (this.hasContent(leg)) this.commit(leg);
+      return;
+    }
     if (isTempId(leg.id)) {
       // Not created yet: the create op re-sends these once it has an id.
       const waiting = this.awaiting.get(key) ?? new Set<string>();
@@ -314,7 +382,9 @@ export class TransitEditor {
     this.awaiting.delete(key);
     this.legs.splice(i, 1);
     this.emit();
-    this.store.deferDelete((leg.mode === 'other' ? transitModeLabel('') : transitModeLabel(leg.mode)).toLowerCase(), () => {
+    if (this.drafts.delete(key)) return; // never sent: nothing to undo or delete
+    const label = tr('editor.transit.legTitle', { name: describeTransitName(leg), from: this.nameOf(leg.from_key), to: this.nameOf(leg.to_key) });
+    this.store.deferDelete(label, () => {
       this.legs.splice(Math.min(i, this.legs.length), 0, leg);
       this.emit();
     }, () => {

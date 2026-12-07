@@ -35,6 +35,8 @@ interface Row {
   /** Shown while a stop has no date, so there is no day to attach a time to. */
   note: HTMLElement;
   remove: HTMLButtonElement;
+  /** A leg not saved yet (V4-04) offers Cancel in place of the trash button. */
+  cancel: HTMLButtonElement;
   /** Owner only: the price of the leg (amount and currency), and the line that shows it next to the summary. */
   price: { amount: Field<HTMLInputElement>; currency: Field<HTMLSelectElement>; shown: HTMLElement; more: HTMLDetailsElement } | null;
 }
@@ -83,7 +85,7 @@ export function createTransitZone(
     return price ? formatMoney(price.minor, price.currency, moneyLocale()) : '';
   }
 
-  /** "Fri 30 Jan, 10:30" / "Fri 30 Jan, no time" / "No date yet" for one end of a leg. */
+  /** "Fri 30 Jan, 10:30" / "Fri 30 Jan, time not set" / "No date yet" for one end of a leg. */
   function dateText(day: string | null, stored: string): string {
     if (!day) return tr('editor.transit.noDate');
     return `${legDateLabel(day)}, ${timeOfDay(stored) || tr('editor.transit.noTime')}`;
@@ -92,9 +94,16 @@ export function createTransitZone(
   /** The collapsed line: 'Thu 26 Feb, 09:30 - 11:10' (both days when the leg crosses midnight). */
   function summaryText(d: { depart: string | null; arrive: string | null }, leg: ETransit): string {
     if (!d.depart && !d.arrive) return tr('editor.transit.noDate');
-    const from = timeOfDay(leg.depart_at) || tr('editor.transit.noTime');
-    const to = timeOfDay(leg.arrive_at) || tr('editor.transit.noTime');
-    if (d.depart && d.depart === d.arrive) return tr('editor.transit.sameDay', { day: legDateLabel(d.depart), from, to });
+    const from = timeOfDay(leg.depart_at);
+    const to = timeOfDay(leg.arrive_at);
+    if (d.depart && d.depart === d.arrive) {
+      const day = legDateLabel(d.depart);
+      // Say it once and humanly: never "no time to no time".
+      if (!from && !to) return tr('editor.transit.dayNoTimes', { day });
+      if (!from) return tr('editor.transit.dayArrivesOnly', { day, to });
+      if (!to) return tr('editor.transit.dayDepartsOnly', { day, from });
+      return tr('editor.transit.sameDay', { day, from, to });
+    }
     return tr('editor.transit.range', { from: dateText(d.depart, leg.depart_at), to: dateText(d.arrive, leg.arrive_at) });
   }
 
@@ -173,7 +182,24 @@ export function createTransitZone(
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-controls', body.id);
     toggle.setAttribute('aria-describedby', title.id);
-    toggle.addEventListener('click', () => { const r = rows.get(li); if (r) setOpen(r, r.body.hidden); });
+    toggle.addEventListener('click', () => {
+      const r = rows.get(li);
+      if (!r) return;
+      // Done on an unsaved leg saves it when it has content and removes it when it is empty.
+      if (!r.body.hidden && editor.isDraft(key)) {
+        const outcome = editor.finish(key);
+        if (outcome === 'discarded') { announce(tr('editor.transit.discarded')); addBtn.focus(); return; }
+        if (outcome === 'saved') announce(tr('editor.transit.saved'));
+      }
+      setOpen(r, r.body.hidden);
+    });
+    const cancel = h('button', { type: 'button', class: 'btn btn-secondary te-transit-cancel', text: tr('editor.transit.cancel'), hidden: true });
+    cancel.setAttribute('aria-describedby', title.id);
+    cancel.addEventListener('click', () => {
+      editor.cancel(key);
+      announce(tr('editor.transit.cancelled'));
+      addBtn.focus();
+    });
     const remove = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: tr('editor.transit.removeTitle') }, icon('trash', 16));
     remove.addEventListener('click', () => {
       const leg = editor.find(key);
@@ -208,10 +234,10 @@ export function createTransitZone(
       more,
     );
     const li = h('li', { class: 'te-transit' },
-      h('div', { class: 'te-transit-head' }, h('div', { class: 'te-transit-line' }, title, summary, price?.shown ?? null), toggle, remove),
+      h('div', { class: 'te-transit-head' }, h('div', { class: 'te-transit-line' }, title, summary, price?.shown ?? null), toggle, cancel, remove),
       body,
     );
-    rows.set(li, { fields, title, summary, body, toggle, departDate, arriveDate, nextDay: next.input, note, remove, price });
+    rows.set(li, { fields, title, summary, body, toggle, departDate, arriveDate, nextDay: next.input, note, remove, cancel, price });
     return li;
   }
 
@@ -270,6 +296,10 @@ export function createTransitZone(
     }
     syncTitle(row, leg._key);
     syncDates(row, leg);
+    const draft = editor.isDraft(leg._key);
+    row.cancel.hidden = !draft;
+    row.remove.hidden = draft;
+    if (draft) row.summary.textContent = tr('editor.transit.notSavedYet');
     if (row.price) {
       const { amount, currency, shown } = row.price;
       const stored = editor.amountOf(leg);
@@ -290,12 +320,15 @@ export function createTransitZone(
     if (!leg) return;
     announce(tr('editor.transit.added', { from: current.self.city_name, to: current.next.city_name }));
     // A new leg is empty: show its form and start in it.
-    requestAnimationFrame(() => {
+    const openNew = (): boolean => {
       const li = byKey(list, leg._key);
       const row = li && rows.get(li);
-      if (row) setOpen(row, true);
-      li?.querySelector<HTMLElement>('select, input')?.focus();
-    });
+      if (!li || !row) return false;
+      setOpen(row, true);
+      li.querySelector<HTMLElement>('select, input')?.focus();
+      return true;
+    };
+    if (!openNew()) requestAnimationFrame(openNew);
   });
 
   return {
