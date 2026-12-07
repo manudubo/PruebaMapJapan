@@ -97,7 +97,7 @@ describe('events emitted by the routes', () => {
   it('signup_verified once, otp_failed on a wrong code', async () => {
     const unverified = { 'x-test-email-verified': 'false' };
     await send('POST', '/api/auth/email-verify/request', { headers: unverified });
-    const code = /^(\d{6})$/m.exec(mails.at(-1)!)![1]!;
+    const code = /\b(\d{6})\b/.exec(mails.at(-1)!)![1]!;
     const wrong = code === '000000' ? '111111' : '000000';
 
     const bad = await send('POST', '/api/auth/email-verify/confirm', { body: { code: wrong }, headers: unverified });

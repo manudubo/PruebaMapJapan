@@ -57,8 +57,12 @@ export const TOKENS = {
 export type EmailBlock =
   | { t: 'heading'; text: string }
   | { t: 'p'; text: string }
-  /** A one-time code: on a line of its own in both parts. */
-  | { t: 'code'; code: string }
+  /**
+   * A one-time code. Without `label` the code is alone on its line. With `label` ("Your TPlan code is") the line is
+   * the sentence "<label> <code>" in BOTH parts, the code one contiguous token in a large selectable span: the form
+   * the e-mail clients' code detectors look for (V4-06).
+   */
+  | { t: 'code'; code: string; label?: string }
   | { t: 'button'; label: string; href: string }
   /** The link spelled out (for clients that block the button), small and monospaced. */
   | { t: 'link'; label: string; href: string }
@@ -164,14 +168,22 @@ function block(b: EmailBlock): string {
       return `<tr><td class="jp-text" style="${sans}font-size:${T.size.body}px;line-height:1.55;color:${L.text};padding:0 0 ${T.space.block}px 0;">${escapeHtml(b.text)}</td></tr>`;
     case 'note':
       return `<tr><td class="jp-subtle" style="${sans}font-size:${T.size.small}px;line-height:1.5;color:${L.subtle};padding:0 0 ${T.space.block}px 0;">${escapeHtml(b.text)}</td></tr>`;
-    case 'code':
-      // Own row, own line; no spaces inside, so a double tap selects the whole code.
+    case 'code': {
+      // Own row, own line; no spaces inside the code, so a double tap selects all of it.
+      const codeSpan = `<span style="${mono}font-size:1em;font-weight:700;letter-spacing:8px;-webkit-user-select:all;user-select:all;">${escapeHtml(b.code)}</span>`;
+      const inner = b.label
+        ? `<span style="${sans}font-size:${T.size.body}px;font-weight:400;letter-spacing:0;">${escapeHtml(b.label)}</span> ${codeSpan}`
+        : escapeHtml(b.code);
+      const own = b.label
+        ? `${mono}font-size:${T.size.code}px;line-height:1.4;`
+        : `${mono}font-size:${T.size.code}px;line-height:1.2;font-weight:700;letter-spacing:8px;`;
       return (
         `<tr><td style="padding:0 0 ${T.space.block}px 0;">` +
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>` +
-        `<td class="jp-code" align="center" style="${mono}font-size:${T.size.code}px;line-height:1.2;font-weight:700;letter-spacing:8px;color:${L.text};background-color:${L.codeBg};border:1px solid ${L.border};border-radius:${T.radius}px;padding:20px 12px;text-align:center;-webkit-user-select:all;user-select:all;">${escapeHtml(b.code)}</td>` +
+        `<td class="jp-code" align="center" style="${own}color:${L.text};background-color:${L.codeBg};border:1px solid ${L.border};border-radius:${T.radius}px;padding:20px 12px;text-align:center;-webkit-user-select:all;user-select:all;">${inner}</td>` +
         `</tr></table></td></tr>`
       );
+    }
     case 'button': {
       const href = escapeHtml(safeHref(b.href));
       return (
@@ -242,7 +254,7 @@ export function renderText(p: EmailParts): string {
         out.push(b.text, '');
         break;
       case 'code':
-        out.push(b.code, '');
+        out.push(b.label ? `${b.label} ${b.code}` : b.code, '');
         break;
       case 'button':
         out.push(`${b.label}:`, safeHref(b.href), '');

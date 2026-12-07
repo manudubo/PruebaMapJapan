@@ -4,6 +4,7 @@ import { isDevelopment } from '../config/environment';
 import { OTP_TTL_MS } from '../db/queries/otp';
 import type { EmailLang } from '../email/layout';
 import { buildOtpMessage, type OtpMessagePurpose } from '../email/otp-message';
+import { otpTokenHeader } from '../email/otp-token-header';
 import { isSafeAddress, parseMailbox, sendSmtpMail, type SmtpConfig, type SmtpSecurity } from '../email/smtp';
 
 /** Local Mailpit HTTP API (Workers cannot speak raw SMTP). Development only. */
@@ -213,7 +214,8 @@ export async function sendOtpEmail(
   // MAIL-02 / OTP-UX-01: subject, text and HTML come from one builder (code first in the
   // subject, alone on its own line in both parts).
   const { subject, text, html } = buildOtpMessage(purpose, code, lang, OTP_TTL_MS / 60_000);
-  await deliverEmail(resolveEmailConfig(env), toEmail, subject, text, html);
+  // EXPERIMENTAL OTP-Token header (draft-goto-otp-token-01): see email/otp-token-header.ts; only with a configured https origin.
+  await deliverEmail(resolveEmailConfig(env), toEmail, subject, text, html, otpTokenHeader(env, code));
 }
 
 /**
@@ -221,17 +223,24 @@ export async function sendOtpEmail(
  * and the operator's mail test (mail-test.ts) both go through here, so a passing
  * test proves the path real codes take.
  */
-export async function deliverEmail(config: EmailConfig, toEmail: string, subject: string, text: string, html?: string): Promise<void> {
+export async function deliverEmail(
+  config: EmailConfig,
+  toEmail: string,
+  subject: string,
+  text: string,
+  html?: string,
+  headers?: Record<string, string>,
+): Promise<void> {
   if (config.provider === 'resend') {
     const resend = new Resend(config.apiKey);
     // The SDK reports API failures in `error` instead of throwing.
-    const { error } = await resend.emails.send({ from: config.from, to: [toEmail], subject, text, ...(html === undefined ? {} : { html }) });
+    const { error } = await resend.emails.send({ from: config.from, to: [toEmail], subject, text, ...(html === undefined ? {} : { html }), ...(headers ? { headers } : {}) });
     if (error) throw new Error(`Resend rejected email: ${error.name} ${error.message}`);
     return;
   }
 
   if (config.provider === 'smtp') {
-    await sendSmtpMail({ ...config.smtp, ...(smtpTlsCaForTests ? { tls: { ca: smtpTlsCaForTests } } : {}) }, { to: toEmail, subject, text, ...(html === undefined ? {} : { html }) });
+    await sendSmtpMail({ ...config.smtp, ...(smtpTlsCaForTests ? { tls: { ca: smtpTlsCaForTests } } : {}) }, { to: toEmail, subject, text, ...(html === undefined ? {} : { html }), ...(headers ? { headers } : {}) });
     return;
   }
 
@@ -244,6 +253,7 @@ export async function deliverEmail(config: EmailConfig, toEmail: string, subject
       Subject: subject,
       Text: text,
       ...(html === undefined ? {} : { HTML: html }),
+      ...(headers ? { Headers: headers } : {}),
     }),
   });
   if (!res.ok) throw new Error(`Mailpit rejected email: HTTP ${res.status}`);

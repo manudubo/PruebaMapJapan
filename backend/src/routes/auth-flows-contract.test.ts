@@ -50,7 +50,7 @@ function check(id: string, res: { status: number; body: Record<string, unknown> 
 }
 
 let mails: { text: string }[];
-const lastCode = () => /^(\d{6})$/m.exec(mails.at(-1)!.text)![1]!;
+const lastCode = () => /\b(\d{6})\b/.exec(mails.at(-1)!.text)![1]!;
 
 beforeEach(async () => {
   await resetDb();

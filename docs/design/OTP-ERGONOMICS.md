@@ -105,3 +105,35 @@ Scope: the 6-digit code from the backend OTP e-mail (password backup / change) a
 - Chrome autofill for e-mail codes on stable channels; Outlook and Yahoo behaviour.
 - Screen reader behaviour with autofill and the live region on real devices.
 - Real-device behaviour of the new attributes on iOS Safari (WebKit headless runs cover only DOM behaviour).
+
+## 9. Detection by mail clients: what the e-mail does and what is known (V4-06)
+
+Owner decision, V4-06: no code in the subject or the preheader of any OTP e-mail (lock screens and notification previews), one code-free subject per purpose and language, and a body written to be as detectable as possible.
+
+**What the e-mail now contains** (`backend/src/email/otp-message.ts`, `layout.ts`):
+
+- Subjects: `Your TPlan sign-in / verification / recovery / password change code` and `Tu código de acceso / verificación / recuperación / cambio de contraseña de TPlan`. The preheader says to open the message ("Open this message to see your code. It expires in 10 minutes."), no digits except the expiry. This keeps the existing rule of table 7 (code in subject/preheader: experiment only) on the safe side.
+- Plain-text part (first class) and HTML part both carry the sentence `Your TPlan code is 123456` / `Tu código de TPlan es 123456`, the six digits one contiguous token (no space or dash), once per message, no other number of four or more digits visible, no images. In HTML the code is a large (36 px) monospace span with `user-select: all`.
+- Experimental header `OTP-Token: "123456"; origin="https://<public origin>"` (draft-goto-otp-token-01, see 1.2), once, top level, only when the first `ALLOWED_ORIGINS` entry is a canonical https origin, switch `OTP_TOKEN_HEADER=0` to turn it off (default on). No mail client reads it today; it is future-proofing and costs one header line. It reverses the "do not build on it yet" advice of 1.2 on the owner's instruction, kept deliberately tiny.
+
+**Known**
+
+| Fact | Status |
+|---|---|
+| Apple documents domain-bound codes for SMS only (`@example.com #123456`) and `autocomplete=one-time-code` for inputs | VERIFIED (1.1) |
+| Apple ships Mail codes in Safari AutoFill since iOS 17 / macOS Sonoma, with no published rules for e-mail | VERIFIED (secondary) (1.1) |
+| Apple e-mail detection reportedly needs the sending domain to match the site domain; a mismatch (and a subdomain) failed in forum reports | VERIFIED (forum reports), HYPOTHESIS as a rule (1.1) |
+| Gmail "Copy code" is a heuristic, unspecified, inconsistent, in the Android and iOS apps, not Gmail web | VERIFIED (secondary) (1.a) |
+| `OTP-Token` is an individual draft; it does not mention any mail client implementing it | VERIFIED (1.2) |
+
+**Consequence for this deployment:** the mail is sent from a Gmail address (`MAIL_FROM` = the SMTP account) while the site is on a `ts.net` domain, so the domains never match and **Apple's autofill may never trigger**, whatever the body looks like. The fix is an owned domain used for both the site and the sender, with SPF and DKIM (and DMARC) set up for it; that is also what Gmail's own markup programme asks (1.3). Until then, copy and paste stays the reliable path (the code is large and selectable).
+
+**Manual test checklist for the owner** (nothing here has been run on a real device; mark each result in the V4-06 note):
+
+1. iPhone (iOS 17 or later), Mail app: request a sign-up verification code in Safari on the same phone. Open the e-mail: is the code offered above the keyboard (QuickType) in the Safari field, within 15 seconds? Does the code show on the lock screen or in the notification preview (it must not)? Repeat with the e-mail in the Spanish and in the English UI.
+2. iPhone, Safari with the Gmail app as the only mail account: does autofill still offer the code?
+3. Gmail app on Android: open the e-mail. Is a "Copy code" button shown on the card or in the list preview? Does the notification show the code (it must not)?
+4. Gmail app on iOS: same two questions.
+5. Gmail web and a desktop client: the sentence and the code are readable and selectable with a double click, in light and dark mode.
+6. Receive one mail and open "Show original": exactly one `OTP-Token: "<code>"; origin="https://..."` line, and the From name reads TPlan.
+7. Repeat 1 and 3 once with a test sender on a domain the owner controls (matching the site, with SPF and DKIM) to see whether Apple's autofill needs it.

@@ -16,7 +16,7 @@ beforeEach(async () => {
   // No RESEND_API_KEY in testEnv → the Mailpit branch posts JSON via fetch.
   vi.spyOn(global, 'fetch').mockImplementation(async (_url, init) => {
     const text = JSON.parse(String(init?.body))['Text'] as string;
-    sentCodes.push(/^(\d{6})$/m.exec(text)![1]!);
+    sentCodes.push(/\b(\d{6})\b/.exec(text)![1]!);
     return new Response('{}', { status: 200 });
   });
 });

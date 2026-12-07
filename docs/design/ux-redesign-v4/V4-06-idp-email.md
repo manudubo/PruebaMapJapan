@@ -7,7 +7,9 @@ Branch `wp/v4-06-idp-email`. The findings documents `01-production-findings.md` 
 | # | Item | Change |
 |---|------|--------|
 | 1 | Sender name "TravelMap" | Default display name is now TPlan: `deploy/selfhost/scripts/lib/common.sh` (default when `MAIL_FROM_NAME` is empty, used for Keycloak and the backend), `deploy/selfhost/.env.example`, `DEFAULT_RESEND_FROM` and the Mailpit sender in `backend/src/auth/otp-email.ts`. **Operator action:** an existing server `.env` that sets `MAIL_FROM_NAME=TravelMap` (the old example value) keeps sending as TravelMap. Set `MAIL_FROM_NAME=TPlan`, run `./scripts/keycloak-apply.sh`, redeploy the backend. |
-| 2 | Subject format | Every OTP subject now leads with the code in both languages (`204025 es tu código de TPlan para confirmar tu e-mail`, `204025 es tu código de recuperación de TPlan`, `... es tu código para cambiar la contraseña de TPlan`, English equivalents). The stale "Japan Trip" comment in `otp-message.ts` is replaced. This reverses the earlier owner decision that kept the code out of recovery and password-change subjects; the preheader (shown in the same inbox preview) already carried the code for every purpose, so the subject adds little exposure. If the owner wants the old rule back, drop the code from those two subjects in `otp-message.ts`. |
+| 2 | Subject format | One consistent, **code-free** subject per purpose and language: `Your TPlan verification code`, `Tu código de verificación de TPlan`, and the same pattern for sign-in, recovery and password change (see the tests). The earlier owner rule stays: no code in any subject, because subjects show on lock screens and in notification previews. The stale "Japan Trip" comment in `otp-message.ts` is replaced. The preheader was reviewed too: it used to carry the code, it is now code-free (no existing decision in `OTP-ERGONOMICS.md` required it; that note only listed it as an experiment). |
+| 2b | Body made detectable | The code appears once, as the sentence `Your TPlan code is 123456` / `Tu código de TPlan es 123456`, in the plain-text part and the HTML part, the six digits one contiguous token, large and selectable in HTML, no other 4+ digit number visible, no images. Tests pin all of this per language and purpose. |
+| 2c | `OTP-Token` header (EXPERIMENTAL) | `OTP-Token: "123456"; origin="https://<public origin>"` (IETF draft-goto-otp-token-01) on OTP mails, once, top level, only when the first `ALLOWED_ORIGINS` entry is an https origin; `OTP_TOKEN_HEADER=0` turns it off (default on). No mail client reads it yet. `backend/src/email/otp-token-header.ts`. |
 | 3 | Language | The app sends its UI language as `Content-Language: en` or `es` on every auth-flow request (`frontend/src/api/authFlows.ts`; CORS-safelisted, no server CORS change). The backend picks `Content-Language`, then `Accept-Language`, then Spanish only if both are unknown (`requestEmailLang` in `backend/src/email/layout.ts`). Used by login OTP, sign-up verification, recovery, security notices and collaboration notices. The password-change code e-mail never passed a language (always Spanish): fixed. |
 | 4 | Resend cooldown | See below. |
 | 5 | E-mail breaks mid-word at 390 px | `japan-trip-v4` `login.css`: the identity row wraps (the "Not you?" link drops under the address), the address keeps the full row, 14 px under 480 px, and `overflow-wrap: break-word` replaces `anywhere` (only an address wider than the card still breaks, at the edge). |
@@ -37,12 +39,16 @@ Clone `keycloak/themes/japan-trip-v4` of v3 (v1-v3 untouched; only test lists ch
 
 - Theme: set `active_login_theme = "japan-trip-v3"` in `terraform/keycloak/main.tf` and `terraform apply`. v3 stays deployed. Do not delete v4 while investigating.
 - Resend policy: set `OTP_RESEND_COOLDOWN_S` to a value of at least 600 in `otp.ts` (a pending code then blocks until expiry again).
-- Subjects, language, login hint: revert the commits (backend and frontend are independent of the theme).
+- Subjects, language, login hint: revert the commits (backend and frontend are independent of the theme). The experimental header alone: `OTP_TOKEN_HEADER=0` in the server `.env`.
 
 ## Not verified
 
 - Real Keycloak rendering of v4. The static specs pass for v4 and v3, but the render specs need a Playwright Chromium that is not installed here (7 browser specs fail to launch for v3 as well). The 390 px identity box was never seen in a browser.
 - The password shortcut depends on Keycloak exposing `auth.authenticationSelections[].authExecName` and `authExecId` on the WebAuthn page. The names come from memory of the base `select-authenticator.ftl`; Keycloak was not run. If they differ, the shortcut does not render and the page behaves as v3 (by design). Check on the first apply with a passkey plus password account.
-- Real mail clients and Gmail delivery: subjects and bodies are checked as strings and HTML only; no mail was sent and previews and lock-screen behaviour were not seen.
+- Real mail clients and Gmail delivery: subjects and bodies are checked as strings and HTML only; no mail was sent, and whether Gmail shows "Copy code", whether Apple autofill triggers, and that previews and lock screens show no code were not seen. The `OTP-Token` header is read by no known client.
 - `Content-Language` reaching the production backend unchanged through the reverse proxy.
 - The server `.env` sender name (item 1).
+
+## Mail-client detection (Gmail "Copy code", Apple Mail AutoFill)
+
+Both are heuristic and undocumented for e-mail. Known facts, the Apple sender-domain caveat (we send from a Gmail address while the site is on a `ts.net` domain, so Apple autofill may not trigger; an owned domain with SPF/DKIM is the fix) and the manual test checklist for iPhone Mail with Safari and the Gmail app on Android and iOS are in `docs/design/OTP-ERGONOMICS.md`, section 9. None of it has been tested on a real device.

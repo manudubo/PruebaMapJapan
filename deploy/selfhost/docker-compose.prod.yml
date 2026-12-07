@@ -121,6 +121,8 @@ services:
       # Minutes between the passes that finish half-done deletions (0 = off).
       ACCOUNT_SWEEP_INTERVAL_MIN: ${ACCOUNT_SWEEP_INTERVAL_MIN:-15}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?run via scripts/compose.sh}
+      # EXPERIMENTAL OTP-Token mail header (draft-goto-otp-token-01), on by default; 0 turns it off.
+      OTP_TOKEN_HEADER: ${OTP_TOKEN_HEADER:-}
       # Where the frontend lives, for the recover-page link in e-mails: / when the kit hosts it
       # (FRONTEND_MODE=selfhost), empty = the GitHub Pages path of config/deploy-defaults.json.
       APP_BASE_PATH: ${APP_BASE_PATH:-}

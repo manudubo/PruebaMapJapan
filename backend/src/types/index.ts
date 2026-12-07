@@ -112,6 +112,8 @@ export interface Env {
   DELETION_LEDGER_PATH?: string;
   /** Minutes between the sweeps that finish half-done account deletions (default 15, 0 = off). Node server only. */
   ACCOUNT_SWEEP_INTERVAL_MIN?: string;
+  /** EXPERIMENTAL OTP-Token header on code e-mails (draft-goto-otp-token-01). On unless 0/false/off/no. */
+  OTP_TOKEN_HEADER?: string;
   /** Contact (email or URL) for the Nominatim User-Agent; required outside development (SEC-18). */
   NOMINATIM_CONTACT?: string;
   /** Product token(s) for the Nominatim User-Agent (default TravelMap-PruebaMapJapan/1.0). */
