@@ -251,3 +251,23 @@ describe('reauthenticate asks for a fresh sign-in and names the account', () => 
     expect(options['maxAge']).toBe(0);
   });
 });
+
+describe('login can pre-fill the e-mail (V4-06: "Sign in" after password recovery)', () => {
+  it('passes a plausible e-mail as login_hint and nothing else about the person', async () => {
+    h.nextInit.push(() => Promise.resolve(false));
+    await auth.initKeycloak();
+    await auth.login(page('dashboard.html'), { loginHint: ' ana@example.com ' });
+    const options = h.instances[0]!.login.mock.calls.at(-1)![0] as Record<string, unknown>;
+    expect(options['loginHint']).toBe('ana@example.com');
+    expect(options['prompt']).toBeUndefined();
+    expect(options['password']).toBeUndefined();
+  });
+
+  it('sends no login_hint for a missing or implausible value', async () => {
+    h.nextInit.push(() => Promise.resolve(false));
+    await auth.initKeycloak();
+    await auth.login(page('dashboard.html'), { loginHint: 'not an email' });
+    await auth.login(page('dashboard.html'));
+    for (const call of h.instances[0]!.login.mock.calls) expect((call[0] as Record<string, unknown>)['loginHint']).toBeUndefined();
+  });
+});
