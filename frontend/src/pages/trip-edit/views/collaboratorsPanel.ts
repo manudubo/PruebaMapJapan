@@ -21,7 +21,8 @@ const ROLES: CollaboratorRole[] = ['viewer', 'editor'];
 /** What the person is told after "Send invitation". Identical for every address. */
 export const inviteSentText = (): string => tr('editor.collab.inviteSent');
 
-export function inviteErrorText(status: number | undefined): string {
+export function inviteErrorText(status: number | undefined, code?: string): string {
+  if (status === 422 && code === 'invite_self') return tr('editor.collab.errSelf');
   if (status === 409) return tr('editor.collab.err409');
   if (status === 422) return tr('editor.collab.err422');
   if (status === 429) return tr('editor.collab.err429');
@@ -41,6 +42,10 @@ function statusOf(err: unknown): number | undefined {
   return (err as { status?: number } | null)?.status;
 }
 
+function codeOf(err: unknown): string | undefined {
+  return (err as { code?: string } | null)?.code;
+}
+
 export interface MountedPanel {
   el: HTMLElement;
   destroy(): void;
@@ -49,6 +54,8 @@ export interface MountedPanel {
 export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, tripName: () => string = () => ''): MountedPanel {
   let destroyed = false;
   let transfer: ApiTransfer | null = null;
+  /** Counts list requests: only the newest answer is drawn, so a slow older one never puts the old list back. */
+  let loadSeq = 0;
 
   const list = h('ul', { class: 'te-collab-list', id: 'collab-list' });
   const empty = h('p', { class: 'form-hint', id: 'collab-empty', text: tr('editor.collab.empty'), hidden: true });
@@ -145,7 +152,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
       resend.disabled = true;
       api.resend(tripId, c.id)
         .then(() => { say(tr('editor.collab.resent', { who })); void load(); })
-        .catch((err: unknown) => { resend.disabled = false; say(inviteErrorText(statusOf(err))); });
+        .catch((err: unknown) => { resend.disabled = false; say(inviteErrorText(statusOf(err), codeOf(err))); });
     });
 
     // Ownership: only to somebody who already accepted. The row of the person an offer is open for says so in words.
@@ -190,11 +197,16 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
   }
 
   async function load(): Promise<void> {
+    const mine = ++loadSeq;
+    loadNote.textContent = tr('editor.collab.loading');
     loadNote.hidden = false;
     retry.hidden = true;
+    // While the list is being fetched the line "Nobody else is on this trip yet" is not known to be true (an
+    // invitation may have just been made), so it is not shown.
+    empty.hidden = true;
     try {
       const data = await api.list(tripId);
-      if (destroyed) return;
+      if (destroyed || mine !== loadSeq) return;
       transfer = data.transfer ?? null;
       list.replaceChildren(...data.collaborators.map(row));
       empty.hidden = data.collaborators.length > 0;
@@ -202,7 +214,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
       if (!transferNote.hidden) transferNote.textContent = tr('transfer.pendingNote', { who: transfer!.to_name });
       loadNote.hidden = true;
     } catch {
-      if (destroyed) return;
+      if (destroyed || mine !== loadSeq) return;
       loadNote.textContent = tr('editor.collab.loadFailed');
       retry.hidden = false;
     }
@@ -222,7 +234,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
     send.disabled = true;
     api.invite(tripId, address, role.value as CollaboratorRole)
       .then(() => { email.value = ''; say(inviteSentText()); void load(); })
-      .catch((err: unknown) => { say(inviteErrorText(statusOf(err))); })
+      .catch((err: unknown) => { say(inviteErrorText(statusOf(err), codeOf(err))); })
       .finally(() => { send.disabled = false; });
   });
 
