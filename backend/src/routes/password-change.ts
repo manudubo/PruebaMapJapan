@@ -17,6 +17,7 @@ import {
 import { maskEmail } from '../auth/mask-email';
 import { notifyPasswordChanged } from '../auth/security-notice';
 import { PasswordChangeConfirmSchema } from '../validation/schemas';
+import { requestEmailLang } from '../email/layout';
 import { log } from '../observability/logger';
 import { recordEvent } from '../observability/app-events';
 import type { ApiResponse, ContextVariables, Env } from '../types';
@@ -78,6 +79,7 @@ passwordChange.post('/request', rateLimit(POLICIES.passwordChangeRequestPerUser)
     email,
     purpose: 'password_change',
     requestId: c.get('requestId'),
+    lang: requestEmailLang(c),
   });
   if (issued.status !== 'sent') {
     return c.json({ success: false as const, error: issued.status, retryAfter: issued.retryAfter, sent_to: sentTo }, 429);

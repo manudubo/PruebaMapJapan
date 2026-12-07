@@ -4,7 +4,7 @@ import { appBasePath } from '../config/deploy-defaults';
 import { resolveEnvironment } from '../config/environment';
 import { allowedOrigins } from '../middleware/cors';
 import { clientIp, clientIpConfig } from '../middleware/client-ip';
-import { pickEmailLang } from '../email/layout';
+import { requestEmailLang, type EmailLang } from '../email/layout';
 import {
   buildPasskeyRemovedMessage,
   buildPasswordChangedMessage,
@@ -92,11 +92,11 @@ export function notifyPasswordChanged(c: NoticeContext, args: PasswordNoticeArgs
   const event = args.kind === 'change' ? 'password_change' : 'recovery';
   let network: string | null = null;
   let device: string | null = null;
-  let lang: ReturnType<typeof pickEmailLang> = 'es';
+  let lang: EmailLang = 'es';
   try {
     network = approximateNetwork(c);
     device = describeDevice(c.req.header('user-agent'));
-    lang = pickEmailLang(c.req.header('accept-language'));
+    lang = requestEmailLang(c);
   } catch (err) {
     log.warn(`${event}.notice_context_failed`, { request_id: requestId, user_id: args.userId, error: err });
   }
@@ -157,11 +157,11 @@ export function notifyPasskeyRemoved(c: NoticeContext, args: PasskeyRemovedNotic
   const requestId = c.get('requestId');
   let network: string | null = null;
   let device: string | null = null;
-  let lang: ReturnType<typeof pickEmailLang> = 'es';
+  let lang: EmailLang = 'es';
   try {
     network = approximateNetwork(c);
     device = describeDevice(c.req.header('user-agent'));
-    lang = pickEmailLang(c.req.header('accept-language'));
+    lang = requestEmailLang(c);
   } catch (err) {
     log.warn('passkey_delete.notice_context_failed', { request_id: requestId, user_id: args.userId, error: err });
   }

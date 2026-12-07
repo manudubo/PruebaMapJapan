@@ -16,7 +16,7 @@ beforeEach(async () => {
   // No RESEND_API_KEY in testEnv → the Mailpit branch posts JSON via fetch.
   vi.spyOn(global, 'fetch').mockImplementation(async (_url, init) => {
     const text = JSON.parse(String(init?.body))['Text'] as string;
-    sentCodes.push(/^(\d{6})$/m.exec(text)![1]!);
+    sentCodes.push(/\b(\d{6})\b/.exec(text)![1]!);
     return new Response('{}', { status: 200 });
   });
 });
@@ -55,8 +55,8 @@ describe('POST /api/auth/otp-request', () => {
     const res = await request();
     expect(res.status).toBe(429);
     expect(res.body).toMatchObject({ success: false, error: 'otp_pending' });
-    expect(res.body['retryAfter']).toBeGreaterThan(590);
-    expect(res.body['retryAfter']).toBeLessThanOrEqual(600);
+    expect(res.body['retryAfter']).toBeGreaterThan(55);
+    expect(res.body['retryAfter']).toBeLessThanOrEqual(60);
     expect(await rows()).toHaveLength(1);
   });
 

@@ -13,7 +13,7 @@ describe('recover.html', () => {
 
   it('signs in to the dashboard, not back to this form', () => {
     // login() with no target remembers the current page and returns the person to "Recover your access" after sign-in
-    expect(read('src/pages/recoverView.ts')).toContain("kc.login(kc.appPageUrl('dashboard.html'))");
+    expect(read('src/pages/recoverView.ts')).toContain("kc.login(kc.appPageUrl('dashboard.html'), { loginHint: hint })");
   });
 
   it('is a Vite entry like the other app pages', () => {

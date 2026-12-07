@@ -664,6 +664,7 @@ test.describe('theme CSS', () => {
       'jp-passkey-error', 'jp-passkey-error-text', // element ids of webauthn-error.ftl
       'jp-already-continue', 'jp-already-signout', // element ids of info.ftl
       'jp-passkey', 'jp-passkey-button', 'jp-passkey-continue', 'jp-passkey-other', 'jp-passkey-alt-status',
+      'jp-use-password', // element id of the V4-06 password shortcut (v4)
     ]);
     const unstyled = [...used].filter((c) => !notClasses.has(c) && !styled.has(c));
     expect(unstyled, 'classes set by a template or theme.properties with no rule in login.css').toEqual([]);

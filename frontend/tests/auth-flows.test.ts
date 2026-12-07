@@ -50,6 +50,16 @@ describe('authFlows requests', () => {
     expect(JSON.parse(lastCall()[1].body as string)).toEqual({ email: 'a@b.co', code: '123456', new_password: 'pw' });
   });
 
+  it('V4-06: every request carries the UI language as Content-Language so the code e-mail matches it', async () => {
+    for (const lang of ['en', 'es']) {
+      localStorage.setItem('travelmap.locale', lang);
+      reply(202, {});
+      await requestRecoveryCode('a@b.co');
+      expect((lastCall()[1].headers as Record<string, string>)['Content-Language']).toBe(lang);
+    }
+    localStorage.removeItem('travelmap.locale');
+  });
+
   it('does not put the code or password in the URL', async () => {
     reply(200, {});
     await confirmRecovery('a@b.co', '123456', 'secret-pass-12');

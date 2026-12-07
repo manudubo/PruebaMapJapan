@@ -485,13 +485,13 @@ sender() { # KEY=VAL...
 }
 sender; expect_eq "sender: nothing set = nothing exported (callers report it)" "||||" "$out"
 sender MAIL_FROM=me@gmail.com
-expect_eq "sender: MAIL_FROM alone, default display name" "me@gmail.com|TravelMap|TravelMap <me@gmail.com>|me@gmail.com|TravelMap <me@gmail.com>" "$out"
+expect_eq "sender: MAIL_FROM alone, default display name" "me@gmail.com|TPlan|TPlan <me@gmail.com>|me@gmail.com|TPlan <me@gmail.com>" "$out"
 sender MAIL_FROM=me@gmail.com "MAIL_FROM_NAME=Japan Trip"
 expect_eq "sender: MAIL_FROM + MAIL_FROM_NAME" "me@gmail.com|Japan Trip|Japan Trip <me@gmail.com>|me@gmail.com|Japan Trip <me@gmail.com>" "$out"
 sender "EMAIL_FROM=Trip <me@gmail.com>"
 expect_eq "sender: old EMAIL_FROM alias keeps working (name and address split)" "me@gmail.com|Trip|Trip <me@gmail.com>|me@gmail.com|Trip <me@gmail.com>" "$out"
 sender SMTP_FROM=me@gmail.com
-expect_eq "sender: old SMTP_FROM alias keeps working" "me@gmail.com|TravelMap|TravelMap <me@gmail.com>|me@gmail.com|TravelMap <me@gmail.com>" "$out"
+expect_eq "sender: old SMTP_FROM alias keeps working" "me@gmail.com|TPlan|TPlan <me@gmail.com>|me@gmail.com|TPlan <me@gmail.com>" "$out"
 sender MAIL_FROM=Me@Gmail.com "EMAIL_FROM=Trip <me@gmail.com>" SMTP_FROM=me@gmail.com MAIL_FROM_NAME=Trip
 expect_eq "sender: values that agree are accepted (address case-insensitive)" 0 "$rc"
 sender MAIL_FROM=a@gmail.com EMAIL_FROM=b@gmail.com
@@ -524,7 +524,7 @@ expect_eq "  tfvars smtp_from / display name" "owner@gmail.com / Japan Trip" "$(
 apply_mail "EMAIL_FROM=Old Name <owner@gmail.com>"
 expect_eq "keycloak-apply.sh: the old EMAIL_FROM alone still works" "owner@gmail.com / Old Name" "$(smtp_vars)"
 apply_mail MAIL_FROM=owner@gmail.com
-expect_eq "keycloak-apply.sh: no name configured = TravelMap, same as the backend" "owner@gmail.com / TravelMap" "$(smtp_vars)"
+expect_eq "keycloak-apply.sh: no name configured = TPlan, same as the backend" "owner@gmail.com / TPlan" "$(smtp_vars)"
 apply_mail MAIL_FROM=owner@gmail.com EMAIL_FROM=other@gmail.com
 expect_eq "keycloak-apply.sh: disagreeing sender settings stop before Terraform" 1 "$rc"
 expect_has "  and say which settings" "MAIL_FROM and EMAIL_FROM name different sender addresses" "$out"

@@ -18,6 +18,7 @@
  */
 
 import { apiUrl } from '@/api/client';
+import { authLocale } from '@/auth/authMessages';
 import { getToken, isAuthenticated } from '@/auth/keycloak';
 
 export class AuthFlowNetworkError extends Error {
@@ -49,7 +50,10 @@ function num(...values: unknown[]): number | null {
 }
 
 export async function authPost(path: string, body: unknown, auth: boolean): Promise<AuthFlowResult> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  // V4-06: the UI language the user is reading, so the code e-mail is sent in it (the backend
+  // prefers this over Accept-Language, which is the browser's setting, not the app's). Content-Language
+  // is CORS-safelisted: no preflight or server CORS change.
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Content-Language': authLocale() };
   if (auth && isAuthenticated()) {
     try {
       headers['Authorization'] = `Bearer ${await getToken()}`;
