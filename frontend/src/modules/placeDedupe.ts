@@ -8,6 +8,8 @@
 
 /** Rows closer than this with the same name are one place. */
 export const DEDUPE_RADIUS_M = 150;
+/** Rows with the same full label look identical in the list: one is enough within this distance (a city node and its municipality). */
+export const SAME_LABEL_RADIUS_M = 50_000;
 
 const EARTH_M = 6371008;
 
@@ -29,11 +31,15 @@ function metres(aLat: number, aLng: number, bLat: number, bLng: number): number 
 }
 
 /** Keep the first of every group of same-name rows within the radius. Order is preserved. */
-export function dedupePlaces<T extends { name: string; lat: number; lng: number }>(rows: readonly T[], radiusM: number = DEDUPE_RADIUS_M): T[] {
+export function dedupePlaces<T extends { name: string; lat: number; lng: number; label?: string }>(rows: readonly T[], radiusM: number = DEDUPE_RADIUS_M): T[] {
   const kept: T[] = [];
   for (const r of rows) {
     const key = dedupeKey(r.name);
-    const dup = key !== '' && kept.some((k) => dedupeKey(k.name) === key && metres(k.lat, k.lng, r.lat, r.lng) <= radiusM);
+    const full = r.label ? dedupeKey(r.label) : '';
+    const dup = key !== '' && kept.some((k) => {
+      const d = metres(k.lat, k.lng, r.lat, r.lng);
+      return (dedupeKey(k.name) === key && d <= radiusM) || (full !== '' && k.label !== undefined && dedupeKey(k.label) === full && d <= SAME_LABEL_RADIUS_M);
+    });
     if (!dup) kept.push(r);
   }
   return kept;

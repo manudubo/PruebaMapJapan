@@ -17,6 +17,11 @@ describe('dedupe (same name within 150 m)', () => {
     expect(out.map((r) => r.name)).toEqual(['Kinkaku-ji', 'Ginkaku-ji']);
   });
   it('keeps same-named places that are far apart (two Springfields)', () => {
+    // Production finding: "Lisbon, Portugal" twice (a city node and its municipality, a few km apart) looks like a bug in the list.
+    const lis = (lat: number, lng: number) => ({ name: 'Lisbon', lat, lng, label: 'Lisbon, Portugal' });
+    expect(dedupePlaces([lis(38.7077, -9.1365), lis(38.7453, -9.1549)])).toHaveLength(1);
+    // The same short name with a different label (other region) stays.
+    expect(dedupePlaces([lis(38.7077, -9.1365), { name: 'Lisbon', lat: 41.8, lng: -91.4, label: 'Lisbon, Linn County, Iowa, United States' }])).toHaveLength(2);
     expect(dedupePlaces([p('Springfield', 39.8, -89.6), p('Springfield', 42.1, -72.5)])).toHaveLength(2);
   });
   it('ignores accents, case and punctuation in the name', () => {

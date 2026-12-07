@@ -117,6 +117,20 @@ describe('GET /api/geocode', () => {
     ]);
   });
 
+  it('lists a city once when two rows carry the identical label a few km apart (production finding: "Lisbon, Portugal" twice)', async () => {
+    reply = () =>
+      new Response(
+        JSON.stringify([
+          { lat: '38.7077', lon: '-9.1365', display_name: 'Lisbon, Portugal' },
+          { lat: '38.7453', lon: '-9.1549', display_name: 'Lisbon, Portugal' },
+          { lat: '41.8', lon: '-91.4', display_name: 'Lisbon, Linn County, Iowa, United States' },
+        ]),
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+    const r = await geocode('Lisbon');
+    expect(r.body.data.map((x: { display_name: string }) => x.display_name)).toEqual(['Lisbon, Portugal', 'Lisbon, Linn County, Iowa, United States']);
+  });
+
   it('passes the UI language through (English only for an English reader)', async () => {
     await geocode('Kyoto', { headers: { 'Accept-Language': 'en' } });
     expect(upstream[0]!.headers.get('Accept-Language')).toBe('en');

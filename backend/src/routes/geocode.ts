@@ -137,6 +137,12 @@ function upstreamUrl(env: Env): URL | null {
 
 /** Rows of one place closer than this and with the same short name are listed once (V4-05). */
 const DEDUPE_RADIUS_M = 150;
+/** Two rows with the same full label are indistinguishable in the list: one is enough within this distance (a city node and its municipality). */
+const SAME_LABEL_RADIUS_M = 50_000;
+
+function labelKey(displayName: string): string {
+  return displayName.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
 
 function nameKey(displayName: string): string {
   const first = displayName.split(',')[0] ?? '';
@@ -156,7 +162,11 @@ export function dedupeResults(rows: readonly GeocodeResult[]): GeocodeResult[] {
   const kept: GeocodeResult[] = [];
   for (const r of rows) {
     const key = nameKey(r.display_name);
-    const dup = key !== '' && kept.some((k) => nameKey(k.display_name) === key && metres(Number(k.lat), Number(k.lon), Number(r.lat), Number(r.lon)) <= DEDUPE_RADIUS_M);
+    const full = labelKey(r.display_name);
+    const dup = key !== '' && kept.some((k) => {
+      const d = metres(Number(k.lat), Number(k.lon), Number(r.lat), Number(r.lon));
+      return (nameKey(k.display_name) === key && d <= DEDUPE_RADIUS_M) || (labelKey(k.display_name) === full && d <= SAME_LABEL_RADIUS_M);
+    });
     if (!dup) kept.push(r);
   }
   return kept;
