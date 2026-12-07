@@ -36,7 +36,7 @@ export const en = {
   'ai.setup.longTrip': 'Trips of more than {n} days are drafted stop by stop. You see the route first and each stop as it is finished, and you can cancel at any time.',
   'ai.setup.more': 'AI provider, key and dates',
   'ai.setup.privacy':
-    "Your key stays in this tab's memory. It is sent only to the provider you pick below, never to TravelMap, and it is forgotten when you reload or close the page. Use a key with a spending limit. TravelMap does not provide or pay for any AI.",
+    "Your key stays in this tab's memory. It is sent only to the provider you pick below, never to TPlan, and it is forgotten when you reload or close the page. Use a key with a spending limit. TPlan does not provide or pay for any AI.",
   'ai.setup.provider': 'AI provider',
   'ai.setup.key': 'Your API key',
   'ai.setup.getKey': 'Get a key',
@@ -59,13 +59,13 @@ export const en = {
   'ai.setup.moreOptions': 'More options: pace, first day, model',
   'ai.setup.pasteKeyTo': 'Paste your API key. It goes only to {provider}.',
   'ai.setup.privacyTo':
-    'Your trip details and preferences go to {provider}. Your key goes only to {provider}, never to TravelMap. Use a key with a spending limit. TravelMap does not provide or pay for any AI.',
+    'Your trip details and preferences go to {provider}. Your key goes only to {provider}, never to TPlan. Use a key with a spending limit. TPlan does not provide or pay for any AI.',
   'ai.setup.startNote': 'First day: {date}. Change it under More options.',
   'ai.setup.startNoteNone': 'No first day yet. Choose it under More options.',
   'ai.setup.keyDetected': 'That looks like a {provider} key, so the provider is now {provider}.',
   'ai.remember.label': 'Remember my key on this device',
   'ai.remember.hint':
-    'Off unless you turn it on. It is saved in this browser on this device only, never on TravelMap\'s server. Anyone who can open this browser, and any script running on this page, could read it. Signing out removes it.',
+    'Off unless you turn it on. It is saved in this browser on this device only, never on TPlan\'s server. Anyone who can open this browser, and any script running on this page, could read it. Signing out removes it.',
   'ai.remember.using': 'Using the key saved on this device for {provider} ({masked}).',
   'ai.remember.usingHint':
     'Forget key deletes the key saved in this browser: you will paste it again next time. It does not cancel the key at {provider}.',
@@ -151,7 +151,7 @@ export const en = {
   },
   'ai.failure.rateLimit.wait': 'Wait a little and try again.',
   'ai.failure.rateLimit.account':
-    'This limit belongs to your provider account (free tiers are small and change); TravelMap adds none. You can also try another model or provider.',
+    'This limit belongs to your provider account (free tiers are small and change); TPlan adds none. You can also try another model or provider.',
   'ai.failure.model.title': 'That model is not available',
   'ai.failure.model.hint': '{provider} no longer offers this model name, or your key cannot use it. Load the models your key can use and pick one.',
   'ai.failure.auth.title': '{provider} did not accept the request',
@@ -174,11 +174,11 @@ export const en = {
   'ai.failure.joinHint': '{what}. {hint}',
   'ai.failure.routeUnchanged': '{what}. Your route is unchanged.',
   'ai.failure.stopFailed': 'The answer was not a usable plan for this stop: {errors}',
-  'ai.save.error.invalid': 'TravelMap could not accept this trip: {first}. Remove or fix the part it points at and save again.',
-  'ai.save.error.invalidPlain': 'TravelMap could not accept this trip. Remove or fix the part it points at and save again.',
+  'ai.save.error.invalid': 'TPlan could not accept this trip: {first}. Remove or fix the part it points at and save again.',
+  'ai.save.error.invalidPlain': 'TPlan could not accept this trip. Remove or fix the part it points at and save again.',
   'ai.save.error.tooLarge': 'This draft is too large to save. Remove some days and try again.',
   'ai.save.error.tooMany': 'You have saved several AI trips in a short time. Wait a while and try again; your draft is still here.',
-  'ai.save.error.network': 'Could not reach TravelMap. Check your connection and try again; your draft is still here.',
+  'ai.save.error.network': 'Could not reach TPlan. Check your connection and try again; your draft is still here.',
   'ai.save.error.other': 'The trip could not be saved. Your draft is still here; try again.',
   'ai.save.noDestination': 'Keep at least one destination, or discard the draft.',
   'ai.save.noActivityName': 'An activity has no name. Give it one or remove it.',
@@ -186,7 +186,7 @@ export const en = {
 
   // Questions, one per screen
   'ai.questions.title': 'A few questions',
-  'ai.questions.intro': 'Optional. Your answers go only to your AI provider, never to TravelMap.',
+  'ai.questions.intro': 'Optional. Your answers go only to your AI provider, never to TPlan.',
   'ai.questions.step': 'Question {n} of {of}',
   'ai.questions.stepFollowUp': 'Question {n} of {of}, follow-up',
   'ai.questions.status': '{step}. {text}',

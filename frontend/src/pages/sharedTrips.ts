@@ -106,7 +106,8 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
   const who = el('p', 'trip-card-shared', sentence);
   body.prepend(who);
 
-  const leave = el('button', 'btn btn-secondary btn-small trip-card-leave', t('sharedWithMe.leave'));
+  // A quiet word at the card's foot next to Edit (Edit is the main action, leaving is the rare one).
+  const leave = el('button', 'btn-link trip-card-leave', t('sharedWithMe.leave'));
   leave.type = 'button';
   leave.setAttribute('aria-label', t('sharedWithMe.leaveFor', { trip: trip.name }));
   let confirming = false;
@@ -114,7 +115,7 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
     if (!confirming) {
       confirming = true;
       leave.textContent = t('sharedWithMe.leaveConfirm');
-      const cancel = el('button', 'btn btn-secondary btn-small', t('common.cancel'));
+      const cancel = el('button', 'btn-link trip-card-leave', t('common.cancel'));
       cancel.type = 'button';
       cancel.addEventListener('click', () => {
         confirming = false;
@@ -127,7 +128,8 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
     }
     onLeave(trip, card);
   });
-  body.append(leave);
+  const actions = card.querySelector('.trip-card-actions');
+  (actions ?? body).append(leave);
   return card;
 }
 

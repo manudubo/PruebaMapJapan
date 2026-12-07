@@ -140,7 +140,7 @@ describe('the form', () => {
   it('says plainly where the key goes and does not claim it is free or zero-knowledge', () => {
     openAiPlanner();
     const text = q('.ai-privacy').textContent!;
-    expect(text).toContain('never to TravelMap');
+    expect(text).toContain('never to TPlan');
     expect(document.body.textContent).not.toMatch(/zero-knowledge|free of charge|unlimited/i);
   });
 
@@ -336,7 +336,7 @@ describe('saving', () => {
   it('describeSaveError tells the honest story for each status', () => {
     expect(describeSaveError({ status: 429 })).toContain('Wait a while');
     expect(describeSaveError({ status: 413 })).toContain('too large');
-    expect(describeSaveError(new TypeError('x'))).toContain('Could not reach TravelMap');
+    expect(describeSaveError(new TypeError('x'))).toContain('Could not reach TPlan');
     expect(describeSaveError({ status: 500 })).toContain('could not be saved');
   });
 });
@@ -352,7 +352,7 @@ describe('failures', () => {
     expect(byId('ai-error-title').textContent).toContain('limiting your requests');
     expect(byId('ai-error-detail').textContent).toBe('You exceeded your current quota, please check your plan.');
     expect(byId('ai-error-hint').textContent).toContain('about 30 seconds');
-    expect(byId('ai-error-hint').textContent).toContain('TravelMap adds none');
+    expect(byId('ai-error-hint').textContent).toContain('TPlan adds none');
     expect(document.activeElement).toBe(byId('ai-error-title'));
     // Questions (skipped) and the route were asked; Retry asks the route again without asking the questions again.
     expect(f).toHaveBeenCalledTimes(2);

@@ -183,7 +183,7 @@ describe('the short first step (switch on, signed in)', () => {
   it('says plainly what leaves the device, with the provider named, and follows the picker', () => {
     openAiPlanner();
     const first = AI_PROVIDERS[0]!.label;
-    expect(byId('ai-privacy').textContent).toContain(`Your trip details and preferences go to ${first}. Your key goes only to ${first}, never to TravelMap.`);
+    expect(byId('ai-privacy').textContent).toContain(`Your trip details and preferences go to ${first}. Your key goes only to ${first}, never to TPlan.`);
     byId<HTMLSelectElement>('ai-provider').value = 'openai';
     byId('ai-provider').dispatchEvent(new Event('change'));
     expect(byId('ai-privacy').textContent).toContain('go to OpenAI. Your key goes only to OpenAI');
@@ -197,7 +197,7 @@ describe('the short first step (switch on, signed in)', () => {
     expect(box.checked).toBe(false);
     expect(document.querySelector('label[for="ai-remember"]')!.textContent).toBe('Remember my key on this device');
     const hint = byId('ai-remember-hint').textContent!;
-    expect(hint).toMatch(/this browser on this device only, never on TravelMap/);
+    expect(hint).toMatch(/this browser on this device only, never on TPlan/);
     expect(hint).toMatch(/any script running on this page/);
     expect(hint).toMatch(/Signing out removes it/);
     expect(box.getAttribute('aria-describedby')).toBe('ai-remember-hint');

@@ -100,7 +100,7 @@ test.describe('Plan with AI on a phone: the short first step', () => {
     expect(small).toEqual([]);
     await expect(page.getByLabel('Your API key')).toBeVisible();
     await expect(page.getByLabel('AI provider', { exact: true })).toBeVisible();
-    await expect(page.locator('#ai-privacy')).toContainText('Your trip details and preferences go to Google AI Studio (Gemini). Your key goes only to Google AI Studio (Gemini), never to TravelMap.');
+    await expect(page.locator('#ai-privacy')).toContainText('Your trip details and preferences go to Google AI Studio (Gemini). Your key goes only to Google AI Studio (Gemini), never to TPlan.');
   });
 
   test('first run with the opt-in: key, remember, description, Generate; the key is then kept for this account only', async ({ page }, info) => {

@@ -54,7 +54,20 @@
 .invitation-settings > summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
 .invitation-settings-heading { margin: 16px 0 8px; font-size: var(--jp-text-md); }
 .trip-card-shared { margin: 0 0 4px; font-weight: 600; }
-.trip-card-leave { margin-top: 8px; }
+.trip-card-leave {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--jp-target, 44px);
+  min-width: var(--jp-target, 44px);
+  padding: 0 12px;
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--jp-text-secondary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .transfer-modal ul { margin: 0 0 12px; padding-left: 20px; }
 .transfer-modal li { margin-bottom: 6px; overflow-wrap: anywhere; }
 

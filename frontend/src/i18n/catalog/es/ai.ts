@@ -31,7 +31,7 @@ export const es: CatalogOf<typeof en> = {
   'ai.setup.longTrip': 'Los viajes de más de {n} días se arman parada por parada. Ves primero la ruta y después cada parada a medida que se termina, y podés cancelar cuando quieras.',
   'ai.setup.more': 'Proveedor de IA, clave y fechas',
   'ai.setup.privacy':
-    'Tu clave queda en la memoria de esta pestaña. Se envía solo al proveedor que elijas abajo, nunca a TravelMap, y se olvida al recargar o cerrar la página. Usá una clave con límite de gasto. TravelMap no ofrece ni paga ninguna IA.',
+    'Tu clave queda en la memoria de esta pestaña. Se envía solo al proveedor que elijas abajo, nunca a TPlan, y se olvida al recargar o cerrar la página. Usá una clave con límite de gasto. TPlan no ofrece ni paga ninguna IA.',
   'ai.setup.provider': 'Proveedor de IA',
   'ai.setup.key': 'Tu clave de API',
   'ai.setup.getKey': 'Conseguí una clave',
@@ -54,13 +54,13 @@ export const es: CatalogOf<typeof en> = {
   'ai.setup.moreOptions': 'Más opciones: ritmo, primer día, modelo',
   'ai.setup.pasteKeyTo': 'Pegá tu clave de API. Va solo a {provider}.',
   'ai.setup.privacyTo':
-    'Los datos de tu viaje y tus preferencias van a {provider}. Tu clave va solo a {provider}, nunca a TravelMap. Usá una clave con límite de gasto. TravelMap no ofrece ni paga ninguna IA.',
+    'Los datos de tu viaje y tus preferencias van a {provider}. Tu clave va solo a {provider}, nunca a TPlan. Usá una clave con límite de gasto. TPlan no ofrece ni paga ninguna IA.',
   'ai.setup.startNote': 'Primer día: {date}. Cambialo en Más opciones.',
   'ai.setup.startNoteNone': 'Todavía no hay primer día. Elegilo en Más opciones.',
   'ai.setup.keyDetected': 'Parece una clave de {provider}, así que el proveedor pasó a ser {provider}.',
   'ai.remember.label': 'Recordar mi clave en este dispositivo',
   'ai.remember.hint':
-    'Apagado salvo que lo actives. Se guarda en este navegador, en este dispositivo solamente, nunca en el servidor de TravelMap. Cualquiera que pueda abrir este navegador, y cualquier script que corra en esta página, podría leerla. Al cerrar sesión se borra.',
+    'Apagado salvo que lo actives. Se guarda en este navegador, en este dispositivo solamente, nunca en el servidor de TPlan. Cualquiera que pueda abrir este navegador, y cualquier script que corra en esta página, podría leerla. Al cerrar sesión se borra.',
   'ai.remember.using': 'Usando la clave guardada en este dispositivo para {provider} ({masked}).',
   'ai.remember.usingHint':
     'Olvidar clave borra la clave guardada en este navegador: la vas a pegar de nuevo la próxima vez. No cancela la clave en {provider}.',
@@ -146,7 +146,7 @@ export const es: CatalogOf<typeof en> = {
   },
   'ai.failure.rateLimit.wait': 'Esperá un poco y probá de nuevo.',
   'ai.failure.rateLimit.account':
-    'Este límite es de tu cuenta con el proveedor (las capas gratuitas son chicas y cambian); TravelMap no suma ninguno. También podés probar con otro modelo u otro proveedor.',
+    'Este límite es de tu cuenta con el proveedor (las capas gratuitas son chicas y cambian); TPlan no suma ninguno. También podés probar con otro modelo u otro proveedor.',
   'ai.failure.model.title': 'Ese modelo no está disponible',
   'ai.failure.model.hint': '{provider} ya no ofrece ese nombre de modelo, o tu clave no puede usarlo. Cargá los modelos que tu clave puede usar y elegí uno.',
   'ai.failure.auth.title': '{provider} no aceptó el pedido',
@@ -169,11 +169,11 @@ export const es: CatalogOf<typeof en> = {
   'ai.failure.joinHint': '{what}. {hint}',
   'ai.failure.routeUnchanged': '{what}. Tu ruta no cambió.',
   'ai.failure.stopFailed': 'La respuesta no fue un plan utilizable para esta parada: {errors}',
-  'ai.save.error.invalid': 'TravelMap no pudo aceptar este viaje: {first}. Quitá o corregí la parte que indica y guardá de nuevo.',
-  'ai.save.error.invalidPlain': 'TravelMap no pudo aceptar este viaje. Quitá o corregí la parte que indica y guardá de nuevo.',
+  'ai.save.error.invalid': 'TPlan no pudo aceptar este viaje: {first}. Quitá o corregí la parte que indica y guardá de nuevo.',
+  'ai.save.error.invalidPlain': 'TPlan no pudo aceptar este viaje. Quitá o corregí la parte que indica y guardá de nuevo.',
   'ai.save.error.tooLarge': 'Este borrador es demasiado grande para guardarlo. Quitá algunos días y probá de nuevo.',
   'ai.save.error.tooMany': 'Guardaste varios viajes con IA en poco tiempo. Esperá un rato y probá de nuevo; tu borrador sigue acá.',
-  'ai.save.error.network': 'No se pudo conectar con TravelMap. Revisá tu conexión y probá de nuevo; tu borrador sigue acá.',
+  'ai.save.error.network': 'No se pudo conectar con TPlan. Revisá tu conexión y probá de nuevo; tu borrador sigue acá.',
   'ai.save.error.other': 'No se pudo guardar el viaje. Tu borrador sigue acá; probá de nuevo.',
   'ai.save.noDestination': 'Dejá al menos un destino, o descartá el borrador.',
   'ai.save.noActivityName': 'Hay una actividad sin nombre. Ponele uno o quitala.',
@@ -181,7 +181,7 @@ export const es: CatalogOf<typeof en> = {
 
   // Questions, one per screen
   'ai.questions.title': 'Unas preguntas',
-  'ai.questions.intro': 'Opcional. Tus respuestas van solo a tu proveedor de IA, nunca a TravelMap.',
+  'ai.questions.intro': 'Opcional. Tus respuestas van solo a tu proveedor de IA, nunca a TPlan.',
   'ai.questions.step': 'Pregunta {n} de {of}',
   'ai.questions.stepFollowUp': 'Pregunta {n} de {of}, seguimiento',
   'ai.questions.status': '{step}. {text}',
