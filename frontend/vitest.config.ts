@@ -7,7 +7,9 @@ export default defineConfig({
     // Source-scanning guard tests (i18n catalogs, areas) take seconds alone and
     // exceed the 5 s default when the full suite runs in parallel under load.
     testTimeout: 20000,
-    env: { VITE_SPANISH_UI: 'true' },
+    // The dashboard tests of create-trip errors and double submits exercise the waiting path; the optimistic path has its own tests
+    // (optimistic-create.test.ts, dashboard-create-optimistic.test.ts) that switch it on.
+    env: { VITE_SPANISH_UI: 'true', VITE_FEATURE_OPTIMISTIC_CREATE: 'off' },
     environment: 'jsdom',
     setupFiles: ['tests/setup.ts'],
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
