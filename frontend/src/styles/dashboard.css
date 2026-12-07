@@ -64,22 +64,12 @@
   min-height: 44px;
 }
 
-/* WP-07: where the bottom bar shows (the same condition as <bottom-nav>), New Trip leaves the top of the page and floats
-   above the bar at the right edge: the primary action of this screen is under the thumb, and it is still the one and only
-   New Trip button (same id and name). The bar steps aside when the keyboard opens, so does the button. The page gets room
-   under the last card so nothing is hidden behind it. */
-@media (max-width: 640px) and (min-height: 501px), (max-width: 640px) and (orientation: portrait) {
-  .dashboard-actions { min-height: 0; }
-  #new-trip-btn {
-    position: fixed;
-    right: 16px;
-    bottom: calc(max(var(--jp-bottomnav-h, 0px), var(--jp-safe-bottom, 0px)) + 16px);
-    z-index: var(--jp-z-popover, 1000);
-    min-height: 48px;
-    box-shadow: var(--jp-shadow-lg);
-  }
-  html[style*="--jp-kb"]:not([style*="--jp-kb: 0px"]) #new-trip-btn { display: none; }
-  .site-footer { margin-bottom: 72px; }
+/* V4-02: New Trip stays in the header row at every width. WP-07 floated it above the bottom bar on a phone; a floating button always sat on
+   top of some card (the text of "Someday", the Edit row) while the list scrolled under it, so it is back in the flow: it covers nothing,
+   it needs no room reserved under the last card and no rule to step aside for the keyboard. The greeting gives way (one line, ellipsis). */
+@media (max-width: 640px) {
+  .dashboard-header { flex-wrap: nowrap; }
+  .dashboard-actions { flex: none; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -175,6 +165,94 @@
     min-height: 140px;
     border-bottom: 0;
     border-right: 1px solid var(--jp-border);
+  }
+}
+
+/* ---- V4-02: the generated cover. A trip without a photo gets a calm composition drawn from its name (modules/tripCoverArt.ts sets
+   data-art 0-5, data-tint 1-8 for the marker token, and --cx, where the composition breaks). Tokens only: the tint is a marker token mixed into
+   the page surface, so dark mode follows without a second rule; hard colour stops, square, no glyph. A browser without color-mix keeps the
+   flat accent wash of trip-view.css. ---- */
+.trip-card-cover--generated {
+  --cv: var(--jp-accent);
+  --cv-wash: color-mix(in srgb, var(--cv) 13%, var(--jp-surface));
+  --cv-ink: color-mix(in srgb, var(--cv) 26%, var(--jp-surface));
+  --cx: 50%;
+  background-color: var(--cv-wash);
+}
+
+.trip-card-cover--generated[data-tint='1'] { --cv: var(--jp-marker-1); }
+.trip-card-cover--generated[data-tint='2'] { --cv: var(--jp-marker-2); }
+.trip-card-cover--generated[data-tint='3'] { --cv: var(--jp-marker-3); }
+.trip-card-cover--generated[data-tint='4'] { --cv: var(--jp-marker-4); }
+.trip-card-cover--generated[data-tint='5'] { --cv: var(--jp-marker-5); }
+.trip-card-cover--generated[data-tint='6'] { --cv: var(--jp-marker-6); }
+.trip-card-cover--generated[data-tint='7'] { --cv: var(--jp-marker-7); }
+.trip-card-cover--generated[data-tint='8'] { --cv: var(--jp-marker-8); }
+
+.trip-card-cover--generated[data-art='0'] {
+  background-image: linear-gradient(to right, var(--cv-ink) var(--cx), transparent var(--cx));
+}
+
+.trip-card-cover--generated[data-art='1'] {
+  background-image: linear-gradient(to top, var(--cv-ink) var(--cx), transparent var(--cx));
+}
+
+.trip-card-cover--generated[data-art='2'] {
+  background-image: linear-gradient(135deg, var(--cv-ink) var(--cx), transparent var(--cx));
+}
+
+.trip-card-cover--generated[data-art='3'] {
+  background-image: linear-gradient(var(--cv-ink), var(--cv-ink));
+  background-repeat: no-repeat;
+  background-position: var(--cx) 100%;
+  background-size: 22% 70%;
+}
+
+.trip-card-cover--generated[data-art='4'] {
+  background-image: repeating-linear-gradient(90deg, var(--cv-ink) 0 6px, transparent 6px 18px);
+}
+
+.trip-card-cover--generated[data-art='5'] {
+  background-image:
+    linear-gradient(var(--cv-ink), var(--cv-ink)),
+    linear-gradient(var(--cv-ink), var(--cv-ink)),
+    linear-gradient(var(--cv-ink), var(--cv-ink));
+  background-repeat: no-repeat;
+  background-position: 100% 100%, 78% 100%, 56% 100%;
+  background-size: 22% 76%, 22% 54%, 22% 32%;
+}
+
+/* ---- V4-02: the overflow button. One 44 px square at the bottom end corner of the card, above the title link's hit area. It is placed against the card (not the
+   body) so the stretched title link keeps covering the whole card; the last line leaves room for it. ---- */
+.trip-card--menu .trip-card-line {
+  padding-inline-end: var(--jp-control-h);
+}
+
+.trip-card-menu {
+  position: absolute;
+  inset-block-end: 4px;
+  inset-inline-end: 4px;
+  z-index: var(--jp-z-raised);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--jp-control-h);
+  height: var(--jp-control-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--jp-text);
+  cursor: pointer;
+}
+
+.trip-card-menu:focus-visible {
+  outline: var(--jp-focus-ring);
+  outline-offset: calc(-1 * var(--jp-focus-offset));
+}
+
+@media (hover: hover) {
+  .trip-card-menu:hover {
+    background: var(--jp-border);
   }
 }
 

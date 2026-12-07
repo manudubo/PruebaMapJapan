@@ -4,7 +4,6 @@ import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockTripStore } from './fixtures/mockTripStore';
 import { mobileTrip } from './fixtures/mobileScreens';
-import { KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
 
 /**
  * WP-07, dates and quick create (docs/design/mobile-ux-v2/WP-07-dates-and-quick-create.md):
@@ -229,43 +228,39 @@ test.describe('shortcuts in Spanish', () => {
   });
 });
 
-test.describe('New Trip in the thumb zone', () => {
+test.describe('New Trip in the header row (V4-02)', () => {
   for (const vp of VIEWPORTS) {
-    test(`${vp.width}x${vp.height}: one New Trip button, in the lower part, above the bottom bar, fixed while the page scrolls`, async ({ page }, testInfo) => {
+    test(`${vp.width}x${vp.height}: one New Trip button, in the flow beside the title, never fixed over the cards`, async ({ page }, testInfo) => {
       await openDashboard(page, vp);
       const buttons = page.getByRole('button', { name: 'New Trip', exact: true });
       await expect(buttons).toHaveCount(1); // principle 9: the action is on screen once
       await expect(page.locator('travel-nav').getByText('New Trip')).toHaveCount(0);
       await expect(page.locator('bottom-nav').getByText('New Trip')).toHaveCount(0);
       const at = async () => page.evaluate(() => {
-        const b = document.querySelector('#new-trip-btn')!.getBoundingClientRect();
-        const nav = document.querySelector('bottom-nav')!.getBoundingClientRect();
-        return { top: Math.round(b.top), bottom: Math.round(b.bottom), height: Math.round(b.height), navTop: Math.round(nav.top), right: Math.round(innerWidth - b.right), vh: innerHeight };
+        const el = document.querySelector('#new-trip-btn')!;
+        const b = el.getBoundingClientRect();
+        return { top: Math.round(b.top + scrollY), height: Math.round(b.height), position: getComputedStyle(el).position, vh: innerHeight };
       });
       const m = await at();
-      report(testInfo, `new-trip-${vp.width}x${vp.height}-${testInfo.project.name}`, `top=${m.top} bottom=${m.bottom} h=${m.height} navTop=${m.navTop} of ${m.vh}`);
-      expect(m.top, 'in the lower 40 % of the screen (the thumb zone)').toBeGreaterThanOrEqual(Math.round(m.vh * 0.6));
-      expect(m.bottom).toBeLessThanOrEqual(m.navTop);
+      report(testInfo, `new-trip-${vp.width}x${vp.height}-${testInfo.project.name}`, `top=${m.top} h=${m.height} position=${m.position} of ${m.vh}`);
+      expect(m.position, 'in the flow: nothing floats over a card').not.toMatch(/fixed|sticky/);
+      expect(m.top, 'in the header, above the first screen\'s cards').toBeLessThan(160);
       expect(m.height).toBeGreaterThanOrEqual(44);
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-      expect((await at()).top).toBe(m.top);
-      // at the end of the page nothing is left under it
-      const footer = await page.evaluate(() => document.querySelector('.site-footer')!.getBoundingClientRect().bottom);
-      expect(footer).toBeLessThanOrEqual((await at()).top + 1);
+      expect((await at()).top, 'it does not move with the scroll').toBe(m.top);
     });
   }
 
-  test('it steps aside while the keyboard is open, and still opens the same dialog', async ({ page }) => {
-    await page.addInitScript(KEYBOARD_INIT);
+  test('it never overlaps a card at any scroll position, and still opens the same dialog', async ({ page }) => {
     await openDashboard(page, VIEWPORTS[0]);
-    // The search panel (opened from the bottom bar) is what starts publishing --jp-kb on this page.
-    await page.locator('bottom-nav').getByRole('button', { name: 'Search' }).tap();
-    await expect(page.getByRole('searchbox').or(page.locator('search-bar input')).first()).toBeFocused();
-    await setKeyboard(page, 336);
-    await expect(page.locator('#new-trip-btn')).toBeHidden();
-    await setKeyboard(page, 0);
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#new-trip-btn')).toBeVisible();
+    const overlaps = await page.evaluate(() => {
+      const b = document.querySelector('#new-trip-btn')!.getBoundingClientRect();
+      return Array.from(document.querySelectorAll('.trip-card')).filter((c) => {
+        const r = c.getBoundingClientRect();
+        return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+      }).length;
+    });
+    expect(overlaps).toBe(0);
     await page.getByRole('button', { name: 'New Trip', exact: true }).tap();
     await expect(page.getByRole('dialog', { name: /create new trip/i })).toBeVisible();
   });

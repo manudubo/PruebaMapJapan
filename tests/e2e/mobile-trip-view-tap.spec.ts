@@ -25,7 +25,7 @@ async function openTrip(page: Page, url: string): Promise<void> {
 }
 
 test.describe('dashboard trip card', () => {
-  test('at 360x640 the first card and its Edit row are on screen without scrolling, and tapping the card opens the trip', async ({ page }) => {
+  test('at 360x640 the first card and its More button are on screen without scrolling, and tapping the card opens the trip', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await mockKeycloakLoggedIn(page);
     // The soonest upcoming trip is the banner's (its card is left out), so an earlier one takes the banner and Japan 2027 is the card.
@@ -35,8 +35,9 @@ test.describe('dashboard trip card', () => {
 
     const card = page.locator('#trips-grid .trip-card:not(.trip-card--skeleton)').first();
     await expect(card).toBeVisible();
-    const edit = card.locator('.trip-card-edit');
-    await expect(edit).toHaveText('Edit');
+    // V4-02: the card's one overflow button (Edit moved into its sheet), a 44 px square on the body.
+    const edit = card.locator('.trip-card-more');
+    await expect(edit).toHaveAttribute('aria-label', /^More actions for /);
     await frames(page);
     for (const button of [edit]) {
       const box = (await button.boundingBox())!;

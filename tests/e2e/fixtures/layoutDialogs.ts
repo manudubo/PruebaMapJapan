@@ -86,7 +86,7 @@ export const DIALOGS: DialogCase[] = [
     open: async (page) => {
       await dashboardWithCard(page);
       await more(page).click();
-      await expect(page.locator('#manage-trip-sheet .manage-action')).toHaveCount(3);
+      await expect(page.locator('#manage-trip-sheet .manage-action')).toHaveCount(4);
     },
   },
   {

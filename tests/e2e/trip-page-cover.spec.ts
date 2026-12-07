@@ -67,6 +67,13 @@ async function open(page: Page, who: Who, opts: { cover?: boolean; theme?: 'ligh
 
 const band = (page: Page) => page.locator('#trip-cover');
 const editLink = (page: Page) => page.locator('#trip-cover-edit');
+/** The cover link as a person reaches it: in the header from 641 px, behind "More" (a sheet) on a phone (V4-02). */
+async function reachable(page: Page) {
+  const more = page.locator('#trip-more-btn');
+  if (!(await more.isVisible())) return editLink(page);
+  await more.click();
+  return page.locator('.trip-more-sheet a', { hasText: /cover|portada/i });
+}
 
 async function shot(page: Page, name: string): Promise<void> {
   if (OUT) await page.locator('#trip-header').screenshot({ path: `${OUT}/${name}.png` });
@@ -103,10 +110,11 @@ for (const vp of VIEWPORTS) {
         expect(seen.coverRequests[0]!.authorization).toMatch(/^Bearer /);
 
         // The deep link opens the editor's cover card; a text link with a full-height target.
-        await expect(editLink(page)).toBeVisible();
-        await expect(editLink(page)).toHaveText('Edit cover');
-        expect(await editLink(page).getAttribute('href')).toBe('trip-edit.html?tripId=11#cover');
-        expect((await editLink(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        const link = await reachable(page);
+        await expect(link).toBeVisible();
+        await expect(link).toHaveText('Edit cover');
+        expect(await link.getAttribute('href')).toBe('trip-edit.html?tripId=11#cover');
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await shot(page, `trip-cover-owner-${vp.name}-${theme}`);
       });
 
@@ -115,8 +123,9 @@ for (const vp of VIEWPORTS) {
         await expect(band(page)).toBeHidden();
         expect((await page.locator('#trip-cover').evaluate((n) => n.getBoundingClientRect().height)), 'no room reserved').toBe(0);
         expect(seen.coverRequests).toHaveLength(0);
-        await expect(editLink(page)).toHaveText('Add a cover photo');
-        expect(await editLink(page).getAttribute('href')).toBe('trip-edit.html?tripId=11#cover');
+        const link = await reachable(page);
+        await expect(link).toHaveText('Add a cover photo');
+        expect(await link.getAttribute('href')).toBe('trip-edit.html?tripId=11#cover');
         await shot(page, `trip-cover-none-${vp.name}-${theme}`);
       });
 
@@ -170,6 +179,6 @@ test.describe('Spanish', () => {
   test('the owner link says "Editar portada" (needs a build with VITE_SPANISH_UI=true)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, 'owner');
-    await expect(editLink(page)).toHaveText('Editar portada');
+    await expect(await reachable(page)).toHaveText('Editar portada');
   });
 });

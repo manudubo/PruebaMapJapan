@@ -1,0 +1,32 @@
+/* The sheet behind "More" on the trip page (modules/tripMore.ts, V4-02). Content only: the frame is the Sheet (sheet.css, dialogs.md).
+   One column of full-width actions, text on the start edge, every one --jp-control-h tall; the calendar panel is borrowed from the header and keeps its own look. */
+.trip-more-list {
+  display: grid;
+  gap: var(--jp-space-2);
+  min-width: 0;
+}
+
+.trip-more-action {
+  width: 100%;
+  min-height: var(--jp-control-h);
+  justify-content: flex-start;
+  padding-inline: var(--jp-space-4);
+  text-align: start;
+  text-decoration: none;
+}
+
+.trip-more-list .calendar-panel {
+  width: 100%;
+}
+
+.trip-more-list .calendar-toggle {
+  width: 100%;
+  min-height: var(--jp-control-h);
+  justify-content: flex-start;
+  padding-inline: var(--jp-space-4);
+  text-align: start;
+}
+
+.trip-more-list .calendar-body {
+  max-width: none;
+}

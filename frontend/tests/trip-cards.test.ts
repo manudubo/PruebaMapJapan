@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { cityInitial, renderEmptyState, renderLoadError, renderSkeletonCards, renderTripCard, renderTripGroups, showSlowNotice } from '@/pages/tripCards';
+import { renderEmptyState, renderLoadError, renderSkeletonCards, renderTripCard, renderTripGroups, showSlowNotice } from '@/pages/tripCards';
 import type { ApiTrip } from '@/types';
 
 const NOW = new Date(2027, 1, 10, 12);
@@ -31,7 +31,7 @@ describe('renderTripCard', () => {
     expect([...card.querySelectorAll('.trip-card-meta li')].map((l) => l.textContent)).toEqual(['2 cities', '8 days']);
     expect(card.querySelector('.trip-card-badge--phase')?.textContent).toBe('In 19 days');
     expect(card.querySelector('.trip-card-badge--public')?.textContent).toBe('Public');
-    expect([...card.querySelectorAll('.trip-card-route li')].map((l) => l.textContent)).toEqual(['T', 'K']);
+    expect([...card.querySelectorAll('.trip-card-route li')].map((l) => l.textContent)).toEqual(['Tokyo', 'Kyoto']);
     expect(card.querySelector('[role="progressbar"]')).toBeNull();
   });
 
@@ -111,13 +111,15 @@ describe('renderTripCard', () => {
   });
 });
 
-describe('cover helpers', () => {
-  it('initials skip punctuation and handle non-Latin names', () => {
-    expect(cityInitial('tokyo')).toBe('T');
-    expect(cityInitial('  "Ōsaka"')).toBe('Ō');
-    expect(cityInitial('東京')).toBe('東');
-    expect(cityInitial('---')).toBe('·');
-    expect(cityInitial('')).toBe('·');
+describe('generated cover (V4-02)', () => {
+  it('is the same for the same name and carries a marker token, a composition and a break point', () => {
+    const a = renderTripCard(trip(), NOW).querySelector<HTMLElement>('.trip-card-cover')!;
+    const b = renderTripCard(trip(), NOW).querySelector<HTMLElement>('.trip-card-cover')!;
+    expect(a.dataset['art']).toMatch(/^[0-5]$/);
+    expect(a.dataset['tint']).toMatch(/^[1-8]$/);
+    expect(a.style.getPropertyValue('--cx')).toMatch(/^(3\d|[4-6]\d|70)%$/);
+    expect(b.dataset['art']).toBe(a.dataset['art']);
+    expect(b.dataset['tint']).toBe(a.dataset['tint']);
   });
 });
 

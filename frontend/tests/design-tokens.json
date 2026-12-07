@@ -154,6 +154,11 @@
     "zIndexes": 5,
     "transitionAll": 0
   },
+  "trip-more.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
   "trip-save.css": {
     "fontSizes": 0,
     "zIndexes": 0,

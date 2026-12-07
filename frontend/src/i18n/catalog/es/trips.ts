@@ -14,6 +14,7 @@ export const es: CatalogOf<typeof en> = {
   'validation.endBeforeStart': 'El viaje no puede terminar antes de empezar.',
   'validation.coverScheme': 'El enlace debe empezar con http:// o https://',
   'validation.descriptionNul': 'La descripción tiene un carácter que no se puede guardar.',
+  'cards.editHelp': 'Cambiá los lugares, las fechas y los detalles.',
   'cards.noDates': 'Fechas sin definir',
   'cards.glance': 'Resumen del viaje',
   'cards.noStops': 'Aún no hay paradas. Usá Editar para agregar una ciudad.',

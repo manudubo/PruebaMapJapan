@@ -49,7 +49,7 @@ test.describe('dashboard in Spanish', () => {
       await expect(japan.locator('.trip-card-meta li')).toHaveText(['5 ciudades', '14 días', '12 lugares']);
       await expect(japan.locator('.trip-card-badge--phase')).toHaveText('En 40 días');
       await expect(japan.locator('.trip-card-badge--public')).toHaveText('Público');
-      await expect(japan.getByRole('link', { name: 'Editar Japan 2027' })).toBeVisible();
+      await expect(japan.getByRole('button', { name: 'Más acciones para Japan 2027' })).toBeVisible();
       // Spanish month abbreviations, not English ones ("mar"/"abr"... never "Mar"/"Apr" with a capital).
       await expect(japan.locator('.trip-card-dates')).toHaveText(/\d{1,2} [a-z]{3,4}\.? \d{4} – \d{1,2} [a-z]{3,4}\.? \d{4}/);
       await expect(page.locator('#today-widget h2')).toHaveText(/está en marcha$/);

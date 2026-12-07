@@ -61,6 +61,11 @@
             <div class="calendar-panel" id="calendar-panel" hidden></div>
             <a id="trip-edit-link" href="#" class="btn btn-secondary" data-owner-only data-i18n="tripPage.edit" hidden>Edit trip</a>
             <a id="trip-cover-edit" href="#" class="trip-cover-edit" data-owner-only hidden></a>
+            <!-- V4-02: on a phone the actions above leave the page and live behind this one button (a sheet, modules/tripMore.ts), so the
+                 first itinerary row is on the first screen. From 641 px up this button is not shown and the actions stay in the row. -->
+            <button type="button" class="trip-more" id="trip-more-btn" aria-haspopup="dialog" aria-label="More actions" data-i18n-attr="aria-label:tripPage.more;title:tripPage.more" title="More actions" hidden>
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><rect x="10.5" y="4" width="3" height="3"/><rect x="10.5" y="10.5" width="3" height="3"/><rect x="10.5" y="17" width="3" height="3"/></svg>
+            </button>
           </div>
         </header>
 
@@ -121,15 +126,19 @@
             <ul class="transit-list" id="city-transit-list"></ul>
           </section>
           <div class="day-selector" id="day-selector" role="group" aria-label="Filter by day" data-i18n-attr="aria-label:tripPage.filterDay"></div>
+          <div class="legend" aria-label="Legend" data-i18n-attr="aria-label:tripPage.legend">
+            <div class="legend-head">
+              <h2 data-i18n="tripPage.activities">Activities</h2>
+              <!-- V4-02: the map comes after the list in the source and on a phone, so the plan leads; this jump is shown only where the map is below (under 1024 px). -->
+              <a class="legend-map-jump" id="legend-map-jump" href="#city-map-slot" data-i18n="tripPage.jumpToMap" hidden>Show map</a>
+            </div>
+            <div class="legend-grid" id="legend-grid"></div>
+            <div class="hotel-info" id="hotel-info"></div>
+          </div>
           <div class="map-container" id="city-map-slot">
             <button class="hotel-btn" id="hotel-btn" type="button" title="Go to hotel" aria-label="Center map on hotel" data-i18n-attr="title:tripPage.goHotel;aria-label:tripPage.centerHotel">H</button>
           </div>
           <p class="trip-map-note" id="city-map-note" role="status" hidden></p>
-          <div class="legend" aria-label="Legend" data-i18n-attr="aria-label:tripPage.legend">
-            <h2 data-i18n="tripPage.activities">Activities</h2>
-            <div class="legend-grid" id="legend-grid"></div>
-            <div class="hotel-info" id="hotel-info"></div>
-          </div>
 
           <!-- Weather for the city, same card as the demo's (filled by modules/tripWeather.ts; stays hidden without coordinates or when the API is unreachable) -->
           <section class="widgets-section trip-weather" id="trip-weather" aria-labelledby="trip-weather-title" hidden>

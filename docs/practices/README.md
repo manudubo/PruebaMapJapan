@@ -18,6 +18,7 @@ area they cover, for every contributor, human or AI (Claude, Codex, Gemini, Copi
 | Styleguide and visual baselines | One dev-only page shows every control with the real components (checked at four widths, both themes, es, axe); picture baselines are made only on the CI runner by a manual workflow, never committed from a laptop | [visual-baselines.md](visual-baselines.md) |
 | Fluidity | Handle every View Transition promise (`runViewTransition`), never wait in silence, abort stale requests, motion tokens behind `prefers-reduced-motion`, offline says what works; guarded by `view-transition-rejections` | [fluidity.md](fluidity.md) |
 | Desktop lens | Five questions answered in the PR for every feature or UI change at 1280 and 1920 px (eighth lens, next to the mobile one) | [desktop-lens.md](desktop-lens.md) |
+| Phone actions | First list row visible at 390x844; secondary actions behind one More sheet; nothing floats over content; every box 44 px with the paint unchanged; generated cover when there is no photo | [phone-actions.md](phone-actions.md) |
 | Mobile lens | Seven questions answered in the PR for every feature or UI change (thumb zone, states, reflow, nothing repeated on screen, coverage row) | [mobile-lens.md](mobile-lens.md) |
 
 The repo skill `.claude/skills/ui-review/SKILL.md` (tracked; the one copy) runs the UI review procedure step by step.
