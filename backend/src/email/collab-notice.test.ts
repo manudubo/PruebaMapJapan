@@ -34,6 +34,13 @@ describe('the collaborator e-mails', () => {
     expect(buildCollabMessage({ ...base, kind: 'accepted', lang: 'en' }).text).not.toMatch(/offered you/);
   });
 
+  it('the acceptance, which goes to the inviter, does not offer to stop being invited, and does not say "Someone"', () => {
+    for (const lang of ['en', 'es'] as const) {
+      const m = buildCollabMessage({ ...base, kind: 'accepted', lang });
+      expect(m.text).not.toMatch(/stop being invited|no te inviten|Someone|Alguien/);
+    }
+  });
+
   it('escapes hostile names and cuts them to 60 characters', () => {
     const m = buildCollabMessage({ ...base, kind: 'invited', lang: 'en', person: '<img src=x onerror=alert(1)>', trip: '"><script>alert(1)</script>' + 'x'.repeat(200) });
     expect(m.html).not.toMatch(/<img src|<script>alert/);
