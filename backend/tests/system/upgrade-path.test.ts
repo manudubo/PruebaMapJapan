@@ -122,7 +122,7 @@ async function seedLegacy(db: Scratch): Promise<Legacy> {
   }
   // empty1: a live pending code. empty2: only a 2-hour-old expired one.
   await db.q(
-    `INSERT INTO email_otp_codes (user_id, code_hash, created_at, expires_at) VALUES ($1, 'h', now() - interval '5 minutes', now() + interval '5 minutes')`,
+    `INSERT INTO email_otp_codes (user_id, code_hash, created_at, expires_at) VALUES ($1, 'h', now() - interval '20 seconds', now() + interval '10 minutes')`,
     [empty1],
   );
   await db.q(
@@ -347,7 +347,8 @@ describe.each(['hand', 'migrator'] as const)('upgrade 0003 → 0009 with ugly le
       const pending = await req()('POST', '/api/auth/otp-request', { token: e1.token });
       expect(pending.status, pending.text).toBe(429);
       expect(pending.body.error).toBe('otp_pending');
-      expect(pending.body.retryAfter).toBeGreaterThan(200);
+      expect(pending.body.retryAfter).toBeGreaterThan(0); // V4-06: 60 s resend cooldown
+      expect(pending.body.retryAfter).toBeLessThanOrEqual(60);
 
       const alice = await as('kc-alice', 'alice@example.test');
       const capped = await req()('POST', '/api/auth/otp-request', { token: alice.token });

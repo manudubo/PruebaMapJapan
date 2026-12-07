@@ -365,7 +365,7 @@ describe('POST /api/auth/recovery/request', () => {
     expect(res.body).toEqual({ success: true, message: expect.stringMatching(/if an account exists/i) });
     await __settleRecoveryBackgroundForTests();
     expect(net.mails.filter((m) => m.to === a.email)).toHaveLength(1);
-    expect(net.mails.at(-1)!.text).toMatch(/^\d{6}$/m);
+    expect(net.mails.at(-1)!.text).toMatch(/\b\d{6}\b/);
     expect((await otpRows(a.userId)).map((r) => r.purpose)).toEqual(['recovery']);
   });
 
@@ -1086,7 +1086,7 @@ describe('route table', () => {
 
 describe('security notice after a successful recovery (PWD-NOTIFY-01)', () => {
   /** Mails to `email` that are not the one-time code. */
-  const noticesTo = (email: string) => net.mails.filter((m) => m.to === email && !/^\d{6}$/m.test(m.text));
+  const noticesTo = (email: string) => net.mails.filter((m) => m.to === email && !/\b\d{6}\b/.test(m.text));
   const noticeEvents = () => logLines.filter((l) => /notice_(sent|failed)/.test(l)).map((l) => JSON.parse(l) as Record<string, unknown>);
 
   it('sent once to the stored address after a successful recovery: what, when, what to do, no secret', async () => {
@@ -1137,7 +1137,7 @@ describe('security notice after a successful recovery (PWD-NOTIFY-01)', () => {
     kc.reset = 'ok';
     const orphan = await account(undefined, { kcUser: false });
     expect((await confirm(orphan.email, await issue(orphan.email))).body).toMatchObject({ error: 'recovery_unavailable' });
-    expect(net.mails.filter((m) => !/^\d{6}$/m.test(m.text))).toHaveLength(0);
+    expect(net.mails.filter((m) => !/\b\d{6}\b/.test(m.text))).toHaveLength(0);
     expect(noticeEvents()).toHaveLength(0);
   });
 

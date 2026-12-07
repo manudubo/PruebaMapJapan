@@ -89,10 +89,11 @@ describe('invitation e-mail to the invitee', () => {
       await invite(trip.id, 'guest@example.com'), // mailed
       await invite(trip.id, 'nobody@example.com'), // no such account
       await invite(trip.id, 'unverified@example.com'), // not verified
-      await invite(trip.id, 'owner@example.com'), // self
       await invite(trip.id, 'guest@example.com'), // duplicate
     ];
     await settle();
+    const self = await invite(trip.id, 'owner@example.com'); // V4-01: inviting yourself is refused, and says nothing about anyone else
+    expect(self.status).toBe(422);
     for (const a of answers) {
       expect(a.status).toBe(202);
       expect(a.body).toEqual(answers[0]!.body);
