@@ -215,7 +215,11 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 /* The switch floats above the bottom edge: the page keeps its own room under the footer selectors so it never covers them. */
 @media (max-width: 639px) {
   body:has(.te:is([data-step="route"], [data-step="city"], [data-step="trip"])) .site-footer {
-    padding-bottom: calc(var(--jp-space-6) + 64px + var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px));
+    padding-bottom: calc(var(--jp-space-6) + 64px + var(--jp-safe-bottom, 0px));
+  }
+  /* The 64 px moved from the page to the footer (same page height): the last row still clears the switch and the footer links sit above it. */
+  .te:is([data-step="route"], [data-step="city"], [data-step="trip"]) {
+    padding-bottom: calc(32px + var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px) + var(--jp-kb, 0px));
   }
 }
 
@@ -504,8 +508,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 /* ---- Phone, portrait (docs/design/ux-redesign-v2/12-editor-phone-chrome.md): ONE pinned header band ------------------------------
    Under 640px, where the bottom bar shows (not a short landscape, handled below): the title (one line, the full name is in Trip
    details) with the save state under it on the left, Share and Budget as 44px icon buttons on the right. Nothing here repeats the
-   bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn. The save state is always a dot
-   AND words. Rollback: delete this block. */
+   bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn. The save state is words only (V4-04). Rollback: delete this block. */
 @media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
   .te { --te-bar-h: 52px; } /* a fallback: app.ts measures the pinned bar and overwrites it */
   .te-bar {

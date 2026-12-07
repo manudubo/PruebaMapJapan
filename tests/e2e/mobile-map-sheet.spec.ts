@@ -145,7 +145,8 @@ test.describe('the opt-in', () => {
     await page.locator('#te-tool-share').click(); // Share is a header button now (the numbered steps are gone)
     await expect(page.locator('#te-sheet')).toHaveCount(0);
     await expect(page.locator('html')).not.toHaveClass(/te-sheet-on/);
-    await expect(page.locator('#te-tab-plan')).toBeVisible();
+    // V4-04: Share has no map, so it has no Plan | Map switch either.
+    await expect(page.locator('.te-tabs')).toBeHidden();
   });
 });
 

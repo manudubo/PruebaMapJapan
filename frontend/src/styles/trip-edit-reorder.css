@@ -31,6 +31,7 @@
 .te-acts.is-reordering [data-role="down"] { grid-area: 1 / 5; }
 .te-acts.is-reordering .te-act-extra .te-icon-btn { width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; }
 .te-acts.is-reordering .te-btn-text { display: none; }
+.te-acts.is-reordering [data-role="show-on-map"] { display: none; }
 
 /* 200 % zoom of a phone (about 195px): four 44px buttons do not fit on one line, so the two arrows go under the handle and the
    number and the name takes the rest of the first line. */
