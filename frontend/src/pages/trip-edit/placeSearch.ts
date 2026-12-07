@@ -19,13 +19,15 @@ import {
   type NominatimResult,
 } from '@/modules/geocoder';
 import { scopedSearch, type SearchOutcome, type SearchScope } from '@/modules/placeScope';
+import { dedupeKey, dedupePlaces } from '@/modules/placeDedupe';
 import { hitToPlace, type Place } from './model';
 
 export type SearchState =
   | { status: 'idle' }
   /** Typed, but too short to search yet. */
   | { status: 'short' }
-  | { status: 'loading'; query: string }
+  /** `preview`: rows from an earlier, shorter search of the same scope that already match; shown until the answer lands. */
+  | { status: 'loading'; query: string; preview?: Place[] }
   /** `notice`: how the scope limited the answer (shown inline), when it did. */
   | { status: 'results'; query: string; places: Place[]; notice?: string }
   | { status: 'empty'; query: string; notice?: string }
@@ -51,7 +53,8 @@ export interface LinkReader {
 }
 
 /** A search function may answer plain rows or rows plus an inline notice (see modules/placeScope.ts). */
-export type SearchFn = (q: string) => Promise<NominatimResult[] | SearchOutcome>;
+/** `signal` is aborted when a newer search makes this one stale: pass it to fetch so the request is cancelled. */
+export type SearchFn = (q: string, signal?: AbortSignal) => Promise<NominatimResult[] | SearchOutcome>;
 
 export interface PlaceSearchOptions {
   search?: SearchFn;
@@ -66,6 +69,9 @@ export interface PlaceSearchOptions {
   cacheSize?: number;
 }
 
+/** Pause in typing before a search starts. 650 ms before V4-05; the proxy holds 20 searches/min/user, so not lower. */
+export const DEFAULT_DEBOUNCE_MS = 450;
+
 export const searchErrorMessage = (): string => t('editor.search.error');
 
 function normalize(q: string): string {
@@ -77,6 +83,7 @@ export class PlaceSearch {
   private listeners = new Set<(s: SearchState) => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private seq = 0;
+  private inflight: AbortController | null = null;
   private cache = new Map<string, { places: Place[]; notice?: string }>();
   private readonly search: SearchFn;
   private readonly scopeKey: () => string;
@@ -87,9 +94,9 @@ export class PlaceSearch {
   private linkReader: LinkReader | null = null;
 
   constructor(opts: PlaceSearchOptions = {}) {
-    this.search = opts.search ?? searchNominatim;
+    this.search = opts.search ?? ((q, signal) => searchNominatim(q, { signal }));
     this.scopeKey = opts.scopeKey ?? (() => '');
-    this.debounceMs = opts.debounceMs ?? 650;
+    this.debounceMs = opts.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.minChars = opts.minChars ?? 3;
     this.mode = opts.mode ?? geocoderMode();
     this.cacheSize = opts.cacheSize ?? 50;
@@ -122,17 +129,46 @@ export class PlaceSearch {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
   }
 
+  /** Cancel the request in flight (a newer keystroke, a pick, a reset): nobody is waiting for its answer. */
+  private abortInflight(): void {
+    this.inflight?.abort();
+    this.inflight = null;
+  }
+
+  /**
+   * Rows of the longest earlier query of this scope that is a prefix of `q` and whose rows still match it: typing
+   * "Kinkaku-ji" after "Kinkaku" shows the rows at once while the exact answer is on its way.
+   */
+  private previewFor(q: string): Place[] {
+    const wanted = normalize(q);
+    const needle = dedupeKey(q);
+    const scope = `${this.scopeKey()}\u0000`;
+    let best: { len: number; places: Place[] } | null = null;
+    for (const [key, v] of this.cache) {
+      if (!key.startsWith(scope)) continue;
+      const cached = key.slice(scope.length);
+      if (cached.length < this.minChars || cached.length >= wanted.length || !wanted.startsWith(cached)) continue;
+      if (!best || cached.length > best.len) best = { len: cached.length, places: v.places };
+    }
+    return best ? best.places.filter((p) => dedupeKey(p.label).includes(needle)) : [];
+  }
+
   /** Typing: updates the state, searches after a pause (proxy mode only). */
   input(text: string): void {
     this.cancelTimer();
     const q = text.trim();
     this.seq += 1; // any answer still in flight is now stale
+    this.abortInflight();
     if (!q) { this.set({ status: 'idle' }); return; }
     if (this.isLink(q)) { this.resolveLink(q); return; }
     if (q.length < this.minChars) { this.set({ status: 'short' }); return; }
     const hit = this.cache.get(this.cacheKey(q));
     if (hit) { this.set(this.answer(q, hit)); return; }
     if (this.mode === 'direct') { this.set({ status: 'short' }); return; }
+    // Never wait in silence: rows that already match, else a loading state, appear on the keystroke, the request follows the pause.
+    const preview = this.previewFor(q);
+    if (preview.length > 0) this.set({ status: 'loading', query: q, preview });
+    else if (this.state.status !== 'results' && this.state.status !== 'loading') this.set({ status: 'loading', query: q });
     this.timer = setTimeout(() => { this.timer = null; void this.run(q); }, this.debounceMs);
   }
 
@@ -141,6 +177,7 @@ export class PlaceSearch {
     this.cancelTimer();
     const q = text.trim();
     this.seq += 1;
+    this.abortInflight();
     if (!q) { this.set({ status: 'idle' }); return Promise.resolve(); }
     if (this.isLink(q)) { this.resolveLink(q); return Promise.resolve(); }
     if (q.length < 2) { this.set({ status: 'short' }); return Promise.resolve(); }
@@ -151,6 +188,7 @@ export class PlaceSearch {
   reset(): void {
     this.cancelTimer();
     this.seq += 1;
+    this.abortInflight();
     this.set({ status: 'idle' });
   }
 
@@ -189,19 +227,24 @@ export class PlaceSearch {
       this.set(this.answer(q, cached));
       return;
     }
-    this.set({ status: 'loading', query: q });
+    const preview = this.previewFor(q);
+    this.set({ status: 'loading', query: q, ...(preview.length > 0 ? { preview } : {}) });
+    const controller = new AbortController();
+    this.inflight = controller;
     try {
-      const out = await this.search(q);
+      const out = await this.search(q, controller.signal);
       if (mine !== this.seq) return;
       const rows = Array.isArray(out) ? out : (out?.results ?? []);
       const notice = Array.isArray(out) ? undefined : out?.notice;
-      const places = (Array.isArray(rows) ? rows : []).map(hitToPlace).filter((p): p is Place => p !== null);
+      const places = dedupePlaces((Array.isArray(rows) ? rows : []).map(hitToPlace).filter((p): p is Place => p !== null));
       const answered = { places, ...(notice ? { notice } : {}) };
       this.remember(key, answered);
       this.set(this.answer(q, answered));
     } catch {
-      if (mine !== this.seq) return;
+      if (mine !== this.seq) return; // stale or aborted: a newer search owns the state
       this.set({ status: 'error', query: q, message: searchErrorMessage() });
+    } finally {
+      if (this.inflight === controller) this.inflight = null;
     }
   }
 
@@ -222,7 +265,7 @@ export class PlaceSearch {
 export function scopedPlaceSearch(scope?: () => SearchScope): PlaceSearch {
   if (!scope) return new PlaceSearch();
   return new PlaceSearch({
-    search: (q) => scopedSearch(q, scope()),
+    search: (q, signal) => scopedSearch(q, scope(), (query, o) => searchNominatim(query, { ...o, signal })),
     scopeKey: () => {
       const s = scope();
       return JSON.stringify([s.center ? [s.center.lat, s.center.lng] : null, s.countrycodes]);

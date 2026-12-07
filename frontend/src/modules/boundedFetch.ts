@@ -34,6 +34,13 @@ export async function fetchBounded<T>(
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  // A caller's own signal (a newer keystroke made this request stale) cancels the same request, and is NOT a timeout.
+  const outer = init.signal ?? null;
+  const onOuterAbort = (): void => controller.abort();
+  if (outer) {
+    if (outer.aborted) controller.abort();
+    else outer.addEventListener('abort', onOuterAbort, { once: true });
+  }
   try {
     const res = await fetch(url, { ...init, signal: controller.signal });
     if (!res.ok) throw new FetchStatusError(res.status, parseRetryAfter(res.headers?.get('retry-after')));
@@ -43,5 +50,6 @@ export async function fetchBounded<T>(
     throw err;
   } finally {
     clearTimeout(timer);
+    outer?.removeEventListener('abort', onOuterAbort);
   }
 }

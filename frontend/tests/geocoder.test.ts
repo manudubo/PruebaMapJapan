@@ -15,7 +15,7 @@ describe('searchNominatim (BUG-12)', () => {
     const init = fetchSpy.mock.calls[0][1];
     const headers = new Headers(init?.headers);
     expect(headers.has('User-Agent')).toBe(false);
-    expect(headers.get('Accept-Language')).toBe('es,en');
+    expect(headers.get('Accept-Language')).toBe('en');
   });
 
   it('queries Nominatim with the search term', async () => {

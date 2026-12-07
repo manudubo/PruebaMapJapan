@@ -24,7 +24,7 @@ describe('PlaceSearch', () => {
     expect(search).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(search).toHaveBeenCalledTimes(1);
-    expect(search).toHaveBeenCalledWith('Kyoto');
+    expect(search).toHaveBeenCalledWith('Kyoto', expect.any(AbortSignal));
     expect(s.current).toMatchObject({ status: 'results', places: [{ name: 'Kyoto', country: 'Japan', lat: 35, lng: 135 }] });
   });
 

@@ -1,4 +1,5 @@
 import { fetchBounded, FetchStatusError } from './boundedFetch';
+import { locale } from '@/i18n/locale';
 
 /** One time budget for a geocoder request (headers + body). */
 export const GEOCODER_TIMEOUT_MS = 10000;
@@ -26,6 +27,26 @@ export function geocoderMode(raw: unknown = import.meta.env.VITE_API_URL): 'prox
   return typeof raw === 'string' && raw.trim() !== '' ? 'proxy' : 'direct';
 }
 
+/**
+ * Language the place names should come back in: the UI language first, English as the fallback. A fixed
+ * "es,en" returned Spanish names to English readers and, where a place has no Spanish name, the local script,
+ * which is how one list showed mixed languages.
+ */
+export function geocoderLanguage(): string {
+  return locale() === 'es' ? 'es,en;q=0.5' : 'en';
+}
+
+/**
+ * Load what the first search needs (API client, token) ahead of time, e.g. when the search box gets focus, so the
+ * first request does not pay for the lazy imports and the token check on top of the network. Never throws.
+ */
+export function warmGeocoder(): void {
+  if (geocoderMode() !== 'proxy') return;
+  void Promise.all([import('@/api/client'), import('@/auth/keycloak')])
+    .then(([, k]) => k.getToken())
+    .catch(() => undefined);
+}
+
 // ---------------------------------------------------------------------------
 // Nominatim search
 // ---------------------------------------------------------------------------
@@ -38,12 +59,13 @@ export function geocoderMode(raw: unknown = import.meta.env.VITE_API_URL): 'prox
  *
  * @param options.countrycodes  Comma-separated lower-case ISO 3166-1 alpha-2 codes: results are RESTRICTED to them.
  * @param options.viewbox       Box "minLng,minLat,maxLng,maxLat"; it only ranks results unless `bounded` is set.
- * @param options.bounded       Restrict the results to `viewbox` (Nominatim's bounded=1). Ignored without a viewbox.
+ * @param options.signal       Aborts the request (a newer search made this one stale); the promise then rejects.
+ * @param options.bounded      Restrict the results to `viewbox` (Nominatim's bounded=1). Ignored without a viewbox.
  *                              Callers still filter by distance: a bound is a request, not a guarantee.
  */
 export async function searchNominatim(
   query: string,
-  options?: { countrycodes?: string; viewbox?: string; bounded?: boolean },
+  options?: { countrycodes?: string; viewbox?: string; bounded?: boolean; signal?: AbortSignal },
 ): Promise<NominatimResult[]> {
   const countrycodes = options?.countrycodes ?? '';
   const viewbox = options?.viewbox ?? '';
@@ -61,7 +83,7 @@ export async function searchNominatim(
       apiUrl(qs),
       r => r.json() as Promise<{ success?: boolean; data?: NominatimResult[] }>,
       GEOCODER_TIMEOUT_MS,
-      { headers: { Authorization: `Bearer ${token}`, 'Accept-Language': 'es,en' } },
+      { headers: { Authorization: `Bearer ${token}`, 'Accept-Language': geocoderLanguage() }, signal: options?.signal },
     ).catch(keepStatusMessage('Geocoder error'));
     if (!body.success || !Array.isArray(body.data)) throw new Error('Geocoder error');
     return body.data;
@@ -78,7 +100,7 @@ export async function searchNominatim(
     url.toString(),
     r => r.json() as Promise<NominatimResult[]>,
     GEOCODER_TIMEOUT_MS,
-    { headers: { 'Accept-Language': 'es,en' } },
+    { headers: { 'Accept-Language': geocoderLanguage() }, signal: options?.signal },
   ).catch(keepStatusMessage('Nominatim error'));
 }
 
