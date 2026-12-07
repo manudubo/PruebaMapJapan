@@ -165,6 +165,9 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
 /* The selected one is filled AND underlined: never colour alone. */
 .te-tab[aria-selected="true"] { background: var(--jp-accent-solid); color: var(--jp-white); text-decoration: underline; text-underline-offset: 4px; }
 /* Out of the way of what shares the bottom edge: the undo bar, the reorder bar, and the keyboard (a field has focus). */
+/* V4-04: Share and Budget have no map, so no Plan | Map switch (it covered the exchange rates). */
+.te[data-step="share"] .te-tabs,
+.te[data-step="budget"] .te-tabs,
 body:has(#te-snackbar:not([hidden])) .te-tabs,
 body:has(.te-reorder-bar) .te-tabs,
 body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
@@ -213,6 +216,13 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 .leaflet-container.is-picking { cursor: crosshair; }
 /* Pin mode: a tap lands on the map, not on the marker or popup under the finger (it would open them instead of dropping the pin). */
 .is-picking .leaflet-marker-icon, .is-picking .leaflet-popup { pointer-events: none; }
+
+/* The switch floats above the bottom edge: the page keeps its own room under the footer selectors so it never covers them. */
+@media (max-width: 639px) {
+  body:has(.te:is([data-step="route"], [data-step="city"], [data-step="trip"])) .site-footer {
+    padding-bottom: calc(var(--jp-space-6) + 64px + var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px));
+  }
+}
 
 @media (min-width: 640px) {
   .te-tabs { display: none; }
