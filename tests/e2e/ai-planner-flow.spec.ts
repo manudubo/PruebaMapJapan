@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { chip, fillRequest, fillStart, KEY, openPlanner, title, walk } from './fixtures/aiPlannerHelpers';
+import { chip, fillRequest, fillStart, KEY, openConnection, openPlanner, title, walk } from './fixtures/aiPlannerHelpers';
 
 /**
  * The redesigned "Plan with AI" dialog end to end, against a fake Gemini (fixtures/mockGemini.ts) and the
@@ -154,6 +154,7 @@ test.describe('Plan with AI: the redesigned flow', () => {
 
   test('Surprise me: no question of any kind, the stops start together', async ({ page }) => {
     const gem = await openPlanner(page);
+    await openConnection(page);
     await page.locator('#ai-key').fill(KEY);
     await fillRequest(page, '');
     await page.locator('#ai-express').click();
@@ -168,6 +169,7 @@ test.describe('Plan with AI: the redesigned flow', () => {
 
   test('a failed stop offers Retry and Skip, and Technical details appear only then', async ({ page }) => {
     await openPlanner(page, { fail: ['stop details'] });
+    await openConnection(page);
     await page.locator('#ai-key').fill(KEY);
     await fillRequest(page, '');
     await page.locator('#ai-express').click();
@@ -220,7 +222,7 @@ test.describe('Plan with AI: motion and layout', () => {
     });
     expect(motion.card.split(',').every((d) => d.trim() === '0s')).toBe(true);
     expect(motion.meter.split(',').every((d) => d.trim() === '0s')).toBe(true);
-    // The shimmer is still: reach a skeleton and look at its animation.
+    // Skeletons are static in every motion setting (ui-standards): reach one and look at its animation.
     await page.locator('#ai-q-skip-all').click();
     await page.locator('#ai-route-go').click();
     await page.locator('#ai-cities-skip-all').click();
@@ -231,7 +233,7 @@ test.describe('Plan with AI: motion and layout', () => {
     expect(anim).toBe('none');
   });
 
-  test('with motion allowed, the shimmer runs and only transform and opacity move', async ({ page }) => {
+  test('with motion allowed, skeletons stay static and only transform and opacity move', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await openPlanner(page);
     await fillStart(page);
@@ -241,7 +243,7 @@ test.describe('Plan with AI: motion and layout', () => {
     await page.locator('#ai-cities-skip-all').click();
     await expect(page.locator('#ai-build-list .ai-skeleton').first()).toBeVisible();
     const anim = await page.evaluate(() => getComputedStyle(document.querySelector('#ai-build-list .ai-skeleton:not([hidden])') as HTMLElement, '::after').animationName);
-    expect(anim).toBe('ai-shimmer');
+    expect(anim).toBe('none');
     const props = await page.evaluate(() => {
       const css = Array.from(document.styleSheets).flatMap((s) => {
         try {

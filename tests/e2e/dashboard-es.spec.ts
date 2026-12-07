@@ -69,7 +69,7 @@ test.describe('dashboard in Spanish', () => {
       const shown = text.join('\n');
       // Whole words only: "Cancel" is inside "Cancelar".
       for (const word of ENGLISH_ANCHORS) expect(shown, `"${word}" is still English`).not.toMatch(new RegExp(`\\b${word}\\b`));
-      await expect(page.locator('#trip-name')).toHaveAttribute('placeholder', 'p. ej., Japón 2027');
+      await expect(page.locator('#trip-name')).toHaveAttribute('placeholder', 'p. ej., Verano en Portugal');
     } finally {
       await close();
     }

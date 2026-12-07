@@ -68,6 +68,11 @@ export function cleanText(v: unknown, max: number): string {
   return chars.length <= max ? s : chars.slice(0, max).join('').trim();
 }
 
+/** A model label without separators left hanging at its edges ("Old town -", ": Markets"). */
+export function tidyLabel(s: string): string {
+  return s.replace(/^[\s\-\u2013\u2014:;,.|/]+|[\s\-\u2013\u2014:;,.|/]+$/g, '');
+}
+
 /** Free text that may keep line breaks (notes): same cleaning, newlines kept as single line feeds. */
 export function cleanNotes(v: unknown, max: number): string {
   if (typeof v !== 'string') return '';
@@ -299,7 +304,7 @@ export function validateDraft(raw: unknown, window: DraftWindow): DraftResult {
       });
       totalDays++;
       totalActivities += activities.length;
-      days.push({ date, label: cleanText(rday['label'], FIELD_MAX.label) || null, activities });
+      days.push({ date, label: tidyLabel(cleanText(rday['label'], FIELD_MAX.label)) || null, activities });
     });
 
     let start: string | null = null;

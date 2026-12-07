@@ -29,7 +29,7 @@ export const es: CatalogOf<typeof en> = {
   'create.aiButton': 'Planear con IA',
   'create.title': 'Crear un viaje nuevo',
   'create.name': 'Nombre del viaje *',
-  'create.namePlaceholder': 'p. ej., Japón 2027',
+  'create.namePlaceholder': 'p. ej., Verano en Portugal',
   'create.description': 'Descripción',
   'create.descriptionPlaceholder': 'Descripción opcional',
   'create.start': 'Fecha de inicio',

@@ -110,7 +110,7 @@ export function buildQuestionsPane(): HTMLElement {
 export function renderQuestionCard(container: HTMLElement, q: Question, selected: readonly string[]): void {
   const name = `ai-q-${q.id}`;
   if (q.type === 'text') {
-    const input = el('input', { type: 'text', id: `${name}-text`, name, maxlength: String(QUESTION_LIMITS.answer), autocomplete: 'off', enterkeyhint: 'next', 'aria-labelledby': 'ai-questions-title', 'data-q': q.id });
+    const input = el('input', { type: 'text', class: 'input', id: `${name}-text`, name, maxlength: String(QUESTION_LIMITS.answer), autocomplete: 'off', enterkeyhint: 'next', 'aria-labelledby': 'ai-questions-title', 'data-q': q.id });
     input.value = selected[0] ?? '';
     container.replaceChildren(input);
     return;
@@ -146,6 +146,8 @@ export function buildCitiesPane(): HTMLElement {
       { id: 'ai-cities-form', novalidate: true },
       el('div', { id: 'ai-cities-card', class: 'ai-card' }),
       el('p', { class: 'field-error', id: 'ai-cities-error', role: 'alert', hidden: true }),
+      // Above the sticky action bar, never behind it: the bar overlaps whatever follows the form.
+      el('p', { class: 'ai-hint ai-bg', id: 'ai-cities-bg', role: 'status' }),
       el(
         'div',
         { class: 'form-actions ai-actions' },
@@ -153,7 +155,6 @@ export function buildCitiesPane(): HTMLElement {
         el('button', { type: 'submit', class: 'btn btn-primary', id: 'ai-cities-next' }, t('ai.cities.next')),
       ),
     ),
-    el('p', { class: 'ai-hint ai-bg', id: 'ai-cities-bg' }),
     el(
       'div',
       { class: 'ai-links' },
@@ -174,7 +175,7 @@ export const HOTEL_MODE_LABEL = lazyMessages<HotelMode>({ have: 'ai.hotel.have',
 export function renderHotelChoice(card: HTMLElement, mode: HotelMode | null, typed: string, onMode: (m: HotelMode) => void): void {
   const modes: HotelMode[] = ['have', 'suggest', 'later'];
   const group = chipGroup({ name: 'ai-hotel-mode', multi: false, options: modes.map((m) => HOTEL_MODE_LABEL[m]), selected: mode ? [HOTEL_MODE_LABEL[mode]] : [], labelledBy: 'ai-cities-title' });
-  const name = el('input', { type: 'text', id: 'ai-hotel-name', name: 'ai-hotel-name', maxlength: '120', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('ai.hotel.name') });
+  const name = el('input', { type: 'text', class: 'input', id: 'ai-hotel-name', name: 'ai-hotel-name', maxlength: '120', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('ai.hotel.name') });
   name.value = typed;
   const nameBox = el('div', { class: 'ai-reveal', id: 'ai-hotel-name-box', hidden: mode !== 'have' }, el('label', { for: 'ai-hotel-name' }, t('ai.hotel.name')), name);
   const sync = (): void => {

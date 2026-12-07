@@ -10,6 +10,8 @@ import type { Outline } from '@/modules/ai/outline';
 import { MAX_ROUTE_NOTE_CHARS, MAX_STOP_NOTE_CHARS } from '@/modules/ai/outline';
 import type { StopFailure, StopState, StopStatus } from '@/modules/ai/staged';
 import { daysBetween } from '@/modules/dates';
+import { formatRange } from '@/modules/tripView';
+import { dayHeading } from './aiPlannerView';
 import { buildTech } from './aiPlannerTech';
 import { el, field } from './aiPlannerView';
 
@@ -52,10 +54,10 @@ export interface RouteHandlers {
   onNote(index: number, note: string): void;
 }
 
-/** "2026-04-01 to 2026-04-04 - 3 nights". */
+/** "1 Apr 2026 – 4 Apr 2026 · 3 nights" in the app's own date format (Intl, the page language). */
 export function stopDatesText(start: string, end: string): string {
   const n = daysBetween(start, end);
-  const range = t('ai.route.dates', { start, end });
+  const range = formatRange(start, end) || t('ai.route.dates', { start, end });
   if (n === null || n < 0) return range;
   return n === 0 ? t('ai.route.dayTrip', { range }) : plural('ai.count.nights', n, { range });
 }
@@ -184,7 +186,7 @@ function dayBlock(d: StopState['days'][number]): HTMLElement {
   return el(
     'div',
     { class: 'ai-day' },
-    el('h4', {}, d.label ? `${d.date}: ${d.label}` : d.date),
+    el('h4', {}, dayHeading(d.date, d.label)),
     d.activities.length > 0
       ? el(
           'ul',

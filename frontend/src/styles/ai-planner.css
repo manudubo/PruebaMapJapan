@@ -233,6 +233,9 @@
 .ai-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; }
 .ai-modal .btn-link { padding: 8px 4px; min-height: 44px; border: 0; font: inherit; font-size: var(--jp-text-sm); cursor: pointer; }
 .ai-bg { margin-top: 12px; }
+/* The sticky action bar bleeds over the dialog padding and covers the first pixels of whatever follows its form (the production status line
+   "Drafting in the background" was hidden behind it): what follows a form starts below the bleed. */
+.ai-modal form + .ai-links, .ai-modal form + .ai-bg { margin-top: calc(var(--ai-pad-y) + 12px); }
 .ai-chip-row { margin: 0 0 12px; }
 .ai-chip-label { margin: 0 0 6px; font-size: var(--jp-text-sm); font-weight: 500; color: var(--jp-text-secondary); }
 .ai-more { margin: 0 0 12px; border: 1px solid var(--jp-border-strong); padding: 8px 12px; background: var(--jp-surface); }
@@ -253,6 +256,12 @@
 .ai-switch input:focus-visible { outline: var(--jp-focus-ring); outline-offset: var(--jp-focus-offset); }
 .ai-mobile .ai-chip-row .ai-chip { min-height: 44px; }
 .ai-mobile .ai-more summary { min-height: 44px; }
+/* The connection row: label and state on one line that wraps; the state is words, never colour alone. */
+.ai-connection > summary { flex-wrap: wrap; gap: 4px 8px; }
+.ai-connection-label { font-weight: 600; }
+.ai-connection-state { color: var(--jp-text-secondary); font-weight: 400; }
+.ai-connection[open] > summary { margin-bottom: 12px; }
+.ai-connection .ai-key-block { margin: 0; }
 
 /* Chips on real radios and checkboxes; a check icon and a heavier border show the choice, not colour alone. */
 .ai-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -289,6 +298,9 @@
 .ai-reveal { margin-top: 12px; }
 .ai-reveal label { display: block; margin: 0 0 4px; font-size: var(--jp-text-sm); font-weight: 500; }
 .ai-reveal input { width: 100%; }
+/* Text answers use the shared field style (core.css .input): full width, one control height, same border and focus as every field. */
+.ai-modal input.input { min-height: var(--jp-control-h); box-sizing: border-box; }
+.ai-modal input.input:focus-visible { outline: var(--jp-focus-ring); outline-offset: 1px; }
 
 /* Hotel suggestions: three compact selectable cards. */
 .ai-options { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
@@ -334,13 +346,11 @@
 .ai-hotel-line { font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
 .ai-review { margin: 12px 0; }
 
-/* Skeleton shimmer: the highlight is a transformed pseudo-element, so only transform moves. */
+/* Skeletons are static and square (docs/practices/ui-standards.md): a grey block that holds the room of what replaces it, no shimmer. */
 .ai-skeletons { display: grid; gap: 8px; margin-top: 10px; }
-.ai-skeleton { position: relative; display: block; height: 12px; overflow: hidden; background: var(--jp-border-strong); }
+.ai-skeleton { display: block; height: 12px; background: var(--jp-border-strong); }
 .ai-skeleton-short { width: 60%; }
-.ai-skeleton::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--jp-surface), transparent); opacity: 0.7; transform: translateX(-100%); animation: ai-shimmer 1.4s ease-in-out infinite; }
 .ai-card .ai-skeletons .ai-skeleton { height: 56px; }
-@keyframes ai-shimmer { to { transform: translateX(100%); } }
 
 /* Motion: 120 to 250 ms, transform and opacity only, off under prefers-reduced-motion. */
 @media (prefers-reduced-motion: no-preference) {

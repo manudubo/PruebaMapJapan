@@ -435,20 +435,35 @@ function buildSetup(): HTMLElement {
       }
     };
     showSaved(saved !== null);
-    keyUi = { showSaved, say: (text) => void (keyStatus.textContent = text) };
     forgetBtn.addEventListener('click', () => forgetKey(t('ai.remember.forgotten')));
     const more = el('details', { class: 'ai-more', id: 'ai-more' }, el('summary', {}, t('ai.setup.moreOptions')), paceRow, startAndDays, ...modelParts);
-    form.append(
+    // The trip comes first; the provider and the key sit in one row that says what is set up. It opens by itself when "Plan my trip"
+    // needs a key (see showSetupErrors), and its text always names the provider and where the key lives.
+    const connectionState = el('span', { class: 'ai-connection-state', id: 'ai-connection-state' });
+    const connection = el(
+      'details',
+      { class: 'ai-more ai-connection', id: 'ai-connection' },
+      el('summary', {}, el('span', { class: 'ai-connection-label' }, t('ai.connection.label')), connectionState),
       el('div', { class: 'ai-key-block', id: 'ai-key-block', role: 'group', 'aria-label': t('ai.setup.keyGroup') }, entry, savedBox, keyStatus),
-      promptField,
-      daysRow,
-      startNote,
-      daysNote,
-      privacyTo,
-      more,
-      setupError,
-      actions,
     );
+    const syncConnection = (): void => {
+      const p = providerById(provider.value) ?? AI_PROVIDERS[0]!;
+      const have = key.value.trim() !== '';
+      const kept = !savedBox.hasAttribute('hidden');
+      connectionState.textContent = !have ? t('ai.connection.none') : kept ? t('ai.connection.saved', { provider: p.label }) : t('ai.connection.ready', { provider: p.label });
+    };
+    keyUi = {
+      showSaved: (isSaved) => {
+        showSaved(isSaved);
+        syncConnection();
+      },
+      say: (text) => void (keyStatus.textContent = text),
+    };
+    key.addEventListener('input', syncConnection);
+    provider.addEventListener('change', syncConnection);
+    syncConnection();
+    // A first run with no key shows the row closed (the question comes first); a failed key check opens it.
+    form.append(promptField, daysRow, startNote, daysNote, connection, privacyTo, more, setupError, actions);
   }
 
   return el(
@@ -464,10 +479,17 @@ function buildSetup(): HTMLElement {
  * "Forget key" and "Use a different key": delete the key this account saved on this device and the one in memory, and show the
  * entry fields again with the cursor in the key field. `message` is what the live region says.
  */
+/** The key field in focus; the connection row is opened first, since a field inside a closed row cannot take focus. */
+function focusKey(): void {
+  document.getElementById('ai-connection')?.setAttribute('open', '');
+  document.getElementById('ai-key')?.focus();
+}
+
 function forgetKey(message: string): void {
   forgetRememberedKey(accountId());
   clearAiKey();
   const key = document.getElementById('ai-key') as HTMLInputElement | null;
+  document.getElementById('ai-connection')?.setAttribute('open', '');
   const box = document.getElementById('ai-remember') as HTMLInputElement | null;
   if (box) box.checked = false;
   if (key) {
@@ -579,8 +601,11 @@ function showSetupErrors(problems: RequestProblem[], keyMissing: boolean): boole
     first ??= id;
   }
   // "More options" opens for an error inside it (with the switch off the key is in there too; with it on the key is not).
-  const more = document.getElementById('ai-more');
-  if (first && more?.contains(document.getElementById(first))) more.setAttribute('open', '');
+  // "More options" and the connection row open for an error inside them (with the switch off the key is in "More options").
+  for (const id of ['ai-more', 'ai-connection']) {
+    const fold = document.getElementById(id);
+    if (first && fold?.contains(document.getElementById(first))) fold.setAttribute('open', '');
+  }
   if (first) document.getElementById(first)?.focus();
   return first !== null;
 }
@@ -795,8 +820,8 @@ function renderCurrentQuestion(run: Run): void {
     finishQuestions(run);
     return;
   }
-  const { n, of } = c.position;
-  const step = t('ai.questions.step', { n, of });
+  const { n, of, followUp } = c.position;
+  const step = t(followUp ? 'ai.questions.stepFollowUp' : 'ai.questions.step', { n, of });
   renderQuestionCard(document.getElementById('ai-questions-fields')!, q, c.answerOf(q.id));
   document.getElementById('ai-questions-title')!.textContent = q.text;
   sayIn('ai-questions-step', step);
@@ -1333,7 +1358,7 @@ async function runConnectionTest(): Promise<void> {
   setFieldError('ai-key', null);
   if (keyValue === '') {
     setFieldError('ai-key', t('ai.models.keyFirstTest'));
-    document.getElementById('ai-key')?.focus();
+    focusKey();
     return;
   }
   const model = runModels(provider, val('ai-model')).details;
@@ -1436,7 +1461,7 @@ async function loadModels(): Promise<void> {
   setFieldError('ai-key', null);
   if (keyValue === '') {
     setFieldError('ai-key', t('ai.models.keyFirstLoad'));
-    document.getElementById('ai-key')?.focus();
+    focusKey();
     return;
   }
   loadingModels?.abort();
@@ -1694,6 +1719,7 @@ export function openAiPlanner(): HTMLElement {
   });
   document.getElementById('ai-error-alt')!.addEventListener('click', () => void tryAnotherModel());
   document.getElementById('ai-error-key')!.addEventListener('click', () => {
+    document.getElementById('ai-connection')?.setAttribute('open', '');
     show('setup', 'ai-key');
     forgetKey(t('ai.failure.newKeyDone'));
   });
