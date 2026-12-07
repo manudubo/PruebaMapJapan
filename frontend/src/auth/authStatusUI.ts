@@ -100,6 +100,31 @@ function t(key: AuthMessageKey): string {
   return authText(key, authLocale());
 }
 
+/** Offline (the browser says so, or the failed check was classified so): the page can say that and list what is saved. */
+function isOffline(): boolean {
+  return getAuthUnavailableReason() === 'offline' || (typeof navigator !== 'undefined' && navigator.onLine === false);
+}
+
+function unavailableTitle(): string {
+  return isOffline() ? t('offlineTitle') : t('unavailableTitle');
+}
+
+/**
+ * While offline, list the trips saved on this device with a link to each (they open without a connection), right under
+ * the explanation. Loaded on demand; anything else removes the list. Never throws: the state works without it.
+ */
+function syncSavedTrips(section: HTMLElement): void {
+  const anchor = section.querySelector('[role="alert"]');
+  if (!anchor) return;
+  if (!isOffline()) {
+    section.querySelector('.auth-saved-trips')?.remove();
+    return;
+  }
+  void import('@/modules/offlineTrip/savedList')
+    .then((m) => (isOffline() ? m.showSavedTrips(anchor) : undefined))
+    .catch(() => undefined);
+}
+
 function unavailableBody(): string {
   return getAuthUnavailableReason() === 'offline' ? t('offlineBody') : t('unavailableBody');
 }
@@ -176,7 +201,10 @@ export function showAuthUnavailableState(): HTMLElement {
   if (existing) {
     const body = existing.querySelector('.auth-unavailable-body');
     if (body) body.textContent = unavailableBody();
+    const title = existing.querySelector(`#${STATE_ID}-title`);
+    if (title) title.textContent = unavailableTitle();
     syncLocalNetworkHint(existing);
+    syncSavedTrips(existing);
     return existing;
   }
 
@@ -194,7 +222,7 @@ export function showAuthUnavailableState(): HTMLElement {
 
   const alert = el('div');
   alert.setAttribute('role', 'alert');
-  const heading = el('h1', { id: `${STATE_ID}-title`, text: t('unavailableTitle') });
+  const heading = el('h1', { id: `${STATE_ID}-title`, text: unavailableTitle() });
   heading.tabIndex = -1;
   alert.append(heading, el('p', { className: 'auth-unavailable-body', text: unavailableBody() }));
   syncLocalNetworkHint(alert);
@@ -213,6 +241,7 @@ export function showAuthUnavailableState(): HTMLElement {
   section.append(alert, actions, statusLine);
   main.prepend(section);
   wireRetry(retry, statusLine);
+  syncSavedTrips(section);
   return section;
 }
 

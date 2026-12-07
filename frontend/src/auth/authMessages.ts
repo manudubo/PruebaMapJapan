@@ -10,6 +10,7 @@ import { locale as appLocale } from '@/i18n/locale';
 const MESSAGES = {
   en: {
     unavailableTitle: "Can't reach the sign-in service",
+    offlineTitle: "You're offline",
     unavailableBody:
       "This page needs you to be signed in, and the sign-in service isn't responding right now. Check your connection and try again.",
     offlineBody: "You appear to be offline. We'll try again automatically when you're back online.",
@@ -126,6 +127,7 @@ const MESSAGES = {
   },
   es: {
     unavailableTitle: 'No se puede conectar con el servicio de inicio de sesión',
+    offlineTitle: 'Estás sin conexión',
     unavailableBody:
       'Esta página requiere iniciar sesión y el servicio de inicio de sesión no responde en este momento. Revisá tu conexión e intentá de nuevo.',
     offlineBody: 'Parece que no tenés conexión. Volveremos a intentarlo automáticamente cuando vuelvas a estar en línea.',

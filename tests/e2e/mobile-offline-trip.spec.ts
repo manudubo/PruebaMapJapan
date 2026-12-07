@@ -222,7 +222,7 @@ if (OFF) {
       await trip.screenshot({ path: test.info().outputPath('panel-idle.png') });
     });
 
-    test('Save: says what it is doing, then "Ready to travel: saved today at ... (size)", with what it kept', async ({ page, context }, info) => {
+    test('Save: says what it is doing, then "Saved for offline: today at ... (size)", with what it kept', async ({ page, context }, info) => {
       await installWorker(page);
       const trip = await ownerPage(context);
       await trip.goto(TRIP_URL);
@@ -234,7 +234,7 @@ if (OFF) {
       expect(before, 'some files of the save list are not in the cache until Save asks for them').toBeLessThan(list.length);
 
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel: saved today at .+ \(\d+ KB\)$/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline: today at .+ \(\d+ KB\)$/, { timeout: 30_000 });
       await expect(trip.locator('#offline-trip-detail')).toHaveText('Includes the itinerary and notes, 2 exchange rates, the forecasts for 5 cities and the app files to open it without a connection.');
       await expect(save(trip)).toHaveText('Update saved copy');
       await expect(trip.locator('#offline-trip-remove')).toHaveText('Remove saved copy');
@@ -281,7 +281,7 @@ if (OFF) {
       await evictSaveList(page, list);
       expect(await countCached(page, list)).toBe(0);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       expect(await countCached(page, list), 'Save put every file back').toBe(list.length);
       await trip.close();
 
@@ -303,7 +303,7 @@ if (OFF) {
       await expect(after.locator('#legend-grid')).toContainText('Imperial Palace');
       await expect(after.locator('#legend-grid')).toContainText('Walk the east gardens');
       // Saving needs a connection: said in words, and the saved state is still shown.
-      await expect(status(after)).toContainText('Ready to travel: saved today at');
+      await expect(status(after)).toContainText('Saved for offline: today at');
       await expect(status(after)).toContainText('You are offline. Connect to save or update the copy.');
       await expect(save(after)).toHaveAttribute('aria-disabled', 'true');
       await goOnline(context);
@@ -315,7 +315,7 @@ if (OFF) {
       await trip.goto(TRIP_URL);
       await expect(trip.locator('#overview-cities .city-card')).toHaveCount(5);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
 
       await goOffline(context);
       const off = await ownerPage(context);
@@ -361,7 +361,7 @@ if (OFF) {
       const trip = await ownerPage(context);
       await trip.goto(TRIP_URL);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       await goOffline(context);
       const off = await ownerPage(context);
       await off.goto(TRIP_URL);
@@ -377,7 +377,7 @@ if (OFF) {
       const trip = await ownerPage(context);
       await trip.goto(TRIP_URL);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
 
       const slow = await context.newPage();
       await mockKeycloakLoggedIn(slow);
@@ -401,7 +401,7 @@ if (OFF) {
       const trip = await ownerPage(context);
       await trip.goto(TRIP_URL);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       await trip.locator('#offline-trip-remove').tap();
       await expect(status(trip)).toHaveText('Saved copy removed from this device. The trip is still in your account.');
       expect(await savedRecord(trip)).toBeNull();
@@ -425,7 +425,7 @@ if (OFF) {
       expect(await savedRecord(trip)).toBeNull();
       await trip.unroute(/\/api\/trips\/11$/);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       await expect(trip.locator('#offline-trip-error')).toHaveText('');
     });
 
@@ -462,7 +462,7 @@ if (OFF) {
       }
       await expect(trip.locator('#offline-trip-install')).toBeHidden(); // on load: nothing asked
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       const offer = trip.locator('#offline-trip-install');
       await expect(offer).toBeVisible();
       await expect(offer.getByRole('heading', { name: 'Add the app to your home screen' })).toBeVisible();
@@ -472,7 +472,7 @@ if (OFF) {
         await expect(offer).toBeHidden();
         await trip.reload();
         await save(trip).tap();
-        await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+        await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
         await expect(offer, 'not asked again after "Got it"').toBeHidden();
       } else {
         const install = offer.getByRole('button', { name: 'Install the app' });
@@ -494,7 +494,7 @@ if (OFF) {
       await trip.goto(TRIP_URL);
       await expect(trip.locator('#overview-cities .city-card')).toHaveCount(5);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       await expect(trip.locator('#offline-trip-install')).toBeHidden();
     });
 
@@ -506,7 +506,7 @@ if (OFF) {
       await expect(trip.locator('#overview-cities .city-card')).toHaveCount(5);
       await expect(save(trip)).toHaveText('Guardar para el viaje');
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Listo para viajar: guardado hoy a las .+ \(\d+ KB\)$/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Guardado para usar sin conexión: hoy a las .+ \(\d+ KB\)$/, { timeout: 30_000 });
       await expect(trip.locator('#offline-trip-remove')).toHaveText('Quitar la copia guardada');
       await goOffline(context);
       const off = await ownerPage(context);
@@ -523,7 +523,7 @@ if (OFF) {
       await trip.goto(TRIP_URL);
       await expect(trip.locator('#overview-cities .city-card')).toHaveCount(5);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       for (const width of [320, 195]) {
         await trip.setViewportSize({ width, height: 700 });
         const overflow = await trip.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -542,7 +542,7 @@ if (OFF) {
       await trip.goto(TRIP_URL);
       await expect(trip.locator('#overview-cities .city-card')).toHaveCount(5);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       await trip.screenshot({ path: test.info().outputPath('panel-dark.png') });
     });
 
@@ -553,7 +553,7 @@ if (OFF) {
       context.on('request', (r) => { if (r.serviceWorker() && /\/api\/|\/realms\//.test(r.url())) seen.push(r.url()); });
       await trip.goto(TRIP_URL);
       await save(trip).tap();
-      await expect(status(trip)).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(status(trip)).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       expect(seen, 'requests made by the worker to the API or the IdP').toEqual([]);
     });
   });
@@ -576,7 +576,7 @@ if (OFF) {
       await blocked.goto(TRIP_URL);
       await expect(blocked.locator('#overview-cities .city-card')).toHaveCount(5);
       await save(blocked).tap();
-      await expect(blocked.locator('#offline-trip-status')).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(blocked.locator('#offline-trip-status')).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       await expect(blocked.locator('#offline-trip-detail')).toContainText('no exchange rates');
       await expect(blocked.locator('#offline-trip-detail')).toContainText('no app files (the offline worker is not running yet: reload this page, then save again)');
       void page;

@@ -247,7 +247,7 @@ if (OFF) {
       await ready(page);
       await attach(page, png());
       await page.locator('#offline-trip-save').tap();
-      await expect(page.locator('#offline-trip-status')).toContainText('Ready to travel', { timeout: 30_000 });
+      await expect(page.locator('#offline-trip-status')).toContainText('Saved for offline', { timeout: 30_000 });
       await page.locator('#offline-trip-remove').tap();
       await expect(page.locator('#offline-trip-status')).toContainText('removed', { timeout: 10_000 });
       expect(await stored(page, 'documents')).toHaveLength(1);
@@ -333,7 +333,7 @@ if (OFF) {
       await ready(online);
       await attach(online, png('qr.png'));
       await online.locator('#offline-trip-save').tap();
-      await expect(online.locator('#offline-trip-status')).toHaveText(/^Ready to travel/, { timeout: 30_000 });
+      await expect(online.locator('#offline-trip-status')).toHaveText(/^Saved for offline/, { timeout: 30_000 });
       await online.close();
 
       const ASSETS = /\/assets\/[^/]+\.(js|css)(\?.*)?$/;

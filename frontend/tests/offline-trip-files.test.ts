@@ -84,8 +84,8 @@ describe('the worker caches the trip files only when asked', () => {
     const reply = vi.fn();
     await sw.message({ type: SAVE_FILES_MESSAGE }, { postMessage: reply });
     expect(sw.fetched.sort()).toEqual(['./assets/lazy-c.js', './assets/trip-b.css'].map((u) => new URL(u, SCOPE).href).sort()); // trip-a was cached already
-    expect(reply).toHaveBeenCalledTimes(1);
-    const result = reply.mock.calls[0]![0] as { ok: boolean; total: number; fetched: number; failed: number; bytes: number };
+    expect(reply).toHaveBeenCalledTimes(SAVE.length + 1); // one progress note per file, then the answer
+    const result = reply.mock.calls.at(-1)![0] as { ok: boolean; total: number; fetched: number; failed: number; bytes: number };
     expect(result).toMatchObject({ ok: true, total: 3, fetched: 2, failed: 0 });
     expect(result.bytes).toBeGreaterThan(200);
   });
@@ -97,14 +97,14 @@ describe('the worker caches the trip files only when asked', () => {
     const reply = vi.fn();
     await sw.message({ type: SAVE_FILES_MESSAGE }, { postMessage: reply });
     expect(sw.fetched).toEqual([]);
-    expect(reply.mock.calls[0]![0]).toMatchObject({ ok: true, fetched: 0 });
+    expect(reply.mock.calls.at(-1)![0]).toMatchObject({ ok: true, fetched: 0 });
   });
 
   it('a file that cannot be fetched is reported, not hidden: the page then saves "no app files"', async () => {
     const sw = load(SAVE, [], ['./assets/lazy-c.js']);
     const reply = vi.fn();
     await sw.message({ type: SAVE_FILES_MESSAGE }, { postMessage: reply });
-    expect(reply.mock.calls[0]![0]).toMatchObject({ ok: false, failed: 1, fetched: 2 });
+    expect(reply.mock.calls.at(-1)![0]).toMatchObject({ ok: false, failed: 1, fetched: 2 });
   });
 
   it('caches ITS list: a URL, trip data or a token in the message is never used', async () => {
