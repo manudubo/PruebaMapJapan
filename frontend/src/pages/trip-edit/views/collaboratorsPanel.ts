@@ -71,10 +71,12 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
   role.setAttribute('aria-describedby', 'collab-role-help');
   const send = h('button', { type: 'submit', class: 'btn btn-primary', id: 'collab-send', text: tr('editor.collab.send') });
 
+  role.setAttribute('aria-label', tr('editor.collab.roleLabel'));
+  // One gesture: address, role and the button on one row; the chosen role is explained once, under it.
   const form = h('form', { class: 'te-collab-form', id: 'collab-form', attrs: { novalidate: true } },
-    h('div', { class: 'form-group' }, h('label', { htmlFor: 'collab-email', text: tr('editor.collab.emailLabel') }), email),
-    h('div', { class: 'form-group' }, h('label', { htmlFor: 'collab-role', text: tr('editor.collab.roleLabel') }), role, roleHelp),
-    send);
+    h('label', { class: 'sr-only', htmlFor: 'collab-email', text: tr('editor.collab.emailLabel') }),
+    h('div', { class: 'te-collab-invite' }, email, role, send),
+    roleHelp);
 
   const syncHelp = (): void => { roleHelp.textContent = ROLE_HELP[role.value as CollaboratorRole]; };
   role.addEventListener('change', syncHelp);
@@ -125,7 +127,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
         .finally(() => { roleSelect.disabled = false; });
     });
 
-    const remove = h('button', { type: 'button', class: 'btn btn-danger btn-small', text: tr('editor.common.remove'), attrs: { 'aria-label': tr('editor.collab.removeFromTrip', { who }) } });
+    const remove = h('button', { type: 'button', class: 'btn btn-link btn-small te-collab-remove', text: tr('editor.common.remove'), attrs: { 'aria-label': tr('editor.collab.removeFromTrip', { who }) } });
     remove.addEventListener('click', () => {
       if (c.id === undefined) return;
       remove.disabled = true;
@@ -167,7 +169,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
       if (!isRecipient || transfer!.expired) {
         offer = h('button', {
           type: 'button',
-          class: 'btn btn-secondary btn-small',
+          class: 'btn btn-link btn-small',
           text: isRecipient ? tr('transfer.offerAgain') : tr('transfer.offer'),
           attrs: { 'aria-label': tr('transfer.offerFor', { who }) },
         });
@@ -175,7 +177,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
         offer.addEventListener('click', () => offerOwnership(c, trigger));
       }
       if (isRecipient) {
-        withdraw = h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: tr('transfer.withdraw'), attrs: { 'aria-label': tr('transfer.withdrawFor', { who }) } });
+        withdraw = h('button', { type: 'button', class: 'btn btn-link btn-small', text: tr('transfer.withdraw'), attrs: { 'aria-label': tr('transfer.withdrawFor', { who }) } });
         const button = withdraw;
         withdraw.addEventListener('click', () => {
           button.disabled = true;
@@ -241,7 +243,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
   const el = h('section', { class: 'te-collab te-card', id: 'collaborators-panel', attrs: { 'aria-labelledby': 'collab-title' } },
     h('h3', { class: 'te-h3', id: 'collab-title', text: tr('editor.collab.title') }),
     h('p', { class: 'form-hint', text: tr('editor.collab.intro') }),
-    loadNote, retry, empty, list, transferNote, form, status);
+    form, status, loadNote, retry, empty, list, transferNote);
 
   void load();
 

@@ -82,7 +82,7 @@ export function renderInvitations(
     decline.setAttribute('aria-label', t('sharedWithMe.declineFor', { trip: inv.trip_name }));
     // "Decline and block NAME": the person who invited you can no longer invite you (COLLAB-02). Named, so the
     // consequence is in the label and not only in a help text.
-    const block = el('button', 'btn btn-secondary btn-small', t('sharedWithMe.block', { inviter: inv.invited_by_name }));
+    const block = el('button', 'btn btn-link btn-small invitation-block', t('sharedWithMe.block', { inviter: inv.invited_by_name }));
     block.type = 'button';
     accept.addEventListener('click', () => onAnswer(inv, 'accept', row));
     decline.addEventListener('click', () => onAnswer(inv, 'decline', row));
