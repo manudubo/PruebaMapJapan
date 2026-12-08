@@ -1,0 +1,18 @@
+# New-user walkthrough, production, 2026-12-08
+
+Method: `docs/practices/new-user-walkthrough.md`. Fresh account (+45), 390 x 844, cold device, production. Pictures were looked at, not only the DOM text.
+
+## Findings (screen, what a new person sees, why it costs, change)
+1. **First visit, dashboard** (about 4 s): "Still loading your trips. The server is taking longer than usual. You can wait, or try again." A normal first load (2.8 to 3.7 s) triggers a message that reads like a failure. Fix: the slow notice must only appear when something really is slow; show the last known list at once when there is one.
+2. **After Create trip, editor**: a blank page with only "Loading trip..." for about 3.7 s. Fix: paint the trip name, dates and the route skeleton from what the person just typed, then fill.
+3. **Create trip dialog**: first thing is a "Plan with AI" banner that needs "your own AI provider key" (a barrier before the first success), then the name, six quick buttons, a bare "Days" box, two native date fields and a description. Fix: name first; dates as one compact choice; AI offered only to people who have it set up (or after the trip exists).
+4. **Editor, empty route**: the sentence "Each city becomes a numbered stop on the map" appears twice (helper under the search and inside the empty card). Fix: say it once.
+5. **Editor, first city**: after picking Lisbon a "Dates for Lisbon" form asks for arrival and departure that are already the trip's own dates. Fix: add the first city with the trip dates at once; "Change dates" afterwards.
+6. **Editor, city card**: "0 places" with only a pencil and a red trash can, same weight, no word saying what comes next. Fix: a text action ("Add places") as the main one; delete tucked into the edit view or a menu.
+7. **Every page**: Language, Theme and Privacy sit under the content (half a screen in the editor and the dashboard) while an Account tab exists. Fix: settings in Account; a small Privacy link only.
+8. **Dashboard empty state**: "New Trip" at the top and "Create your first trip" below do the same; a dashed placeholder icon sits over a heading that already says it. Fix: one action, no placeholder.
+9. **Landing**: the heading "Your next trip, perfectly planned." and the line "Plan your next trip." say the same; the picture is a Japanese shrine with Japanese text for a planner that is for any place. Fix: one sentence; a neutral or rotating photo.
+10. **Sign-up** (seen earlier): account, then a passkey page whose way out ("Get a code by email") is a small link. On devices without passkeys the e-mail code should be the main path.
+
+## Not a defect
+The editor's top bar is cleaner than feared: Share and Budget are icons, Plan and Map is one switch. The conclusion of the first review about "five doors" was too strong.
