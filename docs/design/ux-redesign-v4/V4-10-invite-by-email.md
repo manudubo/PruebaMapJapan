@@ -14,7 +14,7 @@ Keep the invitation, but never write to the address until it proves itself.
 * The invitee still accepts in the app. A forwarded message grants nothing, because nothing is sent.
 
 ## What this does NOT do (on purpose)
-* No e-mail to the invited address. `COLLABORATION.md` section 4 forbids mailing an address the app has not verified; sending to strangers is an abuse and reputation risk (the sender is a single Gmail account). If the owner wants it later, it needs its own caps (per owner, per recipient, global), a suppression list and a sending domain with DKIM/DMARC. The owner is told in the confirmation to let the person know.
+* No e-mail to the invited address. `COLLABORATION.md` section 4 forbids mailing an address the app has not verified; sending to strangers is an abuse and reputation risk (the sender is a single Gmail account). The owner decided on 2026-12-08 not to buy a custom domain, so this stays out of scope. If it is ever wanted, it needs its own caps (per owner, per recipient, global), a suppression list and a sending domain with DKIM/DMARC. The owner is told in the confirmation to let the person know.
 * No new row in the owner's member list: the neutral answer is kept.
 
 ## Limits and privacy
