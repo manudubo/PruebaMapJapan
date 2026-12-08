@@ -99,14 +99,16 @@ describe('dashboard trip list states', () => {
     expect(grid().querySelector('#trips-error')).toBeNull();
   });
 
-  it('a slow API: notice with Try again after 3s, and the late answer still lands', async () => {
+  it('a slow API: notice with Try again after SLOW_TRIPS_MS, and the late answer still lands', async () => {
     const d = deferred<ApiTrip[]>();
     api.getMyTrips.mockReturnValue(d.promise);
     const p = loadTrips();
     await vi.advanceTimersByTimeAsync(SLOW_TRIPS_MS - 1);
     expect(grid().querySelector('#trips-slow')).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
-    expect(SLOW_TRIPS_MS).toBeLessThanOrEqual(3000);
+    // A normal first load takes 2.8 to 3.7 s on production: the notice waits past that, but not forever.
+    expect(SLOW_TRIPS_MS).toBeGreaterThan(3700);
+    expect(SLOW_TRIPS_MS).toBeLessThanOrEqual(10000);
     expect(grid().querySelector('#trips-slow')).not.toBeNull();
     expect(status()).toBe('Still loading your trips. The server is taking longer than usual. You can wait, or try again.');
     expect(grid().querySelector('#trips-slow-retry')).not.toBeNull();

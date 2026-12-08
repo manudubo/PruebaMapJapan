@@ -46,6 +46,7 @@ import { cleanPersonName } from '@/modules/personName';
 import { isTodayEnabled } from '@/modules/todayFlag';
 import { isOptimisticCreateEnabled } from '@/modules/optimisticCreateFlag';
 import { stashPendingTrip } from '@/modules/pendingTrip';
+import { tripCache } from '@/modules/tripCache';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { rememberTodayRoom } from '@/modules/todayRoom';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
@@ -232,8 +233,12 @@ function tripSecondaryActions(trip: ApiTrip, onManage?: (trip: ApiTrip, opener: 
 // Trips list: loading, slow, empty, error, loaded
 // ---------------------------------------------------------------------------
 
-/** After this long without an answer the list says so and offers "Try again" (the request keeps going). */
-export const SLOW_TRIPS_MS = 3000;
+/**
+ * After this long without an answer the list says so and offers "Try again" (the request keeps going). A normal first load
+ * on production takes 2.8 to 3.7 s (cold connection, token, list), so the notice must wait well past that: a normal load
+ * never reads like a failure (docs/design/ux-redesign-v4/03-new-user-walkthrough-2026-12-08.md, finding 1).
+ */
+export const SLOW_TRIPS_MS = 8000;
 
 let tripsSeq = 0;
 let tripsShown = false;
@@ -350,20 +355,47 @@ function rememberVerified(userKey: string): void {
   try { window.localStorage.setItem(VERIFIED_HINT_PREFIX + userKey, '1'); } catch { /* a hint only */ }
 }
 
+/** True while the cards on screen are the copy kept on this device and the server has not answered yet. */
+let paintedFromCache = false;
+
+/**
+ * Paint the owner's last list at once and let the request refresh it behind. Only this signed-in owner's copy (tripCache
+ * keys it by subject and wipes it on sign-out, session end and user switch); an empty copy is not painted (the empty state
+ * must come from the server, not flash from a stale answer).
+ */
+function paintCachedTrips(seq: number): void {
+  const sub = getUserInfo()?.id;
+  if (!sub) return;
+  void tripCache().loadList(sub).then((rec) => {
+    if (!rec || rec.trips.length === 0 || tripsShown || seq !== tripsSeq) return;
+    showTripsLoaded(rec.trips);
+    paintedFromCache = true;
+  }).catch(() => undefined);
+}
+
+function rememberTrips(trips: ApiTrip[]): void {
+  const sub = getUserInfo()?.id;
+  if (sub) void tripCache().saveList(sub, trips);
+}
+
 export async function loadTrips(retry = false): Promise<void> {
   const grid = tripsGrid();
   if (!grid) return;
   awaitingSession = false; // only a signed-in session loads the trips
+  paintedFromCache = false;
   const seq = beginLoading(retry);
+  if (!retry) paintCachedTrips(seq);
   try {
     const early = retry ? null : prefetchedTrips;
     prefetchedTrips = null;
     const trips = await (early ?? getMyTrips());
-    if (tripsShown) return; // another attempt already answered
+    if (tripsShown && !paintedFromCache) return; // another attempt already answered
+    paintedFromCache = false;
+    rememberTrips(trips);
     // With no trips of their own the person may still have invitations: ask before choosing between the two empty
     // states, so the big "Plan your first trip" panel never flashes and then gets replaced. The skeleton stays meanwhile.
     const othersContent = trips.length === 0 ? await sharedContent() : false;
-    if (tripsShown) return;
+    if (seq !== tripsSeq) return;
     showTripsLoaded(trips, othersContent);
     // Extend search index with the user's trips
     // Search code is not needed to show the cards: it joins the page after them.
@@ -371,7 +403,12 @@ export async function loadTrips(retry = false): Promise<void> {
       .then((m) => trips.forEach((trip) => m.extendSearchIndexWithApiTrip(trip)))
       .catch(() => {});
   } catch (err) {
-    if (tripsShown || seq !== tripsSeq) return; // answered meanwhile, or superseded by a retry
+    if (seq !== tripsSeq) return; // superseded by a retry
+    if (tripsShown) {
+      // The copy from this device is on screen: keep it, and say the refresh did not happen (no error card over real cards).
+      if (paintedFromCache) { paintedFromCache = false; showToast(t('common.network'), 'error'); }
+      return;
+    }
     endLoading();
     announceTrips(''); // the error card below is role="alert" and says what happened
     releaseTodayRoom();
@@ -397,6 +434,7 @@ export async function loadTrips(retry = false): Promise<void> {
 async function refreshTrips(): Promise<void> {
   try {
     const trips = await getMyTrips();
+    rememberTrips(trips);
     showTripsLoaded(trips);
   } catch {
     /* the cards on screen stay; the next visit loads them */

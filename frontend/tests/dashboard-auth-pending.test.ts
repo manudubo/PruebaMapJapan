@@ -57,9 +57,10 @@ const DASHBOARD_BODY = (() => {
   return html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="module"'));
 })();
 
+let SLOW_TRIPS_MS = 0;
 async function loadDashboard(): Promise<void> {
   vi.resetModules();
-  await import('@/pages/dashboard');
+  SLOW_TRIPS_MS = (await import('@/pages/dashboard')).SLOW_TRIPS_MS;
 }
 
 const visible = (id: string): boolean => {
@@ -152,26 +153,22 @@ describe('the "checking sign-in" notice', () => {
 });
 
 describe('"taking longer than usual" also covers the wait for the session (WP-01, D-11)', () => {
-  it('a check still open 3 s after the page started shows the notice over the placeholders, with Try again', async () => {
+  it('a normal cold check (3.7 s) keeps the placeholders and never shows "taking longer than usual"', async () => {
     slowCheck();
     await loadDashboard();
-    await vi.advanceTimersByTimeAsync(2999);
+    await vi.advanceTimersByTimeAsync(3700);
     expect(document.getElementById('trips-slow')).toBeNull();
-    await vi.advanceTimersByTimeAsync(1);
-    const notice = document.getElementById('trips-slow');
-    // D-12 (WP-05): announced by the dashboard's one status region, not by a live region inside the grid.
-    expect(notice?.hasAttribute('role')).toBe(false);
-    expect(document.getElementById('trips-status')?.textContent).toBe('Still loading your trips. The server is taking longer than usual. You can wait, or try again.');
-    expect(notice?.querySelector('#trips-slow-retry')).not.toBeNull();
+    expect(document.getElementById('trips-status')?.textContent).not.toContain('taking longer');
     expect(placeholders()).toBeGreaterThan(0);
+    expect(SLOW_TRIPS_MS).toBeGreaterThan(AUTH_INIT_TIMEOUT_MS); // the session wait has its own unavailable state at 4 s
     expect(api.getMyTrips).not.toHaveBeenCalled();
   });
 
-  it('the answer ("signed in") replaces the notice and the placeholders with the trips', async () => {
+  it('the answer ("signed in") after a normal wait replaces the placeholders with the trips, no notice in between', async () => {
     const check = slowCheck();
     await loadDashboard();
-    await vi.advanceTimersByTimeAsync(3000);
-    expect(document.getElementById('trips-slow')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(document.getElementById('trips-slow')).toBeNull();
     await check.ready();
     check.answer(true);
     await vi.advanceTimersByTimeAsync(0);
@@ -222,7 +219,7 @@ describe('the session hint is not what draws the placeholders (WP-01: dashboard.
     await vi.advanceTimersByTimeAsync(0);
     await vi.waitFor(() => expect(placeholders()).toBe(0));
     expect(visible('dashboard-login-prompt')).toBe(true);
-    await vi.advanceTimersByTimeAsync(4000); // past SLOW_TRIPS_MS (3000)
+    await vi.advanceTimersByTimeAsync(SLOW_TRIPS_MS + 1000); // past SLOW_TRIPS_MS
     expect(document.getElementById('trips-slow')).toBeNull();
     expect(document.getElementById('today-widget')?.hasAttribute('hidden')).toBe(true);
   });

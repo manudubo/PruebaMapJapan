@@ -30,7 +30,13 @@ export interface TripRecord {
   /** epoch ms of the last successful network load */
   savedAt: number;
   trip: ApiTrip;
+  /** Only on the list snapshot (`tripId` LIST_ID): the owner's trips as the dashboard last listed them. */
+  trips?: ApiTrip[];
 }
+
+/** `tripId` of the one record per owner that holds the dashboard's list. Never a real trip id. */
+export const LIST_ID = '#list';
+const isListRecord = (r: TripRecord): boolean => r.tripId === LIST_ID;
 
 /** The storage seam: IndexedDB in the browser, an in-memory map in tests. */
 export interface TripStore {
@@ -49,6 +55,10 @@ export interface TripCache {
    * Only answers when the stored copies belong to a single owner, which `save` guarantees.
    */
   loadStored(tripId: string): Promise<TripRecord | null>;
+  /** Remember the owner's list as the dashboard showed it (replaces the previous one; other owners' data goes). */
+  saveList(sub: string, trips: ApiTrip[]): Promise<void>;
+  /** The last list saved for this owner, or null (never another owner's). */
+  loadList(sub: string): Promise<{ trips: ApiTrip[]; savedAt: number } | null>;
   /** Drop one trip (deleted or no longer accessible on the server). */
   forget(sub: string, tripId: string): Promise<void>;
   clear(): Promise<void>;
@@ -68,14 +78,16 @@ function isRecord(value: unknown): value is TripRecord {
 }
 
 export function createTripCache(store: TripStore, now: () => number = Date.now, max: number = MAX_TRIPS): TripCache {
-  const readAll = async (): Promise<TripRecord[]> => (await store.getAll()).filter(isRecord);
+  const readEvery = async (): Promise<TripRecord[]> => (await store.getAll()).filter(isRecord);
+  /** Trip copies only: the list snapshot is not a trip (it does not count toward `max` nor the single-owner test). */
+  const readAll = async (): Promise<TripRecord[]> => (await readEvery()).filter((r) => !isListRecord(r));
 
   return {
     async save(sub, trip) {
       if (!sub || !trip?.id) return;
       try {
         const all = await readAll();
-        const foreign = all.filter((r) => r.sub !== sub).map((r) => r.key);
+        const foreign = (await readEvery()).filter((r) => r.sub !== sub).map((r) => r.key);
         if (foreign.length > 0) await store.remove(foreign);
         const record: TripRecord = { key: `${sub}/${trip.id}`, sub, tripId: trip.id, savedAt: now(), trip };
         await store.put(record);
@@ -85,6 +97,27 @@ export function createTripCache(store: TripStore, now: () => number = Date.now, 
         if (excess.length > 0) await store.remove(excess);
       } catch {
         // Storage unavailable or full: the page works without an offline copy.
+      }
+    },
+
+    async saveList(sub, trips) {
+      if (!sub || !Array.isArray(trips)) return;
+      try {
+        const foreign = (await readEvery()).filter((r) => r.sub !== sub).map((r) => r.key);
+        if (foreign.length > 0) await store.remove(foreign);
+        await store.put({ key: `${sub}/${LIST_ID}`, sub, tripId: LIST_ID, savedAt: now(), trip: { id: LIST_ID } as ApiTrip, trips });
+      } catch {
+        // storage unavailable: the dashboard just waits for the server
+      }
+    },
+
+    async loadList(sub) {
+      if (!sub) return null;
+      try {
+        const rec = (await readEvery()).find((r) => r.sub === sub && isListRecord(r));
+        return rec && Array.isArray(rec.trips) ? { trips: rec.trips, savedAt: rec.savedAt } : null;
+      } catch {
+        return null;
       }
     },
 

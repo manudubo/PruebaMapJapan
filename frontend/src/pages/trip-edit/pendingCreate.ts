@@ -22,7 +22,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node;
 }
 
-function datesLine(p: PendingTrip): string {
+export function datesLine(p: PendingTrip): string {
   if (!p.start_date && !p.end_date) return '';
   const fmt = (iso: string | null): string => (iso ? formatDay(iso, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
   return [fmt(p.start_date), fmt(p.end_date)].filter(Boolean).join(' - ');
@@ -34,6 +34,10 @@ export interface CreateHandlers {
   onCreated(trip: ApiTrip): void;
   /** "Back to dashboard". */
   onBack(): void;
+  /** When given, the working state is one status line in this host (the editor's skeleton shows the name and dates). */
+  statusHost?: HTMLElement;
+  /** Called when the card for a failure replaces the skeleton. */
+  onFailed?(): void;
 }
 
 /**
@@ -48,6 +52,17 @@ export function runPendingCreate(host: HTMLElement, pending: PendingTrip & { sen
   host.prepend(section);
 
   const draw = (state: 'working' | 'failed', message = ''): void => {
+    if (state === 'working' && h.statusHost) {
+      const status = el('p', 'te-creating-status', t('editor.creating.title'));
+      status.setAttribute('role', 'status');
+      section.replaceChildren(status);
+      section.className = 'te-creating-line';
+      h.statusHost.append(section);
+      return;
+    }
+    section.className = 'page-card te-creating';
+    if (section.parentElement !== host) host.prepend(section);
+    if (state === 'failed') h.onFailed?.();
     const title = el('h1', undefined, state === 'working' ? t('editor.creating.title') : t('editor.creating.failedTitle'));
     title.id = 'te-creating-title';
     title.tabIndex = -1;

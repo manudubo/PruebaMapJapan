@@ -619,3 +619,15 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 .te-creating-error { margin: 0 0 16px; color: var(--jp-danger); }
 .te-creating-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .te-creating-actions .btn { min-height: 44px; }
+
+/* ---- First paint before the trip arrives (walkthrough finding 2): name, dates and a static route skeleton. No motion. ---- */
+.te-shell { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; }
+.te-shell-dates { margin: 0; color: var(--jp-text-secondary); font-size: var(--jp-text-sm); }
+.te-shell-status:empty { display: none; }
+.te-creating-line { margin: 0; }
+.te-shell-rows { display: grid; gap: 8px; margin-top: 4px; }
+.te-shell-row { display: block; height: 64px; background: var(--jp-border-strong); border-radius: 0; }
+[data-shell] .te-tabs { display: none; }
+[data-shell] .te-preview { display: none; }
+[data-shell] .te-plan { display: block; }
+[data-shell] .te-layout { display: block; }
