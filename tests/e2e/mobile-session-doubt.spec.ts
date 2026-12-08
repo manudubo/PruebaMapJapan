@@ -1,5 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { mockApi } from './fixtures/mockApi';
+import { mockTripStore, emptyTrip } from './fixtures/mockTripStore';
+import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockSessionIdp, type SessionIdp } from './fixtures/mockSessionIdp';
 import { apiError } from './fixtures/contracts';
 import { signedInMarker, signInControl } from './fixtures/sessionControls';
@@ -23,20 +24,26 @@ const VIEWPORTS = [
 const DOUBT = '#session-doubt-notice';
 const ENDED = '#session-ended-notice';
 
-/** Signed in on the dashboard with the create-trip sheet open and a name typed; then Keycloak goes down and POST /trips answers 401. */
+/**
+ * Signed in in the trip editor, the delete confirmation open; then Keycloak goes down and DELETE /trips/1 answers 401.
+ * (Creating a trip no longer stops on the dashboard: the optimistic create hands over to the editor, whose own
+ * "Can't reach the sign-in service" page covers that case. Delete keeps the person on the page, which is what this
+ * invariant needs.)
+ */
 async function openThenLoseTheIdp(page: Page, context: BrowserContext, size: { width: number; height: number }): Promise<SessionIdp> {
   await page.setViewportSize(size);
   await context.addCookies([{ name: 'pnk_session-user-1', value: '1', domain: 'localhost', path: '/' }]);
   const idp = await mockSessionIdp(context, { alive: true });
-  await mockApi(page, { trips: [] });
-  await page.route('**/api/trips', (route) => (route.request().method() === 'POST' ? route.fulfill(apiError('unauthorizedInvalid')) : route.fallback()));
-  await page.goto('dashboard.html');
-  await expect(signedInMarker(page)).toBeVisible({ timeout: 15_000 });
-  await page.locator('#new-trip-btn').click();
-  await expect(page.locator('#create-trip-overlay')).toBeVisible();
-  await page.locator('#trip-name').fill('Typed while the service is down');
+  await stubMapThirdParty(page);
+  await mockTripStore(page, { trips: [emptyTrip()] });
+  await page.route('**/api/trips/1', (route) => (route.request().method() === 'DELETE' ? route.fulfill(apiError('unauthorizedInvalid')) : route.fallback()));
+  await page.goto('trip-edit.html?tripId=1#trip');
+  await expect(page.locator('#te-workspace')).toBeVisible({ timeout: 15_000 });
+  await expect(signedInMarker(page)).toBeVisible();
+  await page.locator('#delete-trip-btn').click();
+  await expect(page.getByRole('alertdialog')).toBeVisible();
   idp.down = true;
-  await page.locator('#create-trip-form [type="submit"]').click();
+  await page.locator('#delete-trip-confirm').click();
   return idp;
 }
 
@@ -50,7 +57,7 @@ for (const vp of VIEWPORTS) {
       await expect(doubt.getByRole('button', { name: 'Retry' })).toBeVisible();
       await expect(page.locator(ENDED)).toHaveCount(0);
       await expect(signedInMarker(page)).toBeVisible(); // invariant: no "session ended" beside a signed-in header
-      await expect(page.locator('#trip-name')).toHaveValue('Typed while the service is down');
+      await expect(page.locator('#te-workspace')).toBeVisible();
     });
 
     test('Keycloak comes back and the session is dead: within the retry window, the guest header AND the session notice at once', async ({ page, context }) => {
@@ -78,7 +85,7 @@ for (const vp of VIEWPORTS) {
       await expect(page.locator(DOUBT)).toHaveCount(0, { timeout: 40_000 });
       await expect(page.locator(ENDED)).toHaveCount(0);
       await expect(signedInMarker(page)).toBeVisible();
-      await expect(page.locator('#trip-name')).toHaveValue('Typed while the service is down');
+      await expect(page.locator('#te-workspace')).toBeVisible();
     });
 
     test('the Retry button asks now', async ({ page, context }) => {
