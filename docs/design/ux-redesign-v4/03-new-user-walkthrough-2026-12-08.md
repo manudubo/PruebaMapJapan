@@ -19,5 +19,5 @@ The editor's top bar is cleaner than feared: Share and Budget are icons, Plan an
 
 ## Estado tras la implementación (2026-12-08)
 Hechos: 1, 2 (primer pintado, aviso lento a 8 s, lista en caché, shell del editor), 3, 4, 5, 6, 7, 8, 9 (texto), 10 (CSS/JS, sin WebAuthn).
-Pendientes: foto neutra para la portada (no hay imagen libre en el repo); detectar dispositivo con WebAuthn pero sin passkey utilizable (requiere plantilla -vN); specs e2e `session-lifecycle`, `mobile-session-doubt`, `trip-create-dialog-a11y`, `mobile-ai-planner:124` sin verificar contra línea base.
+Pendientes: foto neutra para la portada (no hay imagen libre en el repo); detectar dispositivo con WebAuthn pero sin passkey utilizable (requiere plantilla -vN); e2e verificados con build de CI (API :8787, KC :8080): `session-lifecycle` y `mobile-ai-planner` pasan; `mobile-session-doubt` (8) y `trip-create-dialog-a11y` 'Escape does nothing while...' fallan IGUAL en la línea base 5434707 (previos, no regresiones; pendiente investigarlos).
 Despliegue: frontend + `keycloak-apply.sh`.
