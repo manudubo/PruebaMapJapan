@@ -36,7 +36,7 @@ test.describe('dashboard create-trip modal', () => {
     const calls = await mockApi(page, { trips: [] });
     await stubMapThirdParty(page);
     await page.goto('dashboard.html');
-    await page.locator('#new-trip-btn').click();
+    await page.locator('#empty-state-create-btn').click(); // empty list: the one create action is inside the empty state
     await expect(page.locator('#create-trip-overlay')).toBeVisible();
     return calls;
   }
@@ -45,6 +45,7 @@ test.describe('dashboard create-trip modal', () => {
   test('a 5-digit year (mobile date picker) is explained on the date, focused, nothing sent', async ({ page }) => {
     const calls = await openModal(page);
     await page.locator('#trip-name').fill('Japan 2027');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('20260-10-13');
     await submit(page);
     await expect(page.locator('#trip-start')).toHaveAttribute('aria-invalid', 'true');
@@ -67,6 +68,7 @@ test.describe('dashboard create-trip modal', () => {
   test('end before start is refused on the end date; fixing it sends exactly one trip', async ({ page }) => {
     const calls = await openModal(page);
     await page.locator('#trip-name').fill('Japan');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2026-10-13');
     await page.locator('#trip-end').fill('2026-10-01');
     await submit(page);
@@ -85,6 +87,7 @@ test.describe('dashboard create-trip modal', () => {
   test('equal dates are accepted (single-day trip)', async ({ page }) => {
     const calls = await openModal(page);
     await page.locator('#trip-name').fill('Day trip');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2026-05-01');
     await page.locator('#trip-end').fill('2026-05-01');
     await submit(page);
@@ -100,6 +103,7 @@ test.describe('dashboard create-trip modal', () => {
     ]);
     await page.locator('#trip-name').fill('Japan');
     await page.locator('#trip-description').fill('Spring');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2026-05-01');
     await page.locator('#trip-end').fill('2026-05-09');
     await submit(page);
@@ -218,6 +222,7 @@ for (const width of [375, 390]) {
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
       await page.locator('#new-trip-btn').click();
+      await page.getByRole('button', { name: 'Pick dates' }).click();
       await page.locator('#trip-start').fill('20260-10-13');
       await page.locator('#create-trip-form [type="submit"]').click();
       await expect(page.locator('#trip-name-error')).toBeVisible();

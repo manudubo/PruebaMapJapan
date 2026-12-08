@@ -56,7 +56,7 @@ export function mountThemeSwitch(root: ParentNode = document): HTMLSelectElement
     slot.append(build(THEME_SWITCH_ACCOUNT_ID).wrap);
   }
   const footer = root.querySelector<HTMLElement>('.site-footer');
-  if (!footer || footer.querySelector(`#${THEME_SWITCH_ID}`)) return null;
+  if (!footer || footer.hasAttribute('data-compact') || footer.querySelector(`#${THEME_SWITCH_ID}`)) return null;
   const { wrap, select } = build(THEME_SWITCH_ID);
   footer.append(wrap);
   return select;

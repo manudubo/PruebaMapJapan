@@ -77,7 +77,8 @@ export function mountLanguageSwitch(
   }
 
   const footer = root.querySelector<HTMLElement>('.site-footer');
-  if (!footer || footer.querySelector(`#${LANGUAGE_SWITCH_ID}`)) return null;
+  // Account pages (dashboard, editor, profile) keep only the Privacy link: language and theme live in the profile.
+  if (!footer || footer.hasAttribute('data-compact') || footer.querySelector(`#${LANGUAGE_SWITCH_ID}`)) return null;
   const { wrap, select } = build(LANGUAGE_SWITCH_ID, options);
   footer.append(wrap);
   return select;

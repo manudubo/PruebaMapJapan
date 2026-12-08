@@ -213,7 +213,7 @@ test.describe('create trip', () => {
       return kind === 'session' ? route.fulfill(apiError('unauthorizedInvalid')) : failWith(kind)(route);
     });
     await page.goto('dashboard.html');
-    await page.locator('#new-trip-btn').tap();
+    await page.locator('#empty-state-create-btn').tap();
     await expect(page.locator('#create-trip-overlay')).toBeVisible();
     await page.locator('#trip-name').fill('Will fail');
     return { posts: () => posts };
@@ -436,7 +436,7 @@ test.describe('error toast', () => {
     await mockKeycloakLoggedIn(page);
     await mockApi(page, { trips: [], allowClientErrors: true });
     await page.goto('dashboard.html');
-    await expect(page.locator('#new-trip-btn')).toBeVisible();
+    await expect(page.locator('#empty-state-create-btn')).toBeVisible();
     await page.clock.install();
     // An unhandled rejection is what installGlobalErrorHandler turns into the generic error toast.
     await page.evaluate(() => { void Promise.reject(new Error('boom')); });

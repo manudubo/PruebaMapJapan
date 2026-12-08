@@ -560,7 +560,10 @@ label.jp-choice { cursor: pointer; }
 }
 .jp-passkey-recovery a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 500; text-wrap: balance; }
 .jp-passkey-recovery--primary { font-weight: 600; }
-.jp-passkey-recovery--primary a { width: 100%; border: 1px solid var(--jp-accent); background: var(--jp-surface); padding: 4px 12px; }
+.jp-passkey-recovery--primary { margin-top: 12px; padding-top: 0; border-top: 0; }
+.jp-passkey-recovery--primary a { width: 100%; border: 1px solid var(--jp-accent-solid); background: var(--jp-accent-solid); color: var(--jp-white); padding: 4px 12px; text-decoration: none; }
+/* No WebAuthn in this browser: the enrolment button would only fail, the e-mail code is the one action. */
+.jp-no-webauthn #registerWebAuthn { display: none; }
 .jp-idp-exit {
   display: inline-flex;
   align-items: center;

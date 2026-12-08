@@ -8,7 +8,7 @@ export const es: CatalogOf<typeof en> = {
   'landing.hero.label': 'Bienvenida',
   'landing.title1': 'Tu próximo viaje,',
   'landing.title2': 'perfectamente planificado.',
-  'landing.tagline': 'Planificá tu próximo viaje. Días, destinos y actividades, todo en un mapa interactivo.',
+  'landing.tagline': 'Días, destinos y actividades de cualquier viaje, todo en un mapa interactivo.',
   'landing.signUp': 'Crear cuenta',
   'landing.signIn': 'Iniciar sesión',
   'landing.viewDemo': 'Ver un itinerario de ejemplo',

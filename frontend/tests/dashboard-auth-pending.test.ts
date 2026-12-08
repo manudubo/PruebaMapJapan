@@ -260,6 +260,8 @@ describe('the session hint is not what draws the placeholders (WP-01: dashboard.
     check.answer(true);
     await vi.advanceTimersByTimeAsync(0);
     await vi.waitFor(() => expect(api.getMyTrips).toHaveBeenCalledTimes(1));
-    expect(visible('new-trip-btn')).toBe(true);
+    // An empty list has one create action (inside the empty state), not a second one in the header.
+    await vi.waitFor(() => expect(document.getElementById('empty-state-create-btn')).not.toBeNull());
+    expect(visible('new-trip-btn')).toBe(false);
   });
 });

@@ -309,6 +309,8 @@ function showTripsLoaded(trips: ApiTrip[], othersContent = false): void {
   endLoading();
   tripsShown = true;
   grid.removeAttribute('aria-busy');
+  // One create action on an empty list: the one inside the empty state, not a second one in the header.
+  document.getElementById('new-trip-btn')?.toggleAttribute('hidden', trips.length === 0);
   const onManage = isCollabVisibleEnabled() ? openTripActions : undefined;
   const banner = renderTodayWidget(trips, onManage);
   focusTodayFromShortcut();
@@ -505,7 +507,10 @@ function openCreateForm(): void {
       const host = holder.querySelector('#trip-quick-dates');
       const start = holder.querySelector<HTMLInputElement>('#trip-start');
       const end = holder.querySelector<HTMLInputElement>('#trip-end');
-      if (quick && host && start && end && !host.hasChildNodes()) host.append(quick.dateShortcuts({ start, end }));
+      const panel = holder.querySelector<HTMLElement>('#trip-date-fields');
+      if (quick && host && start && end && panel && !host.hasChildNodes()) host.append(quick.dateShortcuts({ start, end, panel }));
+      // Without the shortcuts chunk the native fields are the only way in: show them.
+      else if (panel) panel.hidden = false;
       const content = document.createElement('div');
       content.append(...Array.from(holder.childNodes));
       createSheet = openSheet({
@@ -567,6 +572,8 @@ function showFieldErrors(errors: FieldErrors<TripFormField>): boolean {
     setFieldError(f.input, f.error, message);
     if (message && !first) first = document.getElementById(f.input);
   }
+  // A date error sits in the folded date fields: open them before the focus goes there.
+  if (first?.id === 'trip-start' || first?.id === 'trip-end') document.querySelector('.qd')?.dispatchEvent(new Event('qd-open'));
   first?.focus();
   return first !== null;
 }

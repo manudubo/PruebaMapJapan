@@ -124,9 +124,8 @@ test.describe('language selector on signed-in pages', () => {
   test('profile.html: reachable, and choosing Español translates the page and keeps <html lang>', async ({ page }) => {
     await page.goto('profile.html');
     await expect(page.locator('#profile-email')).toHaveText('test@example.com');
-    // Two selectors since WP-05 (F13): one in the profile content, one in the footer. Both are labelled the same.
-    await expect(page.getByLabel('Language / Idioma')).toHaveCount(2);
-    await expect(page.locator('.site-footer').getByLabel('Language / Idioma')).toHaveValue('en');
+    // One selector, in the profile content: the footer of an account page is only the Privacy link.
+    await expect(page.getByLabel('Language / Idioma')).toHaveCount(1);
     const select = page.locator('main').getByLabel('Language / Idioma');
     await expect(select).toHaveValue('en');
     await Promise.all([page.waitForNavigation(), select.selectOption('es')]);
@@ -135,8 +134,9 @@ test.describe('language selector on signed-in pages', () => {
     await expect(page.getByRole('heading', { name: 'Información de la cuenta' })).toBeVisible();
   });
 
-  test('dashboard.html: the same select is in the footer', async ({ page }) => {
+  test('dashboard.html: the footer is only the Privacy link; language lives in the profile', async ({ page }) => {
     await page.goto('dashboard.html');
-    await expect(page.locator('.site-footer').getByLabel('Language / Idioma')).toBeVisible();
+    await expect(page.locator('.site-footer a')).toHaveText('Privacy');
+    await expect(page.locator('.site-footer select')).toHaveCount(0);
   });
 });
