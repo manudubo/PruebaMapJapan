@@ -65,10 +65,12 @@ describe('bottom edge', () => {
   });
 });
 
-describe('route list: Delete apart from Edit', () => {
-  it('Delete is 16px from its neighbour and divided by a hairline', () => {
-    expect(rule(shell, '.te-dest .te-row-actions [data-role="delete"] {')).toContain('margin-left: 16px');
-    expect(shell).toContain('.te-dest .te-row-actions [data-role="delete"]::before');
+describe('route list: Delete apart from the main action', () => {
+  it('the main action is a 44px word button and Delete lives in a 44px More menu', () => {
+    expect(rule(shell, '.te-dest .te-edit-days-btn {')).toContain('min-height: 44px');
+    expect(rule(shell, '.te-dest .te-dest-more {')).toContain('height: 44px');
+    expect(rule(shell, '.te-dest-delete {')).toContain('min-height: 44px');
+    expect(rule(shell, '.te-dest-menu[hidden] {')).toContain('display: none');
   });
 });
 

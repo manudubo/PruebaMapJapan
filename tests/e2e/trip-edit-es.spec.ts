@@ -56,7 +56,9 @@ async function addKyoto(page: Page): Promise<void> {
   await expect(page.locator('#dest-search-list')).toHaveAttribute('aria-label', /sugerencias/i);
   await option.click();
   const start = page.locator('#dest-add-start');
-  await expect(start).toBeVisible();
+  // With the trip's dates the city goes on the route at once and the note says so; without them the form asks.
+  await expect(start.or(page.locator('#dest-added-note')).locator('visible=true')).toHaveCount(1);
+  if (!(await start.isVisible())) return;
   if (!(await start.inputValue())) await start.fill((await start.getAttribute('min')) || '2026-05-01');
   const add = page.getByRole('button', { name: 'Agregar a la ruta' });
   await expect(add).toBeEnabled();
