@@ -34,10 +34,26 @@ export async function addCity(page: Page, query: string, pick = 0, dates?: { sta
   await confirmDestDates(page, dates?.start, dates?.end);
 }
 
-/** Confirms the inline date sub-form ("Add to route"), filling a start date when none was suggested. */
+/**
+ * Confirms the inline date sub-form ("Add to route"), filling a start date when none was suggested.
+ * When the trip's own dates fit, the city is added at once (no form): explicit dates are then applied through "Change dates".
+ */
 export async function confirmDestDates(page: Page, start?: string, end?: string): Promise<void> {
   const startInput = page.locator('#dest-add-start');
-  await expect(startInput).toBeVisible();
+  const note = page.locator('#dest-added-note');
+  await expect(startInput.or(note).locator('visible=true')).toHaveCount(1);
+  if (await note.isVisible()) {
+    if (start === undefined && end === undefined) return;
+    await page.locator('#dest-change-dates').click();
+    await expect(startInput).toBeVisible();
+    if (start !== undefined) await startInput.fill(start);
+    if (end !== undefined) await page.locator('#dest-add-end').fill(end);
+    const save = page.getByRole('button', { name: 'Save dates' });
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(startInput).toBeHidden();
+    return;
+  }
   if (start !== undefined) await startInput.fill(start);
   else if (!(await startInput.inputValue())) {
     await startInput.fill((await startInput.getAttribute('min')) || '2026-05-01');
