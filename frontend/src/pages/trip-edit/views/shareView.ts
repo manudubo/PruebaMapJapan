@@ -198,14 +198,14 @@ export function mountShareView(ctx: ViewCtx): MountedView {
   const el = h('div', { class: 'te-view te-share' },
     h('h2', { class: 'te-h2', text: tr('editor.share.title') }),
     stats,
-    // The checklist is about publishing, which only the owner may do: an Editor is not shown steps they cannot take.
-    canShare ? h('h3', { class: 'te-h3', text: tr('editor.share.before') }) : null,
-    canShare ? checklist : null,
-    // One "Public link" card: switch, link, what it shows, then stopping and revoking it; people come after.
+    // People first: inviting is the common way to share. The link (with its checklist, which is about publishing) follows.
+    panel?.el ?? null,
     h('section', { class: 'te-card te-link-card', attrs: { 'aria-label': tr('editor.share.visibility') } },
       ...visibility,
       revoke.length ? h('div', { class: 'te-card-foot' }, ...revoke) : null),
-    panel?.el ?? null,
+    // The checklist is about publishing, which only the owner may do: an Editor is not shown steps they cannot take.
+    canShare ? h('h3', { class: 'te-h3', text: tr('editor.share.before') }) : null,
+    canShare ? checklist : null,
     h('div', { class: 'te-actions te-actions--split' }, trips, viewLink),
   );
   render();
