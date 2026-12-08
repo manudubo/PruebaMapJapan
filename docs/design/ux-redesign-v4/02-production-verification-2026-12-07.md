@@ -26,7 +26,16 @@ Destination search lists Lisbon once; the AI dialog says TPlan (no TravelMap); t
 - Geocoder latency 1.8 to 2.4 s per search (public Nominatim); not under our control.
 - The floating Plan/Map switch can cover a line of the sort preview while scrolling.
 
-## Not verified (needs a person or a device)
-Real-device OTP autofill (Gmail, Apple Mail), phone fluidity and print, Firefox and WebKit, ownership transfer, rate limits.
+## Verified later (2026-12-07 and 2026-12-08)
+- Invitation to an address with no verified account (V4-10, migration 0034): kept, answered like any other address, activated as a pending invitation when the address verified, no e-mail sent before. Seen on production with fresh accounts.
+- Ownership transfer on production: viewer accepts the invitation, owner offers, member accepts; the server is right at once. The old "View only" card stayed until a reload because the list compared a numeric id with a string: fixed (`72c16f0`), test added with a numeric id.
+- A Viewer's card said Edit: now Open.
+- Dashboard, signed in, measured three times: the keycloak-js chunk is requested at about 250 ms (it was 1.3 to 2 s). Settled time 3.6 to 3.9 s before; 2.8 s on the second and later visits of an account (trips and profile requests start together, `fb4f40f`); the first visit of an account on a device stays sequential by design. The rest is the Keycloak iframe chain (about 2 s), not skippable without breaking iOS.
+- The token's `email_verified` claim is false for addresses the app verified itself (the truth is `users.email_verified_at`): never use the claim to decide anything about verification.
+- Mail delivery was fine all along; the Gmail MCP search used here indexes new messages one to two minutes late and misses plus-addressed `to:` queries (a wrong diagnosis cost an hour). Recovery requests now log `recovery.request_outcome` (branch and outcome, no address, no code).
+- Owner validated on real devices and browsers (2026-12-08): OTP autofill (Gmail, Apple Mail), phone fluidity, print, Firefox and WebKit.
 
-Test data left in production: accounts +33 to +36 (+35 and +36 with passwords), trip 19 "Prueba Lisboa" owned by +35 and shared with +36 as Editor; earlier +21, +22 and trip 17.
+## Not verified
+Rate limits against production (covered by local tests; not exercised live to avoid flooding the sender).
+
+Test data left in production: accounts +33 to +36, +40 to +44, trips 17, 19 and 20 ("Prueba V410", owned by +41 after the transfer), earlier +21 and +22.

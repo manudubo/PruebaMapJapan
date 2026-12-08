@@ -210,7 +210,7 @@ Decisions taken: OTP e-mail subject leads with the code and the code sits alone 
 
 Open for the owner: `MAIL_FROM_NAME=TPlan` in the server `.env` then `keycloak-apply.sh`; bundle ceilings approved; V4-09 D1 to D6 decided (no adoption now, see `V4-09-map.md`); dismissed day hints now persist per trip on the device; invitations for people who never signed in: built as V4-10 (migration 0034; kept and activated at first verified sign-in, no e-mail to strangers, see `V4-10-invite-by-email.md`; e-mailing them stays a separate owner decision); Apple autofill needs a sender domain that matches the site domain; real-device and Gmail/Apple autofill check (`OTP-ERGONOMICS.md` section 9).
 
-Not tracked here: ownership transfer, real devices, Firefox and WebKit, rate-limit tests (see `01-production-findings.md` section 3).
+Verified 2026-12-08 (see `02-production-verification-2026-12-07.md`): ownership transfer on production, real devices, Gmail and Apple autofill, Firefox and WebKit (owner). Not exercised live: rate limits (local tests only).
 
 ### v4.2 Gemini audit triage (2026-10-27)
 
