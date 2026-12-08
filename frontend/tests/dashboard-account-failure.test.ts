@@ -55,6 +55,7 @@ async function loadDashboard(): Promise<void> {
 }
 
 beforeEach(() => {
+  localStorage.clear(); // the "seen verified" hint of an earlier test must not carry over
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => true });
   Object.defineProperty(window, 'PublicKeyCredential', { value: class {}, configurable: true, writable: true });
   document.cookie = 'pnk_kc-user-1=; max-age=0';

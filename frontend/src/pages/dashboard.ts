@@ -335,13 +335,30 @@ async function sharedContent(): Promise<boolean> {
  * skeleton cards at once, a "taking longer" notice with Try again after SLOW_TRIPS_MS, and a
  * persistent error with Try again if the request fails. A late answer still replaces the notice.
  */
+// The trips request started together with the profile one (loadAuthenticated): they do not depend on each other,
+// and waiting for the profile first put its round trip (~0.8 s on production) in front of the list.
+let prefetchedTrips: Promise<ApiTrip[]> | null = null;
+
+const VERIFIED_HINT_PREFIX = 'travelmap.verified.';
+function hasVerifiedHint(userKey: string): boolean {
+  try { return window.localStorage.getItem(VERIFIED_HINT_PREFIX + userKey) === '1'; } catch { return false; }
+}
+function forgetVerified(userKey: string): void {
+  try { window.localStorage.removeItem(VERIFIED_HINT_PREFIX + userKey); } catch { /* a hint only */ }
+}
+function rememberVerified(userKey: string): void {
+  try { window.localStorage.setItem(VERIFIED_HINT_PREFIX + userKey, '1'); } catch { /* a hint only */ }
+}
+
 export async function loadTrips(retry = false): Promise<void> {
   const grid = tripsGrid();
   if (!grid) return;
   awaitingSession = false; // only a signed-in session loads the trips
   const seq = beginLoading(retry);
   try {
-    const trips = await getMyTrips();
+    const early = retry ? null : prefetchedTrips;
+    prefetchedTrips = null;
+    const trips = await (early ?? getMyTrips());
     if (tripsShown) return; // another attempt already answered
     // With no trips of their own the person may still have invitations: ask before choosing between the two empty
     // states, so the big "Plan your first trip" panel never flashes and then gets replaced. The skeleton stays meanwhile.
@@ -915,10 +932,17 @@ async function loadAuthenticated(): Promise<void> {
   beginLoading();
 
   let user: ApiUser | null = null;
+  // Only for an account that was seen verified before on this device (the token's own email_verified claim stays false
+  // for addresses the app verified itself): nothing is requested behind the verification screen for anyone else.
+  if (info && hasVerifiedHint(info.id)) {
+    prefetchedTrips = getMyTrips();
+    prefetchedTrips.catch(() => {}); // a profile answer that ends this load leaves it unread: no unhandled rejection
+  }
   try {
     user = await getMe();
   } catch (err) {
     if (err instanceof ApiError && err.status === 403 && err.code === 'email_not_verified') {
+      if (info) forgetVerified(info.id);
       // The gate that watchAuth installed is already showing the verification screen
       // (src/auth/verifyEmail.ts) and reloads the page once the address is verified.
       return;
@@ -927,7 +951,9 @@ async function loadAuthenticated(): Promise<void> {
     // non-critical for the greeting, which falls back to token data. They do block the
     // campaigns below: an account that did not load is not a healthy session to prompt.
   }
+  if (info && user?.email_verified === true) rememberVerified(info.id);
   if (user && user.email_verified === false && info) {
+    prefetchedTrips = null; // asked before the address was verified: ask again afterwards
     await showEmailVerification({ email: user.email || info.email || null, userKey: info.id });
     user = { ...user, email_verified: true };
     beginLoading(true); // the 3s "slow" budget restarts after the user finished verifying
