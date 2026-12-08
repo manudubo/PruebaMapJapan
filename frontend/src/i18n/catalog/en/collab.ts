@@ -15,6 +15,8 @@ export const en = {
   'sharedWithMe.declineFor': 'Decline the invitation to {trip}',
   'sharedWithMe.sharedBy': 'Shared by {owner}. Your role: {role}.',
   'sharedWithMe.leave': 'Leave trip',
+  'sharedWithMe.open': 'Open',
+  'sharedWithMe.openNamed': 'Open {name}',
   'sharedWithMe.leaveFor': 'Leave {trip}',
   'sharedWithMe.leaveConfirm': 'Confirm: leave this trip',
   'sharedWithMe.left': 'You left “{trip}”.',

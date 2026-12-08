@@ -207,6 +207,12 @@ describe('Shared with me: the sentence says what you can do', () => {
     expect(edit.querySelector('.trip-card-more')).toBeNull();
     expect(renderSharedTripCard(shared('viewer'), () => {}).querySelector('.trip-card-shared')?.textContent).toBe('Shared by Maria. View only.');
   });
+  it('a viewer opens the trip (Open), an editor edits it (Edit): the word matches what the person can do', () => {
+    const action = (role: 'editor' | 'viewer') => renderSharedTripCard(shared(role), () => {}).querySelector('.trip-card-edit')!;
+    expect(action('editor').textContent).toBe('Edit');
+    expect(action('viewer').textContent).toBe('Open');
+    expect(action('viewer').getAttribute('aria-label')).toMatch(/^Open /);
+  });
   it('with the switch off it is the sentence it was', () => {
     vi.stubEnv('VITE_FEATURE_COLLAB_VISIBLE', 'false');
     expect(renderSharedTripCard(shared('viewer'), () => {}).querySelector('.trip-card-shared')?.textContent).toBe('Shared by Maria. Your role: Viewer.');

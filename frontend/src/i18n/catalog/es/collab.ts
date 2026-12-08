@@ -11,6 +11,8 @@ export const es: CatalogOf<typeof en> = {
   'sharedWithMe.declineFor': 'Rechazar la invitación a {trip}',
   'sharedWithMe.sharedBy': 'Compartido por {owner}. Tu rol: {role}.',
   'sharedWithMe.leave': 'Dejar el viaje',
+  'sharedWithMe.open': 'Abrir',
+  'sharedWithMe.openNamed': 'Abrir {name}',
   'sharedWithMe.leaveFor': 'Dejar {trip}',
   'sharedWithMe.leaveConfirm': 'Confirmar: dejar este viaje',
   'sharedWithMe.left': 'Dejaste “{trip}”.',

@@ -678,6 +678,17 @@ describe('ownership transfer, recipient side (COLLAB-02)', () => {
     expect(document.querySelector('#transfers-list button')!.getAttribute('aria-label')).toBe('Review the ownership offer for Japan');
   });
 
+  it('the trip leaves Shared with me even when the server sends its id as a number (production does)', async () => {
+    sharedDom();
+    const api = fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => [shared({ id: 9 as unknown as string })]), getTransfers: vi.fn(async () => [offer]) });
+    await loadShared(api);
+    expect(document.querySelector('.trip-card-shared')).not.toBeNull();
+    (document.querySelector('#transfers-list .btn-primary') as HTMLButtonElement).click();
+    (document.getElementById('transfer-dialog')!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    await flush();
+    expect(document.querySelector('.trip-card-shared')).toBeNull();
+  });
+
   it('Review opens the confirmation with the consequences; accepting then calls the server and offers a link to the trip', async () => {
     sharedDom();
     const api = fakeApi({ getInvitations: vi.fn(async () => []), getSharedTrips: vi.fn(async () => [shared({ id: '9' })]), getTransfers: vi.fn(async () => [offer]) });

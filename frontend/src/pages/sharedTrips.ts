@@ -106,6 +106,15 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
   const who = el('p', 'trip-card-shared', sentence);
   body.prepend(who);
 
+  // A viewer cannot change anything: the action says Open, not Edit (it opens the same page, read-only).
+  if (trip.role === 'viewer') {
+    const open = card.querySelector('.trip-card-edit');
+    if (open) {
+      open.textContent = t('sharedWithMe.open');
+      open.setAttribute('aria-label', t('sharedWithMe.openNamed', { name: trip.name }));
+    }
+  }
+
   // A quiet word at the card's foot next to Edit (Edit is the main action, leaving is the rare one).
   const leave = el('button', 'btn-link trip-card-leave', t('sharedWithMe.leave'));
   leave.type = 'button';
@@ -301,7 +310,8 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<boolea
       onDone: () => {
         // The trip is the person's own now: say so, point at it, and take it out of Shared with me.
         offers = offers.filter((o) => o.trip_id !== offer.trip_id);
-        shared = shared.filter((s) => s.id !== String(offer.trip_id));
+        // The server sends numeric ids although the type says string: compare as text.
+        shared = shared.filter((s) => String(s.id) !== String(offer.trip_id));
         renderGrid();
         const row = offersList.querySelector(`[data-trip-id="${offer.trip_id}"]`);
         const done = el('li', 'invitation');
@@ -342,7 +352,7 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<boolea
     grid.replaceChildren(...shared.map((s) => renderSharedTripCard(s, (trip, card) => {
       api.leaveTrip(trip.id)
         .then(() => {
-          shared = shared.filter((s) => s.id !== trip.id);
+          shared = shared.filter((s) => String(s.id) !== String(trip.id));
           card.remove();
           say(t('sharedWithMe.left', { trip: trip.name }));
           refreshVisibility();

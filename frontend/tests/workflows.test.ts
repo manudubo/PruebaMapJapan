@@ -56,8 +56,8 @@ function andClauses(cond: string | undefined): string[] {
 }
 
 describe('workflow inventory', () => {
-  it('finds the six workflows', () => {
-    expect(ALL.sort()).toEqual(['ci.yml', 'deploy-backend.yml', 'deploy-frontend.yml', 'keycloak-flow.yml', 'security.yml', 'visual-baselines.yml']);
+  it('finds the seven workflows', () => {
+    expect(ALL.sort()).toEqual(['ci.yml', 'deploy-backend.yml', 'deploy-frontend.yml', 'keycloak-flow.yml', 'qa-continuous-audit.yml', 'security.yml', 'visual-baselines.yml']);
   });
 });
 
