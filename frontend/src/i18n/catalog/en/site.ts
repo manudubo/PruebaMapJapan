@@ -11,7 +11,7 @@ export const en = {
   'landing.hero.label': 'Welcome',
   'landing.title1': 'Your next trip,',
   'landing.title2': 'perfectly planned.',
-  'landing.tagline': 'Plan your next trip. Days, destinations, and activities, all on an interactive map.',
+  'landing.tagline': 'Days, destinations and activities for any trip, all on one interactive map.',
   'landing.signUp': 'Sign up',
   'landing.signIn': 'Sign in',
   'landing.viewDemo': 'See a sample itinerary',

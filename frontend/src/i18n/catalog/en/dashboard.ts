@@ -28,8 +28,8 @@ export const en = {
   // Create-trip dialog
   'sharedWithMe.heading': 'Shared with me',
   'sharedWithMe.invitations': 'Invitations',
-  'create.aiText': 'Want a first draft? Describe the trip and let your own AI provider key draft it. You review it before anything is saved.',
-  'create.aiButton': 'Plan with AI',
+  'create.dates': 'Dates (optional)',
+  'create.aiLink': 'Draft it with AI instead (needs your own AI key)',
   'create.title': 'Create New Trip',
   'create.name': 'Trip name *',
   'create.namePlaceholder': 'e.g. Summer in Portugal',

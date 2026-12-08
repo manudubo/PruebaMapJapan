@@ -15,8 +15,8 @@ for (const width of [390, 768, 1280]) for (const signedIn of [true, false]) {
   test.describe(`${width}px ${signedIn ? 'signed in' : 'signed out'}`, () => {
     test.use({ storageState: { cookies: [], origins: [] }, viewport: { width, height: 800 } });
 
-    // Dashboard and profile need a session; the landing is the one signed-out page.
-    for (const path of signedIn ? ['dashboard.html', 'index.html', 'profile.html'] : ['index.html']) {
+    // The footer carries Language and Theme only on public pages (landing here); account pages keep a Privacy link (compact footer).
+    for (const path of ['index.html']) {
       test(`${path}: bar and footer controls share one height`, async ({ page }) => {
         await stubMapThirdParty(page);
         await mockApi(page, { trips: [mockTrip] });

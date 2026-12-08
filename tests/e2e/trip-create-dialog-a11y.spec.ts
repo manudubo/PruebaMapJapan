@@ -19,7 +19,8 @@ async function openFromKeyboard(page: Page, trips: 'none' | 'some' = 'none') {
   const calls = await mockApi(page, trips === 'none' ? { trips: [] } : {});
   await stubMapThirdParty(page);
   await page.goto('dashboard.html');
-  const opener = page.locator('#new-trip-btn');
+  // An empty list has one create action, the one in the empty state; a list with trips keeps the header button.
+  const opener = trips === 'none' ? page.locator('#empty-state-create-btn') : page.locator('#new-trip-btn');
   await expect(opener).toBeVisible();
   await opener.focus();
   await page.keyboard.press('Enter');
@@ -49,7 +50,7 @@ test.describe('create-trip dialog: keyboard and focus', () => {
       expect(await inside()).toBe(true);
       seen.add(await page.evaluate(() => document.activeElement?.id ?? ''));
     }
-    expect([...seen]).toEqual(expect.arrayContaining(['trip-description', 'trip-start', 'trip-end', 'create-trip-cancel']));
+    expect([...seen]).toEqual(expect.arrayContaining(['trip-description', 'plan-with-ai-btn', 'create-trip-cancel']));
     await expect(submit).toBeFocused();
     // The first control in the dialog is the Sheet's close button (above the "Plan with AI" entry and the form).
     const first = page.locator('#create-trip-overlay .jp-sheet__close');
@@ -112,8 +113,8 @@ test.describe('create-trip dialog: keyboard and focus', () => {
       });
     });
     await page.goto('dashboard.html');
-    await expect(page.locator('#new-trip-btn')).toBeVisible(); // unhidden together with its handler
-    await page.locator('#new-trip-btn').focus();
+    await expect(page.locator('#empty-state-create-btn')).toBeVisible(); // empty list: the one create action
+    await page.locator('#empty-state-create-btn').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#trip-name')).toBeFocused();
     await page.locator('#trip-name').fill('Japan 2027');

@@ -63,7 +63,7 @@ test.describe('dashboard in Spanish', () => {
     try {
       await open(page, []);
       await expect(page.locator('#trips-grid h2')).toHaveText('Planificá tu primer viaje');
-      await page.locator('#new-trip-btn').click();
+      await page.locator('#empty-state-create-btn').click();
       await expect(page.locator('#create-trip-overlay')).toBeVisible();
       const text = await areas(page).allInnerTexts();
       const shown = text.join('\n');
@@ -79,10 +79,11 @@ test.describe('dashboard in Spanish', () => {
     const { page, close } = await spanishPage(browser);
     try {
       await open(page, []);
-      await page.locator('#new-trip-btn').click();
+      await page.locator('#empty-state-create-btn').click();
       await page.locator('#create-trip-form [type="submit"]').click();
       await expect(page.locator('#trip-name-error')).toHaveText('Ponele un nombre a tu viaje.');
       await page.locator('#trip-name').fill('Japón');
+      await page.getByRole('button', { name: 'Elegir fechas' }).click();
       await page.locator('#trip-start').fill('2027-03-09');
       await page.locator('#trip-end').fill('2027-03-01');
       await page.locator('#create-trip-form [type="submit"]').click();

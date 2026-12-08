@@ -36,7 +36,7 @@ async function open(page: Page, opts: { seed?: boolean; extra?: (page: Page) => 
   await opts.extra?.(page);
   await page.goto('dashboard.html');
   if (opts.seed) await page.evaluate(([k, v]) => window.localStorage.setItem(k!, v!), [STORE, JSON.stringify({ v: 1, provider: 'gemini', key: KEY })]);
-  await page.locator('#new-trip-btn').tap();
+  await page.locator('#empty-state-create-btn').tap();
   await page.locator('#plan-with-ai-btn').tap();
   await expect(page.locator('#ai-planner-overlay')).toBeVisible();
   await expect(page.locator('#ai-setup-form')).toBeVisible();
@@ -131,7 +131,7 @@ test.describe('Plan with AI on a phone: the short first step', () => {
     expect(await storedKeys(page)).toEqual([]);
     expect(await page.evaluate((k) => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie]).includes(k), KEY)).toBe(false);
     await page.reload();
-    await page.locator('#new-trip-btn').tap();
+    await page.locator('#empty-state-create-btn').tap();
     await page.locator('#plan-with-ai-btn').tap();
     await openConnection(page);
     await expect(page.locator('#ai-key')).toBeVisible();

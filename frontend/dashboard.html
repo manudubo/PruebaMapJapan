@@ -155,40 +155,38 @@
   <!-- Create-trip content: parked here, hidden, until the dialog opens. dashboard.ts then moves it into a Sheet
        (modules/sheet.ts, a native <dialog> that gets the id create-trip-overlay) and back when it closes. -->
   <div id="create-trip-content" hidden>
-      <div class="ai-entry">
-        <p id="plan-with-ai-text" data-i18n="create.aiText">Want a first draft? Describe the trip and let your own AI provider key draft it. You review it before anything is saved.</p>
-        <button type="button" id="plan-with-ai-btn" class="btn btn-secondary" aria-describedby="plan-with-ai-text">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" width="15" height="15" aria-hidden="true">
-            <path d="M12 3v6"/><path d="M12 15v6"/><path d="M3 12h6"/><path d="M15 12h6"/>
-          </svg>
-          <span data-i18n="create.aiButton">Plan with AI</span>
-        </button>
-      </div>
       <form id="create-trip-form" novalidate>
         <div class="form-group">
           <label for="trip-name" data-i18n="create.name">Trip name *</label>
           <input type="text" id="trip-name" name="name" required maxlength="255" placeholder="e.g. Japan 2027" data-i18n-attr="placeholder:create.namePlaceholder" autocomplete="off" enterkeyhint="next" autocapitalize="sentences" aria-describedby="trip-name-error">
           <p class="field-error" id="trip-name-error" role="alert" hidden></p>
         </div>
-        <!-- WP-07: the date shortcuts (modules/dateShortcuts.ts) are built here when the dialog opens -->
-        <div id="trip-quick-dates"></div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="trip-start" data-i18n="create.start">Start date</label>
-            <input type="date" id="trip-start" name="start_date" aria-describedby="trip-start-error">
-            <p class="field-error" id="trip-start-error" role="alert" hidden></p>
+        <!-- WP-07: the date shortcuts (modules/dateShortcuts.ts, compact) are built in #trip-quick-dates when the dialog
+             opens: length choices and "Pick dates"; the native fields below open with that button. -->
+        <fieldset class="create-dates">
+          <legend data-i18n="create.dates">Dates (optional)</legend>
+          <div id="trip-quick-dates"></div>
+          <div class="form-row" id="trip-date-fields" hidden>
+            <div class="form-group">
+              <label for="trip-start" data-i18n="create.start">Start date</label>
+              <input type="date" id="trip-start" name="start_date" aria-describedby="trip-start-error">
+              <p class="field-error" id="trip-start-error" role="alert" hidden></p>
+            </div>
+            <div class="form-group">
+              <label for="trip-end" data-i18n="create.end">End date</label>
+              <input type="date" id="trip-end" name="end_date" aria-describedby="trip-end-error">
+              <p class="field-error" id="trip-end-error" role="alert" hidden></p>
+            </div>
           </div>
-          <div class="form-group">
-            <label for="trip-end" data-i18n="create.end">End date</label>
-            <input type="date" id="trip-end" name="end_date" aria-describedby="trip-end-error">
-            <p class="field-error" id="trip-end-error" role="alert" hidden></p>
-          </div>
-        </div>
+        </fieldset>
         <div class="form-group">
           <label for="trip-description" data-i18n="create.description">Description</label>
           <textarea id="trip-description" name="description" rows="2" autocapitalize="sentences" placeholder="Optional description" data-i18n-attr="placeholder:create.descriptionPlaceholder" aria-describedby="trip-description-error"></textarea>
           <p class="field-error" id="trip-description-error" role="alert" hidden></p>
         </div>
+        <p class="create-ai" id="plan-with-ai-text">
+          <button type="button" id="plan-with-ai-btn" class="btn btn-link" data-i18n="create.aiLink">Draft it with AI instead (needs your own AI key)</button>
+        </p>
         <p class="field-error" id="create-trip-error" role="alert" hidden></p>
         <div class="form-actions create-trip-actions">
           <button type="button" id="create-trip-cancel" class="btn btn-secondary" data-i18n="common.cancel">Cancel</button>
@@ -198,6 +196,6 @@
   </div>
 
   <script type="module" src="/src/pages/dashboard.ts"></script>
-  <footer class="site-footer"><a href="privacy.html" data-i18n="common.privacy">Privacy</a></footer>
+  <footer class="site-footer" data-compact><a href="privacy.html" data-i18n="common.privacy">Privacy</a></footer>
 </body>
 </html>

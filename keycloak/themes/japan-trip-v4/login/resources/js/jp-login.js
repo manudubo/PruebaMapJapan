@@ -62,5 +62,7 @@
   if (typeof window.PublicKeyCredential === 'undefined') {
     var recovery = document.getElementById('jp-passkey-recovery');
     if (recovery) recovery.classList.add('jp-passkey-recovery--primary');
+    // The enrolment page's own button cannot work here: the e-mail code is the only path, so it is the only button.
+    document.documentElement.classList.add('jp-no-webauthn');
   }
 })();

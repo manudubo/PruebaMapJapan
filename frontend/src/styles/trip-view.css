@@ -1010,17 +1010,6 @@ html[data-no-today] #today-widget:has(> .skeleton-today) {
   text-decoration: none;
 }
 
-.trips-state-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  margin: 0 auto 16px;
-  border: 1px dashed var(--jp-text-tertiary);
-  color: var(--jp-text-secondary);
-}
-
 /* Out of the flow (WP-01): a notice that pushed the placeholder down when it appeared was itself a layout shift.
    Fixed above the bottom bar, where the thumb is, with Try again inside. */
 .trips-notice {

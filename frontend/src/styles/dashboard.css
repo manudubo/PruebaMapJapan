@@ -1,25 +1,16 @@
 /* ---------------------------------------------------------------------------
-   "Plan with AI" (AI-BYOK-01): entry in the create-trip modal and the planner dialog.
+   "Plan with AI" (AI-BYOK-01): quiet link in the create-trip modal and the planner dialog.
    Square corners (--jp-radius), no state by colour alone: every tag is a word with a border.
    --------------------------------------------------------------------------- */
-.ai-entry {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 20px;
-  padding: 12px 14px;
-  border: 1px solid var(--jp-border-strong);
-  border-radius: var(--jp-radius);
-  background: var(--jp-surface);
-}
+.create-ai { margin: 0 0 12px; }
+.create-ai .btn-link { min-height: 44px; padding: 0; text-align: left; font-size: var(--jp-text-sm); }
 
-.ai-entry p {
-  flex: 1 1 220px;
-  margin: 0;
-  font-size: var(--jp-text-sm);
-  color: var(--jp-text-secondary);
-}
+/* Dates in the create dialog: one group, length choices and "Pick dates" first; the rest folds under that button. */
+.create-dates { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.create-dates legend { padding: 0; margin: 0 0 8px; font-size: var(--jp-text-sm); font-weight: 500; color: var(--jp-text-secondary); }
+.qd-more { display: grid; gap: 8px; }
+.qd-more[hidden], .create-dates .form-row[hidden] { display: none; }
+.qd-summary { margin: 0; font-size: var(--jp-text-sm); color: var(--jp-text-secondary); }
 
 /* Create-trip dialog (inside a Sheet): the action row stays visible at the bottom of the scrolling body, and the
    description grows with its text where the browser supports it (the `rows` height is the fallback). */

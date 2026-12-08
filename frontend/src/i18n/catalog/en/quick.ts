@@ -14,6 +14,7 @@ export const en = {
   'quick.length.week': { one: '{n} week', other: '{n} weeks' },
   'quick.length.custom': 'Days',
   'quick.length.invalid': 'Enter a number of days from 1 to 366.',
+  'quick.pick': 'Pick dates',
   'quick.applied': 'Dates set: {start} to {end}.',
   'quick.time.type': 'Type times',
   'quick.time.picker': 'Use the time picker',

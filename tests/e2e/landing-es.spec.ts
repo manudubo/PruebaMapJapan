@@ -48,7 +48,7 @@ test.describe('landing page in Spanish', () => {
       await expect(page.locator('#landing-hero')).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
       await expect(page.locator('.landing-title')).toHaveText(/Tu próximo viaje,\s*perfectamente planificado\./);
-      await expect(page.locator('.landing-tagline')).toContainText('Planificá tu próximo viaje');
+      await expect(page.locator('.landing-tagline')).toContainText('cualquier viaje');
       await expect(page.locator('#landing-login-btn')).toHaveText('Iniciar sesión');
       await expect(page.locator('#landing-demo-link')).toHaveText('Ver un itinerario de ejemplo');
       await expect(page.locator('.demo-section-title')).toHaveText('Demo — Japan 2026');

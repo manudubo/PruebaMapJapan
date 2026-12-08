@@ -312,12 +312,6 @@ export function renderEmptyState(grid: HTMLElement, onCreate: () => void, demoHr
   const empty = document.createElement('div');
   empty.className = 'trips-state trips-empty';
 
-  const mark = document.createElement('div');
-  mark.className = 'trips-state-mark';
-  mark.setAttribute('aria-hidden', 'true');
-  mark.innerHTML =
-    '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>';
-
   const heading = document.createElement('h2');
   heading.textContent = t('cards.empty.title');
   const p = document.createElement('p');
@@ -333,7 +327,7 @@ export function renderEmptyState(grid: HTMLElement, onCreate: () => void, demoHr
   demo.textContent = t('cards.empty.demo');
   actions.append(create, demo);
 
-  empty.append(mark, heading, p, actions);
+  empty.append(heading, p, actions);
   grid.appendChild(empty);
 }
 
