@@ -275,7 +275,7 @@ test.describe('Real-stack trips (real Keycloak, backend, Postgres; built fronten
     const api = trackApi(page);
     try {
       await signUpVerified(page, email, kcAdmin.setEmailVerified);
-      await page.locator('#new-trip-btn:visible, #empty-state-create-btn:visible').first().click(); // the one create action: in the empty state, else the header's
+      await page.locator('#empty-state-create-btn').click(); // a new account has no trips: the one create action is inside the empty state
       await page.locator('#trip-name').fill('Double click');
       await page.getByRole('button', { name: 'Pick dates' }).click();
       await page.locator('#trip-start').fill('2026-08-01');

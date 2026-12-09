@@ -385,7 +385,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         await signUpVerified(page, email, kcAdmin);
 
         // A: dashboard modal -> real POST /api/trips -> guided editor.
-        await page.locator('#new-trip-btn:visible, #empty-state-create-btn:visible').first().click(); // the one create action: in the empty state, else the header's
+        await page.locator('#empty-state-create-btn').click(); // a new account has no trips: the one create action is inside the empty state
         await expect(page.locator('#create-trip-overlay')).toBeVisible();
         await page.locator('#trip-name').fill('Real stack: modal');
         await page.getByRole('button', { name: 'Pick dates' }).click();
@@ -461,7 +461,7 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       await signUpVerified(page, email, kcAdmin);
 
       // Dashboard modal.
-      await page.locator('#new-trip-btn:visible, #empty-state-create-btn:visible').first().click(); // the one create action: in the empty state, else the header's
+      await page.locator('#empty-state-create-btn').click(); // a new account has no trips: the one create action is inside the empty state
       await expect(page.locator('#create-trip-overlay')).toBeVisible();
       await page.locator('#trip-name').fill('Japan 2027');
       await page.getByRole('button', { name: 'Pick dates' }).click();
