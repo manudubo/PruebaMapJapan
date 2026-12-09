@@ -10,9 +10,9 @@
 
   <!-- LCP image (A11Y-05): the hero background is discovered by the preload scanner instead of after JS.
        One preload per size bucket (media) so only the file the CSS below will pick is fetched. -->
-  <link rel="preload" as="image" href="/landing-photo-v2-640.avif" type="image/avif" media="(max-width: 768px)" fetchpriority="high">
-  <link rel="preload" as="image" href="/landing-photo-v2-1280.avif" type="image/avif" media="(min-width: 769px) and (max-width: 1440px)" fetchpriority="high">
-  <link rel="preload" as="image" href="/landing-photo-v2-1920.avif" type="image/avif" media="(min-width: 1441px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing-photo-v3-640.avif" type="image/avif" media="(max-width: 768px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing-photo-v3-1280.avif" type="image/avif" media="(min-width: 769px) and (max-width: 1440px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing-photo-v3-1920.avif" type="image/avif" media="(min-width: 1441px)" fetchpriority="high">
 
   <link rel="stylesheet" href="/src/styles/landing.css">
   <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-400.woff2" crossorigin>
@@ -78,16 +78,16 @@
 
     /* Hero image: AVIF, then WebP, then the (resized) JPEG; sized by viewport width to match the preloads above. */
     .landing-hero {
-      --landing-hero-image: image-set(url('/landing-photo-v2-640.avif') type('image/avif'), url('/landing-photo-v2-640.webp') type('image/webp'), url('/landing-photo-v2.jpg') type('image/jpeg'));
+      --landing-hero-image: image-set(url('/landing-photo-v3-640.avif') type('image/avif'), url('/landing-photo-v3-640.webp') type('image/webp'), url('/landing-photo-v3.jpg') type('image/jpeg'));
     }
     @media (min-width: 769px) {
       .landing-hero {
-        --landing-hero-image: image-set(url('/landing-photo-v2-1280.avif') type('image/avif'), url('/landing-photo-v2-1280.webp') type('image/webp'), url('/landing-photo-v2.jpg') type('image/jpeg'));
+        --landing-hero-image: image-set(url('/landing-photo-v3-1280.avif') type('image/avif'), url('/landing-photo-v3-1280.webp') type('image/webp'), url('/landing-photo-v3.jpg') type('image/jpeg'));
       }
     }
     @media (min-width: 1441px) {
       .landing-hero {
-        --landing-hero-image: image-set(url('/landing-photo-v2-1920.avif') type('image/avif'), url('/landing-photo-v2-1920.webp') type('image/webp'), url('/landing-photo-v2.jpg') type('image/jpeg'));
+        --landing-hero-image: image-set(url('/landing-photo-v3-1920.avif') type('image/avif'), url('/landing-photo-v3-1920.webp') type('image/webp'), url('/landing-photo-v3.jpg') type('image/jpeg'));
       }
     }
 
@@ -98,7 +98,7 @@
       inset: 0 0 0 auto;
       width: min(48%, 780px);
       z-index: -2;
-      background: var(--landing-hero-image, none) 50% 40% / cover no-repeat;
+      background: var(--landing-hero-image, none) 74% 50% / cover no-repeat;
       /* No parallax on the photo (no scale, no shift): it sits inside a fade mask, and moving it would pull the
          photo out from under that mask. The copy keeps its small scroll shift. */
       opacity: var(--landing-image-opacity);
@@ -121,7 +121,7 @@
         inset: 0 0 auto 0;
         width: auto;
         height: 38svh;
-        background-position: 50% 35%;
+        background-position: 72% 50%;
         -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%), linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
         mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%), linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
       }

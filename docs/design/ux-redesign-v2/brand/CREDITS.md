@@ -12,7 +12,7 @@
 Replace the image by regenerating the same file names and keeping those budgets; update this file with the new credit.
 
 
-## Landing hero, v2 (2026-12-09): original illustration, replaces the photo above
-- **What:** `landing-photo-v2-{640,1280,1920}.{avif,webp}` and `landing-photo-v2.jpg`: a contour-line map with a dotted route and five square stops. Neutral on purpose (no country, no text): the planner is for any place in the world.
-- **Author and licence:** drawn for this project by the repository's own tooling from an SVG (no third-party material), so no credit or licence applies. The Fushimi Inari photo above is no longer served; its entry stays for provenance.
-- **Weights:** AVIF 3 / 10 / 17 KB, WebP 7 / 23 / 39 KB, JPEG 35 KB; limits pinned by `frontend/tests/lcp-budget.test.ts`.
+## Landing hero, v3 (2026-12-09): AI-generated abstract art chosen by the owner, recoloured
+- **What:** `landing-photo-v3-{640,1280,1920}.{avif,webp}` and `landing-photo-v3.jpg`: an orthogonal map grid with one route and three square stops. Neutral on purpose (no country, no text): the planner is for any place in the world.
+- **Origin and licence:** one of four options the owner generated with an image-generation tool from a prompt written for this project (no third-party artwork, no photograph). The owner supplied it for use on this site; no credit is required. Recoloured here from warm beige to a near-neutral paper with slate planes (the blue route is untouched). The earlier Fushimi Inari photo (Unsplash, `UBeu6RQueB4`) and the v2 vector sketch are no longer served; their provenance stays above.
+- **Weights:** AVIF 3 / 5 / 7 KB, WebP 5 / 11 / 19 KB, JPEG 30 KB; limits pinned by `frontend/tests/lcp-budget.test.ts`. The dark theme inverts this one file in CSS (`--landing-image-filter`), so there is no second asset.
