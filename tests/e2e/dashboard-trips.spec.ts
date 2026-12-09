@@ -141,10 +141,10 @@ test.describe('states around loading', () => {
     await expect(page.locator('#trips-error')).toBeVisible();
   });
 
-  test('slow API: notice with Try again after 3s, then the trips when they arrive', async ({ page }) => {
-    await open(page, [japanTrip()], { delayMs: 4500 });
+  test('slow API: notice with Try again after 8s, then the trips when they arrive', async ({ page }) => {
+    await open(page, [japanTrip()], { delayMs: 9500 });
     await expect(page.locator('#trips-grid .trip-card--skeleton')).toHaveCount(2);
-    await expect(page.locator('#trips-slow')).toBeVisible({ timeout: 3900 });
+    await expect(page.locator('#trips-slow')).toBeVisible({ timeout: 8900 });
     await expect(page.locator('#trips-slow-retry')).toBeVisible();
     await expect(cards(page)).toHaveCount(1, { timeout: 6000 });
     await expect(page.locator('#trips-slow')).toHaveCount(0);
