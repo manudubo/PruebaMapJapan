@@ -535,7 +535,7 @@ test.describe('@qa-noauth signed-in dashboard (fake IdP + API)', () => {
   test('double-clicking "Create trip" creates one trip', async ({ page }) => {
     const api = await openCreateForm(page);
     await page.locator('#create-trip-form [type="submit"]').dblclick();
-    await page.locator('#create-trip-form [type="submit"]').click({ force: true, noWaitAfter: true }).catch(() => {});
+    await page.locator('#create-trip-form [type="submit"]').click({ force: true, noWaitAfter: true, timeout: 1000 }).catch(() => {}); // the page may already have left for the editor
     await page.waitForURL(/trip-edit\.html\?tripId=101/, { timeout: 8000 });
     expect(api.tripPosts).toBe(1);
   });

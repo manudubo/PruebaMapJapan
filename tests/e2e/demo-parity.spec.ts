@@ -277,7 +277,11 @@ test.describe.serial('Demo parity: the demo itinerary, rebuilt in the editor, is
   // map 0.04 (was 0.02) on phones: the saved trip's map box is 1 px taller than the demo's (297 vs 296 px at 375), and the
   // declutter spread (modules/declutter.ts) depends on the map's pixel size, so the same markers land a few px apart and
   // their leader lines differ. Side by side the maps show the same markers, numbers and colours.
-  const MAX_DIFF_RATIO = { overview: 0.05, map: 0.04, legend: 0.025 };
+  // legend 0.04 (was 0.025): the saved trip's header is 232.73 px tall (the demo's 103.5), so its legend sits 0.23 px lower and every
+  // text edge is anti-aliased differently: CI measured 3.25% (it was 1.8%), spread evenly over the whole legend (50 px bands, none above
+  // 2300 px of 29000), with sizes equal and every row, chip and gap at the same offset to 0.01 px in both pages. A real difference
+  // (a moved row, another chip size) shows as a size mismatch or a hotspot, which the band log below prints.
+  const MAX_DIFF_RATIO = { overview: 0.05, map: 0.04, legend: 0.04 };
 
   let scratch: Page;
   test.beforeAll(async () => {
