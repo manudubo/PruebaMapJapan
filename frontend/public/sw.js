@@ -43,7 +43,9 @@ const BUILD_ASSETS = [] /* __BUILD_ASSETS__ */;
 // BUILD_ASSETS already holds). WP-10: they are fetched ONLY when the person taps "Save for the trip", which asks
 // with a message (below); never at install, so the install stays under its size decision (WP-02).
 const SAVE_ASSETS = [] /* __SAVE_ASSETS__ */;
-const SAVE_MESSAGE = 'japan-trip:save-trip-files';
+const SAVE_MESSAGE = 'tplan:save-trip-files';
+// A page cached before the rename still posts the old name; accept it until no such page can be open.
+const LEGACY_SAVE_MESSAGE = 'japan-trip:save-trip-files';
 
 // Never intercepted or cached by the SW. Map tiles are included on purpose: the
 // OSM tile policy forbids bulk/offline caching beyond the browser's HTTP cache,
@@ -269,7 +271,7 @@ async function saveTripFiles(progress) {
 
 self.addEventListener('message', (event) => {
   const data = event.data;
-  if (!data || data.type !== SAVE_MESSAGE) return;
+  if (!data || data.type !== SAVE_MESSAGE && data.type !== LEGACY_SAVE_MESSAGE) return;
   const port = event.ports && event.ports[0];
   const reply = (body) => {
     try { if (port) port.postMessage(body); } catch (err) { /* the page went away */ }

@@ -208,7 +208,7 @@ describe('GET /api/geocode', () => {
     for (const bad of ['evil\r\nX-Injected: 1', 'a (b)', 'x'.repeat(101), ' ']) {
       expect(userAgent('owner@example.org', bad)).toBe(userAgent('owner@example.org'));
     }
-    expect(userAgent('owner@example.org')).toBe('TravelMap-PruebaMapJapan/1.0 (+owner@example.org)');
+    expect(userAgent('owner@example.org')).toBe('TPlan/1.0 (+owner@example.org)');
   });
 
   it('caches normalised queries: case/whitespace/NFKC variants hit the upstream once', async () => {

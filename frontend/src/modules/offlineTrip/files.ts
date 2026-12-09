@@ -8,7 +8,7 @@
  */
 
 /** Must equal SAVE_MESSAGE in public/sw.js (tests/offline-trip-files.test.ts pins it). */
-export const SAVE_FILES_MESSAGE = 'japan-trip:save-trip-files';
+export const SAVE_FILES_MESSAGE = 'tplan:save-trip-files';
 
 export interface FilesResult {
   ok: boolean;

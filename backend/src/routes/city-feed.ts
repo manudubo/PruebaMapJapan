@@ -292,7 +292,7 @@ async function fetchItems(p: FeedParams, env: Env): Promise<FeedItem[] | null> {
   const contact = env.NOMINATIM_CONTACT?.trim() || (isDevelopment(env) ? 'development@localhost' : '');
   const headers: Record<string, string> = {
     Accept: 'application/rss+xml, application/xml;q=0.9, text/xml;q=0.8',
-    'User-Agent': contact ? userAgent(contact, env.NOMINATIM_USER_AGENT) : 'TravelMap-PruebaMapJapan/1.0',
+    'User-Agent': contact ? userAgent(contact, env.NOMINATIM_USER_AGENT) : 'TPlan/1.0',
   };
   try {
     const res = await fetch(upstreamUrl(p).href, { headers, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS), redirect: 'error' });

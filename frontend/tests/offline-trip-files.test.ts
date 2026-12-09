@@ -114,6 +114,13 @@ describe('the worker caches the trip files only when asked', () => {
     expect(sw.fetched).toHaveLength(3);
   });
 
+  it('still answers the pre-rename message name (a page cached before the rename)', async () => {
+    const sw = load(SAVE);
+    const reply = vi.fn();
+    await sw.message({ type: 'japan-trip:save-trip-files' }, { postMessage: reply });
+    expect(reply.mock.calls[0]![0]).toMatchObject({ ok: true });
+  });
+
   it('ignores every other message', async () => {
     const sw = load(SAVE);
     const reply = vi.fn();

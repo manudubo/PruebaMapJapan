@@ -110,7 +110,7 @@ export function acceptLanguage(raw: string | undefined): string {
     : 'es,en';
 }
 
-export const DEFAULT_USER_AGENT_PRODUCT = 'TravelMap-PruebaMapJapan/1.0';
+export const DEFAULT_USER_AGENT_PRODUCT = 'TPlan/1.0';
 const TOKEN = "[A-Za-z0-9!#$%&'*+.^_`|~-]+";
 const PRODUCTS = new RegExp(`^${TOKEN}(/${TOKEN})?( ${TOKEN}(/${TOKEN})?){0,2}$`);
 
