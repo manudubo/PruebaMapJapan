@@ -12,6 +12,7 @@ import { toIsoDate } from '../dates';
 import { clearCache, getCache, setCache } from '../utils';
 import { buildForecastUrl, cacheKeyFor, parseForecast, pickForecastWindow, requestForecast, type WeatherView } from '../tripWeather';
 import { getWeatherCondition } from '../weatherIcons';
+import { rememberZoneFromPayload } from '../stopZone';
 import { t } from '@/i18n';
 
 export interface StopWeatherInput {
@@ -60,6 +61,7 @@ export async function loadStopWeather(input: StopWeatherInput, now: Date, deps: 
   const view = parseForecast(outcome.payload, period, today);
   if (!view) return null;
   setCache(key, outcome.payload);
+  rememberZoneFromPayload(coords[0], coords[1], outcome.payload); // the response names the stop's time zone: the destination clock reuses it
   return headlineOf(view);
 }
 

@@ -153,14 +153,29 @@ describe('budget view: main currency', () => {
     expect(labels.some((l) => /estadounidense|dólar|yen japon/i.test(l))).toBe(false);
   });
 
-  it('suggests yen for a trip to Japan, nothing otherwise', async () => {
+  it('pre-fills the currency of the first stop country (yen for Japan, euro for Portugal), nothing otherwise', async () => {
+    const stop = (city: string, country: string, i: number) => ({ id: String(i), trip_id: '7', city_name: city, country, start_date: null, end_date: null, lat: null, lng: null, zoom_level: 12, order_index: i, days: [] } as unknown as ApiTrip['destinations'][number]);
     const jp = trip();
-    jp.destinations = [{ id: '1', trip_id: '7', city_name: 'Kyoto', country: 'Japan', start_date: null, end_date: null, lat: null, lng: null, zoom_level: 12, order_index: 0, days: [] } as unknown as ApiTrip['destinations'][number]];
+    jp.destinations = [stop('Kyoto', 'Japan', 0)];
     await mount(fakeApi(), jp);
     expect($<HTMLSelectElement>('#budget-base').value).toBe('JPY');
     document.body.innerHTML = '';
+    const pt = trip();
+    pt.destinations = [stop('Lisbon', 'Portugal', 0), stop('Tokyo', 'Japan', 1)];
+    await mount(fakeApi(), pt);
+    expect($<HTMLSelectElement>('#budget-base').value).toBe('EUR');
+    document.body.innerHTML = '';
     await mount(fakeApi());
     expect($<HTMLSelectElement>('#budget-base').value).toBe('');
+  });
+
+  it('does not force the pre-filled currency: nothing is saved until the traveller picks it', async () => {
+    const pt = trip();
+    pt.destinations = [{ id: '1', trip_id: '7', city_name: 'Lisbon', country: 'Portugal', start_date: null, end_date: null, lat: null, lng: null, zoom_level: 12, order_index: 0, days: [] } as unknown as ApiTrip['destinations'][number]];
+    const api = fakeApi();
+    await mount(api, pt);
+    expect($<HTMLSelectElement>('#budget-base').value).toBe('EUR');
+    expect(api.setBaseCurrency).not.toHaveBeenCalled();
   });
 
   it('warns that changing the main currency removes the rates', async () => {

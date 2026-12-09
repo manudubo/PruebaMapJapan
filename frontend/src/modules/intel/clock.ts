@@ -2,7 +2,7 @@
  * Time arithmetic of the Today card's "in X min" (V4-07). Pure; the only impurity is Intl.
  *
  * A place's time is a wall-clock "HH:MM" at the place, with no zone and no date (the day is the Today day). "Now" is read
- * on the clock of the stop's zone when it is known (Japan), else on the viewer's own clock, which is the place's when the
+ * on the clock of the stop's zone when it is known (modules/stopZone.ts), else on the viewer's own clock, which is the place's when the
  * traveller is there.
  */
 

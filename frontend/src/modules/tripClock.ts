@@ -1,5 +1,5 @@
 /**
- * Local time at the destination next to the viewer's own (WP-09): "Japan 21:40, 8 h ahead of you".
+ * Local time at the destination next to the viewer's own (WP-09): "Japan 21:40, 8 h ahead of you" (any country).
  *
  * Everything is computed from the instant with Intl and IANA zone names, never from fixed offsets, so a daylight
  * saving change of the viewer's home zone (Japan has none) moves the difference by itself. Pure apart from `t()`.
@@ -64,12 +64,12 @@ export function formatDifference(minutes: number): string {
   return m === 0 ? t('todayNow.diffH', { h }) : t('todayNow.diffHM', { h, m });
 }
 
-/** The sentence under the heading. Without a known home zone only the destination time is said. */
-export function clockText(reading: ClockReading): string {
-  if (Number.isNaN(reading.deltaMinutes)) return t('todayNow.clockOnly', { time: reading.time });
-  if (reading.deltaMinutes === 0) return t('todayNow.clockSame', { time: reading.time });
+/** The sentence under the heading, naming the place ("Portugal 21:40, 1 h behind you"). Without a known home zone only the destination time is said. */
+export function clockText(reading: ClockReading, place: string): string {
+  if (Number.isNaN(reading.deltaMinutes)) return t('todayNow.clockOnly', { place, time: reading.time });
+  if (reading.deltaMinutes === 0) return t('todayNow.clockSame', { place, time: reading.time });
   const diff = formatDifference(reading.deltaMinutes);
-  return t(reading.deltaMinutes > 0 ? 'todayNow.clockAhead' : 'todayNow.clockBehind', { time: reading.time, diff });
+  return t(reading.deltaMinutes > 0 ? 'todayNow.clockAhead' : 'todayNow.clockBehind', { place, time: reading.time, diff });
 }
 
 /** The part of `document` the ticker needs (a fake in the tests). */

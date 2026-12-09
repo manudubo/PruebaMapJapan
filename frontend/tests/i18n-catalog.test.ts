@@ -27,6 +27,7 @@ const KEYS = Object.keys(EN);
 
 /** Spanish may equal English only for a brand, a symbol or a loanword, and only if listed here with the reason. */
 const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
+  'todayNow.clockOnly', // only the place name and a formatted time: "{place} {time}"
   'ai.review.counts', // counts joined by commas, the same in both languages
   'ai.review.countsRange', // only a formatted range and a full stop
   'ai.review.dayHead', // a formatted date, a colon and the day label

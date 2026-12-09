@@ -23,7 +23,7 @@ export interface TodayIntelOptions {
   activities: readonly Activity[];
   nextIndex: number;
   now: () => Date;
-  /** IANA zone of the stop when known (Japan); null reads the viewer's clock. */
+  /** IANA zone of the stop when known (any country, modules/stopZone.ts); null reads the viewer's clock. */
   zone: string | null;
   weather?: StopWeatherDeps;
 }
