@@ -383,6 +383,7 @@ test.describe.serial('Demo parity: the demo itinerary, rebuilt in the editor, is
             writeFileSync(join(DOCS_DIR, `${id}.png`), r.composite);
           }
           testInfo.annotations.push({ type: 'diff-ratio', description: `${id}=${r.ratio.toFixed(5)} (${r.diffPixels}/${r.total}) sizes demo=${r.sizeA} user=${r.sizeB}` });
+          if (r.ratio > max) console.log(`PARITY-BANDS ${id} (differing px per 50 px band) ${r.bands.join(',')}`);
           console.log(`PARITY ${id} ratio=${r.ratio.toFixed(5)} diff=${r.diffPixels}/${r.total} demo=${r.sizeA} user=${r.sizeB}`);
           if (Math.abs(r.sizeA[0] - r.sizeB[0]) > 1 || Math.abs(r.sizeA[1] - r.sizeB[1]) > 1) failures.push(`${id}: size demo=${r.sizeA} user=${r.sizeB}`);
           if (r.ratio > max) failures.push(`${id}: ${(r.ratio * 100).toFixed(2)}% of pixels differ (max ${(max * 100).toFixed(1)}%)`);

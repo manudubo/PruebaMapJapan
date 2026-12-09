@@ -518,7 +518,7 @@ test.describe('@qa-noauth signed-in dashboard (fake IdP + API)', () => {
     await expect(page.locator('#auth-unavailable')).toBeVisible({ timeout: TIMEOUT_MS + 1500 });
     await expect(page.locator('#auth-unavailable')).toHaveCount(0, { timeout: 10000 });
     await expect(page.getByRole('heading', { level: 1, name: /Hello, QA/ })).toBeVisible();
-    await expect(page.locator('#new-trip-btn')).toBeVisible();
+    await expect(page.locator('#empty-state-create-btn')).toBeVisible();
     expect(idp.step1Requests).toBe(1);
   });
 
@@ -527,7 +527,7 @@ test.describe('@qa-noauth signed-in dashboard (fake IdP + API)', () => {
     await fakeIdp(page, { mode: 'authenticated' });
     const api = await fakeApi(page, { postDelayMs: 2000 });
     await page.goto('dashboard.html');
-    await page.locator('#new-trip-btn').click();
+    await page.locator('#empty-state-create-btn').click();
     await page.locator('#trip-name').fill('Japan 2027');
     return api;
   }
@@ -556,7 +556,7 @@ test.describe('@qa-noauth signed-in dashboard (fake IdP + API)', () => {
     const api = await fakeApi(page, { postDelayMs: 0 });
     await page.clock.install();
     await page.goto('dashboard.html');
-    await expect(page.locator('#new-trip-btn')).toBeVisible();
+    await expect(page.locator('#empty-state-create-btn')).toBeVisible();
     expect(idp.interactiveLogins).toBe(0);
 
     // The SSO session is gone (the refresh answers 400 invalid_grant) and the access token expires:

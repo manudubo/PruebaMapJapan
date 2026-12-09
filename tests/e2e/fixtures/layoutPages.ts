@@ -100,7 +100,8 @@ export const PAGES: PageCase[] = [
 /** The mocked sign-in settles after a redirect or two; wait for the bar (wide) or the footer before measuring. */
 export async function settle(page: Page, signedIn: boolean): Promise<void> {
   await page.locator('travel-nav').waitFor({ state: 'attached' });
-  await page.locator('#theme-select').waitFor({ state: 'attached' });
+  // Public pages carry the theme select in the footer, the profile in its own section; the other account pages keep a compact footer.
+  await page.locator('#theme-select, #theme-select-account, .site-footer[data-compact], #te-workspace').first().waitFor({ state: 'attached' });
   if ((page.viewportSize()?.width ?? 0) > 640) {
     await expect.poll(async () => (await barBoxes(page).catch(() => [])).length, { timeout: 15000 }).toBeGreaterThan(signedIn ? 2 : 1);
   }
