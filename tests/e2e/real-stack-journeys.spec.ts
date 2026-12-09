@@ -385,9 +385,10 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
         await signUpVerified(page, email, kcAdmin);
 
         // A: dashboard modal -> real POST /api/trips -> guided editor.
-        await page.locator('#new-trip-btn').click();
+        await page.locator('#new-trip-btn:visible, #empty-state-create-btn:visible').first().click(); // the one create action: in the empty state, else the header's
         await expect(page.locator('#create-trip-overlay')).toBeVisible();
         await page.locator('#trip-name').fill('Real stack: modal');
+        await page.getByRole('button', { name: 'Pick dates' }).click();
         await page.locator('#trip-start').fill('2026-08-01');
         await page.locator('#trip-end').fill('2026-08-15');
         const created = page.waitForResponse((r) => r.url() === `${API_URL}/api/trips` && r.request().method() === 'POST');
@@ -460,9 +461,10 @@ test.describe('Real-stack journeys (real Keycloak, backend, Postgres; built fron
       await signUpVerified(page, email, kcAdmin);
 
       // Dashboard modal.
-      await page.locator('#new-trip-btn').click();
+      await page.locator('#new-trip-btn:visible, #empty-state-create-btn:visible').first().click(); // the one create action: in the empty state, else the header's
       await expect(page.locator('#create-trip-overlay')).toBeVisible();
       await page.locator('#trip-name').fill('Japan 2027');
+      await page.getByRole('button', { name: 'Pick dates' }).click();
       await page.locator('#trip-start').fill('20260-10-13');
       await page.locator('#create-trip-form [type="submit"]').click();
       await expect(page.locator('#trip-start')).toHaveAttribute('aria-invalid', 'true');
