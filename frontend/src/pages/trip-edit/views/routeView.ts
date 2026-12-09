@@ -91,13 +91,6 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
     attrs: { 'aria-label': tr('editor.route.departureDate'), name: 'dest-end' },
   });
   const confirmBtn = h('button', { type: 'button', class: 'btn btn-primary', disabled: true }, tr('editor.route.addToRoute'));
-  // After a city went on the route with the trip's own dates: what happened, and the way to change it (nothing is silent).
-  const addedNote = h('p', { class: 'form-hint te-added-note', id: 'dest-added-note', hidden: true });
-  const addedText = h('span', { class: 'te-added-text' });
-  const changeDatesBtn = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-change-dates', id: 'dest-change-dates' }, tr('editor.route.changeDates'));
-  addedNote.append(addedText, changeDatesBtn);
-  let addedKey: string | null = null;
-  function hideAddedNote(): void { addedKey = null; addedNote.hidden = true; }
   const cancelAddBtn = h('button', { type: 'button', class: 'btn btn-secondary' }, tr('common.cancel'));
 
   // Inline, next to the fields: what is wrong with these dates, before anything is added.
@@ -146,7 +139,6 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
 
   function showDateForm(p: PendingPlace): void {
     pendingPlace = p;
-    hideAddedNote();
     pendingCityEl.textContent = pendingName(p);
     confirmBtn.textContent = p.kind === 'edit' ? tr('editor.route.saveDates') : tr('editor.route.addToRoute');
 
@@ -191,9 +183,8 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
     const fit = tripDatesFit();
     if (!fit) { showDateForm(p); return; }
     const dest = addWith(p, fit.start, fit.end);
-    addedKey = dest._key;
-    addedText.textContent = tr('editor.route.addedWithTripDates', { name: dest.city_name, range: shortRange(fit.start, fit.end) }) + ' ';
-    addedNote.hidden = false;
+    // The card shows the dates and its menu has "Change dates": nothing is silent, nothing is repeated under the search box.
+    announce(tr('editor.route.addedWithTripDates', { name: dest.city_name, range: shortRange(fit.start, fit.end) }));
     box.focus();
   }
 
@@ -249,10 +240,6 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
     hideDateForm(edited ? null : box);
     if (edited) byKey(list, edited)?.querySelector<HTMLElement>('[data-role="open"]')?.focus();
   });
-  changeDatesBtn.addEventListener('click', () => {
-    const key = addedKey;
-    if (key && store.dest(key)) showDateForm({ kind: 'edit', destKey: key });
-  });
 
   // --- Place search box ---
   const box = createPlaceBox({
@@ -302,7 +289,8 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
     const menuId = `dest-menu-${dest._key}`;
     const more = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn te-dest-more', attrs: { 'data-role': 'more', 'aria-expanded': 'false', 'aria-controls': menuId } }, icon('more', 16));
     const del = h('button', { type: 'button', class: 'btn btn-danger te-dest-delete', attrs: { 'data-role': 'delete' } }, icon('trash', 16), h('span', { text: tr('editor.route.deleteDestination') }));
-    const menu = h('div', { class: 'te-dest-menu', id: menuId, hidden: true }, del);
+    const changeDates = h('button', { type: 'button', class: 'btn btn-secondary te-dest-change-dates', attrs: { 'data-role': 'change-dates' } }, tr('editor.route.changeDates'));
+    const menu = h('div', { class: 'te-dest-menu', id: menuId, hidden: true }, changeDates, del);
     const actions = h('div', { class: 'te-row-actions' }, up, down, editDays, more);
     const li = h('li', { class: 'te-dest' },
       grip,
@@ -327,8 +315,8 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
     editDays.addEventListener('click', () => ctx.go({ step: 'city', destKey: dest._key, date: null }));
     up.addEventListener('click', () => move(dest._key, -1));
     down.addEventListener('click', () => move(dest._key, 1));
+    changeDates.addEventListener('click', () => { setMenu(false); showDateForm({ kind: 'edit', destKey: dest._key }); });
     del.addEventListener('click', () => {
-      if (addedKey === dest._key) hideAddedNote();
       // Undoable (the Undo bar holds the city, its days and its places for 10 s), so no dialog; the announcement says what went with it.
       const places = placesIn(dest);
       store.removeDestination(dest._key);
@@ -364,7 +352,6 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
   function render(): void {
     // B1: render in chronological order
     renderScopeHint();
-    if (addedKey && !store.dest(addedKey)) hideAddedNote();
     const dests = getSortedDests();
     const stops = routeStops({ destinations: dests });
     empty.hidden = dests.length > 0;
@@ -430,7 +417,6 @@ export function mountRouteView(ctx: ViewCtx, opts: RouteViewOptions = { detailsO
     card,
     box.el,
     scopeHint,
-    addedNote,
     dateSubForm,
     empty,
     list,

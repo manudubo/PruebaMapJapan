@@ -601,14 +601,12 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 /* Route list: the main action is a word ("Add places" / "Plan days"); Delete is not a neighbour of it, it sits in the "More" menu under the
    row. The delete itself is undoable (the Undo bar holds the city for 10 s, the places of its days come back with it). */
 .te-dest .te-edit-days-btn { min-height: 44px; padding: 0 14px; white-space: nowrap; font-weight: 600; }
-.te-dest-menu { flex: 1 0 100%; display: flex; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--jp-border); }
+.te-dest-menu { flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid var(--jp-border); }
 .te-dest-menu[hidden] { display: none; }
 .te-dest-delete { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; }
 .te-dest .te-dest-more { width: 44px; height: 44px; min-height: 44px; }
 /* "Added Tokyo with the trip dates (22 Feb - 2 Mar). [Change dates]": a quiet line under the search, never a live region around the button. */
-.te-added-note { margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.te-added-note[hidden] { display: none; }
-.te-change-dates { min-height: 44px; }
+.te-dest-menu .btn { min-height: 44px; }
 
 /* Optimistic create (pages/trip-edit/pendingCreate.ts): the trip being created, then its error with Try again. Static, no animation. */
 .te-creating { max-width: 560px; margin: 24px auto; padding: 24px; }

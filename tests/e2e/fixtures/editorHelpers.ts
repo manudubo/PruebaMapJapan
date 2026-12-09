@@ -14,6 +14,8 @@ export async function openEditor(
   const store = await mockTripStore(page, { trips: trip ? [trip] : [], ...options });
   await page.goto(`trip-edit.html?tripId=1${hash}`);
   await expect(page.locator('#te-workspace')).toBeVisible();
+  // The skeleton paints before the trip arrives; "open" means the real editor is mounted (its code and data are loaded).
+  await expect(page.locator('#te-shell')).toHaveCount(0);
   return store;
 }
 
@@ -40,11 +42,14 @@ export async function addCity(page: Page, query: string, pick = 0, dates?: { sta
  */
 export async function confirmDestDates(page: Page, start?: string, end?: string): Promise<void> {
   const startInput = page.locator('#dest-add-start');
-  const note = page.locator('#dest-added-note');
-  await expect(startInput.or(note).locator('visible=true')).toHaveCount(1);
-  if (await note.isVisible()) {
+  const added = page.locator('.te-dest');
+  // The form shows at once when the dates need choosing; when the trip's own dates fit the city is added synchronously and the form never shows.
+  const formShown = await startInput.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false);
+  if (!formShown) {
+    await expect(added.first()).toBeVisible();
     if (start === undefined && end === undefined) return;
-    await page.locator('#dest-change-dates').click();
+    await added.last().locator('[data-role="more"]').click();
+    await added.last().locator('[data-role="change-dates"]').click();
     await expect(startInput).toBeVisible();
     if (start !== undefined) await startInput.fill(start);
     if (end !== undefined) await page.locator('#dest-add-end').fill(end);

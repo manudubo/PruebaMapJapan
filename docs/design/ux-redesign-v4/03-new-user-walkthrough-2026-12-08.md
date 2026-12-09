@@ -30,3 +30,8 @@ Despliegue: frontend + `keycloak-apply.sh`.
 
 ## Portada neutra (2026-12-09)
 La foto del santuario se sustituyó por una ilustración propia (mapa de curvas de nivel con ruta punteada), `landing-photo-v2-*`, 3 a 39 KB, sin licencia de terceros; vista a 390 y 1280 px, claro y oscuro. Pendiente de desplegar: solo frontend (`update.sh`), no hace falta `keycloak-apply.sh`.
+
+## Segundo recorrido (2026-12-09, cuenta +45, 390x844)
+Hallazgo: en el paso de ruta, bajo el buscador se apilaban dos avisos ("Añadida X con las fechas del viaje" y "Cambiar fechas"), y "Cambiar fechas" quedaba separado de la ciudad a la que afecta.
+Arreglo: se quitó el aviso (el anuncio para lectores de pantalla se conserva con `announce`) y "Cambiar fechas" pasó al menú Más de cada tarjeta de ciudad, junto a Eliminar (botones de 44 px).
+Pruebas: los e2e abren el menú Más antes de eliminar una ciudad. El helper `openEditor` ahora espera a que desaparezca el esqueleto (`#te-shell`): con la pintura temprana, "listo" ya no significa "editor montado", y el test de "sin conexión" cortaba la red antes de cargar los módulos perezosos. No es un fallo de la app: el usuario real está en línea al montar.

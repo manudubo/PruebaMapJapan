@@ -39,29 +39,30 @@ function setup(tr: ApiTrip) {
   return { store, go, view };
 }
 const q = <T extends Element>(s: string) => document.querySelector<T>(s)!;
+const changeDates = () => { q<HTMLButtonElement>('[data-role="more"]').click(); q<HTMLButtonElement>('[data-role="change-dates"]').click(); };
 const formShown = () => !q('.te-add-dates').hasAttribute('hidden');
 
 beforeEach(() => { document.body.innerHTML = ''; });
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('route step: the first city', () => {
-  it('goes on the route at once with the trip dates, says so, and offers Change dates', () => {
+  it('goes on the route at once with the trip dates; the card shows them and its menu offers Change dates', () => {
     const { store, view } = setup(trip());
     mocks.onPlace!(LISBON);
     view.update({ kind: 'structure' });
     expect(formShown()).toBe(false);
     const d = store.trip.destinations[0]!;
     expect([d.city_name, d.start_date, d.end_date]).toEqual(['Lisbon', '2026-05-01', '2026-05-10']);
-    expect(q('#dest-added-note').hasAttribute('hidden')).toBe(false);
-    expect(q('#dest-added-note').textContent).toContain('Lisbon');
-    expect(q('#dest-added-note').textContent).toContain('Change dates');
+    expect(document.querySelector('#dest-added-note')).toBeNull(); // nothing repeated under the search box
+    expect(q('.te-dest-meta').textContent).toContain('May'); // the card carries the dates
+    expect(q('[data-role="change-dates"]').textContent).toBe('Change dates');
   });
 
   it('Change dates opens the same form on that stop and saves the new dates', () => {
     const { store, view } = setup(trip());
     mocks.onPlace!(LISBON);
     view.update({ kind: 'structure' });
-    q<HTMLButtonElement>('#dest-change-dates').click();
+    changeDates();
     expect(formShown()).toBe(true);
     expect(q('.te-pending-city').textContent).toBe('Lisbon');
     expect(q('.te-add-dates .btn-primary').textContent).toBe(t('editor.route.saveDates'));
@@ -78,7 +79,7 @@ describe('route step: the first city', () => {
     const { store, view } = setup(trip());
     mocks.onPlace!(LISBON);
     view.update({ kind: 'structure' });
-    q<HTMLButtonElement>('#dest-change-dates').click();
+    changeDates();
     q<HTMLButtonElement>('.te-date-actions .btn-secondary').click();
     expect(store.trip.destinations[0]!.end_date).toBe('2026-05-10');
   });
