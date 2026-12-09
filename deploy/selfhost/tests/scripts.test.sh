@@ -1949,6 +1949,7 @@ bh 37 "gdrive:tm" 48
 expect_has "backup health: a 48 h limit accepts 37 h" "[ OK ] last backup" "$out"
 bh none "gdrive:tm"
 expect_has "backup health: no backup at all warns with the commands" "[WARN] no backups yet. Fix: ./scripts/backup.sh   and   ./scripts/backup-timer.sh install" "$out"
+# shellcheck disable=SC2016  # the literal $BACKUP_DIR is the text status.sh must contain
 expect_has "status.sh uses backup_health_report" 'backup_health_report "$BACKUP_DIR"' "$(cat "$SCRIPTS/status.sh")"
 
 # --- RESILIENCE-03: healthcheck-ping.sh against a stub curl (no network) ---------------------------------
