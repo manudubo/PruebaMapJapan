@@ -491,8 +491,9 @@ test.describe('Self-registration (REG-01..07)', () => {
       try {
         await page.goto(registrationUrl(pkce().challenge));
         await fillRegistration(page, ` ${email} `, { first: ' Pending ', last: ' Registration ' });
-        await expect(page.locator('#registerWebAuthn')).toBeVisible();
-        await page.locator('#registerWebAuthn').click();
+        // No WebAuthn here: the theme hides the enrolment button, so the attempt is made by script.
+        await expect(page.locator('#registerWebAuthn')).toBeHidden();
+        await page.locator('#registerWebAuthn').evaluate((el: HTMLElement) => el.click());
         expect(codes).toHaveLength(0);
         expect(await kcAdmin.credentialTypes(email)).toEqual([]);
         // No synthetic provisioning: this is precisely the state that previously received no mail.
