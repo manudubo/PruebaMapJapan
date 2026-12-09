@@ -14,7 +14,7 @@ export async function openPlanner(page: Page, gem: GeminiOptions = {}): Promise<
   await stubMapThirdParty(page);
   const mock = await mockGemini(page, gem);
   await page.goto('dashboard.html');
-  await page.locator('#new-trip-btn').click();
+  await page.locator('#empty-state-create-btn').click(); // no trips: the one create action is in the empty state
   await page.locator('#plan-with-ai-btn').click();
   await expect(page.locator('#ai-planner-overlay')).toBeVisible();
   return mock;
