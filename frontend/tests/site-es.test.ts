@@ -37,8 +37,8 @@ describe('index.html', () => {
     expect(text(document.getElementById('landing-signup-btn'))).toBe('Crear cuenta');
     expect(text(document.getElementById('landing-login-btn'))).toBe('Iniciar sesión');
     expect(text(document.getElementById('landing-demo-link'))).toBe('Ver un itinerario de ejemplo');
-    expect(text(document.querySelector('.demo-section-title'))).toBe('Demo — Japan 2026');
-    expect(document.getElementById('demo')?.getAttribute('aria-label')).toBe('Demo: Japan 2026');
+    expect(text(document.querySelector('.demo-section-title'))).toBe('Viaje de ejemplo: Japan 2026');
+    expect(document.getElementById('demo')?.getAttribute('aria-label')).toBe('Viaje de ejemplo: Japan 2026');
     expect(text(document.getElementById('demo-countdown-title'))).toBe('Hasta el viaje');
     expect([...document.querySelectorAll('.countdown-label')].map(text)).toEqual(['días', 'horas', 'min']);
     expect(document.getElementById('map')?.getAttribute('aria-label')).toBe('Mapa del viaje Japan 2026');
