@@ -118,7 +118,7 @@ describe('the worker caches the trip files only when asked', () => {
     const sw = load(SAVE);
     const reply = vi.fn();
     await sw.message({ type: 'japan-trip:save-trip-files' }, { postMessage: reply });
-    expect(reply.mock.calls[0]![0]).toMatchObject({ ok: true });
+    expect(reply.mock.calls.at(-1)![0]).toMatchObject({ ok: true });
   });
 
   it('ignores every other message', async () => {
