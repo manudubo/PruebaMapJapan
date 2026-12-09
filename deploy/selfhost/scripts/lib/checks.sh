@@ -143,3 +143,28 @@ mail_status_report() {
     esac
   fi
 }
+
+# Backup health for status.sh (RESILIENCE-02). Prints [ OK ] / [WARN] lines with the exact remedy command.
+#   backup_health_report <backup dir> [max age in hours, default BACKUP_MAX_AGE_H or 36]
+# Reads BACKUP_RCLONE_REMOTE from the environment. Warnings only: a missing off-site copy or an old backup is
+# something to fix today, not a reason to fail the whole status. Never prints the remote's value, only whether it is set.
+backup_health_report() {
+  local dir="$1" max_h="${2:-${BACKUP_MAX_AGE_H:-36}}" latest age_h
+  case "$max_h" in *[!0-9]*|'') max_h=36 ;; esac
+  latest="$(find "$dir" -mindepth 1 -maxdepth 1 -type d -name '20*' -printf '%f\n' 2>/dev/null | sort | tail -n 1)"
+  if [ -z "$latest" ]; then
+    warn "no backups yet. Fix: ./scripts/backup.sh   and   ./scripts/backup-timer.sh install"
+  else
+    age_h=$(( ( $(date +%s) - $(stat -c %Y "$dir/$latest") ) / 3600 ))
+    if [ "$age_h" -le "$max_h" ]; then
+      ok "last backup $latest (${age_h}h ago)"
+    else
+      warn "last backup $latest is ${age_h}h old (limit ${max_h}h): the daily timer is not running or is failing. Fix: ./scripts/backup.sh   then   ./scripts/backup-timer.sh status   and   journalctl -u travelmap-backup.service -n 30"
+    fi
+  fi
+  if [ -z "${BACKUP_RCLONE_REMOTE:-}" ]; then
+    warn "no off-site backup (BACKUP_RCLONE_REMOTE is empty): every backup lives on this one server, so a dead disk loses the data AND the backups. Fix: rclone config   then set BACKUP_RCLONE_REMOTE=<remote>:travelmap-backups in .env   then ./scripts/backup.sh   (docs/SELF-HOSTING.md 'Backups and restore')"
+  else
+    ok "off-site copy configured (BACKUP_RCLONE_REMOTE is set; backup.sh copies every backup there before rotating)"
+  fi
+}
