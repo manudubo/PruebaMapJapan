@@ -45,14 +45,14 @@ describe('landing hero image (LCP)', () => {
 
   it('is preloaded as a high-priority image for every size bucket', () => {
     for (const w of widths) {
-      const re = new RegExp(`<link rel="preload" as="image" href="/landing-photo-${w}\\.avif" type="image/avif" media="[^"]+" fetchpriority="high">`);
+      const re = new RegExp(`<link rel="preload" as="image" href="/landing-photo-v2-${w}\\.avif" type="image/avif" media="[^"]+" fetchpriority="high">`);
       expect(html).toMatch(re);
     }
   });
 
   it('is declared in CSS (image-set avif -> webp -> jpg), not injected by JS after load', () => {
     for (const w of widths) {
-      expect(html).toContain(`url('/landing-photo-${w}.avif') type('image/avif'), url('/landing-photo-${w}.webp') type('image/webp'), url('/landing-photo.jpg') type('image/jpeg')`);
+      expect(html).toContain(`url('/landing-photo-v2-${w}.avif') type('image/avif'), url('/landing-photo-v2-${w}.webp') type('image/webp'), url('/landing-photo-v2.jpg') type('image/jpeg')`);
     }
     expect(html).not.toContain("setProperty('--landing-hero-image'");
   });
@@ -64,11 +64,11 @@ describe('landing hero image (LCP)', () => {
   });
 
   it('keeps the file sizes within budget', () => {
-    expect(kb('landing-photo-640.avif')).toBeLessThanOrEqual(30); // phones
-    expect(kb('landing-photo-1280.avif')).toBeLessThanOrEqual(60);
-    expect(kb('landing-photo-1920.avif')).toBeLessThanOrEqual(120);
-    for (const w of widths) expect(kb(`landing-photo-${w}.webp`)).toBeLessThanOrEqual(130);
-    expect(kb('landing-photo.jpg')).toBeLessThanOrEqual(150); // was 677 KB
+    expect(kb('landing-photo-v2-640.avif')).toBeLessThanOrEqual(30); // phones
+    expect(kb('landing-photo-v2-1280.avif')).toBeLessThanOrEqual(60);
+    expect(kb('landing-photo-v2-1920.avif')).toBeLessThanOrEqual(120);
+    for (const w of widths) expect(kb(`landing-photo-v2-${w}.webp`)).toBeLessThanOrEqual(130);
+    expect(kb('landing-photo-v2.jpg')).toBeLessThanOrEqual(150); // was 677 KB
   });
 });
 

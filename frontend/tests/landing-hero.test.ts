@@ -55,17 +55,17 @@ describe('landing hero', () => {
   });
 
   it('the hero photo files exist, fit the LCP budgets and the credit is on record', () => {
-    for (const f of ['landing-photo-640.avif', 'landing-photo-1280.avif', 'landing-photo-1920.avif', 'landing-photo.jpg']) {
+    for (const f of ['landing-photo-v2-640.avif', 'landing-photo-v2-1280.avif', 'landing-photo-v2-1920.avif', 'landing-photo-v2.jpg']) {
       expect(() => readFileSync(resolve(root, 'public', f))).not.toThrow();
     }
     const credits = readFileSync(resolve(root, '..', 'docs/design/ux-redesign-v2/brand/CREDITS.md'), 'utf8');
-    expect(credits).toContain('Unsplash License');
-    expect(credits).toContain('UBeu6RQueB4');
+    expect(credits).toContain('landing-photo-v2'); // the current hero: an original illustration, no third-party licence
+    expect(credits).toContain('UBeu6RQueB4'); // the retired photo keeps its provenance
   });
 
   it('keeps the LCP image discovery: AVIF preloads and the image-set with WebP and JPEG fallbacks', () => {
     expect(html.match(/<link rel="preload" as="image"/g)).toHaveLength(3);
-    expect(heroCss).toContain("type('image/avif'), url('/landing-photo-640.webp') type('image/webp')");
+    expect(heroCss).toContain("type('image/avif'), url('/landing-photo-v2-640.webp') type('image/webp')");
   });
 
   it('uses tokens only: no hex or rgb colours, square corners, the display font with a fallback', () => {

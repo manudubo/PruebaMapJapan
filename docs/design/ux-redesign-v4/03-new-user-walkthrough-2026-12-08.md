@@ -27,3 +27,6 @@ Despliegue: frontend + `keycloak-apply.sh`.
 - Crear viaje: el editor se abre a ~1,0 s con nombre, fechas y tres bloques de ruta; el id real llega a ~3,7 s (antes ~3,7 s de pantalla en blanco).
 - Revisadas con captura: diálogo de crear (nombre primero, fechas plegadas, IA como enlace), editor temprano y listo (ruta vacía con la frase una sola vez), pie solo con Privacidad.
 - Se creó el viaje "Prueba primer pintado" en la cuenta +45; se conserva como dato de prueba.
+
+## Portada neutra (2026-12-09)
+La foto del santuario se sustituyó por una ilustración propia (mapa de curvas de nivel con ruta punteada), `landing-photo-v2-*`, 3 a 39 KB, sin licencia de terceros; vista a 390 y 1280 px, claro y oscuro. Pendiente de desplegar: solo frontend (`update.sh`), no hace falta `keycloak-apply.sh`.
