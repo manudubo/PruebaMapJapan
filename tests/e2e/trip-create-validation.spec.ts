@@ -3,6 +3,7 @@ import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { openNew } from './fixtures/editorHelpers';
+import { forceDirectCreate } from './fixtures/directCreate';
 import { audit, MIN_TARGET, MIN_INPUT_FONT } from './fixtures/mobile';
 
 /**
@@ -96,6 +97,7 @@ test.describe('dashboard create-trip modal', () => {
   });
 
   test('a server 422 with issues marks those fields in plain language and keeps every typed value', async ({ page }) => {
+    await forceDirectCreate(page);
     const calls = await openModal(page);
     await rejectNextCreate(page, [
       { path: 'start_date', message: 'Invalid date' },
@@ -123,6 +125,7 @@ test.describe('dashboard create-trip modal', () => {
   });
 
   test('a 422 whose issues name no field falls back to "Check the name and the dates."', async ({ page }) => {
+    await forceDirectCreate(page);
     await openModal(page);
     await rejectNextCreate(page, [{ path: 'is_public', message: 'Expected boolean, received string' }]);
     await page.locator('#trip-name').fill('Japan');
@@ -131,6 +134,7 @@ test.describe('dashboard create-trip modal', () => {
   });
 
   test('429 says to slow down, a dropped connection says to check it', async ({ page }) => {
+    await forceDirectCreate(page);
     await openModal(page);
     await rejectNextCreate(page, [], 429);
     await page.locator('#trip-name').fill('Japan');
