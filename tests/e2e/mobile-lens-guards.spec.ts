@@ -23,7 +23,7 @@ test.describe('create-trip sheet and the on-screen keyboard', () => {
     await page.addInitScript(KEYBOARD_INIT);
     await page.setViewportSize(phoneViewport(390)); // 390 x 800
     await SCREENS.find((s) => s.name === 'dashboard-empty')!.open(page);
-    await page.locator('#new-trip-btn').tap();
+    await page.locator('#empty-state-create-btn').tap();
     const dialog = page.getByRole('dialog', { name: /new trip|nuevo viaje/i });
     await expect(dialog).toBeVisible();
     await page.locator('#trip-name').focus();

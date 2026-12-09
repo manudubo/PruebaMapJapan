@@ -171,7 +171,7 @@ export const SCREENS: Screen[] = [
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
-      await page.locator('#new-trip-btn').click();
+      await page.locator('#empty-state-create-btn').click(); // no trips: the one create action is in the empty state
       await expect(page.locator('#create-trip-overlay')).toBeVisible();
     },
   },
@@ -184,7 +184,8 @@ export const SCREENS: Screen[] = [
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
-      await page.locator('#new-trip-btn').click();
+      await page.locator('#empty-state-create-btn').click();
+      await page.getByRole('button', { name: 'Pick dates' }).click();
       await page.locator('#trip-start').fill('20260-10-13');
       await page.locator('#create-trip-form [type="submit"]').click();
       await expect(page.locator('#trip-name-error')).toBeVisible();

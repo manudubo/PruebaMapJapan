@@ -113,7 +113,7 @@ test('the profile has its own language selector, in addition to the footer one (
   const account = page.locator('#language-select-account');
   const footer = page.locator('footer #language-select');
   await expect(account).toBeVisible();
-  await expect(footer).toBeAttached();
+  await expect(footer).toHaveCount(0); // the footer no longer carries it: the profile is the one place
   await expect(page.locator('label[for="language-select-account"]')).toHaveText('Language / Idioma');
   expect((await account.boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TARGET);
   // Within the first screens of the page, not five swipes down.

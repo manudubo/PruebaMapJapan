@@ -23,6 +23,7 @@ export async function openPlanner(page: Page, gem: GeminiOptions = {}): Promise<
 /** Open the "AI connection" row (provider, key, Remember my key) when it is closed: the trip question comes first and the row follows it. */
 export async function openConnection(page: Page): Promise<void> {
   const row = page.locator('#ai-connection');
+  await page.locator('#ai-connection, #ai-key').first().waitFor({ state: 'attached' }); // the dialog fills in after it opens
   if ((await row.count()) === 0) return; // the dialog as it was (switch off): the key is inside "More options"
   if (!(await row.evaluate((el) => (el as HTMLDetailsElement).open))) await row.locator('summary').click();
   await expect(row.locator('#ai-key-block')).toBeVisible();
