@@ -21,3 +21,9 @@ The editor's top bar is cleaner than feared: Share and Budget are icons, Plan an
 Hechos: 1, 2 (primer pintado, aviso lento a 8 s, lista en caché, shell del editor), 3, 4, 5, 6, 7, 8, 9 (texto), 10 (CSS/JS, sin WebAuthn).
 Pendientes: foto neutra para la portada (no hay imagen libre en el repo); detectar dispositivo con WebAuthn pero sin passkey utilizable (requiere plantilla -vN); e2e verificados con build de CI (API :8787, KC :8080): `session-lifecycle` y `mobile-ai-planner` pasan; `mobile-session-doubt` (8) y `trip-create-dialog-a11y` 'Escape does nothing while...' fallaban igual en la línea base 5434707: sus specs probaban el diálogo de crear que ya no espera (creación optimista). Corregidos: `mobile-session-doubt` dispara ahora el 401 con un DELETE en el editor (8/8 pasan) y `trip-create-dialog-a11y` comprueba el traspaso inmediato al editor.
 Despliegue: frontend + `keycloak-apply.sh`.
+
+## Medido en producción tras el despliegue (2026-12-09, cuenta +45, 390x844)
+- Panel con la lista guardada en el dispositivo: primera tarjeta a ~250-280 ms (antes la lista esperaba 2,8-3,7 s al servidor); el aviso "Still loading" no aparece.
+- Crear viaje: el editor se abre a ~1,0 s con nombre, fechas y tres bloques de ruta; el id real llega a ~3,7 s (antes ~3,7 s de pantalla en blanco).
+- Revisadas con captura: diálogo de crear (nombre primero, fechas plegadas, IA como enlace), editor temprano y listo (ruta vacía con la frase una sola vez), pie solo con Privacidad.
+- Se creó el viaje "Prueba primer pintado" en la cuenta +45; se conserva como dato de prueba.
