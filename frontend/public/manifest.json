@@ -33,8 +33,6 @@
   "shortcuts": [
     { "name": "Hoy", "short_name": "Hoy", "url": "./dashboard.html?today=1", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
     { "name": "Mis viajes", "short_name": "Mis viajes", "url": "./dashboard.html", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Tokyo", "url": "./tokyo.html", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Kyoto", "url": "./kyoto.html", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Osaka", "url": "./osaka.html", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+    { "name": "Nuevo viaje", "short_name": "Nuevo viaje", "url": "./trip-edit.html?new=1", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

@@ -283,7 +283,7 @@ describe('the build switch VITE_FEATURE_TODAY', () => {
     const off = urls(manifestForToday(source, false));
     expect(off).not.toContain(TODAY_SHORTCUT_URL);
     expect(off).toEqual(urls(source).filter((u) => u !== TODAY_SHORTCUT_URL));
-    expect(off).toEqual(['./dashboard.html', './tokyo.html', './kyoto.html', './osaka.html']);
+    expect(off).toEqual(['./dashboard.html', './trip-edit.html?new=1']);
     // No manifest without shortcuts is touched.
     expect(manifestForToday('{"name":"x"}', false)).toBe('{"name":"x"}');
   });

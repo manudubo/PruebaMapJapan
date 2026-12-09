@@ -46,8 +46,6 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'calendar.apple',
   'site.brand', // the product name
   'nav.brand', // the product name
-  'landing.demo.label', // only a placeholder
-  'landing.demo.title', // "Demo" is the same word; the trip name is a placeholder
   'landing.countdown.minutes', // "min" is the same abbreviation
   'editor.tabs.plan', // "Plan" is the same word
   'editor.count.hotels', // "{n} hotel" (singular form)
