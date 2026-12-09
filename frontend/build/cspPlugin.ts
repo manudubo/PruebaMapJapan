@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin } from 'vite';
 import { aiProviderCspSources } from '../src/data/aiProviders';
 import { coverLinkCspSources } from '../src/data/coverHosts';
-import { tileCspSources, vectorTileCspSources } from '../src/data/tiles';
+import { resolveTileProvider, tileCspSources, vectorTileCspSources, type TileProvider } from '../src/data/tiles';
 import { speculationRuleBodies } from './speculationRules';
 
 // SEC-04: Content-Security-Policy injected as a <meta> into every HTML entry.
@@ -39,7 +39,13 @@ export function apiConfigured(apiUrl: string | undefined): boolean {
   return apiUrl !== undefined && apiUrl.trim() !== '';
 }
 
-const IMG_SRC_STATIC = [
+/** Tile provider the build selected (VITE_TILE_PROVIDER / VITE_TILE_URL); throws TileConfigError on a bad value. */
+export function tileProviderFromEnv(env: Record<string, string | undefined>): TileProvider {
+  return resolveTileProvider(env['VITE_TILE_PROVIDER'], env['VITE_TILE_URL']);
+}
+
+/** img-src: the static part is built per policy so the tile hosts keep their place (tests pin the exact string). */
+const imgSrcStatic = (tiles: readonly string[]): string[] => [
   // data: carries Leaflet's control/marker images, which Vite inlines from leaflet.css.
   'data:',
   // Trip covers uploaded from a device: the page fetches the picture with its sign-in token and shows a blob: URL it
@@ -47,7 +53,7 @@ const IMG_SRC_STATIC = [
   // host to an image beacon; the covers themselves never come from a third-party address.
   'blob:',
   // Map tiles (src/data/tiles.ts is the single source, so the policy follows the provider).
-  ...tileCspSources(),
+  ...tiles,
   // Wikipedia thumbnails and Wikidata/Commons photos in the city view (the backend only passes
   // https URLs on these two hosts; Commons' FilePath answers with a redirect to the upload host). The same two
   // hosts are the only ones a cover LINK can load from (src/data/coverHosts.ts, which the editor's hint also reads).
@@ -88,6 +94,8 @@ export interface CspInput {
    * its host joins connect-src. Off (the default) the policy is byte-identical to before.
    */
   vectorMap?: boolean;
+  /** The tile provider the build selected; default is the OSM one (src/data/tiles.ts is the single source). */
+  tileProvider?: TileProvider;
 }
 
 export class CspConfigError extends Error {
@@ -149,7 +157,7 @@ function unique(values: Array<string | null>): string[] {
   return [...new Set(values.filter((v): v is string => v !== null))];
 }
 
-export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [], aiProviders = false, vectorMap = false }: CspInput): string {
+export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [], aiProviders = false, vectorMap = false, tileProvider }: CspInput): string {
   const api = cspOrigin('VITE_API_URL', apiUrl, DEFAULT_API_URL, target);
   const keycloak = cspOrigin('VITE_KEYCLOAK_URL', keycloakUrl, DEFAULT_KEYCLOAK_URL, target);
 
@@ -160,7 +168,7 @@ export function buildCsp({ apiUrl, keycloakUrl, target, scriptHashes = [], aiPro
     // bundled module. A script injected into the DOM has no matching hash and is blocked.
     `script-src ${["'self'", ...scriptHashes].join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src ${unique(["'self'", ...IMG_SRC_STATIC]).join(' ')}`,
+    `img-src ${unique(["'self'", ...imgSrcStatic(tileCspSources(tileProvider ?? resolveTileProvider(undefined)))]).join(' ')}`,
     `connect-src ${unique(["'self'", api, keycloak, ...CONNECT_SRC_STATIC, ...(aiProviders ? aiProviderCspSources() : []), ...(vectorMap ? vectorTileCspSources() : []), apiConfigured(apiUrl) ? null : NOMINATIM_ORIGIN]).join(' ')}`,
     "font-src 'self'",
     // 'self' = silent-check-sso.html; Keycloak = its 3p-cookies check iframe.
@@ -293,7 +301,7 @@ export function cspPlugin(): Plugin {
       target = config.command === 'build' ? 'build' : 'serve';
       if (target === 'build') checkProductionOrigins(env, config.logger.warn.bind(config.logger));
       // Fail early on a misconfigured origin, whatever the pages contain.
-      buildCsp({ apiUrl: env['VITE_API_URL'], keycloakUrl: env['VITE_KEYCLOAK_URL'], target });
+      buildCsp({ apiUrl: env['VITE_API_URL'], keycloakUrl: env['VITE_KEYCLOAK_URL'], target, tileProvider: tileProviderFromEnv(env) });
     },
     generateBundle: {
       order: 'post',
@@ -316,6 +324,7 @@ export function cspPlugin(): Plugin {
           scriptHashes: inlineScriptHashes(html, ctx.filename ?? ctx.path),
           aiProviders: pageAllowsAiProviders(ctx.filename ?? ctx.path),
           vectorMap: env['VITE_MAP_VECTOR'] === '1',
+          tileProvider: tileProviderFromEnv(env),
         });
         return [
           {

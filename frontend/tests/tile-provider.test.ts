@@ -3,9 +3,9 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import * as L from 'leaflet';
 import { THEME_CONFIG } from '@/modules/theme';
-import { TILE_PROVIDER, KEY_REQUIRED_TILE_HOSTS, tileCspSources } from '@/data/tiles';
+import { TILE_PROVIDER, KEY_REQUIRED_TILE_HOSTS, tileCspSources, resolveTileProvider, TileConfigError } from '@/data/tiles';
 import { createBaseMap, switchBaseMapTheme } from '@/modules/baseMap';
-import { buildCsp } from '../build/cspPlugin';
+import { buildCsp, tileProviderFromEnv } from '../build/cspPlugin';
 
 // Guard for the "API KEY REQUIRED" regression: CartoDB tiles started returning a
 // placeholder image (HTTP 200), and nothing in the test suite noticed because every
@@ -106,5 +106,65 @@ describe('createBaseMap', () => {
     tileLayer.fire('tileload', { tile, coords: L.point(2, 0) });
     expect(el.querySelector('.map-tile-notice')).toBeNull();
     expect(el.classList.contains('map-tiles-failed')).toBe(false);
+  });
+});
+
+describe('tile provider selection (VITE_TILE_PROVIDER / VITE_TILE_URL)', () => {
+  const csp = (env: Record<string, string>): string =>
+    buildCsp({ apiUrl: undefined, keycloakUrl: undefined, target: 'build', tileProvider: tileProviderFromEnv(env) });
+  const imgSrc = (env: Record<string, string>): string[] => csp(env).split('; ').find((d) => d.startsWith('img-src '))!.split(' ');
+
+  it('defaults to OSM when nothing is set, and the default build keeps the exact same img-src', () => {
+    expect(resolveTileProvider(undefined)).toBe(TILE_PROVIDER);
+    expect(resolveTileProvider('')).toBe(TILE_PROVIDER);
+    expect(resolveTileProvider('osm', 'https://ignored.example/{z}/{x}/{y}.png').hosts).toEqual(['tile.openstreetmap.org']);
+    expect(imgSrc({})).toContain('https://tile.openstreetmap.org');
+  });
+
+  it('selfhost: https URL puts exactly its host in img-src and drops OSM', () => {
+    const env = { VITE_TILE_PROVIDER: 'selfhost', VITE_TILE_URL: 'https://tiles.example.org:8443/{z}/{x}/{y}.png' };
+    const p = tileProviderFromEnv(env);
+    expect(p.hosts).toEqual(['tiles.example.org:8443']);
+    expect(p.attribution).toContain('OpenStreetMap');
+    expect(imgSrc(env)).toContain('https://tiles.example.org:8443');
+    expect(imgSrc(env)).not.toContain('https://tile.openstreetmap.org');
+  });
+
+  it('selfhost: a root-relative path is same-origin, so no extra host and no OSM host', () => {
+    const env = { VITE_TILE_PROVIDER: 'selfhost', VITE_TILE_URL: '/tiles/{z}/{x}/{y}.png' };
+    expect(tileProviderFromEnv(env).hosts).toEqual([]);
+    expect(imgSrc(env)).not.toContain('https://tile.openstreetmap.org');
+    expect(imgSrc(env).some((s) => s.startsWith('https://') && /tile/.test(s))).toBe(false);
+  });
+
+  it.each([
+    ['unknown id', 'mapbox', undefined],
+    ['missing URL', 'selfhost', undefined],
+    ['missing {y}', 'selfhost', 'https://t.example.org/{z}/{x}.png'],
+    ['subdomain rotation', 'selfhost', 'https://{s}.example.org/{z}/{x}/{y}.png'],
+    ['http', 'selfhost', 'http://t.example.org/{z}/{x}/{y}.png'],
+    ['protocol-relative', 'selfhost', '//t.example.org/{z}/{x}/{y}.png'],
+    ['a key in the URL', 'selfhost', 'https://t.example.org/{z}/{x}/{y}.png?key=abc'],
+    ['credentials in the URL', 'selfhost', 'https://u:p@t.example.org/{z}/{x}/{y}.png'],
+    ['a key-required host', 'selfhost', 'https://a.basemaps.cartocdn.com/{z}/{x}/{y}.png'],
+    ['a CSP-breaking host', 'selfhost', "https://t.example.org;script-src */{z}/{x}/{y}.png"],
+  ])('rejects %s', (_name, id, url) => {
+    expect(() => resolveTileProvider(id, url)).toThrow(TileConfigError);
+  });
+
+  it('the build (csp plugin) fails on a bad value instead of shipping a mismatched policy', () => {
+    expect(() => tileProviderFromEnv({ VITE_TILE_PROVIDER: 'selfhost' })).toThrow(TileConfigError);
+  });
+
+  it('service worker treats any Z/X/Y tile URL as network-only, whatever the host', () => {
+    const sw = readFileSync(resolve(__dirname, '../public/sw.js'), 'utf8');
+    const fn = /function isTileUrl\(url\) \{[\s\S]*?\n\}/.exec(sw)![0];
+    const isTileUrl = new Function(`${fn}; return isTileUrl;`)() as (u: string) => boolean;
+    expect(isTileUrl('https://tiles.example.org/12/3592/1622.png')).toBe(true);
+    expect(isTileUrl('https://x.test/tiles/5/10/12@2x.webp')).toBe(true);
+    expect(isTileUrl('https://x.test/tiles/5/10/12.pbf')).toBe(true);
+    expect(isTileUrl('https://x.test/assets/main-abc123.js')).toBe(false);
+    expect(isTileUrl('https://x.test/index.html')).toBe(false);
+    expect(sw).toMatch(/isTileUrl\(url\) \|\|/);
   });
 });

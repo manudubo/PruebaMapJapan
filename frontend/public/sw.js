@@ -66,7 +66,17 @@ const NETWORK_ONLY_DOMAINS = [
 const NAV_TIMEOUT_MS = 3000;
 
 function isNetworkOnly(url) {
-  return NETWORK_ONLY_DOMAINS.some(domain => url.includes(domain)) || isSameOriginBackend(url);
+  return NETWORK_ONLY_DOMAINS.some(domain => url.includes(domain)) || isTileUrl(url) || isSameOriginBackend(url);
+}
+
+// Map tiles of ANY host (VITE_TILE_PROVIDER=selfhost, a path like /tiles/{z}/{x}/{y}.png): never stored either.
+// The host list above only knows the built-in providers; the Z/X/Y shape covers the one the owner configures.
+function isTileUrl(url) {
+  try {
+    return /\/\d{1,2}\/\d+\/\d+(?:@2x)?\.(?:png|jpe?g|webp|pbf|mvt)$/i.test(new URL(url).pathname);
+  } catch (err) {
+    return false;
+  }
 }
 
 // Same-origin hosting (docs/design/FRONTEND-SAME-ORIGIN.md): the API (/api) and Keycloak (/auth)
