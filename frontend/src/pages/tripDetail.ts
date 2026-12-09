@@ -947,10 +947,13 @@ function buildCityMap(kit: MapKit, c: CityMapInput): void {
   // The same passes as the demo city pages (modules/map.ts), so both draw the same map: one per frame on zoom, and
   // again when the map's size or the attribution's font changes where the controls sit (markers stay out from under them).
   let declutterQueued = false;
+  // A frame (or the fonts) can answer after the map was removed by a switch of stop: nothing is left to lay out then.
+  let mapRemoved = false;
+  map.on('unload', () => { mapRemoved = true; });
   const queueDeclutter = (): void => {
-    if (declutterQueued) return;
+    if (declutterQueued || mapRemoved) return;
     declutterQueued = true;
-    requestAnimationFrame(() => { declutterQueued = false; declutter(); });
+    requestAnimationFrame(() => { declutterQueued = false; if (!mapRemoved) declutter(); });
   };
   map.on('zoomend', queueDeclutter);
   map.on('resize', queueDeclutter);

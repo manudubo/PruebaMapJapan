@@ -225,7 +225,7 @@ for (const width of [375, 390]) {
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
-      await page.locator('#new-trip-btn').click();
+      await page.locator('#empty-state-create-btn').click();
       await page.getByRole('button', { name: 'Pick dates' }).click();
       await page.locator('#trip-start').fill('20260-10-13');
       await page.locator('#create-trip-form [type="submit"]').click();
