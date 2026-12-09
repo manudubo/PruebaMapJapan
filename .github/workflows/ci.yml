@@ -249,6 +249,24 @@ jobs:
           PW_NO_WEBSERVER: '1'
           PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
           IDP_THEME: japan-trip-v4
+      # In-document handoff trip page <-> editor (docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md): off by default, so the specs above
+      # run against a build without it. This one builds with the switch on and runs only its spec (a fixme without HANDOFF_BUILD).
+      - name: Build with the in-document handoff on
+        run: npm run build:frontend
+        env:
+          VITE_FEATURE_INDOC_HANDOFF: 'true'
+          VITE_API_URL: http://localhost:8787/api
+          VITE_KEYCLOAK_URL: http://localhost:8080
+          VITE_KEYCLOAK_REALM: japan-trip
+          VITE_KEYCLOAK_CLIENT_ID: japan-trip-frontend
+          VITE_SPANISH_UI: 'true'
+      - name: Run the handoff spec
+        run: npx playwright test --project=chromium e2e/trip-editor-handoff.spec.ts
+        working-directory: tests
+        env:
+          SKIP_REAL_AUTH: 'true'
+          HANDOFF_BUILD: '1'
+          PW_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '3' }}
       # Styleguide (frontend/dev/styleguide.html, docs/practices/visual-baselines.md): every control kind and state with the real
       # components, checked at four widths, both themes and both languages, plus axe. Last, so nothing above runs against a build
       # that carries the extra page (a flagged build splits the shared chunks slightly differently) and axe-core, installed only

@@ -373,6 +373,16 @@ export async function mount(next: PanelInput): Promise<void> {
   }
 }
 
+/** The trip page is being torn down inside a living document: stop listening and forget the trip on screen. */
+export function unmount(): void {
+  if (listening) {
+    listening = false;
+    window.removeEventListener('online', render);
+    window.removeEventListener('offline', render);
+  }
+  resetPanel();
+}
+
 /** Test hook: forget the module state. */
 export function resetPanel(): void {
   input = null;

@@ -38,6 +38,8 @@ import { showToast, installGlobalErrorHandler } from '@/modules/toast';
 import { setStyle } from '@/modules/dom';
 import { classifyFailure, failureText, focusFailure } from '@/modules/failure';
 import { takeTripDeletedNotice } from '@/modules/tripDeletedNotice';
+import { registerView, clearView, isEntryStartDeferred, goInDocument, type AppView } from '@/modules/appViews';
+import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 import { enhanceOtpInput, normalizeOtp, type OtpInputHandle } from '@/modules/otpInput';
 import { validateTripForm, mapServerIssues } from '@/pages/trip-edit/model';
 import { daysBetween, toIsoDate } from '@/modules/dates';
@@ -242,6 +244,17 @@ export const SLOW_TRIPS_MS = 8000;
 
 let tripsSeq = 0;
 let tripsShown = false;
+/**
+ * Page lifetime in a document that goes on living (the in-document handoff, modules/appRouter.ts): `gone` from the
+ * teardown until a restart, `epoch` counts the starts so an answer asked for by an earlier run is dropped even after a
+ * restart. Same scheme as pages/tripDetail.ts.
+ */
+let gone = false;
+let epoch = 0;
+const stale = (born: number): boolean => gone || born !== epoch;
+let life = new AbortController();
+let unwatchAuth: (() => void) | null = null;
+let stopNearViewport: (() => void) | null = null;
 let loadingOpen = false;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -386,18 +399,20 @@ export async function loadTrips(retry = false): Promise<void> {
   awaitingSession = false; // only a signed-in session loads the trips
   paintedFromCache = false;
   const seq = beginLoading(retry);
+  const born = epoch;
   if (!retry) paintCachedTrips(seq);
   try {
     const early = retry ? null : prefetchedTrips;
     prefetchedTrips = null;
     const trips = await (early ?? getMyTrips());
+    if (stale(born)) return; // torn down
     if (tripsShown && !paintedFromCache) return; // another attempt already answered
     paintedFromCache = false;
     rememberTrips(trips);
     // With no trips of their own the person may still have invitations: ask before choosing between the two empty
     // states, so the big "Plan your first trip" panel never flashes and then gets replaced. The skeleton stays meanwhile.
     const othersContent = trips.length === 0 ? await sharedContent() : false;
-    if (seq !== tripsSeq) return;
+    if (stale(born) || seq !== tripsSeq) return;
     showTripsLoaded(trips, othersContent);
     // Extend search index with the user's trips
     // Search code is not needed to show the cards: it joins the page after them.
@@ -405,7 +420,7 @@ export async function loadTrips(retry = false): Promise<void> {
       .then((m) => trips.forEach((trip) => m.extendSearchIndexWithApiTrip(trip)))
       .catch(() => {});
   } catch (err) {
-    if (seq !== tripsSeq) return; // superseded by a retry
+    if (stale(born) || seq !== tripsSeq) return; // torn down, or superseded by a retry
     if (tripsShown) {
       // The copy from this device is on screen: keep it, and say the refresh did not happen (no error card over real cards).
       if (paintedFromCache) { paintedFromCache = false; showToast(t('common.network'), 'error'); }
@@ -434,8 +449,10 @@ export async function loadTrips(retry = false): Promise<void> {
 
 /** Fetch the list again after an action and redraw it in place (no skeleton, no "taking longer": the old cards stay if it fails). */
 async function refreshTrips(): Promise<void> {
+  const born = epoch;
   try {
     const trips = await getMyTrips();
+    if (stale(born)) return;
     rememberTrips(trips);
     showTripsLoaded(trips);
   } catch {
@@ -623,7 +640,8 @@ export async function handleCreateTrip(e: Event): Promise<void> {
 
   creatingTrip = true;
   // Optimistic (V4-05): hand the values to the editor and go there now; it creates the trip and shows a retry if that fails.
-  if (isOptimisticCreateEnabled() && stashPendingTrip({ name: payload.name, description: payload.description ?? null, start_date: payload.start_date ?? null, end_date: payload.end_date ?? null })) {
+  // With the in-document handoff on (off by default) the trip is created first and the editor opens in this same document instead.
+  if (!isInDocHandoffEnabled() && isOptimisticCreateEnabled() && stashPendingTrip({ name: payload.name, description: payload.description ?? null, start_date: payload.start_date ?? null, end_date: payload.end_date ?? null })) {
     window.location.href = 'trip-edit.html?pending=1';
     return;
   }
@@ -640,7 +658,9 @@ export async function handleCreateTrip(e: Event): Promise<void> {
       end_date: payload.end_date,
       is_public: false,
     });
-    window.location.href = `trip-edit.html?tripId=${newTrip.id}`;
+    const editor = `trip-edit.html?tripId=${newTrip.id}`;
+    // The trip exists now: nothing is half done, so the dialog being open does not keep the document from being handed over.
+    if (!goInDocument(editor, { skipSettle: true })) window.location.href = editor;
   } catch (err) {
     const retryHere = showCreateFailure(err);
     creatingTrip = false;
@@ -973,6 +993,7 @@ async function loadAuthenticated(): Promise<void> {
 
   webauthnCapable = typeof PublicKeyCredential !== 'undefined';
   const info = getUserInfo();
+  const born = epoch;
   // Load real user profile and trips
   beginLoading();
 
@@ -996,10 +1017,12 @@ async function loadAuthenticated(): Promise<void> {
     // non-critical for the greeting, which falls back to token data. They do block the
     // campaigns below: an account that did not load is not a healthy session to prompt.
   }
+  if (stale(born)) return;
   if (info && user?.email_verified === true) rememberVerified(info.id);
   if (user && user.email_verified === false && info) {
     prefetchedTrips = null; // asked before the address was verified: ask again afterwards
     await showEmailVerification({ email: user.email || info.email || null, userKey: info.id });
+    if (stale(born)) return;
     user = { ...user, email_verified: true };
     beginLoading(true); // the 3s "slow" budget restarts after the user finished verifying
   }
@@ -1014,10 +1037,11 @@ async function loadAuthenticated(): Promise<void> {
   renderUserGreeting(user);
 
   await loadTrips();
+  if (stale(born)) return;
   // Optional section: "shared with me" stays hidden when it cannot load. The import also rejects
   // when the passkey campaign above navigates to Keycloak mid-load (WebKit aborts the in-flight
   // chunk fetch), which is expected and must not surface as an uncaught client error.
-  whenNearViewport(document.getElementById('shared-section'), () => {
+  stopNearViewport = whenNearViewport(document.getElementById('shared-section'), () => {
     if (sharedLoaded) return;
     void import('./sharedTrips').then((m) => m.loadShared()).catch(() => {});
   });
@@ -1029,10 +1053,10 @@ async function loadAuthenticated(): Promise<void> {
  * for its code and its four requests until the person scrolls toward it. The anchor itself is hidden until
  * there is something to show, so a 1px marker placed right before it is observed instead.
  */
-export function whenNearViewport(anchor: HTMLElement | null, job: () => void): void {
+export function whenNearViewport(anchor: HTMLElement | null, job: () => void): () => void {
   if (!anchor?.parentElement || typeof IntersectionObserver === 'undefined') {
     job();
-    return;
+    return () => undefined;
   }
   const marker = document.createElement('div');
   marker.setAttribute('aria-hidden', 'true');
@@ -1045,9 +1069,24 @@ export function whenNearViewport(anchor: HTMLElement | null, job: () => void): v
     job();
   }, { rootMargin: '600px 0px' });
   io.observe(marker);
+  return () => { io.disconnect(); marker.remove(); }; // the page was left before the person scrolled there
 }
 
 function init(): void {
+  if (gone) return;
+  pageStarted = true;
+  registerView(dashboardView);
+  // Going to a trip or the editor swaps the page inside this document: no second session check (modules/appRouter.ts).
+  if (isInDocHandoffEnabled()) void import('@/modules/handoffInstall').then((m) => { m.installHandoff(); });
+  // Back/forward cache: coming back to a page that was frozen while "creating" would leave the dialog locked
+  // (button disabled, Escape refused) for a trip that was already made. Unlock it; the trip list reloads on its own.
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted || !creatingTrip) return;
+    creatingTrip = false;
+    const form = document.getElementById('create-trip-form');
+    form?.removeAttribute('aria-busy');
+    form?.querySelector<HTMLButtonElement>('[type="submit"]')?.removeAttribute('disabled');
+  }, { signal: life.signal });
   initI18n();
   initTheme();
   initOfflineBanner();
@@ -1079,7 +1118,7 @@ function init(): void {
   awaitingSession = true;
   beginLoading();
   let loaded = false;
-  watchAuth({
+  unwatchAuth = watchAuth({
     authenticated: () => {
       hideAuthPending();
       clearAuthUnavailableState();
@@ -1114,19 +1153,60 @@ function init(): void {
   document.body.classList.add('ready');
 }
 
-// Bootstrap when DOM is ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init);
-} else {
+let pageStarted = false;
+
+/**
+ * Stop the page without reloading the document (the in-document handoff, modules/appRouter.ts). The DOM is left for the
+ * caller to remove; every answer that arrives later is dropped. Idempotent.
+ */
+export function teardownDashboard(): void {
+  if (gone) return;
+  gone = true;
+  life.abort();
+  unwatchAuth?.();
+  unwatchAuth = null;
+  stopNearViewport?.();
+  stopNearViewport = null;
+  tripsSeq++; // a list still on its way is dropped when it answers
+  clearTimeout(slowTimer);
+  slowTimer = undefined;
+  loadingOpen = false;
+  tripsShown = false;
+  awaitingSession = false;
+  createSheet?.close();
+  createSheet = null;
+  createOpening = false;
+  otpSheet?.close();
+  otpSheet = null;
+  otpHandle = null;
+  otpContent = null;
+  otpButtons = [];
+  verifyingOtp = false;
+  creatingTrip = false;
+  clearView(dashboardView);
+}
+
+/** Start the page again on a fresh dashboard shell after a teardown (a trip or the editor handing the document back). */
+export function mountDashboard(): void {
+  if (pageStarted && !gone) return;
+  gone = false;
+  epoch += 1;
+  life = new AbortController();
   init();
 }
 
-// Back/forward cache: coming back to a page that was frozen while "creating" would leave the dialog locked
-// (button disabled, Escape refused) for a trip that was already made. Unlock it; the trip list reloads on its own.
-window.addEventListener('pageshow', (e) => {
-  if (!e.persisted || !creatingTrip) return;
-  creatingTrip = false;
-  const form = document.getElementById('create-trip-form');
-  form?.removeAttribute('aria-busy');
-  form?.querySelector<HTMLButtonElement>('[type="submit"]')?.removeAttribute('disabled');
-});
+const dashboardView: AppView = {
+  name: 'dashboard',
+  teardown: teardownDashboard,
+  // Leaving in place is only offered when nothing is half done: a trip being created, a code being verified, a dialog open.
+  settle: () => Promise.resolve(!creatingTrip && !verifyingOtp && !document.querySelector('dialog[open]')),
+};
+
+// Bootstrap when DOM is ready; started by hand (mountDashboard) when the router hands the document over.
+if (!isEntryStartDeferred()) {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+}

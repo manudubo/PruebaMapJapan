@@ -119,7 +119,12 @@ function updateMetaThemeColor(theme: Theme): void {
   });
 }
 
+let systemListenerInstalled = false;
+
 function setupSystemThemeListener(): void {
+  // Once per document: the in-document handoff (modules/appRouter.ts) runs a second page's init in the same document.
+  if (systemListenerInstalled) return;
+  systemListenerInstalled = true;
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   mq.addEventListener('change', (e) => {
     if (!readSavedTheme()) {

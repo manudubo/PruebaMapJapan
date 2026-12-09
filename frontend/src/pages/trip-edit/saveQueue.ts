@@ -97,6 +97,13 @@ export class SaveQueue {
   private readonly delays: number[];
   private readonly now: () => number;
 
+  /** Stop the retry timer: the editor is being unmounted (nothing may fire into a view that is gone). */
+  dispose(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.listeners.clear();
+  }
+
   constructor(opts: QueueOptions = {}) {
     this.delays = opts.retryDelaysMs ?? [1500, 4000, 10000];
     this.now = opts.now ?? Date.now;

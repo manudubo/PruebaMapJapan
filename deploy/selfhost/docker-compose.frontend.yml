@@ -44,6 +44,8 @@ services:
         # Map tile source (docs/design/ux-redesign-v4/06-resilience.md): empty = OpenStreetMap; selfhost + TILE_URL = your own raster tile server.
         VITE_TILE_PROVIDER: ${TILE_PROVIDER:-}
         VITE_TILE_URL: ${TILE_URL:-}
+        # Trip page to editor inside the same document, no second session check (docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md): opt-in, off by default.
+        VITE_FEATURE_INDOC_HANDOFF: ${FEATURE_INDOC_HANDOFF:-false}
     image: ${COMPOSE_PROJECT_NAME:-travelmap}-proxy:local
     environment:
       FRONTEND_MODE: selfhost

@@ -51,6 +51,7 @@ ARG VITE_FEATURE_MAP_SHEET=
 ARG VITE_FEATURE_TRIP_DOCS=
 ARG VITE_TILE_PROVIDER=
 ARG VITE_TILE_URL=
+ARG VITE_FEATURE_INDOC_HANDOFF=
 ENV VITE_BASE=${VITE_BASE} \
     VITE_API_URL=${VITE_API_URL} \
     VITE_KEYCLOAK_URL=${VITE_KEYCLOAK_URL} \
@@ -67,7 +68,8 @@ ENV VITE_BASE=${VITE_BASE} \
     VITE_FEATURE_MAP_SHEET=${VITE_FEATURE_MAP_SHEET} \
     VITE_FEATURE_TRIP_DOCS=${VITE_FEATURE_TRIP_DOCS} \
     VITE_TILE_PROVIDER=${VITE_TILE_PROVIDER} \
-    VITE_TILE_URL=${VITE_TILE_URL}
+    VITE_TILE_URL=${VITE_TILE_URL} \
+    VITE_FEATURE_INDOC_HANDOFF=${VITE_FEATURE_INDOC_HANDOFF}
 # vite build only: `npm run build` also runs tsc over the tests, which CI already did.
 # The CSP plugin fails the build on a missing or malformed origin; the base path is validated too.
 RUN npm exec --workspace=frontend -- vite build
