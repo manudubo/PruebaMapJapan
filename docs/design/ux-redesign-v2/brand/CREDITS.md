@@ -12,7 +12,8 @@
 Replace the image by regenerating the same file names and keeping those budgets; update this file with the new credit.
 
 
-## Landing hero, v3 (2026-12-09): AI-generated abstract art chosen by the owner, recoloured
-- **What:** `landing-photo-v3-{640,1280,1920}.{avif,webp}` and `landing-photo-v3.jpg`: an orthogonal map grid with one route and three square stops. Neutral on purpose (no country, no text): the planner is for any place in the world.
-- **Origin and licence:** one of four options the owner generated with an image-generation tool from a prompt written for this project (no third-party artwork, no photograph). The owner supplied it for use on this site; no credit is required. Recoloured here from warm beige to a near-neutral paper with slate planes (the blue route is untouched). The earlier Fushimi Inari photo (Unsplash, `UBeu6RQueB4`) and the v2 vector sketch are no longer served; their provenance stays above.
-- **Weights:** AVIF 3 / 5 / 7 KB, WebP 5 / 11 / 19 KB, JPEG 30 KB; limits pinned by `frontend/tests/lcp-budget.test.ts`. The dark theme inverts this one file in CSS (`--landing-image-filter`), so there is no second asset.
+## Landing hero, v4 (2026-12-09): AI-generated abstract contour-and-route art chosen by the owner
+- **What:** `landing-photo-v4-{1170,1600,2000}.{avif,webp}` and `landing-photo-v4.jpg`: contour lines and a grid with one route and square stops. Neutral on purpose (no text, no landmark): the planner is for any place in the world.
+- **Origin and licence:** one of the options the owner generated with an image-generation tool from a prompt written for this project (no third-party artwork, no photograph). The owner supplied it for use on this site; no credit is required. Used as delivered (2000x1333, native size): no recolour and no enlargement, so thin lines stay sharp.
+- **Sharpness rule:** widths are real pixels (1170 covers a 390 px phone at 3x). AVIF is 4:4:4 at quality 68, WebP 86, JPEG 86. Weights: AVIF 27 / 37 / 50 KB, WebP 45 / 64 / 84 KB, JPEG 114 KB; limits pinned by `frontend/tests/lcp-budget.test.ts`. The dark theme inverts this file in CSS (`--landing-image-filter`), so there is no second asset.
+- Earlier heroes (Fushimi Inari photo, Unsplash `UBeu6RQueB4`; the v2 vector sketch; the v3 recoloured grid) are no longer served; provenance of the photo stays above.
