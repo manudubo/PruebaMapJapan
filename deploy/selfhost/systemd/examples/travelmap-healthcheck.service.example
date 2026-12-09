@@ -1,0 +1,16 @@
+# EXAMPLE ONLY (RESILIENCE-03). Nothing in this repo installs it and no script enables it: whether to run a timer on your
+# server is your decision. See docs/SELF-HOSTING.md "Uptime alert". To use it: copy both files without the ".example"
+# suffix to /etc/systemd/system/, replace @USER@ and @SELFHOST_DIR@ (the deploy/selfhost folder), set
+# HEALTHCHECK_PING_URL in .env, then `sudo systemctl daemon-reload && sudo systemctl enable --now travelmap-healthcheck.timer`.
+[Unit]
+Description=TravelMap external uptime ping
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=NO_COLOR=1
+ExecStart=@SELFHOST_DIR@/scripts/healthcheck-ping.sh
+Nice=10
+TimeoutStartSec=60

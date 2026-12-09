@@ -1913,5 +1913,99 @@ else
 fi
 expect_has "status.sh mentions logs-report.sh" "./scripts/logs-report.sh" "$(cat "$SCRIPTS/status.sh")"
 
+# --- RESILIENCE-02: backup health warnings in status.sh (backup_health_report) --------------------------
+bh() { # AGE_HOURS|none REMOTE [max] -> report text; sets rc
+  local age="$1" remote="$2" dir="$WORK/bh"
+  rm -rf "$dir"; mkdir -p "$dir"
+  if [ "$age" != none ]; then
+    mkdir "$dir/20260101-030000"
+    touch -d "$age hours ago" "$dir/20260101-030000"
+  fi
+  out="$( (
+    # shellcheck source=SCRIPTDIR/../scripts/lib/common.sh
+    . "$SCRIPTS/lib/common.sh"
+    # shellcheck source=SCRIPTDIR/../scripts/lib/checks.sh
+    . "$SCRIPTS/lib/checks.sh"
+    export BACKUP_RCLONE_REMOTE="$remote"
+    backup_health_report "$dir" ${3:+"$3"}
+  ) 2>&1 )"; rc=$?
+}
+bh 3 "gdrive:tm"
+expect_eq "backup health: fresh backup and a remote is never a failure" 0 "$rc"
+expect_has "  fresh backup is OK" "[ OK ] last backup 20260101-030000 (3h ago)" "$out"
+expect_has "  remote configured is OK" "off-site copy configured" "$out"
+case "$out" in *WARN*) t_fail "backup health: no warning when all is well" ;; *) t_ok "backup health: no warning when all is well" ;; esac
+case "$out" in *gdrive*) t_fail "backup health: never prints the remote value" ;; *) t_ok "backup health: never prints the remote value" ;; esac
+bh 3 ""
+expect_has "backup health: unset BACKUP_RCLONE_REMOTE warns" "[WARN] no off-site backup (BACKUP_RCLONE_REMOTE is empty)" "$out"
+expect_has "  with the exact remedy" "rclone config   then set BACKUP_RCLONE_REMOTE=<remote>:travelmap-backups in .env   then ./scripts/backup.sh" "$out"
+expect_eq "  and it is only a warning (exit 0)" 0 "$rc"
+bh 35 "gdrive:tm"
+expect_has "backup health: 35 h old is still OK (limit 36 h)" "[ OK ] last backup" "$out"
+bh 37 "gdrive:tm"
+expect_has "backup health: 37 h old warns" "[WARN] last backup 20260101-030000 is 37h old (limit 36h)" "$out"
+expect_has "  with the exact remedy" "Fix: ./scripts/backup.sh   then   ./scripts/backup-timer.sh status" "$out"
+bh 37 "gdrive:tm" 48
+expect_has "backup health: a 48 h limit accepts 37 h" "[ OK ] last backup" "$out"
+bh none "gdrive:tm"
+expect_has "backup health: no backup at all warns with the commands" "[WARN] no backups yet. Fix: ./scripts/backup.sh   and   ./scripts/backup-timer.sh install" "$out"
+expect_has "status.sh uses backup_health_report" 'backup_health_report "$BACKUP_DIR"' "$(cat "$SCRIPTS/status.sh")"
+
+# --- RESILIENCE-03: healthcheck-ping.sh against a stub curl (no network) ---------------------------------
+HC="$SCRIPTS/healthcheck-ping.sh"
+mkdir -p "$WORK/hbin"
+cat > "$WORK/hbin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "curl $*" >> "$HC_LOG"
+last="${*: -1}"
+case "$last" in
+  https://ping.example.net/*) [ "${HC_PING_RC:-0}" = 0 ] || exit 22 ;;
+  *) printf '%s' "${HC_SITE_CODE:-200}" ;;
+esac
+EOF
+chmod +x "$WORK/hbin/curl"
+export HC_LOG="$WORK/hc.log"
+HC_SECRET="https://ping.example.net/super-secret-uuid-123"
+hc() { : > "$HC_LOG"; out="$(env -u HEALTHCHECK_PING_URL PATH="$WORK/hbin:$PATH" NO_COLOR=1 "$@" 2>&1)"; rc=$?; hlog="$(cat "$HC_LOG")"; }
+printf 'HOST_MODE=single-host\nPUBLIC_HOST=trip.example.test\n' > "$WORK/hc.env"; chmod 600 "$WORK/hc.env"
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" "$HC"
+expect_eq "healthcheck: no ping URL, healthy site exits 0" 0 "$rc"
+expect_has "  says it only checks" "nothing will be pinged" "$out"
+expect_has "  checks the public API through its public URL" "/health/ready" "$hlog"
+expect_has "  on the configured host" "trip.example.test" "$hlog"
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" HC_SITE_CODE=000 "$HC"
+expect_eq "healthcheck: no ping URL, dead site exits 1" 1 "$rc"
+expect_has "  explains 000" "000 = no connection" "$out"
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" "HEALTHCHECK_PING_URL=$HC_SECRET" "$HC"
+expect_eq "healthcheck: healthy site pings success (exit 0)" 0 "$rc"
+expect_has "  GETs the plain ping URL" "$HC_SECRET" "$hlog"
+case "$hlog" in *"$HC_SECRET/fail"*) t_fail "healthcheck: no /fail ping when healthy" ;; *) t_ok "healthcheck: no /fail ping when healthy" ;; esac
+case "$out" in *super-secret*) t_fail "healthcheck: never prints the ping URL" ;; *) t_ok "healthcheck: never prints the ping URL" ;; esac
+expect_has "  shows only the host" "pinged success to ping.example.net" "$out"
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" "HEALTHCHECK_PING_URL=$HC_SECRET" HC_SITE_CODE=503 "$HC"
+expect_eq "healthcheck: unhealthy site exits 1" 1 "$rc"
+expect_has "  pings the /fail URL" "$HC_SECRET/fail" "$hlog"
+case "$out" in *super-secret*) t_fail "healthcheck: failure output never prints the ping URL" ;; *) t_ok "healthcheck: failure output never prints the ping URL" ;; esac
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" "HEALTHCHECK_PING_URL=$HC_SECRET" "HEALTHCHECK_FAIL_SUFFIX=?status=down" HC_SITE_CODE=503 "$HC"
+expect_has "healthcheck: the failure suffix is configurable (Uptime Kuma push)" "$HC_SECRET?status=down" "$hlog"
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" "HEALTHCHECK_PING_URL=$HC_SECRET" HC_PING_RC=1 "$HC"
+expect_eq "healthcheck: healthy site but undeliverable ping exits 3" 3 "$rc"
+case "$out" in *super-secret*) t_fail "healthcheck: delivery failure never prints the URL" ;; *) t_ok "healthcheck: delivery failure never prints the URL" ;; esac
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" "HEALTHCHECK_PING_URL=$HC_SECRET" "$HC" --dry-run
+expect_eq "healthcheck --dry-run: pings nothing" 0 "$(printf '%s' "$hlog" | grep -c 'ping.example.net')"
+expect_has "  but says what it would do" "[dry-run] would ping success to ping.example.net" "$out"
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" "HEALTHCHECK_PING_URL=$HC_SECRET" "$HC" --check-only
+expect_eq "healthcheck --check-only: pings nothing" 0 "$(printf '%s' "$hlog" | grep -c 'ping.example.net')"
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" "HEALTHCHECK_PING_URL=not-a-url" "$HC"
+expect_eq "healthcheck: a bad ping URL exits 2" 2 "$rc"
+hc env SELFHOST_ENV_FILE="$WORK/hc.env" "HEALTHCHECK_URL=https://custom.example.test/up" "$HC"
+expect_has "healthcheck: HEALTHCHECK_URL overrides the target" "https://custom.example.test/up" "$hlog"
+expect_eq "healthcheck: every curl call has --max-time" 0 "$(grep -vc -- '--max-time' "$HC_LOG")"
+for f in "$HERE"/../systemd/examples/travelmap-healthcheck.*.example; do
+  expect_has "$(basename "$f") is marked as an example that no script installs" "EXAMPLE ONLY" "$(cat "$f")"
+done
+expect_has "healthcheck example service runs the script" "scripts/healthcheck-ping.sh" "$(cat "$HERE/../systemd/examples/travelmap-healthcheck.service.example")"
+if grep -rnE 'hc-ping\.com/[0-9a-f-]{20,}' "$HERE/../.." "$HERE/../../../docs" >/dev/null 2>&1; then t_fail "no real monitor URL committed"; else t_ok "no real monitor URL committed"; fi
+
 printf '\n%d passed, %d failed\n' "$pass" "$failn"
 [ "$failn" -eq 0 ]

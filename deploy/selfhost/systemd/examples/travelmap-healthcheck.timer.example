@@ -1,0 +1,12 @@
+# EXAMPLE ONLY, see travelmap-healthcheck.service.example. Not installed by any script in this repo.
+# Set the monitor period to 10 minutes with a 5 minute grace so one missed ping does not alert.
+[Unit]
+Description=TravelMap external uptime ping every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+RandomizedDelaySec=20
+Persistent=false
+
+[Install]
+WantedBy=timers.target
