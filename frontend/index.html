@@ -69,9 +69,11 @@
       --landing-copy-opacity: 1;
     }
 
-    /* Dark theme: the photo is bright; pull it down a little so it does not glare against the dark page. */
+    /* Dark theme: the art is drawn on light paper; invert it (accent stays blue through the hue turn) so it sits on the dark page
+       instead of glaring as a pale block. One file serves both themes. */
     html[data-theme="dark"] .landing-hero {
-      --landing-image-opacity: 0.82;
+      --landing-image-opacity: 0.9;
+      --landing-image-filter: invert(0.93) hue-rotate(180deg) saturate(0.9);
     }
 
     /* Hero image: AVIF, then WebP, then the (resized) JPEG; sized by viewport width to match the preloads above. */
@@ -100,17 +102,14 @@
       /* No parallax on the photo (no scale, no shift): it sits inside a fade mask, and moving it would pull the
          photo out from under that mask. The copy keeps its small scroll shift. */
       opacity: var(--landing-image-opacity);
+      filter: var(--landing-image-filter, none);
+      /* Every edge melts into the page: fade in from the left, out at the top, bottom and right. No rectangle is ever visible. */
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%, #000 82%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+      -webkit-mask-composite: source-in;
+      mask-image: linear-gradient(90deg, transparent 0%, #000 38%, #000 82%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+      mask-composite: intersect;
     }
 
-    /* The panel's left edge melts into the page background (no hard edge, no text over the photo). */
-    .landing-hero::after {
-      content: '';
-      position: absolute;
-      inset: 0 0 0 auto;
-      width: min(48%, 780px);
-      z-index: -1;
-      background: linear-gradient(90deg, var(--jp-bg) 0%, color-mix(in srgb, var(--jp-bg) 60%, transparent) 14%, transparent 40%);
-    }
 
     @media (max-width: 768px) {
       .landing-hero {
@@ -123,12 +122,8 @@
         width: auto;
         height: 38svh;
         background-position: 50% 35%;
-      }
-      .landing-hero::after {
-        inset: 0 0 auto 0;
-        width: auto;
-        height: 38svh;
-        background: linear-gradient(180deg, transparent 60%, var(--jp-bg) 100%);
+        -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%), linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+        mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%), linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
       }
     }
 

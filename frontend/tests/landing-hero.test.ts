@@ -46,7 +46,10 @@ describe('landing hero', () => {
     expect(heroCss).not.toMatch(/100dvh/);
     // Wide: the photo is the right-hand panel and its left edge fades into the page background.
     expect(heroCss).toMatch(/\.landing-hero::before \{[^}]*inset: 0 0 0 auto;[^}]*width: min\(48%, 780px\)/);
-    expect(heroCss).toMatch(/linear-gradient\(90deg, var\(--jp-bg\) 0%/);
+    // Every edge melts through a mask (no visible rectangle in either theme); dark mode inverts the art instead of glaring.
+    expect(heroCss).toMatch(/mask-image: linear-gradient\(90deg, transparent 0%, #000 38%/);
+    expect(heroCss).toMatch(/mask-composite: intersect/);
+    expect(heroCss).toMatch(/--landing-image-filter: invert\(/);
     // Phones: a band at the top, the copy starts under it on the plain background.
     expect(heroCss).toMatch(/padding: calc\(38svh \+ 16px\) 20px 32px/);
     expect(heroCss).toMatch(/height: 38svh/);
