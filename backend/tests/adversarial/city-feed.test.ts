@@ -166,7 +166,7 @@ describe('the upstream request', () => {
     expect(u.searchParams.get('hl')).toBe('de');
     expect(u.searchParams.get('gl')).toBe('DE');
     expect(u.searchParams.get('ceid')).toBe('DE:de');
-    expect(upstream[0]!.headers.get('User-Agent')).toContain('PruebaMapJapan');
+    expect(upstream[0]!.headers.get('User-Agent')).toContain('TPlan');
     expect(upstream[0]!.headers.get('Authorization')).toBeNull();
     expect(upstream[0]!.headers.get('Cookie')).toBeNull();
     expect(upstream[0]!.init?.redirect).toBe('error');
