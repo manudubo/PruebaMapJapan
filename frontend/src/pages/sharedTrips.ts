@@ -73,7 +73,7 @@ export function renderInvitations(
     const row = el('li', 'invitation');
     row.dataset['invitationId'] = String(inv.id);
     const text = el('p', 'invitation-text', invitationSentence(inv));
-    const help = el('p', 'invitation-help form-hint', t('sharedWithMe.inviteHelp', { role: ROLE_LABEL[inv.role], help: ROLE_HELP[inv.role] }));
+    const help = el('p', 'invitation-help form-hint', t('sharedWithMe.inviteHelp', { help: ROLE_HELP[inv.role] }));
     const accept = el('button', 'btn btn-primary btn-small', t('sharedWithMe.accept'));
     accept.type = 'button';
     accept.setAttribute('aria-label', t('sharedWithMe.acceptFor', { trip: inv.trip_name }));
@@ -82,7 +82,7 @@ export function renderInvitations(
     decline.setAttribute('aria-label', t('sharedWithMe.declineFor', { trip: inv.trip_name }));
     // "Decline and block NAME": the person who invited you can no longer invite you (COLLAB-02). Named, so the
     // consequence is in the label and not only in a help text.
-    const block = el('button', 'btn btn-secondary btn-small', t('sharedWithMe.block', { inviter: inv.invited_by_name }));
+    const block = el('button', 'btn btn-link btn-small invitation-block', t('sharedWithMe.block', { inviter: inv.invited_by_name }));
     block.type = 'button';
     accept.addEventListener('click', () => onAnswer(inv, 'accept', row));
     decline.addEventListener('click', () => onAnswer(inv, 'decline', row));
@@ -106,7 +106,17 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
   const who = el('p', 'trip-card-shared', sentence);
   body.prepend(who);
 
-  const leave = el('button', 'btn btn-secondary btn-small trip-card-leave', t('sharedWithMe.leave'));
+  // A viewer cannot change anything: the action says Open, not Edit (it opens the same page, read-only).
+  if (trip.role === 'viewer') {
+    const open = card.querySelector('.trip-card-edit');
+    if (open) {
+      open.textContent = t('sharedWithMe.open');
+      open.setAttribute('aria-label', t('sharedWithMe.openNamed', { name: trip.name }));
+    }
+  }
+
+  // A quiet word at the card's foot next to Edit (Edit is the main action, leaving is the rare one).
+  const leave = el('button', 'btn-link trip-card-leave', t('sharedWithMe.leave'));
   leave.type = 'button';
   leave.setAttribute('aria-label', t('sharedWithMe.leaveFor', { trip: trip.name }));
   let confirming = false;
@@ -114,7 +124,7 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
     if (!confirming) {
       confirming = true;
       leave.textContent = t('sharedWithMe.leaveConfirm');
-      const cancel = el('button', 'btn btn-secondary btn-small', t('common.cancel'));
+      const cancel = el('button', 'btn-link trip-card-leave', t('common.cancel'));
       cancel.type = 'button';
       cancel.addEventListener('click', () => {
         confirming = false;
@@ -127,7 +137,8 @@ export function renderSharedTripCard(trip: ApiSharedTrip, onLeave: (trip: ApiSha
     }
     onLeave(trip, card);
   });
-  body.append(leave);
+  const actions = card.querySelector('.trip-card-actions');
+  (actions ?? body).append(leave);
   return card;
 }
 
@@ -220,14 +231,18 @@ export function renderInvitationSettings(settings: ApiInvitationSettings, handle
   return box;
 }
 
-/** Fetch and show both parts. Failure leaves the section hidden: it is additive, never blocks the dashboard. */
-export async function loadShared(api: SharedApi = realSharedApi): Promise<void> {
+/**
+ * Fetch and show both parts. Failure leaves the section hidden: it is additive, never blocks the dashboard.
+ * Resolves true when there is something to answer or open (an invitation, an ownership offer or a shared trip), so
+ * the dashboard knows that "Plan your first trip" is not the whole story for this person (V4-01).
+ */
+export async function loadShared(api: SharedApi = realSharedApi): Promise<boolean> {
   const section = document.getElementById('shared-section');
   const invitationsBox = document.getElementById('invitations');
   const invitationsList = document.getElementById('invitations-list');
   const grid = document.getElementById('shared-grid');
   const status = document.getElementById('shared-status');
-  if (!section || !invitationsBox || !invitationsList || !grid) return;
+  if (!section || !invitationsBox || !invitationsList || !grid) return false;
 
   const say = (text: string): void => {
     if (status) status.textContent = text;
@@ -245,7 +260,7 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
   } catch {
     section.hidden = true;
     void extras;
-    return;
+    return false;
   }
   const [settingsResult, offersResult] = await extras;
   settings = settingsResult.status === 'fulfilled' ? settingsResult.value : null;
@@ -295,7 +310,8 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
       onDone: () => {
         // The trip is the person's own now: say so, point at it, and take it out of Shared with me.
         offers = offers.filter((o) => o.trip_id !== offer.trip_id);
-        shared = shared.filter((s) => s.id !== String(offer.trip_id));
+        // The server sends numeric ids although the type says string: compare as text.
+        shared = shared.filter((s) => String(s.id) !== String(offer.trip_id));
         renderGrid();
         const row = offersList.querySelector(`[data-trip-id="${offer.trip_id}"]`);
         const done = el('li', 'invitation');
@@ -336,7 +352,7 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
     grid.replaceChildren(...shared.map((s) => renderSharedTripCard(s, (trip, card) => {
       api.leaveTrip(trip.id)
         .then(() => {
-          shared = shared.filter((s) => s.id !== trip.id);
+          shared = shared.filter((s) => String(s.id) !== String(trip.id));
           card.remove();
           say(t('sharedWithMe.left', { trip: trip.name }));
           refreshVisibility();
@@ -439,4 +455,5 @@ export async function loadShared(api: SharedApi = realSharedApi): Promise<void> 
   renderSettings();
   renderGrid();
   refreshVisibility();
+  return invitations.length > 0 || offers.length > 0 || shared.length > 0;
 }

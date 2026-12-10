@@ -175,9 +175,8 @@ describe('route view', () => {
     expect(document.querySelectorAll('#destinations-list > li')).toHaveLength(1);
     expect(document.querySelector('.te-num')!.textContent).toBe('1');
     expect(document.querySelector('[data-role="up"], [data-role="down"], [data-role="grip"]')).toBeNull();
-    expect(document.querySelector('.te-edit-days-btn svg')).not.toBeNull();
-    expect(document.querySelector('.te-edit-days-btn')!.textContent).toBe('');
-    expect(document.querySelector('.te-edit-days-btn')!.getAttribute('aria-label')).toBe('Edit days for Kyoto');
+    expect(document.querySelector('.te-edit-days-btn')!.textContent).toBe('Add places');
+    expect(document.querySelector('.te-edit-days-btn')!.getAttribute('aria-label')).toBe('Add places to Kyoto');
     expect(document.getElementById('destinations-order-hint')!.textContent).toContain('change its dates');
     const undo = vi.fn();
     store.onUndo(undo);

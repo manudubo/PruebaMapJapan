@@ -51,7 +51,16 @@ export function parseDays(raw: string): number | null {
 const fire = (el: HTMLElement, type: 'input' | 'change'): void => { el.dispatchEvent(new Event(type, { bubbles: true })); };
 
 /** Build the shortcut buttons for a pair of date inputs. Put the returned element where the buttons should show. */
-export function dateShortcuts(opts: { start: HTMLInputElement; end: HTMLInputElement; now?: () => Date }): HTMLElement {
+export function dateShortcuts(opts: {
+  start: HTMLInputElement;
+  end: HTMLInputElement;
+  now?: () => Date;
+  /**
+   * Compact layout (create-trip dialog): one row of length choices and "Pick dates"; the start shortcuts, the typed
+   * number of days and `panel` (the native date fields) open together under that button. Nothing is removed, only folded.
+   */
+  panel?: HTMLElement;
+}): HTMLElement {
   const { start, end } = opts;
   const today = (): string => todayIso(opts.now?.());
 
@@ -158,9 +167,44 @@ export function dateShortcuts(opts: { start: HTMLInputElement; end: HTMLInputEle
   const text = document.createElement('span');
   text.textContent = t('quick.length.custom');
   wrap.append(text, days);
-  lengths.append(wrap);
-
-  root.append(starts, lengths, message, status);
+  const { panel } = opts;
+  if (panel) {
+    // Compact: the typed days and the start shortcuts fold away with the date fields.
+    const details = document.createElement('div');
+    details.className = 'qd-more';
+    details.id = 'qd-more';
+    details.hidden = true;
+    details.append(starts, wrap, message);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'btn btn-secondary qd-chip qd-pick';
+    toggle.textContent = t('quick.pick');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', `${details.id} ${panel.id}`);
+    const open = (on: boolean): void => {
+      details.hidden = !on;
+      panel.hidden = !on;
+      toggle.setAttribute('aria-expanded', String(on));
+    };
+    toggle.addEventListener('click', () => open(details.hidden));
+    lengths.append(toggle);
+    const summary = document.createElement('p');
+    summary.className = 'qd-summary';
+    const showSummary = (): void => {
+      const ok = isIsoDate(start.value) && isIsoDate(end.value);
+      const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+      summary.textContent = ok ? t('quick.applied', { start: formatDay(start.value, day), end: formatDay(end.value, day) }) : '';
+      summary.hidden = !ok;
+    };
+    for (const el of [start, end]) { el.addEventListener('input', showSummary); el.addEventListener('change', showSummary); }
+    showSummary();
+    // An error on a date (set by the page) must be seen: open the fields when one of them is invalid.
+    root.addEventListener('qd-open', () => open(true));
+    root.append(lengths, summary, details, status);
+  } else {
+    lengths.append(wrap);
+    root.append(starts, lengths, message, status);
+  }
 
   // The person picks a date by hand (or the page sets one): the pressed states follow.
   for (const el of [start, end]) { el.addEventListener('input', sync); el.addEventListener('change', sync); }

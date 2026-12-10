@@ -28,11 +28,11 @@ export const en = {
   // Create-trip dialog
   'sharedWithMe.heading': 'Shared with me',
   'sharedWithMe.invitations': 'Invitations',
-  'create.aiText': 'Want a first draft? Describe the trip and let your own AI provider key draft it. You review it before anything is saved.',
-  'create.aiButton': 'Plan with AI',
+  'create.dates': 'Dates (optional)',
+  'create.aiLink': 'Draft it with AI instead (needs your own AI key)',
   'create.title': 'Create New Trip',
   'create.name': 'Trip name *',
-  'create.namePlaceholder': 'e.g. Japan 2027',
+  'create.namePlaceholder': 'e.g. Summer in Portugal',
   'create.description': 'Description',
   'create.descriptionPlaceholder': 'Optional description',
   'create.start': 'Start date',
@@ -52,6 +52,7 @@ export const en = {
   'cards.empty.body':
     "You don't have any trips saved yet. Add the cities you will visit and see them on a map, day by day, just like the demo.",
   'cards.empty.demo': 'See the demo',
+  'cards.noOwn': 'You have no trips of your own yet. Trips and invitations from other people are shown here.',
   'cards.error.title': "We couldn't load your trips",
   'cards.error.safe': 'Your trips are safe.',
   'cards.conflict.title': 'This address already has an account',

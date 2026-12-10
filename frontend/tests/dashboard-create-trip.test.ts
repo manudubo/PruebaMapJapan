@@ -142,3 +142,22 @@ describe('create trip is idempotent', () => {
     expect(api.createTrip).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('optimistic create (V4-05)', () => {
+  beforeEach(() => { vi.useRealTimers(); vi.stubEnv('VITE_FEATURE_OPTIMISTIC_CREATE', 'on'); window.sessionStorage.clear(); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('stores the typed values for the editor and does not wait for the API (the editor creates the trip)', async () => {
+    h.nextInit.push(() => Promise.resolve(true));
+    await loadDashboard();
+    await vi.waitFor(() => expect(api.getMyTrips).toHaveBeenCalled());
+    (document.getElementById('trip-name') as HTMLInputElement).value = 'Japan 2027';
+    const form = document.getElementById('create-trip-form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(api.createTrip).not.toHaveBeenCalled();
+    const stash = JSON.parse(window.sessionStorage.getItem('travelmap.pendingTrip') ?? 'null') as { name: string; sent: boolean } | null;
+    expect(stash).toMatchObject({ name: 'Japan 2027', sent: false });
+  });
+});

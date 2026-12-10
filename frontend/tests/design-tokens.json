@@ -10,7 +10,7 @@
     "transitionAll": 0
   },
   "auth-ui.css": {
-    "fontSizes": 2,
+    "fontSizes": 1,
     "zIndexes": 0,
     "transitionAll": 0
   },
@@ -70,6 +70,11 @@
     "transitionAll": 0
   },
   "offline-trip.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
+    "transitionAll": 0
+  },
+  "print-doc.css": {
     "fontSizes": 0,
     "zIndexes": 0,
     "transitionAll": 0
@@ -147,6 +152,11 @@
   "trip-edit.css": {
     "fontSizes": 9,
     "zIndexes": 5,
+    "transitionAll": 0
+  },
+  "trip-more.css": {
+    "fontSizes": 0,
+    "zIndexes": 0,
     "transitionAll": 0
   },
   "trip-save.css": {

@@ -8,7 +8,7 @@ import { en as enCore } from '@/i18n/catalog/en/core';
 
 const root = resolve(__dirname, '..');
 const html = readFileSync(resolve(root, 'index.html'), 'utf8');
-const keycloakTemplate = readFileSync(resolve(root, '..', 'keycloak/themes/japan-trip-v3/login/template.ftl'), 'utf8');
+const keycloakTemplate = readFileSync(resolve(root, '..', 'keycloak/themes/japan-trip-v4/login/template.ftl'), 'utf8');
 const heroCss = html.slice(html.indexOf('/* Landing page hero.'), html.indexOf('@media (prefers-reduced-motion'));
 
 function body(): string {
@@ -46,7 +46,10 @@ describe('landing hero', () => {
     expect(heroCss).not.toMatch(/100dvh/);
     // Wide: the photo is the right-hand panel and its left edge fades into the page background.
     expect(heroCss).toMatch(/\.landing-hero::before \{[^}]*inset: 0 0 0 auto;[^}]*width: min\(48%, 780px\)/);
-    expect(heroCss).toMatch(/linear-gradient\(90deg, var\(--jp-bg\) 0%/);
+    // Every edge melts through a mask (no visible rectangle in either theme); dark mode inverts the art instead of glaring.
+    expect(heroCss).toMatch(/mask-image: linear-gradient\(90deg, transparent 0%, #000 38%/);
+    expect(heroCss).toMatch(/mask-composite: intersect/);
+    expect(heroCss).toMatch(/--landing-image-filter: invert\(/);
     // Phones: a band at the top, the copy starts under it on the plain background.
     expect(heroCss).toMatch(/padding: calc\(38svh \+ 16px\) 20px 32px/);
     expect(heroCss).toMatch(/height: 38svh/);
@@ -55,17 +58,17 @@ describe('landing hero', () => {
   });
 
   it('the hero photo files exist, fit the LCP budgets and the credit is on record', () => {
-    for (const f of ['landing-photo-640.avif', 'landing-photo-1280.avif', 'landing-photo-1920.avif', 'landing-photo.jpg']) {
+    for (const f of ['landing-photo-v4-1170.avif', 'landing-photo-v4-1600.avif', 'landing-photo-v4-2000.avif', 'landing-photo-v4.jpg']) {
       expect(() => readFileSync(resolve(root, 'public', f))).not.toThrow();
     }
     const credits = readFileSync(resolve(root, '..', 'docs/design/ux-redesign-v2/brand/CREDITS.md'), 'utf8');
-    expect(credits).toContain('Unsplash License');
-    expect(credits).toContain('UBeu6RQueB4');
+    expect(credits).toContain('landing-photo-v4'); // the current hero: generated art the owner chose, recoloured here
+    expect(credits).toContain('UBeu6RQueB4'); // the retired photo keeps its provenance
   });
 
   it('keeps the LCP image discovery: AVIF preloads and the image-set with WebP and JPEG fallbacks', () => {
     expect(html.match(/<link rel="preload" as="image"/g)).toHaveLength(3);
-    expect(heroCss).toContain("type('image/avif'), url('/landing-photo-640.webp') type('image/webp')");
+    expect(heroCss).toContain("type('image/avif'), url('/landing-photo-v4-1170.webp') type('image/webp')");
   });
 
   it('uses tokens only: no hex or rgb colours, square corners, the display font with a fallback', () => {

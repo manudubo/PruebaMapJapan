@@ -42,7 +42,7 @@ test.describe('trip cards', () => {
     await expect(card.locator('.trip-card-meta li')).toHaveText(['5 cities', '14 days', '12 places']);
     await expect(card.locator('.trip-card-badge--phase')).toHaveText('In 40 days');
     await expect(card.locator('.trip-card-badge--public')).toHaveText('Public');
-    await expect(card.locator('.trip-card-route li')).toHaveText(['T', 'K', 'O', 'H', 'T']);
+    await expect(card.locator('.trip-card-route li')).toHaveText(['Tokyo', 'Kyoto', 'Osaka', 'Hakone', 'Tokyo']);
     await expect(card.locator('.trip-card-desc')).toHaveText('Two weeks of temples, trains and ramen.');
 
     await routeOwnerTrip(page, japanTrip());
@@ -55,7 +55,11 @@ test.describe('trip cards', () => {
     await open(page, [japanTrip()]);
     const card = cards(page).first();
     expect(await card.locator('a a').count()).toBe(0);
-    await expect(card.getByRole('link', { name: 'Edit Japan 2027' })).toHaveAttribute('href', 'trip-edit.html?tripId=11');
+    // V4-02: Edit is the first entry of the card's one overflow sheet.
+    await card.getByRole('button', { name: 'More actions for Japan 2027' }).click();
+    await expect(page.locator('#manage-edit')).toHaveAttribute('href', 'trip-edit.html?tripId=11');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
     // A real pointer click on the cover (Playwright's actionability check would refuse: the title link is stretched over it).
     const box = (await card.locator('.trip-card-cover').boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -137,10 +141,10 @@ test.describe('states around loading', () => {
     await expect(page.locator('#trips-error')).toBeVisible();
   });
 
-  test('slow API: notice with Try again after 3s, then the trips when they arrive', async ({ page }) => {
-    await open(page, [japanTrip()], { delayMs: 4500 });
+  test('slow API: notice with Try again after 8s, then the trips when they arrive', async ({ page }) => {
+    await open(page, [japanTrip()], { delayMs: 9500 });
     await expect(page.locator('#trips-grid .trip-card--skeleton')).toHaveCount(2);
-    await expect(page.locator('#trips-slow')).toBeVisible({ timeout: 3900 });
+    await expect(page.locator('#trips-slow')).toBeVisible({ timeout: 8900 });
     await expect(page.locator('#trips-slow-retry')).toBeVisible();
     await expect(cards(page)).toHaveCount(1, { timeout: 6000 });
     await expect(page.locator('#trips-slow')).toHaveCount(0);

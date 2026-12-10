@@ -70,6 +70,19 @@ test.describe('structure', () => {
     });
   }
 
+  test('V4-04: the Plan | Map switch shows on the plan and map views only, never on Share or Budget', async ({ page }) => {
+    await openEditorAt(page, '#route', trip());
+    await expect(page.locator('.te-tabs')).toBeVisible();
+    await page.locator('#te-tool-share').tap();
+    await expect(page.locator('#view-trip')).toBeVisible();
+    await expect(page.locator('.te-tabs')).toBeHidden();
+    await page.locator('#te-back-route').tap();
+    await expect(page.locator('.te-tabs')).toBeVisible();
+    await page.locator('#te-tool-budget').tap();
+    await expect(page.locator('#te-tool-budget')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.te-tabs')).toBeHidden();
+  });
+
   test('the Back button of the browser leaves Share for the Route', async ({ page }) => {
     await openEditorAt(page, '#route', trip());
     await page.locator('#te-tool-share').tap();

@@ -87,11 +87,22 @@ describe('Keycloak clone japan-trip-v3', () => {
   });
   it('the realm points at the TPlan theme through ONE local (rollback = one line), for login and e-mail', () => {
     const tf = readFileSync(resolve(repo, 'terraform/keycloak/main.tf'), 'utf8');
-    expect(tf).toMatch(/active_login_theme\s*=\s*"japan-trip-v3"/);
+    expect(tf).toMatch(/active_login_theme\s*=\s*"japan-trip-v4"/);
     expect(tf).toMatch(/login_theme\s*=\s*local\.active_login_theme/);
     expect(tf).toMatch(/email_theme\s*=\s*local\.active_login_theme/);
     expect(tf).toMatch(/display_name\s*=\s*"TPlan"/);
     // v1 and v2 stay in the image and selectable (the pointer is the only thing that moves).
-    for (const v of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3']) expect(() => readFileSync(resolve(repo, 'keycloak/themes', v, 'login/template.ftl'))).not.toThrow();
+    for (const v of ['japan-trip', 'japan-trip-v2', 'japan-trip-v3', 'japan-trip-v4']) expect(() => readFileSync(resolve(repo, 'keycloak/themes', v, 'login/template.ftl'))).not.toThrow();
+  });
+});
+
+describe('Keycloak clone japan-trip-v4 (V4-06)', () => {
+  const v4 = resolve(repo, 'keycloak/themes/japan-trip-v4');
+  it('keeps the TPlan header and e-mail name, and v3 is untouched (rollback target)', () => {
+    expect(readFileSync(resolve(v4, 'login/template.ftl'), 'utf8')).toContain('class="jp-brand__logo" viewBox="0 0 1657 638"');
+    expect(readFileSync(resolve(v4, 'email/html/template.ftl'), 'utf8')).toContain('"brand":"TPlan"');
+    const v3css = readFileSync(resolve(repo, 'keycloak/themes/japan-trip-v3/login/resources/css/login.css'), 'utf8');
+    expect(v3css).toMatch(/\.jp-user__name \{[^}]*overflow-wrap: anywhere/);
+    expect(readFileSync(resolve(repo, 'keycloak/themes/japan-trip-v3/login/template.ftl'), 'utf8')).not.toContain('jp-use-password');
   });
 });

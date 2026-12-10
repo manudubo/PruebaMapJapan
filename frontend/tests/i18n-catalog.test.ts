@@ -27,6 +27,10 @@ const KEYS = Object.keys(EN);
 
 /** Spanish may equal English only for a brand, a symbol or a loanword, and only if listed here with the reason. */
 const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
+  'todayNow.clockOnly', // only the place name and a formatted time: "{place} {time}"
+  'ai.review.counts', // counts joined by commas, the same in both languages
+  'ai.review.countsRange', // only a formatted range and a full stop
+  'ai.review.dayHead', // a formatted date, a colon and the day label
   'map.dayLabel', // a day label that is already localised data (demoDayLabel), passed through as {label}
   'search.type.hotel', // "hotel" is the same word in both languages
   'profile.passkeys.title', // "passkeys" is the product word in both languages
@@ -43,8 +47,6 @@ const SAME_IN_BOTH: ReadonlySet<string> = new Set<string>([
   'calendar.apple',
   'site.brand', // the product name
   'nav.brand', // the product name
-  'landing.demo.label', // only a placeholder
-  'landing.demo.title', // "Demo" is the same word; the trip name is a placeholder
   'landing.countdown.minutes', // "min" is the same abbreviation
   'editor.tabs.plan', // "Plan" is the same word
   'editor.count.hotels', // "{n} hotel" (singular form)

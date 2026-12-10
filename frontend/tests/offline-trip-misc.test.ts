@@ -1,6 +1,6 @@
 // WP-10, the small pieces: the build switch and its wiring, the words for age and size, the offline map note, the
 // banner above a copy.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { isOfflineTripEnabled } from '@/modules/offlineTripFlag';
@@ -70,9 +70,14 @@ describe('age and size in words', () => {
   });
 
   it('the one-line status above a copy names where it is from and why it is shown', () => {
+    // Pinned at midday: with the real clock, a run just after midnight put "a minute ago" on yesterday.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
     const savedAt = Date.now() - 60_000;
+    try {
     expect(copyBannerText(savedAt, 'offline')).toMatch(/^Saved copy from today at .+ - offline$/);
     expect(copyBannerText(savedAt, 'slow')).toMatch(/^Saved copy from today at .+ - the server is slow, updating when it answers$/);
+    } finally { vi.useRealTimers(); }
   });
 });
 

@@ -289,7 +289,7 @@ From this point, pushing to `main` triggers:
 ## Monorepo structure
 
 ```
-PruebaMapJapan/
+tplan/
 ├── frontend/                  # Vite + TypeScript SPA
 │   ├── src/
 │   │   ├── api/client.ts      # Typed API client

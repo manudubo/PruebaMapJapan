@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from './fixtures/mockApi';
 import { mockSessionIdp } from './fixtures/mockSessionIdp';
 import { mockTrip } from './fixtures/mockTrip';
+import { routeTripList } from './fixtures/mockTripView';
 
 /**
  * WP-01 (mobile UX phase 2, D-01, D-02, D-11): a useful and stable load, on the phone projects.
@@ -47,11 +48,11 @@ test.describe('placeholders at the first paint, with no script', () => {
     await expect(cards.first()).toBeVisible();
     await expect(page.locator('#today-widget .skeleton-today')).toBeVisible();
 
-    // The first placeholder is as tall as the first real card (measured at 390 px with the mocks: 254 px on a phone, 88 px
-    // cover, description, dates, counts and the Edit/More row; 294 px from 481 px). The card grew 10 px in the containers pass.
+    // The first placeholder is as tall as the first real card (measured at 390 px with the mocks: 209 px on a phone, 88 px
+    // cover, description, dates and counts, no action row since V4-02; 249 px from 481 px).
     const box = (await cards.first().boundingBox())!;
     const width = page.viewportSize()!.width;
-    expect(box.height).toBeGreaterThanOrEqual(width <= 480 ? 254 : 294);
+    expect(box.height).toBeGreaterThanOrEqual(width <= 480 ? 209 : 249);
 
     // Static and square: nothing animates, no rounded corner.
     const styles = await page.locator('.skeleton').evaluateAll((els) =>
@@ -119,10 +120,11 @@ test.describe('status chips: above the bottom bar, out of the flow, never repeat
     await expect(page.getByText(mockTrip.name).first()).toBeVisible();
   });
 
-  test('dashboard, session check still open after 3 s: one "taking longer than usual" notice with Try again, and no second line', async ({ page, context }) => {
-    // Answers just before the 4 s timeout of the check: the notice (3 s after the page started) has its window.
-    await mockSessionIdp(context, { alive: true, authLatencyMs: 3600 });
+  test('dashboard, trips still loading after 8 s: one "taking longer than usual" notice with Try again, and no second line', async ({ page, context }) => {
+    // The list answers after the 8 s budget: the notice (8 s after the page started) has its window.
+    await mockSessionIdp(context, { alive: true });
     await mockApi(page, { trips: [mockTrip] });
+    await routeTripList(page, [mockTrip], { delayMs: 9500 });
     await page.goto('dashboard.html', { waitUntil: 'commit' });
 
     const card = page.locator('.page-card');

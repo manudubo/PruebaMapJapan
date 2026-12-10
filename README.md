@@ -49,7 +49,7 @@ npm run dev
 ## Project Structure
 
 ```
-PruebaMapJapan/
+tplan/
 ├── frontend/          # Vite + TypeScript SPA
 │   ├── src/
 │   │   ├── api/       # Typed API client

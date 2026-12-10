@@ -55,6 +55,8 @@ let input: PanelInput | null = null;
 let saved: SavedTrip | null = null;
 let busy = false;
 let progress: { step: SaveStep; n: number; total: number } | null = null;
+/** How many of the app files the worker has stored so far (they download while the rest is saved). */
+let filesProgress: { done: number; total: number } | null = null;
 let error: SaveErrorKind | null = null;
 let notice: Notice = null;
 let removedCopy: SavedTrip | null = null;
@@ -113,6 +115,10 @@ function includedText(record: SavedTrip): string {
 
 function statusText(): string {
   if (busy && progress) {
+    // On the last step the files are what is left: say how many, so a slow connection shows movement, not a frozen "4 of 4".
+    if (progress.step === 'files' && filesProgress && filesProgress.total > 0 && filesProgress.done < filesProgress.total) {
+      return t('savedTrip.savingFiles', { done: filesProgress.done, total: filesProgress.total });
+    }
     return t('savedTrip.saving', { step: t(STEP_KEYS[progress.step]), n: progress.n, total: progress.total });
   }
   const parts: string[] = [];
@@ -150,7 +156,10 @@ function render(): void {
   if (bar) {
     bar.hidden = !busy;
     bar.max = progress?.total ?? SAVE_STEPS.length;
-    bar.value = progress?.n ?? 0;
+    // Finished steps, plus the share of the files the worker has stored: moves with every file instead of in four jumps.
+    const finished = Math.max(0, (progress?.n ?? 1) - 1);
+    const fileShare = progress && filesProgress && filesProgress.total > 0 ? Math.min(1, filesProgress.done / filesProgress.total) : 0;
+    bar.value = progress ? Math.min(bar.max, finished + (progress.step === 'files' ? fileShare : 0)) : 0;
     bar.setAttribute('aria-label', t('savedTrip.savingLabel'));
   }
   const intro = find('offline-trip-intro');
@@ -255,6 +264,7 @@ export async function onSave(): Promise<void> {
   removedCopy = null;
   justSaved = false;
   progress = { step: 'trip', n: 1, total: SAVE_STEPS.length };
+  filesProgress = null;
   render();
   const { sub } = input;
   try {
@@ -262,6 +272,7 @@ export async function onSave(): Promise<void> {
       sub,
       tripId: tripId(),
       onStep: (step, n, total) => { progress = { step, n, total }; render(); },
+      onFilesProgress: (done, total) => { filesProgress = { done, total }; if (progress?.step === 'files') render(); },
     });
     justSaved = true;
   } catch (err) {
@@ -269,6 +280,7 @@ export async function onSave(): Promise<void> {
   } finally {
     busy = false;
     progress = null;
+    filesProgress = null;
   }
   render();
 }
@@ -377,6 +389,7 @@ export function resetPanel(): void {
   saved = null;
   busy = false;
   progress = null;
+  filesProgress = null;
   error = null;
   notice = null;
   removedCopy = null;

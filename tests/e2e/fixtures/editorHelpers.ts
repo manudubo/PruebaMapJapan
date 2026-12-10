@@ -14,6 +14,8 @@ export async function openEditor(
   const store = await mockTripStore(page, { trips: trip ? [trip] : [], ...options });
   await page.goto(`trip-edit.html?tripId=1${hash}`);
   await expect(page.locator('#te-workspace')).toBeVisible();
+  // The skeleton paints before the trip arrives; "open" means the real editor is mounted (its code and data are loaded).
+  await expect(page.locator('#te-shell')).toHaveCount(0);
   return store;
 }
 
@@ -34,10 +36,29 @@ export async function addCity(page: Page, query: string, pick = 0, dates?: { sta
   await confirmDestDates(page, dates?.start, dates?.end);
 }
 
-/** Confirms the inline date sub-form ("Add to route"), filling a start date when none was suggested. */
+/**
+ * Confirms the inline date sub-form ("Add to route"), filling a start date when none was suggested.
+ * When the trip's own dates fit, the city is added at once (no form): explicit dates are then applied through "Change dates".
+ */
 export async function confirmDestDates(page: Page, start?: string, end?: string): Promise<void> {
   const startInput = page.locator('#dest-add-start');
-  await expect(startInput).toBeVisible();
+  const added = page.locator('.te-dest');
+  // The form shows at once when the dates need choosing; when the trip's own dates fit the city is added synchronously and the form never shows.
+  const formShown = await startInput.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false);
+  if (!formShown) {
+    await expect(added.first()).toBeVisible();
+    if (start === undefined && end === undefined) return;
+    await added.last().locator('[data-role="more"]').click();
+    await added.last().locator('[data-role="change-dates"]').click();
+    await expect(startInput).toBeVisible();
+    if (start !== undefined) await startInput.fill(start);
+    if (end !== undefined) await page.locator('#dest-add-end').fill(end);
+    const save = page.getByRole('button', { name: 'Save dates' });
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(startInput).toBeHidden();
+    return;
+  }
   if (start !== undefined) await startInput.fill(start);
   else if (!(await startInput.inputValue())) {
     await startInput.fill((await startInput.getAttribute('min')) || '2026-05-01');

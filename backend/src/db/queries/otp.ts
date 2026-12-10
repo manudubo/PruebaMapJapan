@@ -47,6 +47,15 @@ export async function getLatestUnexpiredOtp(
 export const OTP_MAX_PER_HOUR = 5;
 export const OTP_CAP_WINDOW_MS = 60 * 60 * 1000;
 export const OTP_TTL_MS = 10 * 60 * 1000;
+/**
+ * V4-06: how long a freshly mailed code blocks the next one. Before, a pending code blocked a new
+ * request until it EXPIRED (10 minutes), so "Resend" showed countdowns of up to ~527 s. Now the
+ * block is this long; after it, a new request retires the pending code (it can no longer be used)
+ * and mails a fresh one. The abuse bounds are unchanged because they never depended on the block:
+ * OTP_MAX_PER_HOUR codes per user per hour, 5 guesses per code (so at most 25 guesses an hour
+ * against a 10^6 space), and the per-user / per-address / per-IP route limits.
+ */
+export const OTP_RESEND_COOLDOWN_S = 60;
 /** First key of the per-user pg_advisory_xact_lock(namespace, user_id) in otp_issue(). */
 export const OTP_ISSUE_LOCK_NAMESPACE = 7001;
 
@@ -66,6 +75,17 @@ export async function issueOtp(
   codeHash: string,
   purpose: OtpPurpose = 'login',
 ): Promise<OtpIssueResult> {
+  // Resend after the cooldown: retire the pending code, but only while the hourly cap still has
+  // room, so a user at the cap keeps the (still valid) code they have instead of losing it.
+  // Both the cooldown and the cap are read on the DB clock, in this one statement.
+  await db.execute(sql`
+    UPDATE email_otp_codes SET used_at = now()
+     WHERE user_id = ${userId} AND purpose = ${purpose}
+       AND used_at IS NULL AND expires_at > now()
+       AND created_at <= now() - make_interval(secs => ${OTP_RESEND_COOLDOWN_S})
+       AND (SELECT count(*) FROM email_otp_codes c
+             WHERE c.user_id = ${userId} AND c.created_at > now() - make_interval(secs => ${OTP_CAP_WINDOW_MS / 1000}))
+           < ${OTP_MAX_PER_HOUR}`);
   const { rows } = await db.execute<{ status: string; otp_id: number | null; retry_after: number | null }>(
     sql`SELECT status, otp_id, retry_after FROM otp_issue(
           ${userId}::integer, ${codeHash}::text, ${OTP_TTL_MS / 1000}::integer,
@@ -73,8 +93,16 @@ export async function issueOtp(
   );
   const row = rows[0];
   if (row?.status === 'issued' && row.otp_id !== null) return { status: 'issued', otpId: row.otp_id };
-  if ((row?.status === 'otp_pending' || row?.status === 'otp_rate_limited') && row.retry_after !== null) {
-    return { status: row.status, retryAfter: row.retry_after };
+  if (row?.status === 'otp_pending' && row.retry_after !== null) {
+    // The DB reports the time to expiry; the user-facing wait is the rest of the resend cooldown.
+    const { rows: wait } = await db.execute<{ s: number | null }>(sql`
+      SELECT greatest(1, ceil(extract(epoch FROM max(created_at) + make_interval(secs => ${OTP_RESEND_COOLDOWN_S}) - now())))::integer AS s
+        FROM email_otp_codes
+       WHERE user_id = ${userId} AND purpose = ${purpose} AND used_at IS NULL AND expires_at > now()`);
+    return { status: 'otp_pending', retryAfter: Math.min(row.retry_after, wait[0]?.s ?? row.retry_after) };
+  }
+  if (row?.status === 'otp_rate_limited' && row.retry_after !== null) {
+    return { status: 'otp_rate_limited', retryAfter: row.retry_after };
   }
   throw new Error(`issueOtp: unexpected result ${JSON.stringify(row)}`);
 }

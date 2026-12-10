@@ -62,6 +62,7 @@ const SELFHOST: RawEnv = {
   EVENTS_HMAC_SECRET: 'e'.repeat(64),
   DELETION_LEDGER_PATH: '/ledger/deleted-subs.log',
   ACCOUNT_SWEEP_INTERVAL_MIN: '15',
+  OTP_TOKEN_HEADER: '1',
   LOG_LEVEL: 'warn',
   LOG_REQUESTS: 'false',
   PORT: '8787',

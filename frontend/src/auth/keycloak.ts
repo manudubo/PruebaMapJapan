@@ -976,12 +976,17 @@ async function wiredInstance(): Promise<Keycloak> {
  * user comes back to `target` (default: this page, query string included);
  * see loginRedirectUri.
  */
-export async function login(target?: string): Promise<void> {
+export async function login(target?: string, options: { loginHint?: string } = {}): Promise<void> {
   const kc = await wiredInstance();
+  // V4-06: an e-mail the person just typed (password recovery) comes back as an OIDC `login_hint`, so
+  // Keycloak's username step is pre-filled. It is only the address, never a credential, and the
+  // sign-in itself (passkey or password) is untouched.
+  const loginHint = reauthLoginHint(options.loginHint);
   await kc.login({
     redirectUri: loginRedirectUri(target),
     scope: 'openid profile email',
     ...uiLocaleOption(),
+    ...(loginHint ? { loginHint } : {}),
   });
 }
 
@@ -1190,3 +1195,13 @@ export function getUserInfo(): {
 }
 
 
+
+// ---------------------------------------------------------------------------
+// Warm start. The keycloak-js chunk used to be requested only when the page had finished loading
+// its other modules (measured on production: ~1.3 s after the page script, a pure waterfall before
+// the silent check could even begin). When this load will run the session check anyway, fetch it
+// now, in parallel with the rest of the page. A failed fetch is not remembered (loadKeycloak).
+// ---------------------------------------------------------------------------
+if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test' && !canSkipSessionCheck()) {
+  loadKeycloak().catch(() => undefined);
+}

@@ -136,7 +136,7 @@ test.describe('undo bar', () => {
     expect(undo.width).toBeGreaterThanOrEqual(44);
     const bar = (await page.locator('#te-snackbar').boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(await barTop(page));
-    await expect(page.locator('#te-snackbar')).toHaveAttribute('role', 'status'); // "Deleted ... Undo is available." stays announced
+    await expect(page.locator('#te-snackbar-msg')).toHaveAttribute('role', 'status'); // "Deleted ... Undo is available." stays announced
   });
 
   test('keyboard focus on the bar pauses it; leaving restarts a full 8 s window', async ({ page }) => {
@@ -180,6 +180,7 @@ test.describe('deleting a city', () => {
     const store = await open(page, '#route', SIZES[0]!, true);
     const rows = page.locator('#destinations-list > li');
     await expect(rows).toHaveCount(2);
+    await rows.nth(1).locator('[data-role="more"]').tap();
     await rows.nth(1).locator('[data-role="delete"]').tap();
     await expect(page.locator('[role="dialog"], [role="alertdialog"]')).toHaveCount(0);
     await expect(rows).toHaveCount(1);
@@ -198,6 +199,7 @@ test.describe('deleting a city', () => {
 
   test('without Undo the city is deleted once, after 10 s', async ({ page }) => {
     const store = await open(page, '#route', SIZES[0]!, true);
+    await page.locator('#destinations-list > li').nth(1).locator('[data-role="more"]').tap();
     await page.locator('#destinations-list > li').nth(1).locator('[data-role="delete"]').tap();
     await expect(page.locator('#te-snackbar')).toBeVisible();
     await page.clock.runFor(10_500);

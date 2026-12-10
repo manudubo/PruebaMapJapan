@@ -82,7 +82,7 @@ describe('dashboard.html in Spanish', () => {
     expect(text(document.getElementById('new-trip-btn'))).toBe('Nuevo viaje');
     expect(text(document.getElementById('auth-login-prompt-btn'))).toBe('Iniciar sesión');
     expect(text(document.getElementById('auth-signup-prompt-btn'))).toBe('Crear cuenta');
-    expect(document.getElementById('trip-name')?.getAttribute('placeholder')).toBe('p. ej., Japón 2027');
+    expect(document.getElementById('trip-name')?.getAttribute('placeholder')).toBe('p. ej., Verano en Portugal');
     expect(text(document.querySelector('label[for="trip-start"]'))).toBe('Fecha de inicio');
     expect(text(document.querySelector('.skip-link'))).toBe('Saltar al contenido principal');
     expect(text(document.querySelector('.site-footer a'))).toBe('Privacidad');

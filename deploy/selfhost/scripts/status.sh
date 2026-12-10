@@ -102,13 +102,8 @@ step "Disk and backups"
 df -h / "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)" 2>/dev/null | awk 'NR==1 || !seen[$0]++' | sed 's/^/  /'
 use="$(df --output=pcent / | tail -1 | tr -dc 0-9)"
 [ "${use:-0}" -lt 90 ] || bad "root disk is ${use}% full"
-latest="$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' -printf '%f\n' 2>/dev/null | sort | tail -n 1)"
-if [ -z "$latest" ]; then
-  warn "no backups yet: ./scripts/backup.sh and ./scripts/backup-timer.sh install"
-else
-  age_h=$(( ( $(date +%s) - $(stat -c %Y "$BACKUP_DIR/$latest") ) / 3600 ))
-  if [ "$age_h" -le 26 ]; then ok "last backup $latest (${age_h}h ago)"; else warn "last backup $latest is ${age_h}h old"; fi
-fi
+# Warns (never fails) when the newest backup is older than BACKUP_MAX_AGE_H (36) or there is no off-site copy.
+backup_health_report "$BACKUP_DIR"
 mapfile -t ids < <(docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
 [ "${#ids[@]}" -eq 0 ] || docker stats --no-stream --format '  {{.Name}}: mem {{.MemUsage}} cpu {{.CPUPerc}}' "${ids[@]}" 2>/dev/null
 

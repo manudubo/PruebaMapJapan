@@ -3,8 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiActivity, ApiDestination, ApiTrip } from '@/types';
 import { appleMapsPlaceUrl, prefersAppleMaps } from '@/modules/mapsLink';
-import { destinationTimeZone, findTodayDay, loadDone, nextPlace, placeKey, saveDone, DONE_KEY_PREFIX } from '@/modules/todayNow';
+import { destinationPlaceName, destinationTimeZone, findTodayDay, loadDone, nextPlace, placeKey, saveDone, DONE_KEY_PREFIX } from '@/modules/todayNow';
 import { renderTodayNow } from '@/modules/todayNowCard';
+import type { StopZoneDeps } from '@/modules/stopZone';
 import { isTodayEnabled } from '@/modules/todayFlag';
 import { manifestForToday, TODAY_SHORTCUT_URL } from '../build/todayManifestPlugin';
 import { USER_STORAGE_PREFIXES, clearUserStorage } from '@/auth/clientState';
@@ -45,9 +46,12 @@ const KYOTO = dest({ days: [day('2027-03-11', [KINKAKU, LUNCH, NIGHT]), day('202
 let host: HTMLElement;
 let stopCard: (() => void) | undefined;
 
-function render(d: ApiDestination = KYOTO, appleMaps = false, onNewDay?: () => void): HTMLElement {
+// No test reaches the network: an unknown zone is looked up through this fake, which fails unless a test says otherwise.
+const OFFLINE_LOOKUP: StopZoneDeps = { request: () => Promise.resolve({ ok: false, kind: 'unreachable' }) };
+
+function render(d: ApiDestination = KYOTO, appleMaps = false, onNewDay?: () => void, zoneDeps: StopZoneDeps = OFFLINE_LOOKUP): HTMLElement {
   stopCard?.();
-  stopCard = renderTodayNow(host, { trip: trip([d]), stop: d, now: () => NOW, appleMaps, onNewDay });
+  stopCard = renderTodayNow(host, { trip: trip([d]), stop: d, now: () => NOW, appleMaps, onNewDay, zoneDeps });
   return host;
 }
 const heading = (): string | undefined => host.querySelector('.today-now h3')?.textContent ?? undefined;
@@ -109,11 +113,21 @@ describe('findTodayDay / nextPlace / done marks', () => {
     expect(localStorage.getItem(`${DONE_KEY_PREFIX}t1`)).toBeNull();
   });
 
-  it('assumes Japan Standard Time for a stop in Japan only', () => {
+  it('knows Japan Standard Time from the country alone, and no other zone without a weather response', () => {
     expect(destinationTimeZone({ country: 'Japan' })).toBe('Asia/Tokyo');
     expect(destinationTimeZone({ country: 'Japón' })).toBe('Asia/Tokyo');
     expect(destinationTimeZone({ country: 'France' })).toBeNull();
     expect(destinationTimeZone({ country: '' })).toBeNull();
+    expect(destinationTimeZone({ country: 'Portugal', lat: 38.72, lng: -9.14 })).toBeNull();
+  });
+
+  it('names the place for the clock: the country in the interface language, else as written, else the city', () => {
+    expect(destinationPlaceName({ country: 'Japan', city_name: 'Kyoto' })).toBe('Japan');
+    expect(destinationPlaceName({ country: 'Portugal', city_name: 'Lisbon' })).toBe('Portugal');
+    setLocale('es');
+    expect(destinationPlaceName({ country: 'Japan', city_name: 'Kioto' })).toBe('Japón');
+    expect(destinationPlaceName({ country: 'Atlantis', city_name: 'Poseidonis' })).toBe('Atlantis');
+    expect(destinationPlaceName({ country: '', city_name: 'Poseidonis' })).toBe('Poseidonis');
   });
 });
 
@@ -195,6 +209,37 @@ describe('the Now / Next card', () => {
     expect(host.querySelector('[aria-live],[role="timer"],[role="status"],[role="alert"]')).toBeNull();
     render(dest({ country: 'France', days: KYOTO.days }));
     expect(host.querySelector('.today-clock')).toBeNull();
+  });
+
+  it('shows the clock of a stop outside Japan once the zone is known (Portugal: Europe/Lisbon)', async () => {
+    const request = vi.fn((_url: string) => Promise.resolve({ ok: true as const, payload: { timezone: 'Europe/Lisbon', current: {} } }));
+    const lisbon = dest({ city_name: 'Lisbon', country: 'Portugal', lat: 38.72, lng: -9.14, days: KYOTO.days });
+    render(lisbon, false, undefined, { request });
+    expect(host.querySelector('.today-clock')).toBeNull(); // lazy: nothing until the answer
+    await vi.waitFor(() => expect(host.querySelector('.today-clock time')?.textContent).toMatch(/^Portugal \d{2}:\d{2}/));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(String(request.mock.calls[0]?.[0])).toContain('timezone=auto');
+    expect(host.textContent).not.toContain('Japan ');
+    // Remembered on the device: the next card needs no request.
+    const again = vi.fn((_url: string) => Promise.resolve({ ok: false as const, kind: 'unreachable' as const }));
+    render(lisbon, false, undefined, { request: again });
+    expect(host.querySelector('.today-clock time')).not.toBeNull();
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it('shows no clock, and no error, when the zone lookup fails or answers with something that is not a zone', async () => {
+    const lisbon = dest({ country: 'Portugal', lat: 38.72, lng: -9.14, days: KYOTO.days });
+    const bad = vi.fn((_url: string) => Promise.resolve({ ok: true as const, payload: { timezone: 'Not/AZone' } }));
+    render(lisbon, false, undefined, { request: bad });
+    await vi.waitFor(() => expect(bad).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(host.querySelector('.today-clock')).toBeNull();
+    const boom = vi.fn((_url: string): Promise<never> => Promise.reject(new Error('network down')));
+    render(lisbon, false, undefined, { request: boom });
+    await vi.waitFor(() => expect(boom).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(host.querySelector('.today-clock')).toBeNull();
+    expect(host.querySelector('.today-now')).not.toBeNull();
   });
 
   it('a day with no places says so and has no card', () => {
@@ -283,7 +328,7 @@ describe('the build switch VITE_FEATURE_TODAY', () => {
     const off = urls(manifestForToday(source, false));
     expect(off).not.toContain(TODAY_SHORTCUT_URL);
     expect(off).toEqual(urls(source).filter((u) => u !== TODAY_SHORTCUT_URL));
-    expect(off).toEqual(['./dashboard.html', './tokyo.html', './kyoto.html', './osaka.html']);
+    expect(off).toEqual(['./dashboard.html', './trip-edit.html?new=1']);
     // No manifest without shortcuts is touched.
     expect(manifestForToday('{"name":"x"}', false)).toBe('{"name":"x"}');
   });

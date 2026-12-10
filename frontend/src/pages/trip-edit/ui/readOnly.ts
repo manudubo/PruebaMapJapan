@@ -1,9 +1,10 @@
 /**
  * View-only mode of the editor (COLLAB-01): a Viewer can look at every step but not change the plan.
  *
- * The server refuses the writes anyway (403 insufficient_role); this makes that visible instead of
- * letting a person type into a field that will not save. Controls are DISABLED (not hidden), each points
- * at one visible sentence that says why (`aria-describedby`), so the state is never colour alone.
+ * The server refuses the writes anyway (403 insufficient_role). What a Viewer cannot use is not shown (V4-01): action
+ * buttons (add, delete, move, undo) and the move-to-day select are hidden. Fields stay as DISABLED values so the plan
+ * can still be read, each pointing at the one visible sentence that says why (`aria-describedby`); the state is never
+ * colour alone. Navigation and reading controls (KEEP) stay.
  */
 
 import { t } from '@/i18n';
@@ -34,11 +35,15 @@ export function readOnlyNote(text: string): HTMLElement {
     h('span', { text: text.startsWith(lead) ? text.slice(lead.length).trimStart() : text }));
 }
 
-/** Disable every editing control under `root` and tie it to the note. Safe to call again on new content. */
+/** Controls that are an action, not a value: hidden for a Viewer instead of shown disabled. */
+const ACTION = 'button, [data-role="move-day"]';
+
+/** Hide the actions and disable the fields under `root`, and tie the fields to the note. Safe to call again on new content. */
 export function lockControls(root: HTMLElement, noteId = READONLY_NOTE_ID): void {
   for (const el of root.querySelectorAll<HTMLElement>(CONTROLS)) {
     if (el.matches(KEEP) || el.closest(`#${noteId}`)) continue;
     if (el instanceof HTMLInputElement && el.readOnly) continue; // e.g. the public link box
+    if (el.matches(ACTION)) { el.hidden = true; continue; }
     (el as HTMLInputElement | HTMLButtonElement).disabled = true;
     el.setAttribute('aria-describedby', noteId);
   }

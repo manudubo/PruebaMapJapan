@@ -116,6 +116,9 @@ test.describe('the editor adds, keeps and removes a leg against the fake', () =>
     await expect(page.locator('.te-transit')).toHaveCount(0);
     await page.locator('.te-transit-add').first().click();
     await expect(page.locator('.te-transit')).toHaveCount(1);
+    // V4-04: a new leg is a draft, nothing is sent until it has content.
+    expect(store.writes('POST').filter((c) => /\/trips\/1\/transits$/.test(c.path))).toHaveLength(0);
+    await page.locator('.te-transit input[name="transit-number"]').fill('IC 540');
     await expect.poll(() => store.writes('POST').filter((c) => /\/trips\/1\/transits$/.test(c.path)).length).toBe(1);
     await saved(page);
     expect(store.trips[0]!.transits).toHaveLength(1);
@@ -123,10 +126,27 @@ test.describe('the editor adds, keeps and removes a leg against the fake', () =>
     await page.reload();
     await expect(page.locator('.te-transit')).toHaveCount(1);
 
+    await expect(page.locator('.te-transit-cancel')).toBeHidden();
     await page.locator('.te-transit .btn-danger').click();
     // Removing is undoable: the DELETE is sent when the undo window closes (7 s).
     await expect.poll(() => store.writes('DELETE').filter((c) => /\/transits\/\d+$/.test(c.path)).length, { timeout: 12_000 }).toBe(1);
     await expect(page.locator('.te-transit')).toHaveCount(0);
     expect(store.violations).toEqual([]);
+  });
+
+  test('abandoning a new transport (Cancel, or Done with nothing typed) leaves no record behind', async ({ page }) => {
+    const store = await openEditor(page, mobileTrip(), {}, '#route');
+    const posts = () => store.writes('POST').filter((c) => /\/trips\/1\/transits$/.test(c.path)).length;
+    await page.locator('.te-transit-add').first().click();
+    await expect(page.locator('.te-transit')).toHaveCount(1);
+    await page.locator('.te-transit-cancel').click();
+    await expect(page.locator('.te-transit')).toHaveCount(0);
+    await page.locator('.te-transit-add').first().click();
+    await page.locator('.te-transit-edit').click(); // Done with nothing typed
+    await expect(page.locator('.te-transit')).toHaveCount(0);
+    await page.reload(); // leaving the page flushes anything buffered
+    await expect(page.locator('.te-transit')).toHaveCount(0);
+    expect(posts()).toBe(0);
+    expect(store.trips[0]!.transits ?? []).toHaveLength(0);
   });
 });

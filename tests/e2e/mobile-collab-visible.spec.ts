@@ -79,9 +79,9 @@ const status = (page: Page) => page.locator('#share-status');
 
 describeIf(!OFF)('dashboard card actions', () => {
 
-  test('Edit stays, More is the second control (the card itself opens the trip), and Share, Duplicate, Delete are not repeated on the card', async ({ page }) => {
+  test('More is the one control of the card (it opens the trip itself; Edit moved into the sheet), and Share, Duplicate, Delete are not repeated on the card', async ({ page }) => {
     await setup(page);
-    await expect(card(page).locator('.trip-card-actions > *')).toHaveText(['Edit', 'More']);
+    await expect(card(page).locator('.trip-card-actions')).toHaveCount(0);
     await expect(card(page).locator('.trip-card-more')).toHaveAttribute('aria-label', 'More actions for Spring in Kyoto');
     for (const word of ['Share', 'Duplicate', 'Delete']) await expect(card(page).getByRole('button', { name: word })).toHaveCount(0);
     const box = (await card(page).locator('.trip-card-more').boundingBox())!;
@@ -95,7 +95,7 @@ describeIf(!OFF)('dashboard card actions', () => {
     await card(page).locator('.trip-card-more').click(); taps += 1;
     const sheet = page.locator('#manage-trip-sheet');
     await expect(sheet.getByRole('dialog', { name: 'Manage “Spring in Kyoto”' })).toBeVisible();
-    await expect(sheet.locator('.manage-action-title')).toHaveText(['Share', 'Duplicate', 'Delete']);
+    await expect(sheet.locator('.manage-action-title')).toHaveText(['Edit', 'Share', 'Duplicate', 'Delete']);
     await sheet.locator('#manage-share').click(); taps += 1;
     await expect(page.locator('#share-sheet')).toBeVisible();
     expect(taps).toBe(2);
@@ -209,7 +209,7 @@ describeIf(!OFF)('dashboard card actions', () => {
     await setup(page);
     await expect(card(page).locator('.trip-card-more')).toHaveText('Más');
     await card(page).locator('.trip-card-more').click();
-    await expect(page.locator('.manage-action-title')).toHaveText(['Compartir', 'Duplicar', 'Borrar']);
+    await expect(page.locator('.manage-action-title')).toHaveText(['Editar', 'Compartir', 'Duplicar', 'Borrar']);
     await page.locator('#manage-share').click();
     await expect(page.locator('#share-summary')).toHaveText('Este viaje es privado: solo vos podés abrirlo.');
   });
@@ -302,5 +302,12 @@ describeIf(!OFF)('"Added by" and the access in words', () => {
     await openEditor(page, t, {}, `#city/${(t.destinations[0] as unknown as { id: number }).id}`);
     await expect(page.locator('#te-readonly-note')).toContainText('View only.');
     await expect(page.locator('#te-access-note')).toHaveCount(0);
+    // V4-01: what a Viewer cannot use is not shown (not disabled): Share, the save line, delete controls.
+    await expect(page.locator('#te-tool-share')).toBeHidden();
+    await expect(page.locator('#save-status')).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Add a destination$/ })).toHaveCount(0);
+    for (const b of await page.locator('#te-view button:visible').all()) {
+      await expect(b).toBeEnabled();
+    }
   });
 });

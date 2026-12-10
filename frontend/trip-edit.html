@@ -39,9 +39,11 @@
         <a href="dashboard.html" class="te-back" data-i18n="editor.back">← My trips</a>
         <h1 id="trip-name-heading" class="te-title" data-i18n="editor.loading">Loading trip…</h1>
         <div class="te-bar-right">
-          <div id="save-status" class="save-status" role="status" aria-live="polite" data-state="idle">
-            <span class="save-dot" aria-hidden="true"></span>
-            <span class="save-text" data-i18n="editor.status.idle">Changes save automatically</span>
+          <div class="save-wrap">
+            <!-- V4-04: a live region of its own that holds only the save state (words, no glyph). The text is empty until the trip
+                 loads: the room is reserved by CSS, so nothing shifts and nothing untrue is shown. Off until the first fill. -->
+            <div id="save-status" class="save-status" role="status" aria-live="off" aria-atomic="true" aria-describedby="save-when" data-state="loading"><span class="save-text"></span></div>
+            <span id="save-when" class="sr-only"></span>
           </div>
           <a id="te-view-link" class="btn btn-secondary btn-small" href="dashboard.html" data-i18n="editor.viewTrip" hidden>View trip</a>
         </div>
@@ -69,7 +71,7 @@
               <div id="map" data-city="overview" role="group" aria-label="Map of your trip. Markers update as you edit." data-i18n-attr="aria-label:editor.map.label" aria-describedby="te-map-help"></div>
               <p class="sr-only" id="te-map-help" data-i18n="editor.map.help">Everything you add is listed in the plan next to the map. Use the plan to edit places; markers can be dragged to move a pin.</p>
               <p id="te-map-empty" class="te-map-empty" hidden></p>
-              <div id="te-pick-banner" class="te-pick-banner" hidden role="status">
+              <div id="te-pick-banner" class="te-pick-banner" hidden inert aria-hidden="true">
                 <span id="te-pick-banner-text" data-i18n="editor.pick.banner">Click the map to drop a pin. Press Esc to cancel.</span>
                 <button type="button" id="te-pick-cancel" class="btn btn-secondary btn-small" data-i18n="common.cancel">Cancel</button>
               </div>
@@ -81,12 +83,12 @@
     </main>
   </div>
 
-  <div class="te-snackbar" id="te-snackbar" hidden role="status">
-    <span id="te-snackbar-msg"></span>
+  <div class="te-snackbar" id="te-snackbar" hidden inert aria-hidden="true">
+    <span id="te-snackbar-msg" role="status"></span>
     <button type="button" id="undo-btn" class="te-snackbar-btn" data-i18n="editor.undo">Undo</button>
   </div>
 
   <script type="module" src="/src/pages/trip-edit.ts"></script>
-  <footer class="site-footer"><a href="privacy.html" data-i18n="common.privacy">Privacy</a></footer>
+  <footer class="site-footer" data-compact><a href="privacy.html" data-i18n="common.privacy">Privacy</a></footer>
 </body>
 </html>

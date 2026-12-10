@@ -179,7 +179,7 @@ function subjectOf(data: string): string {
 }
 /** MAIL-02 convention: the code is alone on its own line. */
 const codeOf = (message: SmtpSink['messages'][number] | undefined): string | undefined =>
-  message ? /^(\d{6})$/m.exec(textOf(message.data))?.[1] : undefined;
+  message ? /\b(\d{6})\b/.exec(textOf(message.data))?.[1] : undefined;
 
 async function issue(a: Account): Promise<string> {
   const before = sink.messages.length;
@@ -263,8 +263,8 @@ describe('POST /api/auth/password-change/request', () => {
     expect(sink.messages).toHaveLength(1);
     expect(sink.messages[0]!.rcpt).toEqual(['<alice.example@example.test>']);
     const subject = subjectOf(sink.messages[0]!.data);
-    expect(subject).toMatch(/password change code|cambiar la contraseña/);
-    expect(subject).not.toMatch(/\d/); // no code in the subject (lock-screen exposure)
+    expect(subject).toMatch(/password change code|código para cambiar la contraseña/);
+    expect(subject).toMatch(/^\d{6} /); // the subject leads with the code (Gmail "Copy code")
     expect(codeOf(sink.messages[0])).toMatch(/^\d{6}$/);
 
     const rows = await otpRows(a.userId);
@@ -278,7 +278,8 @@ describe('POST /api/auth/password-change/request', () => {
     const again = await request(a);
     expect(again.status).toBe(429);
     expect(again.body).toMatchObject({ success: false, error: 'otp_pending', sent_to: expect.stringMatching(/^.\*\*\*@example\.test$/) });
-    expect(again.body.retryAfter).toBeGreaterThan(590);
+    expect(again.body.retryAfter).toBeGreaterThan(0);
+    expect(again.body.retryAfter).toBeLessThanOrEqual(60); // V4-06: a code younger than 60 s blocks a new one, no longer until it expires
     expect(sink.messages).toHaveLength(1);
   });
 
@@ -729,7 +730,8 @@ describe('audit log and secrets', () => {
 
 describe('security notice after a successful change (PWD-NOTIFY-01)', () => {
   /** Messages that are not the one-time code (the sink also holds the codes). */
-  const notices = () => sink.messages.filter((m) => codeOf(m) === undefined);
+  // V4-06: the code mails say "code" / "código" in the subject; the notice does not.
+  const notices = () => sink.messages.filter((m) => !/c[oó]digo|code/i.test(subjectOf(m.data)));
   const noticeEvents = () => logLines.filter((l) => /notice_(sent|failed)/.test(l)).map((l) => JSON.parse(l) as Record<string, unknown>);
 
   it('sent once, to the token address, in Spanish by default, with what/when/what-to-do and no secret', async () => {

@@ -10,6 +10,7 @@ import '@/styles/auth-ui.css';
 import '@/styles/trip-edit.css';
 import '@/styles/trip-edit-activity.css';
 import '@/styles/trip-edit-transit.css';
+import '@/styles/print-doc.css';
 import '@/components/Navbar';
 
 import { initTheme } from '@/modules/theme';
@@ -22,9 +23,14 @@ import {
   clearAuthUnavailableState,
   setSessionNoticeHost,
 } from '@/auth/authStatusUI';
-import { getTrip } from '@/api/client';
+import { getTrip, createTrip } from '@/api/client';
 import { login } from '@/auth/keycloak';
 import { mountEditor } from './trip-edit/app';
+import { readPendingTrip } from '@/modules/pendingTrip';
+import { runPendingCreate } from './trip-edit/pendingCreate';
+import { paintEditorShell, removeEditorShell, hideEditorShell } from './trip-edit/shell';
+import { getUserInfo } from '@/auth/keycloak';
+import { tripCache } from '@/modules/tripCache';
 import { registerView, isEntryStartDeferred } from '@/modules/appViews';
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
 
@@ -68,8 +74,22 @@ export function initTripEdit(
   const target = () => {
     const params = new URLSearchParams(window.location.search);
     const tripId = params.get('tripId');
-    return { tripId, isNew: !tripId && params.get('new') === '1' };
+    // `?pending=1`: the dashboard handed over a trip to create (optimistic create, trip-edit/pendingCreate.ts).
+    return { tripId, isNew: !tripId && params.get('new') === '1', pending: !tripId && params.get('pending') === '1' };
   };
+
+  // First paint, before the sign-in check answers: what the person just typed (pending create), or the last copy of the
+  // trip kept on this device (tripCache, one owner only). Nothing here asks the server.
+  {
+    const first = target();
+    if (first.pending) {
+      const stash = readPendingTrip();
+      if (stash) { paintEditorShell(stash); document.body.classList.add('ready'); }
+    } else if (first.tripId) {
+      paintEditorShell(null);
+      document.body.classList.add('ready');
+    }
+  }
 
   let handled = false;
   watchAuth({
@@ -77,9 +97,13 @@ export function initTripEdit(
       clearAuthUnavailableState();
       if (handled) return;
       handled = true;
-      const { tripId, isNew } = target();
+      const { tripId, isNew, pending } = target();
       if (tripId) {
         void loadEditor(tripId, () => navigate(dashboardUrl));
+      } else if (pending) {
+        const stash = readPendingTrip();
+        if (stash) startPendingCreate(stash, () => navigate(dashboardUrl));
+        else navigate(dashboardUrl);
       } else if (isNew) {
         openEditor(null);
       } else {
@@ -90,8 +114,8 @@ export function initTripEdit(
       clearAuthUnavailableState();
       if (handled) return;
       handled = true;
-      const { tripId, isNew } = target();
-      if (!tripId && !isNew) {
+      const { tripId, isNew, pending } = target();
+      if (!tripId && !isNew && !pending) {
         navigate(dashboardUrl);
         return;
       }
@@ -119,17 +143,46 @@ export function initTripEdit(
 }
 
 function openEditor(trip: Parameters<typeof mountEditor>[0]['trip']): void {
+  removeEditorShell();
   document.getElementById('te-workspace')?.removeAttribute('hidden');
   const app = mountEditor({ trip });
   registerView({ name: 'editor', teardown: () => { app.dispose(); }, settle: () => app.settleForLeave() });
   document.body.classList.add('ready');
 }
 
+/**
+ * Optimistic create: show the trip being created at once, create it, then put `?tripId=N` in the address (no reload) and open
+ * the editor with what the API answered. A failure stays on the page with Try again and keeps the typed values.
+ */
+function startPendingCreate(stash: NonNullable<ReturnType<typeof readPendingTrip>>, backToDashboard: () => void): void {
+  const host = document.getElementById('main-content') ?? document.body;
+  document.body.classList.add('ready');
+  runPendingCreate(host, stash, {
+    create: (p) => createTrip({ name: p.name, description: p.description ?? undefined, start_date: p.start_date ?? undefined, end_date: p.end_date ?? undefined, is_public: false }),
+    onCreated: (trip) => {
+      try { window.history.replaceState(null, '', `trip-edit.html?tripId=${encodeURIComponent(String(trip.id))}`); } catch { /* the address stays; the editor still opens */ }
+      openEditor(trip);
+    },
+    onBack: backToDashboard,
+    statusHost: document.querySelector<HTMLElement>('#te-shell .te-shell-status') ?? undefined,
+    onFailed: hideEditorShell,
+  });
+}
+
 async function loadEditor(tripId: string, backToDashboard: () => void): Promise<void> {
+  let settled = false;
+  // The name and dates of the copy kept on this device paint while the server answers (the copy is the signed-in owner's only).
+  const sub = getUserInfo()?.id;
+  if (sub) {
+    void tripCache().load(sub, tripId).then((rec) => { if (rec && !settled) paintEditorShell(rec.trip); }).catch(() => undefined);
+  }
   try {
     const trip = await getTrip(tripId);
+    settled = true;
     openEditor(trip);
   } catch {
+    settled = true;
+    hideEditorShell();
     showToast(t('editor.loadFailed'), 'error');
     setTimeout(backToDashboard, 1500);
   }

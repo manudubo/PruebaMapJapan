@@ -40,7 +40,8 @@ export interface SaveDeps {
   fetchTrip(tripId: string): Promise<ApiTrip>;
   fetchBudget(tripId: string): Promise<BudgetState>;
   fetchForecast(url: string): Promise<unknown | null>;
-  askFiles(): Promise<FilesResult | null>;
+  /** Ask the worker for the app files; `onProgress` hears how many it has done. */
+  askFiles(onProgress?: (done: number, total: number) => void): Promise<FilesResult | null>;
   now(): number;
   isOnline(): boolean;
 }
@@ -54,7 +55,7 @@ export function defaultSaveDeps(): SaveDeps {
       const outcome = await requestForecast(url);
       return outcome.ok ? outcome.payload : null;
     },
-    askFiles: () => askWorkerForTripFiles(),
+    askFiles: (onProgress) => askWorkerForTripFiles(undefined, onProgress),
     now: () => Date.now(),
     isOnline: () => navigator.onLine !== false,
   };
@@ -109,6 +110,8 @@ export interface SaveInput {
   tripId: string;
   /** Called as each step starts (n is 1-based). */
   onStep?: (step: SaveStep, n: number, total: number) => void;
+  /** The app files are fetched by the worker while the rest is saved; called after each file (done of total). */
+  onFilesProgress?: (done: number, total: number) => void;
 }
 
 /**
@@ -117,23 +120,29 @@ export interface SaveInput {
  */
 export async function saveForTrip(input: SaveInput, deps: SaveDeps = defaultSaveDeps()): Promise<SavedTrip> {
   if (!deps.isOnline()) throw new SaveError('offline');
-  const { sub, tripId, onStep } = input;
+  const { sub, tripId, onStep, onFilesProgress } = input;
   const total = SAVE_STEPS.length;
   try {
+    // The app files are the slowest part (dozens of requests, measured >10 s in production when they ran last), and they
+    // depend on nothing else: the worker starts at once and the itinerary, rates and weather are fetched meanwhile.
+    const filesJob = deps.askFiles(onFilesProgress).catch(() => null);
+
     onStep?.('trip', 1, total);
     const trip = await deps.fetchTrip(tripId);
 
+    // Rates do not depend on the weather: both run at the same time.
     onStep?.('rates', 2, total);
-    const budget = await deps
-      .fetchBudget(tripId)
-      .then((state): SavedTrip['budget'] => ({ baseCurrency: state.base_currency, rates: state.rates, fetchedAt: deps.now() }))
-      .catch(() => null); // not the owner, or the call failed: the copy has no rates, which the panel says
-
     onStep?.('weather', 3, total);
-    const weather = await forecasts(trip, deps);
+    const [budget, weather] = await Promise.all([
+      deps
+        .fetchBudget(tripId)
+        .then((state): SavedTrip['budget'] => ({ baseCurrency: state.base_currency, rates: state.rates, fetchedAt: deps.now() }))
+        .catch(() => null), // not the owner, or the call failed: the copy has no rates, which the panel says
+      forecasts(trip, deps),
+    ]);
 
     onStep?.('files', 4, total);
-    const result = await deps.askFiles();
+    const result = await filesJob;
     const files: SavedTrip['files'] = result?.ok ? { count: result.total, bytes: result.bytes, cachedAt: deps.now() } : null;
 
     const now = deps.now();

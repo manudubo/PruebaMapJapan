@@ -3,15 +3,14 @@ import { renderHtml, renderText, TOKENS, type EmailLang, type EmailParts } from 
 /**
  * MAIL-02 / OTP-UX-01: the one-time-code e-mail (subject, plain text, HTML).
  *
- * OTP ergonomics (low-risk parts only; the research is in docs/design/OTP-ERGONOMICS.md):
- *  - for the login and sign-up e-mails the code leads the subject ("123456 is your Japan Trip
- *    code"): it shows on a lock screen and in notification previews without opening the message.
- *    Owner decision: recovery and password-change codes guard an account takeover, so their
- *    subject does NOT carry the code (lock-screen / notification exposure); it stays alone on
- *    its own line in the text and HTML parts;
- *  - the code is alone on its own line in the text part and in a large monospace block of its
- *    own in the HTML part, with no spaces inside so one double tap selects it;
- *  - the preheader repeats the code and the expiry.
+ * OTP ergonomics (the research is in docs/design/OTP-ERGONOMICS.md, section 11 has the evidence):
+ *  - Gmail offers a "Copy code" card for some senders. A real example (Stripe) has: the code leading the subject
+ *    ("116-223 is your Stripe Express code ..."), the code alone on its own line in the text part and alone in its own
+ *    element in the HTML part, a short lead line, and a verified sender. So: every subject leads with the code
+ *    ("123456 is your TPlan code"); the code sits alone in its box and on its own line, no words with it;
+ *  - the preheader does not repeat the code (the subject already shows it); no other 6-digit number in the mail, no images;
+ *  - exposure note: the subject shows on lock screens. The code lives 10 minutes, works once and only helps with an
+ *    account the person is signing in to; that is the trade every major sender makes for the one-tap copy.
  * No remote images, links or tracking: the message carries nothing to click.
  */
 
@@ -24,7 +23,7 @@ export interface OtpMessage {
 }
 
 interface Copy {
-  /** Login / sign-up lead with the code ("<code> es tu código ..."); recovery / password change ignore it. */
+  /** Leads with the code ("123456 is your TPlan code"): the shape Gmail's "Copy code" card recognises, as in Stripe's mail. */
   subject: (code: string) => string;
   title: string;
   lead: string;
@@ -43,12 +42,12 @@ const COPY: Record<EmailLang, Record<OtpMessagePurpose, Copy>> = {
       lead: `Use this code to finish creating your ${TOKENS.brand} account:`,
     },
     recovery: {
-      subject: () => `Your ${TOKENS.brand} account recovery code`,
+      subject: (c) => `${c} is your ${TOKENS.brand} account recovery code`,
       title: 'Recover your account',
       lead: `Use this code to recover your ${TOKENS.brand} account:`,
     },
     password_change: {
-      subject: () => `Your ${TOKENS.brand} password change code`,
+      subject: (c) => `${c} is your ${TOKENS.brand} password change code`,
       title: 'Confirm your password change',
       lead: `Use this code to confirm the new password for your ${TOKENS.brand} account:`,
     },
@@ -65,32 +64,32 @@ const COPY: Record<EmailLang, Record<OtpMessagePurpose, Copy>> = {
       lead: `Usá este código para terminar de crear tu cuenta de ${TOKENS.brand}:`,
     },
     recovery: {
-      subject: () => `Tu código de recuperación de ${TOKENS.brand}`,
+      subject: (c) => `${c} es tu código de recuperación de ${TOKENS.brand}`,
       title: 'Recuperá tu cuenta',
       lead: `Usá este código para recuperar tu cuenta de ${TOKENS.brand}:`,
     },
     password_change: {
-      subject: () => `Tu código para cambiar la contraseña de ${TOKENS.brand}`,
+      subject: (c) => `${c} es tu código para cambiar la contraseña de ${TOKENS.brand}`,
       title: 'Confirmá el cambio de contraseña',
       lead: `Usá este código para confirmar la nueva contraseña de tu cuenta de ${TOKENS.brand}:`,
     },
   },
 };
 
-const SHARED: Record<EmailLang, { expires: (m: number) => string; secret: string; ignore: string; auto: string; preheader: (c: string, m: number) => string }> = {
+const SHARED: Record<EmailLang, { expires: (m: number) => string; secret: string; ignore: string; auto: string; preheader: (m: number) => string }> = {
   en: {
     expires: (m) => `It expires in ${m} minutes and works once.`,
     secret: 'Never share it with anyone. We will never ask you for it.',
     ignore: 'If you did not ask for this code, you can ignore this e-mail: nothing happens unless the code is entered.',
     auto: 'Automated message, please do not reply.',
-    preheader: (c, m) => `Your code is ${c}. It expires in ${m} minutes.`,
+    preheader: (m) => `It expires in ${m} minutes. If you did not ask for it, ignore this message.`,
   },
   es: {
     expires: (m) => `Vence en ${m} minutos y sirve una sola vez.`,
     secret: 'No lo compartas con nadie. Nunca te lo vamos a pedir.',
     ignore: 'Si no pediste este código, ignorá este e-mail: no pasa nada si nadie ingresa el código.',
     auto: 'Mensaje automático, por favor no respondas.',
-    preheader: (c, m) => `Tu código es ${c}. Vence en ${m} minutos.`,
+    preheader: (m) => `Vence en ${m} minutos. Si no lo pediste, ignorá este mensaje.`,
   },
 };
 
@@ -106,7 +105,7 @@ export function buildOtpMessage(
   const parts: EmailParts = {
     lang,
     title: copy.title,
-    preheader: s.preheader(code, expiresInMinutes),
+    preheader: s.preheader(expiresInMinutes),
     blocks: [
       { t: 'heading', text: copy.title },
       { t: 'p', text: copy.lead },

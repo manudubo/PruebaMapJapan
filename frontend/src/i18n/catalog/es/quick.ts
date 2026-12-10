@@ -11,6 +11,7 @@ export const es: CatalogOf<typeof en> = {
   'quick.length.week': { one: '{n} semana', other: '{n} semanas' },
   'quick.length.custom': 'Días',
   'quick.length.invalid': 'Escribí una cantidad de días del 1 al 366.',
+  'quick.pick': 'Elegir fechas',
   'quick.applied': 'Fechas puestas: del {start} al {end}.',
   'quick.time.type': 'Escribir horas',
   'quick.time.picker': 'Usar el selector de hora',

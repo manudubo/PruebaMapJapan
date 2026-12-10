@@ -3,6 +3,7 @@ import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { openNew } from './fixtures/editorHelpers';
+import { forceDirectCreate } from './fixtures/directCreate';
 import { audit, MIN_TARGET, MIN_INPUT_FONT } from './fixtures/mobile';
 
 /**
@@ -36,7 +37,7 @@ test.describe('dashboard create-trip modal', () => {
     const calls = await mockApi(page, { trips: [] });
     await stubMapThirdParty(page);
     await page.goto('dashboard.html');
-    await page.locator('#new-trip-btn').click();
+    await page.locator('#empty-state-create-btn').click(); // empty list: the one create action is inside the empty state
     await expect(page.locator('#create-trip-overlay')).toBeVisible();
     return calls;
   }
@@ -45,6 +46,7 @@ test.describe('dashboard create-trip modal', () => {
   test('a 5-digit year (mobile date picker) is explained on the date, focused, nothing sent', async ({ page }) => {
     const calls = await openModal(page);
     await page.locator('#trip-name').fill('Japan 2027');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('20260-10-13');
     await submit(page);
     await expect(page.locator('#trip-start')).toHaveAttribute('aria-invalid', 'true');
@@ -67,6 +69,7 @@ test.describe('dashboard create-trip modal', () => {
   test('end before start is refused on the end date; fixing it sends exactly one trip', async ({ page }) => {
     const calls = await openModal(page);
     await page.locator('#trip-name').fill('Japan');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2026-10-13');
     await page.locator('#trip-end').fill('2026-10-01');
     await submit(page);
@@ -85,6 +88,7 @@ test.describe('dashboard create-trip modal', () => {
   test('equal dates are accepted (single-day trip)', async ({ page }) => {
     const calls = await openModal(page);
     await page.locator('#trip-name').fill('Day trip');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2026-05-01');
     await page.locator('#trip-end').fill('2026-05-01');
     await submit(page);
@@ -93,6 +97,7 @@ test.describe('dashboard create-trip modal', () => {
   });
 
   test('a server 422 with issues marks those fields in plain language and keeps every typed value', async ({ page }) => {
+    await forceDirectCreate(page);
     const calls = await openModal(page);
     await rejectNextCreate(page, [
       { path: 'start_date', message: 'Invalid date' },
@@ -100,6 +105,7 @@ test.describe('dashboard create-trip modal', () => {
     ]);
     await page.locator('#trip-name').fill('Japan');
     await page.locator('#trip-description').fill('Spring');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2026-05-01');
     await page.locator('#trip-end').fill('2026-05-09');
     await submit(page);
@@ -119,6 +125,7 @@ test.describe('dashboard create-trip modal', () => {
   });
 
   test('a 422 whose issues name no field falls back to "Check the name and the dates."', async ({ page }) => {
+    await forceDirectCreate(page);
     await openModal(page);
     await rejectNextCreate(page, [{ path: 'is_public', message: 'Expected boolean, received string' }]);
     await page.locator('#trip-name').fill('Japan');
@@ -127,6 +134,7 @@ test.describe('dashboard create-trip modal', () => {
   });
 
   test('429 says to slow down, a dropped connection says to check it', async ({ page }) => {
+    await forceDirectCreate(page);
     await openModal(page);
     await rejectNextCreate(page, [], 429);
     await page.locator('#trip-name').fill('Japan');
@@ -217,7 +225,8 @@ for (const width of [375, 390]) {
       await mockKeycloakLoggedIn(page);
       await mockApi(page, { trips: [] });
       await page.goto('dashboard.html');
-      await page.locator('#new-trip-btn').click();
+      await page.locator('#empty-state-create-btn').click();
+      await page.getByRole('button', { name: 'Pick dates' }).click();
       await page.locator('#trip-start').fill('20260-10-13');
       await page.locator('#create-trip-form [type="submit"]').click();
       await expect(page.locator('#trip-name-error')).toBeVisible();

@@ -9,7 +9,7 @@ import { call } from '../test-utils/app';
 import { closeTestPool, insertUser, resetDb, testEnv, testPool } from '../test-utils/db';
 
 let mails: { to: string; subject: string; text: string }[];
-const lastCode = () => /^(\d{6})$/m.exec(mails.at(-1)!.text)![1]!;
+const lastCode = () => /\b(\d{6})\b/.exec(mails.at(-1)!.text)![1]!;
 
 beforeEach(async () => {
   await resetDb();
@@ -51,7 +51,7 @@ describe('POST /api/auth/email-verify/request', () => {
     expect(res.body).toEqual({ success: true });
     expect(mails).toHaveLength(1);
     expect(mails[0]!.to).toBe('kc-a@example.com');
-    expect(mails[0]!.subject).toMatch(/confirm/i);
+    expect(mails[0]!.subject).toMatch(/code to confirm your e-mail|código de TPlan para confirmar tu e-mail/i);
     const [row] = await otpRows();
     expect(row.purpose).toBe('email_verify');
     expect(row.code_hash).not.toContain(lastCode());

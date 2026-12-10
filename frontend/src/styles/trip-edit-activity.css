@@ -314,7 +314,8 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
   .te-act-main, .te-act-sub, .te-row-actions { display: contents; }
   .te-act-name { grid-area: 1 / 1 / 2 / -1; font-size: 16px; text-overflow: ellipsis; }
   .te-grip { grid-area: 2 / 1; }
-  .te-num { grid-area: 2 / 2; }
+  /* V4-04: a label here, not a control (its action is "Show on the map" in the More menu). */
+  .te-num { grid-area: 2 / 2; pointer-events: none; }
   .te-act-time { grid-area: 2 / 3; width: auto; min-width: 0; }
   .te-details-btn { grid-area: 2 / 4; justify-self: end; min-height: 44px; }
   .te-more-btn { grid-area: 2 / 5; display: inline-flex; justify-self: end; padding: 0 8px; min-height: 44px; }
@@ -455,3 +456,19 @@ select.te-move-day:not([multiple]):not([size]) { height: 36px; min-height: 36px;
 @container te-acts (max-width: 259px) {
   .te-act { grid-template-columns: auto auto minmax(0, 1fr) auto auto; }
 }
+
+/* ---- V4-07: day hints and Sort by proximity (views/dayHints.ts), in the day options; suggestion "why" line. Tokens only,
+   square, 44px targets, no motion. ---- */
+.te-hints { display: flex; flex-direction: column; gap: 12px; }
+.te-hints:empty { display: none; }
+.te-hints:focus { outline: none; }
+.te-hint { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; background: var(--jp-surface); border: 1px solid var(--jp-border-strong); border-left: 3px solid var(--jp-accent); }
+.te-hint-text, .te-hint-why { margin: 0; overflow-wrap: anywhere; }
+.te-hint-text { font-weight: 600; color: var(--jp-text); }
+.te-hint .btn { min-height: 44px; min-width: 44px; }
+.te-hint-preview { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.te-hint-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(12em, 1fr)); gap: 12px; }
+.te-hint-h { margin: 0 0 4px; font-size: var(--jp-text-sm); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--jp-text-secondary); }
+.te-hint-list { margin: 0; padding-inline-start: 1.5em; overflow-wrap: anywhere; }
+.te-hint-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.te-suggestion-why { margin: 4px 0 0; overflow-wrap: anywhere; }

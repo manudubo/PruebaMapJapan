@@ -90,6 +90,15 @@ export function createBaseMap(
     return { map, tileLayer };
   }
   watchTileFailures(map.getContainer(), tileLayer);
+  // V4-09 prototype, OFF by default. `import.meta.env.VITE_MAP_VECTOR` is a build constant (undefined unless the build
+  // was made with VITE_MAP_VECTOR=1), so a default build drops this branch and the dynamic import with it: no
+  // MapLibre chunk, no extra byte on any page. With the flag built in it still needs `?map=vector` in the URL.
+  if (import.meta.env.VITE_MAP_VECTOR === '1' && new URLSearchParams(window.location.search).get('map') === 'vector') {
+    map.getContainer().classList.add('map-vector');
+    const raster = (): void => { map.getContainer().classList.remove('map-vector'); tileLayer.addTo(map); };
+    void import('./vectorBasemap').then((m) => m.attachVectorBasemap(map, raster), raster);
+    return { map, tileLayer };
+  }
   tileLayer.addTo(map);
   return { map, tileLayer };
 }

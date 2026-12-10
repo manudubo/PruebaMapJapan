@@ -15,9 +15,12 @@ describe('dashboard cards', () => {
     expect(dash).toMatch(/\.trip-card \.trip-card-progress > span \{[^}]*background: var\(--jp-accent\)/);
   });
 
-  it('the cover is a token colour, not a per-trip gradient', () => {
+  it('the cover is a token colour (the accent wash is the fallback), and the generated art uses tokens only', () => {
     expect(tripView).toMatch(/\.trip-card-cover--generated \{[^}]*background-color: var\(--jp-accent-subtle\)/);
     expect(tripView).not.toMatch(/--cover-a/);
+    const art = dash.slice(dash.indexOf('the generated cover'), dash.indexOf('the overflow button'));
+    expect(art).toMatch(/color-mix\(in srgb, var\(--cv\)/);
+    expect(art).not.toMatch(/#[0-9a-f]{3,6}\b|rgb\(|border-radius/i);
   });
 
   it('a lone card in its group spreads instead of filling one third of the row', () => {
@@ -25,8 +28,9 @@ describe('dashboard cards', () => {
     expect(dash).toMatch(/\.trips-group-cards > \.trip-card:only-of-type/);
   });
 
-  it('New Trip floats above the bottom bar, not on it', () => {
-    expect(dash).toMatch(/#new-trip-btn \{[^}]*bottom: calc\(max\(var\(--jp-bottomnav-h, 0px\), var\(--jp-safe-bottom, 0px\)\) \+ 16px\)/);
+  it('New Trip stays in the header row: nothing fixed or floating covers a card (V4-02)', () => {
+    expect(dash).not.toMatch(/#new-trip-btn\s*\{[^}]*position:\s*fixed/);
+    expect(dash).toMatch(/\.dashboard-header \{ flex-wrap: nowrap; \}/);
   });
 });
 

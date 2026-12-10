@@ -39,7 +39,8 @@ export type RecoverStep = 'email' | 'code' | 'done';
 export interface RecoverDeps {
   requestCode: (email: string) => Promise<AuthFlowResult>;
   confirm: (email: string, code: string, password: string) => Promise<AuthFlowResult>;
-  signIn: () => void;
+  /** `email` is the address that was just recovered: the sign-in page opens with it filled in (login_hint). */
+  signIn: (email: string) => void;
   locale?: AuthLocale;
 }
 
@@ -94,10 +95,11 @@ export function mountRecover(
   const confirm = deps.confirm ?? confirmRecovery;
   const signIn =
     deps.signIn ??
-    ((): void => {
+    ((hint: string): void => {
       // To the app, not back to this form: login() defaults to the current page, which would be remembered as the
       // post-login target and send the person back to "Recover your access" right after signing in.
-      void import('@/auth/keycloak').then((kc) => kc.login(kc.appPageUrl('dashboard.html')));
+      // The recovered e-mail goes as login_hint: one less field to type (V4-06).
+      void import('@/auth/keycloak').then((kc) => kc.login(kc.appPageUrl('dashboard.html'), { loginHint: hint }));
     });
 
   const requestCooldown = createCooldown(RECOVER_REQUEST_COOLDOWN);
@@ -471,7 +473,7 @@ export function mountRecover(
       if (starting) return;
       starting = true;
       btn.disabled = true;
-      signIn();
+      signIn(email.trim());
     });
     root.append(h1, body, btn);
     h1.focus();

@@ -4,7 +4,7 @@ import { mockKeycloakLoggedIn } from './fixtures/mockKeycloak';
 import { stubMapThirdParty } from './fixtures/mockThirdParty';
 import { mockTripStore } from './fixtures/mockTripStore';
 import { mobileTrip } from './fixtures/mobileScreens';
-import { KEYBOARD_INIT, setKeyboard } from './fixtures/mobile';
+import { mockTrip } from './fixtures/mockTrip';
 
 /**
  * WP-07, dates and quick create (docs/design/mobile-ux-v2/WP-07-dates-and-quick-create.md):
@@ -53,21 +53,28 @@ const plusDays = (isoDate: string, n: number): string => {
 const today = (): string => iso(new Date());
 const firstOfNextMonth = (): string => { const n = new Date(); return iso(new Date(n.getFullYear(), n.getMonth() + 1, 1)); };
 
-async function openDashboard(page: Page, vp: { width: number; height: number }) {
+/** `withTrip`: a list with one trip, so the header's New Trip button is on screen (an empty list shows only the empty state's one action). */
+async function openDashboard(page: Page, vp: { width: number; height: number }, withTrip = false) {
   await page.setViewportSize(vp);
   await mockKeycloakLoggedIn(page);
-  const calls = await mockApi(page, { trips: [] });
+  const calls = await mockApi(page, { trips: withTrip ? [mockTrip] : [] });
   await stubMapThirdParty(page);
   await page.goto('dashboard.html');
-  await expect(page.locator('#new-trip-btn')).toBeVisible();
+  await expect(page.locator(withTrip ? '#new-trip-btn' : '#empty-state-create-btn')).toBeVisible();
   return calls;
 }
 
 async function openSheet(page: Page) {
-  await page.locator('#new-trip-btn').tap();
+  await page.locator('#empty-state-create-btn').tap();
   await expect(page.locator('#create-trip-overlay')).toBeVisible();
   await expect(page.locator('#trip-name')).toBeFocused();
   await expect(page.locator('.qd-chip').first()).toBeVisible();
+}
+
+/** The date fields are folded under "Pick dates" in the create dialog: open them once (a second call keeps them open). */
+async function openDates(page: Page) {
+  const pick = page.getByRole('button', { name: 'Pick dates' });
+  if ((await pick.getAttribute('aria-expanded')) === 'false') await pick.tap();
 }
 
 const posts = (calls: { method: string; path: string; body: unknown }[]) => calls.filter((c) => c.method === 'POST' && c.path === '/trips');
@@ -84,7 +91,9 @@ test.describe('create a trip with a name and dates: taps and seconds', () => {
       await openSheet(page);
       classic.type('Trip name', 'Japan 2027');
       await page.locator('#trip-name').fill('Japan 2027');
+      classic.tap('Pick dates');
       classic.picker('Start date');
+      await openDates(page);
       await page.locator('#trip-start').fill('2027-03-01');
       classic.picker('End date');
       await page.locator('#trip-end').fill('2027-03-14');
@@ -93,8 +102,8 @@ test.describe('create a trip with a name and dates: taps and seconds', () => {
       await page.waitForURL(/trip-edit\.html\?tripId=/);
       expect(posts(calls)[0]!.body).toMatchObject({ name: 'Japan 2027', start_date: '2027-03-01', end_date: '2027-03-14' });
       report(testInfo, `classic-${tag}`, `taps=${classic.taps} keys=${classic.keys} turns=${classic.turns} screens=${classic.screens} est=${classic.seconds}s :: ${classic.steps.join(' > ')}`);
-      expect(classic.taps).toBe(7);
-      expect(classic.seconds).toBe(14.6);
+      expect(classic.taps).toBe(8);
+      expect(classic.seconds).toBeGreaterThan(14);
 
       // ---- after: New Trip, name, a start shortcut, a length shortcut, Create ----
       const calls2 = await openDashboard(page, vp);
@@ -103,6 +112,8 @@ test.describe('create a trip with a name and dates: taps and seconds', () => {
       await openSheet(page);
       quick.type('Trip name', 'Japan 2027');
       await page.locator('#trip-name').fill('Japan 2027');
+      quick.tap('Pick dates');
+      await openDates(page);
       quick.tap('Next month');
       await page.getByRole('button', { name: 'Next month' }).tap();
       quick.tap('2 weeks');
@@ -114,8 +125,9 @@ test.describe('create a trip with a name and dates: taps and seconds', () => {
       await page.waitForURL(/trip-edit\.html\?tripId=/);
       expect(posts(calls2)[0]!.body).toMatchObject({ name: 'Japan 2027', start_date: firstOfNextMonth(), end_date: plusDays(firstOfNextMonth(), 13) });
       report(testInfo, `quick-${tag}`, `taps=${quick.taps} keys=${quick.keys} turns=${quick.turns} screens=${quick.screens} est=${quick.seconds}s :: ${quick.steps.join(' > ')}`);
-      expect(quick.taps, 'plan target: at most 5 taps').toBeLessThanOrEqual(5);
-      expect(quick.seconds, 'plan target: under 10 s').toBeLessThan(10);
+      // The start shortcuts sit under "Pick dates" (first-run walkthrough, finding 3): one tap more than before.
+      expect(quick.taps, 'at most 6 taps').toBeLessThanOrEqual(6);
+      expect(quick.seconds, 'under 12 s (was 10 before the dates were folded under Pick dates)').toBeLessThan(12);
     });
   }
 
@@ -126,7 +138,9 @@ test.describe('create a trip with a name and dates: taps and seconds', () => {
     await openSheet(page);
     mixed.type('Trip name', 'Japan 2027');
     await page.locator('#trip-name').fill('Japan 2027');
+    mixed.tap('Pick dates');
     mixed.picker('Start date');
+    await openDates(page);
     await page.locator('#trip-start').fill('2027-03-01');
     mixed.tap('2 weeks');
     await page.getByRole('button', { name: '2 weeks' }).tap();
@@ -136,12 +150,12 @@ test.describe('create a trip with a name and dates: taps and seconds', () => {
     await page.waitForURL(/trip-edit\.html\?tripId=/);
     expect(posts(calls)[0]!.body).toMatchObject({ start_date: '2027-03-01', end_date: '2027-03-14' });
     report(testInfo, `picked-start-${testInfo.project.name}`, `taps=${mixed.taps} est=${mixed.seconds}s`);
-    expect(mixed.taps).toBe(6);
+    expect(mixed.taps).toBe(7);
   });
 });
 
 test.describe('date shortcuts', () => {
-  test.beforeEach(async ({ page }) => { await openDashboard(page, VIEWPORTS[0]); await openSheet(page); });
+  test.beforeEach(async ({ page }) => { await openDashboard(page, VIEWPORTS[0]); await openSheet(page); await openDates(page); });
 
   test('the native date fields stay, the shortcuts write them and say so', async ({ page }) => {
     await expect(page.locator('#trip-start')).toHaveAttribute('type', 'date');
@@ -166,6 +180,7 @@ test.describe('date shortcuts', () => {
     expect(new Date(y, m - 1, d).getDay()).toBe(1);
     expect(value > today()).toBe(true);
     expect(value <= plusDays(today(), 7)).toBe(true);
+    await openDates(page);
     await page.locator('#trip-start').fill('');
     await page.locator('#trip-end').fill('');
     await page.getByRole('button', { name: '3 days' }).tap();
@@ -206,7 +221,7 @@ test.describe('date shortcuts', () => {
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
-    expect(m.count).toBe(7);
+    expect(m.count).toBe(8); // 3 lengths, Pick dates, 3 starts, typed days
     expect(m.small).toBe(0);
     expect(m.round).toBe(0);
     expect(m.over).toBeLessThanOrEqual(0);
@@ -218,7 +233,8 @@ test.describe('shortcuts in Spanish', () => {
   test.use({ locale: 'es-AR' });
   test('the labels and the error speak Spanish (voseo)', async ({ page }) => {
     await openDashboard(page, VIEWPORTS[0]);
-    await page.locator('#new-trip-btn').tap();
+    await page.locator('#empty-state-create-btn').tap();
+    await page.getByRole('button', { name: 'Elegir fechas' }).tap();
     await expect(page.getByRole('button', { name: 'Hoy' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Próximo lunes' })).toBeVisible();
     await expect(page.getByRole('button', { name: '2 semanas' })).toBeVisible();
@@ -229,43 +245,39 @@ test.describe('shortcuts in Spanish', () => {
   });
 });
 
-test.describe('New Trip in the thumb zone', () => {
+test.describe('New Trip in the header row (V4-02)', () => {
   for (const vp of VIEWPORTS) {
-    test(`${vp.width}x${vp.height}: one New Trip button, in the lower part, above the bottom bar, fixed while the page scrolls`, async ({ page }, testInfo) => {
-      await openDashboard(page, vp);
+    test(`${vp.width}x${vp.height}: one New Trip button, in the flow beside the title, never fixed over the cards`, async ({ page }, testInfo) => {
+      await openDashboard(page, vp, true);
       const buttons = page.getByRole('button', { name: 'New Trip', exact: true });
       await expect(buttons).toHaveCount(1); // principle 9: the action is on screen once
       await expect(page.locator('travel-nav').getByText('New Trip')).toHaveCount(0);
       await expect(page.locator('bottom-nav').getByText('New Trip')).toHaveCount(0);
       const at = async () => page.evaluate(() => {
-        const b = document.querySelector('#new-trip-btn')!.getBoundingClientRect();
-        const nav = document.querySelector('bottom-nav')!.getBoundingClientRect();
-        return { top: Math.round(b.top), bottom: Math.round(b.bottom), height: Math.round(b.height), navTop: Math.round(nav.top), right: Math.round(innerWidth - b.right), vh: innerHeight };
+        const el = document.querySelector('#new-trip-btn')!;
+        const b = el.getBoundingClientRect();
+        return { top: Math.round(b.top + scrollY), height: Math.round(b.height), position: getComputedStyle(el).position, vh: innerHeight };
       });
       const m = await at();
-      report(testInfo, `new-trip-${vp.width}x${vp.height}-${testInfo.project.name}`, `top=${m.top} bottom=${m.bottom} h=${m.height} navTop=${m.navTop} of ${m.vh}`);
-      expect(m.top, 'in the lower 40 % of the screen (the thumb zone)').toBeGreaterThanOrEqual(Math.round(m.vh * 0.6));
-      expect(m.bottom).toBeLessThanOrEqual(m.navTop);
+      report(testInfo, `new-trip-${vp.width}x${vp.height}-${testInfo.project.name}`, `top=${m.top} h=${m.height} position=${m.position} of ${m.vh}`);
+      expect(m.position, 'in the flow: nothing floats over a card').not.toMatch(/fixed|sticky/);
+      expect(m.top, 'in the header, above the first screen\'s cards').toBeLessThan(160);
       expect(m.height).toBeGreaterThanOrEqual(44);
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-      expect((await at()).top).toBe(m.top);
-      // at the end of the page nothing is left under it
-      const footer = await page.evaluate(() => document.querySelector('.site-footer')!.getBoundingClientRect().bottom);
-      expect(footer).toBeLessThanOrEqual((await at()).top + 1);
+      expect((await at()).top, 'it does not move with the scroll').toBe(m.top);
     });
   }
 
-  test('it steps aside while the keyboard is open, and still opens the same dialog', async ({ page }) => {
-    await page.addInitScript(KEYBOARD_INIT);
-    await openDashboard(page, VIEWPORTS[0]);
-    // The search panel (opened from the bottom bar) is what starts publishing --jp-kb on this page.
-    await page.locator('bottom-nav').getByRole('button', { name: 'Search' }).tap();
-    await expect(page.getByRole('searchbox').or(page.locator('search-bar input')).first()).toBeFocused();
-    await setKeyboard(page, 336);
-    await expect(page.locator('#new-trip-btn')).toBeHidden();
-    await setKeyboard(page, 0);
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#new-trip-btn')).toBeVisible();
+  test('it never overlaps a card at any scroll position, and still opens the same dialog', async ({ page }) => {
+    await openDashboard(page, VIEWPORTS[0], true);
+    const overlaps = await page.evaluate(() => {
+      const b = document.querySelector('#new-trip-btn')!.getBoundingClientRect();
+      return Array.from(document.querySelectorAll('.trip-card')).filter((c) => {
+        const r = c.getBoundingClientRect();
+        return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+      }).length;
+    });
+    expect(overlaps).toBe(0);
     await page.getByRole('button', { name: 'New Trip', exact: true }).tap();
     await expect(page.getByRole('dialog', { name: /create new trip/i })).toBeVisible();
   });

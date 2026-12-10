@@ -44,6 +44,7 @@ import { genericSaveError } from '../formHelpers';
 import { buildBudgetChart, buildBudgetTable, CATEGORY_LABEL, differenceText } from '../ui/budgetChart';
 import type { MountedView, ViewCtx } from './types';
 import { withFieldAttrs } from '@/modules/formAttrs';
+import { suggestedBudgetCurrency } from '@/modules/budgetCurrency';
 
 export interface BudgetViewDeps {
   api?: BudgetApi;
@@ -550,11 +551,9 @@ export function mountBudgetView(ctx: ViewCtx, deps: BudgetViewDeps = {}): Mounte
     addEl.scrollIntoView?.({ block: 'center' });
   }
 
-  /** Japan trips start on yen; nothing else is guessed. */
+  /** Pre-filled main currency: the first stop's country currency when the picker offers it; nothing else is guessed. */
   function suggestedBase(): string {
-    const t = ctx.store.trip;
-    const inJapan = (t.countries ?? []).includes('JP') || t.destinations.some((d) => d.country === 'Japan');
-    return inJapan ? 'JPY' : '';
+    return suggestedBudgetCurrency(ctx.store.trip, new Set(currencies.map((c) => c.code)));
   }
 
   const el = h('div', { class: 'te-view te-budget' },

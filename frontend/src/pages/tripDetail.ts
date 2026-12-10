@@ -23,6 +23,7 @@ import '@/styles/core.css';
 import '@/styles/landing.css';
 import '@/styles/auth-ui.css';
 import '@/styles/print.css';
+import '@/styles/print-doc.css';
 import '@/styles/trip-view.css';
 import '@/styles/trip-city.css';
 import { loadWidgetStyles } from '@/modules/itineraryStyles';
@@ -35,6 +36,7 @@ import '@/components/SearchBar';
 // cards and activity list do not wait for ~60 KB of map code.
 import type * as L from 'leaflet';
 import { initTheme } from '@/modules/theme';
+import { runViewTransition } from '@/modules/motion';
 import { initOfflineBanner } from '@/modules/offlineBanner';
 import { registerView, clearView, isEntryStartDeferred, type AppView } from '@/modules/appViews';
 import { isInDocHandoffEnabled } from '@/modules/handoffFlag';
@@ -106,6 +108,7 @@ import { setText, setStyle } from '@/modules/dom';
 import { paintMarker } from '@/modules/markerColors';
 import { installGlobalErrorHandler } from '@/modules/toast';
 import { foldAll } from '@/modules/widgetFold';
+import { mountPrintDoc, type PrintDocHandle } from '@/modules/printDoc';
 
 /** After this long without an answer the page says so and offers "Try again" (the request keeps going). */
 export const SLOW_LOAD_MS = 3000;
@@ -358,6 +361,8 @@ let todayModel: { index: number; dayKey: string | null } | null = null;
 let shownIndex: number | null = null;
 
 let loadSeq = 0;
+/** The trip laid out for paper (modules/printDoc.ts); built from `trip`, so every city prints, not only the one on screen. */
+let printDoc: PrintDocHandle | null = null;
 /**
  * Set by teardownTripPage(): the page was removed from a document that goes on living (the trip -> editor handoff,
  * docs/design/FEWER-DOCUMENTS-SESSION-CHECKS.md). Every answer that arrives later (the trip, a chunk, a saved copy) is
@@ -833,6 +838,10 @@ function renderCity(index: number, focus: FocusRequest | null = null): void {
     stopFeed = mountWidget(() => import('@/modules/cityFeed').then((m) => m.mountCityFeed(feed, input)));
   }
 
+  // The jump to the map only exists where the map is; hidden from 1024 px up by CSS (the map is beside the list there).
+  const mapJump = byId('legend-map-jump');
+  if (mapJump) mapJump.hidden = !hasLocation;
+
   if (!hasLocation) {
     slot.hidden = true;
     daySelector.hidden = true;
@@ -938,10 +947,13 @@ function buildCityMap(kit: MapKit, c: CityMapInput): void {
   // The same passes as the demo city pages (modules/map.ts), so both draw the same map: one per frame on zoom, and
   // again when the map's size or the attribution's font changes where the controls sit (markers stay out from under them).
   let declutterQueued = false;
+  // A frame (or the fonts) can answer after the map was removed by a switch of stop: nothing is left to lay out then.
+  let mapRemoved = false;
+  map.on('unload', () => { mapRemoved = true; });
   const queueDeclutter = (): void => {
-    if (declutterQueued) return;
+    if (declutterQueued || mapRemoved) return;
     declutterQueued = true;
-    requestAnimationFrame(() => { declutterQueued = false; declutter(); });
+    requestAnimationFrame(() => { declutterQueued = false; if (!mapRemoved) declutter(); });
   };
   map.on('zoomend', queueDeclutter);
   map.on('resize', queueDeclutter);
@@ -1231,8 +1243,7 @@ function showView(requested: number | null, userInitiated: boolean, focus: Focus
     }
   };
   // Switching stop: a short cross-fade where the browser has View Transitions (feedback, not decoration).
-  const vt = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition;
-  if (userInitiated && !reduced && vt) vt.call(document, apply);
+  if (userInitiated && !reduced) runViewTransition(apply);
   else apply();
 }
 
@@ -1567,6 +1578,7 @@ async function loadTrip(userRetry = false): Promise<void> {
 
 function onLoaded(loaded: ApiTrip): void {
   trip = loaded;
+  printDoc?.refresh();
   destinations = sortDestinationsChronologically(loaded.destinations);
   stops = buildTripStops(loaded);
   setLoading(false);
@@ -1580,7 +1592,7 @@ function onLoaded(loaded: ApiTrip): void {
   } else {
     wireOwnerControls(loaded);
   }
-  void wireExportControl(loaded);
+  void wireExportControl(loaded).then(wireMoreMenu, wireMoreMenu);
   showFromLocation(false);
 }
 
@@ -1623,6 +1635,37 @@ async function wireExportControl(t: ApiTrip): Promise<void> {
     download: () => { void downloadIcs(t); },
     announce: announceToScreenReader,
     copy: async (text) => { if (!(await copyText(text))) throw new Error('copy failed'); },
+  });
+}
+
+/**
+ * V4-02: on a phone the header's actions (edit, copy the public link, add to calendar, the cover link) sit behind one "More" button that
+ * opens a sheet. The controls stay where they are (they are the desktop row); the sheet borrows them while it is open. The button shows
+ * only when at least one of them is available to this visitor, and follows them if one appears or goes later (the calendar panel mounts late).
+ */
+let moreWired = false;
+function wireMoreMenu(): void {
+  const btn = byId<HTMLButtonElement>('trip-more-btn');
+  const bar = btn?.parentElement;
+  if (!btn || !bar) return;
+  const sources = (): { edit: HTMLAnchorElement | null; copy: HTMLButtonElement | null; calendar: HTMLElement | null; cover: HTMLAnchorElement | null } => ({
+    edit: byId<HTMLAnchorElement>('trip-edit-link'),
+    copy: byId<HTMLButtonElement>('copy-link-btn'),
+    calendar: byId<HTMLElement>('calendar-panel'),
+    cover: byId<HTMLAnchorElement>('trip-cover-edit'),
+  });
+  const sync = (): void => {
+    const s = sources();
+    const available = [s.edit, s.copy, s.calendar, s.cover].some((el) => el && !el.hidden && el.closest('.trip-actions'));
+    // The calendar panel can be away in the open sheet: then the sheet is open and the button is in use.
+    btn.hidden = !available && !document.querySelector('.trip-more-sheet');
+  };
+  sync();
+  if (moreWired) return;
+  moreWired = true;
+  new MutationObserver(sync).observe(bar, { subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true });
+  btn.addEventListener('click', () => {
+    void import('@/modules/tripMore').then(({ openTripMore }) => { openTripMore(btn, sources()); });
   });
 }
 
@@ -1788,6 +1831,8 @@ export function teardownTripPage(): void {
   queueHandle = null;
   docsHandle?.dispose();
   docsHandle = null;
+  printDoc?.destroy(); // its beforeprint and media listeners and the print document itself
+  printDoc = null;
   void panelModule?.then((m) => { m.unmount(); }).catch(() => undefined);
   // What a later mountTripPage() must not inherit (the chunks themselves stay cached; their handles are gone above).
   queueMounting = null;
@@ -1827,6 +1872,7 @@ function init(): void {
   pageStarted = true;
   registerView(tripView);
   initI18n();
+  printDoc = mountPrintDoc(() => trip);
   initTheme();
   initOfflineBanner();
   installGlobalErrorHandler();

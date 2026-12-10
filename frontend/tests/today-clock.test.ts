@@ -47,7 +47,7 @@ describe('readClock and the difference with home', () => {
     expect(readClock(at('2026-03-01T12:00:00Z'), 'Not/AZone', 'Europe/Madrid', 'en-GB')).toBeNull();
     const bare = read('2026-03-01T12:00:00Z', null);
     expect(Number.isNaN(bare.deltaMinutes)).toBe(true);
-    expect(clockText(bare)).toBe('Japan 21:00');
+    expect(clockText(bare, 'Japan')).toBe('Japan 21:00');
     expect(readClock(at('2026-03-01T12:00:00Z'), TOKYO, 'Bogus/Zone', 'en-GB')!.deltaMinutes).toBeNaN();
   });
 });
@@ -57,11 +57,23 @@ describe('the sentence', () => {
   afterEach(() => setLocale('en'));
 
   it('says ahead, behind and the same, in words', () => {
-    expect(clockText(read('2026-03-01T12:40:00Z', 'Europe/Madrid'))).toBe('Japan 21:40, 8 h ahead of you');
-    expect(clockText(read('2026-03-30T12:40:00Z', 'Europe/Madrid'))).toBe('Japan 21:40, 7 h ahead of you');
-    expect(clockText(read('2026-03-01T12:00:00Z', 'Asia/Kolkata'))).toBe('Japan 21:00, 3 h 30 min ahead of you');
-    expect(clockText(read('2026-02-10T12:00:00Z', 'Australia/Sydney'))).toBe('Japan 21:00, 2 h behind you');
-    expect(clockText(read('2026-03-01T12:00:00Z', TOKYO))).toBe('Japan 21:00, the same time as you');
+    expect(clockText(read('2026-03-01T12:40:00Z', 'Europe/Madrid'), 'Japan')).toBe('Japan 21:40, 8 h ahead of you');
+    expect(clockText(read('2026-03-30T12:40:00Z', 'Europe/Madrid'), 'Japan')).toBe('Japan 21:40, 7 h ahead of you');
+    expect(clockText(read('2026-03-01T12:00:00Z', 'Asia/Kolkata'), 'Japan')).toBe('Japan 21:00, 3 h 30 min ahead of you');
+    expect(clockText(read('2026-02-10T12:00:00Z', 'Australia/Sydney'), 'Japan')).toBe('Japan 21:00, 2 h behind you');
+    expect(clockText(read('2026-03-01T12:00:00Z', TOKYO), 'Japan')).toBe('Japan 21:00, the same time as you');
+  });
+
+  it('names the place of any country, not just Japan', () => {
+    const lisbon = readClock(at('2026-07-01T20:40:00Z'), 'Europe/Lisbon', 'Europe/Madrid', 'en-GB')!;
+    expect(lisbon.time).toBe('21:40');
+    expect(clockText(lisbon, 'Portugal')).toBe('Portugal 21:40, 1 h behind you');
+    const ny = readClock(at('2026-03-01T12:00:00Z'), 'America/New_York', 'Europe/Madrid', 'en-GB')!;
+    expect(clockText(ny, 'United States')).toBe('United States 07:00, 6 h behind you');
+    setLocale('es');
+    expect(clockText(lisbon, 'Portugal')).toBe('Portugal 21:40, 1 h menos que tu hora');
+    const same = readClock(at('2026-03-01T12:00:00Z'), 'Europe/Lisbon', 'Europe/Lisbon', 'es-ES')!;
+    expect(clockText(same, 'Portugal')).toBe('Portugal 12:00, la misma hora que la tuya');
   });
 
   it('formats a difference of under an hour', () => {
@@ -71,8 +83,8 @@ describe('the sentence', () => {
 
   it('speaks Spanish too', () => {
     setLocale('es');
-    expect(clockText(read('2026-03-01T12:40:00Z', 'Europe/Madrid'))).toBe('Japón 21:40, 8 h más que tu hora');
-    expect(clockText(read('2026-02-10T12:00:00Z', 'Australia/Sydney'))).toBe('Japón 21:00, 2 h menos que tu hora');
+    expect(clockText(read('2026-03-01T12:40:00Z', 'Europe/Madrid'), 'Japón')).toBe('Japón 21:40, 8 h más que tu hora');
+    expect(clockText(read('2026-02-10T12:00:00Z', 'Australia/Sydney'), 'Japón')).toBe('Japón 21:00, 2 h menos que tu hora');
   });
 });
 

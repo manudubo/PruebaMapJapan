@@ -36,6 +36,7 @@ import { getAuthStatus, onAuthStatusChange } from '@/auth/keycloak';
 import { byKey } from './ui/reconcile';
 import { slideRows } from './ui/slideRows';
 import { markEntering } from '../../modules/motion';
+import { mountPrintDoc } from '../../modules/printDoc';
 import { mountTripView } from './views/tripView';
 import { mountRouteView } from './views/routeView';
 import { mountCityView } from './views/cityView';
@@ -76,6 +77,21 @@ const NARROW = '(max-width: 639px)';
 const SHEET_QUERY = [NARROW, '(not ('.concat(['(max-height: 500px)', '(orientation: landscape)'].join(' and '), '))')].join(' and ');
 /** How long typing must pause before the preview redraws (ms). */
 const TYPING_PAUSE_MS = 250;
+
+/**
+ * A hint that is not on screen is not in the accessibility tree either: `hidden` (display: none), `inert` and `aria-hidden`
+ * together, so no live region can read its words (the pin hint, "Cancel", "Undo") along with the save status.
+ */
+function setHintShown(hint: HTMLElement, shown: boolean): void {
+  hint.hidden = !shown;
+  if (shown) {
+    hint.removeAttribute('inert');
+    hint.removeAttribute('aria-hidden');
+  } else {
+    hint.setAttribute('inert', '');
+    hint.setAttribute('aria-hidden', 'true');
+  }
+}
 
 function $(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -123,6 +139,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
   const snackbar = $('te-snackbar');
   const snackbarMsg = $('te-snackbar-msg');
   const undoBtn = $('undo-btn');
+  const mainEl = $('main-content');
   const tabPlan = $('te-tab-plan');
   const tabPreview = $('te-tab-preview');
   const planPane = $('te-plan');
@@ -234,7 +251,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     pickOnMap(cb) {
       pickCb = cb;
       map.setPickMode(cb !== null);
-      pickBanner.hidden = cb === null;
+      setHintShown(pickBanner, cb !== null);
       if (cb) pickBannerText.textContent = pickHintText();
       if (sheet) { if (cb) sheet.hideForPick(); else sheet.restoreAfterPick(); }
       if (cb && window.matchMedia(NARROW).matches) {
@@ -423,6 +440,10 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     viewLink.hidden = isNew;
     if (!isNew) viewLink.href = ctx.tripPageUrl(t.id);
 
+    // V4-04: the Plan | Map switch belongs to the plan and map views only; Share and Budget are tools with no map.
+    const mapless = view.step === 'share' || view.step === 'budget';
+    mainEl.dataset['step'] = view.step;
+    if (mapless && tabPreview.getAttribute('aria-selected') === 'true') setTab('plan');
     tools.hidden = isNew;
     tools.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((btn) => {
       const current = btn.dataset['tool'] === view.step;
@@ -430,7 +451,11 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       btn.classList.toggle('is-current', current);
       // The budget is the owner's private data (COLLAB-01): collaborators do not get the button.
       if (btn.dataset['tool'] === 'budget') btn.hidden = !ctx.access.can('owner_data');
+      // V4-01: a Viewer can neither share nor save anything, so Share is not offered (an Editor still gets the page that says who can).
+      if (btn.dataset['tool'] === 'share') btn.hidden = ctx.access.readOnly;
     });
+    // Nothing a Viewer does is saved: "Changes save automatically" would be false.
+    statusEl.hidden = ctx.access.readOnly;
     syncSheet();
   }
 
@@ -468,6 +493,12 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     statusEl.dataset['state'] = v.state;
     const text = statusEl.querySelector('.save-text');
     if (text && text.textContent !== v.text) text.textContent = v.text;
+    // Tooltip and description carry the time of the last save; they sit outside the live region so they are never read on every change.
+    statusEl.title = v.when;
+    const whenEl = document.getElementById('save-when');
+    if (whenEl && whenEl.textContent !== v.when) whenEl.textContent = v.when;
+    // The region speaks only after its first fill, so loading the page does not announce "All changes saved".
+    if (statusEl.getAttribute('aria-live') === 'off') window.setTimeout(() => statusEl.setAttribute('aria-live', 'polite'), 0);
 
     const b = describeBanner(snap);
     const guest = getAuthStatus() !== 'authenticated';
@@ -513,11 +544,11 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   let snackTimer: ReturnType<typeof setTimeout> | null = null;
   const on = { focus: false, pointer: false };
-  function onUndo(u: { label: string; verb?: 'moved' } | null): void {
+  function onUndo(u: { label: string; verb?: 'moved' | 'sorted' } | null): void {
     if (snackTimer) { clearTimeout(snackTimer); snackTimer = null; }
-    if (!u) { snackbar.hidden = true; on.focus = false; on.pointer = false; return; }
-    setText(snackbarMsg, tr(u.verb === 'moved' ? 'editor.undo.moved' : 'editor.undo.deleted', { label: u.label }));
-    snackbar.hidden = false;
+    if (!u) { setHintShown(snackbar, false); on.focus = false; on.pointer = false; return; }
+    setText(snackbarMsg, tr(u.verb === 'moved' ? 'editor.undo.moved' : u.verb === 'sorted' ? 'editor.undo.sorted' : 'editor.undo.deleted', { label: u.label }));
+    setHintShown(snackbar, true);
   }
   // The bar closes by itself (no "Dismiss": it sat 4px from Undo and an accidental tap lost the undo). While the user
   // is on it (keyboard focus, pointer hover or a finger down) the window is paused; leaving restarts it in full.
@@ -591,7 +622,12 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); b.click(); b.focus(); }
     });
   }
-  $('te-pick-cancel').addEventListener('click', () => { ctx.pickOnMap(null); (mounted && planHost.querySelector<HTMLElement>('#pick-pin'))?.focus(); });
+  $('te-pick-cancel').addEventListener('click', () => {
+    ctx.pickOnMap(null);
+    // The plan's own pin button and hint (a live region) must follow, or they stay on screen after the map's Cancel.
+    document.dispatchEvent(new Event('te-pick-off'));
+    (mounted && planHost.querySelector<HTMLElement>('#pick-pin'))?.focus();
+  });
 
   tools.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tool]');
@@ -721,6 +757,11 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
 
   offerDraft();
 
+  // Printing prints the plan (modules/printDoc.ts), laid out like the trip page, never the app: the document is built from the
+  // trip as it is when printing starts, so unsaved edits are on the paper too.
+  const printDoc = mountPrintDoc(() => store.trip);
+
+
   function dispose(): void {
     if (disposed) return;
     disposed = true;
@@ -738,6 +779,7 @@ export function mountEditor(initial: { trip: ApiTrip | null }, deps: EditorDeps 
     mounted?.destroy();
     mounted = null;
     queue.dispose();
+    printDoc.destroy();
     map.destroy();
   }
 

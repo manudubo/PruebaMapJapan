@@ -21,7 +21,8 @@ const ROLES: CollaboratorRole[] = ['viewer', 'editor'];
 /** What the person is told after "Send invitation". Identical for every address. */
 export const inviteSentText = (): string => tr('editor.collab.inviteSent');
 
-export function inviteErrorText(status: number | undefined): string {
+export function inviteErrorText(status: number | undefined, code?: string): string {
+  if (status === 422 && code === 'invite_self') return tr('editor.collab.errSelf');
   if (status === 409) return tr('editor.collab.err409');
   if (status === 422) return tr('editor.collab.err422');
   if (status === 429) return tr('editor.collab.err429');
@@ -41,6 +42,10 @@ function statusOf(err: unknown): number | undefined {
   return (err as { status?: number } | null)?.status;
 }
 
+function codeOf(err: unknown): string | undefined {
+  return (err as { code?: string } | null)?.code;
+}
+
 export interface MountedPanel {
   el: HTMLElement;
   destroy(): void;
@@ -49,6 +54,8 @@ export interface MountedPanel {
 export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, tripName: () => string = () => ''): MountedPanel {
   let destroyed = false;
   let transfer: ApiTransfer | null = null;
+  /** Counts list requests: only the newest answer is drawn, so a slow older one never puts the old list back. */
+  let loadSeq = 0;
 
   const list = h('ul', { class: 'te-collab-list', id: 'collab-list' });
   const empty = h('p', { class: 'form-hint', id: 'collab-empty', text: tr('editor.collab.empty'), hidden: true });
@@ -64,10 +71,12 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
   role.setAttribute('aria-describedby', 'collab-role-help');
   const send = h('button', { type: 'submit', class: 'btn btn-primary', id: 'collab-send', text: tr('editor.collab.send') });
 
+  role.setAttribute('aria-label', tr('editor.collab.roleLabel'));
+  // One gesture: address, role and the button on one row; the chosen role is explained once, under it.
   const form = h('form', { class: 'te-collab-form', id: 'collab-form', attrs: { novalidate: true } },
-    h('div', { class: 'form-group' }, h('label', { htmlFor: 'collab-email', text: tr('editor.collab.emailLabel') }), email),
-    h('div', { class: 'form-group' }, h('label', { htmlFor: 'collab-role', text: tr('editor.collab.roleLabel') }), role, roleHelp),
-    send);
+    h('label', { class: 'sr-only', htmlFor: 'collab-email', text: tr('editor.collab.emailLabel') }),
+    h('div', { class: 'te-collab-invite' }, email, role, send),
+    roleHelp);
 
   const syncHelp = (): void => { roleHelp.textContent = ROLE_HELP[role.value as CollaboratorRole]; };
   role.addEventListener('change', syncHelp);
@@ -118,7 +127,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
         .finally(() => { roleSelect.disabled = false; });
     });
 
-    const remove = h('button', { type: 'button', class: 'btn btn-danger btn-small', text: tr('editor.common.remove'), attrs: { 'aria-label': tr('editor.collab.removeFromTrip', { who }) } });
+    const remove = h('button', { type: 'button', class: 'btn btn-link btn-small te-collab-remove', text: tr('editor.common.remove'), attrs: { 'aria-label': tr('editor.collab.removeFromTrip', { who }) } });
     remove.addEventListener('click', () => {
       if (c.id === undefined) return;
       remove.disabled = true;
@@ -129,9 +138,9 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
 
     const pending = c.status === 'pending';
     const expired = pending && c.expired === true;
-    const stateText = expired ? tr('editor.collab.expired') : pending ? tr('editor.collab.pending') : tr('editor.collab.member');
-    const state = h('span', { class: 'te-collab-state', text: stateText });
-    if (pending) state.classList.add('te-tag', 'te-tag--warn'); // a tag, and the word says it too
+    // Only what needs attention is tagged: an accepted member is the plain row, the role select already says what they are.
+    const state = pending ? h('span', { class: 'te-collab-state', text: expired ? tr('editor.collab.expired') : tr('editor.collab.pending') }) : null;
+    state?.classList.add('te-tag', 'te-tag--warn');
     const expiry = pending && !expired && c.expires_at
       ? h('span', { class: 'te-collab-email', text: tr('editor.collab.expiresOn', { date: formatDateTime(new Date(c.expires_at), { dateStyle: 'medium' }) }) })
       : null;
@@ -145,7 +154,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
       resend.disabled = true;
       api.resend(tripId, c.id)
         .then(() => { say(tr('editor.collab.resent', { who })); void load(); })
-        .catch((err: unknown) => { resend.disabled = false; say(inviteErrorText(statusOf(err))); });
+        .catch((err: unknown) => { resend.disabled = false; say(inviteErrorText(statusOf(err), codeOf(err))); });
     });
 
     // Ownership: only to somebody who already accepted. The row of the person an offer is open for says so in words.
@@ -160,7 +169,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
       if (!isRecipient || transfer!.expired) {
         offer = h('button', {
           type: 'button',
-          class: 'btn btn-secondary btn-small',
+          class: 'btn btn-link btn-small',
           text: isRecipient ? tr('transfer.offerAgain') : tr('transfer.offer'),
           attrs: { 'aria-label': tr('transfer.offerFor', { who }) },
         });
@@ -168,7 +177,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
         offer.addEventListener('click', () => offerOwnership(c, trigger));
       }
       if (isRecipient) {
-        withdraw = h('button', { type: 'button', class: 'btn btn-secondary btn-small', text: tr('transfer.withdraw'), attrs: { 'aria-label': tr('transfer.withdrawFor', { who }) } });
+        withdraw = h('button', { type: 'button', class: 'btn btn-link btn-small', text: tr('transfer.withdraw'), attrs: { 'aria-label': tr('transfer.withdrawFor', { who }) } });
         const button = withdraw;
         withdraw.addEventListener('click', () => {
           button.disabled = true;
@@ -190,11 +199,16 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
   }
 
   async function load(): Promise<void> {
+    const mine = ++loadSeq;
+    loadNote.textContent = tr('editor.collab.loading');
     loadNote.hidden = false;
     retry.hidden = true;
+    // While the list is being fetched the line "Nobody else is on this trip yet" is not known to be true (an
+    // invitation may have just been made), so it is not shown.
+    empty.hidden = true;
     try {
       const data = await api.list(tripId);
-      if (destroyed) return;
+      if (destroyed || mine !== loadSeq) return;
       transfer = data.transfer ?? null;
       list.replaceChildren(...data.collaborators.map(row));
       empty.hidden = data.collaborators.length > 0;
@@ -202,7 +216,7 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
       if (!transferNote.hidden) transferNote.textContent = tr('transfer.pendingNote', { who: transfer!.to_name });
       loadNote.hidden = true;
     } catch {
-      if (destroyed) return;
+      if (destroyed || mine !== loadSeq) return;
       loadNote.textContent = tr('editor.collab.loadFailed');
       retry.hidden = false;
     }
@@ -222,14 +236,14 @@ export function mountCollaboratorsPanel(api: CollaboratorsApi, tripId: string, t
     send.disabled = true;
     api.invite(tripId, address, role.value as CollaboratorRole)
       .then(() => { email.value = ''; say(inviteSentText()); void load(); })
-      .catch((err: unknown) => { say(inviteErrorText(statusOf(err))); })
+      .catch((err: unknown) => { say(inviteErrorText(statusOf(err), codeOf(err))); })
       .finally(() => { send.disabled = false; });
   });
 
   const el = h('section', { class: 'te-collab te-card', id: 'collaborators-panel', attrs: { 'aria-labelledby': 'collab-title' } },
     h('h3', { class: 'te-h3', id: 'collab-title', text: tr('editor.collab.title') }),
     h('p', { class: 'form-hint', text: tr('editor.collab.intro') }),
-    loadNote, retry, empty, list, transferNote, form, status);
+    form, status, loadNote, retry, empty, list, transferNote);
 
   void load();
 

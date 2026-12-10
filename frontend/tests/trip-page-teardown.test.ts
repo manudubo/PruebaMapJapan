@@ -28,7 +28,7 @@ vi.mock('keycloak-js', () => ({
     updateToken = vi.fn(async () => true);
   },
 }));
-vi.mock('@/components/Navbar', () => ({}));
+vi.mock('@/components/Navbar', () => ({ BRAND_LOGO_URL: '/brand/tplan-logo.svg' }));
 vi.mock('@/components/SearchBar', () => ({}));
 
 // jsdom has neither SVG nor canvas, so a real Leaflet polyline cannot be drawn in it. The map is not what is under test: the

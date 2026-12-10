@@ -225,7 +225,7 @@ if (OFF) {
       await expect(page.locator('#today-widget .today-widget-cta')).toBeFocused();
       const manifest = await (await page.request.get('manifest.json')).json() as { shortcuts: Array<{ name: string; url: string }> };
       expect(manifest.shortcuts.find((s) => s.name === 'Hoy')?.url).toBe('./dashboard.html?today=1');
-      expect(manifest.shortcuts.map((s) => s.name)).toEqual(expect.arrayContaining(['Mis viajes', 'Tokyo', 'Kyoto', 'Osaka']));
+      expect(manifest.shortcuts.map((s) => s.name)).toEqual(expect.arrayContaining(['Mis viajes', 'Nuevo viaje']));
     });
   });
 

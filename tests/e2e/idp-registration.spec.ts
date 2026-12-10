@@ -327,14 +327,15 @@ test.describe('Self-registration (REG-01..07)', () => {
         const codes = trackCodes(page);
         await page.goto(registrationUrl(challenge));
         await fillRegistration(page, email, { first: 'No', last: 'WebAuthn' });
-        await expect(page.locator('#registerWebAuthn')).toBeVisible();
+        // No WebAuthn here: the enrolment button could only fail, so the theme hides it and the e-mail code is the one action.
+        await expect(page.locator('#registerWebAuthn')).toBeHidden();
         const link = page.locator('#jp-passkey-recovery-link');
         await expect(link).toBeVisible();
         await expect(page.locator('#jp-passkey-recovery')).toHaveClass(/jp-passkey-recovery--primary/);
         expect(await link.getAttribute('href')).toBe(RECOVER_PAGE);
-        // Pressing "register" anyway cannot complete without WebAuthn.
-        await page.locator('#registerWebAuthn').click();
-        await expect(page.locator('#registerWebAuthn, #kc-error-message, .alert-error').first()).toBeVisible();
+        // Submitting the enrolment anyway (the button is hidden, so by script) cannot complete without WebAuthn.
+        await page.locator('#registerWebAuthn').evaluate((el: HTMLElement) => el.click());
+        await expect(page.locator('#registerWebAuthn, #kc-error-message, .alert-error').first()).toBeAttached();
         expect(codes).toHaveLength(0);
         expect(await kcAdmin.credentialTypes(email)).toEqual([]);
 
@@ -490,8 +491,9 @@ test.describe('Self-registration (REG-01..07)', () => {
       try {
         await page.goto(registrationUrl(pkce().challenge));
         await fillRegistration(page, ` ${email} `, { first: ' Pending ', last: ' Registration ' });
-        await expect(page.locator('#registerWebAuthn')).toBeVisible();
-        await page.locator('#registerWebAuthn').click();
+        // No WebAuthn here: the theme hides the enrolment button, so the attempt is made by script.
+        await expect(page.locator('#registerWebAuthn')).toBeHidden();
+        await page.locator('#registerWebAuthn').evaluate((el: HTMLElement) => el.click());
         expect(codes).toHaveLength(0);
         expect(await kcAdmin.credentialTypes(email)).toEqual([]);
         // No synthetic provisioning: this is precisely the state that previously received no mail.

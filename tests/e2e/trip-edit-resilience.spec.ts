@@ -305,6 +305,7 @@ test.describe('Delete, undo and order', () => {
 
   test('deleting a city is undoable too', async ({ page }) => {
     const store = await openEditor(page, tripWith(kyoto()), {}, '#route');
+    await page.locator('#destinations-list [data-role="more"]').click(); // Delete lives in the card's menu
     await page.locator('#destinations-list [data-role="delete"]').click();
     await expect(page.locator('#destinations-empty')).toBeVisible();
     await page.locator('#undo-btn').click();

@@ -67,7 +67,7 @@ export type StoreEvent =
 export interface UndoInfo {
   label: string;
   /** What happened to `label`; default "Deleted". */
-  verb?: 'moved';
+  verb?: 'moved' | 'sorted';
 }
 
 /** `silent`: no undo window and no Undo bar; the move is queued at once (the caller has its own Undo, WP-13). */
@@ -139,7 +139,7 @@ export class EditorStore {
    * the server's day, not the one the user already dropped the place on.
    */
   private home = new Map<string, { act: EActivity; dest: EDest; day: EDay; pending: number }>();
-  private lastDelete: { label: string; verb?: 'moved'; undo: () => void; commit: () => void; ms: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  private lastDelete: { label: string; verb?: 'moved' | 'sorted'; undo: () => void; commit: () => void; ms: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
   /** The undo timer is paused while the user is on the undo bar (focus, hover or touch). */
   private undoHeld = false;
   private readonly debounceMs: number;
@@ -864,7 +864,7 @@ export class EditorStore {
 
   // ---- deferred delete + undo ----------------------------------------------------------------
 
-  deferDelete(label: string, undo: () => void, commit: () => void, verb?: 'moved', ms: number = this.undoMs): void {
+  deferDelete(label: string, undo: () => void, commit: () => void, verb?: 'moved' | 'sorted', ms: number = this.undoMs): void {
     const held = this.undoHeld;
     this.commitDelete(); // one undo window at a time: the previous delete is final now
     this.undoHeld = held; // the user's finger or focus is still on the bar

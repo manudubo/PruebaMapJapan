@@ -89,6 +89,18 @@ export function buildForecastUrl(lat: number, lng: number, period: ForecastWindo
   return `${ENDPOINT}?${params}`;
 }
 
+/** The cheapest request that still answers with the stop's IANA `timezone` (modules/stopZone.ts): one current value, one day. */
+export function buildZoneUrl(lat: number, lng: number): string {
+  const params = new URLSearchParams({
+    latitude: lat.toFixed(2),
+    longitude: lng.toFixed(2),
+    current: 'temperature_2m',
+    forecast_days: '1',
+    timezone: 'auto',
+  });
+  return `${ENDPOINT}?${params}`;
+}
+
 export function cacheKeyFor(lat: number, lng: number, period: ForecastWindow): string {
   const where = `${lat.toFixed(2)}_${lng.toFixed(2)}`;
   return period.kind === 'range'

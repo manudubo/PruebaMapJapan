@@ -26,11 +26,11 @@ test.describe('create-trip dialog on a phone', () => {
     await mockApi(page, { trips: [] });
     await stubMapThirdParty(page);
     await page.goto('dashboard.html');
-    await expect(page.locator('#new-trip-btn')).toBeVisible();
+    await expect(page.locator('#empty-state-create-btn')).toBeVisible();
   });
 
   test('is a bottom sheet with a reachable submit and phone-friendly field attributes', async ({ page }) => {
-    await page.locator('#new-trip-btn').tap();
+    await page.locator('#empty-state-create-btn').tap();
     const dialog = page.getByRole('dialog', { name: /new trip|nuevo viaje/i });
     await expect(dialog).toBeVisible();
     const vp = page.viewportSize()!;
@@ -50,14 +50,14 @@ test.describe('create-trip dialog on a phone', () => {
   });
 
   test('the page behind does not scroll sideways and a tap on the backdrop closes it, Escape too', async ({ page }) => {
-    await page.locator('#new-trip-btn').tap();
+    await page.locator('#empty-state-create-btn').tap();
     await expect(page.locator('#create-trip-overlay')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
     await expect(page.locator('#create-trip-overlay')).toBeHidden();
-    await expect(page.locator('#new-trip-btn')).toBeFocused();
+    await expect(page.locator('#empty-state-create-btn')).toBeFocused();
 
-    await page.locator('#new-trip-btn').tap();
+    await page.locator('#empty-state-create-btn').tap();
     await expect(page.locator('#create-trip-overlay')).toBeVisible();
     await page.locator('#create-trip-overlay').tap({ position: { x: 4, y: 4 } }); // above the sheet
     await expect(page.locator('#create-trip-overlay')).toBeHidden();
@@ -65,7 +65,7 @@ test.describe('create-trip dialog on a phone', () => {
 
   test('the form content goes back where it was, so it opens again with its listeners', async ({ page }) => {
     for (let i = 0; i < 2; i++) {
-      await page.locator('#new-trip-btn').tap();
+      await page.locator('#empty-state-create-btn').tap();
       await expect(page.locator('#trip-name')).toBeFocused();
       await page.locator('#create-trip-form [type="submit"]').tap(); // empty name: the page's own validation answers
       await expect(page.locator('#trip-name-error')).toBeVisible();

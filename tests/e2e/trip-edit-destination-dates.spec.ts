@@ -109,13 +109,16 @@ test.describe('Destinations are chronological and never overlap by more than a d
     await expect(page.locator('#destinations-order-hint')).toContainText('change its dates');
   });
 
-  test('the Edit days button is an SVG icon with its label, no emoji, and square corners', async ({ page }) => {
+  test('the main action is a word button with its label, 44px and square; Delete is in the More menu', async ({ page }) => {
     await openEditor(page, argentina());
-    const btn = page.locator('#destinations-list > li').first().locator('.te-edit-days-btn');
-    await expect(btn.locator('svg')).toHaveCount(1);
-    expect(await btn.evaluate((e) => e.textContent?.trim())).toBe('');
-    await expect(btn).toHaveAttribute('aria-label', 'Edit days for Mendoza');
-    await expect(btn).toHaveAttribute('title', 'Edit days');
+    const row = page.locator('#destinations-list > li').first();
+    const btn = row.locator('.te-edit-days-btn');
+    await expect(btn).toHaveText('Add places');
+    await expect(btn).toHaveAttribute('aria-label', 'Add places to Mendoza');
+    expect((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await btn.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe('0px');
+    await expect(row.locator('[data-role="delete"]')).toBeHidden();
+    await row.locator('[data-role="more"]').click();
+    await expect(row.locator('[data-role="delete"]')).toBeVisible();
   });
 });

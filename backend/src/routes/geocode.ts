@@ -110,7 +110,7 @@ export function acceptLanguage(raw: string | undefined): string {
     : 'es,en';
 }
 
-export const DEFAULT_USER_AGENT_PRODUCT = 'TravelMap-PruebaMapJapan/1.0';
+export const DEFAULT_USER_AGENT_PRODUCT = 'TPlan/1.0';
 const TOKEN = "[A-Za-z0-9!#$%&'*+.^_`|~-]+";
 const PRODUCTS = new RegExp(`^${TOKEN}(/${TOKEN})?( ${TOKEN}(/${TOKEN})?){0,2}$`);
 
@@ -135,6 +135,43 @@ function upstreamUrl(env: Env): URL | null {
   return null;
 }
 
+/** Rows of one place closer than this and with the same short name are listed once (V4-05). */
+const DEDUPE_RADIUS_M = 150;
+/** Two rows with the same full label are indistinguishable in the list: one is enough within this distance (a city node and its municipality). */
+const SAME_LABEL_RADIUS_M = 50_000;
+
+function labelKey(displayName: string): string {
+  return displayName.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+function nameKey(displayName: string): string {
+  const first = displayName.split(',')[0] ?? '';
+  return first.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+function metres(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad;
+  const dLng = (bLng - aLng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371008 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+/** Nominatim answers one real place as several objects (node, way, relation): keep the best-ranked one. Exported for tests. */
+export function dedupeResults(rows: readonly GeocodeResult[]): GeocodeResult[] {
+  const kept: GeocodeResult[] = [];
+  for (const r of rows) {
+    const key = nameKey(r.display_name);
+    const full = labelKey(r.display_name);
+    const dup = key !== '' && kept.some((k) => {
+      const d = metres(Number(k.lat), Number(k.lon), Number(r.lat), Number(r.lon));
+      return (nameKey(k.display_name) === key && d <= DEDUPE_RADIUS_M) || (labelKey(k.display_name) === full && d <= SAME_LABEL_RADIUS_M);
+    });
+    if (!dup) kept.push(r);
+  }
+  return kept;
+}
+
 function sanitise(data: unknown): GeocodeResult[] | null {
   if (!Array.isArray(data)) return null;
   const out: GeocodeResult[] = [];
@@ -147,7 +184,7 @@ function sanitise(data: unknown): GeocodeResult[] | null {
     if (!Number.isFinite(latN) || !Number.isFinite(lonN) || Math.abs(latN) > 90 || Math.abs(lonN) > 180) continue;
     out.push({ lat, lon, display_name: display_name.slice(0, 500) });
   }
-  return out;
+  return dedupeResults(out);
 }
 
 async function takeUpstreamSlot(): Promise<boolean> {

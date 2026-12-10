@@ -146,6 +146,22 @@ describe('showAuthUnavailableState', () => {
     expect(document.querySelector('.auth-unavailable-body')?.textContent).toBe(authText('offlineBody', 'en'));
   });
 
+  it('offline: says "You\'re offline" (not "Can\'t reach the sign-in service") and keeps Retry and Back to home (V4-05)', async () => {
+    setOnline(false);
+    await auth.initKeycloak().catch(() => {});
+    ui.showAuthUnavailableState();
+    expect(document.querySelector('#auth-unavailable h1')?.textContent).toBe("You're offline");
+    expect(document.getElementById('auth-unavailable-retry')?.textContent).toBe('Retry');
+    expect(document.querySelector('.auth-unavailable-actions a')?.textContent).toBe('Back to home');
+  });
+
+  it('online but the service is down: keeps the sign-in title', async () => {
+    h.nextInit.push(() => Promise.reject(new Error('down')));
+    await auth.initKeycloak().catch(() => {});
+    ui.showAuthUnavailableState();
+    expect(document.querySelector('#auth-unavailable h1')?.textContent).toBe("Can't reach the sign-in service");
+  });
+
   it('Retry: rapid clicks start one attempt; failure re-enables and announces', async () => {
     h.nextInit.push(() => Promise.reject(new Error('down')));
     await auth.initKeycloak().catch(() => {});

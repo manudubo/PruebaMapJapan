@@ -108,16 +108,16 @@ describe('sendOtpEmail', () => {
     const body = JSON.parse(String(init.body));
     expect(body.To).toEqual([{ Name: '', Email: 'a@b.co' }]);
     expect(body.Text).toContain('123456');
-    // MAIL-02 / OTP-UX-01: code first in the subject, alone on a line, HTML alternative present
+    // Subject leads with the code (Gmail "Copy code"), the code alone on its own line in the text, alone in its box in the HTML
     expect(body.Subject).toBe('123456 es tu código de TPlan');
     expect(body.Text.split('\n')).toContain('123456');
-    expect(body.HTML).toContain('>123456</td>');
+    expect(body.HTML).toContain('>123456</span>');
   });
 
   it('language and purpose are honoured', async () => {
     await sendOtpEmail({ ...base, ENVIRONMENT: 'development' }, 'a@b.co', '123456', 'recovery', 'en');
     const body = JSON.parse(String((fetchSpy.mock.calls[0] as [string, RequestInit])[1].body));
-    expect(body.Subject).toBe('Your TPlan account recovery code'); // no code in the subject
+    expect(body.Subject).toBe('123456 is your TPlan account recovery code');
     expect(body.HTML).toContain('<html lang="en"');
   });
 
@@ -130,9 +130,19 @@ describe('sendOtpEmail', () => {
     await sendOtpEmail({ ...base, ENVIRONMENT: 'production', RESEND_API_KEY: 're_x' }, 'a@b.co', '654321');
     expect(resendSend).toHaveBeenCalledTimes(1);
     expect(resendSend.mock.calls[0]?.[0]).toMatchObject({ to: ['a@b.co'], subject: '654321 es tu código de TPlan' });
-    expect(resendSend.mock.calls[0]?.[0].html).toContain('>654321</td>');
+    expect(resendSend.mock.calls[0]?.[0].html).toContain('>654321</span>');
     expect(resendSend.mock.calls[0]?.[0].text.split('\n')).toContain('654321');
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('EXPERIMENTAL OTP-Token header: sent with a configured https origin, absent without one or when switched off', async () => {
+    const env = { ...base, ENVIRONMENT: 'production', RESEND_API_KEY: 're_x', ALLOWED_ORIGINS: 'https://example.org' };
+    await sendOtpEmail(env, 'a@b.co', '654321');
+    expect(resendSend.mock.calls[0]?.[0].headers).toEqual({ 'OTP-Token': '"654321"; origin="https://example.org"' });
+    await sendOtpEmail({ ...env, OTP_TOKEN_HEADER: '0' }, 'a@b.co', '654321');
+    expect(resendSend.mock.calls[1]?.[0].headers).toBeUndefined();
+    await sendOtpEmail({ ...env, ALLOWED_ORIGINS: '' }, 'a@b.co', '654321');
+    expect(resendSend.mock.calls[2]?.[0].headers).toBeUndefined();
   });
 
   it('a Resend API error (returned, not thrown) becomes a thrown error', async () => {

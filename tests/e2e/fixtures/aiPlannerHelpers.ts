@@ -14,10 +14,19 @@ export async function openPlanner(page: Page, gem: GeminiOptions = {}): Promise<
   await stubMapThirdParty(page);
   const mock = await mockGemini(page, gem);
   await page.goto('dashboard.html');
-  await page.locator('#new-trip-btn').click();
+  await page.locator('#empty-state-create-btn').click(); // no trips: the one create action is in the empty state
   await page.locator('#plan-with-ai-btn').click();
   await expect(page.locator('#ai-planner-overlay')).toBeVisible();
   return mock;
+}
+
+/** Open the "AI connection" row (provider, key, Remember my key) when it is closed: the trip question comes first and the row follows it. */
+export async function openConnection(page: Page): Promise<void> {
+  const row = page.locator('#ai-connection');
+  await page.locator('#ai-connection, #ai-key').first().waitFor({ state: 'attached' }); // the dialog fills in after it opens
+  if ((await row.count()) === 0) return; // the dialog as it was (switch off): the key is inside "More options"
+  if (!(await row.evaluate((el) => (el as HTMLDetailsElement).open))) await row.locator('summary').click();
+  await expect(row.locator('#ai-key-block')).toBeVisible();
 }
 
 /** Open "More options" when it is closed (the short first step keeps the first day, the exact day count, pace and model in it). */
@@ -36,6 +45,7 @@ export async function fillRequest(page: Page, prompt = 'Food and temples, one qu
 }
 
 export async function fillStart(page: Page, prompt = 'Food and temples, one quiet day'): Promise<void> {
+  await openConnection(page);
   await page.locator('#ai-key').fill(KEY);
   await fillRequest(page, prompt);
 }

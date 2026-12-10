@@ -277,7 +277,11 @@ test.describe.serial('Demo parity: the demo itinerary, rebuilt in the editor, is
   // map 0.04 (was 0.02) on phones: the saved trip's map box is 1 px taller than the demo's (297 vs 296 px at 375), and the
   // declutter spread (modules/declutter.ts) depends on the map's pixel size, so the same markers land a few px apart and
   // their leader lines differ. Side by side the maps show the same markers, numbers and colours.
-  const MAX_DIFF_RATIO = { overview: 0.05, map: 0.04, legend: 0.025 };
+  // legend 0.04 (was 0.025): the saved trip's header is 232.73 px tall (the demo's 103.5), so its legend sits 0.23 px lower and every
+  // text edge is anti-aliased differently: CI measured 3.25% (it was 1.8%), spread evenly over the whole legend (50 px bands, none above
+  // 2300 px of 29000), with sizes equal and every row, chip and gap at the same offset to 0.01 px in both pages. A real difference
+  // (a moved row, another chip size) shows as a size mismatch or a hotspot, which the band log below prints.
+  const MAX_DIFF_RATIO = { overview: 0.05, map: 0.04, legend: 0.04 };
 
   let scratch: Page;
   test.beforeAll(async () => {
@@ -383,6 +387,7 @@ test.describe.serial('Demo parity: the demo itinerary, rebuilt in the editor, is
             writeFileSync(join(DOCS_DIR, `${id}.png`), r.composite);
           }
           testInfo.annotations.push({ type: 'diff-ratio', description: `${id}=${r.ratio.toFixed(5)} (${r.diffPixels}/${r.total}) sizes demo=${r.sizeA} user=${r.sizeB}` });
+          if (r.ratio > max) console.log(`PARITY-BANDS ${id} (differing px per 50 px band) ${r.bands.join(',')}`);
           console.log(`PARITY ${id} ratio=${r.ratio.toFixed(5)} diff=${r.diffPixels}/${r.total} demo=${r.sizeA} user=${r.sizeB}`);
           if (Math.abs(r.sizeA[0] - r.sizeB[0]) > 1 || Math.abs(r.sizeA[1] - r.sizeB[1]) > 1) failures.push(`${id}: size demo=${r.sizeA} user=${r.sizeB}`);
           if (r.ratio > max) failures.push(`${id}: ${(r.ratio * 100).toFixed(2)}% of pixels differ (max ${(max * 100).toFixed(1)}%)`);

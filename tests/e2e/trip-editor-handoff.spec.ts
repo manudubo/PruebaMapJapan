@@ -257,7 +257,8 @@ test('creating a trip on the dashboard opens its editor in the same document, wi
   expect(before).toBeGreaterThan(0);
   await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
 
-  await page.locator('#new-trip-btn').click();
+  // With no trips the dashboard shows one action ("Create your first trip") and keeps the header button hidden.
+  await page.getByRole('button', { name: /^create your first trip$/i }).click();
   await expect(page.locator('#create-trip-overlay')).toBeVisible();
   await page.locator('#trip-name').fill('Brand new');
   await page.locator('#create-trip-form [type="submit"]').click();

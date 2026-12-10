@@ -14,10 +14,12 @@
 import { sanitizeAnswers, type Answers, type Question } from './questions';
 
 export interface CarouselPosition {
-  /** 1-based number of the question on screen. */
+  /** 1-based number of the main question on screen (a follow-up carries the number of the question it follows). */
   n: number;
-  /** Questions visible so far (follow-ups not yet unlocked are not counted). */
+  /** Main questions in the batch. It never changes while the person answers, so the counter cannot jump from "1 of 4" to "5 of 5". */
   of: number;
+  /** True for a follow-up (a question with `showIf`): it is shown as a part of its parent, not as one more question. */
+  followUp: boolean;
 }
 
 export class QuestionCarousel {
@@ -57,9 +59,17 @@ export class QuestionCarousel {
   }
 
   get position(): CarouselPosition {
-    const n = this.trail.length + 1;
-    const visible = this.questions.filter((q) => this.isVisible(q)).length;
-    return { n, of: Math.max(visible, n) };
+    const main = this.questions.filter((q) => !q.showIf);
+    const of = Math.max(main.length, 1);
+    let q: Question | null | undefined = this.current;
+    const followUp = q?.showIf !== undefined;
+    // A follow-up counts as the question it hangs from (walk up to the main one).
+    for (let hops = 0; q?.showIf && hops < this.questions.length; hops++) {
+      const parentId: string = q.showIf.id;
+      q = this.questions.find((p) => p.id === parentId);
+    }
+    const at = q ? main.findIndex((m) => m.id === q!.id) : -1;
+    return { n: at >= 0 ? at + 1 : of, of, followUp };
   }
 
   answerOf(id: string): string[] {

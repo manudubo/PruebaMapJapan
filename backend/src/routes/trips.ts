@@ -8,6 +8,7 @@ import {
   getTripById,
   getTripOwnerName,
   inviteByEmail,
+  isOwnAddress,
   invitationLimitReached,
   listCollaboratorsForOwner,
   listMembersForMember,
@@ -405,9 +406,12 @@ tripsRoute.get('/:tripId', async (c) => {
     const response: ApiResponse<never> = { success: false, error: 'Trip not found' };
     return c.json(response, 404);
   }
-  const response: ApiResponse<typeof trip & { permissions: Action[] }> = {
+  // A collaborator is told whose trip it is (the same display name the people list shows them), so the read-only
+  // note can name the owner. The owner needs no such line.
+  const owner_name = trip.role === 'owner' ? undefined : await getTripOwnerName(db, tripId);
+  const response: ApiResponse<typeof trip & { permissions: Action[]; owner_name?: string }> = {
     success: true,
-    data: { ...trip, permissions: permissionsOf(trip.role) },
+    data: { ...trip, permissions: permissionsOf(trip.role), ...(owner_name === undefined ? {} : { owner_name }) },
   };
   return c.json(response);
 });
@@ -1296,9 +1300,10 @@ tripsRoute.get('/:tripId/collaborators', async (c) => {
 
 /**
  * POST /api/trips/:tripId/collaborators   { email, role }
- * Owner only. Invites a registered, e-mail-verified account. The answer is the same 202 whether the
- * address has an account or not, is the owner's own, or was already invited (so the form cannot be used
- * to find out who is registered); the invited user sees the invitation after signing in. A row that was really
+ * Owner only. Invites a registered, e-mail-verified account that has signed in at least once (the app row in
+ * `users` is created at the first signed-in request, and an invitation points at that row). The answer is the same
+ * 202 whether the address has such an account or not, or was already invited (so the form cannot be used to find out
+ * who is registered); the one exception is the caller's OWN address: 422 `invite_self`, which says nothing about anyone else; the invited user sees the invitation after signing in. A row that was really
  * created gets an optional notification e-mail in the background (switch and caps: db/queries/collab-notices.ts). Quotas: members + pending per trip, pending per owner (409 `collaborator_limit`, about the
  * owner's own list, not about the address), and attempts per user per day / per IP per hour (429).
  */
@@ -1325,6 +1330,11 @@ tripsRoute.post(
         { success: false, error: 'Invitation limit reached', code: 'collaborator_limit', limit },
         409,
       );
+    }
+
+    // Your own address is the one case that is said out loud: it tells the owner nothing about anyone else's account.
+    if (await isOwnAddress(db, userId, body.email)) {
+      return c.json({ success: false, error: 'You cannot invite yourself', code: 'invite_self' }, 422);
     }
 
     const created = await inviteByEmail(db, { tripId, ownerId: userId, email: body.email, role: body.role });

@@ -32,14 +32,14 @@ describe('trip card from the list summary', () => {
     const trip = listRow([stop('Kyoto', 1), stop('Tokyo', 0), stop('Osaka', 2)], { day_count: 6, activity_count: 5 });
     const card = renderTripCard(trip, NOW);
     expect(meta(card)).toEqual(['3 cities', '8 days', '5 places']);
-    expect(chips(card)).toEqual(['T', 'K', 'O']);
+    expect(chips(card)).toEqual(['Tokyo', 'Kyoto', 'Osaka']);
   });
 
   it('one city reads "1 city, 1 place" and shows a single route chip', () => {
     const card = renderTripCard(listRow([stop('Tokyo', 0)], { activity_count: 1 }), NOW);
     expect(meta(card)[0]).toBe('1 city');
     expect(meta(card)[2]).toBe('1 place');
-    expect(chips(card)).toEqual(['T']);
+    expect(chips(card)).toEqual(['Tokyo']);
   });
 
   it('no destinations: zero counts and no route strip', () => {
@@ -53,7 +53,7 @@ describe('trip card from the list summary', () => {
     const trip = listRow([stop('Tokyo', 0, { lat: null, lng: null }), stop('Kyoto', 1)]);
     const stops = buildTripStops(trip);
     expect(stops.map((s) => [s.name, s.coords])).toEqual([['Tokyo', null], ['Kyoto', [35.6762, 139.6503]]]);
-    expect(chips(renderTripCard(trip, NOW))).toEqual(['T', 'K']);
+    expect(chips(renderTripCard(trip, NOW))).toEqual(['Tokyo', 'Kyoto']);
   });
 
   it('a repeated city keeps its return-visit label', () => {

@@ -50,16 +50,11 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
   color: var(--jp-text-secondary);
   min-height: 24px;
 }
-.save-dot { width: 8px; height: 8px; border-radius: var(--jp-radius); background: var(--jp-text-tertiary); flex-shrink: 0; }
-.save-status[data-state="saved"] .save-dot { background: var(--jp-success); }
-.save-status[data-state="saving"] .save-dot { background: var(--jp-accent); }
-.save-status[data-state="error"] { color: var(--jp-danger); }
-.save-status[data-state="error"] .save-dot { background: var(--jp-danger); }
-.save-status[data-state="offline"] .save-dot { background: var(--jp-hotel); }
-@media (prefers-reduced-motion: no-preference) {
-  .save-status[data-state="saving"] .save-dot { animation: te-pulse 1s ease-in-out infinite; }
-  @keyframes te-pulse { 50% { opacity: 0.35; } }
-}
+/* The state is words only (Saving, Saved, Not saved, Offline): no dot, no motion. The room is held while it loads (static skeleton). */
+.save-status[data-state="loading"] .save-text { display: inline-block; min-width: 9ch; min-height: 1.2em; }
+.save-status[data-state="saved"] { color: var(--jp-text-secondary); }
+.save-status[data-state="error"] { color: var(--jp-danger); font-weight: 600; }
+.save-status[data-state="offline"] { font-weight: 600; }
 
 /* ---- Banners / snackbar --------------------------------------------------------- */
 .te-banners:empty { display: none; }
@@ -165,6 +160,9 @@ html { scroll-padding-bottom: calc(var(--jp-bottomnav-h, 0px) + var(--jp-safe-bo
 /* The selected one is filled AND underlined: never colour alone. */
 .te-tab[aria-selected="true"] { background: var(--jp-accent-solid); color: var(--jp-white); text-decoration: underline; text-underline-offset: 4px; }
 /* Out of the way of what shares the bottom edge: the undo bar, the reorder bar, and the keyboard (a field has focus). */
+/* V4-04: Share and Budget have no map, so no Plan | Map switch (it covered the exchange rates). */
+.te[data-step="share"] .te-tabs,
+.te[data-step="budget"] .te-tabs,
 body:has(#te-snackbar:not([hidden])) .te-tabs,
 body:has(.te-reorder-bar) .te-tabs,
 body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
@@ -213,6 +211,17 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 .leaflet-container.is-picking { cursor: crosshair; }
 /* Pin mode: a tap lands on the map, not on the marker or popup under the finger (it would open them instead of dropping the pin). */
 .is-picking .leaflet-marker-icon, .is-picking .leaflet-popup { pointer-events: none; }
+
+/* The switch floats above the bottom edge: the page keeps its own room under the footer selectors so it never covers them. */
+@media (max-width: 639px) {
+  body:has(.te:is([data-step="route"], [data-step="city"], [data-step="trip"])) .site-footer {
+    padding-bottom: calc(var(--jp-space-6) + 64px + var(--jp-safe-bottom, 0px));
+  }
+  /* The 64 px moved from the page to the footer (same page height): the last row still clears the switch and the footer links sit above it. */
+  .te:is([data-step="route"], [data-step="city"], [data-step="trip"]) {
+    padding-bottom: calc(32px + var(--jp-bottomnav-h, 0px) + var(--jp-safe-bottom, 0px) + var(--jp-kb, 0px));
+  }
+}
 
 @media (min-width: 640px) {
   .te-tabs { display: none; }
@@ -416,6 +425,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 .place-option:last-child { border-bottom: 0; }
 .place-option.is-active { background: var(--jp-accent-subtle); }
 @media (hover: hover) { .place-option:hover { background: var(--jp-accent-subtle); } }
+.place-option:active { background: var(--jp-accent-subtle); }
 .place-option > svg { flex-shrink: 0; color: var(--jp-accent-text); }
 .place-option-text { display: flex; flex-direction: column; min-width: 0; }
 .place-option-text strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
@@ -424,6 +434,12 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 .place-status { margin: 0; font-size: 13px; color: var(--jp-text-secondary); min-height: 0; }
 .place-status:empty { display: none; }
 .place-status.is-error { color: var(--jp-danger); }
+/* Loading (static, no shimmer: rows of the neutral surface) and the retry after a failed search. */
+.place-skeleton { display: grid; gap: 1px; border: 1px solid var(--jp-border); background: var(--jp-border); }
+.place-skeleton[hidden] { display: none; }
+.place-skeleton-row { display: block; height: 44px; background: var(--jp-surface-raised); }
+.place-retry { align-self: flex-start; min-height: 44px; padding: 0 16px; border: 1px solid var(--jp-border-strong); background: var(--jp-surface); color: var(--jp-text); font: inherit; font-size: var(--jp-text-sm); font-weight: 600; cursor: pointer; }
+.place-retry[hidden] { display: none; }
 /* How the scope limited an answer ("Only places within 400 km of Madrid are shown"): always words. */
 .place-notice { margin: 0; font-size: 13px; color: var(--jp-text-secondary); padding-left: 8px; border-left: 3px solid var(--jp-border-strong); }
 .place-notice[hidden] { display: none; }
@@ -499,8 +515,7 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
 /* ---- Phone, portrait (docs/design/ux-redesign-v2/12-editor-phone-chrome.md): ONE pinned header band ------------------------------
    Under 640px, where the bottom bar shows (not a short landscape, handled below): the title (one line, the full name is in Trip
    details) with the save state under it on the left, Share and Budget as 44px icon buttons on the right. Nothing here repeats the
-   bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn. The save state is always a dot
-   AND words. Rollback: delete this block. */
+   bottom bar (principle 9): the back link ("My trips") and the header "View trip" are not drawn. The save state is words only (V4-04). Rollback: delete this block. */
 @media (max-width: 639px) and (not ((max-height: 500px) and (orientation: landscape))) {
   .te { --te-bar-h: 52px; } /* a fallback: app.ts measures the pinned bar and overwrites it */
   .te-bar {
@@ -524,7 +539,6 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   .te-bar-right { grid-area: state; min-width: 0; }
   .te-tools { grid-area: tools; }
   .save-status { min-width: 0; max-width: 100%; font-size: var(--jp-text-xs); line-height: 16px; min-height: 16px; align-items: baseline; }
-  .save-dot { align-self: center; }
   .save-text { overflow-wrap: anywhere; }
   /* Icon buttons: 44px squares; the name is read from the (visually hidden) text and the title. */
   .te-tool { width: 44px; min-width: 44px; padding: 0; }
@@ -584,14 +598,34 @@ body:has(.te :is(input, textarea, select):focus) .te-tabs { display: none; }
   color: var(--jp-text, inherit);
 }
 
-/* Route list: Delete is not a neighbour of Edit. A wider gap and a hairline divide the two, so a thumb aimed at the pencil cannot land on
-   the bin; the delete itself is undoable (the Undo bar holds the city for 10 s, the places of its days come back with it). */
-.te-dest .te-row-actions [data-role="delete"] { margin-left: 16px; position: relative; }
-.te-dest .te-row-actions [data-role="delete"]::before {
-  content: '';
-  position: absolute;
-  left: -9px;
-  top: 8px;
-  bottom: 8px;
-  border-left: 1px solid var(--jp-border-strong);
-}
+/* Route list: the main action is a word ("Add places" / "Plan days"); Delete is not a neighbour of it, it sits in the "More" menu under the
+   row. The delete itself is undoable (the Undo bar holds the city for 10 s, the places of its days come back with it). */
+.te-dest .te-edit-days-btn { min-height: 44px; padding: 0 14px; white-space: nowrap; font-weight: 600; }
+.te-dest-menu { flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid var(--jp-border); }
+.te-dest-menu[hidden] { display: none; }
+.te-dest-delete { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; }
+.te-dest .te-dest-more { width: 44px; height: 44px; min-height: 44px; }
+/* "Added Tokyo with the trip dates (22 Feb - 2 Mar). [Change dates]": a quiet line under the search, never a live region around the button. */
+.te-dest-menu .btn { min-height: 44px; }
+
+/* Optimistic create (pages/trip-edit/pendingCreate.ts): the trip being created, then its error with Try again. Static, no animation. */
+.te-creating { max-width: 560px; margin: 24px auto; padding: 24px; }
+.te-creating h1 { margin: 0 0 12px; font-size: var(--jp-h1-sm); }
+.te-creating-summary { margin: 0 0 12px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.te-creating-dates { color: var(--jp-text-secondary); font-size: var(--jp-text-sm); }
+.te-creating-status { margin: 0; color: var(--jp-text-secondary); }
+.te-creating-error { margin: 0 0 16px; color: var(--jp-danger); }
+.te-creating-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.te-creating-actions .btn { min-height: 44px; }
+
+/* ---- First paint before the trip arrives (walkthrough finding 2): name, dates and a static route skeleton. No motion. ---- */
+.te-shell { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; }
+.te-shell-dates { margin: 0; color: var(--jp-text-secondary); font-size: var(--jp-text-sm); }
+.te-shell-status:empty { display: none; }
+.te-creating-line { margin: 0; }
+.te-shell-rows { display: grid; gap: 8px; margin-top: 4px; }
+.te-shell-row { display: block; height: 64px; background: var(--jp-border-strong); border-radius: 0; }
+[data-shell] .te-tabs { display: none; }
+[data-shell] .te-preview { display: none; }
+[data-shell] .te-plan { display: block; }
+[data-shell] .te-layout { display: block; }

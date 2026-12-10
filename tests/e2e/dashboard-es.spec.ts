@@ -49,7 +49,7 @@ test.describe('dashboard in Spanish', () => {
       await expect(japan.locator('.trip-card-meta li')).toHaveText(['5 ciudades', '14 días', '12 lugares']);
       await expect(japan.locator('.trip-card-badge--phase')).toHaveText('En 40 días');
       await expect(japan.locator('.trip-card-badge--public')).toHaveText('Público');
-      await expect(japan.getByRole('link', { name: 'Editar Japan 2027' })).toBeVisible();
+      await expect(japan.getByRole('button', { name: 'Más acciones para Japan 2027' })).toBeVisible();
       // Spanish month abbreviations, not English ones ("mar"/"abr"... never "Mar"/"Apr" with a capital).
       await expect(japan.locator('.trip-card-dates')).toHaveText(/\d{1,2} [a-z]{3,4}\.? \d{4} – \d{1,2} [a-z]{3,4}\.? \d{4}/);
       await expect(page.locator('#today-widget h2')).toHaveText(/está en marcha$/);
@@ -63,13 +63,13 @@ test.describe('dashboard in Spanish', () => {
     try {
       await open(page, []);
       await expect(page.locator('#trips-grid h2')).toHaveText('Planificá tu primer viaje');
-      await page.locator('#new-trip-btn').click();
+      await page.locator('#empty-state-create-btn').click();
       await expect(page.locator('#create-trip-overlay')).toBeVisible();
       const text = await areas(page).allInnerTexts();
       const shown = text.join('\n');
       // Whole words only: "Cancel" is inside "Cancelar".
       for (const word of ENGLISH_ANCHORS) expect(shown, `"${word}" is still English`).not.toMatch(new RegExp(`\\b${word}\\b`));
-      await expect(page.locator('#trip-name')).toHaveAttribute('placeholder', 'p. ej., Japón 2027');
+      await expect(page.locator('#trip-name')).toHaveAttribute('placeholder', 'p. ej., Verano en Portugal');
     } finally {
       await close();
     }
@@ -79,10 +79,11 @@ test.describe('dashboard in Spanish', () => {
     const { page, close } = await spanishPage(browser);
     try {
       await open(page, []);
-      await page.locator('#new-trip-btn').click();
+      await page.locator('#empty-state-create-btn').click();
       await page.locator('#create-trip-form [type="submit"]').click();
       await expect(page.locator('#trip-name-error')).toHaveText('Ponele un nombre a tu viaje.');
       await page.locator('#trip-name').fill('Japón');
+      await page.getByRole('button', { name: 'Elegir fechas' }).click();
       await page.locator('#trip-start').fill('2027-03-09');
       await page.locator('#trip-end').fill('2027-03-01');
       await page.locator('#create-trip-form [type="submit"]').click();

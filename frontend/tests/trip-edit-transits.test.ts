@@ -93,16 +93,24 @@ describe('TransitEditor.add', () => {
     const leg = editor.add(tokyo!._key, kyoto!._key)!;
     expect(isTempId(leg.id)).toBe(true);
     expect(editor.from(tokyo!._key)).toEqual([leg]);
+    expect(editor.isDraft(leg._key)).toBe(true);
+    expect(editor.finish(leg._key)).toBe('discarded'); // empty: nothing is sent
+    const real = editor.add(tokyo!._key, kyoto!._key)!;
+    editor.patch(real._key, { number: 'IC 540' });
+    expect(editor.finish(real._key)).toBe('saved');
     await queue.idle();
-    expect(leg.id).toBe('200');
-    expect(calls).toEqual([{ fn: 'createTransit', args: ['1', expect.objectContaining({ from_destination_id: 5, to_destination_id: 6, mode: 'train', order_index: 0, depart_at: null, reference_code: null })] }]);
+    const leg2 = real;
+    expect(leg2.id).toBe('200');
+    expect(calls).toEqual([{ fn: 'createTransit', args: ['1', expect.objectContaining({ from_destination_id: 5, to_destination_id: 6, mode: 'train', number: 'IC 540', depart_at: null, reference_code: null })] }]);
   });
 
   it('is queued after the creation of a stop it joins, with that stop\'s real id', async () => {
     const { store, editor, calls, queue } = setup(trip({ transits: [] }));
     const tokyo = store.trip.destinations[0]!;
     const nara = store.addDestination({ name: 'Nara', country: 'Japan', lat: 34.7, lng: 135.8 }, { start_date: '2026-03-01', end_date: '2026-03-02' });
-    editor.add(tokyo._key, nara._key);
+    const leg = editor.add(tokyo._key, nara._key)!;
+    editor.patch(leg._key, { number: 'IC 540' });
+    editor.flush();
     await queue.idle();
     expect(calls.map((c) => c.fn)).toEqual(['createDestination', 'createTransit']);
     expect(calls[1]!.args[1]).toMatchObject({ from_destination_id: 5, to_destination_id: Number(nara.id) });
@@ -119,9 +127,77 @@ describe('TransitEditor.add', () => {
     const { store, editor, api, queue } = setup(trip({ transits: [] }));
     api.createTransit.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 422 }));
     const [a, b] = store.trip.destinations;
-    editor.add(a!._key, b!._key);
+    const leg = editor.add(a!._key, b!._key)!;
+    editor.patch(leg._key, { number: 'IC 540' });
+    editor.flush();
     await queue.idle();
     expect(editor.from(a!._key)).toEqual([]);
+  });
+});
+
+describe('TransitEditor drafts (V4-04)', () => {
+  it('adding sends nothing; an empty draft left behind is dropped without a request', async () => {
+    const { store, editor, calls, queue } = setup(trip({ transits: [] }));
+    const [a, b] = store.trip.destinations;
+    editor.add(a!._key, b!._key);
+    vi.advanceTimersByTime(5000);
+    editor.flush(); // step change or page hide
+    await queue.idle();
+    expect(calls).toEqual([]);
+    expect(editor.from(a!._key)).toEqual([]);
+    expect(editor.hasPending()).toBe(false);
+  });
+
+  it('cancel removes the draft with no request and no undo toast', async () => {
+    const { store, editor, calls, queue } = setup(trip({ transits: [] }));
+    const undo = vi.fn();
+    store.onUndo(undo);
+    const [a, b] = store.trip.destinations;
+    const leg = editor.add(a!._key, b!._key)!;
+    editor.cancel(leg._key);
+    await queue.idle();
+    expect(editor.from(a!._key)).toEqual([]);
+    expect(undo).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  it('the first typed content creates it once the typing pauses, never before', async () => {
+    const { store, editor, calls, queue } = setup(trip({ transits: [] }));
+    const [a, b] = store.trip.destinations;
+    const leg = editor.add(a!._key, b!._key)!;
+    editor.patch(leg._key, { carrier: 'CP' });
+    expect(calls).toEqual([]);
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    expect(calls.map((c) => c.fn)).toEqual(['createTransit']);
+    expect(editor.isDraft(leg._key)).toBe(false);
+  });
+
+  it('a mode change alone is not content, but Done on it keeps the leg', async () => {
+    const { store, editor, calls, queue } = setup(trip({ transits: [] }));
+    const [a, b] = store.trip.destinations;
+    const leg = editor.add(a!._key, b!._key)!;
+    editor.patch(leg._key, { mode: 'flight' });
+    vi.advanceTimersByTime(700);
+    await queue.idle();
+    expect(calls).toEqual([]);
+    expect(editor.finish(leg._key)).toBe('saved');
+    await queue.idle();
+    expect(calls[0]).toMatchObject({ fn: 'createTransit' });
+    expect(calls[0]!.args[1]).toMatchObject({ mode: 'flight' });
+  });
+
+  it('removing a draft with the trash path sends nothing and offers no undo', async () => {
+    const { store, editor, calls, queue } = setup(trip({ transits: [] }));
+    const undo = vi.fn();
+    store.onUndo(undo);
+    const [a, b] = store.trip.destinations;
+    const leg = editor.add(a!._key, b!._key)!;
+    editor.remove(leg._key);
+    vi.advanceTimersByTime(2000);
+    await queue.idle();
+    expect(calls).toEqual([]);
+    expect(undo).not.toHaveBeenCalled();
   });
 });
 
@@ -246,14 +322,20 @@ describe('TransitEditor times derived from the stops', () => {
 
 describe('TransitEditor.patch (late edits)', () => {
   it('edits typed before the create answered are sent right after it', async () => {
-    const { store, editor, calls, queue } = setup(trip({ transits: [] }));
+    const { store, editor, calls, queue, api } = setup(trip({ transits: [] }));
     const [a, b] = store.trip.destinations;
+    let release!: () => void;
+    api.createTransit.mockImplementationOnce(() => new Promise((res) => { release = () => res({ id: 200 }); }));
     const leg = editor.add(a!._key, b!._key)!;
-    editor.patch(leg._key, { number: 'Late edit' });
+    editor.patch(leg._key, { number: 'First' });
+    vi.advanceTimersByTime(700); // the draft has content: its create is queued (and held open)
+    editor.patch(leg._key, { number: 'Late edit' }); // typed while the create is in flight
     vi.advanceTimersByTime(700);
+    release();
     await queue.idle();
-    expect(calls.map((c) => c.fn)).toEqual(['createTransit', 'updateTransit']);
-    expect(calls[1]!.args).toEqual(['1', '200', { number: 'Late edit' }]);
+    expect(api.createTransit).toHaveBeenCalledTimes(1);
+    expect(calls.map((c) => c.fn)).toEqual(['updateTransit']);
+    expect(calls[0]!.args).toEqual(['1', '200', { number: 'Late edit' }]);
   });
 });
 
@@ -265,7 +347,7 @@ describe('TransitEditor.remove', () => {
     store.onUndo(undo);
     editor.remove(editor.from(a._key)[0]!._key);
     expect(editor.from(a._key)).toEqual([]);
-    expect(undo).toHaveBeenCalledWith({ label: 'train' });
+    expect(undo).toHaveBeenCalledWith({ label: 'Train JR Central Hikari 503: Tokyo to Kyoto' });
     vi.advanceTimersByTime(1100);
     await queue.idle();
     expect(calls).toEqual([{ fn: 'deleteTransit', args: ['1', '70'] }]);
@@ -288,6 +370,8 @@ describe('TransitEditor.remove', () => {
     let release!: () => void;
     api.createTransit.mockImplementationOnce(() => new Promise((res) => { release = () => res({ id: 300 }); }));
     const leg = editor.add(a!._key, b!._key)!;
+    editor.patch(leg._key, { number: 'IC 540' });
+    editor.flush();
     editor.remove(leg._key);
     vi.advanceTimersByTime(1100);
     release();
@@ -300,6 +384,8 @@ describe('TransitEditor.remove', () => {
     const [a, b] = store.trip.destinations;
     api.createTransit.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 422 }));
     const leg = editor.add(a!._key, b!._key)!;
+    editor.patch(leg._key, { number: 'IC 540' });
+    editor.flush();
     editor.remove(leg._key);
     vi.advanceTimersByTime(1100);
     await queue.idle();
@@ -379,6 +465,46 @@ describe('route view', () => {
     view.destroy();
   });
 
+  it('a new leg is a draft: Cancel and Done show, nothing is sent, Done on an empty one removes it', async () => {
+    const { view, store, calls, queue } = mount(trip({ transits: [] }));
+    document.querySelectorAll<HTMLButtonElement>('.te-transit-add')[1]!.click();
+    const li = rows()[1]!.querySelector<HTMLElement>('.te-transit')!;
+    expect(li.querySelector<HTMLElement>('.te-transit-cancel')!.hidden).toBe(false);
+    expect(li.querySelector<HTMLElement>('.te-icon-btn')!.hidden).toBe(true);
+    expect(li.querySelector('input[name="transit-number"]')!.getAttribute('placeholder')).toBe('e.g. TP1950 or IC 540');
+    expect(li.querySelector('.te-transit-summary')!.textContent).toMatch(/Not saved yet/);
+    li.querySelector<HTMLButtonElement>('.te-transit-edit')!.click(); // Done (the form is open)
+    expect(store.trip.transits).toHaveLength(0);
+    await queue.idle();
+    expect(calls).toEqual([]);
+    view.destroy();
+  });
+
+  it('Cancel removes the draft; typing then Done saves it as a normal leg', async () => {
+    const { view, store, calls, queue } = mount(trip({ transits: [] }));
+    const add = document.querySelectorAll<HTMLButtonElement>('.te-transit-add')[1]!;
+    add.click();
+    rows()[1]!.querySelector<HTMLButtonElement>('.te-transit-cancel')!.click();
+    expect(store.trip.transits).toHaveLength(0);
+    add.click();
+    const input = rows()[1]!.querySelector<HTMLInputElement>('input[name="transit-number"]')!;
+    input.value = 'IC 540';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    rows()[1]!.querySelector<HTMLButtonElement>('.te-transit-edit')!.click();
+    await queue.idle();
+    expect(calls.map((c) => c.fn)).toEqual(['createTransit']);
+    const li = rows()[1]!.querySelector<HTMLElement>('.te-transit')!;
+    expect(li.querySelector<HTMLElement>('.te-transit-cancel')!.hidden).toBe(true);
+    expect(li.querySelector<HTMLElement>('.te-icon-btn')!.hidden).toBe(false);
+    view.destroy();
+  });
+
+  it('a leg with a day and no times reads "time not set" once, never "no time to no time"', () => {
+    const { view } = mount(trip({ transits: [apiLeg({ depart_at: '2026-02-24 00:00:00', arrive_at: null, to_destination_id: '5' })] }));
+    expect(document.body.textContent).not.toMatch(/no time to no time/);
+    view.destroy();
+  });
+
   it('typing validates inline and saves; a bad arrival shows the message and is not sent', async () => {
     const { view, calls, queue } = mount();
     const tokyo = rows()[0]!;
@@ -430,11 +556,11 @@ describe('route view', () => {
     view.destroy();
   });
 
-  it('shows "no time" for a leg that only has its day', () => {
+  it('shows "time not set" for a leg that only has its day', () => {
     const { view } = mount(trip({ transits: [apiLeg({ depart_at: '2026-02-24 00:00:00', arrive_at: null })] }));
     const tokyo = rows()[0]!;
     expect((tokyo.querySelector('input[name="transit-depart"]') as HTMLInputElement).value).toBe('');
-    expect(tokyo.querySelectorAll('.te-transit-date')[0]!.textContent).toBe('Tue 24 Feb, no time');
+    expect(tokyo.querySelectorAll('.te-transit-date')[0]!.textContent).toBe('Tue 24 Feb, time not set');
     view.destroy();
   });
 
@@ -557,7 +683,9 @@ describe('leg price (the owner\'s private budget data)', () => {
   it('a new leg is created without price keys until a price is chosen', async () => {
     const { store, editor, calls, queue } = setup(trip({ transits: [] }));
     const [tokyo, kyoto] = store.trip.destinations;
-    editor.add(tokyo!._key, kyoto!._key);
+    const leg = editor.add(tokyo!._key, kyoto!._key)!;
+    editor.patch(leg._key, { number: 'IC 540' });
+    editor.flush();
     await queue.idle();
     expect(calls[0]!.args[1]).not.toHaveProperty('price_minor');
   });

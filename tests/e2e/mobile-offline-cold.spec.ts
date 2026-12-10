@@ -299,7 +299,7 @@ test.describe('pages opened once with the worker in control, offline', () => {
     await second.reload();
     const state = second.locator('#auth-unavailable');
     await expect(state).toBeVisible({ timeout: MESSAGE_BUDGET_MS });
-    await expect(state).toContainText("Can't reach the sign-in service");
+    await expect(state).toContainText("You're offline"); // offline says so itself, not "can't reach the sign-in service"
     await expect(second.locator('#auth-unavailable-retry')).toBeVisible();
     await expect(state.getByRole('link', { name: 'Back to home' })).toBeVisible();
     await expect(second.locator('#boot-guard')).toHaveCount(0);

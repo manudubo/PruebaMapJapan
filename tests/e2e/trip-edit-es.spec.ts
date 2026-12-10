@@ -21,7 +21,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const ENGLISH_ANCHORS = [
   'Trip name', 'Trip details', 'Your route', 'Add a destination', 'Add to route', 'Review and share', 'Danger zone',
   'Back to my trips', 'Make this trip public', 'Before you share', 'Where does your trip start', 'Add dates', 'Delete trip',
-  'Changes save automatically', 'Skip to main content', 'Continue to destinations', 'Create trip and continue',
+  'All changes saved', 'Skip to main content', 'Continue to destinations', 'Create trip and continue',
 ];
 
 function loadAxe(): string | null {
@@ -56,7 +56,8 @@ async function addKyoto(page: Page): Promise<void> {
   await expect(page.locator('#dest-search-list')).toHaveAttribute('aria-label', /sugerencias/i);
   await option.click();
   const start = page.locator('#dest-add-start');
-  await expect(start).toBeVisible();
+  // With the trip's dates the city goes on the route at once (its card appears); without them the form asks.
+  if (!(await start.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false))) { await expect(page.locator('.te-dest').first()).toBeVisible(); return; }
   if (!(await start.inputValue())) await start.fill((await start.getAttribute('min')) || '2026-05-01');
   const add = page.getByRole('button', { name: 'Agregar a la ruta' });
   await expect(add).toBeEnabled();

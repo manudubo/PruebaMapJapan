@@ -15,6 +15,9 @@ export const USER_STORAGE_PREFIXES = [
   'travelmap.cooldown.email-verify.', // resend-code timer of the verification screen
   'travelmap.today.done.', // places ticked as done on the trip's Today card (modules/todayNow.ts), one key per trip
   'travelmap.queue.', // change queue (WP-11): the count of unsent changes per account (a loss check) and the last currency used
+  'travelmap.verified.', // "this account's address was verified" hint (pages/dashboard.ts): lets the trips load start with the profile
+  'travelmap.tz.', // time zone learned for a stop's coordinates (modules/stopZone.ts), for the Today clock
+  'travelmap.hints.dismissed.', // dismissed day hints in a trip (V4-07, pages/trip-edit/views/dayHints.ts), one key per trip
   'travelmap.addplace.lastDay.', // the day last edited in a trip (WP-13, pages/trip-edit/lastDay.ts), one key per trip
   'travelmap.docs.', // trip documents (WP-19): the count of files kept on this phone per account (a loss check, and the sign-out warning)
   'travelmap.aiKey.', // the AI provider key the person asked this device to remember (WP-17, modules/ai/rememberedKey.ts): a SECRET, one per account

@@ -167,7 +167,8 @@ describe('the dashboard card', () => {
   it('gets one "More" button, named for its trip, that tells the caller which trip and which button', () => {
     const calls: Array<[ApiTrip, HTMLElement]> = [];
     const card = renderTripCard(trip({ name: 'Japan 2027' }), new Date(2027, 1, 10), { onManage: (tr, opener) => calls.push([tr, opener]) });
-    expect([...card.querySelectorAll('.trip-card-actions > *')].map((x) => x.textContent)).toEqual(['Edit', 'More']);
+    // V4-02: one overflow button at the corner of the card; no row of words under it (Edit moved into the sheet).
+    expect(card.querySelector('.trip-card-actions')).toBeNull();
     const more = card.querySelector<HTMLButtonElement>('.trip-card-more')!;
     expect(more.getAttribute('aria-label')).toBe('More actions for Japan 2027');
     expect(more.getAttribute('aria-haspopup')).toBe('dialog');
@@ -205,6 +206,12 @@ describe('Shared with me: the sentence says what you can do', () => {
     expect(edit.querySelector('.trip-card-shared')?.textContent).toBe('Shared by Maria. You can edit.');
     expect(edit.querySelector('.trip-card-more')).toBeNull();
     expect(renderSharedTripCard(shared('viewer'), () => {}).querySelector('.trip-card-shared')?.textContent).toBe('Shared by Maria. View only.');
+  });
+  it('a viewer opens the trip (Open), an editor edits it (Edit): the word matches what the person can do', () => {
+    const action = (role: 'editor' | 'viewer') => renderSharedTripCard(shared(role), () => {}).querySelector('.trip-card-edit')!;
+    expect(action('editor').textContent).toBe('Edit');
+    expect(action('viewer').textContent).toBe('Open');
+    expect(action('viewer').getAttribute('aria-label')).toMatch(/^Open /);
   });
   it('with the switch off it is the sentence it was', () => {
     vi.stubEnv('VITE_FEATURE_COLLAB_VISIBLE', 'false');

@@ -6,6 +6,7 @@ import {
   OTP_CAP_WINDOW_MS,
   OTP_ISSUE_LOCK_NAMESPACE,
   OTP_MAX_PER_HOUR,
+  OTP_RESEND_COOLDOWN_S,
   OTP_TTL_MS,
 } from './otp';
 import { closeDbPools, createDb } from '../index';
@@ -59,16 +60,66 @@ describe('issueOtp — sequential semantics', () => {
     if (r.status === 'issued') expect(r.otpId).toBe(stored[0]!.id);
   });
 
-  it('an unexpired unused code → otp_pending with the seconds left, nothing inserted', async () => {
+  it('a code younger than the resend cooldown → otp_pending with the cooldown left (not the expiry), nothing inserted', async () => {
     const u = await insertUser();
-    await otp(u.id, { createdAgo: 4 * MIN }); // 6 min left
+    await otp(u.id, { createdAgo: 20_000 }); // 20 s old, 580 s to expiry
     const r = await issueOtp(appDb(), u.id, 'h');
     expect(r.status).toBe('otp_pending');
     if (r.status !== 'issued') {
-      expect(r.retryAfter).toBeGreaterThan(355);
-      expect(r.retryAfter).toBeLessThanOrEqual(360);
+      expect(r.retryAfter).toBeGreaterThan(38);
+      expect(r.retryAfter).toBeLessThanOrEqual(OTP_RESEND_COOLDOWN_S - 20 + 1);
     }
     expect(await rows(u.id)).toHaveLength(1);
+  });
+
+  it('a pending code older than the cooldown is retired and a new one issued (V4-06 resend policy)', async () => {
+    const u = await insertUser();
+    const old = await otp(u.id, { createdAgo: 4 * MIN }); // 6 min of life left, but resend is allowed
+    const r = await issueOtp(appDb(), u.id, 'fresh');
+    expect(r.status).toBe('issued');
+    const stored = await rows(u.id);
+    expect(stored).toHaveLength(2);
+    expect(stored.find((x) => x.id === old)!.used_at).not.toBeNull(); // the old code can no longer be used
+    expect(stored.find((x) => x.code_hash === 'fresh')!.used_at).toBeNull();
+    // ...and the new one blocks the next request for the cooldown.
+    const again = await issueOtp(appDb(), u.id, 'again');
+    expect(again.status).toBe('otp_pending');
+    if (again.status !== 'issued') expect(again.retryAfter).toBeLessThanOrEqual(OTP_RESEND_COOLDOWN_S);
+  });
+
+  it('never reports a wait longer than the cooldown (the ~527 s countdown seen in production)', async () => {
+    const u = await insertUser();
+    await otp(u.id, { createdAgo: 1_000 });
+    const r = await issueOtp(appDb(), u.id, 'h');
+    expect(r.status).toBe('otp_pending');
+    if (r.status !== 'issued') expect(r.retryAfter).toBeLessThanOrEqual(OTP_RESEND_COOLDOWN_S);
+  });
+
+  it('at the hourly cap the pending code is NOT retired: the user keeps the valid code they have', async () => {
+    const u = await insertUser();
+    for (let i = 0; i < OTP_MAX_PER_HOUR - 1; i++) await otp(u.id, { createdAgo: (40 - i) * MIN, used: true });
+    const pending = await otp(u.id, { createdAgo: 3 * MIN });
+    const r = await issueOtp(appDb(), u.id, 'h');
+    expect(r.status).toBe('otp_pending'); // pending is reported before the cap
+    expect((await rows(u.id)).find((x) => x.id === pending)!.used_at).toBeNull();
+  });
+
+  it('resending never exceeds the hourly cap: five codes in an hour, then otp_rate_limited', async () => {
+    const u = await insertUser();
+    for (let i = 0; i < OTP_MAX_PER_HOUR; i++) {
+      expect((await issueOtp(appDb(), u.id, `h${i}`)).status).toBe('issued');
+      // Age the newest code past the cooldown so the next request may resend.
+      await testPool().query(
+        `UPDATE email_otp_codes SET created_at = created_at - interval '2 minutes' WHERE user_id = $1`,
+        [u.id],
+      );
+    }
+    // At the cap the newest code is NOT retired (the user keeps it): they are told it is pending...
+    expect((await issueOtp(appDb(), u.id, 'over')).status).toBe('otp_pending');
+    // ...and once it is spent, the cap (not the cooldown) is what blocks the sixth code.
+    await testPool().query('UPDATE email_otp_codes SET used_at = now() WHERE user_id = $1', [u.id]);
+    expect((await issueOtp(appDb(), u.id, 'over')).status).toBe('otp_rate_limited');
+    expect(await rows(u.id)).toHaveLength(OTP_MAX_PER_HOUR);
   });
 
   it.each([

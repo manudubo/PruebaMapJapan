@@ -20,6 +20,8 @@ export interface PixelDiffResult {
   total: number;
   ratio: number;
   composite: Buffer;
+  /** Differing pixels per 50 px band from the top (where the picture differs, for the CI log). */
+  bands: number[];
 }
 
 export async function pixelDiff(scratch: Page, a: Buffer, b: Buffer, pixelTolerance = 48, sizeTolerance = 1): Promise<PixelDiffResult> {
@@ -45,6 +47,7 @@ export async function pixelDiff(scratch: Page, a: Buffer, b: Buffer, pixelTolera
     const db = read(ib);
     const diff = new ImageData(w, h);
     let count = 0;
+    const bands: number[] = new Array(Math.ceil(h / 50)).fill(0);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = (y * w + x) * 4;
@@ -54,6 +57,7 @@ export async function pixelDiff(scratch: Page, a: Buffer, b: Buffer, pixelTolera
         const differs = inA !== inB || dist > tol;
         if (differs) {
           count++;
+          bands[Math.floor(y / 50)]!++;
           diff.data.set([255, 0, 64, 255], i);
         } else {
           const g = Math.round(0.299 * da[i]! + 0.587 * da[i + 1]! + 0.114 * da[i + 2]!);
@@ -77,7 +81,7 @@ export async function pixelDiff(scratch: Page, a: Buffer, b: Buffer, pixelTolera
     const buf = new Uint8Array(await blob.arrayBuffer());
     let bin = '';
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-    return { w, h, sa: [ia.width, ia.height], sb: [ib.width, ib.height], count, png: btoa(bin) };
+    return { w, h, sa: [ia.width, ia.height], sb: [ib.width, ib.height], count, bands, png: btoa(bin) };
   }, { a64: a.toString('base64'), b64: b.toString('base64'), tol: pixelTolerance, sizeTol: sizeTolerance });
 
   const total = out.w * out.h;
@@ -90,5 +94,6 @@ export async function pixelDiff(scratch: Page, a: Buffer, b: Buffer, pixelTolera
     total,
     ratio: total === 0 ? 0 : out.count / total,
     composite: Buffer.from(out.png, 'base64'),
+    bands: out.bands,
   };
 }

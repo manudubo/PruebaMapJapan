@@ -284,7 +284,7 @@ describe('route timeline and the review', () => {
     await untilPane('route');
     expect(byId('ai-route-adjust-box').hasAttribute('open')).toBe(false);
     expect(q('#ai-route-adjust-box summary').textContent).toBe('Adjust');
-    expect(qa('#ai-route-list .ai-stop-dates').map((p) => p.textContent)).toEqual(['2026-04-01 to 2026-04-04 - 3 nights', '2026-04-04 to 2026-04-08 - 4 nights']);
+    expect(qa('#ai-route-list .ai-stop-dates').map((p) => p.textContent)).toEqual(['1 Apr 2026 – 4 Apr 2026 · 3 nights', '4 Apr 2026 – 8 Apr 2026 · 4 nights']);
     expect(byId('ai-route-go').textContent).toBe('Looks good');
     await click('ai-route-go');
     await click('ai-cities-skip-all');

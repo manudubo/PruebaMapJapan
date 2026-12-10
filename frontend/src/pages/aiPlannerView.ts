@@ -8,10 +8,11 @@
  * Square corners and no emojis. State is never carried by colour alone: every tag is a word.
  */
 
-import { plural, t } from '@/i18n';
+import { formatDay, plural, t } from '@/i18n';
+import { formatRange } from '@/modules/tripView';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import type { DraftActivity, DraftDestination, DraftWarning, TripDraft } from '@/modules/ai/draft';
-import { draftCounts } from '@/modules/ai/draft';
+import { draftCounts, tidyLabel } from '@/modules/ai/draft';
 
 type Attrs = Record<string, string | boolean | undefined>;
 
@@ -120,10 +121,20 @@ function activityRow(dest: DraftDestination, act: DraftActivity, di: number, yi:
   );
 }
 
-/** "2026-04-01 to 2026-04-04", a single date, or "no dates". */
+/** A range in the app's date format, a single date, or "no dates". */
 function datesText(start: string | null, end: string | null): string {
   if (!start) return t('ai.review.noDates');
-  return end && end !== start ? t('ai.route.dates', { start, end }) : start;
+  return formatRange(start, end) || start;
+}
+
+/**
+ * Heading of a day: "Sat, 4 Apr: Old town" in the page language. A model label can end in a separator it left dangling
+ * ("Old town -"); the separators at its edges are dropped so nothing hangs at the end of a line.
+ */
+export function dayHeading(date: string, label: string | null | undefined): string {
+  const when = formatDay(date, { weekday: 'short', day: 'numeric', month: 'short' }) || date;
+  const clean = tidyLabel(label ?? '');
+  return clean ? t('ai.review.dayHead', { date: when, label: clean }) : when;
 }
 
 /** The editable preview of a draft. Edits to text fields are applied to `draft` by the caller's input listeners. */
@@ -153,9 +164,8 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
           destinations: plural('ai.count.destinations', c.destinations),
           days: plural('common.days', c.days),
           activities: plural('ai.count.activities', c.activities),
-          start: draft.start_date ?? '',
-          end: draft.end_date ?? '',
         }),
+        draft.start_date ? ` ${t('ai.review.countsRange', { range: formatRange(draft.start_date, draft.end_date) || draft.start_date })}` : '',
       ),
       stops,
       el('p', { class: 'ai-disclaimer' }, t('ai.review.disclaimer')),
@@ -205,7 +215,7 @@ export function renderPreview(draft: TripDraft, warnings: readonly DraftWarning[
           el(
             'div',
             { class: 'ai-day-head' },
-            el('h4', {}, day.label ? `${day.date}: ${day.label}` : day.date),
+            el('h4', {}, dayHeading(day.date, day.label)),
             removeButton(t('ai.review.day', { date: day.date, city: dest.city_name }), () => h.onRemoveDay(di, yi)),
           ),
           day.activities.length > 0 ? list : el('p', { class: 'ai-empty' }, t('ai.build.noActivities')),

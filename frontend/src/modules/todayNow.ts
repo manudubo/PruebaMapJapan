@@ -8,17 +8,25 @@
 import type { Activity, ApiDestination } from '@/types';
 import { daysBetween } from './dates';
 import { apiDestinationToCityData } from './tripAdapter';
-import { codeForCountryName } from './countries';
+import { codeForCountryName, displayCountryName } from './countries';
+import { JAPAN_TIME_ZONE, knownStopZone, type StopZoneInput } from './stopZone';
+
+export { JAPAN_TIME_ZONE };
 
 /**
- * The trip model has no time zone per stop, only the free-text country of each stop. A stop in Japan is on
- * Japan Standard Time all year (no daylight saving, one zone for the whole country); for any other country one
- * zone cannot be assumed, so no clock is shown rather than a wrong one.
+ * The IANA time zone of a stop when it is known without a request: Asia/Tokyo for Japan, else the zone learned from
+ * the free weather response and remembered on this device (modules/stopZone.ts); null when not (yet) known, and then
+ * no clock is shown rather than a wrong one. The card asks `resolveStopZone` for the rest.
  */
-export const JAPAN_TIME_ZONE = 'Asia/Tokyo';
+export function destinationTimeZone(stop: StopZoneInput, now?: Date): string | null {
+  return knownStopZone(stop, now);
+}
 
-export function destinationTimeZone(stop: Pick<ApiDestination, 'country'>): string | null {
-  return codeForCountryName(stop.country ?? '') === 'JP' ? JAPAN_TIME_ZONE : null;
+/** What the clock calls the place: the stop's country (in the interface language), else its country as written, else its city. */
+export function destinationPlaceName(stop: Pick<ApiDestination, 'country' | 'city_name'>): string {
+  const written = (stop.country ?? '').trim();
+  const code = written ? codeForCountryName(written) : null;
+  return code ? displayCountryName(code) : written || stop.city_name;
 }
 
 export interface TodayDay {

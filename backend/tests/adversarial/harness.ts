@@ -170,7 +170,7 @@ export function installFakeNetwork(signers: Signer[]): FakeNetwork {
     failJwks: false,
     lastCodeFor(email) {
       const m = [...net.mails].reverse().find((x) => x.to === email);
-      return m?.text.match(/^(\d{6})$/m)?.[1];
+      return m?.text.match(/\b(\d{6})\b/)?.[1];
     },
   };
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {

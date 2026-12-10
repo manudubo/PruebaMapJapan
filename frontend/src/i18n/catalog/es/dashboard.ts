@@ -25,11 +25,11 @@ export const es: CatalogOf<typeof en> = {
   // Create-trip dialog
   'sharedWithMe.heading': 'Compartidos conmigo',
   'sharedWithMe.invitations': 'Invitaciones',
-  'create.aiText': '¿Querés un primer borrador? Describí el viaje y dejá que tu propia clave de proveedor de IA lo redacte. Lo revisás vos antes de guardar nada.',
-  'create.aiButton': 'Planear con IA',
+  'create.dates': 'Fechas (opcional)',
+  'create.aiLink': 'Redactarlo con IA en su lugar (necesita tu propia clave de IA)',
   'create.title': 'Crear un viaje nuevo',
   'create.name': 'Nombre del viaje *',
-  'create.namePlaceholder': 'p. ej., Japón 2027',
+  'create.namePlaceholder': 'p. ej., Verano en Portugal',
   'create.description': 'Descripción',
   'create.descriptionPlaceholder': 'Descripción opcional',
   'create.start': 'Fecha de inicio',
@@ -49,6 +49,7 @@ export const es: CatalogOf<typeof en> = {
   'cards.empty.body':
     'Todavía no tenés viajes guardados. Agregá las ciudades que vas a visitar y miralas en un mapa, día por día, igual que en la demo.',
   'cards.empty.demo': 'Ver la demo',
+  'cards.noOwn': 'Todavía no tenés viajes propios. Acá se muestran los viajes y las invitaciones de otras personas.',
   'cards.error.title': 'No pudimos cargar tus viajes',
   'cards.error.safe': 'Tus viajes están a salvo.',
   'cards.conflict.title': 'Esta dirección ya tiene una cuenta',

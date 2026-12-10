@@ -10,9 +10,9 @@
 
   <!-- LCP image (A11Y-05): the hero background is discovered by the preload scanner instead of after JS.
        One preload per size bucket (media) so only the file the CSS below will pick is fetched. -->
-  <link rel="preload" as="image" href="/landing-photo-640.avif" type="image/avif" media="(max-width: 768px)" fetchpriority="high">
-  <link rel="preload" as="image" href="/landing-photo-1280.avif" type="image/avif" media="(min-width: 769px) and (max-width: 1440px)" fetchpriority="high">
-  <link rel="preload" as="image" href="/landing-photo-1920.avif" type="image/avif" media="(min-width: 1441px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing-photo-v4-1170.avif" type="image/avif" media="(max-width: 768px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing-photo-v4-1600.avif" type="image/avif" media="(min-width: 769px) and (max-width: 1440px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing-photo-v4-2000.avif" type="image/avif" media="(min-width: 1441px)" fetchpriority="high">
 
   <link rel="stylesheet" href="/src/styles/landing.css">
   <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/inter/inter-latin-400.woff2" crossorigin>
@@ -69,23 +69,25 @@
       --landing-copy-opacity: 1;
     }
 
-    /* Dark theme: the photo is bright; pull it down a little so it does not glare against the dark page. */
+    /* Dark theme: the art is drawn on light paper; invert it (accent stays blue through the hue turn) so it sits on the dark page
+       instead of glaring as a pale block. One file serves both themes. */
     html[data-theme="dark"] .landing-hero {
-      --landing-image-opacity: 0.82;
+      --landing-image-opacity: 0.9;
+      --landing-image-filter: invert(0.93) hue-rotate(180deg) saturate(0.9);
     }
 
-    /* Hero image: AVIF, then WebP, then the (resized) JPEG; sized by viewport width to match the preloads above. */
+    /* Hero image: AVIF, then WebP, then the (resized) JPEG; sized by viewport width to match the preloads above (1170 = a 390 px phone at 3x). */
     .landing-hero {
-      --landing-hero-image: image-set(url('/landing-photo-640.avif') type('image/avif'), url('/landing-photo-640.webp') type('image/webp'), url('/landing-photo.jpg') type('image/jpeg'));
+      --landing-hero-image: image-set(url('/landing-photo-v4-1170.avif') type('image/avif'), url('/landing-photo-v4-1170.webp') type('image/webp'), url('/landing-photo-v4.jpg') type('image/jpeg'));
     }
     @media (min-width: 769px) {
       .landing-hero {
-        --landing-hero-image: image-set(url('/landing-photo-1280.avif') type('image/avif'), url('/landing-photo-1280.webp') type('image/webp'), url('/landing-photo.jpg') type('image/jpeg'));
+        --landing-hero-image: image-set(url('/landing-photo-v4-1600.avif') type('image/avif'), url('/landing-photo-v4-1600.webp') type('image/webp'), url('/landing-photo-v4.jpg') type('image/jpeg'));
       }
     }
     @media (min-width: 1441px) {
       .landing-hero {
-        --landing-hero-image: image-set(url('/landing-photo-1920.avif') type('image/avif'), url('/landing-photo-1920.webp') type('image/webp'), url('/landing-photo.jpg') type('image/jpeg'));
+        --landing-hero-image: image-set(url('/landing-photo-v4-2000.avif') type('image/avif'), url('/landing-photo-v4-2000.webp') type('image/webp'), url('/landing-photo-v4.jpg') type('image/jpeg'));
       }
     }
 
@@ -96,21 +98,18 @@
       inset: 0 0 0 auto;
       width: min(48%, 780px);
       z-index: -2;
-      background: var(--landing-hero-image, none) 50% 40% / cover no-repeat;
+      background: var(--landing-hero-image, none) 74% 50% / cover no-repeat;
       /* No parallax on the photo (no scale, no shift): it sits inside a fade mask, and moving it would pull the
          photo out from under that mask. The copy keeps its small scroll shift. */
       opacity: var(--landing-image-opacity);
+      filter: var(--landing-image-filter, none);
+      /* Every edge melts into the page: fade in from the left, out at the top, bottom and right. No rectangle is ever visible. */
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 38%, #000 92%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+      -webkit-mask-composite: source-in;
+      mask-image: linear-gradient(90deg, transparent 0%, #000 38%, #000 92%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+      mask-composite: intersect;
     }
 
-    /* The panel's left edge melts into the page background (no hard edge, no text over the photo). */
-    .landing-hero::after {
-      content: '';
-      position: absolute;
-      inset: 0 0 0 auto;
-      width: min(48%, 780px);
-      z-index: -1;
-      background: linear-gradient(90deg, var(--jp-bg) 0%, color-mix(in srgb, var(--jp-bg) 60%, transparent) 14%, transparent 40%);
-    }
 
     @media (max-width: 768px) {
       .landing-hero {
@@ -122,13 +121,9 @@
         inset: 0 0 auto 0;
         width: auto;
         height: 38svh;
-        background-position: 50% 35%;
-      }
-      .landing-hero::after {
-        inset: 0 0 auto 0;
-        width: auto;
-        height: 38svh;
-        background: linear-gradient(180deg, transparent 60%, var(--jp-bg) 100%);
+        background-position: 72% 50%;
+        -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%), linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+        mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%), linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
       }
     }
 
@@ -308,6 +303,14 @@
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--jp-text-tertiary);
+      margin-bottom: 8px;
+      text-align: center;
+    }
+
+    .demo-section-note {
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--jp-text-secondary);
       margin-bottom: 24px;
       text-align: center;
     }
@@ -383,7 +386,7 @@
       <section class="landing-hero" id="landing-hero" aria-label="Welcome" data-i18n-attr="aria-label:landing.hero.label">
         <p class="landing-eyebrow"><span data-i18n="site.brand">TPlan</span></p>
         <h1 class="landing-title"><span data-i18n="landing.title1">Your next trip,</span> <span data-i18n="landing.title2">perfectly planned.</span></h1>
-        <p class="landing-tagline" data-i18n="landing.tagline">Plan your next trip. Days, destinations, and activities, all on an interactive map.</p>
+        <p class="landing-tagline" data-i18n="landing.tagline">Days, destinations and activities for any trip, all on one interactive map.</p>
         <div class="landing-actions">
           <button id="landing-signup-btn" class="landing-btn landing-btn--primary" type="button" data-signup data-i18n="landing.signUp">Sign up</button>
           <button id="landing-login-btn" class="landing-btn landing-btn--secondary" type="button" data-i18n="landing.signIn">Sign in</button>
@@ -399,9 +402,10 @@
 
       <!-- Demo section — always visible -->
       <hr class="divider">
-      <section class="demo-section" id="demo" aria-label="Demo: Japan 2026" data-i18n-attr="aria-label:landing.demo.label" data-i18n-vars='{"trip":"Japan 2026"}'>
+      <section class="demo-section" id="demo" aria-label="Example trip: Japan 2026" data-i18n-attr="aria-label:landing.demo.label" data-i18n-vars='{"trip":"Japan 2026"}'>
         <div class="demo-intro">
-        <p class="demo-section-title" data-i18n="landing.demo.title" data-i18n-vars='{"trip":"Japan 2026"}'>Demo — Japan 2026</p>
+        <p class="demo-section-title" data-i18n="landing.demo.title" data-i18n-vars='{"trip":"Japan 2026"}'>Example trip: Japan 2026</p>
+        <p class="demo-section-note" data-i18n="landing.demo.note">A complete sample you can explore. TPlan plans trips anywhere.</p>
 
         <div class="demo-countdown-wrap" id="demo-countdown-wrap" data-trip-start="2027-02-22">
           <p class="demo-countdown-title" id="demo-countdown-title" data-i18n="landing.countdown.title">Until the trip</p>

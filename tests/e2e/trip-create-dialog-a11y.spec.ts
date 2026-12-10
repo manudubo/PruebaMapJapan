@@ -19,7 +19,8 @@ async function openFromKeyboard(page: Page, trips: 'none' | 'some' = 'none') {
   const calls = await mockApi(page, trips === 'none' ? { trips: [] } : {});
   await stubMapThirdParty(page);
   await page.goto('dashboard.html');
-  const opener = page.locator('#new-trip-btn');
+  // An empty list has one create action, the one in the empty state; a list with trips keeps the header button.
+  const opener = trips === 'none' ? page.locator('#empty-state-create-btn') : page.locator('#new-trip-btn');
   await expect(opener).toBeVisible();
   await opener.focus();
   await page.keyboard.press('Enter');
@@ -49,7 +50,7 @@ test.describe('create-trip dialog: keyboard and focus', () => {
       expect(await inside()).toBe(true);
       seen.add(await page.evaluate(() => document.activeElement?.id ?? ''));
     }
-    expect([...seen]).toEqual(expect.arrayContaining(['trip-description', 'trip-start', 'trip-end', 'create-trip-cancel']));
+    expect([...seen]).toEqual(expect.arrayContaining(['trip-description', 'plan-with-ai-btn', 'create-trip-cancel']));
     await expect(submit).toBeFocused();
     // The first control in the dialog is the Sheet's close button (above the "Plan with AI" entry and the form).
     const first = page.locator('#create-trip-overlay .jp-sheet__close');
@@ -96,35 +97,18 @@ test.describe('create-trip dialog: keyboard and focus', () => {
     await expect(emptyBtn).toBeFocused();
   });
 
-  test('Escape does nothing while the trip is being created', async ({ page }) => {
+  test('submitting hands over to the editor at once (optimistic create): no dialog is left busy behind', async ({ page }) => {
     await mockKeycloakLoggedIn(page);
     await mockApi(page, { trips: [] });
     await stubMapThirdParty(page);
-    let release: () => void = () => {};
-    const gate = new Promise<void>((r) => { release = r; });
-    await page.route('**/api/trips', async (route) => {
-      if (route.request().method() !== 'POST') return route.fallback();
-      await gate;
-      return route.fulfill({
-        status: 500,
-        contentType: 'application/json',
-        body: JSON.stringify({ success: false, error: 'boom', code: 'internal_error' }),
-      });
-    });
     await page.goto('dashboard.html');
-    await expect(page.locator('#new-trip-btn')).toBeVisible(); // unhidden together with its handler
-    await page.locator('#new-trip-btn').focus();
+    await expect(page.locator('#empty-state-create-btn')).toBeVisible(); // empty list: the one create action
+    await page.locator('#empty-state-create-btn').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#trip-name')).toBeFocused();
     await page.locator('#trip-name').fill('Japan 2027');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#create-trip-form')).toHaveAttribute('aria-busy', 'true');
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#create-trip-overlay')).toBeVisible();
-    release();
-    await expect(page.locator('#create-trip-form')).not.toHaveAttribute('aria-busy', 'true');
-    // Idle again: Escape now closes.
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#create-trip-overlay')).toBeHidden();
+    // The create no longer waits on this page: the editor opens with what was typed and finishes the POST there.
+    await expect(page).toHaveURL(/trip-edit\.html\?pending=1/);
   });
 });

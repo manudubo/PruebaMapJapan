@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { mockTrip } from './fixtures/mockTrip';
 import { mockApi } from './fixtures/mockApi';
 import { mockKeycloakLoggedIn, mockKeycloakLoggedOut } from './fixtures/mockKeycloak';
+import { forceDirectCreate } from './fixtures/directCreate';
 
 // Mock trip with two destinations for tab tests
 const mockTripTwoDestinations = {
@@ -216,6 +217,7 @@ test.describe('Create trip form', () => {
 
     await page.locator('#trip-name').fill('New Test Trip');
     await page.locator('#trip-description').fill('Cherry blossoms');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2027-03-20');
     await page.locator('#trip-end').fill('2027-04-02');
     await page.locator('#create-trip-form button[type="submit"]').click();
@@ -240,7 +242,11 @@ test.describe('Create trip form', () => {
 
     await page.waitForURL(/trip-edit\.html\?tripId=99/);
     const post = calls.find((c) => c.method === 'POST' && c.path === '/trips');
-    expect(post?.body).toMatchObject({ name: 'Minimal', description: null, start_date: null, end_date: null });
+    // Left blank, an optional field is absent (the API reads that as null) and never an empty string.
+    expect(post?.body).toMatchObject({ name: 'Minimal' });
+    for (const field of ['description', 'start_date', 'end_date']) {
+      expect([undefined, null]).toContain((post?.body as Record<string, unknown>)[field]);
+    }
   });
 
   for (const [label, name] of [
@@ -264,6 +270,7 @@ test.describe('Create trip form', () => {
   }
 
   test('an API failure on create says so next to Create and lets the user retry', async ({ page }) => {
+    await forceDirectCreate(page);
     await mockKeycloakLoggedIn(page);
     await page.goto('dashboard.html');
     // Fail only the POST; everything else falls back to the regular API mock.
@@ -325,6 +332,7 @@ test.describe('Create trip form', () => {
     await page.locator('#new-trip-btn').click();
 
     await page.locator('#trip-name').fill('Backwards');
+    await page.getByRole('button', { name: 'Pick dates' }).click();
     await page.locator('#trip-start').fill('2027-04-02');
     await page.locator('#trip-end').fill('2027-03-20');
     await page.locator('#create-trip-form button[type="submit"]').click();

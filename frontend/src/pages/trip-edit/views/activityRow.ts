@@ -70,7 +70,8 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const { store } = ctx;
   const q = (): EActivity | null => store.locate(actKey)?.act ?? null;
 
-  const num = h('button', { type: 'button', class: 'te-num te-num-btn', attrs: { [ROLE]: 'num' } });
+  // Not a tab stop: the same action is the "Show on the map" button of the row's actions (keyboard and screen reader path).
+  const num = h('button', { type: 'button', class: 'te-num te-num-btn', attrs: { [ROLE]: 'num', tabindex: '-1' } });
   // WP-14: the handle is a bordered bar with a word beside the dots (drawn only where the row is wide; the name of the button
   // always says it). Off, it is the bare dots as before.
   const bar = isReorderModeEnabled();
@@ -86,6 +87,8 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   const btnText = (key: MessageKey): HTMLElement => h('span', { class: 'te-btn-text', text: tr(key) });
   const up = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveUp'), attrs: { [ROLE]: 'up' } }, icon('up', 16), btnText('editor.act.moveUp'));
   const down = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.moveDown'), attrs: { [ROLE]: 'down' } }, icon('down', 16), btnText('editor.act.moveDown'));
+  // V4-04: the marker is a label on a phone (its tap moved here, with the other row actions), so a row carries fewer controls.
+  const showMap = h('button', { type: 'button', class: 'btn btn-secondary btn-icon te-icon-btn', title: tr('editor.act.showOnMap'), attrs: { [ROLE]: 'show-on-map' } }, icon('pin', 16), btnText('editor.act.showOnMap'));
   const moveDay = h('select', { class: 'te-move-day', attrs: { [ROLE]: 'move-day' } });
   const del = h('button', { type: 'button', class: 'btn btn-danger btn-icon te-icon-btn', title: tr('editor.act.delete'), attrs: { [ROLE]: 'delete' } }, icon('trash', 16), btnText('editor.act.delete'));
   const detailsHost = h('div', { class: 'te-act-details', hidden: true });
@@ -94,7 +97,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
   // In a narrow list (under 480px of its own width, see trip-edit-activity.css) the move-to-day select, up, down and
   // delete open as a menu from "More"; wider, they stay inline. Up and down are the button alternative to dragging
   // (WCAG 2.5.7): they exist in both layouts.
-  const extra = h('div', { class: 'te-act-extra', id: uid('extra'), attrs: { role: 'group', 'aria-label': tr('editor.act.moreActions') } }, moveDay, up, down, del);
+  const extra = h('div', { class: 'te-act-extra', id: uid('extra'), attrs: { role: 'group', 'aria-label': tr('editor.act.moreActions') } }, showMap, moveDay, up, down, del);
   const more = h('button', { type: 'button', class: 'btn btn-secondary btn-small te-more-btn', attrs: { [ROLE]: 'more', 'aria-expanded': 'false', 'aria-controls': extra.id } }, icon('more', 16), tr('editor.act.more'));
 
   const li = h('li', { class: 'te-act' },
@@ -197,6 +200,7 @@ export function buildActivityRow(ctx: ViewCtx, actKey: string): HTMLElement {
     (next?.querySelector<HTMLElement>(`[${ROLE}="name"]`))?.focus();
   });
   num.addEventListener('click', () => ctx.focusOnMap(actKey));
+  showMap.addEventListener('click', () => { setMenu(false); ctx.focusOnMap(actKey); });
   toggle.addEventListener('click', () => {
     const open = detailsHost.hidden;
     if (open && !details) { details = buildDetails(); detailsHost.append(details.root); }
@@ -322,6 +326,9 @@ export function updateActivityRow(li: HTMLElement, info: RowInfo): void {
   num.classList.toggle('optional', act.is_optional);
   const located = !!toCoords(act.lat, act.lng);
   num.disabled = !located;
+  const showBtn = get<HTMLButtonElement>('show-on-map');
+  showBtn.disabled = !located;
+  showBtn.setAttribute('aria-label', located ? tr('editor.act.showOnMapLabel', { name: act.name }) : tr('editor.act.numLabelNone', { label, name: act.name }));
   num.classList.toggle('is-unlocated', !located && !act.is_generic);
   num.title = located ? tr('editor.act.showOnMap') : tr('editor.act.noMapLocation');
   num.setAttribute('aria-label', located ? tr('editor.act.numLabel', { label, name: act.name }) : tr('editor.act.numLabelNone', { label, name: act.name }));

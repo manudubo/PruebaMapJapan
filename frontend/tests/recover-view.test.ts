@@ -243,6 +243,7 @@ describe('recover view', () => {
       q<HTMLButtonElement>('#recover-signin').click();
       q<HTMLButtonElement>('#recover-signin').click();
       expect(signIn).toHaveBeenCalledTimes(1);
+      expect(signIn).toHaveBeenCalledWith('ana@example.com'); // V4-06: carried as login_hint, never the code or password
       expect(createCooldown(RECOVER_REQUEST_COOLDOWN).remaining()).toBe(0);
       expect(document.querySelector('input[type="password"]')).toBeNull();
     });

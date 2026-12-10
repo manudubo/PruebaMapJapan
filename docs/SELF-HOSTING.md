@@ -26,6 +26,7 @@ The kit lives in `deploy/selfhost/`:
 | `scripts/funnel.sh` | Publish the server with Tailscale Funnel (port 443 only) |
 | `scripts/status.sh` | One-screen health report (containers, disk, backups, log summary) |
 | `scripts/logs-report.sh`, `alert-hook.sh` | Summary of the backend JSON logs (5xx, 429, `auth.jwt_rejected`, recovery client use); optional e-mail or ntfy alert, off by default ([Recovery client alert](#recovery-client-alert)) |
+| `scripts/healthcheck-ping.sh` | Checks the public site and pings a free external monitor (healthchecks.io, Uptime Kuma push); you are told when pings stop. Off unless `HEALTHCHECK_PING_URL` is set ([Uptime alert](#uptime-alert)) |
 | `scripts/smoke.sh` | Read-only end-to-end check of the live site: API, login redirect pages, realm, headers, CORS, optional real sign-in |
 | `scripts/backup.sh`, `restore.sh`, `backup-timer.sh` | Backups, restore, restore drill, daily timer |
 | `scripts/update.sh` | Backup, pull new code, redeploy |
@@ -1630,6 +1631,33 @@ Not verified on the live server: the real `docker compose logs` output of the ba
 `logs-report.sh`, the e-mail and ntfy delivery, and the timer examples (tested only with stubs and fake
 logs, `deploy/selfhost/tests/scripts.test.sh`).
 
+### Uptime alert
+
+The site runs on one server behind one Tailscale Funnel: when the machine, Docker or the Funnel is down,
+nothing on the server can tell you. `./scripts/healthcheck-ping.sh` is the small, free fix. Every 5 minutes it
+GETs the public `<API_PUBLIC_URL>/health/ready` and pings an **external** monitor; the monitor mails or pushes
+you when the pings **stop** (server dead, no internet) or when a `/fail` ping arrives (server up, public URL
+not answering 200). It is off unless `HEALTHCHECK_PING_URL` is set, installs nothing, and no URL or account is
+in the repository.
+
+1. Make a free check at healthchecks.io (or a "Push" monitor in a self-run Uptime Kuma). Period 5 minutes, grace
+   10 minutes, and add your e-mail or phone push as the notification. Copy its ping URL (a secret).
+2. In `deploy/selfhost/.env`: `HEALTHCHECK_PING_URL=https://hc-ping.com/<your-uuid>` (for Uptime Kuma push
+   monitors also `HEALTHCHECK_FAIL_SUFFIX='?status=down'`).
+3. Try it: `cd ~/travelmap/deploy/selfhost && ./scripts/healthcheck-ping.sh --dry-run`, then
+   `./scripts/healthcheck-ping.sh`. The output shows only the monitor's host, never the URL.
+4. Every 5 minutes: copy `systemd/examples/travelmap-healthcheck.{service,timer}.example` to
+   `/etc/systemd/system/` without `.example`, fill in `@USER@` and `@SELFHOST_DIR@`, then
+   `sudo systemctl daemon-reload && sudo systemctl enable --now travelmap-healthcheck.timer`. **No script
+   installs them**; remove with `sudo systemctl disable --now travelmap-healthcheck.timer`.
+
+Option B, no script at all: an HTTP monitor from outside (healthchecks.io has none; UptimeRobot's free plan or
+a self-run Uptime Kuma on another machine) on `https://<PUBLIC_HOST>/api/health/ready`. It sees a Funnel problem
+that is only visible from outside, which the script on the same server cannot. Using both is cheapest and best.
+Exit codes: 0 site OK, 1 site check failed, 2 bad settings, 3 site OK but the ping was not delivered.
+Not verified on the live server: real healthchecks.io delivery and the timer examples (tested with a stub
+`curl` only, `deploy/selfhost/tests/scripts.test.sh`).
+
 ---
 
 ## Backups and restore
@@ -1649,6 +1677,9 @@ off-site copy (below) is **not** rotated by this script: `backup.sh` only copies
 If you use `BACKUP_RCLONE_REMOTE`, make its own retention at most 14 days (for example
 `rclone delete --min-age 14d gdrive-crypt:travelmap` in a daily cron, which is yours to
 set up; this repo does not configure it), or the promise is false for that copy.
+
+`./scripts/status.sh` prints a `[WARN]` with the exact fix when `BACKUP_RCLONE_REMOTE` is empty or the newest
+backup is older than 36 h (`BACKUP_MAX_AGE_H` changes the limit). Warnings never fail the status.
 
 **Off-site copy** (recommended: a disk failure or theft takes local backups
 too): `sudo apt install rclone`, `rclone config` (e.g. Google Drive, then

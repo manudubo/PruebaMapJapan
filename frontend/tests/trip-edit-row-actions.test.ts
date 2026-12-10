@@ -71,6 +71,20 @@ describe('place row menu', () => {
     expect(row.querySelector('.te-act-extra')!.getAttribute('role')).toBe('group');
   });
 
+  it('V4-04: the marker is not a tab stop and "Show on the map" is a button of the row actions with the same effect', () => {
+    const { view } = setup();
+    void view;
+    const row = rows()[1]!;
+    expect(role(row, 'num').getAttribute('tabindex')).toBe('-1');
+    const btn = role(row, 'show-on-map') as HTMLButtonElement;
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn.disabled).toBe(false);
+    expect(btn.getAttribute('aria-label')).toContain('Beta');
+    expect(row.querySelector('.te-act-extra')!.contains(btn)).toBe(true);
+    const css = readFileSync(resolve(__dirname, '../src/styles/trip-edit-activity.css'), 'utf8');
+    expect(css).toMatch(/\.te-num \{ grid-area: 2 \/ 2; pointer-events: none; \}/);
+  });
+
   it('More toggles the menu, Escape closes it and returns focus to More', () => {
     setup();
     const row = rows()[0]!;

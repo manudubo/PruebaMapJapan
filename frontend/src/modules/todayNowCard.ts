@@ -2,7 +2,7 @@
  * The in-trip "Today" card on trip.html (WP-09), shown while the trip is under way instead of the plain list:
  *
  *   Today in Kyoto
- *   Japan 21:40, 8 h ahead of you                      (a stop in Japan only; refreshed each minute while visible)
+ *   Japan 21:40, 8 h ahead of you                      (the stop's country and zone, once known; refreshed each minute while visible)
  *   Up next / Stop 2 of 5 or 10:30 / name / notes
  *   [Directions] [Open in Maps] [Open in Apple Maps (iOS, macOS Safari)] [Done]
  *   the rest of the day: place links with "Next" / "Done" in words and Undo
@@ -16,7 +16,8 @@ import type { ApiDestination, ApiTrip } from '@/types';
 import { toIsoDate } from './dates';
 import { placeLinks, type PlaceLinks } from './activityLinks';
 import { prefersAppleMaps } from './mapsLink';
-import { destinationTimeZone, findTodayDay, loadDone, nextPlace, placeKey, saveDone } from './todayNow';
+import { destinationPlaceName, destinationTimeZone, findTodayDay, loadDone, nextPlace, placeKey, saveDone } from './todayNow';
+import { resolveStopZone, type StopZoneDeps } from './stopZone';
 import { clockText, homeTimeZone, readClock, startMinuteTicker } from './tripClock';
 import { announceToScreenReader } from './utils';
 import type { TodayDraw, TodayExtras } from './todayExtras';
@@ -31,6 +32,8 @@ export interface TodayNowOptions {
   onNewDay?: () => void;
   /** The change queue's additions (WP-11): waiting changes in the list and a row of quick actions. Absent: the WP-09 card. */
   extras?: TodayExtras | undefined;
+  /** How an unknown zone is looked up (a fake in the tests); default: the cache, then one small Open-Meteo request. */
+  zoneDeps?: StopZoneDeps;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -63,9 +66,17 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (()
   const day = findTodayDay(stop, today);
   const activities = day?.activities ?? [];
   const dayKey = day?.dayKey ?? today;
-  const zone = destinationTimeZone(stop);
+  let zone = destinationTimeZone(stop, now());
+  const place = destinationPlaceName(stop);
+  // A zone not known locally is looked up once, lazily, after the card is on screen; each draw waits on the same answer.
+  // No answer (offline, failure, unknown place): no clock line, never a wrong one.
+  const zoneLookup: Promise<string | null> | null = zone ? null : resolveStopZone(stop, now(), options.zoneDeps);
+  let drawSeq = 0;
   const titleId = `today-now-title-${++seq}`;
   let stopClock: (() => void) | null = null;
+  // V4-07: the lines under "Up next" (relative time, travel estimate, weather) are a lazy chunk; `intelSeq` drops a late answer.
+  let stopIntel: (() => void) | null = null;
+  let intelSeq = 0;
 
   // What the last draw put on screen, so the queue's additions can be updated without replacing the whole card.
   let lastCard: HTMLElement | null = null;
@@ -84,28 +95,42 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (()
     lastDrawn = null;
     stopClock?.();
     stopClock = null;
+    stopIntel?.();
+    stopIntel = null;
+    intelSeq += 1;
     const done = loadDone(trip.id);
     const next = nextPlace(dayKey, activities, done);
     const drawn: TodayDraw = { trip, stop, dayKey, dayLabel: day?.label ?? dayKey, today, activities, next: next ? { index: next.index, activity: next.activity } : null };
     const waiting = options.extras ? options.extras.overlay(drawn) : null;
 
     const card = el('div', 'today-card today-card--now');
-    card.appendChild(el('h2', undefined, t('todayCard.today', { city: stop.city_name })));
+    const title = el('h2', undefined, t('todayCard.today', { city: stop.city_name }));
+    card.appendChild(title);
 
-    if (zone) {
+    const mountClock = (zoneName: string): void => {
       const line = el('p', 'today-clock');
       const timeEl = el('time');
       line.appendChild(timeEl);
-      card.appendChild(line);
+      title.after(line);
       const home = homeTimeZone();
+      stopClock?.();
       stopClock = startMinuteTicker(() => {
         const at = now();
-        const reading = readClock(at, zone, home, intlLocale());
+        const reading = readClock(at, zoneName, home, intlLocale());
         if (reading) {
-          timeEl.textContent = clockText(reading);
+          timeEl.textContent = clockText(reading, place);
           timeEl.dateTime = at.toISOString();
         }
         if (toIsoDate(at) !== today) options.onNewDay?.();
+      });
+    };
+    const mine = ++drawSeq;
+    if (zone) mountClock(zone);
+    else if (zoneLookup) {
+      void zoneLookup.then((found) => {
+        if (!found) return;
+        zone = found;
+        if (mine === drawSeq) mountClock(found);
       });
     }
 
@@ -150,6 +175,14 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (()
         panel.appendChild(el('p', 'today-now-notes', waitingNote));
         panel.appendChild(el('p', 'today-now-note', waiting!.waitingLabel));
       } else if (a.notes) panel.appendChild(el('p', 'today-now-notes', a.notes));
+
+      const intelHost = el('div', 'today-now-intel');
+      panel.appendChild(intelHost);
+      const seq = intelSeq;
+      void import('./intel/todayIntel').then((m) => {
+        if (seq !== intelSeq) return;
+        stopIntel = m.mountTodayIntel(intelHost, { stop, activities, nextIndex: next.index, now, zone });
+      }, () => { /* the chunk did not load: the card is the WP-09 card */ });
 
       const actions = el('div', 'today-now-actions');
       actions.setAttribute('role', 'group');
@@ -227,6 +260,9 @@ export function renderTodayNow(host: HTMLElement, options: TodayNowOptions): (()
   const halt = (): void => {
     stopClock?.();
     stopClock = null;
+    stopIntel?.();
+    stopIntel = null;
+    intelSeq += 1;
   };
   // The queue's additions changed (WP-11): update the waiting places and the quick actions in place. The card is replaced
   // only when a waiting note changes what the "up next" panel says; otherwise nothing the person is reading moves.

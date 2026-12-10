@@ -1,5 +1,5 @@
 /**
- * What "More" on a dashboard trip card opens (WP-16): one sheet with Share, Duplicate and Delete, each reachable in two
+ * What "More" on a dashboard trip card opens (WP-16): one sheet with Edit, Share, Duplicate and Delete, each reachable in two
  * taps (More, then the action). A sheet, not a pop-up menu: on a phone it sits at the bottom where the thumb is, above
  * the bottom bar and the keyboard, and the Sheet primitive already traps focus, closes on Escape and gives the focus back.
  *
@@ -68,10 +68,15 @@ export function openTripActions(options: TripActionsOptions): SheetHandle | null
   let duplicated: { name: string; id: string } | null = null;
 
   const body = el('div', 'manage-actions');
+  // V4-02: the card has one overflow button, so Edit is the first entry here (a link, same address as before).
+  const edit = el('a', 'btn btn-secondary manage-action');
+  edit.id = 'manage-edit';
+  edit.href = `trip-edit.html?tripId=${encodeURIComponent(String(trip.id))}`;
+  edit.append(el('span', 'manage-action-title', t('cards.edit')), el('span', 'manage-action-help', t('cards.editHelp')));
   const share = action('manage-share', t('manage.share'), t('manage.share.help'));
   const duplicate = action('manage-duplicate', t('manage.duplicate'), t('manage.duplicate.help'));
   const remove = action('manage-delete', t('manage.delete'), t('manage.delete.help'), true);
-  body.append(share, duplicate, remove);
+  body.append(edit, share, duplicate, remove);
 
   const sheet = openSheet({
     title: t('manage.title', { name }),

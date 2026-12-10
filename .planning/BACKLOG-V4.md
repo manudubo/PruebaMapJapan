@@ -1,5 +1,7 @@
 # Backlog v4.0 — Owner-reported items 2026-10-16
 
+> 2026-12-06: this backlog is closed (14 of 17 shipped, see below). The UX work continues in `docs/design/ux-redesign-v4/`.
+
 Items raised by the owner in a single batch. Full descriptions, file targets, and implementation notes per item.
 Summary in `ROADMAP.md` section "v4.0 Product Growth".
 

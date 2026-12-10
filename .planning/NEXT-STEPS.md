@@ -4,6 +4,8 @@ Written 2026-10-22, status rewritten 2026-10-23, so any session can resume witho
 `REQUIREMENTS.md` and `phases/TRACEABILITY.md`. Update the **Status** table and **Order of work** whenever a
 step finishes (one small commit).
 
+> **Alignment note, 2026-12-06.** This file predates the work of November: v2 "Editorial Minimal" and the v3 trip page (PRs #128 to #204, `docs/design/ux-redesign-v2/`, `ux-redesign-v3/`), the TPlan brand and Keycloak theme `japan-trip-v3` (live in production), the continuous QA bot (`docs/qa-reports/`) and the account deletion flow (verified end to end in production on 2026-12-06). Open and next: the UX v4 sweep in `docs/design/ux-redesign-v4/` (`00-research-and-audit.md`, `01-production-findings.md`). Session validation per page is run by another session and is not tracked here. Treat the table below as the 2026-11-01 snapshot.
+
 ## 1. What this is
 Multi-page PWA travel itinerary (Vite + TypeScript, Leaflet), Hono + Drizzle + Postgres backend, Keycloak 26.8.1
 realm managed by Terraform. The self-host kit (`deploy/selfhost`, repo at `~/travelmap` on the owner's server

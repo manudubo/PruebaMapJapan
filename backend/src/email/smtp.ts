@@ -48,6 +48,8 @@ export interface SmtpMessage {
   text: string;
   /** Optional HTML alternative (MAIL-02): sent as multipart/alternative after the text part. */
   html?: string;
+  /** Extra top-level headers (names and values are validated: no control characters, token names). */
+  headers?: Record<string, string>;
 }
 
 export class SmtpError extends Error {
@@ -121,6 +123,15 @@ function formatMailbox(m: { name?: string; address: string }): string {
   return m.name ? `"${encodeHeaderWord(m.name)}" <${m.address}>` : `<${m.address}>`;
 }
 
+function extraHeaders(headers: Record<string, string> | undefined): string[] {
+  return Object.entries(headers ?? {}).map(([name, value]) => {
+    if (!/^[A-Za-z][A-Za-z0-9-]*$/.test(name) || CONTROL_RE.test(value) || value.length > 200 || !/^[\x20-\x7e]*$/.test(value)) {
+      throw new SmtpError('invalid header', 'compose');
+    }
+    return `${name}: ${value}`;
+  });
+}
+
 /** Full RFC 5322 message with a base64 body (no line-length/8-bit/dot issues). */
 export function buildMessage(from: { name?: string; address: string }, msg: SmtpMessage, now = new Date()): string {
   if (!isSafeAddress(msg.to)) throw new SmtpError('invalid recipient address', 'compose');
@@ -136,6 +147,7 @@ export function buildMessage(from: { name?: string; address: string }, msg: Smtp
     `Message-ID: <${id}>`,
     'MIME-Version: 1.0',
     'Auto-Submitted: auto-generated',
+    ...extraHeaders(msg.headers),
   ];
   if (msg.html === undefined) {
     return [

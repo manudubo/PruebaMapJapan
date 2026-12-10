@@ -73,7 +73,7 @@ export async function runMailTest(argv: string[], env: Record<string, string | u
   }
 
   const stamp = (io.now ?? (() => new Date()))().toISOString();
-  let subject = '[TravelMap mail test] It works - you can ignore this message';
+  let subject = '[TPlan mail test] It works - you can ignore this message';
   // Same branded layout as the real e-mails (MAIL-02), so the test also shows what recipients get.
   let parts: EmailParts = {
     lang: 'en',
@@ -81,7 +81,7 @@ export async function runMailTest(argv: string[], env: Record<string, string | u
     preheader: 'Test message from your server. It carries no code and needs no action.',
     blocks: [
       { t: 'heading', text: 'Mail test: it works' },
-      { t: 'p', text: 'This is a TEST message from the TravelMap server (deploy/selfhost/scripts/mail-test.sh).' },
+      { t: 'p', text: 'This is a TEST message from the TPlan server (deploy/selfhost/scripts/mail-test.sh).' },
       { t: 'p', text: 'It carries no code and needs no action. If you can read it, the sender configuration works.' },
       { t: 'note', text: `Sent: ${stamp}` },
     ],

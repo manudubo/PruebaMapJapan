@@ -59,6 +59,10 @@ describe('mountEditor().dispose()', () => {
   });
 
   it('a second mount after dispose registers the same amount, not more (no accumulation)', () => {
+    // A warm-up mount first: the bottom bar is a custom element that the first mount in a document may define lazily, and its
+    // listeners must not count as "more" for the mount that comes after it.
+    mountEditor({ trip }, deps()).dispose();
+    document.body.innerHTML = BODY;
     const first = mountEditor({ trip }, deps());
     const n = live().length;
     first.dispose();
@@ -66,6 +70,7 @@ describe('mountEditor().dispose()', () => {
     const second = mountEditor({ trip }, deps());
     expect(live().length).toBe(n);
     second.dispose();
+    document.body.innerHTML = ''; // the bottom bar is page chrome: it lets go of its listeners when its element leaves the document
     expect(live()).toEqual([]);
   });
 

@@ -78,6 +78,7 @@ beforeEach(() => {
   h.gate.mockClear();
   h.store.mockClear();
   h.order.length = 0;
+  localStorage.clear();
   api.getMe.mockReset().mockResolvedValue(USER);
   api.getMyTrips.mockReset().mockImplementation(async () => { h.order.push('trips'); return []; });
   api.updateMe.mockReset().mockResolvedValue({});
@@ -94,6 +95,22 @@ describe('dashboard after sign-in', () => {
     // The campaign code is a lazy chunk now: it starts right after sign-in, not on the same tick.
     await vi.waitFor(() => expect(h.nudge).toHaveBeenCalledWith('kc-user-1'));
     expect(h.gate).toHaveBeenCalledTimes(1); // installed by watchAuth
+  });
+
+  it('for an account seen verified on this device, the trips are requested together with the profile, not after it', async () => {
+    localStorage.setItem('travelmap.verified.kc-user-1', '1'); // seen verified here before
+    api.getMe.mockReset().mockImplementation(() => new Promise(() => {})); // the profile never answers
+    await loadDashboard(); // loadDashboard waits for getMyTrips to have been called
+    expect(api.getMyTrips).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no such memory nothing is requested ahead of the profile', async () => {
+    api.getMe.mockReset().mockImplementation(() => new Promise(() => {}));
+    await import('@/pages/dashboard').catch(() => {});
+    vi.resetModules();
+    await import('@/pages/dashboard');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(api.getMyTrips).not.toHaveBeenCalled();
   });
 
   it('a user with email_verified=false must verify before the trips load, then is not asked again', async () => {

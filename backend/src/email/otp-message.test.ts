@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildOtpMessage, type OtpMessagePurpose } from './otp-message';
-import { escapeHtml, pickEmailLang, renderHtml, safeHref, type EmailParts } from './layout';
+import { escapeHtml, pickEmailLang, pickRequestEmailLang, requestEmailLang, renderHtml, safeHref, type EmailParts } from './layout';
 
 // MAIL-02 / OTP-UX-01: the OTP e-mail builder and the shared layout. Pure functions, no I/O.
 
 const PURPOSES: OtpMessagePurpose[] = ['login', 'email_verify', 'recovery', 'password_change'];
-/** Owner decision: only these lead the subject with the code; account-takeover codes do not. */
-const CODE_IN_SUBJECT: OtpMessagePurpose[] = ['login', 'email_verify'];
 const CODE = '482916';
 
 describe('buildOtpMessage', () => {
@@ -15,27 +13,45 @@ describe('buildOtpMessage', () => {
       describe(`${lang} / ${purpose}`, () => {
         const m = buildOtpMessage(purpose, CODE, lang);
 
-        it('subject names the product; the code leads it only for login / sign-up (never recovery / password change)', () => {
-          if (CODE_IN_SUBJECT.includes(purpose)) expect(m.subject.startsWith(`${CODE} `)).toBe(true);
-          else expect(m.subject).not.toContain(CODE);
+        it('subject leads with the code and names the product (the shape Gmail\'s "Copy code" card recognises)', () => {
           expect(m.subject).toContain('TPlan');
+          expect(m.subject.startsWith(CODE)).toBe(true);
+          expect(m.subject.match(new RegExp(CODE, 'g'))).toHaveLength(1);
           expect(m.subject.length).toBeLessThanOrEqual(80);
           // eslint-disable-next-line no-control-regex
           expect(m.subject).not.toMatch(/[\u0000-\u001f]/);
         });
 
+        it('preheader does not repeat the code (the subject already shows it) and states the expiry', () => {
+          const pre = /<div style="display:none[^>]*>([^<]*)<\/div>/.exec(m.html)![1]!;
+          expect(pre).not.toContain(CODE);
+          expect(pre.replace(/&#\d+;/g, '')).not.toMatch(/\d{4,}/);
+          expect(pre).toMatch(/10/);
+        });
+
         it('text has the code alone on its own line, once, and the expiry', () => {
-          const lines = m.text.split('\n');
-          expect(lines.filter((l) => l === CODE)).toHaveLength(1);
+          expect(m.text.split('\n').filter((l) => l === CODE)).toHaveLength(1);
           expect(m.text.match(new RegExp(CODE, 'g'))).toHaveLength(1);
           expect(m.text).toMatch(/10 (minutes|minutos)/);
         });
 
-        it('html has the code alone in its own monospace cell and in the preheader only otherwise', () => {
-          expect(m.html).toMatch(new RegExp(`<td class="jp-code"[^>]*monospace[^>]*>${CODE}</td>`));
-          const withoutPreheader = m.html.replace(/<div style="display:none[^]*?<\/div>/, '');
-          expect(withoutPreheader.match(new RegExp(CODE, 'g'))).toHaveLength(1);
-          expect(m.html).toMatch(/<div style="display:none;[^>]*>[^<]*482916/);
+        it('html: the code sits alone in its box, nothing else selectable with it', () => {
+          const body = m.html.replace(/<style>[^]*?<\/style>/, '').replace(/<div style="display:none[^]*?<\/div>/, '');
+          expect(body.match(new RegExp(CODE, 'g'))).toHaveLength(1);
+          // Owner rule: the box holds the six digits and no words, so a double tap or a drag copies exactly the code.
+          const box = /<td class="jp-code"[^>]*>([^]*?)<\/td>/.exec(body);
+          expect(box).not.toBeNull();
+          expect(box![1]!.replace(/<[^>]+>/g, '').trim()).toBe(CODE);
+          // One contiguous token: no space or dash inside the code.
+          const visible = body.replace(/<head>[^]*?<\/head>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+          expect(visible).not.toMatch(new RegExp(`${CODE.slice(0, 3)}[ -]${CODE.slice(3)}`));
+        });
+
+        it('no other number of 4+ digits anywhere visible, in either part', () => {
+          const visibleHtml = m.html.replace(/<head>[^]*?<\/head>/, '').replace(/<div style="display:none[^]*?<\/div>/, '').replace(/<[^>]+>/g, ' ');
+          for (const part of [m.text, visibleHtml]) {
+            expect((part.match(/\d{4,}/g) ?? []).filter((n) => n !== CODE)).toEqual([]);
+          }
         });
 
         it('html has no external references and no script', () => {
@@ -61,18 +77,34 @@ describe('buildOtpMessage', () => {
     expect(buildOtpMessage('login', CODE).subject).toBe(`${CODE} es tu código de TPlan`);
   });
 
-  it('English login subject is "<code> is your TPlan code"', () => {
-    expect(buildOtpMessage('login', CODE, 'en').subject).toBe(`${CODE} is your TPlan code`);
+  it('one consistent subject, leading with the code, per purpose and language', () => {
+    const expected = {
+      en: {
+        login: `${CODE} is your TPlan code`,
+        email_verify: `${CODE} is your TPlan code to confirm your e-mail`,
+        recovery: `${CODE} is your TPlan account recovery code`,
+        password_change: `${CODE} is your TPlan password change code`,
+      },
+      es: {
+        login: `${CODE} es tu código de TPlan`,
+        email_verify: `${CODE} es tu código de TPlan para confirmar tu e-mail`,
+        recovery: `${CODE} es tu código de recuperación de TPlan`,
+        password_change: `${CODE} es tu código para cambiar la contraseña de TPlan`,
+      },
+    } as const;
+    for (const lang of ['en', 'es'] as const) {
+      for (const purpose of PURPOSES) expect(buildOtpMessage(purpose, CODE, lang).subject).toBe(expected[lang][purpose]);
+    }
   });
 
-  it('password change and recovery subjects carry no digits at all (lock-screen exposure)', () => {
-    for (const lang of ['en', 'es'] as const) {
-      for (const purpose of ['recovery', 'password_change'] as const) {
-        expect(buildOtpMessage(purpose, CODE, lang).subject).not.toMatch(/\d/);
-      }
-    }
-    expect(buildOtpMessage('password_change', CODE, 'en').subject).toBe('Your TPlan password change code');
-    expect(buildOtpMessage('password_change', CODE, 'es').subject).toBe('Tu código para cambiar la contraseña de TPlan');
+  it('body language follows the requested language (html lang, lead and expiry)', () => {
+    const en = buildOtpMessage('recovery', CODE, 'en');
+    const es = buildOtpMessage('recovery', CODE, 'es');
+    expect(en.html).toContain('<html lang="en"');
+    expect(es.html).toContain('<html lang="es"');
+    expect(en.text).toContain('Use this code to recover your TPlan account');
+    expect(es.text).toContain('Usá este código para recuperar tu cuenta de TPlan');
+    expect(en.text).not.toContain('Usá');
   });
 
   it('the expiry shown follows the argument', () => {
@@ -131,5 +163,27 @@ describe('pickEmailLang', () => {
     ['EN', 'en'],
   ] as const)('%s -> %s', (header, expected) => {
     expect(pickEmailLang(header)).toBe(expected);
+  });
+});
+
+describe('pickRequestEmailLang / requestEmailLang (UI language over Accept-Language)', () => {
+  it.each([
+    ['en', 'es-AR,es;q=0.9', 'en'],
+    ['es', 'en-US,en;q=0.9', 'es'],
+    ['en-GB', undefined, 'en'],
+    ['EN', 'es', 'en'],
+    [undefined, 'en-US,en;q=0.9', 'en'],
+    ['', 'en', 'en'],
+    ['fr', 'en-US', 'en'],
+    ['fr', 'de', 'es'],
+    [undefined, undefined, 'es'],
+    ['en\r\nX: y', undefined, 'es'],
+  ] as const)('ui=%s accept=%s -> %s', (ui, accept, expected) => {
+    expect(pickRequestEmailLang(ui, accept)).toBe(expected);
+  });
+
+  it('reads both headers from a request context', () => {
+    const headers: Record<string, string> = { 'content-language': 'en', 'accept-language': 'es' };
+    expect(requestEmailLang({ req: { header: (n: string) => headers[n] } })).toBe('en');
   });
 });

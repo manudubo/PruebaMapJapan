@@ -4,7 +4,7 @@
  * order; flag alternatives and general areas) and the hotel.
  */
 
-import { plural, t as tr } from '@/i18n';
+import { plural, t as tr, intlLocale } from '@/i18n';
 import { toCoords } from '@/modules/tripAdapter';
 import { daysBetween } from '@/modules/dates';
 import {
@@ -25,6 +25,8 @@ import { tripCountryCodes } from '@/modules/countries';
 import { googleMapsPlaceUrl } from '@/modules/mapsLink';
 import type { SearchScope } from '@/modules/placeScope';
 import { fetchSuggestionCandidates, pickSuggestions, type SuggestionCandidate } from '@/modules/suggestions';
+import type { SuggestionWhy } from '@/modules/intel/suggestWhy';
+import type { DayHintsView } from './dayHints';
 import { withFieldAttrs } from '@/modules/formAttrs';
 import { timeEntrySwitch } from '@/modules/typedTime';
 import { isAddDefaultEnabled } from '@/modules/addPlaceFlag';
@@ -139,7 +141,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   }));
   const colorGroup = h('fieldset', { class: 'te-day-colors', id: 'day-color' },
     h('legend', { text: tr('editor.city.dayColour') }), h('div', { class: 'te-swatches' }, ...colorRadios));
-  const dayOptionsToggle = disclosure('day-options-toggle', 'day-options', tr('editor.city.dayOptions'));
+  // V4-07: the options toggle says how many day hints there are (modules/intel, views/dayHints.ts); empty while there are none.
+  const hintSum = h('span', { class: 'te-disc-sum', id: 'day-hints-summary' });
+  const dayOptionsToggle = disclosure('day-options-toggle', 'day-options', tr('editor.city.dayOptions'), hintSum);
   dayOptionsToggle.hidden = true;
   const dayOptions = h('div', { class: 'te-disc-body', id: 'day-options', hidden: true }, fDayLabel.el, colorGroup);
   const list = h('ul', { class: 'te-acts', id: 'activity-list', attrs: { 'aria-label': tr('editor.city.placesLabel') } });
@@ -170,9 +174,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     freeTextLabel: (t) => tr('editor.city.freeText', { text: t }),
   });
   const pickBtn = h('button', { type: 'button', class: 'btn btn-secondary te-pick', id: 'pick-pin', attrs: { 'aria-pressed': 'false' } }, icon('pin', 16), tr('editor.city.dropPin'));
-  const pickHintMsg = h('span', { id: 'pick-hint-text' });
+  const pickHintMsg = h('span', { id: 'pick-hint-text', attrs: { role: 'status' } });
   const pickHintCancel = h('button', { type: 'button', class: 'btn btn-secondary te-pick-cancel', id: 'pick-hint-cancel', hidden: true, on: { click: () => { ctx.pickOnMap(null); syncPick(); pickBtn.focus(); } } }, tr('common.cancel'));
-  const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { role: 'status' } }, pickHintMsg, pickHintCancel);
+  const pickHint = h('p', { class: 'te-pick-hint form-hint', id: 'pick-hint', hidden: true, attrs: { 'aria-hidden': 'true', inert: '' } }, pickHintMsg, pickHintCancel);
   // With the WP-13 switch on, the confirmation row sits right under the box and the extra buttons beside "Drop a pin"; their code is a lazy chunk.
   const addedSlot = addDefaultOn ? h('div', { class: 'te-added-slot' }) : null;
   const addTools = addDefaultOn ? h('div', { class: 'te-add-tools' }, pickBtn) : null;
@@ -247,13 +251,30 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
   let shownKey = '';
   let destroyed = false;
 
+  // The "why" maths is a lazy chunk shared with the day hints: it is loaded with the candidates, so the cards that need it already have it.
+  let intel: { why: typeof import('@/modules/intel/whyBundle').suggestionWhy; km: typeof import('@/modules/intel/whyBundle').formatKm } | null = null;
+  function whyText(why: SuggestionWhy, city: string): string {
+    const tag = intlLocale();
+    const formatKm = intel!.km;
+    if (why.kind === 'near') return tr('hints.why.near', { place: why.place, distance: formatKm(why.km, tag) });
+    if (why.kind === 'room') return plural('hints.why.room', why.places);
+    return why.km === null ? tr('hints.why.cityOnly', { city }) : tr('hints.why.city', { distance: formatKm(why.km, tag) });
+  }
+
   function renderSuggestions(): void {
     const shown = candidates && dest && date ? pickSuggestions(candidates, dest.days.flatMap((d) => d.activities.map((x) => {
       const c = toCoords(x.lat, x.lng);
       return { name: x.name, lat: c?.[0], lng: c?.[1] };
     }))) : [];
     if (shown.length === 0) { suggestionsSection.hidden = true; suggestionsSection.replaceChildren(); shownKey = ''; return; }
-    const key = shown.map((s) => s.name).join('\u0000');
+    if (!dest) return;
+    const cur = dest;
+    const dayPlaces = (date ? cur.days.find((d) => d.date === date)?.activities ?? [] : []).map((x) => {
+      const c = toCoords(x.lat, x.lng);
+      return { name: x.name, lat: c?.[0], lng: c?.[1] };
+    });
+    const centre = toCoords(cur.lat, cur.lng);
+    const key = `${date}\u0001${dayPlaces.map((p) => p.name).join('\u0002')}\u0001${shown.map((s) => s.name).join('\u0000')}`;
     if (key === shownKey && !suggestionsSection.hidden) return; // unchanged: keep the cards (and their pictures) as they are
     shownKey = key;
     const listEl = h('div', { class: 'te-suggestions-list' });
@@ -267,11 +288,13 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
         img.addEventListener('error', () => img?.remove());
         img.src = item.imageUrl;
       }
+      const why = intel?.why({ lat: item.lat, lng: item.lng }, dayPlaces, centre ? { lat: centre[0], lng: centre[1] } : null);
       listEl.appendChild(h('div', { class: 'te-suggestion-card' },
         img,
         h('div', { class: 'te-suggestion-body' },
           h('strong', { class: 'te-suggestion-name', text: item.name }),
           h('p', { class: 'te-suggestion-desc', text: item.description ?? '' }),
+          why ? h('p', { class: 'te-suggestion-why form-hint', text: whyText(why, cur.city_name) }) : null,
           addBtn,
         ),
       ));
@@ -288,6 +311,13 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     if (destroyed) return;
     candidates = got; // null (a failed request) keeps the panel hidden
     renderSuggestions();
+    if (got && !intel) {
+      // The cards are on screen; the why line joins them as soon as its chunk (the maths and the texts) has loaded.
+      void import('@/modules/intel/whyBundle').then((w) => {
+        intel = { why: w.suggestionWhy, km: w.formatKm };
+        if (!destroyed) { shownKey = ''; renderSuggestions(); }
+      }, () => { /* the cards stay without the why line */ });
+    }
   }
 
   function onPin(lat: number, lng: number): void {
@@ -312,6 +342,9 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     pickBtn.setAttribute('aria-pressed', String(on));
     pickBtn.classList.toggle('is-on', on);
     pickHint.hidden = !on;
+    // Off screen means out of the accessibility tree too: a live region must not read a hint nobody sees.
+    if (on) { pickHint.removeAttribute('aria-hidden'); pickHint.removeAttribute('inert'); }
+    else { pickHint.setAttribute('aria-hidden', 'true'); pickHint.setAttribute('inert', ''); }
     if (on) {
       const coarse = isCoarsePointer();
       pickHintMsg.textContent = pickHintText(coarse);
@@ -327,6 +360,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     if (e.key === 'Escape' && ctx.isPicking()) { ctx.pickOnMap(null); syncPick(); }
   };
   document.addEventListener('keydown', onKey);
+  document.addEventListener('te-pick-off', syncPick);
 
   // dates + details inputs
   const readDest = (): { city_name: string; country: string; start_date: string | null; end_date: string | null } => ({
@@ -397,6 +431,29 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     selectDate(chips[to]!.date);
     requestAnimationFrame(() => byKey(chipsHost, chips[to]!.date)?.focus());
   });
+
+  // V4-07: day hints and "Sort by proximity" (lazy: the chunk loads when the shown day has two places or more).
+  let hints: DayHintsView | null = null;
+  let hintsLoading = false;
+  const readHints = () => {
+    const d = shownDay();
+    if (!d || !dest) return null;
+    const hotel = dest.hotel ? toCoords(dest.hotel.lat, dest.hotel.lng) : undefined;
+    return {
+      dayKey: d._key,
+      stops: d.activities.map((a) => { const c = toCoords(a.lat, a.lng); return { key: a._key, name: a.name, lat: c?.[0], lng: c?.[1], time: a.time }; }),
+      hotel: hotel ? { lat: hotel[0], lng: hotel[1] } : null,
+    };
+  };
+  function syncHints(): void {
+    if (hints) { hints.update(); return; }
+    if (hintsLoading || (shownDay()?.activities.length ?? 0) < 2) return;
+    hintsLoading = true;
+    void import('./dayHints').then((m) => {
+      if (destroyed || hints) return;
+      hints = m.mountDayHints({ store, el: dayOptions, summary: hintSum, read: readHints });
+    }, () => { /* the chunk did not load: the day works as before, without hints */ }).finally(() => { hintsLoading = false; });
+  }
 
   // The Reorder mode (WP-14): a lazy chunk, loaded when it is first turned on. `mode` is set while it is on.
   let mode: ReorderMode | null = null;
@@ -559,6 +616,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
     timeSwitch.hidden = acts.length === 0;
     list.hidden = acts.length === 0;
     syncReorderBtn();
+    syncHints();
     dayOptionsToggle.hidden = !day;
     if (!day) setDisclosure(dayOptionsToggle, dayOptions, false);
     if (day && document.activeElement !== dayLabelInput) dayLabelInput.value = day.label ?? '';
@@ -616,6 +674,7 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       }
       if (event.kind === 'field' && event.key !== undefined) {
         // One place was edited: its own row repaints itself (store.rowSignal); the day has nothing else to redo.
+        if (event.fields?.includes('time')) hints?.update();
         if (event.fields?.includes('name')) {
           clearTimeout(suggestTimer);
           suggestTimer = setTimeout(renderSuggestions, 400);
@@ -635,10 +694,12 @@ export function mountCityView(ctx: ViewCtx, destKey: string, initialDate: string
       destroyed = true;
       addUi?.destroy();
       mode?.stop();
+      hints?.destroy();
       clearTimeout(suggestTimer);
       for (const row of Array.from(list.children)) disposeActivityRow(row as HTMLElement);
       stopSort();
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('te-pick-off', syncPick);
       ctx.pickOnMap(null);
     },
   };

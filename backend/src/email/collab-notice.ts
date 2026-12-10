@@ -51,8 +51,7 @@ interface Copy {
   button: Record<CollabNoticeKind, string>;
   linkLabel: string;
   noLink: string;
-  copy: string;
-  stop: string;
+  stop: Record<CollabNoticeKind, string>;
   preheader: Record<CollabNoticeKind, string>;
   ignore: Record<CollabNoticeKind, string>;
   auto: string;
@@ -66,7 +65,7 @@ const COPY: Record<EmailLang, Copy> = {
       invited: `You have a trip invitation on ${TOKENS.brand}`,
       accepted: `An invitation to your trip was accepted on ${TOKENS.brand}`,
     },
-    title: { invited: 'You were invited to a trip', accepted: 'Someone joined your trip' },
+    title: { invited: 'You were invited to a trip', accepted: 'Your invitation was accepted' },
     lead: (kind, person, trip) =>
       kind === 'invited' ? `${person} invited you to the trip “${trip}”.` : `${person} accepted your invitation to the trip “${trip}”.`,
     role: { viewer: 'They offered you the viewer role: you can look at the whole trip but not change it.', editor: 'They offered you the editor role: you can change its destinations, days, places and hotels.' },
@@ -77,8 +76,10 @@ const COPY: Record<EmailLang, Copy> = {
     button: { invited: 'Open my dashboard', accepted: 'Open my dashboard' },
     linkLabel: 'Or open this page:',
     noLink: 'Open the app and go to your dashboard.',
-    copy: '',
-    stop: 'To stop these e-mails, or to stop being invited at all, open “Invitation settings” under “Shared with me” on your dashboard.',
+    stop: {
+      invited: 'To stop these e-mails, or to stop being invited at all, open “Invitation settings” under “Shared with me” on your dashboard.',
+      accepted: 'To stop these e-mails, open “Invitation settings” under “Shared with me” on your dashboard.',
+    },
     preheader: { invited: 'You were invited to a trip. Sign in to answer.', accepted: 'Someone accepted your invitation to a trip.' },
     ignore: { invited: 'If you do not know this person, decline the invitation and block them from the dashboard. This e-mail does not sign you in or share anything by itself.', accepted: 'You are getting this because you invited someone to a trip.' },
     auto: 'Automated message, please do not reply.',
@@ -90,7 +91,7 @@ const COPY: Record<EmailLang, Copy> = {
       invited: `Tenés una invitación a un viaje en ${TOKENS.brand}`,
       accepted: `Aceptaron una invitación a tu viaje en ${TOKENS.brand}`,
     },
-    title: { invited: 'Te invitaron a un viaje', accepted: 'Alguien se sumó a tu viaje' },
+    title: { invited: 'Te invitaron a un viaje', accepted: 'Aceptaron tu invitación' },
     lead: (kind, person, trip) =>
       kind === 'invited' ? `${person} te invitó al viaje “${trip}”.` : `${person} aceptó tu invitación al viaje “${trip}”.`,
     role: { viewer: 'Te ofreció el rol de lectura: podés mirar todo el viaje, pero no cambiarlo.', editor: 'Te ofreció el rol de edición: podés cambiar sus destinos, días, lugares y hoteles.' },
@@ -101,8 +102,10 @@ const COPY: Record<EmailLang, Copy> = {
     button: { invited: 'Abrir mi panel', accepted: 'Abrir mi panel' },
     linkLabel: 'O abrí esta página:',
     noLink: 'Abrí la app y andá a tu panel.',
-    copy: '',
-    stop: 'Para dejar de recibir estos e-mails, o para que no te inviten más, abrí “Ajustes de invitaciones” en “Compartidos conmigo” de tu panel.',
+    stop: {
+      invited: 'Para dejar de recibir estos e-mails, o para que no te inviten más, abrí “Ajustes de invitaciones” en “Compartidos conmigo” de tu panel.',
+      accepted: 'Para dejar de recibir estos e-mails, abrí “Ajustes de invitaciones” en “Compartidos conmigo” de tu panel.',
+    },
     preheader: { invited: 'Te invitaron a un viaje. Iniciá sesión para responder.', accepted: 'Alguien aceptó tu invitación a un viaje.' },
     ignore: { invited: 'Si no conocés a esta persona, rechazá la invitación y bloqueala desde el panel. Este e-mail no inicia tu sesión ni comparte nada por sí solo.', accepted: 'Recibís esto porque invitaste a alguien a un viaje.' },
     auto: 'Mensaje automático, por favor no respondas.',
@@ -126,7 +129,7 @@ export function buildCollabMessage(input: CollabNoticeInput): CollabNoticeMessag
   const url = input.dashboardUrl ?? null;
   if (url) blocks.push({ t: 'button', label: c.button[kind], href: url }, { t: 'link', label: c.linkLabel, href: url });
   else blocks.push({ t: 'note', text: c.noLink });
-  blocks.push({ t: 'note', text: c.stop });
+  blocks.push({ t: 'note', text: c.stop[kind] });
 
   const parts: EmailParts = {
     lang,

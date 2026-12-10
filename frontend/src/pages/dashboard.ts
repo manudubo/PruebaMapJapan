@@ -46,11 +46,15 @@ import { daysBetween, toIsoDate } from '@/modules/dates';
 import { sortDestinationsChronologically } from '@/modules/destinationOrder';
 import { cleanPersonName } from '@/modules/personName';
 import { isTodayEnabled } from '@/modules/todayFlag';
+import { isOptimisticCreateEnabled } from '@/modules/optimisticCreateFlag';
+import { stashPendingTrip } from '@/modules/pendingTrip';
+import { tripCache } from '@/modules/tripCache';
 import { isCollabVisibleEnabled } from '@/modules/collabVisibleFlag';
 import { rememberTodayRoom } from '@/modules/todayRoom';
 import type { FieldErrors, TripFormField, TripFormInput } from '@/pages/trip-edit/model';
 import {
   renderEmptyState,
+  renderNoOwnTrips,
   renderAccountConflict,
   renderLoadError,
   renderSkeletonCards,
@@ -231,8 +235,12 @@ function tripSecondaryActions(trip: ApiTrip, onManage?: (trip: ApiTrip, opener: 
 // Trips list: loading, slow, empty, error, loaded
 // ---------------------------------------------------------------------------
 
-/** After this long without an answer the list says so and offers "Try again" (the request keeps going). */
-export const SLOW_TRIPS_MS = 3000;
+/**
+ * After this long without an answer the list says so and offers "Try again" (the request keeps going). A normal first load
+ * on production takes 2.8 to 3.7 s (cold connection, token, list), so the notice must wait well past that: a normal load
+ * never reads like a failure (docs/design/ux-redesign-v4/03-new-user-walkthrough-2026-12-08.md, finding 1).
+ */
+export const SLOW_TRIPS_MS = 8000;
 
 let tripsSeq = 0;
 let tripsShown = false;
@@ -304,18 +312,42 @@ function releaseTodayRoom(): void {
   widget.replaceChildren();
 }
 
-function showTripsLoaded(trips: ApiTrip[]): void {
+/**
+ * `othersContent`: the person has invitations, ownership offers or shared trips (V4-01). With no trips of their own,
+ * "Plan your first trip" is then one quiet line, and the "Shared with me" section (invitations first) moves above it.
+ */
+function showTripsLoaded(trips: ApiTrip[], othersContent = false): void {
   const grid = tripsGrid();
   if (!grid) return;
   endLoading();
   tripsShown = true;
   grid.removeAttribute('aria-busy');
+  // One create action on an empty list: the one inside the empty state, not a second one in the header.
+  document.getElementById('new-trip-btn')?.toggleAttribute('hidden', trips.length === 0);
   const onManage = isCollabVisibleEnabled() ? openTripActions : undefined;
   const banner = renderTodayWidget(trips, onManage);
   focusTodayFromShortcut();
-  if (trips.length === 0) renderEmptyState(grid, openCreateForm);
+  if (trips.length === 0 && othersContent) {
+    renderNoOwnTrips(grid, openCreateForm);
+    const shared = document.getElementById('shared-section');
+    if (shared) grid.before(shared);
+  } else if (trips.length === 0) renderEmptyState(grid, openCreateForm);
   else renderTripGroups(grid, trips, new Date(), { ...(onManage ? { onManage } : {}), omitTripId: banner?.id ?? null });
-  announceTrips(trips.length === 0 ? t('cards.empty.title') : plural('cards.loaded', trips.length));
+  announceTrips(trips.length === 0 && !othersContent ? t('cards.empty.title') : trips.length === 0 ? t('cards.noOwn') : plural('cards.loaded', trips.length));
+}
+
+/** Set when "Shared with me" was already loaded for the empty-list decision: the scroll trigger then has nothing to do. */
+let sharedLoaded = false;
+
+/** Loads "Shared with me" now (not when scrolled near) and says whether it has anything. Never throws. */
+async function sharedContent(): Promise<boolean> {
+  try {
+    const m = await import('./sharedTrips');
+    sharedLoaded = true;
+    return await m.loadShared();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -323,23 +355,77 @@ function showTripsLoaded(trips: ApiTrip[]): void {
  * skeleton cards at once, a "taking longer" notice with Try again after SLOW_TRIPS_MS, and a
  * persistent error with Try again if the request fails. A late answer still replaces the notice.
  */
+// The trips request started together with the profile one (loadAuthenticated): they do not depend on each other,
+// and waiting for the profile first put its round trip (~0.8 s on production) in front of the list.
+let prefetchedTrips: Promise<ApiTrip[]> | null = null;
+
+const VERIFIED_HINT_PREFIX = 'travelmap.verified.';
+function hasVerifiedHint(userKey: string): boolean {
+  try { return window.localStorage.getItem(VERIFIED_HINT_PREFIX + userKey) === '1'; } catch { return false; }
+}
+function forgetVerified(userKey: string): void {
+  try { window.localStorage.removeItem(VERIFIED_HINT_PREFIX + userKey); } catch { /* a hint only */ }
+}
+function rememberVerified(userKey: string): void {
+  try { window.localStorage.setItem(VERIFIED_HINT_PREFIX + userKey, '1'); } catch { /* a hint only */ }
+}
+
+/** True while the cards on screen are the copy kept on this device and the server has not answered yet. */
+let paintedFromCache = false;
+
+/**
+ * Paint the owner's last list at once and let the request refresh it behind. Only this signed-in owner's copy (tripCache
+ * keys it by subject and wipes it on sign-out, session end and user switch); an empty copy is not painted (the empty state
+ * must come from the server, not flash from a stale answer).
+ */
+function paintCachedTrips(seq: number): void {
+  const sub = getUserInfo()?.id;
+  if (!sub) return;
+  void tripCache().loadList(sub).then((rec) => {
+    if (!rec || rec.trips.length === 0 || tripsShown || seq !== tripsSeq) return;
+    showTripsLoaded(rec.trips);
+    paintedFromCache = true;
+  }).catch(() => undefined);
+}
+
+function rememberTrips(trips: ApiTrip[]): void {
+  const sub = getUserInfo()?.id;
+  if (sub) void tripCache().saveList(sub, trips);
+}
+
 export async function loadTrips(retry = false): Promise<void> {
   const grid = tripsGrid();
   if (!grid) return;
   awaitingSession = false; // only a signed-in session loads the trips
+  paintedFromCache = false;
   const seq = beginLoading(retry);
   const born = epoch;
+  if (!retry) paintCachedTrips(seq);
   try {
-    const trips = await getMyTrips();
-    if (stale(born) || tripsShown) return; // torn down, or another attempt already answered
-    showTripsLoaded(trips);
+    const early = retry ? null : prefetchedTrips;
+    prefetchedTrips = null;
+    const trips = await (early ?? getMyTrips());
+    if (stale(born)) return; // torn down
+    if (tripsShown && !paintedFromCache) return; // another attempt already answered
+    paintedFromCache = false;
+    rememberTrips(trips);
+    // With no trips of their own the person may still have invitations: ask before choosing between the two empty
+    // states, so the big "Plan your first trip" panel never flashes and then gets replaced. The skeleton stays meanwhile.
+    const othersContent = trips.length === 0 ? await sharedContent() : false;
+    if (stale(born) || seq !== tripsSeq) return;
+    showTripsLoaded(trips, othersContent);
     // Extend search index with the user's trips
     // Search code is not needed to show the cards: it joins the page after them.
     void import('@/modules/search')
       .then((m) => trips.forEach((trip) => m.extendSearchIndexWithApiTrip(trip)))
       .catch(() => {});
   } catch (err) {
-    if (stale(born) || tripsShown || seq !== tripsSeq) return; // torn down, answered meanwhile, or superseded by a retry
+    if (stale(born) || seq !== tripsSeq) return; // torn down, or superseded by a retry
+    if (tripsShown) {
+      // The copy from this device is on screen: keep it, and say the refresh did not happen (no error card over real cards).
+      if (paintedFromCache) { paintedFromCache = false; showToast(t('common.network'), 'error'); }
+      return;
+    }
     endLoading();
     announceTrips(''); // the error card below is role="alert" and says what happened
     releaseTodayRoom();
@@ -367,6 +453,7 @@ async function refreshTrips(): Promise<void> {
   try {
     const trips = await getMyTrips();
     if (stale(born)) return;
+    rememberTrips(trips);
     showTripsLoaded(trips);
   } catch {
     /* the cards on screen stay; the next visit loads them */
@@ -437,7 +524,10 @@ function openCreateForm(): void {
       const host = holder.querySelector('#trip-quick-dates');
       const start = holder.querySelector<HTMLInputElement>('#trip-start');
       const end = holder.querySelector<HTMLInputElement>('#trip-end');
-      if (quick && host && start && end && !host.hasChildNodes()) host.append(quick.dateShortcuts({ start, end }));
+      const panel = holder.querySelector<HTMLElement>('#trip-date-fields');
+      if (quick && host && start && end && panel && !host.hasChildNodes()) host.append(quick.dateShortcuts({ start, end, panel }));
+      // Without the shortcuts chunk the native fields are the only way in: show them.
+      else if (panel) panel.hidden = false;
       const content = document.createElement('div');
       content.append(...Array.from(holder.childNodes));
       createSheet = openSheet({
@@ -499,6 +589,8 @@ function showFieldErrors(errors: FieldErrors<TripFormField>): boolean {
     setFieldError(f.input, f.error, message);
     if (message && !first) first = document.getElementById(f.input);
   }
+  // A date error sits in the folded date fields: open them before the focus goes there.
+  if (first?.id === 'trip-start' || first?.id === 'trip-end') document.querySelector('.qd')?.dispatchEvent(new Event('qd-open'));
   first?.focus();
   return first !== null;
 }
@@ -547,6 +639,12 @@ export async function handleCreateTrip(e: Event): Promise<void> {
   if (showFieldErrors(errors)) return;
 
   creatingTrip = true;
+  // Optimistic (V4-05): hand the values to the editor and go there now; it creates the trip and shows a retry if that fails.
+  // With the in-document handoff on (off by default) the trip is created first and the editor opens in this same document instead.
+  if (!isInDocHandoffEnabled() && isOptimisticCreateEnabled() && stashPendingTrip({ name: payload.name, description: payload.description ?? null, start_date: payload.start_date ?? null, end_date: payload.end_date ?? null })) {
+    window.location.href = 'trip-edit.html?pending=1';
+    return;
+  }
   const submitBtn = form.querySelector<HTMLButtonElement>('[type="submit"]');
   if (submitBtn) submitBtn.disabled = true;
   form.setAttribute('aria-busy', 'true');
@@ -900,10 +998,17 @@ async function loadAuthenticated(): Promise<void> {
   beginLoading();
 
   let user: ApiUser | null = null;
+  // Only for an account that was seen verified before on this device (the token's own email_verified claim stays false
+  // for addresses the app verified itself): nothing is requested behind the verification screen for anyone else.
+  if (info && hasVerifiedHint(info.id)) {
+    prefetchedTrips = getMyTrips();
+    prefetchedTrips.catch(() => {}); // a profile answer that ends this load leaves it unread: no unhandled rejection
+  }
   try {
     user = await getMe();
   } catch (err) {
     if (err instanceof ApiError && err.status === 403 && err.code === 'email_not_verified') {
+      if (info) forgetVerified(info.id);
       // The gate that watchAuth installed is already showing the verification screen
       // (src/auth/verifyEmail.ts) and reloads the page once the address is verified.
       return;
@@ -913,7 +1018,9 @@ async function loadAuthenticated(): Promise<void> {
     // campaigns below: an account that did not load is not a healthy session to prompt.
   }
   if (stale(born)) return;
+  if (info && user?.email_verified === true) rememberVerified(info.id);
   if (user && user.email_verified === false && info) {
+    prefetchedTrips = null; // asked before the address was verified: ask again afterwards
     await showEmailVerification({ email: user.email || info.email || null, userKey: info.id });
     if (stale(born)) return;
     user = { ...user, email_verified: true };
@@ -935,6 +1042,7 @@ async function loadAuthenticated(): Promise<void> {
   // when the passkey campaign above navigates to Keycloak mid-load (WebKit aborts the in-flight
   // chunk fetch), which is expected and must not surface as an uncaught client error.
   stopNearViewport = whenNearViewport(document.getElementById('shared-section'), () => {
+    if (sharedLoaded) return;
     void import('./sharedTrips').then((m) => m.loadShared()).catch(() => {});
   });
 }

@@ -184,6 +184,70 @@
   align-items: center;
 }
 
+/* ---- V4-02: the "More" button. Hidden from 641 px up (the actions stay in the row); on a phone it is the only visible action and the
+   header's actions (edit, copy link, calendar, cover) are reached through the sheet it opens (modules/tripMore.ts). ---- */
+.trip-more {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .trip-header {
+    position: relative;
+    padding-block: 8px 12px;
+  }
+
+  .trip-back {
+    margin-block: 0 4px;
+    max-width: calc(100% - var(--jp-control-h));
+  }
+
+  /* The button sits on the back link's row, at the end edge; everything else of the actions is out of the page here. */
+  .trip-actions {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-end: -10px;
+    display: block;
+    margin: 0;
+  }
+
+  .trip-actions > :not(.trip-more) {
+    display: none;
+  }
+
+  .trip-more:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--jp-control-h);
+    height: var(--jp-control-h);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--jp-text);
+    cursor: pointer;
+  }
+
+  .trip-more:focus-visible {
+    outline: var(--jp-focus-ring);
+    outline-offset: calc(-1 * var(--jp-focus-offset));
+  }
+
+  /* No back link (a visitor of a public link): the button gets a row of its own so it never sits on the cover or the title. */
+  .trip-header:has(.trip-more:not([hidden])):not(:has(.trip-back:not([hidden]))) {
+    padding-block-start: var(--jp-control-h);
+  }
+
+  .trip-page[aria-busy='true'] .trip-actions {
+    min-height: 0;
+  }
+}
+
+@media (hover: hover) {
+  .trip-more:hover {
+    background: var(--jp-border);
+  }
+}
+
 /* ---- Add to calendar (EXPORT-02): a disclosure that opens into its own row ---- */
 .calendar-panel {
   display: flex;
@@ -722,32 +786,36 @@
 
 .trip-card-route {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
+  inset-inline: 0;
+  bottom: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
   margin: 0;
-  padding: 0;
+  padding: 6px 12px;
   list-style: none;
+  border-top: 1px solid var(--jp-border);
+  background: color-mix(in srgb, var(--jp-surface) 90%, transparent);
+  color: var(--jp-text-secondary);
+  font-size: var(--jp-text-xs);
+  font-weight: 600;
+  line-height: 1.3;
 }
 
+/* The cities by name, one line: a name that does not fit is cut with an ellipsis, "+N" never is. */
 .trip-card-route li {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
-  font-size: var(--jp-text-xs);
-  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trip-card-route li + li::before {
+  content: '\00b7';
+  margin-inline: 6px;
 }
 
 .trip-card-route li.more {
-  width: auto;
-  padding: 0 6px;
+  flex: none;
 }
 
 .trip-card-badge {
@@ -854,17 +922,17 @@
 }
 
 /* Skeleton card while the list loads (WP-01: also static in dashboard.html). min-height is the height of the first
-   real card, measured at 390 px with the e2e mocks (tests/e2e/mobile-stable-load.spec.ts pins it): phone 254 px (88 px
-   cover, a one-line description, dates, counts and the 44 px Edit/More row), 481 px and wider 294 px (120 px cover).
-   The card grew 10 px with the container pass (docs/design/ux-redesign-v2/08-containers.md); the placeholder follows. */
+   real card, measured at 390 px with the e2e mocks (tests/e2e/mobile-stable-load.spec.ts pins it): phone 209 px (88 px
+   cover, a one-line description, dates and counts; V4-02 took the 44 px Edit/More row out: the overflow button sits on the body),
+   481 px and wider 249 px (120 px cover). */
 .trip-card--skeleton {
-  min-height: 254px;
+  min-height: 209px;
   pointer-events: none;
 }
 
 @media (min-width: 481px) {
   .trip-card--skeleton {
-    min-height: 294px;
+    min-height: 249px;
   }
 }
 
@@ -926,6 +994,9 @@ html[data-no-today] #today-widget:has(> .skeleton-today) {
   line-height: 1.55;
 }
 
+.trips-state--compact { padding: 12px 0; }
+.trips-state--compact p { margin-bottom: 12px; }
+
 .trips-state-actions {
   display: flex;
   flex-wrap: wrap;
@@ -937,17 +1008,6 @@ html[data-no-today] #today-widget:has(> .skeleton-today) {
   min-height: 44px;
   align-items: center;
   text-decoration: none;
-}
-
-.trips-state-mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  margin: 0 auto 16px;
-  border: 1px dashed var(--jp-text-tertiary);
-  color: var(--jp-text-secondary);
 }
 
 /* Out of the flow (WP-01): a notice that pushed the placeholder down when it appeared was itself a layout shift.
