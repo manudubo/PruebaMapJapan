@@ -116,7 +116,9 @@ test.describe('keyboard-sized viewport (320x480)', () => {
       await button.scrollIntoViewIfNeeded();
       const box = (await button.boundingBox())!;
       expect(box.y, 'button top inside the viewport').toBeGreaterThanOrEqual(0);
-      expect(box.y + box.height, 'button bottom inside the viewport').toBeLessThanOrEqual(480);
+      // Half a pixel of slack: a fractional document height (the v4 error alert's line-height gives 598.1875)
+      // cannot be scrolled to exactly, scrolling lands on whole pixels, so the button may end 0.19 px past 480.
+      expect(box.y + box.height, 'button bottom inside the viewport').toBeLessThanOrEqual(480.5);
       expect(await layoutProblems(page)).toEqual([]);
     });
   }
