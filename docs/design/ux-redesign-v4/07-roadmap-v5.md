@@ -29,8 +29,12 @@ state of `main` after PR #215. Items marked "not re-verified" were read from the
    raster city page; decide with the owner whether that is worth it before building more. Raster tiles stay the default.
 3. **Print gaps** (V4-08 "Not done"): transit legs in the printed document, a place address field (needs a data-model field and
    a migration), a printer pass on Safari and Firefox.
-4. **Product follow-ups** (00, section 2, item 5): F1 re-registration, F2 draft lost on re-login, F8 re-sharing republishes the slug.
-   Not re-verified: check each against `main` before planning.
+4. **Product follow-ups** (checked against `.planning/REQUIREMENTS.md` and the code on 2026-12-11):
+   - F1, re-signup after the Keycloak account was deleted: the app answers `409 email_conflict` with an honest message and the dashboard
+     says who can help (`backend/src/middleware/errors.ts`, `frontend/src/pages/dashboard.ts`, `account-f1.test.ts`). What is left is the
+     **owner's decision**: who resolves it and with what proof (an automatic re-link would be an account-takeover risk).
+   - F2, the editor draft survives re-login (`pages/trip-edit/draft.ts`) and F8, pausing a share keeps the slug and `share/revoke`
+     replaces it: done in code with tests, **real stack unverified**. Verify on production with a `manudubovis+tpNN` account.
 5. **Per-row actions in a menu** and **motion beyond the basic `@view-transition`** (00, "not done" list).
 6. **Positioning decision**: planner for any place vs Japan specialist. The brief says generic; the landing copy and demo already
    follow it. Keep the full Japan 2026 demo (owner's decision).
