@@ -177,9 +177,10 @@ function subjectOf(data: string): string {
   const raw = /^Subject: (.*(?:\r\n[ \t].*)*)/m.exec(data)?.[1]?.replace(/\r\n[ \t]/g, '') ?? '';
   return raw.replace(/=\?UTF-8\?B\?([^?]*)\?=\s*/gi, (_m, b: string) => Buffer.from(b, 'base64').toString('utf8'));
 }
-/** MAIL-02 convention: the code is alone on its own line. */
+/** MAIL-02 convention: the code is alone on its own line. Matching only such a line keeps the raw headers out:
+ * the To: address carries the test process id, which on a long-lived runner is itself six digits. */
 const codeOf = (message: SmtpSink['messages'][number] | undefined): string | undefined =>
-  message ? /\b(\d{6})\b/.exec(textOf(message.data))?.[1] : undefined;
+  message ? /^(\d{6})$/m.exec(textOf(message.data))?.[1] : undefined;
 
 async function issue(a: Account): Promise<string> {
   const before = sink.messages.length;
