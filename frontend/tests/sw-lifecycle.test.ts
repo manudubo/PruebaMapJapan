@@ -61,6 +61,12 @@ describe('activate (IR-01)', () => {
     expect(sw.deleted).toEqual(['japan-trip-ancient']);
   });
 
+  it('never deletes the trip cover store, which shares the tplan- prefix', async () => {
+    const sw = load({ existing: ['tplan-covers-v1', 'tplan-older', 'tplan-old', 'tplan-new'] });
+    await sw.run('activate');
+    expect(sw.deleted).toEqual(['tplan-older']);
+  });
+
   it('keeps the immediately previous version one more round (open tabs may still need its lazy chunks)', async () => {
     const sw = load({ existing: ['tplan-old', 'tplan-new'] });
     await sw.run('activate');
