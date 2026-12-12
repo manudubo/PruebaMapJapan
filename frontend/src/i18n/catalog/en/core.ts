@@ -125,4 +125,7 @@ export const en = {
   'print.emptyDay': 'Nothing planned',
   'print.empty': 'No cities in this trip yet.',
   'print.mapLink': 'Map',
+  // Open date ranges of a saved city (modules/tripAdapter.ts), reachable from every page (UX-09)
+  'common.range.from': 'From {date}',
+  'common.range.until': 'Until {date}',
 } as const satisfies Record<string, CatalogValue>;

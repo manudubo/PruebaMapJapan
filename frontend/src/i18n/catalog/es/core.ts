@@ -122,4 +122,7 @@ export const es: CatalogOf<typeof en> = {
   'print.emptyDay': 'Nada planificado',
   'print.empty': 'Todavía no hay ciudades en este viaje.',
   'print.mapLink': 'Mapa',
+  // Open date ranges of a saved city (modules/tripAdapter.ts), reachable from every page (UX-09)
+  'common.range.from': 'Desde {date}',
+  'common.range.until': 'Hasta {date}',
 };
